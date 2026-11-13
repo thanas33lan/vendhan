@@ -1,0 +1,190 @@
+<?php
+$PAGE_TITLE = 'Item';
+$NAV = 'items';
+require_once __DIR__ . '/../includes/header.php';
+
+$id   = (int) get('id');
+$item = $id ? one("SELECT * FROM items WHERE id = ?", [$id]) : null;
+if ($id && !$item) { flash('Item not found', 'danger'); redirect('items/index.php'); }
+
+// Clone: ?clone=<id> opens a New Item form pre-filled from that item (part number and stock are not copied).
+$cloneOf = !$id && get('clone') ? one("SELECT * FROM items WHERE id = ?", [(int) get('clone')]) : null;
+if ($cloneOf && $_SERVER['REQUEST_METHOD'] !== 'POST') {
+    $item = array_diff_key($cloneOf, array_flip(['id', 'item_no', 'part_number', 'mfr_part_no', 'stock_qty', 'created_at', 'updated_at']));
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $data = [
+        'mfr_part_no'    => trim(post('mfr_part_no')) ?: null,
+        'name'           => trim(post('name')),
+        'brand'          => trim(post('brand')) ?: null,
+        'category'       => trim(post('category')) ?: null,
+        'hsn_code'       => trim(post('hsn_code')) ?: null,
+        'unit'           => trim(post('unit')) ?: 'Nos',
+        'gst_rate'       => num(post('gst_rate')),
+        'purchase_price' => num(post('purchase_price')),
+        'sale_price'     => num(post('sale_price')),
+        'dealer_price'   => num(post('dealer_price')),
+        'mrp'            => num(post('mrp')),
+        'reorder_level'  => num(post('reorder_level')),
+        'rack_location'  => trim(post('rack_location')) ?: null,
+        'active'         => post('active') ? 1 : 0,
+        'price_includes_gst' => post('price_includes_gst') ? 1 : 0,
+    ];
+    // Prices are stored before GST. When entered including GST, take GST out (MRP always includes GST — stored as typed).
+    if ($data['price_includes_gst']) {
+        foreach (['purchase_price', 'sale_price', 'dealer_price'] as $k) $data[$k] = without_gst($data[$k], $data['gst_rate']);
+    }
+    $errors = [];
+    if ($data['name'] === '') $errors[] = 'Name is required.';
+
+    if (!$errors) {
+        if ($id) {
+            update('items', $data, 'id = :id', ['id' => $id]);
+            $pn = sync_item_code($id);   // brand/category change -> new letters, same number
+            flash('Item updated · Part No. ' . $pn);
+        } else {
+            $openingQty = num(post('opening_qty'));
+            $newId = create_item($data + ['stock_qty' => 0]);
+            $pn = (string) scalar("SELECT part_number FROM items WHERE id = ?", [$newId]);
+            if ($openingQty != 0) {
+                move_stock($newId, $openingQty, 'opening', 'opening', null, 'Opening stock');
+            }
+            $id = $newId;
+            flash('Item created · Part No. ' . $pn);
+        }
+        redirect('items/index.php?q=' . urlencode($pn));
+    }
+    foreach ($errors as $er) flash($er, 'danger');
+    $item = $data + ['id' => $id, 'stock_qty' => $item['stock_qty'] ?? 0];
+}
+
+$v = fn($k, $d = '') => e($item[$k] ?? $d);
+$units = ['Nos', 'Set', 'Pair', 'Litre', 'Box', 'Metre', 'Kg'];
+foreach (all("SELECT DISTINCT unit FROM items WHERE unit <> '' ORDER BY unit") as $u) {   // keep units like ML from imported items
+    if (!in_array($u['unit'], $units, true)) $units[] = $u['unit'];
+}
+if (($item['unit'] ?? '') !== '' && !in_array($item['unit'], $units, true)) $units[] = $item['unit'];
+$gstRates = [0, 5, 12, 18, 28];
+?>
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4 class="mb-0"><?= $id ? 'Edit Item' : ($cloneOf ? 'New Item (clone)' : 'New Item') ?></h4>
+  <?php if ($id): ?><a class="btn btn-outline-secondary" href="<?= url('items/edit.php?clone=' . $id) ?>"><i class="bi bi-copy"></i> Clone</a><?php endif; ?>
+</div>
+<?php if ($cloneOf): ?>
+<div class="alert alert-info py-2"><i class="bi bi-copy"></i> Copied from <strong><?= e($cloneOf['part_number']) ?></strong> — <?= e($cloneOf['name']) ?>.
+  Change what differs and save — it gets its own new part number. Stock is not copied.</div>
+<?php endif; ?>
+<form method="post" class="card"><div class="card-body">
+  <?= csrf_field() ?>
+  <div class="row g-3">
+    <div class="col-md-3"><label class="form-label">Part Number <span class="text-muted small">(auto)</span></label>
+      <input class="form-control fw-semibold" id="pnPreview" value="<?= $id ? e(scalar('SELECT part_number FROM items WHERE id = ?', [$id])) : '' ?>" readonly tabindex="-1"
+        data-no="<?= $id ? (int) scalar('SELECT item_no FROM items WHERE id = ?', [$id]) : (int) scalar('SELECT COALESCE(MAX(item_no), 0) + 1 FROM items') ?>" placeholder="VEN + brand + category + no.">
+      <small class="text-muted"><?= $id ? 'VEN + 3 letters brand + 3 letters category + item no.' : 'Next free number — confirmed when you save.' ?></small></div>
+    <div class="col-md-2"><label class="form-label">Mfr / Supplier Part No.</label>
+      <input class="form-control" name="mfr_part_no" value="<?= $v('mfr_part_no') ?>" placeholder="optional"></div>
+    <div class="col-md-3"><label class="form-label required">Item Name</label>
+      <input class="form-control" name="name" value="<?= $v('name') ?>" required <?= $id ? '' : 'autofocus' ?>></div>
+    <div class="col-md-2"><label class="form-label">Brand</label>
+      <input class="form-control" name="brand" value="<?= $v('brand') ?>" list="brands"></div>
+    <div class="col-md-2"><label class="form-label">Category</label>
+      <input class="form-control" name="category" value="<?= $v('category') ?>" list="cats"></div>
+
+    <div class="col-md-2"><label class="form-label">HSN Code</label>
+      <input class="form-control" name="hsn_code" value="<?= $v('hsn_code') ?>"></div>
+    <div class="col-md-2"><label class="form-label">Unit</label>
+      <select class="form-select" name="unit">
+        <?php foreach ($units as $u): ?><option <?= ($item['unit'] ?? 'Nos') === $u ? 'selected' : '' ?>><?= $u ?></option><?php endforeach; ?>
+      </select></div>
+    <div class="col-md-2"><label class="form-label">GST %</label>
+      <select class="form-select" name="gst_rate">
+        <?php foreach ($gstRates as $g): ?><option <?= (float) ($item['gst_rate'] ?? 18) === (float) $g ? 'selected' : '' ?>><?= $g ?></option><?php endforeach; ?>
+      </select></div>
+    <div class="col-md-2"><label class="form-label">Rack / Location</label>
+      <input class="form-control" name="rack_location" value="<?= $v('rack_location') ?>"></div>
+    <div class="col-md-2"><label class="form-label">Reorder Level</label>
+      <input class="form-control num" name="reorder_level" value="<?= $v('reorder_level', '0') ?>"></div>
+
+    <?php
+      $pIncl = (int) ($item['price_includes_gst'] ?? 0) === 1;
+      $gstNow = (float) ($item['gst_rate'] ?? 18);
+      // shown in the item's own mode: including GST, or the stored before-GST value (up to 4 decimals, no trailing zeros)
+      $pv = function (string $k) use ($item, $pIncl, $gstNow) {
+          $x = (float) ($item[$k] ?? 0);
+          if ($pIncl) return number_format(with_gst($x, $gstNow), 2, '.', '');
+          return preg_replace('/(\.\d{2}\d*?)0+$/', '$1', number_format($x, 4, '.', ''));   // 237.2880 -> 237.288, 84.7500 -> 84.75
+      };
+    ?>
+    <div class="col-12">
+      <div class="form-check form-switch"><input type="checkbox" class="form-check-input" role="switch" name="price_includes_gst" id="priceIncl" <?= $pIncl ? 'checked' : '' ?>>
+        <label class="form-check-label fw-semibold" for="priceIncl">Prices include GST</label>
+        <small class="text-muted">— switch on to type Purchase / Retail / Dealer prices including GST. MRP always includes GST.</small></div>
+    </div>
+    <div class="col-md-3"><label class="form-label">Purchase Price (₹) <span class="text-muted small gstlbl"></span></label>
+      <input class="form-control num gstprice" name="purchase_price" value="<?= $pv('purchase_price') ?>"><small class="text-muted other"></small></div>
+    <div class="col-md-3"><label class="form-label">Retail Price (₹) <span class="text-muted small gstlbl"></span></label>
+      <input class="form-control num gstprice" name="sale_price" value="<?= $pv('sale_price') ?>"><small class="text-muted other"></small></div>
+    <div class="col-md-3"><label class="form-label">Dealer Price (₹) <span class="text-muted small gstlbl"></span></label>
+      <input class="form-control num gstprice" name="dealer_price" value="<?= $pv('dealer_price') ?>"><small class="text-muted other"></small>
+      <small class="text-muted d-block">For dealer customers · 0 = same as retail</small></div>
+    <div class="col-md-3"><label class="form-label">MRP (₹) <span class="text-muted small">(incl. GST)</span></label>
+      <input class="form-control num" name="mrp" value="<?= $v('mrp', '0') ?>"></div>
+    <?php if (!$id): ?>
+    <div class="col-md-3"><label class="form-label">Opening Stock Qty</label>
+      <input class="form-control num" name="opening_qty" value="0"></div>
+    <?php else: ?>
+    <div class="col-md-3"><label class="form-label">Current Stock</label>
+      <input class="form-control" value="<?= rtrim(rtrim($item['stock_qty'], '0'), '.') ?>" disabled>
+      <small class="text-muted">Use <a href="<?= url('items/adjust.php?id=' . $id) ?>">Adjust</a> to change</small></div>
+    <?php endif; ?>
+
+    <div class="col-12">
+      <div class="form-check"><input type="checkbox" class="form-check-input" name="active" id="active" <?= ($item['active'] ?? 1) ? 'checked' : '' ?>>
+        <label class="form-check-label" for="active">Active (available for billing)</label></div>
+    </div>
+  </div>
+  <hr>
+  <button class="btn btn-primary"><i class="bi bi-check-lg"></i> Save</button>
+  <a href="<?= url('items/index.php') ?>" class="btn btn-light">Cancel</a>
+</div></form>
+<datalist id="brands"><?php foreach (all("SELECT DISTINCT brand FROM items WHERE brand<>'' ORDER BY brand") as $b): ?><option value="<?= e($b['brand']) ?>"><?php endforeach; ?></datalist>
+<datalist id="cats"><?php foreach (all("SELECT DISTINCT category FROM items WHERE category<>'' ORDER BY category") as $b): ?><option value="<?= e($b['category']) ?>"><?php endforeach; ?></datalist>
+<script>
+// "Prices include GST": labels, live conversion when switched, and the other figure under each price.
+(() => {
+  const sw = document.getElementById('priceIncl'), gst = document.querySelector('[name=gst_rate]');
+  const f = () => 1 + (parseFloat(gst.value) || 0) / 100;
+  const r2 = n => (Math.round((n + Number.EPSILON) * 100) / 100).toFixed(2);
+  const show = () => {
+    document.querySelectorAll('.gstlbl').forEach(el => el.textContent = sw.checked ? '(incl. GST)' : '(before GST)');
+    document.querySelectorAll('.gstprice').forEach(inp => {
+      const x = parseFloat(inp.value) || 0, hint = inp.parentNode.querySelector('.other');
+      hint.textContent = !x ? '' : sw.checked ? '= ₹' + r2(x / f()) + ' before GST' : '= ₹' + r2(x * f()) + ' with ' + gst.value + '% GST';
+    });
+  };
+  sw.addEventListener('change', () => {
+    document.querySelectorAll('.gstprice').forEach(inp => {
+      const x = parseFloat(inp.value) || 0;
+      if (!x) return;
+      // switching back without editing restores the exact value (no rounding drift)
+      if (inp.dataset.flip && inp.dataset.flipTo === inp.value) { inp.value = inp.dataset.flip; delete inp.dataset.flip; return; }
+      const before = inp.value;
+      inp.value = sw.checked ? r2(x * f()) : (Math.round(x / f() * 10000) / 10000).toString();
+      inp.dataset.flip = before; inp.dataset.flipTo = inp.value;
+    });
+    show();
+  });
+  document.querySelectorAll('.gstprice').forEach(inp => inp.addEventListener('input', show));
+  gst.addEventListener('change', show);
+  show();
+})();
+// live preview of the auto part number (same rule as item_code() in functions.php)
+(() => {
+  const out = document.getElementById('pnPreview'), b = document.querySelector('[name=brand]'), c = document.querySelector('[name=category]');
+  const L = s => { s = (s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return s ? s.slice(0, 3).padEnd(3, 'X') : 'GEN'; };
+  const upd = () => { const no = out.dataset.no; out.value = 'VEN' + L(b.value) + L(c.value) + (no ? String(no).padStart(3, '0') : '###'); };
+  b.addEventListener('input', upd); c.addEventListener('input', upd); upd();
+})();
+</script>
+<?php require_once __DIR__ . '/../includes/footer.php'; ?>

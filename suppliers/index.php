@@ -1,0 +1,41 @@
+<?php
+$PAGE_TITLE = 'Suppliers';
+$NAV = 'suppliers';
+require_once __DIR__ . '/../includes/header.php';
+
+$search = trim(get('q'));
+$where = ['1=1']; $params = [];
+if ($search !== '') { $where[] = '(name LIKE :s1 OR phone LIKE :s2 OR gstin LIKE :s3)'; $params['s1'] = $params['s2'] = $params['s3'] = "%$search%"; }
+$rows = all("SELECT * FROM suppliers WHERE " . implode(' AND ', $where) . " ORDER BY name LIMIT 500", $params);
+$list = [];
+foreach ($rows as $s) $list[] = $s + ['bal' => supplier_balance((int) $s['id'])];
+$totalDue = array_sum(array_map(fn($s) => max(0, $s['bal']), $list));
+?>
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4 class="mb-0">Suppliers <span class="text-muted fs-6">· total dues <?= inr($totalDue) ?></span></h4>
+  <a href="<?= url('suppliers/edit.php') ?>" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New Supplier</a>
+</div>
+<div class="card mb-3"><div class="card-body py-2"><form class="row g-2">
+  <div class="col-md-5"><input class="form-control" name="q" value="<?= e($search) ?>" placeholder="Name, phone, GSTIN…"></div>
+  <div class="col-md-2"><button class="btn btn-primary w-100">Search</button></div>
+</form></div></div>
+<div class="card"><div class="table-responsive">
+  <table class="table table-sm table-hover mb-0">
+    <thead><tr><th>Name</th><th>Phone</th><th>GSTIN</th><th class="num">Pending Due</th><th></th></tr></thead>
+    <tbody>
+    <?php foreach ($list as $s): ?>
+      <tr>
+        <td><a href="<?= url('suppliers/view.php?id=' . $s['id']) ?>" class="fw-semibold"><?= e($s['name']) ?></a></td>
+        <td><?= e($s['phone']) ?></td><td><?= e($s['gstin']) ?></td>
+        <td class="num <?= $s['bal'] > 0.5 ? 'text-danger fw-semibold' : '' ?>"><?= money($s['bal']) ?></td>
+        <td class="text-end text-nowrap">
+          <a class="btn btn-sm btn-outline-primary" href="<?= url('suppliers/edit.php?id=' . $s['id']) ?>"><i class="bi bi-pencil"></i></a>
+          <a class="btn btn-sm btn-outline-dark" href="<?= url('suppliers/view.php?id=' . $s['id']) ?>">Ledger</a>
+        </td>
+      </tr>
+    <?php endforeach; ?>
+    <?php if (!$list): ?><tr><td colspan="5" class="text-center text-muted py-4">No suppliers</td></tr><?php endif; ?>
+    </tbody>
+  </table>
+</div></div>
+<?php require_once __DIR__ . '/../includes/footer.php'; ?>

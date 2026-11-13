@@ -1,0 +1,84 @@
+<?php
+require_once __DIR__ . '/../config/config.php';
+
+function db(): PDO
+{
+    static $pdo = null;
+    if ($pdo === null) {
+        $dsn = sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', DB_HOST, DB_PORT, DB_NAME);
+        $pdo = new PDO($dsn, DB_USER, DB_PASS, [
+            PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES   => false,
+        ]);
+    }
+    return $pdo;
+}
+
+function q(string $sql, array $params = []): PDOStatement
+{
+    $st = db()->prepare($sql);
+    $st->execute($params);
+    return $st;
+}
+
+function one(string $sql, array $params = [])
+{
+    return q($sql, $params)->fetch() ?: null;
+}
+
+function all(string $sql, array $params = []): array
+{
+    return q($sql, $params)->fetchAll();
+}
+
+function scalar(string $sql, array $params = [])
+{
+    $v = q($sql, $params)->fetchColumn();
+    return $v === false ? null : $v;
+}
+
+function insert(string $table, array $data): int
+{
+    $cols = array_keys($data);
+    $ph   = array_map(fn($c) => ':' . $c, $cols);
+    q("INSERT INTO `$table` (`" . implode('`,`', $cols) . "`) VALUES (" . implode(',', $ph) . ")", $data);
+    return (int) db()->lastInsertId();
+}
+
+function update(string $table, array $data, string $where, array $whereParams = []): void
+{
+    $set = implode(', ', array_map(fn($c) => "`$c` = :s_$c", array_keys($data)));
+    $params = [];
+    foreach ($data as $k => $v) {
+        $params["s_$k"] = $v;
+    }
+    q("UPDATE `$table` SET $set WHERE $where", $params + $whereParams);
+}
+
+/** All settings, loaded once per request; save_setting() keeps it up to date. */
+function &settings_cache(): array
+{
+    static $cache = null;
+    if ($cache === null) {
+        $cache = [];
+        foreach (all("SELECT k, v FROM settings") as $r) {
+            $cache[$r['k']] = $r['v'];
+        }
+    }
+    return $cache;
+}
+
+function setting(string $key, $default = null)
+{
+    $cache = &settings_cache();
+    return array_key_exists($key, $cache) ? $cache[$key] : $default;
+}
+
+function save_setting(string $key, $value): void
+{
+    q("INSERT INTO settings (k, v) VALUES (:k, :v) ON DUPLICATE KEY UPDATE v = :v2",
+        ['k' => $key, 'v' => $value, 'v2' => $value]);
+    $cache = &settings_cache();
+    $cache[$key] = (string) $value;
+}

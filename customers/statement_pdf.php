@@ -1,0 +1,22 @@
+<?php
+// Customer account statement PDF.  ?id=<customer id>&from=Y-m-d&to=Y-m-d   (&dl=1 to download)
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/customer_ledger.php';
+require_login();
+
+$id = (int) get('id');
+if (!one("SELECT id FROM customers WHERE id = ?", [$id])) {
+    http_response_code(404);
+    exit('Customer not found.');
+}
+$R = date_range('all');
+$L = customer_ledger($id, $R['from'], $R['to']);
+$bytes = customer_statement_pdf_bytes($L);
+
+header('Content-Type: application/pdf');
+header('Content-Length: ' . strlen($bytes));
+header('Content-Disposition: ' . (get('dl') ? 'attachment' : 'inline') . '; filename="' . customer_statement_pdf_name($L) . '"');
+header('X-Content-Type-Options: nosniff');
+header('Cache-Control: private, no-store');
+echo $bytes;

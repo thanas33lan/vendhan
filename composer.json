@@ -1,0 +1,8 @@
+{
+    "require": {
+        "anthropic-ai/sdk": "^1.6",
+        "guzzlehttp/guzzle": "^8.3",
+        "dompdf/dompdf": "^3.1",
+        "chillerlan/php-qrcode": "^5.0"
+    }
+}

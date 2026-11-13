@@ -1,0 +1,28 @@
+# ---- Secrets & machine settings (template: config/local.sample.php)
+config/local.php
+.env
+
+# ---- Customer / business data — never commit (backed up separately by tools/backup.php)
+bills/*
+!bills/.htaccess
+assets/uploads/*
+!assets/uploads/.gitkeep
+*.sql.gz
+*.bak
+*.xlsx
+*.pdf
+backups/
+
+# ---- Dependencies (run: composer install)
+vendor/
+
+# ---- Generated / local junk
+__pycache__/
+*.pyc
+*.part
+*.tmp
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log

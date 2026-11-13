@@ -1,0 +1,43 @@
+<?php
+$PAGE_TITLE = 'Purchases';
+$NAV = 'purchases';
+require_once __DIR__ . '/../includes/header.php';
+
+$R = date_range('all');
+$rows = all("SELECT p.*, s.name sup FROM purchases p JOIN suppliers s ON s.id = p.supplier_id
+             WHERE p.bill_date BETWEEN ? AND ? ORDER BY p.bill_date DESC, p.id DESC", [$R['sql_from'], $R['sql_to']]);
+$tot = array_sum(array_column($rows, 'total'));
+$due = array_sum(array_map(fn($r) => $r['total'] - $r['paid_amount'], $rows));
+?>
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4 class="mb-0">Purchases</h4>
+  <div class="d-flex gap-2">
+    <a href="<?= url('purchases/scan.php') ?>" class="btn btn-outline-primary"><i class="bi bi-camera"></i> From Bill Photo</a>
+    <a href="<?= url('purchases/edit.php') ?>" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New Purchase</a>
+  </div>
+</div>
+<div class="card mb-3"><div class="card-body py-2"><form class="row g-2 align-items-end">
+  <?= date_range_field($R) ?>
+  <div class="col-auto"><button class="btn btn-primary">Go</button></div>
+  <div class="col text-end small text-muted">Total <?= inr($tot) ?> · Pending <?= inr($due) ?></div>
+</form></div></div>
+<div class="card"><div class="table-responsive">
+  <table class="table table-sm table-hover mb-0">
+    <thead><tr><th>Bill</th><th>Date</th><th>Supplier</th><th class="num">Subtotal</th><th class="num">GST</th><th class="num">Total</th><th class="num">Due</th></tr></thead>
+    <tbody>
+    <?php foreach ($rows as $r): ?>
+      <tr>
+        <td><a href="<?= url('purchases/view.php?id=' . $r['id']) ?>"><?= e($r['bill_no'] ?: '#' . $r['id']) ?></a></td>
+        <td><?= date('d-m-Y', strtotime($r['bill_date'])) ?></td>
+        <td><?= e($r['sup']) ?></td>
+        <td class="num"><?= money($r['subtotal']) ?></td>
+        <td class="num"><?= money($r['gst_amount']) ?></td>
+        <td class="num"><?= money($r['total']) ?></td>
+        <td class="num <?= $r['total'] - $r['paid_amount'] > 0.5 ? 'text-danger' : '' ?>"><?= money($r['total'] - $r['paid_amount']) ?></td>
+      </tr>
+    <?php endforeach; ?>
+    <?php if (!$rows): ?><tr><td colspan="7" class="text-center text-muted py-4">No purchases in range</td></tr><?php endif; ?>
+    </tbody>
+  </table>
+</div></div>
+<?php require_once __DIR__ . '/../includes/footer.php'; ?>

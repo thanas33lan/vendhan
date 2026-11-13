@@ -1,0 +1,148 @@
+# Vendhan — Spare Parts Billing Software
+
+PHP 8 + MySQL, no framework. Runs on Apache with the `vendhan` database.
+
+## First-time setup
+
+1. `git clone` the repo into `/var/www/vendhan`, then `composer install --no-dev` (PDF / QR / Anthropic SDK into `vendor/`).
+2. Create the database: `mysql -u root -p -e "CREATE DATABASE vendhan CHARACTER SET utf8mb4"`
+3. `cp config/local.sample.php config/local.php` and fill in the DB login (and other settings).
+   `config/local.php` holds the passwords — it is in `.gitignore`, never commit it.
+   Make it readable by the web server only: `chmod 640 config/local.php && setfacl -m u:www-data:r config/local.php`
+4. Open **`http://<server>/vendhan/install.php`** in a browser.
+   It creates all tables from `config/schema.sql`, records every migration as applied, seeds default
+   settings + expense categories, and asks you to create the first **admin** account.
+5. Delete `install.php` afterwards (optional but recommended).
+6. Log in, go to **Settings → Company & Invoice** and fill in shop name, GSTIN,
+   address, phone, invoice prefix, bank details, terms.
+7. Add staff logins under **Settings → Users**.
+8. Turn on the nightly backup (see **Database backups** below).
+
+## Configuration
+
+| File | In git? | What |
+|------|---------|------|
+| `config/config.php` | yes | Loads `local.php`, then defaults. No secrets. |
+| `config/local.sample.php` | yes | Template — copy to `local.php`. |
+| `config/local.php` | **no** | DB host/port/name/user/password, `BACKUP_DIR`, API keys, private paths. |
+
+Every setting can also come from an environment variable of the same name (used when `local.php` does not set it).
+
+## Database migrations (versioned)
+
+- `config/schema.sql` — the **full current** schema. Fresh installs load it.
+- `config/migrations/V001__name.sql`, `V002__…` — each change to an existing database, run once, in order.
+  Applied versions are recorded in the `schema_migrations` table (with a checksum).
+
+```
+php tools/migrate.php status             # what is applied / pending
+php tools/migrate.php                    # apply pending ones (takes a backup first, into BACKUP_DIR/manual/)
+php tools/migrate.php new add vehicle model   # creates the next file: config/migrations/V011__add_vehicle_model.sql
+php tools/migrate.php --db=vendhan_copy  # rehearse on a copy first
+```
+
+To change the database: `migrate.php new …`, write the SQL, make the **same change in `config/schema.sql`**,
+run `php tools/migrate.php`, commit both files. Never edit a migration that was already applied — add a new one.
+(`baseline [N]` marks migrations as applied without running them — only for a database that already has them.)
+
+## Database backups
+
+`tools/backup.php` dumps the whole database (`mysqldump`, gzipped, checked for completeness) into `BACKUP_DIR`
+(default `~/vendhan-backups`, outside the web root and **not in git** — it holds customer data):
+
+| Folder | When | Kept |
+|--------|------|------|
+| `daily/` | every night by cron | `BACKUP_KEEP_DAYS` (30) |
+| `monthly/` | first backup of each month | `BACKUP_KEEP_MONTHS` (12) |
+| `manual/` | `--label=…` or before migrations | until you delete them |
+
+```
+crontab -e      # add:
+0 23 * * * /usr/bin/php /var/www/vendhan/tools/backup.php >> $HOME/vendhan-backups/backup.log 2>&1
+
+php tools/backup.php --list                    # show backups
+php tools/backup.php --label=before_big_change # one-off backup
+gunzip -c ~/vendhan-backups/daily/vendhan_2026-11-13_2300.sql.gz | mysql -u root -p vendhan   # RESTORE (overwrites!)
+```
+
+Bill PDFs (`bills/`) and uploads (`assets/uploads/`) are files, not in the database — copy those folders too
+if you move the shop to another machine (they can be regenerated except uploads).
+
+### Serving it
+
+- Easiest: it already works at `http://<server>/vendhan/` through the default site.
+- Cleaner: install the bundled vhost —
+  ```
+  sudo cp /var/www/vendhan/vendhan.conf /etc/apache2/sites-available/
+  sudo a2ensite vendhan && sudo systemctl reload apache2
+  ```
+
+## Modules
+
+| Menu        | What it does |
+|-------------|--------------|
+| Dashboard   | Today's sale, collections, expenses, receivables/payables, low stock, due service reminders |
+| Billing     | GST invoices & cash bills. Reduces stock, tracks paid/partial/unpaid, print & WhatsApp share. Optional auto service reminder per bill. |
+| Quotations  | Create/print/share quotes, mark accepted, one-click **Convert to Bill** |
+| Stock       | Items with **unique part number**, brand/category/HSN, buy/sell/MRP, reorder level, rack. CSV import (`items-import-template.csv`), stock adjust, movement ledger |
+| Purchases   | Supplier purchase entry — adds stock, updates cost/price, records payment |
+| Customers   | Ledger, outstanding balance, collect payment, service reminders, WhatsApp due reminder |
+| Suppliers   | Ledger, pending dues, record payments |
+| Expenses    | Category-wise expense tracker with date-range totals |
+| Reminders   | Service reminders (oil / battery / tyre / general) + payment-due list, all as WhatsApp click-to-send links; sent log |
+| Reports     | Daily sale, GST output summary by rate, collection by mode, item-wise profit, period P&L |
+| Settings    | Company/invoice config, WhatsApp message templates, expense categories, users |
+
+## WhatsApp reminders
+
+Uses **click-to-send** `wa.me` links — no API or paid gateway. Clicking a WhatsApp
+button opens WhatsApp (Web or app) with the message pre-filled to the customer's
+number; staff press send. Message wording is editable in **Settings → WhatsApp
+Messages** with placeholders `{name} {vehicle} {due} {company} {phone} {amount}`.
+
+## UI theme
+
+The admin UI uses **[Hope UI](https://github.com/iqonicdesignofficial/hope-ui-html-admin-dashboard)**
+(Bootstrap 5, MIT licensed). Its assets are vendored under `assets/hope-ui/`
+(CSS/JS/vendor/images + `LICENSE`). The layout lives in `includes/header.php`
+(sidebar + top navbar) and `includes/footer.php` (script bundle). App-specific
+overrides are in `assets/css/app.css`. Bootstrap's JS is bundled inside
+`assets/hope-ui/js/core/libs.min.js`, so pages no longer pull Bootstrap from a CDN
+(Bootstrap Icons is still a CDN font). To update the theme, re-copy `dist/assets/`
+from a newer Hope UI release into `assets/hope-ui/`.
+
+**Shop logo** — upload one under **Settings → Company & Invoice → Shop Logo**
+(PNG/JPG/WEBP/GIF, max 2 MB). It's stored at `assets/uploads/logo.<ext>` with the
+path in the `company_logo` setting, and appears on printed **invoices**,
+**quotations** and **reports**, plus the sidebar / login screen. "Remove logo"
+clears it. The `assets/uploads/` folder must be writable by the web server
+(`www-data`) — it's created `chmod 777`; tighten to `chown www-data` if you can.
+
+**Fallback logo / favicon** live in `assets/img/` — `logo-mark.svg` (used when no
+shop logo is uploaded) and `favicon.svg` / `favicon.ico` / `apple-touch-icon.png`.
+They're simple generated placeholders (a "V" in a gauge ring). Regenerate raster
+sizes with: `convert -background none -density 384 logo-mark.svg -resize 32x32 favicon-32.png`.
+
+## Notes
+
+- GST: per-line GST rate; CGST+SGST for local sales, IGST when "Inter-state" is
+  ticked (auto-set from customer state code vs company state code).
+- Profit report uses each item's current `purchase_price` as cost — keep purchase
+  entries up to date for accurate margins.
+- Bill cancellation (admin only) restores stock.
+
+## Purchase from bill photo
+
+Purchases → **From Bill Photo** (or **Upload bill photo** on the New Purchase page). Take or choose a photo of a
+supplier bill; it is read by Anthropic's Claude API (the image is sent to Anthropic). You then review it beside
+the photo, pick supplier/item matches, resolve total differences and duplicate warnings, and confirm.
+Nothing is written to purchases, items, suppliers or stock until you confirm.
+
+One-time setup:
+
+1. `sudo mkdir -p /var/lib/vendhan/bills && sudo chown www-data:www-data /var/lib/vendhan/bills && sudo chmod 750 /var/lib/vendhan/bills`
+2. `cp config/local.sample.php config/local.php` and set `ANTHROPIC_API_KEY` (or set the env var).
+3. Existing databases: `php tools/migrate.php` (adds the `purchase_bill_drafts` table, V001).
+
+Without an API key the feature still works as "photo beside manual entry". Tests: `php tests/run.php`
+(uses a throwaway `vendhan_test` database).

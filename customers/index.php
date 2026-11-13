@@ -1,0 +1,65 @@
+<?php
+$PAGE_TITLE = 'Customers';
+$NAV = 'customers';
+require_once __DIR__ . '/../includes/header.php';
+
+$search = trim(get('q'));
+$filter = get('filter');
+$ctype = get('type');
+$sort = get('sort') === 'name' ? 'name' : 'new';   // default: last added first
+$where = ['1=1']; $params = [];
+if (in_array($ctype, ['retail', 'dealer'], true)) { $where[] = 'customer_type = :ct'; $params['ct'] = $ctype; }
+if ($search !== '') { $where[] = '(name LIKE :s1 OR phone LIKE :s2 OR whatsapp LIKE :s3 OR vehicle_no LIKE :s4 OR legal_name LIKE :s5)'; $params['s1'] = $params['s2'] = $params['s3'] = $params['s4'] = $params['s5'] = "%$search%"; }
+
+$rows = all("SELECT * FROM customers WHERE " . implode(' AND ', $where) . " ORDER BY " . ($sort === 'name' ? 'name, id' : 'created_at DESC, id DESC') . " LIMIT 500", $params);
+$list = [];
+foreach ($rows as $c) {
+    $bal = customer_balance((int) $c['id']);
+    if ($filter === 'pending' && $bal <= 0.5) continue;
+    $list[] = $c + ['bal' => $bal];
+}
+$totalPending = array_sum(array_map(fn($c) => max(0, $c['bal']), $list));
+?>
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4 class="mb-0">Customers <span class="text-muted fs-6">· pending shown <?= inr($totalPending) ?></span></h4>
+  <a href="<?= url('customers/edit.php') ?>" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New Customer</a>
+</div>
+<div class="card mb-3"><div class="card-body py-2"><form class="row g-2">
+  <div class="col-md-3"><input class="form-control" name="q" value="<?= e($search) ?>" placeholder="Name, phone, vehicle no…"></div>
+  <div class="col-md-3"><select class="form-select" name="filter" onchange="this.form.submit()">
+    <option value="">All</option><option value="pending" <?= $filter === 'pending' ? 'selected' : '' ?>>With pending balance</option>
+  </select></div>
+  <div class="col-md-2"><select class="form-select" name="type" onchange="this.form.submit()">
+    <option value="">Retail + Dealer</option>
+    <option value="retail" <?= $ctype === 'retail' ? 'selected' : '' ?>>Retail only</option>
+    <option value="dealer" <?= $ctype === 'dealer' ? 'selected' : '' ?>>Dealers only</option>
+  </select></div>
+  <div class="col-md-2"><select class="form-select" name="sort" onchange="this.form.submit()">
+    <option value="">Newest first</option>
+    <option value="name" <?= $sort === 'name' ? 'selected' : '' ?>>Name A–Z</option>
+  </select></div>
+  <div class="col-md-2"><button class="btn btn-primary w-100">Search</button></div>
+</form></div></div>
+<div class="card"><div class="table-responsive">
+  <table class="table table-sm table-hover mb-0">
+    <thead><tr><th>Name</th><th>Phone</th><th>Vehicle</th><th>GSTIN</th><th class="text-nowrap">Created</th><th class="num">Balance</th><th></th></tr></thead>
+    <tbody>
+    <?php foreach ($list as $c): ?>
+      <tr>
+        <td><a href="<?= url('customers/view.php?id=' . $c['id']) ?>" class="fw-semibold"><?= e($c['name']) ?></a> <?= customer_type_badge($c['customer_type']) ?><?php if (trim((string) $c['legal_name']) !== '' && strcasecmp(trim($c['legal_name']), $c['name']) !== 0): ?><br><small class="text-muted"><?= e($c['legal_name']) ?></small><?php endif; ?></td>
+        <td><?= e($c['phone']) ?></td>
+        <td><?= e($c['vehicle_no']) ?> <span class="text-muted small"><?= e($c['vehicle_model']) ?></span></td>
+        <td><?= e($c['gstin']) ?></td>
+        <td class="text-nowrap small"><?php $ts = strtotime($c['created_at']); ?><?= date('d-m-Y', $ts) ?><?php if (date('H:i:s', $ts) !== '00:00:00'): ?> <span class="text-muted"><?= date('h:i A', $ts) ?></span><?php endif; ?></td>
+        <td class="num <?= $c['bal'] > 0.5 ? 'text-danger fw-semibold' : ($c['bal'] < -0.5 ? 'text-success' : '') ?>"><?= money($c['bal']) ?></td>
+        <td class="text-nowrap text-end">
+          <a class="btn btn-sm btn-outline-primary" href="<?= url('customers/edit.php?id=' . $c['id']) ?>"><i class="bi bi-pencil"></i></a>
+          <a class="btn btn-sm btn-outline-dark" href="<?= url('customers/view.php?id=' . $c['id']) ?>">Ledger</a>
+        </td>
+      </tr>
+    <?php endforeach; ?>
+    <?php if (!$list): ?><tr><td colspan="7" class="text-center text-muted py-4">No customers</td></tr><?php endif; ?>
+    </tbody>
+  </table>
+</div></div>
+<?php require_once __DIR__ . '/../includes/footer.php'; ?>

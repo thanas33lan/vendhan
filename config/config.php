@@ -1,0 +1,51 @@
+<?php
+// Vendhan Spare Parts Billing - configuration
+
+// Database login, secrets and machine-specific paths live in config/local.php (NOT in git — copy
+// config/local.sample.php). Any value can also come from an environment variable of the same name.
+if (is_file(__DIR__ . '/local.php')) {
+    require_once __DIR__ . '/local.php';
+}
+foreach ([
+    'DB_HOST' => 'localhost', 'DB_PORT' => 3306, 'DB_NAME' => 'vendhan',   // tests define DB_NAME first
+    'DB_USER' => 'root', 'DB_PASS' => '',
+    'BACKUP_DIR' => (getenv('HOME') ?: '/var/backups') . '/vendhan-backups',   // daily DB dumps (tools/backup.php)
+    'BACKUP_KEEP_DAYS' => 30, 'BACKUP_KEEP_MONTHS' => 12,
+] as $k => $def) {
+    if (!defined($k)) {
+        $env = getenv($k);
+        define($k, $env !== false && $env !== '' ? (is_int($def) ? (int) $env : $env) : $def);
+    }
+}
+
+// Filesystem root of the app (folder containing this config/ dir's parent).
+define('APP_ROOT', dirname(__DIR__));
+
+// Derive the URL path the app is served from by comparing against DOCUMENT_ROOT.
+// Works whether Apache points a vhost straight at APP_ROOT (=> "/") or serves it
+// as a sub-folder of a wider docroot (=> "/vendhan/"). Override by defining
+// VENDHAN_BASE_URL before this file loads if your setup is unusual.
+if (defined('VENDHAN_BASE_URL')) {
+    define('BASE_URL', rtrim(VENDHAN_BASE_URL, '/') . '/');
+} else {
+    $docRoot = str_replace('\\', '/', realpath($_SERVER['DOCUMENT_ROOT'] ?? '') ?: '');
+    $appRoot = str_replace('\\', '/', APP_ROOT);
+    if ($docRoot && str_starts_with($appRoot, $docRoot)) {
+        $sub = trim(substr($appRoot, strlen($docRoot)), '/');
+        define('BASE_URL', $sub === '' ? '/' : '/' . $sub . '/');
+    } else {
+        // Last resort: assume folder name under web root.
+        define('BASE_URL', '/' . basename($appRoot) . '/');
+    }
+}
+
+define('APP_NAME', 'Vendhan Auto Spares');
+
+date_default_timezone_set('Asia/Kolkata');
+
+foreach (['ANTHROPIC_API_KEY' => '', 'BILL_STORAGE_DIR' => '/var/lib/vendhan/bills', 'BILL_OCR_MODEL' => 'claude-opus-5-5'] as $k => $def) {
+    if (!defined($k)) {
+        $env = getenv($k);
+        define($k, $env !== false && $env !== '' ? $env : $def);
+    }
+}

@@ -1,0 +1,315 @@
+<?php
+/**
+ * Monthly GST report for the accountant: sales register (outward, GSTR-1), purchase register (inward / ITC, like the
+ * shop's Excel sheet: GSTIN of supplier, trade/legal name, invoice no/date/value, taxable, central, state tax),
+ * rate-wise and HSN summaries.
+ *
+ * Sales documents = GST bills to other customers + DIRECT CUSTOMERS day bills (one GST bill per day that merges
+ * that day's receipts 26A, 26B …). The receipts themselves are not separate GST invoices, so they are never listed.
+ */
+require_once APP_ROOT . '/includes/day_bill.php';
+
+/** ['from' => Y-m-01, 'to' => last day, 'ym' => Y-m, 'label' => 'November 2026'] for ?month=YYYY-MM (default: last month until the 10th, else this month). */
+function gst_month(?string $ym = null): array
+{
+    if (!$ym || !preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/', $ym)) {
+        $ym = (int) date('j') <= 10 ? date('Y-m', strtotime('first day of last month')) : date('Y-m');
+    }
+    $from = $ym . '-01';
+    return ['from' => $from, 'to' => date('Y-m-t', strtotime($from)), 'ym' => $ym, 'label' => date('F Y', strtotime($from))];
+}
+
+function gst_company_state(): string
+{
+    $c = (string) setting('company_state_code', '');
+    if ($c === '' && preg_match('/^\d{2}/', (string) setting('company_gstin', ''), $m)) $c = $m[0];
+    return $c;
+}
+
+/** Natural sort key for bill numbers: VEN2026-27/9 before VEN2026-27/10. */
+function gst_no_key(string $no): string
+{
+    return preg_replace_callback('/\d+/', fn($m) => str_pad($m[0], 10, '0', STR_PAD_LEFT), $no);
+}
+
+/**
+ * Sales register rows, one per GST invoice:
+ *   kind (invoice|day_bill), id, invoice_no, date, name, legal_name, gstin, pos (place-of-supply state code), b2b,
+ *   value, taxable, cgst, sgst, igst, open (day bill not yet closed), receipts (day bill only)
+ */
+function gst_sales_register(string $from, string $to): array
+{
+    $home = gst_company_state();
+    $rows = [];
+    foreach (all("SELECT i.*, c.legal_name, c.gstin, c.state_code
+                  FROM invoices i LEFT JOIN customers c ON c.id = i.customer_id
+                  WHERE i.invoice_type = 'gst' AND i.day_bill_id IS NULL AND i.invoice_date BETWEEN ? AND ?", [$from, $to]) as $i) {
+        $gstin = strtoupper(trim((string) $i['gstin']));
+        $pos = substr($gstin, 0, 2) ?: ($i['state_code'] ?: $home);
+        $rows[] = [
+            'kind' => 'invoice', 'id' => (int) $i['id'], 'invoice_no' => $i['invoice_no'], 'date' => $i['invoice_date'],
+            'name' => $i['customer_name'] ?: 'Walk-in', 'legal_name' => $i['legal_name'], 'gstin' => $gstin, 'pos' => $pos,
+            'b2b' => $gstin !== '', 'value' => (float) $i['total'], 'taxable' => (float) $i['taxable_value'],
+            'cgst' => (float) $i['cgst'], 'sgst' => (float) $i['sgst'], 'igst' => (float) $i['igst'], 'open' => false, 'receipts' => 0,
+        ];
+    }
+    $direct = direct_customer_id() ? one("SELECT * FROM customers WHERE id = ?", [direct_customer_id()]) : null;
+    foreach (all("SELECT d.*, COUNT(v.id) n, SUM(v.total) value, SUM(v.taxable_value) taxable, SUM(v.cgst) cgst, SUM(v.sgst) sgst, SUM(v.igst) igst
+                  FROM day_bills d JOIN invoices v ON v.day_bill_id = d.id
+                  WHERE d.status <> 'void' AND d.bill_date BETWEEN ? AND ? GROUP BY d.id", [$from, $to]) as $d) {
+        $rows[] = [
+            'kind' => 'day_bill', 'id' => (int) $d['id'], 'invoice_no' => $d['invoice_no'], 'date' => $d['bill_date'],
+            'name' => $direct['name'] ?? 'DIRECT CUSTOMERS', 'legal_name' => null, 'gstin' => '', 'pos' => $home, 'b2b' => false,
+            'value' => round((float) $d['value'], 2), 'taxable' => round((float) $d['taxable'], 2),
+            'cgst' => round((float) $d['cgst'], 2), 'sgst' => round((float) $d['sgst'], 2), 'igst' => round((float) $d['igst'], 2),
+            'open' => $d['status'] === 'open', 'receipts' => (int) $d['n'],
+        ];
+    }
+    usort($rows, fn($a, $b) => [$a['date'], gst_no_key($a['invoice_no'])] <=> [$b['date'], gst_no_key($b['invoice_no'])]);
+    return $rows;
+}
+
+/**
+ * Purchase register rows, one per supplier bill (input tax credit):
+ *   id, gstin, name, bill_no, date, value, taxable, cgst, sgst, igst, inter (other-state supplier → IGST)
+ */
+function gst_purchase_register(string $from, string $to): array
+{
+    $home = gst_company_state();
+    $rows = [];
+    foreach (all("SELECT p.*, s.name, s.gstin, s.state_code FROM purchases p JOIN suppliers s ON s.id = p.supplier_id
+                  WHERE p.bill_date BETWEEN ? AND ? ORDER BY p.bill_date, p.id", [$from, $to]) as $p) {
+        $gstin = strtoupper(trim((string) $p['gstin']));
+        $state = substr($gstin, 0, 2) ?: (string) $p['state_code'];
+        $inter = $home !== '' && $state !== '' && $state !== $home;
+        $gst = (float) $p['gst_amount'];
+        $cgst = $inter ? 0.0 : round($gst / 2, 2);
+        $rows[] = [
+            'id' => (int) $p['id'], 'gstin' => $gstin, 'name' => $p['name'], 'bill_no' => (string) $p['bill_no'], 'date' => $p['bill_date'],
+            'value' => (float) $p['total'], 'taxable' => (float) $p['subtotal'],
+            'cgst' => $cgst, 'sgst' => $inter ? 0.0 : round($gst - $cgst, 2), 'igst' => $inter ? $gst : 0.0, 'inter' => $inter,
+        ];
+    }
+    return $rows;
+}
+
+/** Rate-wise totals: [rate => [taxable, cgst, sgst, igst]] for sales (from bill lines) or purchases. */
+function gst_rate_summary(string $kind, string $from, string $to): array
+{
+    $home = gst_company_state();
+    if ($kind === 'sales') {
+        $rows = all("SELECT ii.gst_rate rate, SUM(ii.taxable_amount) taxable, SUM(ii.cgst) cgst, SUM(ii.sgst) sgst, SUM(ii.igst) igst
+                     FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
+                     LEFT JOIN day_bills d ON d.id = i.day_bill_id
+                     WHERE i.invoice_type = 'gst' AND COALESCE(d.bill_date, i.invoice_date) BETWEEN ? AND ?
+                     GROUP BY ii.gst_rate ORDER BY ii.gst_rate", [$from, $to]);
+    } else {
+        // each bill's own taxable value and GST (as on the supplier's invoice) spread over its GST rates in the
+        // proportion of its lines, so the totals always equal the purchase register
+        $rows = [];
+        $lines = [];
+        foreach (all("SELECT pi.purchase_id, pi.gst_rate, SUM(pi.amount) amt, SUM(pi.amount * pi.gst_rate / 100) gst
+                      FROM purchase_items pi JOIN purchases p ON p.id = pi.purchase_id
+                      WHERE p.bill_date BETWEEN ? AND ? GROUP BY pi.purchase_id, pi.gst_rate", [$from, $to]) as $l) $lines[$l['purchase_id']][] = $l;
+        foreach (gst_purchase_register($from, $to) as $p) {
+            $ls = $lines[$p['id']] ?? [['gst_rate' => $p['taxable'] > 0 ? round(($p['cgst'] + $p['sgst'] + $p['igst']) / $p['taxable'] * 100) : 0, 'amt' => 1, 'gst' => 1]];
+            $amt = array_sum(array_column($ls, 'amt')); $gst = array_sum(array_column($ls, 'gst'));
+            foreach ($ls as $l) {
+                $k = (string) (float) $l['gst_rate'];
+                $rows[$k] ??= ['rate' => $l['gst_rate'], 'taxable' => 0, 'cgst' => 0, 'sgst' => 0, 'igst' => 0];
+                $rows[$k]['taxable'] += $amt > 0 ? $p['taxable'] * $l['amt'] / $amt : 0;
+                $sh = $gst > 0 ? $l['gst'] / $gst : 0;
+                foreach (['cgst', 'sgst', 'igst'] as $t) $rows[$k][$t] += $p[$t] * $sh;
+            }
+        }
+        ksort($rows, SORT_NUMERIC);
+        $rows = array_values($rows);
+    }
+    return array_map(fn($r) => ['rate' => (float) $r['rate'], 'taxable' => round((float) $r['taxable'], 2), 'cgst' => round((float) $r['cgst'], 2),
+                                'sgst' => round((float) $r['sgst'], 2), 'igst' => round((float) $r['igst'], 2)], $rows);
+}
+
+/** HSN-wise summary of sales (GSTR-1 table 12): hsn, rate, uqc, qty, value, taxable, cgst, sgst, igst. */
+function gst_hsn_summary(string $from, string $to): array
+{
+    return all("SELECT COALESCE(NULLIF(TRIM(ii.hsn_code), ''), '—') hsn, ii.gst_rate rate, COALESCE(MAX(it.unit), 'NOS') uqc,
+                       SUM(ii.qty) qty, SUM(ii.amount) value, SUM(ii.taxable_amount) taxable,
+                       SUM(ii.cgst) cgst, SUM(ii.sgst) sgst, SUM(ii.igst) igst
+                FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
+                LEFT JOIN day_bills d ON d.id = i.day_bill_id LEFT JOIN items it ON it.id = ii.item_id
+                WHERE i.invoice_type = 'gst' AND COALESCE(d.bill_date, i.invoice_date) BETWEEN ? AND ?
+                GROUP BY hsn, ii.gst_rate ORDER BY hsn, ii.gst_rate", [$from, $to]);
+}
+
+/** Column sums of a register. */
+function gst_totals(array $rows): array
+{
+    $t = [];
+    foreach (['value', 'taxable', 'cgst', 'sgst', 'igst'] as $k) $t[$k] = round(array_sum(array_column($rows, $k)), 2);
+    $t['tax'] = round($t['cgst'] + $t['sgst'] + $t['igst'], 2);
+    return $t;
+}
+
+function gst_rate_label($r): string
+{
+    return rtrim(rtrim(number_format((float) $r, 2, '.', ''), '0'), '.') . '%';
+}
+
+/** Send rows as a CSV download (opens in Excel). Numbers are written plain so Excel can add them up. */
+function gst_send_csv(string $filename, array $head, array $rows, ?array $foot = null): void
+{
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="' . $filename . '"');
+    header('Cache-Control: private, no-store');
+    $out = fopen('php://output', 'w');
+    fwrite($out, "\xEF\xBB\xBF");   // BOM so Excel reads ₹ / Tamil names as UTF-8
+    fputcsv($out, $head, ',', '"', '');
+    foreach ($rows as $r) fputcsv($out, $r, ',', '"', '');
+    if ($foot) fputcsv($out, $foot, ',', '"', '');
+    fclose($out);
+}
+
+/**
+ * Build one PDF holding every sales GST bill of the month (cover register first), for the auditor.
+ * Built in a private temporary folder and returned as bytes; the folder is always removed, so nothing stays on disk.
+ */
+function gst_auditor_pdf(array $M): string
+{
+    require_once APP_ROOT . '/includes/invoice_pdf.php';
+    $rows = gst_sales_register($M['from'], $M['to']);
+    if (!$rows) throw new RuntimeException('No GST sales bills in ' . $M['label'] . '.');
+    if ($open = array_filter($rows, fn($r) => $r['open'])) {
+        throw new RuntimeException('Close the day bill ' . implode(', ', array_column($open, 'invoice_no')) . ' first — its GST bill is not final yet.');
+    }
+    $bin = trim((string) shell_exec('command -v pdfunite 2>/dev/null'));
+    if ($bin === '') throw new RuntimeException('pdfunite (poppler-utils) is not installed on the server.');
+
+    $dir = sys_get_temp_dir() . '/vendhan_auditor_' . bin2hex(random_bytes(6));
+    if (!@mkdir($dir, 0700)) throw new RuntimeException('Cannot create a temporary folder.');
+    try {
+        $files = [];
+        $cover = gst_pdf_render(gst_report_html($M, ['sales'], true));
+        file_put_contents($files[] = "$dir/000_register.pdf", $cover->output());
+        foreach ($rows as $n => $r) {
+            [, $bytes] = $r['kind'] === 'day_bill' ? day_bill_pdf_bytes($r['id']) : invoice_pdf_saved($r['id']);
+            file_put_contents($files[] = sprintf('%s/%04d.pdf', $dir, $n + 1), $bytes);
+        }
+        $out = "$dir/all.pdf";
+        exec(escapeshellarg($bin) . ' ' . implode(' ', array_map('escapeshellarg', $files)) . ' ' . escapeshellarg($out) . ' 2>&1', $msg, $rc);
+        if ($rc !== 0 || !is_file($out)) throw new RuntimeException('Could not join the bill PDFs: ' . implode(' ', $msg));
+        return file_get_contents($out);
+    } finally {
+        foreach (glob("$dir/*") ?: [] as $f) @unlink($f);
+        @rmdir($dir);
+    }
+}
+
+/** dompdf render of a GST report page (A4 landscape) with page numbers; returns the Dompdf object. */
+function gst_pdf_render(string $html): Dompdf\Dompdf
+{
+    require_once APP_ROOT . '/includes/invoice_pdf.php';
+    $opt = new Dompdf\Options();
+    $opt->set('isRemoteEnabled', false);
+    $opt->set('defaultFont', 'DejaVu Sans');
+    $opt->setChroot(APP_ROOT);
+    $pdf = new Dompdf\Dompdf($opt);
+    $pdf->loadHtml($html, 'UTF-8');
+    $pdf->setPaper('A4', 'landscape');
+    $pdf->render();
+    $c = $pdf->getCanvas();
+    $c->page_text($c->get_width() - 98, $c->get_height() - 24, 'Page {PAGE_NUM} of {PAGE_COUNT}', $pdf->getFontMetrics()->getFont('DejaVu Sans'), 6.5, [0.42, 0.45, 0.5]);
+    return $pdf;
+}
+
+/**
+ * Printable GST report (A4 landscape HTML for dompdf). $parts: any of sales, purchase, summary.
+ * $cover = the register page placed in front of the bills in the auditor PDF.
+ */
+function gst_report_html(array $M, array $parts = ['summary', 'sales', 'purchase'], bool $cover = false): string
+{
+    $sales = gst_sales_register($M['from'], $M['to']);
+    $purch = gst_purchase_register($M['from'], $M['to']);
+    $st = gst_totals($sales); $pt = gst_totals($purch);
+    $d = fn($x) => date('d/m/Y', strtotime($x));
+    $m = fn($x) => money($x);
+    ob_start(); ?>
+<!doctype html><html><head><meta charset="utf-8"><style>
+  @page { size: A4 landscape; margin: 12mm 10mm 14mm; }
+  body { font-family: 'DejaVu Sans', sans-serif; font-size: 7.6pt; color: #111; }
+  h1 { font-size: 13pt; margin: 0; } h2 { font-size: 10pt; margin: 12px 0 4px; }
+  .muted { color: #555; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border: 0.6px solid #777; padding: 2.5px 4px; vertical-align: top; }
+  th { background: #e9edf3; font-weight: bold; text-align: center; }
+  td.n, th.n { text-align: right; white-space: nowrap; }
+  tfoot td { font-weight: bold; background: #f4f6f9; }
+  .warn { color: #b00; }
+  .brk { page-break-before: always; }
+  .sum td { font-size: 8.5pt; }
+</style></head><body>
+  <table style="border:0"><tr>
+    <td style="border:0"><h1><?= e(company_name()) ?> — <?= $cover ? 'Sales GST Bills' : 'GST Report' ?>, <?= e($M['label']) ?></h1>
+      <div class="muted"><?= e(setting('company_address', '')) ?><?= setting('company_gstin') ? ' · GSTIN: <b>' . e(setting('company_gstin')) . '</b>' : '' ?></div></td>
+    <td class="n muted" style="border:0">Period <?= $d($M['from']) ?> to <?= $d($M['to']) ?><br>Generated <?= date('d/m/Y h:i A') ?></td>
+  </tr></table>
+
+<?php if (in_array('summary', $parts, true)):
+  $out = $st['tax']; $in = $pt['tax']; ?>
+  <h2>Summary</h2>
+  <table class="sum" style="width:70%">
+    <thead><tr><th></th><th class="n">Bills</th><th class="n">Invoice Value</th><th class="n">Taxable Value</th><th class="n">Central Tax</th><th class="n">State/UT Tax</th><th class="n">Integrated Tax</th><th class="n">Total Tax</th></tr></thead>
+    <tbody>
+      <tr><td>Sales (output tax)</td><td class="n"><?= count($sales) ?></td><td class="n"><?= $m($st['value']) ?></td><td class="n"><?= $m($st['taxable']) ?></td><td class="n"><?= $m($st['cgst']) ?></td><td class="n"><?= $m($st['sgst']) ?></td><td class="n"><?= $m($st['igst']) ?></td><td class="n"><?= $m($out) ?></td></tr>
+      <tr><td>Purchases (input tax credit)</td><td class="n"><?= count($purch) ?></td><td class="n"><?= $m($pt['value']) ?></td><td class="n"><?= $m($pt['taxable']) ?></td><td class="n"><?= $m($pt['cgst']) ?></td><td class="n"><?= $m($pt['sgst']) ?></td><td class="n"><?= $m($pt['igst']) ?></td><td class="n"><?= $m($in) ?></td></tr>
+    </tbody>
+    <tfoot><tr><td colspan="4"><?= $out >= $in ? 'Net GST payable (output − input)' : 'Excess input tax credit (carried forward)' ?></td>
+      <td class="n"><?= $m($st['cgst'] - $pt['cgst']) ?></td><td class="n"><?= $m($st['sgst'] - $pt['sgst']) ?></td><td class="n"><?= $m($st['igst'] - $pt['igst']) ?></td><td class="n"><?= $m(abs($out - $in)) ?></td></tr></tfoot>
+  </table>
+  <table style="margin-top:8px"><tr>
+  <?php foreach (['sales' => 'Sales by GST rate', 'purchase' => 'Purchases by GST rate'] as $k => $title): $rs = gst_rate_summary($k, $M['from'], $M['to']); ?>
+    <td style="border:0;width:50%;padding:0 6px 0 0"><h2><?= $title ?></h2><table>
+      <thead><tr><th>Rate</th><th class="n">Taxable</th><th class="n">Central Tax</th><th class="n">State/UT Tax</th><th class="n">Integrated Tax</th></tr></thead>
+      <tbody><?php foreach ($rs as $r): ?><tr><td><?= gst_rate_label($r['rate']) ?></td><td class="n"><?= $m($r['taxable']) ?></td><td class="n"><?= $m($r['cgst']) ?></td><td class="n"><?= $m($r['sgst']) ?></td><td class="n"><?= $m($r['igst']) ?></td></tr><?php endforeach; ?>
+      <?php if (!$rs): ?><tr><td colspan="5" class="muted">None</td></tr><?php endif; ?></tbody>
+    </table></td>
+  <?php endforeach; ?>
+  </tr></table>
+<?php endif; ?>
+
+<?php if (in_array('sales', $parts, true)): ?>
+  <h2 class="<?= in_array('summary', $parts, true) ? 'brk' : '' ?>">Sales Register (outward supplies) — <?= count($sales) ?> bills</h2>
+  <table>
+    <thead><tr><th>#</th><th>GSTIN of buyer</th><th>Trade/Legal name</th><th>Invoice number</th><th>Invoice Date</th><th>Type</th><th class="n">Invoice Value (₹)</th><th class="n">Taxable Value (₹)</th><th class="n">Central Tax (₹)</th><th class="n">State/UT Tax (₹)</th><th class="n">Integrated Tax (₹)</th></tr></thead>
+    <tbody>
+    <?php foreach ($sales as $i => $r): ?>
+      <tr><td class="n"><?= $i + 1 ?></td><td><?= e($r['gstin'] ?: '—') ?></td>
+        <td><?= e($r['name']) ?><?= $r['legal_name'] && strcasecmp($r['legal_name'], $r['name']) ? ' / ' . e($r['legal_name']) : '' ?><?= $r['kind'] === 'day_bill' ? ' <span class="muted">(day bill, ' . $r['receipts'] . ' receipts)</span>' : '' ?><?= $r['open'] ? ' <b class="warn">OPEN</b>' : '' ?></td>
+        <td><?= e($r['invoice_no']) ?></td><td><?= $d($r['date']) ?></td><td><?= $r['b2b'] ? 'B2B' : 'B2C' ?></td>
+        <td class="n"><?= $m($r['value']) ?></td><td class="n"><?= $m($r['taxable']) ?></td><td class="n"><?= $m($r['cgst']) ?></td><td class="n"><?= $m($r['sgst']) ?></td><td class="n"><?= $m($r['igst']) ?></td></tr>
+    <?php endforeach; ?>
+    <?php if (!$sales): ?><tr><td colspan="11" class="muted">No GST sales bills</td></tr><?php endif; ?>
+    </tbody>
+    <tfoot><tr><td colspan="6">Total</td><td class="n"><?= $m($st['value']) ?></td><td class="n"><?= $m($st['taxable']) ?></td><td class="n"><?= $m($st['cgst']) ?></td><td class="n"><?= $m($st['sgst']) ?></td><td class="n"><?= $m($st['igst']) ?></td></tr></tfoot>
+  </table>
+  <?php if ($cover): ?><p class="muted">The <?= count($sales) ?> GST bills listed above follow, in this order.</p><?php endif; ?>
+<?php endif; ?>
+
+<?php if (in_array('purchase', $parts, true)): ?>
+  <h2 class="brk">Purchase Register (inward supplies / input tax credit) — <?= count($purch) ?> bills</h2>
+  <table>
+    <thead><tr><th>#</th><th>GSTIN of supplier</th><th>Trade/Legal name</th><th>Invoice number</th><th>Invoice Date</th><th class="n">Invoice Value (₹)</th><th class="n">Taxable Value (₹)</th><th class="n">Central Tax (₹)</th><th class="n">State/UT Tax (₹)</th><th class="n">Integrated Tax (₹)</th></tr></thead>
+    <tbody>
+    <?php foreach ($purch as $i => $r): ?>
+      <tr><td class="n"><?= $i + 1 ?></td><td><?= $r['gstin'] !== '' ? e($r['gstin']) : '<span class="warn">missing</span>' ?></td><td><?= e($r['name']) ?></td>
+        <td><?= $r['bill_no'] !== '' ? e($r['bill_no']) : '<span class="warn">missing</span>' ?></td><td><?= $d($r['date']) ?></td>
+        <td class="n"><?= $m($r['value']) ?></td><td class="n"><?= $m($r['taxable']) ?></td><td class="n"><?= $m($r['cgst']) ?></td><td class="n"><?= $m($r['sgst']) ?></td><td class="n"><?= $m($r['igst']) ?></td></tr>
+    <?php endforeach; ?>
+    <?php if (!$purch): ?><tr><td colspan="10" class="muted">No purchases</td></tr><?php endif; ?>
+    </tbody>
+    <tfoot><tr><td colspan="5">Total</td><td class="n"><?= $m($pt['value']) ?></td><td class="n"><?= $m($pt['taxable']) ?></td><td class="n"><?= $m($pt['cgst']) ?></td><td class="n"><?= $m($pt['sgst']) ?></td><td class="n"><?= $m($pt['igst']) ?></td></tr></tfoot>
+  </table>
+<?php endif; ?>
+</body></html>
+<?php
+    return ob_get_clean();
+}

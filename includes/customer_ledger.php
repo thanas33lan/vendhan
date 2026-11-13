@@ -1,0 +1,287 @@
+<?php
+/**
+ * Customer ledger statement for a date range: opening balance, dated debit/credit rows with running
+ * balance, and closing balance. Used by customers/view.php and the statement PDF (customers/statement_pdf.php).
+ *
+ * Debits  = bills (invoices.total, on invoice_date).
+ * Credits = amount paid at billing (invoices.paid_amount, on invoice_date) + later collections (customer_payments).
+ * Opening = customers.opening_balance + everything dated before $from.
+ */
+
+function customer_ledger(int $customerId, string $from, string $to): array
+{
+    $c = one("SELECT * FROM customers WHERE id = ?", [$customerId]);
+    if (!$c) throw new RuntimeException("Customer $customerId not found");
+    $f = $from ?: '1000-01-01';
+    $t = $to ?: '9999-12-31';
+
+    $opening = (float) $c['opening_balance'];
+    if ($from) {
+        $P = [$customerId, $from];
+        $opening += (float) scalar("SELECT COALESCE(SUM(total - paid_amount),0) FROM invoices WHERE customer_id = ? AND invoice_date < ?", $P)
+                  - (float) scalar("SELECT COALESCE(SUM(amount),0) FROM customer_payments WHERE customer_id = ? AND paid_on < ?", $P);
+    }
+
+    $rows = [];
+    foreach (all("SELECT id, invoice_no, invoice_date, total, paid_amount FROM invoices
+                  WHERE customer_id = ? AND invoice_date BETWEEN ? AND ? ORDER BY invoice_date, id", [$customerId, $f, $t]) as $i) {
+        $rows[] = ['date' => $i['invoice_date'], 'k' => 0, 'id' => (int) $i['id'], 'type' => 'bill', 'invoice_id' => (int) $i['id'],
+                   'ref' => $i['invoice_no'], 'particulars' => 'Sales bill', 'debit' => (float) $i['total'], 'credit' => 0.0];
+        if (abs((float) $i['paid_amount']) > 0.004) {
+            $rows[] = ['date' => $i['invoice_date'], 'k' => 1, 'id' => (int) $i['id'], 'type' => 'paid_at_bill', 'invoice_id' => (int) $i['id'],
+                       'ref' => $i['invoice_no'], 'particulars' => 'Paid at billing', 'debit' => 0.0, 'credit' => (float) $i['paid_amount']];
+        }
+    }
+    foreach (all("SELECT p.*, i.invoice_no FROM customer_payments p LEFT JOIN invoices i ON i.id = p.invoice_id
+                  WHERE p.customer_id = ? AND p.paid_on BETWEEN ? AND ? ORDER BY p.paid_on, p.id", [$customerId, $f, $t]) as $p) {
+        $part = 'Payment received' . ($p['mode'] ? ' (' . $p['mode'] . ')' : '');
+        if ($p['note'] && $p['note'] !== 'Against ' . $p['invoice_no']) $part .= ' – ' . $p['note'];
+        $rows[] = ['date' => $p['paid_on'], 'k' => 2, 'id' => (int) $p['id'], 'type' => 'payment', 'invoice_id' => $p['invoice_id'] ? (int) $p['invoice_id'] : null,
+                   'ref' => $p['invoice_no'] ?: '', 'particulars' => $part, 'debit' => 0.0, 'credit' => (float) $p['amount'],
+                   'mode' => $p['mode'], 'note' => $p['note']];
+    }
+    usort($rows, fn($a, $b) => [$a['date'], $a['k'], $a['id']] <=> [$b['date'], $b['k'], $b['id']]);
+
+    $bal = $opening;
+    $debit = $credit = 0.0;
+    foreach ($rows as &$r) {
+        // Negative entries go to the other column: refund paid out to the customer = debit, negative bill (return) = credit.
+        if ($r['credit'] < 0) {
+            [$r['debit'], $r['credit']] = [-$r['credit'], 0.0];
+            $r['particulars'] = preg_replace('/^Payment received/', 'Paid to customer', $r['particulars']);
+        } elseif ($r['debit'] < 0) {
+            [$r['credit'], $r['debit']] = [-$r['debit'], 0.0];
+        }
+        $bal += $r['debit'] - $r['credit'];
+        $r['balance'] = round($bal, 2);
+        $debit += $r['debit'];
+        $credit += $r['credit'];
+    }
+    unset($r);
+
+    return ['customer' => $c, 'from' => $from, 'to' => $to, 'opening' => round($opening, 2), 'rows' => $rows,
+            'debit' => round($debit, 2), 'credit' => round($credit, 2), 'closing' => round($bal, 2)];
+}
+
+/**
+ * One day's account summary for the WhatsApp due-reminder image:
+ * opening balance (before $date), that day's bill items and total, amount received that day, balance at the end of the day.
+ */
+function customer_day_summary(int $customerId, string $date): array
+{
+    $L = customer_ledger($customerId, $date, $date);
+    $items = all("SELECT i.invoice_no, ii.description, ii.qty, ii.amount FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
+                  WHERE i.customer_id = ? AND i.invoice_date = ? ORDER BY i.id, ii.id", [$customerId, $date]);
+    $billTotal = (float) scalar("SELECT COALESCE(SUM(total), 0) FROM invoices WHERE customer_id = ? AND invoice_date = ?", [$customerId, $date]);
+    $itemSum = array_sum(array_map(fn($r) => (float) $r['amount'], $items));
+    return [
+        'date'     => $date,
+        'opening'  => $L['opening'],
+        'items'    => array_map(fn($r) => ['bill' => $r['invoice_no'], 'name' => $r['description'],
+                                           'qty' => rtrim(rtrim((string) $r['qty'], '0'), '.'), 'amount' => round((float) $r['amount'], 2)], $items),
+        'round_off'=> round($billTotal - $itemSum, 2),   // bills are rounded to the rupee
+        'sales'    => round($billTotal, 2),
+        'received' => $L['credit'],
+        'balance'  => $L['closing'],
+    ];
+}
+
+/**
+ * Day-wise timeline for the WhatsApp due-reminder image: pending balance before $from, then every sale ("given")
+ * and payment ("received") from $from to $to in the order they happened, each with the running amount due.
+ * Payment rows that were only split across bills (same date, time, mode and note) are shown as one payment.
+ */
+function customer_timeline(int $customerId, string $from, string $to): array
+{
+    $L = customer_ledger($customerId, $from, $to);
+    $time = function (?string $created, $accountOnly): string {
+        // imported entries (credit book / old software) have no real time of day
+        if (!$created || $accountOnly || in_array(substr($created, 11), ['00:00:00', ''], true)) return '';
+        return date('h:i A', strtotime($created));
+    };
+    $ev = [];
+    foreach ($L['rows'] as $n => $r) {
+        $sale = $r['debit'] > 0;
+        $e = ['date' => $r['date'], 'kind' => $sale ? 'sale' : 'received', 'amount' => $sale ? $r['debit'] : $r['credit'],
+              'ref' => $r['ref'], 'note' => '', 'time' => '', 'sort' => '', 'n' => $n];
+        if ($r['type'] === 'payment') {
+            $p = one("SELECT created_at, account_only, mode, note FROM customer_payments WHERE id = ?", [$r['id']]);
+            $note = trim((string) $p['note']);
+            if (($r['ref'] !== '' && $note === 'Against ' . $r['ref']) || $note === 'Received') $note = '';
+            $e['note'] = $sale ? 'Paid to customer' . ($note !== '' ? ' – ' . $note : '') : ($note !== '' ? $note : (string) $p['mode']);
+            $e['mode'] = (string) $p['mode'];
+            $e['time'] = $time($p['created_at'], $p['account_only']);
+            $e['sort'] = (string) $p['created_at'];
+        } else {
+            $i = one("SELECT created_at, account_only, payment_mode FROM invoices WHERE id = ?", [$r['invoice_id']]);
+            if ($r['type'] === 'bill') {
+                $items = all("SELECT description, qty FROM invoice_items WHERE invoice_id = ? ORDER BY id", [$r['invoice_id']]);
+                $e['note'] = implode(', ', array_map(fn($x) => $x['description'] . ((float) $x['qty'] != 1 ? ' ×' . rtrim(rtrim((string) $x['qty'], '0'), '.') : ''), $items));
+            } else {
+                $e['note'] = 'Paid at billing' . ($i['payment_mode'] ? ' (' . $i['payment_mode'] . ')' : '');
+            }
+            $e['time'] = $time($i['created_at'], $i['account_only']);
+            $e['sort'] = (string) $i['created_at'];
+        }
+        // one payment split over several bills -> one entry
+        $prev = $ev ? $ev[count($ev) - 1] : null;
+        if ($r['type'] === 'payment' && $prev && ($prev['payment'] ?? false) && $prev['kind'] === $e['kind'] && $prev['date'] === $e['date']
+            && $prev['sort'] === $e['sort'] && $prev['note'] === $e['note']) {
+            $ev[count($ev) - 1]['amount'] = round($prev['amount'] + $e['amount'], 2);
+            continue;
+        }
+        $e['payment'] = $r['type'] === 'payment';
+        $ev[] = $e;
+    }
+    // in the order they happened that day (sale at 9 PM after a payment at noon)
+    usort($ev, fn($a, $b) => [$a['date'], substr($a['sort'], 0, 10) === $a['date'] ? $a['sort'] : '', $a['n']]
+                          <=> [$b['date'], substr($b['sort'], 0, 10) === $b['date'] ? $b['sort'] : '', $b['n']]);
+    $due = $L['opening'];
+    $sales = $received = 0.0;
+    foreach ($ev as &$e) {
+        $due = round($due + ($e['kind'] === 'sale' ? $e['amount'] : -$e['amount']), 2);
+        $e['due'] = $due;
+        if ($e['kind'] === 'sale') $sales += $e['amount']; else $received += $e['amount'];
+        unset($e['sort'], $e['n'], $e['payment']);
+    }
+    unset($e);
+    return ['from' => $from, 'to' => $to, 'opening' => $L['opening'], 'events' => $ev,
+            'sales' => round($sales, 2), 'received' => round($received, 2), 'balance' => $L['closing']];
+}
+
+/** "1,234.50 Dr" / "1,234.50 Cr" */
+function drcr($n): string
+{
+    return money(abs($n)) . (abs($n) < 0.005 ? '' : ($n > 0 ? ' Dr' : ' Cr'));
+}
+
+function customer_statement_pdf_name(array $L): string
+{
+    require_once APP_ROOT . '/includes/invoice_pdf.php';
+    $d = fn($x) => strtolower(date('d_M_Y', strtotime($x)));
+    $span = $L['from'] ? $d($L['from']) . '_to_' . $d($L['to'] ?: today()) : 'upto_' . $d($L['to'] ?: today());
+    return pdf_slug($L['customer']['name']) . '_statement_' . $span . '.pdf';
+}
+
+function customer_statement_pdf_bytes(array $L): string
+{
+    require_once APP_ROOT . '/includes/invoice_pdf.php';   // dompdf autoload + pdf_image_uri()
+    $c    = $L['customer'];
+    $logo = pdf_image_uri(APP_ROOT . '/' . ltrim((string) setting('company_logo', ''), '/'), 300);
+    $addr = trim(preg_replace('/\s*\n\s*/', ', ', (string) setting('company_address', '')));
+    $ph   = setting('company_phone', '');
+    $mail = setting('company_email', '');
+    $gstin = setting('company_gstin', '');
+    $d = fn($x) => date('d-m-Y', strtotime($x));
+    $period = !$L['from'] && !$L['to'] ? 'All transactions up to ' . $d(today())
+        : ($L['from'] ? $d($L['from']) : 'Start') . '  to  ' . $d($L['to'] ?: today());
+
+    ob_start(); ?>
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  @page { size: A4; margin: 26pt 26pt 38pt 26pt; }
+  body { font-family: "DejaVu Sans", sans-serif; font-size: 8pt; color: #1f2937; margin: 0; line-height: 1.35; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { padding: 0; vertical-align: top; }
+  .r { text-align: right; } .b { font-weight: bold; } .navy { color: #1e3a8a; } .muted { color: #6b7280; }
+  .co { font-size: 16pt; font-weight: bold; color: #1e3a8a; }
+  .doc-title { background: #1e3a8a; color: #fff; font-size: 11pt; font-weight: bold; letter-spacing: 1.2pt; text-align: center; padding: 6pt 0; }
+  .accent { height: 3pt; background: #2b8fcb; margin: 8pt 0; }
+  .box { border: 0.75pt solid #cbd5e1; padding: 6pt 8pt; }
+  .lbl { font-size: 6.8pt; letter-spacing: .6pt; text-transform: uppercase; color: #6b7280; font-weight: bold; }
+  .sum td { border: 0.75pt solid #cbd5e1; padding: 5pt 7pt; width: 25%; }
+  .sum .v { font-size: 10pt; font-weight: bold; margin-top: 2pt; }
+  .led { margin-top: 10pt; }
+  .led thead { display: table-header-group; }
+  .led th { background: #1e3a8a; color: #fff; font-size: 7pt; padding: 5pt 4pt; text-align: left; }
+  .led th.r { text-align: right; }
+  .led td { padding: 4pt 4pt; border-bottom: 0.5pt solid #e5e7eb; font-size: 7.8pt; }
+  .led tr.alt td { background: #f8fafc; }
+  .led tr.ob td, .led tfoot td { background: #eef2fb; font-weight: bold; }
+  .led tfoot td { border-top: 1pt solid #1e3a8a; border-bottom: 1pt solid #1e3a8a; padding: 5pt 4pt; }
+  .dr { color: #b91c1c; } .cr { color: #15803d; }
+</style></head>
+<body>
+  <table>
+    <tr>
+      <td style="width:62pt; vertical-align:middle"><?php if ($logo): ?><img src="<?= $logo ?>" style="width:56pt"><?php endif; ?></td>
+      <td style="padding-left:6pt; vertical-align:middle">
+        <div class="co"><?= e(strtoupper(company_name())) ?></div>
+        <div style="font-size:7.6pt; color:#374151">
+          <?= e($addr) ?><br>
+          <?php if ($ph): ?>Ph: <?= e($ph) ?><?php endif; ?><?php if ($ph && $mail): ?> &nbsp;|&nbsp; <?php endif; ?><?= e($mail) ?>
+          <?php if ($gstin): ?><br><b class="navy">GSTIN: <?= e($gstin) ?></b><?php endif; ?>
+        </div>
+      </td>
+      <td style="width:170pt; vertical-align:middle">
+        <div class="doc-title">ACCOUNT STATEMENT</div>
+        <div style="text-align:center; font-size:7.4pt; padding-top:4pt"><?= e($period) ?></div>
+      </td>
+    </tr>
+  </table>
+  <div class="accent"></div>
+
+  <table>
+    <tr>
+      <td style="width:55%; padding-right:6pt"><div class="box">
+        <div class="lbl">Customer</div>
+        <div class="b" style="font-size:9.5pt; color:#111827; margin-top:2pt"><?= e(strtoupper($c['name'])) ?></div>
+        <?php if (trim((string) $c['legal_name']) !== '' && strcasecmp(trim($c['legal_name']), $c['name']) !== 0): ?><div>Legal Name: <b><?= e($c['legal_name']) ?></b></div><?php endif; ?>
+        <?php if (trim((string) $c['address']) !== ''): ?><div><?= nl2br(e(trim($c['address']))) ?></div><?php endif; ?>
+        <?php if ($c['phone']): ?><div>Ph: <?= e($c['phone']) ?></div><?php endif; ?>
+        <?php if ($c['gstin']): ?><div>GSTIN: <b class="navy"><?= e($c['gstin']) ?></b></div><?php endif; ?>
+        <?php if ($c['vehicle_no']): ?><div>Vehicle: <?= e($c['vehicle_no']) ?></div><?php endif; ?>
+      </div></td>
+      <td><div class="box">
+        <div class="lbl">Statement Date</div><div class="b" style="margin-top:2pt"><?= $d(today()) ?></div>
+        <div class="lbl" style="margin-top:5pt">Balance as on <?= $d($L['to'] && $L['to'] < today() ? $L['to'] : today()) ?></div>
+        <div class="b <?= $L['closing'] > 0.005 ? 'dr' : 'cr' ?>" style="font-size:12pt; margin-top:2pt">Rs. <?= drcr($L['closing']) ?></div>
+      </div></td>
+    </tr>
+  </table>
+
+  <table class="sum" style="margin-top:8pt">
+    <tr>
+      <td><div class="lbl">Opening Balance</div><div class="v"><?= drcr($L['opening']) ?></div></td>
+      <td><div class="lbl">Total Billed</div><div class="v dr"><?= money($L['debit']) ?></div></td>
+      <td><div class="lbl">Total Received</div><div class="v cr"><?= money($L['credit']) ?></div></td>
+      <td><div class="lbl">Closing Balance</div><div class="v"><?= drcr($L['closing']) ?></div></td>
+    </tr>
+  </table>
+
+  <table class="led">
+    <thead><tr>
+      <th style="width:52pt">Date</th><th>Particulars</th><th style="width:96pt">Bill No.</th>
+      <th class="r" style="width:62pt">Debit</th><th class="r" style="width:62pt">Credit</th><th class="r" style="width:76pt">Balance</th>
+    </tr></thead>
+    <tbody>
+      <tr class="ob"><td><?= $L['from'] ? $d($L['from']) : '' ?></td><td colspan="4">Opening Balance</td><td class="r"><?= drcr($L['opening']) ?></td></tr>
+      <?php foreach ($L['rows'] as $n => $r): ?>
+      <tr class="<?= $n % 2 ? 'alt' : '' ?>">
+        <td><?= $d($r['date']) ?></td>
+        <td><?= e($r['particulars']) ?></td>
+        <td><?= e($r['ref']) ?></td>
+        <td class="r"><?= $r['debit'] ? money($r['debit']) : '' ?></td>
+        <td class="r"><?= $r['credit'] ? money($r['credit']) : '' ?></td>
+        <td class="r"><?= drcr($r['balance']) ?></td>
+      </tr>
+      <?php endforeach; ?>
+      <?php if (!$L['rows']): ?><tr><td colspan="6" class="muted" style="text-align:center; padding:10pt">No transactions in this period</td></tr><?php endif; ?>
+    </tbody>
+    <tfoot><tr>
+      <td colspan="3">Total &nbsp;/&nbsp; Closing Balance</td>
+      <td class="r"><?= money($L['debit']) ?></td><td class="r"><?= money($L['credit']) ?></td><td class="r"><?= drcr($L['closing']) ?></td>
+    </tr></tfoot>
+  </table>
+
+  <div style="margin-top:10pt; font-size:6.8pt; color:#6b7280">Dr = amount due from customer &nbsp;·&nbsp; Cr = advance / excess paid.
+    This is a computer generated statement.</div>
+</body></html>
+<?php
+    $pdf = invoice_pdf_render(ob_get_clean());
+    $canvas = $pdf->getCanvas();
+    $font = $pdf->getFontMetrics()->getFont('DejaVu Sans');
+    $canvas->page_text($canvas->get_width() - 98, $canvas->get_height() - 24, 'Page {PAGE_NUM} of {PAGE_COUNT}', $font, 6.5, [0.42, 0.45, 0.5]);
+    return $pdf->output();
+}
