@@ -103,7 +103,7 @@ if ($pay && $pay['upi'] !== '') $shareMsg .= ' Pay by UPI: ' . $pay['upi'] . ' (
       <div class="row small mb-2">
         <div class="col-6">
           <strong>Bill To:</strong><br>
-          <?= e($inv['customer_name']) ?><br>
+          <?php if ($cust): ?><a class="bill-cust-link fw-semibold" href="<?= url('customers/view.php?id=' . $cust['id']) ?>" title="Open customer ledger"><?= e($inv['customer_name']) ?> <i class="bi bi-box-arrow-up-right small d-print-none"></i></a><?php else: ?><?= e($inv['customer_name']) ?><?php endif; ?><br>
           <?php if (!empty($inv['customer_note'])): ?><?= e($inv['customer_note']) ?><br><?php endif; ?>
           <?php if ($cust && trim((string) $cust['legal_name']) !== '' && strcasecmp(trim($cust['legal_name']), (string) $inv['customer_name']) !== 0): ?>Legal Name: <?= e($cust['legal_name']) ?><br><?php endif; ?>
           <?= $cust ? nl2br(e($cust['address'])) . '<br>' : '' ?>
@@ -152,6 +152,9 @@ if ($pay && $pay['upi'] !== '') $shareMsg .= ' Pay by UPI: ' . $pay['upi'] . ' (
               <tr><td>SGST</td><td class="num"><?= money($inv['sgst']) ?></td></tr>
             <?php elseif ($gstOn): ?>
               <tr><td>IGST</td><td class="num"><?= money($inv['igst']) ?></td></tr>
+            <?php endif; ?>
+            <?php if ($gstOn): ?>
+              <tr class="fw-semibold" style="border-top:1px solid #ccc"><td>Total GST</td><td class="num"><?= money((float) $inv['cgst'] + (float) $inv['sgst'] + (float) $inv['igst']) ?></td></tr>
             <?php endif; ?>
             <?php if ($inv['round_off'] != 0): ?><tr><td>Round Off</td><td class="num"><?= money($inv['round_off']) ?></td></tr><?php endif; ?>
             <tr class="fw-bold"><td>TOTAL</td><td class="num">₹ <?= money($inv['total']) ?></td></tr>

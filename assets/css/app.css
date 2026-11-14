@@ -152,3 +152,7 @@ a { text-decoration:none; }
   box-shadow: 0 4px 14px rgba(0,0,0,.18); opacity: 0; visibility: hidden; transition: opacity .15s; pointer-events: none; z-index: 1100;
 }
 .sidebar .sidebar-toggle[data-hint]:hover::after { opacity: 1; visibility: visible; }
+
+/* Bill view: customer name links to the customer ledger; prints as plain text */
+.bill-cust-link:hover { text-decoration: underline; }
+@media print { .bill-cust-link { color: inherit !important; font-weight: inherit !important; text-decoration: none !important; } }

@@ -326,6 +326,37 @@ function item_code(?string $brand, ?string $category, int $itemNo): string
  * Past bill / quotation / purchase lines of the item are updated to the new part number too.
  * Call after every insert into items, and after brand/category edits. Returns the part number.
  */
+/**
+ * A product was renamed: bill / quotation / purchase lines of that product that still carry the OLD name get the new one
+ * (lines whose description was typed differently are left alone). Saved bill PDFs are marked for rebuilding.
+ * Returns how many lines changed.
+ */
+function sync_item_name(int $itemId, string $oldName, string $newName): int
+{
+    if ($oldName === $newName || trim($newName) === '') return 0;
+    $bills = array_column(all("SELECT DISTINCT invoice_id FROM invoice_items WHERE item_id = ? AND description = ?", [$itemId, $oldName]), 'invoice_id');
+    $n = 0;
+    foreach (['invoice_items', 'quotation_items', 'purchase_items'] as $t) {
+        $n += q("UPDATE $t SET description = ? WHERE item_id = ? AND description = ?", [$newName, $itemId, $oldName])->rowCount();
+    }
+    refresh_bill_pdfs($bills);
+    return $n;
+}
+
+/** Bills whose lines changed after saving: rebuild their saved PDFs (bill + closed day bill) the next time they are opened. */
+function refresh_bill_pdfs(array $invoiceIds): void
+{
+    $invoiceIds = array_values(array_filter(array_map('intval', $invoiceIds)));
+    if (!$invoiceIds) return;
+    $in = implode(',', array_fill(0, count($invoiceIds), '?'));
+    q("UPDATE invoices SET updated_at = NOW() WHERE id IN ($in)", $invoiceIds);   // invoice_pdf_saved() rebuilds when updated_at is newer
+    $days = array_column(all("SELECT DISTINCT day_bill_id FROM invoices WHERE day_bill_id IS NOT NULL AND id IN ($in)", $invoiceIds), 'day_bill_id');
+    if ($days) {
+        require_once APP_ROOT . '/includes/day_bill.php';
+        foreach ($days as $d) @unlink(day_bill_pdf_path((int) $d));                 // closed day bills are re-saved on next open
+    }
+}
+
 function sync_item_code(int $itemId, ?int $wantNo = null): string
 {
     $it = one("SELECT id, item_no, brand, category, part_number FROM items WHERE id = ?", [$itemId]);
@@ -342,6 +373,7 @@ function sync_item_code(int $itemId, ?int $wantNo = null): string
         foreach (['invoice_items', 'quotation_items', 'purchase_items'] as $t) {
             q("UPDATE $t SET part_number = ? WHERE item_id = ?", [$code, $itemId]);
         }
+        refresh_bill_pdfs(array_column(all("SELECT DISTINCT invoice_id FROM invoice_items WHERE item_id = ?", [$itemId]), 'invoice_id'));
     }
     return $code;
 }

@@ -40,9 +40,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!$errors) {
         if ($id) {
+            $oldName = (string) scalar("SELECT name FROM items WHERE id = ?", [$id]);
             update('items', $data, 'id = :id', ['id' => $id]);
             $pn = sync_item_code($id);   // brand/category change -> new letters, same number
-            flash('Item updated · Part No. ' . $pn);
+            $renamed = sync_item_name($id, $oldName, $data['name']);   // old bills / quotations / purchases show the new name too
+            flash('Item updated · Part No. ' . $pn . ($renamed ? " · name updated on $renamed bill/quotation/purchase line" . ($renamed > 1 ? 's' : '') : ''));
         } else {
             $openingQty = num(post('opening_qty'));
             $newId = create_item($data + ['stock_qty' => 0]);
