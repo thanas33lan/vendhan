@@ -19,14 +19,14 @@ $HU = url('assets/hope-ui/');
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <title>Sign In &middot; <?= e(company_name()) ?></title>
-<link rel="icon" type="image/svg+xml" href="<?= url('assets/img/favicon.svg') ?>">
-<link rel="alternate icon" href="<?= url('assets/img/favicon.ico') ?>" sizes="16x16 32x32 48x48">
-<link rel="apple-touch-icon" href="<?= url('assets/img/apple-touch-icon.png') ?>">
-<link rel="stylesheet" href="<?= $HU ?>css/core/libs.min.css">
+<?= favicon_tags() ?><link rel="stylesheet" href="<?= $HU ?>css/core/libs.min.css">
 <link rel="stylesheet" href="<?= $HU ?>css/hope-ui.min.css?v=4.0.0">
 <link rel="stylesheet" href="<?= $HU ?>css/custom.min.css?v=4.0.0">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+<link rel="stylesheet" href="<?= $HU ?>css/dark.min.css?v=4.0.0">
 <link href="<?= url('assets/css/app.css') ?>" rel="stylesheet">
+<link href="<?= url('assets/css/theme.css') ?>" rel="stylesheet">
+<script src="<?= url('assets/js/theme.js') ?>"></script>
 </head>
 <body>
 <div class="wrapper">

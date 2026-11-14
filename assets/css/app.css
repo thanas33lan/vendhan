@@ -1,5 +1,5 @@
 /* Vendhan billing - app tweaks layered on top of the Hope UI theme */
-:root { --brand:#3a57e8; --brand-dark:#2841c8; }
+:root { --brand:#3a57e8; --brand-rgb:58,87,232; --brand-dark:#2841c8; --brand-2:#6c4cf0; --brand-soft:#eef2ff; }
 
 /* Sidebar menu icons use Bootstrap Icons instead of Hope UI's inline SVGs */
 .iq-main-menu .nav-link .icon .bi { font-size:1.15rem; line-height:1; }
@@ -56,13 +56,13 @@ a { text-decoration:none; }
 .ts-wrapper .ts-control { min-height: calc(1.5em + 1rem + 2px); border: 1px solid #eee; border-radius: .25rem; background: #fff; }
 .ts-wrapper.focus .ts-control { border-color: var(--bs-primary, #3a57e8); box-shadow: none; }
 .ts-wrapper.field-missing .ts-control { border-color: #dc3545 !important; background: #fff0f0 !important; }
-.ts-dropdown .option.active { background: #eef2ff; color: inherit; }
+.ts-dropdown .option.active { background: var(--brand-soft); color: inherit; }
 
 /* Item search results (bill / quotation / purchase lines): fixed to the viewport so the
    scrolling .table-responsive can't clip it; above sticky headers, below Bootstrap modals (1055). */
 .item-search-results { position: fixed; z-index: 1050; min-width: 380px; max-width: min(640px, calc(100vw - 8px)); overflow-y: auto; }
 .item-search-results .list-group-item { font-size: .875rem; }
-.item-search-results .list-group-item.active { background: #eef2ff; color: inherit; border-color: rgba(0,0,0,.125); }
+.item-search-results .list-group-item.active { background: var(--brand-soft); color: inherit; border-color: rgba(0,0,0,.125); }
 
 /* Bill view: floating side panel (payment / UPI QR / bill options), opened with the gear button */
 .bill-side-panel { position: fixed; top: 90px; right: 16px; z-index: 1045; width: 330px; max-width: calc(100vw - 32px);
@@ -82,7 +82,7 @@ a { text-decoration:none; }
 .qb-drop { position:absolute; left:0; right:0; top:calc(100% + 6px); z-index:1040; background:#fff; border-radius:12px;
   box-shadow:0 12px 40px rgba(20,30,70,.18); max-height:min(460px, 60vh); overflow-y:auto; padding:6px; }
 .qb-drop > button { display:flex; align-items:center; gap:12px; width:100%; text-align:left; border:0; background:none; padding:10px 12px; border-radius:8px; }
-.qb-drop > button:hover, .qb-drop > button.active { background:#eef2ff; }
+.qb-drop > button:hover, .qb-drop > button.active { background:var(--brand-soft); }
 .qb-drop-title { font-size:.75rem; text-transform:uppercase; letter-spacing:.5px; color:#8a92a6; padding:6px 12px; }
 .qb-drop .qb-new { color:var(--brand); font-weight:600; border-top:1px solid #eef0f3; border-radius:0 0 8px 8px; }
 .qb-drop-items > button { padding:12px 14px; }
@@ -92,7 +92,7 @@ a { text-decoration:none; }
 .qb-prices .dl { color:#a35200; font-size:.85rem; }
 .qb-bal { white-space:nowrap; font-size:.85rem; color:#1e7e34; } .qb-bal.is-due { color:#c0392b; font-weight:700; }
 
-.qb-cust-chip { display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:20px; background:#eef2ff; color:#2841c8; font-weight:600; }
+.qb-cust-chip { display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:20px; background:var(--brand-soft); color:var(--brand-dark); font-weight:600; }
 .qb-cust-chip.is-direct { background:#fff3cd; color:#7a5c00; }
 .qb-x { border:0; background:rgba(0,0,0,.08); border-radius:50%; width:20px; height:20px; line-height:18px; padding:0; font-size:1rem; color:inherit; }
 .qb-cust-search { min-width:240px; }
@@ -125,7 +125,7 @@ a { text-decoration:none; }
 .qb-modes { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; }
 .qb-modes button { display:flex; flex-direction:column; align-items:center; gap:2px; border:1px solid #d9def0; background:#fff; border-radius:10px; padding:8px 4px; font-size:.82rem; font-weight:600; color:#5c6670; }
 .qb-modes button .bi { font-size:1.2rem; }
-.qb-modes button.active { border-color:var(--brand); background:#eef2ff; color:var(--brand); }
+.qb-modes button.active { border-color:var(--brand); background:var(--brand-soft); color:var(--brand); }
 .qb-modes button[data-mode=Credit].active { border-color:#c0392b; background:#fde8e8; color:#c0392b; }
 .qb-save { padding:14px; font-size:1.15rem; border-radius:12px; }
 
@@ -135,7 +135,7 @@ a { text-decoration:none; }
 .qb-ptype { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 .qb-ptype button { display:flex; flex-direction:column; align-items:flex-start; border:2px solid #e3e6ef; background:#fff; border-radius:12px; padding:10px 14px; }
 .qb-ptype button span { font-size:.8rem; color:#5c6670; } .qb-ptype button strong { font-size:1.25rem; font-variant-numeric:tabular-nums; }
-.qb-ptype button.active { border-color:var(--brand); background:#eef2ff; }
+.qb-ptype button.active { border-color:var(--brand); background:var(--brand-soft); }
 .qb-ptype button[data-t=dealer].active { border-color:#f5a04a; background:#fff1db; }
 .qb-ptype kbd, .qb-pop .btn kbd { font-size:.65rem; padding:1px 4px; background:rgba(0,0,0,.12); color:inherit; }
 .qb-qty .form-control { font-size:1.4rem; }
@@ -156,3 +156,109 @@ a { text-decoration:none; }
 /* Bill view: customer name links to the customer ledger; prints as plain text */
 .bill-cust-link:hover { text-decoration: underline; }
 @media print { .bill-cust-link { color: inherit !important; font-weight: inherit !important; text-decoration: none !important; } }
+
+/* Quick Bill full screen: only the bill, no sidebar / top bar / footer */
+body.qb-full .sidebar, body.qb-full .iq-navbar, body.qb-full .footer { display:none !important; }
+body.qb-full .main-content { margin-left:0 !important; width:100% !important; }
+body.qb-full .content-inner { padding-top:1rem !important; }
+
+/* Footer: developer credit (Code We Media) */
+.footer .footer-body { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem 1rem; }
+.app-credit-logo { position:relative; display:inline-block; line-height:0; }
+.app-credit-logo img { height:40px; width:auto; transition:opacity .2s; }
+.app-credit-logo .mono { opacity:.75; }
+.app-credit-logo .color { position:absolute; left:0; top:0; opacity:0; }
+.app-credit-logo:hover .mono { opacity:0; }
+.app-credit-logo:hover .color { opacity:1; }
+
+/* Quick Bill: F4 hint inside the customer search box */
+.qb-cust-search > .form-control { padding-right:48px; }
+.qb-kbd.qb-kbd-sm { right:10px; font-size:.75rem; padding:.1rem .4rem; pointer-events:none; }
+
+/* Top header: slimmer bar + text account menu ("Admin ▾") instead of the avatar */
+.iq-navbar.navbar { --bs-navbar-padding-y: .25rem; margin:.75rem 1rem 0; }
+.iq-navbar .navbar-inner { min-height:44px; }
+.iq-navbar .navbar-collapse:not(.offcanvas-collapse) .navbar-nav li.nav-item { padding:0 !important; }
+.iq-navbar .nav-account { display:flex !important; align-items:center; gap:.45rem; padding:.35rem .75rem !important;
+  border:1px solid #e3e6ef; border-radius:.5rem; color:#232d42 !important; font-weight:600; font-size:.875rem; line-height:1.2;
+  transition:background-color .15s, border-color .15s; }
+.iq-navbar .nav-account:hover, .iq-navbar .nav-account[aria-expanded="true"] { background:#f5f6fa; border-color:#cfd5e6; }
+.iq-navbar .nav-account .bi-chevron-down { font-size:.7rem; color:#8a92a6; transition:transform .2s; }
+.iq-navbar .nav-account[aria-expanded="true"] .bi-chevron-down { transform:rotate(180deg); }
+.iq-navbar .nav-account::after { display:none; }
+.nav-account-menu { min-width:13rem; margin-top:.4rem !important; font-size:.875rem; }
+
+/* Sidebar menu: compact items; active page = coloured text + underline (no filled button) */
+.sidebar .sidebar-body .iq-main-menu { padding-top:.5rem; }
+.sidebar.sidebar-default .sidebar-body .nav-item .nav-link:not(.static-item) {
+  padding:.32rem .9rem; margin:1px 0; font-size:.85rem; line-height:1.35; border-radius:.25rem; }
+.sidebar .sidebar-body .nav-item .nav-link .icon { font-size:.95rem; }
+.sidebar .sidebar-body .nav-item .nav-link .item-name { margin-left:.65rem; }
+.sidebar.sidebar-default .nav-link:not(.static-item).active,
+.sidebar.sidebar-default .nav-link:not(.static-item)[aria-expanded=true] {
+  background:transparent; color:var(--bs-primary) !important; box-shadow:none; font-weight:600; }
+.sidebar.sidebar-default .nav-link.active .item-name {
+  text-decoration:underline; text-decoration-thickness:2px; text-underline-offset:5px; }
+.sidebar.sidebar-default .nav-link:not(.static-item):hover:not(.active):not([aria-expanded=true]) {
+  background:transparent; color:var(--bs-primary); }
+/* collapsed (icon-only) menu: underline the icon instead */
+.sidebar.sidebar-mini .nav-link.active .icon { border-bottom:2px solid var(--bs-primary); padding-bottom:2px; }
+
+/* Narrower side menu (Hope UI default 16.2rem / 4.8rem collapsed) */
+body { --sidebar-width: 12.75rem; }
+.sidebar.sidebar-mini { --sidebar-width: 4.25rem; }
+.sidebar.sidebar-hover:hover { --sidebar-width: 12.75rem; }
+.sidebar .sidebar-header { padding-left:.9rem; padding-right:.9rem; }
+.sidebar .sidebar-header .logo-title { font-size:.95rem; }
+
+/* Open / close menu button: a triangle on the menu edge (◀ open, ▶ collapsed).
+   Shape is drawn on ::before so the ::after hover hint is not clipped. */
+.sidebar .sidebar-toggle { width:16px; height:30px; right:-16px; top:18px; padding:0; border-radius:0;
+  background:transparent !important; box-shadow:none !important;
+  filter:drop-shadow(0 3px 6px rgba(58,87,232,.35)); transition:filter .2s, transform .2s; }
+.sidebar .sidebar-toggle > .icon { display:none !important; }
+.sidebar .sidebar-toggle::before { content:""; position:absolute; inset:0;
+  background:linear-gradient(135deg, #5b77ff 0%, var(--bs-primary) 55%, #2a3fb8 100%);
+  clip-path:polygon(0 50%, 100% 0, 100% 100%); transition:transform .35s ease, clip-path .35s ease; }
+.sidebar.sidebar-mini .sidebar-toggle::before { clip-path:polygon(0 0, 100% 50%, 0 100%); }
+.sidebar .sidebar-toggle:hover { filter:drop-shadow(0 4px 10px rgba(58,87,232,.55)); transform:scale(1.12); }
+
+/* Sidebar brand: shop name wraps (max 2 lines) and stays inside the narrower menu */
+.sidebar .sidebar-header .navbar-brand { padding:.7rem 0; min-width:0; flex:1 1 auto; margin-right:0; }
+.sidebar .sidebar-header .logo-main { flex:0 0 auto; }
+.sidebar .sidebar-header .logo-main img { width:28px !important; height:28px !important; }
+.sidebar .sidebar-header .logo-title {
+  font-size:.78rem; font-weight:700; line-height:1.2; margin-left:.5rem !important; min-width:0; max-width:none;
+  white-space:normal; overflow:hidden; text-overflow:clip; overflow-wrap:anywhere;
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+
+/* Top bar: even slimmer, small account button */
+.iq-navbar.navbar { --bs-navbar-padding-y: .125rem; margin-top:.5rem; }
+.iq-navbar .navbar-inner { min-height:36px; flex-wrap:nowrap; gap:.75rem; }
+.iq-navbar .nav-account { padding:.15rem .55rem !important; font-size:.78rem; gap:.3rem; border-radius:.375rem; }
+.iq-navbar .nav-account .bi-chevron-down { font-size:.6rem; }
+
+/* Top bar: scrolling strip of today's reminders (pauses on hover so links can be clicked) */
+.rem-ticker { flex:1 1 auto; min-width:0; align-items:center; gap:.5rem; height:28px;
+  background:#f5f7ff; border:1px solid #e3e8fb; border-radius:.375rem; overflow:hidden; font-size:.78rem; }
+.rem-ticker-label { flex:0 0 auto; align-self:stretch; display:flex; align-items:center; gap:.3rem; padding:0 .6rem;
+  background:var(--bs-primary); color:#fff !important; font-weight:600; }
+.rem-ticker-label .badge { background:#fff; color:var(--bs-primary); font-size:.68rem; padding:.15em .45em; }
+.rem-ticker-viewport { flex:1 1 auto; min-width:0; overflow:hidden; white-space:nowrap;
+  mask-image:linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent); }
+.rem-ticker-track { display:inline-flex; animation:remTicker 40s linear infinite; }
+.rem-ticker:hover .rem-ticker-track, .rem-ticker:focus-within .rem-ticker-track { animation-play-state:paused; }
+.rem-ticker-run { display:inline-flex; align-items:center; }
+@keyframes remTicker { from { transform:translateX(0); } to { transform:translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .rem-ticker-track { animation:none; } .rem-ticker-viewport { overflow-x:auto; } }
+.rem-item { display:inline-flex; align-items:center; gap:.35rem; padding:0 .9rem; border-right:1px solid #dde3f7; color:#4b5563; }
+.rem-item a { color:#232d42; font-weight:600; }
+.rem-item a:hover { color:var(--bs-primary); text-decoration:underline; }
+.rem-type { font-size:.68rem; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:var(--bs-primary); }
+.rem-veh { font-family:var(--bs-font-monospace); font-size:.72rem; color:#6b7280; }
+.rem-due { color:#6b7280; }
+.rem-item.overdue .rem-due { color:#c03221; font-weight:600; }
+.rem-item .rem-wa { color:#1aa053 !important; font-size:.9rem; }
+.rem-item.sent { opacity:.5; }
+.rem-item.rem-all { color:var(--bs-primary); font-weight:600; border-right:0; }
+.rem-ticker-empty { padding:0 .75rem; color:#6b7280; }

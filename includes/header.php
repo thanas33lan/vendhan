@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/functions.php';
+require_once __DIR__ . '/reminder_ticker.php';
 // Buffer the page so redirect() still works after the (large) layout HTML below has been
 // emitted — pages handle their POST after including this file.
 ob_start();
@@ -25,6 +26,38 @@ $links = [
     'reports'    => ['reports/index.php',      'Reports',    'bi-bar-chart'],
     'gstmonth'   => ['reports/gst_month.php',  'GST Monthly', 'bi-file-earmark-spreadsheet'],
 ];
+
+// Keyboard shortcuts: "G then <key>" opens a menu page, "N then <key>" starts something new.
+// Shown as badges in the side menu and listed in the Ctrl+K page finder (assets/js/shortcuts.js).
+$NAV_KEYS = ['quick' => 'Q', 'dashboard' => 'D', 'invoices' => 'B', 'daybills' => 'Y', 'quotations' => 'O', 'items' => 'S',
+             'purchases' => 'P', 'customers' => 'C', 'suppliers' => 'U', 'expenses' => 'E', 'reminders' => 'R',
+             'reports' => 'T', 'gstmonth' => 'M', 'settings' => 'A', 'logout' => 'L'];
+$finder = [];
+foreach ($links as $k => [$href, $label, $icon]) {
+    $finder[] = ['group' => 'Pages', 'label' => $label, 'href' => url($href), 'icon' => $icon, 'keys' => 'G ' . $NAV_KEYS[$k]];
+}
+if ($U['role'] === 'admin') $finder[] = ['group' => 'Pages', 'label' => 'Settings', 'href' => url('settings/index.php'), 'icon' => 'bi-sliders', 'keys' => 'G A'];
+foreach ([
+    ['New Bill (full form)',        'invoices/edit.php',     'bi-receipt',             'N B', 'invoice create'],
+    ['New Quotation',               'quotations/edit.php',   'bi-file-earmark-plus',   'N O', 'estimate quote'],
+    ['New Purchase Entry',          'purchases/edit.php',    'bi-truck',               'N P', 'stock in supplier bill'],
+    ['Purchase from Bill Photo',    'purchases/scan.php',    'bi-camera',              'N F', 'scan photo image'],
+    ['New Customer',                'customers/edit.php',    'bi-person-plus',         'N C', 'add customer dealer'],
+    ['New Supplier',                'suppliers/edit.php',    'bi-building-add',        'N U', 'add supplier vendor'],
+    ['New Item / Product',          'items/edit.php',        'bi-box-seam',            'N I', 'add stock part product'],
+    ['Import Items from CSV',       'items/import.php',      'bi-upload',              '',    'excel upload'],
+    ['Add Expense',                 'expenses/index.php',    'bi-cash-stack',          'N E', 'spend'],
+] as [$label, $href, $icon, $keys, $kw]) {
+    $finder[] = ['group' => 'Create', 'label' => $label, 'href' => url($href), 'icon' => $icon, 'keys' => $keys, 'kw' => $kw];
+}
+foreach ([
+    ['Payment Due Reminders',       'reminders/index.php?tab=due',  'bi-currency-rupee', 'collect dues whatsapp'],
+    ['Reminder Sent Log',           'reminders/index.php?tab=log',  'bi-clock-history',  'history whatsapp'],
+    ['Service Reminders',           'reminders/index.php?tab=service', 'bi-tools',       'oil battery tyre'],
+] as [$label, $href, $icon, $kw]) {
+    $finder[] = ['group' => 'More', 'label' => $label, 'href' => url($href), 'icon' => $icon, 'keys' => '', 'kw' => $kw];
+}
+$finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('logout.php'), 'icon' => 'bi-box-arrow-right', 'keys' => 'G L', 'kw' => 'sign out exit logout'];
 ?>
 <!doctype html>
 <html lang="en" dir="ltr">
@@ -32,27 +65,31 @@ $links = [
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <title><?= e($PAGE_TITLE) ?> &middot; <?= e(company_name()) ?></title>
-<link rel="icon" type="image/svg+xml" href="<?= url('assets/img/favicon.svg') ?>">
-<link rel="alternate icon" href="<?= url('assets/img/favicon.ico') ?>" sizes="16x16 32x32 48x48">
-<link rel="apple-touch-icon" href="<?= url('assets/img/apple-touch-icon.png') ?>">
-<link rel="stylesheet" href="<?= $HU ?>css/core/libs.min.css">
+<?= favicon_tags() ?><link rel="stylesheet" href="<?= $HU ?>css/core/libs.min.css">
 <link rel="stylesheet" href="<?= $HU ?>vendor/aos/dist/aos.css">
 <link rel="stylesheet" href="<?= $HU ?>css/hope-ui.min.css?v=4.0.0">
 <link rel="stylesheet" href="<?= $HU ?>css/custom.min.css?v=4.0.0">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 <link href="<?= url('assets/vendor/daterangepicker/daterangepicker.css') ?>" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.bootstrap5.min.css" rel="stylesheet">
+<link rel="stylesheet" href="<?= $HU ?>css/dark.min.css?v=4.0.0">
 <link href="<?= url('assets/css/app.css') . '?v=' . filemtime(APP_ROOT . '/assets/css/app.css') ?>" rel="stylesheet">
+<link href="<?= url('assets/css/theme.css') . '?v=' . filemtime(APP_ROOT . '/assets/css/theme.css') ?>" rel="stylesheet">
+<script>window.VENDHAN_FINDER = <?= json_encode($finder, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
+<script src="<?= url('assets/js/shortcuts.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/shortcuts.js') ?>" defer></script>
+<script src="<?= url('assets/js/theme.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/theme.js') ?>"></script>
 <script>const BASE_URL = <?= json_encode(BASE_URL) ?>;</script>
 <script src="<?= url('assets/js/app.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/app.js') ?>"></script>
 </head>
-<body>
+<?php $pageIcon = $NAV === 'settings' ? 'bi-gear' : ($links[$NAV][2] ?? ''); ?>
+<body data-nav="<?= e($NAV) ?>" data-page-icon="<?= e($pageIcon) ?>">
 
 <aside class="sidebar sidebar-default sidebar-white sidebar-base navs-rounded-all d-print-none">
-  <div class="sidebar-header d-flex align-items-center justify-content-start">
-    <a href="<?= url('index.php') ?>" class="navbar-brand">
-      <span class="logo-main"><img src="<?= e(company_logo_url() ?: url('assets/img/logo-mark.svg')) ?>" alt="" style="width:34px;height:34px;object-fit:contain"></span>
-      <h4 class="logo-title ms-2"><?= e(company_name()) ?></h4>
+  <div class="sidebar-header brand-center d-flex align-items-center justify-content-center">
+    <a href="<?= url('index.php') ?>" class="navbar-brand brand-logo" aria-label="<?= e(company_name()) ?> — Dashboard">
+      <span class="brand-halo" aria-hidden="true"></span>
+      <span class="logo-main"><img src="<?= e(company_logo_url() ?: url('assets/img/logo-mark.svg')) ?>" alt="<?= e(company_name()) ?>"></span>
+      <span class="brand-tip" role="tooltip"><span class="brand-tip-text"><?= e(company_name()) ?></span></span>
     </a>
     <div class="sidebar-toggle" data-toggle="sidebar" data-active="true" data-hint="Collapse menu" aria-label="Collapse menu (Ctrl+B)">
       <i class="icon"><i class="bi bi-chevron-left"></i></i>
@@ -61,17 +98,12 @@ $links = [
   <div class="sidebar-body pt-0 data-scrollbar">
     <div class="sidebar-list">
       <ul class="navbar-nav iq-main-menu" id="sidebar-menu">
-        <li class="nav-item static-item">
-          <a class="nav-link static-item disabled" href="#" tabindex="-1">
-            <span class="default-icon">Menu</span>
-            <span class="mini-icon">-</span>
-          </a>
-        </li>
         <?php foreach ($links as $key => [$href, $label, $icon]): ?>
         <li class="nav-item">
           <a class="nav-link <?= $NAV === $key ? 'active' : '' ?>" <?= $NAV === $key ? 'aria-current="page"' : '' ?> href="<?= url($href) ?>">
             <i class="icon"><i class="bi <?= $icon ?>"></i></i>
             <span class="item-name"><?= $label ?></span>
+            <kbd class="nav-key" title="Press G then <?= $NAV_KEYS[$key] ?>">G <?= $NAV_KEYS[$key] ?></kbd>
           </a>
         </li>
         <?php endforeach; ?>
@@ -80,6 +112,7 @@ $links = [
           <a class="nav-link <?= $NAV === 'settings' ? 'active' : '' ?>" href="<?= url('settings/index.php') ?>">
             <i class="icon"><i class="bi bi-sliders"></i></i>
             <span class="item-name">Settings</span>
+            <kbd class="nav-key" title="Press G then A">G A</kbd>
           </a>
         </li>
         <?php endif; ?>
@@ -87,6 +120,7 @@ $links = [
           <a class="nav-link" href="<?= url('logout.php') ?>">
             <i class="icon"><i class="bi bi-box-arrow-right"></i></i>
             <span class="item-name">Log out</span>
+            <kbd class="nav-key" title="Press G then L">G L</kbd>
           </a>
         </li>
       </ul>
@@ -112,6 +146,7 @@ $links = [
             <svg width="20px" class="icon-20" viewBox="0 0 24 24"><path fill="currentColor" d="M4,11V13H16L10.5,18.5L11.92,19.92L19.84,12L11.92,4.08L10.5,5.5L16,11H4Z"/></svg>
           </i>
         </div>
+        <?= reminder_ticker_html() ?>
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarTop" aria-controls="navbarTop" aria-expanded="false" aria-label="Toggle navigation">
           <span class="navbar-toggler-icon">
             <span class="mt-2 navbar-toggler-bar bar1"></span>
@@ -121,15 +156,49 @@ $links = [
         </button>
         <div class="collapse navbar-collapse" id="navbarTop">
           <ul class="mb-2 navbar-nav ms-auto align-items-center navbar-list mb-lg-0">
-            <li class="nav-item dropdown">
-              <a class="py-0 nav-link d-flex align-items-center" href="#" id="navUserDrop" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                <img src="<?= $HU ?>images/avatars/01.png" alt="user" class="img-fluid avatar avatar-40 avatar-rounded">
-                <div class="caption ms-2 d-none d-md-block">
-                  <h6 class="mb-0 caption-title"><?= e($U['name']) ?></h6>
-                  <p class="mb-0 caption-sub-title small"><?= e(ucfirst($U['role'])) ?></p>
-                </div>
+            <li class="nav-item me-2">
+              <a class="nav-link nav-finder" href="#" data-finder-open title="Find any page (Ctrl+K)">
+                <i class="bi bi-search"></i><span class="d-none d-xl-inline">Go to…</span><kbd>Ctrl K</kbd>
               </a>
-              <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="navUserDrop">
+            </li>
+            <li class="nav-item dropdown me-2">
+              <a class="nav-link nav-theme" href="#" id="navThemeDrop" role="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Theme &amp; colour">
+                <i class="bi bi-sun-fill" id="themeIcon"></i>
+              </a>
+              <div class="dropdown-menu dropdown-menu-end theme-menu" aria-labelledby="navThemeDrop">
+                <div class="theme-label">Mode</div>
+                <div class="theme-modes mb-3">
+                  <button type="button" data-theme-set="light"><i class="bi bi-sun"></i> Light</button>
+                  <button type="button" data-theme-set="dark"><i class="bi bi-moon-stars"></i> Dark</button>
+                  <button type="button" data-theme-set="auto"><i class="bi bi-circle-half"></i> Auto</button>
+                </div>
+                <div class="theme-label">Colour</div>
+                <div class="theme-swatches">
+                  <?php foreach (['blue' => 'Blue', 'violet' => 'Violet', 'teal' => 'Teal', 'green' => 'Green', 'orange' => 'Orange', 'rose' => 'Rose'] as $k => $lbl): ?>
+                  <button type="button" data-accent-set="<?= $k ?>" title="<?= $lbl ?>" aria-label="<?= $lbl ?>"></button>
+                  <?php endforeach; ?>
+                </div>
+                <div class="form-check form-switch theme-anim mt-3 mb-0">
+                  <input class="form-check-input" type="checkbox" role="switch" id="animToggle" data-anim-toggle checked>
+                  <label class="form-check-label" for="animToggle">Animations &amp; lighting</label>
+                </div>
+                <div class="form-check form-switch theme-anim theme-anim-next mb-0">
+                  <input class="form-check-input" type="checkbox" role="switch" id="navKeysToggle" data-navkeys-toggle checked>
+                  <label class="form-check-label" for="navKeysToggle">Show shortcut keys in menu</label>
+                </div>
+              </div>
+            </li>
+            <li class="nav-item dropdown">
+              <a class="nav-link nav-account" href="#" id="navUserDrop" role="button" data-bs-toggle="dropdown" aria-expanded="false" title="<?= e($U['name']) ?>">
+                <span><?= e(ucfirst($U['role'])) ?></span>
+                <i class="bi bi-chevron-down"></i>
+              </a>
+              <ul class="dropdown-menu dropdown-menu-end nav-account-menu" aria-labelledby="navUserDrop">
+                <li class="px-3 pt-1 pb-2">
+                  <div class="fw-semibold text-body"><?= e($U['name']) ?></div>
+                  <div class="small text-muted"><?= e($U['username'] ?? '') ?> &middot; <?= e(ucfirst($U['role'])) ?></div>
+                </li>
+                <li><hr class="dropdown-divider mt-0"></li>
                 <?php if ($U['role'] === 'admin'): ?>
                 <li><a class="dropdown-item" href="<?= url('settings/index.php') ?>"><i class="bi bi-sliders me-2"></i>Settings</a></li>
                 <li><hr class="dropdown-divider"></li>

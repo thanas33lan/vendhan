@@ -35,6 +35,7 @@ $todaySale = (float) scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE a
       <span><i class="bi bi-calendar3"></i> <?= date('d M Y') ?></span>
       <span>Today: <strong class="text-body"><?= $todayN ?></strong> bill<?= $todayN === 1 ? '' : 's' ?> · <strong class="text-body"><?= inr($todaySale) ?></strong></span>
       <a href="<?= url('invoices/edit.php') ?>" class="btn btn-sm btn-light" title="Full bill form (order date, HSN, discounts, service reminder…)"><i class="bi bi-layout-text-window"></i> Full form</a>
+      <button type="button" class="btn btn-sm btn-light" id="qbFull" title="Full screen (F9)"><i class="bi bi-arrows-fullscreen"></i> <span>Full screen</span> <kbd class="ms-1">F9</kbd></button>
     </div>
   </div>
 
@@ -62,7 +63,8 @@ $todaySale = (float) scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE a
           <div class="qb-cust-chip" id="qbCustChip"></div>
           <div class="qb-cust-search position-relative flex-grow-1">
             <i class="bi bi-person-search"></i>
-            <input class="form-control" id="qbCustQ" placeholder="Search customer — name, phone, vehicle no. (F4)" autocomplete="off">
+            <input class="form-control" id="qbCustQ" placeholder="Search customer — name, phone, vehicle no." autocomplete="off">
+            <kbd class="qb-kbd qb-kbd-sm" title="Press F4 to search customer">F4</kbd>
             <div class="qb-drop d-none" id="qbCustDrop"></div>
           </div>
         </div>
@@ -604,11 +606,29 @@ if (SAVED_PDF) {
   if (!done) printSaved();
 }
 
+// ------------------------------------------------------------------ full screen
+// Browser full screen + hide the sidebar / top bar so the whole screen is the bill. Esc (or the button) leaves it.
+const fsActive = () => !!document.fullscreenElement;
+function syncFull() {
+  const on = fsActive();
+  document.body.classList.toggle('qb-full', on);
+  $('qbFull').querySelector('i').className = on ? 'bi bi-fullscreen-exit' : 'bi bi-arrows-fullscreen';
+  $('qbFull').querySelector('span').textContent = on ? 'Exit full screen' : 'Full screen';
+}
+function toggleFull() {
+  const p = fsActive() ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  Promise.resolve(p).catch(() => {}).finally(() => $('qbQ').focus());
+}
+if (!document.documentElement.requestFullscreen) $('qbFull').classList.add('d-none');
+$('qbFull').addEventListener('click', toggleFull);
+document.addEventListener('fullscreenchange', syncFull);
+
 // ------------------------------------------------------------------ keyboard
 document.addEventListener('keydown', ev => {
   if (pop) return;
-  if (ev.key === 'F2') { ev.preventDefault(); $('qbQ').focus(); $('qbQ').select(); }
-  else if (ev.key === 'F4') { ev.preventDefault(); $('qbCustQ').focus(); }
+  if ((ev.key === 'F9' || ev.key === 'F11') && document.documentElement.requestFullscreen) { ev.preventDefault(); toggleFull(); }
+  else if (ev.key === 'F2') { ev.preventDefault(); $('qbQ').focus(); $('qbQ').select(); }
+  else if (ev.key === 'F4') { ev.preventDefault(); $('qbCustQ').focus(); $('qbCustQ').select(); }
   else if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') { ev.preventDefault(); saveBill(); }
 });
 

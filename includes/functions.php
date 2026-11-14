@@ -220,11 +220,56 @@ function company_logo_url(): ?string
 }
 
 /** Delete every stored logo file variant. */
+/**
+ * Browser-tab icon tags. Uses the shop logo when one is uploaded (small square PNG copies are made
+ * from it on first use and remade whenever the logo file changes), else the built-in placeholder icon.
+ */
+function favicon_tags(): string
+{
+    $logo = APP_ROOT . '/' . ltrim((string) setting('company_logo', ''), '/');
+    if (setting('company_logo', '') !== '' && is_file($logo)) {
+        $out = '';
+        foreach ([32 => 'icon', 180 => 'apple-touch-icon'] as $size => $rel) {
+            $file = "assets/uploads/favicon-$size.png";
+            $abs = APP_ROOT . '/' . $file;
+            if (!is_file($abs) || filemtime($abs) < filemtime($logo)) make_square_icon($logo, $abs, $size);
+            if (!is_file($abs)) { $out = ''; break; }
+            $out .= '<link rel="' . $rel . '" type="image/png" sizes="' . $size . 'x' . $size . '" href="' . e(url($file) . '?v=' . filemtime($abs)) . '">' . "\n";
+        }
+        if ($out !== '') return $out;
+    }
+    return '<link rel="icon" type="image/svg+xml" href="' . e(url('assets/img/favicon.svg')) . '">' . "\n"
+         . '<link rel="alternate icon" href="' . e(url('assets/img/favicon.ico')) . '" sizes="16x16 32x32 48x48">' . "\n"
+         . '<link rel="apple-touch-icon" href="' . e(url('assets/img/apple-touch-icon.png')) . '">' . "\n";
+}
+
+/** Fit an image into a transparent $size×$size PNG (keeps proportions). Returns false if it cannot. */
+function make_square_icon(string $src, string $dest, int $size): bool
+{
+    $data = @file_get_contents($src);
+    $im = $data !== false ? @imagecreatefromstring($data) : false;
+    if (!$im) return false;
+    $w = imagesx($im); $h = imagesy($im);
+    $scale = min($size / $w, $size / $h);
+    $nw = max(1, (int) round($w * $scale)); $nh = max(1, (int) round($h * $scale));
+    $dst = imagecreatetruecolor($size, $size);
+    imagealphablending($dst, false); imagesavealpha($dst, true);
+    imagefill($dst, 0, 0, imagecolorallocatealpha($dst, 0, 0, 0, 127));
+    imagealphablending($dst, true);
+    imagecopyresampled($dst, $im, (int) (($size - $nw) / 2), (int) (($size - $nh) / 2), 0, 0, $nw, $nh, $w, $h);
+    imagealphablending($dst, false);
+    $ok = @imagepng($dst, $dest, 9);
+    imagedestroy($im); imagedestroy($dst);
+    return $ok;
+}
+
 function delete_company_logo(): void
 {
     foreach (array_unique(LOGO_TYPES) as $ext) {
         @unlink(APP_ROOT . '/assets/uploads/logo.' . $ext);
     }
+    @unlink(APP_ROOT . '/assets/uploads/favicon-32.png');
+    @unlink(APP_ROOT . '/assets/uploads/favicon-180.png');
     save_setting('company_logo', '');
 }
 

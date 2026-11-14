@@ -2,8 +2,15 @@
 
   <footer class="footer d-print-none">
     <div class="footer-body">
-      <div class="right-panel ms-auto text-muted small">
-        &copy; <?= date('Y') ?> <?= e(company_name()) ?> &middot; Spare Parts Billing
+      <div class="left-panel text-muted small">
+        <?= e(company_name()) ?> &middot; Spare Parts Billing
+      </div>
+      <div class="right-panel ms-auto d-flex align-items-center gap-2 text-muted small app-credit">
+        <span>&copy; <?= date('Y') ?> Code We Media. All rights reserved.</span>
+        <span class="app-credit-logo" title="Code We Media">
+          <img class="mono" src="<?= url('assets/img/codewemedia-mono.png') ?>" alt="Code We Media">
+          <img class="color" src="<?= url('assets/img/codewemedia.png') ?>" alt="" aria-hidden="true">
+        </span>
       </div>
     </div>
   </footer>
