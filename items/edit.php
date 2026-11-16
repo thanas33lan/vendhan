@@ -41,7 +41,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$errors) {
         if ($id) {
             $oldName = (string) scalar("SELECT name FROM items WHERE id = ?", [$id]);
+            $oldPrices = one("SELECT purchase_price, sale_price, dealer_price, mrp FROM items WHERE id = ?", [$id]);
             update('items', $data, 'id = :id', ['id' => $id]);
+            log_price_changes($id, $oldPrices, array_intersect_key($data, PRICE_FIELDS), 'manual', null, null, true);
+            q("UPDATE item_price_changes SET seen_at = NOW() WHERE item_id = ? AND seen_at IS NULL", [$id]);   // reviewed on this page
             $pn = sync_item_code($id);   // brand/category change -> new letters, same number
             $renamed = sync_item_name($id, $oldName, $data['name']);   // old bills / quotations / purchases show the new name too
             flash('Item updated · Part No. ' . $pn . ($renamed ? " · name updated on $renamed bill/quotation/purchase line" . ($renamed > 1 ? 's' : '') : ''));
@@ -73,6 +76,7 @@ $gstRates = [0, 5, 12, 18, 28];
   <h4 class="mb-0"><?= $id ? 'Edit Item' : ($cloneOf ? 'New Item (clone)' : 'New Item') ?></h4>
   <?php if ($id): ?><a class="btn btn-outline-secondary" href="<?= url('items/edit.php?clone=' . $id) ?>"><i class="bi bi-copy"></i> Clone</a><?php endif; ?>
 </div>
+<?= $id ? price_alert_html($id) : '' ?>
 <?php if ($cloneOf): ?>
 <div class="alert alert-info py-2"><i class="bi bi-copy"></i> Copied from <strong><?= e($cloneOf['part_number']) ?></strong> — <?= e($cloneOf['name']) ?>.
   Change what differs and save — it gets its own new part number. Stock is not copied.</div>
@@ -118,7 +122,7 @@ $gstRates = [0, 5, 12, 18, 28];
           return preg_replace('/(\.\d{2}\d*?)0+$/', '$1', number_format($x, 4, '.', ''));   // 237.2880 -> 237.288, 84.7500 -> 84.75
       };
     ?>
-    <div class="col-12">
+    <div class="col-12" id="prices">
       <div class="form-check form-switch"><input type="checkbox" class="form-check-input" role="switch" name="price_includes_gst" id="priceIncl" <?= $pIncl ? 'checked' : '' ?>>
         <label class="form-check-label fw-semibold" for="priceIncl">Prices include GST</label>
         <small class="text-muted">— switch on to type Purchase / Retail / Dealer prices including GST. MRP always includes GST.</small></div>
@@ -150,6 +154,28 @@ $gstRates = [0, 5, 12, 18, 28];
   <button class="btn btn-primary"><i class="bi bi-check-lg"></i> Save</button>
   <a href="<?= url('items/index.php') ?>" class="btn btn-light">Cancel</a>
 </div></form>
+<?php
+$history = $id ? all("SELECT c.*, i.gst_rate, i.price_includes_gst, s.name AS supplier_name, p.bill_no, p.bill_date
+                      FROM item_price_changes c JOIN items i ON i.id = c.item_id
+                      LEFT JOIN suppliers s ON s.id = c.supplier_id LEFT JOIN purchases p ON p.id = c.ref_id AND c.source = 'purchase'
+                      WHERE c.item_id = ? ORDER BY c.id DESC LIMIT 50", [$id]) : [];
+if ($history): ?>
+<div class="card mt-3">
+  <div class="card-header py-2"><h6 class="mb-0"><i class="bi bi-graph-up-arrow"></i> Price History</h6></div>
+  <div class="table-responsive"><table class="table table-sm mb-0">
+    <thead><tr><th>Date</th><th>Change</th><th>From</th></tr></thead>
+    <tbody>
+    <?php foreach ($history as $c): ?>
+      <tr<?= $c['seen_at'] ? '' : ' class="pa-new"' ?>>
+        <td class="text-nowrap" data-sort="<?= e($c['created_at']) ?>"><?= date('d-M-Y h:i A', strtotime($c['created_at'])) ?></td>
+        <td><?= price_change_text($c) ?></td>
+        <td class="small"><?= price_change_source($c) ?></td>
+      </tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table></div>
+</div>
+<?php endif; ?>
 <datalist id="brands"><?php foreach (all("SELECT DISTINCT brand FROM items WHERE brand<>'' ORDER BY brand") as $b): ?><option value="<?= e($b['brand']) ?>"><?php endforeach; ?></datalist>
 <datalist id="cats"><?php foreach (all("SELECT DISTINCT category FROM items WHERE category<>'' ORDER BY category") as $b): ?><option value="<?= e($b['category']) ?>"><?php endforeach; ?></datalist>
 <script>

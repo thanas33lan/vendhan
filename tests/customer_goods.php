@@ -21,6 +21,7 @@ $root = null;
 require __DIR__ . '/../includes/auth.php';
 require __DIR__ . '/../includes/functions.php';
 require __DIR__ . '/../includes/customer_ledger.php';
+require __DIR__ . '/../includes/purchase.php';
 
 $pass = 0; $fail = 0;
 function test(string $name, callable $fn): void
@@ -136,6 +137,53 @@ test('deleting a goods entry takes the stock back out and removes the credit', f
     eq((float) scalar("SELECT stock_qty FROM items WHERE id = ?", [$i2]), 3.0);
     eq((int) scalar("SELECT COUNT(*) FROM customer_goods_items WHERE goods_id = ?", [$gid]), 0);
     eq(customer_balance($cid), 2300.0);
+});
+
+test('save as new price from a bill line (incl. GST / before GST, retail / dealer)', function () use ($i1) {
+    // typed 590 incl. 18% GST -> stored 500 before GST
+    $r = save_item_price_from_bill($i1, 'retail', 590, true);
+    eq(round((float) scalar("SELECT sale_price FROM items WHERE id = ?", [$i1]), 2), 500.0, 'retail before GST');
+    eq($r[2], 590.0, 'reported incl. GST');
+    // typed before GST (Rates incl. GST off) -> stored as typed
+    save_item_price_from_bill($i1, 'dealer', 450, false);
+    eq((float) scalar("SELECT dealer_price FROM items WHERE id = ?", [$i1]), 450.0, 'dealer');
+    eq((float) scalar("SELECT sale_price FROM items WHERE id = ?", [$i1]), 500.0, 'retail untouched');
+    ok(save_item_price_from_bill($i1, 'retail', 590, true) === null, 'same price -> no change');
+    ok(save_item_price_from_bill($i1, 'retail', 0, true) === null, 'zero ignored');
+});
+
+test('supplier purchase with a new price leaves an unseen notification', function () use ($i1) {
+    $sup = insert('suppliers', ['name' => 'TEST SUPPLIER', 'active' => 1]);
+    q("UPDATE items SET purchase_price = 300, sale_price = 400 WHERE id = ?", [$i1]);
+    q("DELETE FROM item_price_changes");
+    $buy = fn($rate, $sell = 0) => (function () use ($sup, $i1, $rate, $sell) {
+        db()->beginTransaction();
+        $pid = create_purchase(['supplier_id' => $sup, 'bill_no' => 'S-' . $rate, 'bill_date' => '2026-11-16',
+            'lines' => [['pn' => 'x', 'name' => 'OLD BATTERY', 'qty' => 1, 'rate' => $rate, 'gst' => 18, 'sell' => $sell, 'item_id' => $i1]]], 1, false);
+        db()->commit();
+        return $pid;
+    })();
+    $buy(300);   // same price: nothing to tell
+    eq(count(unseen_price_changes()), 0, 'same price');
+    $pid = $buy(320, 450);
+    $u = unseen_price_changes($i1);
+    eq(count($u), 2, 'purchase + retail changed');
+    $f = array_column($u, null, 'field');
+    eq((float) $f['purchase_price']['old_value'], 300.0); eq((float) $f['purchase_price']['new_value'], 320.0);
+    eq((int) $f['purchase_price']['ref_id'], $pid); eq($f['purchase_price']['supplier_name'], 'TEST SUPPLIER');
+    $h = price_alert_html($i1);
+    ok(str_contains($h, 'New price from supplier') && str_contains($h, 'TEST SUPPLIER') && str_contains($h, '+6.7%'), 'alert html');
+    ok(str_contains(price_alert_html(), '1 product got a new price'), 'list banner');
+    eq(price_alert_html(999999), '', 'other product: no alert');
+    q("UPDATE item_price_changes SET seen_at = NOW() WHERE item_id = ?", [$i1]);   // = items/price_seen.php
+    eq(price_alert_html($i1), '', 'seen -> gone');
+});
+
+test('price saved from a bill is logged in history but not as a notification', function () use ($i1) {
+    save_item_price_from_bill($i1, 'retail', 600, false, 77);
+    $c = one("SELECT * FROM item_price_changes ORDER BY id DESC LIMIT 1");
+    eq($c['source'], 'bill'); eq((int) $c['ref_id'], 77); ok($c['seen_at'] !== null, 'seen');
+    eq(count(unseen_price_changes()), 0);
 });
 
 echo "\n$pass passed, $fail failed\n";

@@ -152,6 +152,135 @@ function item_price_for(array $item, ?string $customerType, bool $incl = false):
 function with_gst($excl, $gstRate): float { return round((float) $excl * (1 + (float) $gstRate / 100), 2); }
 function without_gst($incl, $gstRate, int $dp = 4): float { return round((float) $incl / (1 + (float) $gstRate / 100), $dp); }
 
+/**
+ * "Save as new price" from a bill line: the rate typed on the bill becomes the product's Retail ($type 'retail')
+ * or Dealer ('dealer') price. $typedIncl = the rate was typed including GST (GST bill with "Rates incl. GST").
+ * Stored before GST like every item price. Returns [name, new price incl. GST] or null when nothing changed.
+ */
+function save_item_price_from_bill(int $itemId, string $type, float $typedRate, bool $typedIncl, ?int $invoiceId = null): ?array
+{
+    $item = one("SELECT id, name, gst_rate, sale_price, dealer_price FROM items WHERE id = ?", [$itemId]);
+    if (!$item || $typedRate <= 0) return null;
+    $col = $type === 'dealer' ? 'dealer_price' : 'sale_price';
+    $excl = $typedIncl ? without_gst($typedRate, $item['gst_rate']) : round($typedRate, 4);
+    if (abs($excl - (float) $item[$col]) < 0.0001) return null;
+    q("UPDATE items SET $col = ? WHERE id = ?", [$excl, $itemId]);
+    log_price_changes($itemId, [$col => (float) $item[$col]], [$col => $excl], 'bill', $invoiceId, null, true);
+    return [$item['name'], $type, with_gst($excl, $item['gst_rate'])];
+}
+
+const PRICE_FIELDS = ['purchase_price' => 'Purchase', 'sale_price' => 'Retail', 'dealer_price' => 'Dealer', 'mrp' => 'MRP'];
+
+/**
+ * Record price changes of one item: $old / $new are [field => value] (before GST; MRP incl. GST, as stored).
+ * Only fields present in $new that really changed are logged. $seen = false makes it a notification
+ * (supplier purchases); the user's own changes (bill, item form) are logged as already seen.
+ * Returns the number of fields logged.
+ */
+function log_price_changes(int $itemId, array $old, array $new, string $source, ?int $refId = null, ?int $supplierId = null, bool $seen = false): int
+{
+    $n = 0;
+    foreach ($new as $f => $v) {
+        if (!isset(PRICE_FIELDS[$f]) || !array_key_exists($f, $old)) continue;
+        if (abs((float) $v - (float) $old[$f]) < 0.005) continue;
+        insert('item_price_changes', [
+            'item_id' => $itemId, 'field' => $f, 'old_value' => (float) $old[$f], 'new_value' => (float) $v,
+            'source' => $source, 'ref_id' => $refId, 'supplier_id' => $supplierId,
+            'created_by' => $GLOBALS['U']['id'] ?? null, 'seen_at' => $seen ? date('Y-m-d H:i:s') : null,
+        ]);
+        $n++;
+    }
+    return $n;
+}
+
+/** Unseen supplier price changes, newest first ($itemId = one product, 0 = all products). */
+function unseen_price_changes(int $itemId = 0, int $limit = 200): array
+{
+    $w = $itemId ? 'AND c.item_id = ' . $itemId : '';
+    return all("SELECT c.*, i.name, i.part_number, i.gst_rate, i.price_includes_gst, i.purchase_price AS cur_buy,
+                       i.sale_price AS cur_sale, s.name AS supplier_name, p.bill_no, p.bill_date
+                FROM item_price_changes c JOIN items i ON i.id = c.item_id
+                LEFT JOIN suppliers s ON s.id = c.supplier_id LEFT JOIN purchases p ON p.id = c.ref_id AND c.source = 'purchase'
+                WHERE c.seen_at IS NULL $w ORDER BY c.id DESC LIMIT " . (int) $limit);
+}
+
+/** A price as the item shows it (its own incl./before GST mode; MRP is always incl. GST). */
+function price_show(array $row, string $field, $value): string
+{
+    if ($field !== 'mrp' && (int) $row['price_includes_gst'] === 1) $value = with_gst($value, $row['gst_rate']);
+    return inr((float) $value);
+}
+
+/** "Purchase ₹300 → ₹320 (+6.7%)" for one change row. */
+function price_change_text(array $c): string
+{
+    $o = (float) $c['old_value']; $n = (float) $c['new_value'];
+    $pct = $o > 0 ? round(($n - $o) / $o * 100, 1) : null;
+    $cls = $n > $o ? 'text-danger' : 'text-success';
+    if ($c['field'] !== 'purchase_price') $cls = $n > $o ? 'text-success' : 'text-danger';   // selling price up = good
+    return '<strong>' . PRICE_FIELDS[$c['field']] . '</strong> ' . price_show($c, $c['field'], $o) . ' → <strong class="' . $cls . '">'
+         . price_show($c, $c['field'], $n) . '</strong>' . ($pct !== null ? ' <span class="' . $cls . ' small">(' . ($pct > 0 ? '+' : '') . $pct . '%)</span>' : '');
+}
+
+/** Where a change came from: "ABC Motors · Bill 123 · 16-Nov-2026" (linked to the purchase). */
+function price_change_source(array $c): string
+{
+    if ($c['source'] === 'purchase') {
+        $t = e($c['supplier_name'] ?: 'Supplier') . ($c['bill_no'] ? ' · Bill ' . e($c['bill_no']) : '');
+        return '<a href="' . url('purchases/view.php?id=' . (int) $c['ref_id']) . '">' . $t . '</a>';
+    }
+    if ($c['source'] === 'bill') return $c['ref_id'] ? '<a href="' . url('invoices/view.php?id=' . (int) $c['ref_id']) . '">Bill</a>' : 'Saved from a bill';
+    return 'Edited on item form';
+}
+
+/**
+ * Notification card: supplier price updates not yet seen. $itemId = 0 for the Stock list (all products),
+ * otherwise only that product. Empty string when there is nothing new.
+ */
+function price_alert_html(int $itemId = 0): string
+{
+    $rows = unseen_price_changes($itemId);
+    if (!$rows) return '';
+    $items = count(array_unique(array_column($rows, 'item_id')));
+    $back = $_SERVER['REQUEST_URI'] ?? '';
+    ob_start(); ?>
+<div class="price-alert card mb-3" id="priceAlert">
+  <div class="card-body py-2">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <span class="pa-bell"><i class="bi bi-bell-fill"></i></span>
+      <div class="flex-grow-1">
+        <div class="fw-semibold"><?= $itemId ? 'New price from supplier' : ($items . ' product' . ($items > 1 ? 's' : '') . ' got a new price from suppliers') ?></div>
+        <small class="text-muted">The last purchase changed <?= $itemId ? 'this product\'s' : 'these' ?> prices. Check the selling price still gives a good margin.</small>
+      </div>
+      <form method="post" action="<?= url('items/price_seen.php') ?>" class="m-0">
+        <?= csrf_field() ?><input type="hidden" name="item_id" value="<?= $itemId ?>"><input type="hidden" name="back" value="<?= e($back) ?>">
+        <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-check2-all"></i> Mark as seen</button>
+      </form>
+    </div>
+    <div class="table-responsive mt-2">
+      <table class="table table-sm mb-0 pa-table" data-no-sort>
+        <tbody>
+        <?php foreach (array_slice($rows, 0, $itemId ? 50 : 30) as $c):
+            $buy = (float) $c['cur_buy']; $sale = (float) $c['cur_sale'];
+            $margin = $buy > 0 && $sale > 0 ? round(($sale - $buy) / $buy * 100, 1) : null; ?>
+          <tr>
+            <?php if (!$itemId): ?><td><a class="fw-semibold" href="<?= url('items/edit.php?id=' . (int) $c['item_id']) ?>"><?= e($c['name']) ?></a><br><small class="text-muted"><?= e($c['part_number']) ?></small></td><?php endif; ?>
+            <td><?= price_change_text($c) ?></td>
+            <td class="small"><?php if ($margin !== null && $c['field'] === 'purchase_price'): ?>Retail <?= price_show($c, 'sale_price', $sale) ?> · margin
+              <span class="<?= $margin < 10 ? 'text-danger fw-semibold' : 'text-muted' ?>"><?= $margin ?>%</span><?php endif; ?></td>
+            <td class="small text-muted"><?= price_change_source($c) ?><br><?= date('d-M-Y', strtotime($c['bill_date'] ?: $c['created_at'])) ?></td>
+            <?php if (!$itemId): ?><td class="text-end"><a class="btn btn-sm btn-outline-primary" href="<?= url('items/edit.php?id=' . (int) $c['item_id']) ?>#prices" title="Change selling price"><i class="bi bi-pencil"></i></a></td><?php endif; ?>
+          </tr>
+        <?php endforeach; ?>
+        <?php if (count($rows) > ($itemId ? 50 : 30)): ?><tr><td colspan="5" class="text-muted small">… and <?= count($rows) - ($itemId ? 50 : 30) ?> more</td></tr><?php endif; ?>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<?php return (string) ob_get_clean();
+}
+
 function customer_balance(int $customerId): float
 {
     $c = one("SELECT opening_balance FROM customers WHERE id = ?", [$customerId]);
@@ -440,4 +569,37 @@ function find_item_by_pn(string $pn): ?array
 {
     if (trim($pn) === '') return null;
     return one("SELECT * FROM items WHERE part_number = ? OR mfr_part_no = ? ORDER BY part_number = ? DESC LIMIT 1", [$pn, $pn, $pn]) ?: null;
+}
+
+
+/**
+ * PDF -> one PNG (all pages stacked top to bottom, white background), for "download as image".
+ * Uses poppler's pdftoppm (ImageMagick's PDF reading is disabled by policy on this server).
+ */
+function pdf_to_png_bytes(string $pdf, int $dpi = 200): string
+{
+    $dir = sys_get_temp_dir() . '/vendhan_img_' . bin2hex(random_bytes(6));
+    if (!mkdir($dir, 0700)) throw new RuntimeException('Could not make a temp folder.');
+    try {
+        file_put_contents("$dir/in.pdf", $pdf);
+        exec('pdftoppm -png -r ' . (int) $dpi . ' ' . escapeshellarg("$dir/in.pdf") . ' ' . escapeshellarg("$dir/p") . ' 2>&1', $out, $rc);
+        $pages = glob("$dir/p*.png");
+        natsort($pages);
+        $pages = array_values($pages);
+        if ($rc !== 0 || !$pages) throw new RuntimeException('Could not make the image: ' . implode(' ', $out));
+        if (count($pages) === 1) return (string) file_get_contents($pages[0]);
+        $imgs = array_map('imagecreatefrompng', $pages);
+        $w = max(array_map('imagesx', $imgs));
+        $gap = (int) round($dpi / 10);
+        $h = array_sum(array_map('imagesy', $imgs)) + $gap * (count($imgs) - 1);
+        $all = imagecreatetruecolor($w, $h);
+        imagefill($all, 0, 0, imagecolorallocate($all, 255, 255, 255));
+        $y = 0;
+        foreach ($imgs as $im) { imagecopy($all, $im, 0, $y, 0, 0, imagesx($im), imagesy($im)); $y += imagesy($im) + $gap; imagedestroy($im); }
+        ob_start(); imagepng($all, null, 6); imagedestroy($all);
+        return (string) ob_get_clean();
+    } finally {
+        array_map('unlink', glob("$dir/*") ?: []);
+        @rmdir($dir);
+    }
 }

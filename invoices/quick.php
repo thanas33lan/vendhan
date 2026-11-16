@@ -172,6 +172,12 @@ $todaySale = (float) scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE a
       <div class="col-6"><label class="form-label small mb-1" id="qbPopRateLbl">Rate</label>
         <input class="form-control form-control-lg num" id="qbPopRate" inputmode="decimal"></div>
     </div>
+    <label class="qb-setprice d-none" id="qbSetPriceWrap" for="qbSetPrice">
+      <input class="form-check-input" type="checkbox" id="qbSetPrice">
+      <i class="bi bi-tag-fill"></i>
+      <span>Save <strong id="qbSetPriceAmt"></strong> as the new <strong id="qbSetPriceType">Retail</strong> price<span id="qbSetPriceIncl"> (incl. GST)</span>
+        <small class="d-block text-muted">Was <span id="qbSetPriceOld"></span> · updated when the bill is saved · <kbd>S</kbd></small></span>
+    </label>
     <div class="small text-danger mb-2 d-none" id="qbPopStock"></div>
     <div class="d-flex align-items-center gap-2 mt-3">
       <div class="me-auto"><span class="small text-muted">Amount</span><div class="fs-4 fw-bold" id="qbPopAmt"></div></div>
@@ -400,6 +406,7 @@ function openPop(r) {
   $('qbPopRateLbl').textContent = S.type !== 'gst' ? 'Rate' : (inc ? 'Rate (incl. GST)' : 'Rate (+GST)');
   const existing = S.lines.find(l => l.item_id == r.id);
   $('qbPopQty').value = 1;
+  $('qbSetPrice').checked = false;
   $('qbPopStock').classList.toggle('d-none', !existing);
   if (existing) $('qbPopStock').innerHTML = `<span class="text-primary">Already on this bill: ${existing.qty}</span>`;
   setPopType(pop.ptype);
@@ -420,6 +427,19 @@ function popCalc() {
   $('qbPopStock').classList.toggle('d-none', !warn && !already);
   $('qbPopStock').innerHTML = (already ? `<span class="text-primary">Already on this bill: ${already.qty}. </span>` : '')
     + (warn ? `<i class="bi bi-exclamation-triangle"></i> Only ${+st} in stock` : '');
+  setPriceUI();
+}
+// "Save as new price": offered when the typed rate differs from the product's saved Retail / Dealer price
+function setPriceUI() {
+  const rate = num($('qbPopRate').value), cur = priceFor(pop.r, pop.ptype, incl());
+  const show = rate > 0 && Math.abs(rate - cur) >= 0.005;
+  $('qbSetPriceWrap').classList.toggle('d-none', !show);
+  if (!show) return;
+  const dealerUnset = pop.ptype === 'dealer' && !(num(pop.r.dealer_price) > 0);
+  $('qbSetPriceAmt').textContent = rupee(rate);
+  $('qbSetPriceType').textContent = pop.ptype === 'dealer' ? 'Dealer' : 'Retail';
+  $('qbSetPriceIncl').textContent = S.type === 'gst' ? (incl() ? ' (incl. GST)' : ' (+GST)') : '';
+  $('qbSetPriceOld').textContent = dealerUnset ? 'not set (uses retail ' + rupee(cur) + ')' : rupee(cur);
 }
 function closePop() { $('qbPop').classList.add('d-none'); pop = null; $('qbQ').focus(); $('qbQ').select(); }
 function addFromPop() {
@@ -427,12 +447,13 @@ function addFromPop() {
   if (q <= 0) { $('qbPopQty').focus(); return; }
   const r = pop.r;
   const auto = !pop.rateTouched;
+  const setPrice = !$('qbSetPriceWrap').classList.contains('d-none') && $('qbSetPrice').checked;
   const same = S.lines.find(l => l.item_id == r.id && l.ptype === pop.ptype && Math.abs(l.rate - rate) < 0.005);
-  if (same) same.qty = round2(same.qty + q);
-  else S.lines.push({ item_id: r.id, pn: r.part_number, name: r.name, hsn: r.hsn_code || '', gst: num(r.gst_rate), stock: num(r.stock_qty), unit: r.unit || '', item: r, qty: q, rate, ptype: pop.ptype, auto });
+  if (same) { same.qty = round2(same.qty + q); if (setPrice) same.setPrice = true; }
+  else S.lines.push({ item_id: r.id, pn: r.part_number, name: r.name, hsn: r.hsn_code || '', gst: num(r.gst_rate), stock: num(r.stock_qty), unit: r.unit || '', item: r, qty: q, rate, ptype: pop.ptype, auto, setPrice });
   if (pop.ptype !== custType()) S.ptype = pop.ptype;   // keep the picked price list for the next product on this bill
   const sv = $('qbSaved'); if (sv) sv.remove();
-  closePop(); $('qbQ').value = ''; itemRows = [];
+  $('qbQ').value = ''; itemRows = []; closePop();   // clear first: closePop() focuses the search box, which re-runs the search
   render(same ? S.lines.indexOf(same) : S.lines.length - 1);
 }
 $('qbPtype').querySelectorAll('button').forEach(b => b.onclick = () => { setPopType(b.dataset.t); $('qbPopQty').focus(); });
@@ -448,6 +469,9 @@ $('qbPop').addEventListener('keydown', ev => {
   if (ev.key === 'Enter') { ev.preventDefault(); addFromPop(); }
   else if (ev.key === 'Escape') { ev.preventDefault(); closePop(); }
   else if (ev.target.id === 'qbPopQty' && (ev.key === 'r' || ev.key === 'R' || ev.key === 'd' || ev.key === 'D')) { ev.preventDefault(); setPopType(ev.key.toLowerCase() === 'd' ? 'dealer' : 'retail'); }
+  else if ((ev.key === 's' || ev.key === 'S') && /^qbPop(Qty|Rate)$/.test(ev.target.id) && !$('qbSetPriceWrap').classList.contains('d-none')) {
+    ev.preventDefault(); $('qbSetPrice').checked = !$('qbSetPrice').checked;   // S = toggle "save as new price"
+  }
   else if (ev.target.id === 'qbPopQty' && (ev.key === 'ArrowUp' || ev.key === 'ArrowDown')) {
     ev.preventDefault(); $('qbPopQty').value = Math.max(1, round2(num($('qbPopQty').value) + (ev.key === 'ArrowUp' ? 1 : -1))); popCalc();
   }
@@ -481,10 +505,15 @@ function render(flash = -1) {
   $('qbIncl').checked = S.inclPref;
   body.innerHTML = S.lines.map((l, i) => {
     const c = lineCalc(l);
+    // rate differs from the product's saved price -> "save as new price" toggle (on = updated when the bill is saved)
+    const diff = l.item && l.rate > 0 && Math.abs(l.rate - priceFor(l.item, l.ptype, inc)) >= 0.005;
+    if (!diff) l.setPrice = false;
+    const sp = diff ? ` <button type="button" class="qb-sp${l.setPrice ? ' on' : ''}" data-sp title="${l.setPrice ? 'Will be saved as the product’s new ' + (l.ptype === 'dealer' ? 'Dealer' : 'Retail') + ' price — click to undo' : 'Save this rate as the product’s new ' + (l.ptype === 'dealer' ? 'Dealer' : 'Retail') + ' price'}">
+        <i class="bi bi-tag${l.setPrice ? '-fill' : ''}"></i> ${l.setPrice ? 'New price ✓' : 'Save price'}</button>` : '';
     return `<tr data-i="${i}" class="${i === flash ? 'qb-flash' : ''}">
       <td class="text-muted">${i + 1}</td>
       <td><div class="fw-semibold">${escHtml(l.name)}</div>
-        <div class="small text-muted">${escHtml(l.pn)} · <span class="badge ${l.ptype === 'dealer' ? 'badge-soft-dealer' : 'badge-soft-secondary'}">${l.ptype === 'dealer' ? 'Dealer' : 'Retail'}</span>${l.qty > l.stock ? ' <span class="text-danger"><i class="bi bi-exclamation-triangle"></i> stock ' + (+l.stock) + '</span>' : ''}</div></td>
+        <div class="small text-muted">${escHtml(l.pn)} · <span class="badge ${l.ptype === 'dealer' ? 'badge-soft-dealer' : 'badge-soft-secondary'}">${l.ptype === 'dealer' ? 'Dealer' : 'Retail'}</span>${l.qty > l.stock ? ' <span class="text-danger"><i class="bi bi-exclamation-triangle"></i> stock ' + (+l.stock) + '</span>' : ''}${sp}</div></td>
       <td><div class="input-group input-group-sm qb-lqty"><button class="btn btn-outline-secondary" type="button" data-q="-1">−</button>
         <input class="form-control text-center" value="${+l.qty}" data-f="qty" inputmode="decimal"><button class="btn btn-outline-secondary" type="button" data-q="1">+</button></div></td>
       <td><input class="form-control form-control-sm num" value="${l.rate}" data-f="rate" inputmode="decimal"></td>
@@ -539,9 +568,11 @@ $('qbBody').addEventListener('click', ev => {
   const tr = ev.target.closest('tr'); if (!tr) return;
   const i = +tr.dataset.i, b = ev.target.closest('button'); if (!b) return;
   if (b.hasAttribute('data-del')) S.lines.splice(i, 1);
+  else if (b.hasAttribute('data-sp')) S.lines[i].setPrice = !S.lines[i].setPrice;
   else if (b.dataset.q) S.lines[i].qty = Math.max(1, round2(S.lines[i].qty + +b.dataset.q));
   render();
 });
+$('qbBody').addEventListener('change', ev => { if (ev.target.dataset.f === 'rate') render(); });   // show / hide "Save price"
 $('qbBody').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); $('qbQ').focus(); } });
 $('qbClear').onclick = () => { if (S.lines.length && confirm('Remove all items from this bill?')) { S.lines = []; S.extra = 0; S.paid = null; $('qbExtra').value = 0; render(); $('qbQ').focus(); } };
 $('qbExtra').addEventListener('input', e => { S.extra = num(e.target.value); renderTotals(); saveDraft(); });
@@ -579,6 +610,7 @@ function saveBill() {
   S.lines.forEach(l => {
     add('item_id[]', l.item_id); add('pn[]', l.pn); add('desc[]', l.name); add('hsn[]', l.hsn);
     add('qty[]', l.qty); add('rate[]', l.rate); add('disc[]', 0); add('gst[]', l.gst);
+    add('set_price[]', l.setPrice ? l.ptype : '');
   });
   add('extra_discount', num(S.extra));
   add('paid_amount', paid);

@@ -25,6 +25,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'rate' => num(post('rate')[$i] ?? 0),
             'disc' => num(post('disc')[$i] ?? 0),
             'gst'  => num(post('gst')[$i] ?? 0),
+            // "Save as new price": '' / 'retail' / 'dealer' — the typed rate becomes the product's price
+            'set_price' => in_array(post('set_price')[$i] ?? '', ['retail', 'dealer'], true) ? post('set_price')[$i] : '',
         ];
     }
     $errors = [];
@@ -56,6 +58,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo = db();
         $pdo->beginTransaction();
         try {
+            // product prices to update from this bill (rate as typed, before the incl-GST conversion below)
+            $priceUpdates = [];
+            foreach ($lines as $l) {
+                if ($l['set_price'] && $l['item_id']) $priceUpdates[] = [(int) $l['item_id'], $l['set_price'], $l['rate']];
+            }
             $subtotal = $discountTotal = $taxable = $cgst = $sgst = $igst = 0;
             foreach ($lines as &$l) {
                 $rate = $type === 'gst' ? $l['gst'] : 0;
@@ -152,7 +159,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ]);
             }
 
+            $changedPrices = [];
+            foreach ($priceUpdates as [$pid, $ptype, $typed]) {
+                if ($ch = save_item_price_from_bill($pid, $ptype, $typed, (bool) $incl, (int) $invId)) $changedPrices[] = $ch;
+            }
+
             $pdo->commit();
+            if ($changedPrices) {
+                flash('<i class="bi bi-tag-fill"></i> New price saved: ' . implode(', ', array_map(
+                    fn($c) => '<strong>' . e($c[0]) . '</strong> ' . ($c[1] === 'dealer' ? 'Dealer' : 'Retail') . ' ' . inr($c[2]) . ' incl. GST', $changedPrices)), 'info');
+            }
             $quick = post('after') === 'quick';   // sent from the Quick Bill screen: go back there, ready for the next bill
             if ($dayBill) {
                 if ($quick) redirect('invoices/quick.php?saved=' . $invId);
@@ -292,7 +308,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <td><input class="form-control form-control-sm desc" name="desc[]" required></td>
     <td><input class="form-control form-control-sm hsn" name="hsn[]"></td>
     <td><input class="form-control form-control-sm qty num" name="qty[]" value="1" oninput="calc()"></td>
-    <td><input class="form-control form-control-sm rate num" name="rate[]" value="0" oninput="calc()"></td>
+    <td><input class="form-control form-control-sm rate num" name="rate[]" value="0" oninput="calc()">
+      <input type="hidden" class="sp" name="set_price[]" value="">
+      <button type="button" class="bill-sp d-none" title="Save this rate as the product's new price"><i class="bi bi-tag"></i> <span>Save price</span></button></td>
     <td><input class="form-control form-control-sm disc num" name="disc[]" value="0" oninput="calc()"></td>
     <td class="gstcol"><input class="form-control form-control-sm gst num" name="gst[]" value="18" oninput="calc()"></td>
     <td class="num amt">0.00</td>
@@ -315,7 +333,8 @@ function addRow(data) {
     tr.querySelector('.gst').value = parseFloat(r.gst_rate);
     calc();
   });
-  pn.addEventListener('input', () => { tr.querySelector('.iid').value = ''; });
+  pn.addEventListener('input', () => { tr.querySelector('.iid').value = ''; tr._item = null; tr.dataset.sp = ''; calc(); });
+  tr.querySelector('.bill-sp').addEventListener('click', () => { tr.dataset.sp = tr.dataset.sp === '1' ? '' : '1'; calc(); });
   if (data) Object.entries(data).forEach(([k, v]) => { const el = tr.querySelector('.' + k); if (el) el.value = v; });
   calc();
 }
@@ -334,6 +353,20 @@ function calc() {
   document.querySelectorAll('#lines tbody tr').forEach(tr => {
     const q = parseFloat(tr.querySelector('.qty').value) || 0;
     const r = parseFloat(tr.querySelector('.rate').value) || 0;
+    // "Save price": rate typed differs from the product's saved price for this customer's price list
+    const spBtn = tr.querySelector('.bill-sp'), spIn = tr.querySelector('.sp');
+    if (spBtn) {
+      const pt = priceType();
+      const diff = !!(tr._item && tr.querySelector('.iid').value && r > 0 && Math.abs(r - priceFor(tr._item, pt, incl)) >= 0.005);
+      if (!diff) tr.dataset.sp = '';
+      const on = diff && tr.dataset.sp === '1';
+      spBtn.classList.toggle('d-none', !diff);
+      spBtn.classList.toggle('on', on);
+      spBtn.querySelector('i').className = on ? 'bi bi-tag-fill' : 'bi bi-tag';
+      spBtn.querySelector('span').textContent = on ? 'New ' + (pt === 'dealer' ? 'dealer' : 'retail') + ' price ✓' : 'Save price';
+      spBtn.title = on ? 'Will be saved as the product’s new ' + pt + ' price when the bill is saved — click to undo' : 'Save this rate as the product’s new ' + pt + ' price';
+      spIn.value = on ? pt : '';
+    }
     const d = parseFloat(tr.querySelector('.disc').value) || 0;
     const g = gstOn ? (parseFloat(tr.querySelector('.gst').value) || 0) : 0;
     let ta, t, dEx;

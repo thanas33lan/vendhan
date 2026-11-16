@@ -21,11 +21,11 @@ foreach ($rows as $c) {
 $totalPending = array_sum(array_map(fn($c) => max(0, $c['bal']), $list));
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
-  <h4 class="mb-0">Customers <span class="text-muted fs-6">· pending shown <?= inr($totalPending) ?></span></h4>
+  <h4 class="mb-0">Customers <span class="text-muted fs-6" data-live="sum">· pending shown <?= inr($totalPending) ?></span></h4>
   <a href="<?= url('customers/edit.php') ?>" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New Customer</a>
 </div>
-<div class="card mb-3"><div class="card-body py-2"><form class="row g-2">
-  <div class="col-md-3"><input class="form-control" name="q" value="<?= e($search) ?>" placeholder="Name, phone, vehicle no…"></div>
+<div class="card mb-3"><div class="card-body py-2"><form class="row g-2" data-live-search>
+  <div class="col-md-3"><input class="form-control" name="q" value="<?= e($search) ?>" placeholder="Name, phone, vehicle no…" autocomplete="off" type="search"></div>
   <div class="col-md-3"><select class="form-select" name="filter" onchange="this.form.submit()">
     <option value="">All</option><option value="pending" <?= $filter === 'pending' ? 'selected' : '' ?>>With pending balance</option>
   </select></div>
@@ -40,7 +40,7 @@ $totalPending = array_sum(array_map(fn($c) => max(0, $c['bal']), $list));
   </select></div>
   <div class="col-md-2"><button class="btn btn-primary w-100">Search</button></div>
 </form></div></div>
-<div class="card"><div class="table-responsive">
+<div class="card" data-live="list"><div class="table-responsive">
   <table class="table table-sm table-hover mb-0">
     <thead><tr><th>Name</th><th>Phone</th><th>Vehicle</th><th>GSTIN</th><th class="text-nowrap">Created</th><th class="num">Balance</th><th></th></tr></thead>
     <tbody>

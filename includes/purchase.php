@@ -84,6 +84,8 @@ function create_purchase(array $p, int $userId, bool $autoCreateItems = true): i
             if (($l['mrp'] ?? 0) > 0)  $upd['mrp'] = $l['mrp'];
             if (($l['hsn'] ?? '') !== '') $upd['hsn_code'] = $l['hsn'];
             update('items', $upd, 'id = :id', ['id' => $itemId]);
+            // the product page / Stock list show these as "new price from supplier" until marked seen
+            log_price_changes($itemId, $item, array_intersect_key($upd, PRICE_FIELDS), 'purchase', $purchaseId, (int) $p['supplier_id']);
         }
         $partNo = (string) scalar("SELECT part_number FROM items WHERE id = ?", [$itemId]);
         insert('purchase_items', [

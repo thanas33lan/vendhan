@@ -98,7 +98,12 @@
   }
 
   function init() {
-    document.querySelectorAll('.content-inner table').forEach((t, n) => { if (usable(t)) setup(t, n); });
+    document.querySelectorAll('.content-inner table').forEach((t, n) => {
+      if (t.dataset.sortReady || !usable(t)) return;
+      t.dataset.sortReady = '1';
+      setup(t, n);
+    });
   }
+  window.vendhanSortInit = init;   // re-run after live search swaps a table in
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

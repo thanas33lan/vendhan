@@ -650,6 +650,47 @@ html.dark .item-search-results .qa-add-btn { color:color-mix(in srgb, var(--bran
 html.dark .qa-prices { background:rgba(var(--brand-rgb),.1); border-color:var(--line); }
 html.dark .qb-drop > .qb-add-new .fw-semibold, html.dark .qb-drop > .qb-add-new > .bi { color:color-mix(in srgb, var(--brand) 60%, #fff); }
 
+/* "save as new price" from a bill line (Quick Bill popup + cart, New Bill rows) */
+.qb-setprice { display:flex; align-items:flex-start; gap:.55rem; margin:.25rem 0 .6rem; padding:.55rem .7rem; border-radius:10px; cursor:pointer;
+  background:rgba(234,179,8,.1); border:1px dashed rgba(202,138,4,.5); font-size:.9rem; line-height:1.3; }
+.qb-setprice .form-check-input { margin:.1rem 0 0; flex:none; width:1.15em; height:1.15em; }
+.qb-setprice > .bi { color:#ca8a04; margin-top:.05rem; }
+.qb-setprice:has(.form-check-input:checked) { background:rgba(22,163,74,.1); border-style:solid; border-color:rgba(22,163,74,.5); }
+.qb-setprice:has(.form-check-input:checked) > .bi { color:#16a34a; }
+.qb-setprice kbd { font-size:.65rem; padding:.05rem .3rem; }
+.qb-sp, .bill-sp { display:inline-flex; align-items:center; gap:.25rem; border:1px dashed rgba(202,138,4,.6); background:rgba(234,179,8,.08);
+  color:#a16207; border-radius:20px; padding:0 .5rem; font-size:.72rem; font-weight:600; line-height:1.6; white-space:nowrap; cursor:pointer;
+  transition:background-color .15s, color .15s, border-color .15s; }
+.bill-sp { margin-top:.25rem; }
+.qb-sp:hover, .bill-sp:hover { background:rgba(234,179,8,.18); }
+.qb-sp.on, .bill-sp.on { background:#16a34a; border:1px solid #16a34a; color:#fff; }
+html.dark .qb-setprice { background:rgba(234,179,8,.1); border-color:rgba(234,179,8,.4); color:#e6e9f2; }
+html.dark .qb-setprice:has(.form-check-input:checked) { background:rgba(34,197,94,.12); border-color:rgba(34,197,94,.45); }
+html.dark .qb-sp, html.dark .bill-sp { color:#fcd34d; border-color:rgba(234,179,8,.5); background:rgba(234,179,8,.1); }
+html.dark .qb-sp.on, html.dark .bill-sp.on { background:#16a34a; color:#fff; border-color:#16a34a; }
+
 /* goods from customer */
 .goods-search { padding-left:2.6rem; border-radius:12px; }
 .goods-search-icon { position:absolute; left:1rem; top:50%; transform:translateY(-50%); color:var(--brand, #3a57e8); font-size:1.1rem; pointer-events:none; z-index:2; }
+
+/* ---- New price from supplier: notification card, row bell, history highlight ---- */
+.price-alert{border-left:4px solid #f59e0b;background:linear-gradient(90deg,rgba(245,158,11,.10),rgba(245,158,11,0) 60%),var(--bs-card-bg,#fff)}
+.price-alert .pa-bell{width:34px;height:34px;flex:0 0 34px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;
+  background:#f59e0b;color:#fff;animation:paRing 2.4s ease-in-out infinite;transform-origin:50% 10%}
+.price-alert .pa-table td{vertical-align:middle;background:transparent;border-color:rgba(245,158,11,.18)}
+.price-alert .pa-table tr:last-child td{border-bottom:0}
+.pa-dot{color:#f59e0b;font-size:.85em;margin-left:.25rem;display:inline-block;animation:paRing 2.4s ease-in-out infinite;transform-origin:50% 10%}
+.pa-dot:hover{color:#d97706}
+tr.pa-new>td{background:rgba(245,158,11,.10)!important}
+@keyframes paRing{0%,70%,100%{transform:rotate(0)}75%{transform:rotate(14deg)}80%{transform:rotate(-12deg)}85%{transform:rotate(8deg)}90%{transform:rotate(-5deg)}}
+@media (prefers-reduced-motion:reduce){.price-alert .pa-bell,.pa-dot{animation:none}}
+html.dark .price-alert{background:linear-gradient(90deg,rgba(245,158,11,.16),rgba(245,158,11,0) 60%),var(--bs-card-bg,#1e2235)}
+html.dark .price-alert .pa-table td{color:#e5e7eb;border-color:rgba(245,158,11,.22)}
+html.dark .pa-dot{color:#fbbf24}
+html.dark tr.pa-new>td{background:rgba(245,158,11,.14)!important}
+
+/* live search */
+form[data-live-search].live-busy [name=q]{background-image:linear-gradient(90deg,transparent,rgba(var(--brand-rgb,59,130,246),.18),transparent);background-size:200% 100%;animation:liveBusy .9s linear infinite}
+@keyframes liveBusy{from{background-position:200% 0}to{background-position:-200% 0}}
+mark.live-hit{padding:0 .1em;border-radius:3px;background:rgba(250,204,21,.45);color:inherit}
+html.dark mark.live-hit{background:rgba(250,204,21,.30)}

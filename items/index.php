@@ -16,19 +16,22 @@ if ($filter === 'inactive') $where[] = 'active = 0';
 if ($filter === '' || $filter === 'all') { /* all */ }
 
 $items = all("SELECT * FROM items WHERE " . implode(' AND ', $where) . " ORDER BY id DESC LIMIT 500", $params);   // newest first (click a column header to sort)
+$priceNew = array_flip(array_map('intval', array_column(all("SELECT DISTINCT item_id FROM item_price_changes WHERE seen_at IS NULL"), 'item_id')));
 $stockValue = (float) scalar("SELECT COALESCE(SUM(stock_qty * purchase_price),0) FROM items WHERE active = 1");
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
-  <h4 class="mb-0">Stock / Items <span class="text-muted fs-6">· stock value <?= inr($stockValue) ?></span></h4>
+  <h4 class="mb-0">Stock / Items <span class="text-muted fs-6" data-live="sum">· stock value <?= inr($stockValue) ?></span></h4>
   <div>
     <a href="<?= url('items/import.php') ?>" class="btn btn-outline-secondary"><i class="bi bi-upload"></i> Import CSV</a>
     <a href="<?= url('items/edit.php') ?>" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New Item</a>
   </div>
 </div>
 
+<?= price_alert_html() ?>
+
 <div class="card mb-3"><div class="card-body py-2">
-  <form class="row g-2 align-items-center">
-    <div class="col-md-5"><input class="form-control" name="q" value="<?= e($search) ?>" placeholder="Search part number, name, brand…"></div>
+  <form class="row g-2 align-items-center" data-live-search>
+    <div class="col-md-5"><input class="form-control" name="q" value="<?= e($search) ?>" placeholder="Search part number, name, brand…" autocomplete="off" type="search"></div>
     <div class="col-md-3">
       <select class="form-select" name="filter" onchange="this.form.submit()">
         <option value="">All active</option>
@@ -41,7 +44,7 @@ $stockValue = (float) scalar("SELECT COALESCE(SUM(stock_qty * purchase_price),0)
   </form>
 </div></div>
 
-<div class="card">
+<div class="card" data-live="list">
   <div class="table-responsive">
     <table class="table table-sm table-hover mb-0">
       <thead><tr>
@@ -52,7 +55,7 @@ $stockValue = (float) scalar("SELECT COALESCE(SUM(stock_qty * purchase_price),0)
       <?php foreach ($items as $it): ?>
         <tr class="<?= $it['stock_qty'] <= $it['reorder_level'] ? 'table-warning' : '' ?>">
           <td class="fw-semibold text-nowrap"><?= e($it['part_number']) ?><?php if ($it['mfr_part_no']): ?><br><small class="text-muted fw-normal">Mfr: <?= e($it['mfr_part_no']) ?></small><?php endif; ?></td>
-          <td><?= e($it['name']) ?><?= $it['active'] ? '' : ' <span class="badge bg-secondary">inactive</span>' ?></td>
+          <td><?= e($it['name']) ?><?= isset($priceNew[(int) $it['id']]) ? ' <a href="' . url('items/edit.php?id=' . $it['id']) . '" class="pa-dot" title="New price from supplier"><i class="bi bi-bell-fill"></i></a>' : '' ?><?= $it['active'] ? '' : ' <span class="badge bg-secondary">inactive</span>' ?></td>
           <td><?= e($it['brand']) ?></td>
           <td><?= e($it['category']) ?></td>
           <td><?= e($it['hsn_code']) ?></td>

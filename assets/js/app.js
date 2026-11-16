@@ -352,3 +352,57 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 });
+
+// Live search: a <form data-live-search> filters as you type. The page is fetched again with the form's values and
+// every [data-live="…"] block (result table, totals) is swapped for the new one — the search box keeps focus.
+// Dropdown filters in the same form apply instantly too. Enter / the Search button still work without JS.
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('form[data-live-search]').forEach(form => {
+    const q = form.querySelector('[name=q]');
+    if (!q) return;
+    let timer = null, ctrl = null, last = new URLSearchParams(new FormData(form)).toString();
+    const run = async () => {
+      const qs = new URLSearchParams(new FormData(form)).toString();
+      if (qs === last) return;
+      last = qs;
+      if (ctrl) ctrl.abort();
+      ctrl = new AbortController();
+      const url = location.pathname + (qs ? '?' + qs : '');
+      form.classList.add('live-busy');
+      try {
+        const html = await (await fetch(url, { signal: ctrl.signal, headers: { 'X-Live-Search': '1' } })).text();
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        document.querySelectorAll('[data-live]').forEach(el => {
+          const fresh = doc.querySelector('[data-live="' + el.dataset.live + '"]');
+          if (fresh) el.replaceWith(document.importNode(fresh, true));
+        });
+        history.replaceState(null, '', url);
+        if (window.vendhanSortInit) window.vendhanSortInit();
+        const term = q.value.trim();
+        if (term.length > 1) markLive(document.querySelector('[data-live="list"]'), term);
+      } catch (e) {
+        if (e.name !== 'AbortError') form.submit();   // fall back to a normal search
+      } finally { form.classList.remove('live-busy'); }
+    };
+    q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 220); });
+    q.addEventListener('keydown', e => { if (e.key === 'Escape' && q.value) { q.value = ''; run(); } });
+    form.addEventListener('submit', e => { e.preventDefault(); clearTimeout(timer); last = null; run(); });
+    form.querySelectorAll('select').forEach(s => { s.removeAttribute('onchange'); s.addEventListener('change', run); });
+  });
+
+  // highlight the typed text in the swapped-in results (text nodes only, not inside buttons)
+  function markLive(root, term) {
+    if (!root) return;
+    const re = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+    const walk = document.createTreeWalker(root.querySelector('tbody') || root, NodeFilter.SHOW_TEXT, {
+      acceptNode: n => n.nodeValue.trim() && !n.parentNode.closest('.btn, mark, script') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
+    const nodes = []; while (walk.nextNode()) nodes.push(walk.currentNode);
+    nodes.forEach(n => {
+      if (!re.test(n.nodeValue)) return;
+      re.lastIndex = 0;
+      const span = document.createElement('span');
+      span.innerHTML = escHtml(n.nodeValue).replace(new RegExp(escHtml(term).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), m => '<mark class="live-hit">' + m + '</mark>');
+      n.replaceWith(...span.childNodes);
+    });
+  }
+});

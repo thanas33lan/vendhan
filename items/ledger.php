@@ -13,6 +13,7 @@ $moves = all("SELECT * FROM stock_movements WHERE item_id = ? ORDER BY id DESC L
   <h4 class="mb-0">Movement History — <?= e($item['part_number']) ?> <span class="text-muted fs-6"><?= e($item['name']) ?></span></h4>
   <a href="<?= url('items/index.php') ?>" class="btn btn-light">← Back</a>
 </div>
+<?= price_alert_html($id) ?>
 <div class="card"><div class="table-responsive">
   <table class="table table-sm mb-0">
     <thead><tr><th>Date</th><th>Type</th><th class="num">Change</th><th class="num">Balance</th><th>Reference</th><th>Note</th></tr></thead>

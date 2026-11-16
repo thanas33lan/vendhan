@@ -16,6 +16,21 @@ $billPhotoId = scalar("SELECT id FROM purchase_bill_drafts WHERE purchase_id = ?
     <a href="<?= url('suppliers/view.php?id=' . $p['supplier_id']) ?>" class="btn btn-light">Supplier Ledger →</a>
   </div>
 </div>
+<?php
+$pc = all("SELECT c.*, i.name, i.gst_rate, i.price_includes_gst FROM item_price_changes c JOIN items i ON i.id = c.item_id
+           WHERE c.source = 'purchase' AND c.ref_id = ? ORDER BY c.id", [$id]);
+if ($pc): $unseen = count(array_filter($pc, fn($c) => !$c['seen_at'])); ?>
+<div class="price-alert card mb-3"><div class="card-body py-2">
+  <div class="d-flex align-items-center gap-2 mb-1"><span class="pa-bell"><i class="bi bi-bell-fill"></i></span>
+    <div class="fw-semibold">This purchase changed the price of <?= count(array_unique(array_column($pc, 'item_id'))) ?> product<?= count(array_unique(array_column($pc, 'item_id'))) > 1 ? 's' : '' ?>
+      <?php if ($unseen): ?><span class="badge bg-warning text-dark ms-1"><?= $unseen ?> new</span><?php endif; ?></div></div>
+  <ul class="mb-0 small ps-4">
+  <?php foreach ($pc as $c): ?>
+    <li><a href="<?= url('items/edit.php?id=' . (int) $c['item_id']) ?>#prices"><?= e($c['name']) ?></a> — <?= price_change_text($c) ?></li>
+  <?php endforeach; ?>
+  </ul>
+</div></div>
+<?php endif; ?>
 <div class="card"><div class="card-body">
   <div class="row mb-3">
     <div class="col-md-4"><strong>Supplier:</strong> <?= e($p['sup']) ?><br><strong>Date:</strong> <?= date('d-M-Y', strtotime($p['bill_date'])) ?></div>

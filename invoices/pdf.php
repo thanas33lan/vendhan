@@ -2,6 +2,7 @@
 // Regenerates a bill's GST invoice PDF, saves it under bills/<FY>/, and sends it to the browser.
 // ?id=<invoice id>   &dl=1 to download instead of opening in the browser.
 // &fmt=receipt for the 80 mm thermal receipt instead of the A4 GST invoice.
+// &img=1 downloads the same bill as a PNG image (A4 or receipt).
 // &nogst=1 shows a GST bill without GST (built on the fly, never saved — the saved file stays the GST bill).
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
@@ -41,6 +42,23 @@ if ($dayBillNo && !$receipt && !$noGst) {
     }
 } else {
     [$path, $bytes] = invoice_pdf_saved($id, (bool) get('regen'));
+}
+
+if (get('img')) {
+    try {
+        $png = pdf_to_png_bytes($bytes, $receipt ? 300 : 170);   // receipt is narrow (80 mm): higher dpi keeps it readable
+    } catch (Throwable $e) {
+        error_log('Bill image failed: ' . $e->getMessage());
+        http_response_code(500);
+        exit('Could not make the image. Use the PDF instead.');
+    }
+    header('Content-Type: image/png');
+    header('Content-Length: ' . strlen($png));
+    header('Content-Disposition: attachment; filename="' . preg_replace('/\.pdf$/i', '', basename($path)) . '.png"');
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: private, no-store');
+    echo $png;
+    exit;
 }
 
 header('Content-Type: application/pdf');
