@@ -208,7 +208,7 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
       <ul class="mb-1">
         <?php foreach ($check['duplicates'] as $dp): ?>
         <li><a href="<?= url('purchases/view.php?id=' . $dp['id']) ?>" target="_blank">Purchase #<?= (int) $dp['id'] ?></a>
-          <?= $dp['bill_no'] ? '· bill ' . e($dp['bill_no']) : '' ?> <?= $dp['bill_date'] ? '· ' . date('d-m-Y', strtotime($dp['bill_date'])) : '' ?>
+          <?= $dp['bill_no'] ? '· bill ' . e($dp['bill_no']) : '' ?> <?= $dp['bill_date'] ? '· ' . date('d-M-Y', strtotime($dp['bill_date'])) : '' ?>
           <?= $dp['total'] !== null ? '· ' . inr($dp['total']) : '' ?> <span class="text-muted">(<?= e($dp['reason']) ?>)</span></li>
         <?php endforeach; ?>
       </ul>
@@ -348,7 +348,7 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
       if (!tr.querySelector('.hsn').value) tr.querySelector('.hsn').value = r.hsn_code || '';
       if (!val(tr.querySelector('.sell'))) tr.querySelector('.sell').value = parseFloat(r.sale_price) || 0;
       if (!val(tr.querySelector('.mrp'))) tr.querySelector('.mrp').value = parseFloat(r.mrp) || 0;
-    });
+    }, { quickAdd: false });   // this screen has its own "new item" choice
     tr.querySelector('.del').addEventListener('click', () => { tr.remove(); calc(); });
   }
   tbody.querySelectorAll('tr').forEach(wire);

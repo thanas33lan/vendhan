@@ -11,7 +11,7 @@ function reminder_ticker_items(int $limit = 25): array
     foreach ($rows as &$r) {
         $r['ph'] = $r['whatsapp'] ?: $r['phone'];
         $r['msg'] = strtr(setting('service_msg_' . $r['service_type'], setting('service_msg_general', '')), [
-            '{name}' => $r['cname'], '{vehicle}' => $r['vehicle_no'], '{due}' => date('d-m-Y', strtotime($r['due_date'])),
+            '{name}' => $r['cname'], '{vehicle}' => $r['vehicle_no'], '{due}' => date('d-M-Y', strtotime($r['due_date'])),
             '{company}' => company_name(), '{phone}' => setting('company_phone', ''),
         ]);
         $r['overdue'] = $r['due_date'] < today();
@@ -38,7 +38,7 @@ function reminder_ticker_html(): string
               <span class="rem-type"><?= e(ucfirst($r['service_type'])) ?></span>
               <a href="<?= url('customers/view.php?id=' . $r['customer_id']) ?>" <?= $copy ? 'tabindex="-1"' : '' ?>><?= e($r['cname']) ?></a>
               <?php if ($r['vehicle_no']): ?><span class="rem-veh"><?= e($r['vehicle_no']) ?></span><?php endif; ?>
-              <span class="rem-due"><?= $r['overdue'] ? 'overdue ' . date('d M', strtotime($r['due_date'])) : 'due today' ?></span>
+              <span class="rem-due"><?= $r['overdue'] ? 'overdue ' . date('d-M', strtotime($r['due_date'])) : 'due today' ?></span>
               <?php if ($r['ph']): ?><a class="rem-wa" target="_blank" title="Send on WhatsApp" <?= $copy ? 'tabindex="-1"' : '' ?>
                 href="<?= e(wa_link($r['ph'], $r['msg'])) ?>"
                 data-mark="<?= e(url('reminders/mark_sent.php?id=' . $r['id'] . '&phone=' . urlencode($r['ph']))) ?>"><i class="bi bi-whatsapp"></i></a><?php endif; ?>

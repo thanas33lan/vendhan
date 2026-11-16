@@ -15,7 +15,7 @@ if ($filter === 'low')      $where[] = 'stock_qty <= reorder_level AND active = 
 if ($filter === 'inactive') $where[] = 'active = 0';
 if ($filter === '' || $filter === 'all') { /* all */ }
 
-$items = all("SELECT * FROM items WHERE " . implode(' AND ', $where) . " ORDER BY name LIMIT 500", $params);
+$items = all("SELECT * FROM items WHERE " . implode(' AND ', $where) . " ORDER BY id DESC LIMIT 500", $params);   // newest first (click a column header to sort)
 $stockValue = (float) scalar("SELECT COALESCE(SUM(stock_qty * purchase_price),0) FROM items WHERE active = 1");
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3">

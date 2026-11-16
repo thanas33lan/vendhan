@@ -18,7 +18,7 @@ $billPhotoId = scalar("SELECT id FROM purchase_bill_drafts WHERE purchase_id = ?
 </div>
 <div class="card"><div class="card-body">
   <div class="row mb-3">
-    <div class="col-md-4"><strong>Supplier:</strong> <?= e($p['sup']) ?><br><strong>Date:</strong> <?= date('d-m-Y', strtotime($p['bill_date'])) ?></div>
+    <div class="col-md-4"><strong>Supplier:</strong> <?= e($p['sup']) ?><br><strong>Date:</strong> <?= date('d-M-Y', strtotime($p['bill_date'])) ?></div>
     <div class="col-md-4"><strong>Bill No:</strong> <?= e($p['bill_no'] ?: '—') ?></div>
     <div class="col-md-4">
       <strong>Total:</strong> <?= inr($p['total']) ?><br>

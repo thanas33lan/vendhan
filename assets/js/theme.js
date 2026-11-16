@@ -55,6 +55,17 @@
     if (getComputedStyle(i, '::before').content === 'none' || getComputedStyle(i, '::before').content === '""') i.className = 'bi ' + icon + ' page-icon';
   }
 
+  /* Breadcrumb: last crumb shows what the page heading says (customer name, bill no., "Edit Item"…) */
+  function crumbTitle() {
+    var t = document.querySelector('.crumbs .crumb-current:not(:nth-child(2)) [data-crumb-title]');
+    var h = document.querySelector('.content-inner h4, .content-inner h3');
+    if (!t || !h || h.closest('.card, .doc-print, .modal, .qb, .crumbs')) return;
+    var txt = '';
+    h.childNodes.forEach(function (n) { if (n.nodeType === 3) txt += n.textContent; });
+    txt = txt.replace(/\s+/g, ' ').replace(/[\s—·-]+$/, '').trim();
+    if (txt && txt.length <= 80) { t.title = t.textContent; t.textContent = txt; }
+  }
+
   /* Cards rise in one after another when a page opens */
   function staggerCards() {
     document.querySelectorAll('.content-inner .card').forEach(function (c, n) {
@@ -68,6 +79,7 @@
   document.addEventListener('DOMContentLoaded', function () {
     apply();
     pageIcon();
+    crumbTitle();
     staggerCards();
     document.addEventListener('change', function (ev) {
       if (ev.target.matches('[data-anim-toggle]')) write(KEY_ANIM, ev.target.checked ? 'on' : 'off');

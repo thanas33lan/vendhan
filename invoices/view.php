@@ -55,7 +55,7 @@ $waPhone = $inv['customer_phone'] ?: ($cust['whatsapp'] ?? $cust['phone'] ?? '')
 
 $shareMsg = strtr("Hello {name}, thank you for your purchase at {company}. Bill {no} dated {date}, amount Rs.{total}. Balance due Rs.{due}.", [
     '{name}' => $inv['customer_name'], '{company}' => company_name(), '{no}' => $inv['invoice_no'],
-    '{date}' => date('d-m-Y', strtotime($inv['invoice_date'])), '{total}' => money($inv['total']), '{due}' => money($due),
+    '{date}' => date('d-M-Y', strtotime($inv['invoice_date'])), '{total}' => money($inv['total']), '{due}' => money($due),
 ]);
 if ($pay && $pay['upi'] !== '') $shareMsg .= ' Pay by UPI: ' . $pay['upi'] . ' (' . $pay['name'] . ').';
 ?>
@@ -96,7 +96,7 @@ if ($pay && $pay['upi'] !== '') $shareMsg .= ' Pay by UPI: ' . $pay['upi'] . ' (
           <h4 class="mb-0"><?= $dayBill ? 'RECEIPT' : (!empty($inv['account_only']) ? 'ACCOUNT RECEIPT' : ($gstOn ? 'TAX INVOICE' : 'CASH BILL')) ?></h4>
           <?php if (!empty($inv['account_only'])): ?><div class="small text-muted d-print-none">Customer account entry — not in sales / GST reports</div><?php endif; ?>
           <?php if ($dayBill): ?><div class="small d-print-none">Part of day bill <a href="<?= url('invoices/day_bills.php?id=' . $dayBill['id']) ?>"><?= e($dayBill['invoice_no']) ?></a> (<?= e($dayBill['status']) ?>)</div><?php endif; ?>
-          <div class="small"><strong><?= e($inv['invoice_no']) ?></strong><br>Date: <?= date('d-m-Y', strtotime($inv['invoice_date'])) ?><?php if (!empty($inv['order_date'])): ?><br>Customer Order Date: <?= date('d-m-Y', strtotime($inv['order_date'])) ?><?php endif; ?></div>
+          <div class="small"><strong><?= e($inv['invoice_no']) ?></strong><br>Date: <?= date('d-M-Y', strtotime($inv['invoice_date'])) ?><?php if (!empty($inv['order_date'])): ?><br>Customer Order Date: <?= date('d-M-Y', strtotime($inv['order_date'])) ?><?php endif; ?></div>
         </div>
       </div>
       <hr>
@@ -198,7 +198,7 @@ if ($pay && $pay['upi'] !== '') $shareMsg .= ' Pay by UPI: ' . $pay['upi'] . ' (
     <?php endif; ?>
     <div class="card"><div class="card-body">
       <p class="mb-1"><strong>Customer:</strong> <?= $cust ? '<a href="' . url('customers/view.php?id=' . $cust['id']) . '">' . e($cust['name']) . '</a>' : e($inv['customer_name']) ?></p>
-      <p class="mb-1"><strong>Created:</strong> <?= date('d-m-Y H:i', strtotime($inv['created_at'])) ?></p>
+      <p class="mb-1"><strong>Created:</strong> <?= date('d-M-Y h:i A', strtotime($inv['created_at'])) ?></p>
       <?php if (is_admin()): ?>
       <hr>
       <form method="post" onsubmit="return confirm('Cancel this bill and restore stock? This cannot be undone.')">

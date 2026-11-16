@@ -28,7 +28,7 @@ $due = array_sum(array_map(fn($r) => $r['total'] - $r['paid_amount'], $rows));
     <?php foreach ($rows as $r): ?>
       <tr>
         <td><a href="<?= url('purchases/view.php?id=' . $r['id']) ?>"><?= e($r['bill_no'] ?: '#' . $r['id']) ?></a></td>
-        <td><?= date('d-m-Y', strtotime($r['bill_date'])) ?></td>
+        <td><?= date('d-M-Y', strtotime($r['bill_date'])) ?></td>
         <td><?= e($r['sup']) ?></td>
         <td class="num"><?= money($r['subtotal']) ?></td>
         <td class="num"><?= money($r['gst_amount']) ?></td>

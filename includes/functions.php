@@ -161,7 +161,9 @@ function customer_balance(int $customerId): float
     // and later collections (customer_payments). They never overlap.
     $atBill = (float) scalar("SELECT COALESCE(SUM(paid_amount),0) FROM invoices WHERE customer_id = ?", [$customerId]);
     $pay    = (float) scalar("SELECT COALESCE(SUM(amount),0) FROM customer_payments WHERE customer_id = ?", [$customerId]);
-    return round((float) $c['opening_balance'] + $inv - $atBill - $pay, 2);
+    // goods the customer gave us (customer_goods) are credited to their account
+    $goods  = (float) scalar("SELECT COALESCE(SUM(total),0) FROM customer_goods WHERE customer_id = ?", [$customerId]);
+    return round((float) $c['opening_balance'] + $inv - $atBill - $pay - $goods, 2);
 }
 
 /** Supplier outstanding = opening + purchase totals - payments */
@@ -332,7 +334,7 @@ function date_range(string $default = 'today'): array
         [$f, $t] = date_preset($default);
     }
     if ($f && $t && $f > $t) [$f, $t] = [$t, $f];
-    $fmt = fn($d) => date('d-m-Y', strtotime($d));
+    $fmt = fn($d) => date('d-M-Y', strtotime($d));
     $label = !$f && !$t ? 'All dates'
         : ($f === $t ? $fmt($f) : ($f ? $fmt($f) : 'Start') . ' – ' . ($t ? $fmt($t) : 'Today'));
     return ['from' => $f, 'to' => $t, 'sql_from' => $f ?: '1000-01-01', 'sql_to' => $t ?: '9999-12-31', 'label' => $label];

@@ -119,7 +119,7 @@ function day_bill_pdf_data(int $id): array
         // dues of a receipt are tracked on that customer's ledger, so the merged B2C bill shows no balance
         'paid_amount' => $sum('total'), 'payment_mode' => '', 'status' => 'paid',
         'notes' => count($rec) . ' receipt' . (count($rec) === 1 ? '' : 's') . ($nos ? ' (' . $db['invoice_no'] . $first . ($last !== $first ? ' – ' . $last : '') . ')' : '')
-                 . ' to direct customers on ' . date('d-m-Y', strtotime($db['bill_date'])) . '.'
+                 . ' to direct customers on ' . date('d-M-Y', strtotime($db['bill_date'])) . '.'
                  . ($db['status'] === 'open' ? ' PROVISIONAL — the day is still open.' : ''),
         'created_at' => $db['created_at'], '_day_bill' => true,
     ];

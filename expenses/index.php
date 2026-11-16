@@ -65,7 +65,7 @@ arsort($byCat);
         <tbody>
         <?php foreach ($rows as $r): ?>
           <tr>
-            <td><?= date('d-m-Y', strtotime($r['spent_on'])) ?></td>
+            <td><?= date('d-M-Y', strtotime($r['spent_on'])) ?></td>
             <td><?= e($r['category']) ?></td><td><?= e($r['paid_to']) ?></td><td><?= e($r['mode']) ?></td><td><?= e($r['note']) ?></td>
             <td class="num"><?= money($r['amount']) ?></td>
             <td class="text-end"><?php if (is_admin()): ?><form method="post" class="d-inline" onsubmit="return confirm('Delete?')"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= $r['id'] ?>"><button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button></form><?php endif; ?></td>

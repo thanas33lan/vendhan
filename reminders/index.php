@@ -44,7 +44,7 @@ $horizon = (int) get('days', 14);
       <?php foreach ($set as $r):
         $ph = $r['whatsapp'] ?: $r['phone'];
         $msg = strtr(setting('service_msg_' . $r['service_type'], setting('service_msg_general', '')), [
-          '{name}' => $r['cname'], '{vehicle}' => $r['vehicle_no'], '{due}' => date('d-m-Y', strtotime($r['due_date'])),
+          '{name}' => $r['cname'], '{vehicle}' => $r['vehicle_no'], '{due}' => date('d-M-Y', strtotime($r['due_date'])),
           '{company}' => company_name(), '{phone}' => setting('company_phone', ''),
         ]);
       ?>
@@ -52,8 +52,8 @@ $horizon = (int) get('days', 14);
           <td><a href="<?= url('customers/view.php?id=' . $r['customer_id']) ?>"><?= e($r['cname']) ?></a><br><small class="text-muted"><?= e($ph) ?></small></td>
           <td><?= e($r['vehicle_no']) ?></td>
           <td><span class="badge bg-secondary"><?= ucfirst($r['service_type']) ?></span></td>
-          <td><?= $r['last_service_date'] ? date('d-m-Y', strtotime($r['last_service_date'])) : '—' ?></td>
-          <td class="<?= $r['due_date'] < today() ? 'text-danger fw-semibold' : '' ?>"><?= date('d-m-Y', strtotime($r['due_date'])) ?></td>
+          <td><?= $r['last_service_date'] ? date('d-M-Y', strtotime($r['last_service_date'])) : '—' ?></td>
+          <td class="<?= $r['due_date'] < today() ? 'text-danger fw-semibold' : '' ?>"><?= date('d-M-Y', strtotime($r['due_date'])) ?></td>
           <td class="small text-muted" style="max-width:280px"><?= e($msg) ?></td>
           <td class="text-nowrap text-end">
             <?php if ($ph): ?><a class="btn btn-sm btn-success" target="_blank"
@@ -107,7 +107,7 @@ $horizon = (int) get('days', 14);
     <thead><tr><th>Sent At</th><th>Kind</th><th>Customer</th><th>Phone</th><th>Message</th></tr></thead>
     <tbody>
     <?php foreach ($log as $l): ?>
-      <tr><td><?= date('d-m-Y H:i', strtotime($l['sent_at'])) ?></td>
+      <tr><td><?= date('d-M-Y h:i A', strtotime($l['sent_at'])) ?></td>
       <td><span class="badge bg-<?= $l['reminder_kind'] === 'service' ? 'secondary' : 'warning text-dark' ?>"><?= str_replace('_', ' ', $l['reminder_kind']) ?></span></td>
       <td><?= e($l['cname']) ?></td><td><?= e($l['phone']) ?></td><td class="small text-muted"><?= e(mb_strimwidth((string) $l['message'], 0, 90, '…')) ?></td></tr>
     <?php endforeach; ?>

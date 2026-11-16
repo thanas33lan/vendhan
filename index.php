@@ -50,7 +50,7 @@ function stat_card($label, $value, $sub = '', $icon = 'bi-cash', $color = 'var(-
 }
 ?>
 <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-3">
-  <h4 class="mb-0">Dashboard <span class="text-muted fs-6">· <?= date('D, d M Y') ?></span></h4>
+  <h4 class="mb-0">Dashboard <span class="text-muted fs-6">· <?= date('D, d-M-Y') ?></span></h4>
   <div class="d-flex align-items-end gap-2">
     <form class="row g-2 align-items-end"><?= date_range_field($R, 'Period') ?></form>
     <a href="<?= url('invoices/edit.php') ?>" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New Bill</a>
@@ -85,7 +85,7 @@ function stat_card($label, $value, $sub = '', $icon = 'bi-cash', $color = 'var(-
           <?php foreach ($recent as $r): ?>
             <tr>
               <td><a href="<?= url('invoices/view.php?id=' . $r['id']) ?>"><?= e($r['invoice_no']) ?></a></td>
-              <td><?= date('d-m-y', strtotime($r['invoice_date'])) ?></td>
+              <td><?= date('d-M-Y', strtotime($r['invoice_date'])) ?></td>
               <td><?= e($r['cust'] ?: $r['customer_name'] ?: 'Walk-in') ?></td>
               <td class="num"><?= money($r['total']) ?></td>
               <td><span class="badge badge-soft-<?= $r['status'] === 'paid' ? 'success' : ($r['status'] === 'partial' ? 'warning' : 'danger') ?>"><?= $r['status'] ?></span></td>
@@ -152,7 +152,7 @@ function stat_card($label, $value, $sub = '', $icon = 'bi-cash', $color = 'var(-
         $cust = one("SELECT name, whatsapp, phone FROM customers WHERE id = ?", [$r['customer_id']]);
         $ph = $cust['whatsapp'] ?: $cust['phone'];
         $msg = strtr(setting('service_msg_' . $r['service_type'], setting('service_msg_general', '')), [
-          '{name}' => $cust['name'], '{vehicle}' => $r['vehicle_no'], '{due}' => date('d-m-Y', strtotime($r['due_date'])),
+          '{name}' => $cust['name'], '{vehicle}' => $r['vehicle_no'], '{due}' => date('d-M-Y', strtotime($r['due_date'])),
           '{company}' => company_name(), '{phone}' => setting('company_phone', ''),
         ]);
       ?>
@@ -160,7 +160,7 @@ function stat_card($label, $value, $sub = '', $icon = 'bi-cash', $color = 'var(-
           <td><?= e($cust['name']) ?></td>
           <td><?= e($r['vehicle_no']) ?></td>
           <td><span class="badge bg-secondary"><?= ucfirst($r['service_type']) ?></span></td>
-          <td class="<?= $r['due_date'] < $today ? 'text-danger fw-semibold' : '' ?>"><?= date('d-m-Y', strtotime($r['due_date'])) ?></td>
+          <td class="<?= $r['due_date'] < $today ? 'text-danger fw-semibold' : '' ?>"><?= date('d-M-Y', strtotime($r['due_date'])) ?></td>
           <td class="text-end"><a class="btn btn-sm btn-outline-success" target="_blank" href="<?= e(wa_link($ph, $msg)) ?>"><i class="bi bi-whatsapp"></i> Send</a></td>
         </tr>
       <?php endforeach; ?>

@@ -136,7 +136,7 @@ function addRow(data) {
     tr.querySelector('.sell').value = parseFloat(r.sale_price) || 0;
     tr.querySelector('.mrp').value = parseFloat(r.mrp) || 0;
     calc();
-  });
+  }, { quickAdd: false });   // unknown part numbers become new items when the purchase is saved
   if (data) Object.entries(data).forEach(([k, v]) => { const el = tr.querySelector('.' + k); if (el) el.value = v; });
   calc();
 }

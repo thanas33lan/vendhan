@@ -4,6 +4,15 @@ function money(n) {
   return (Math.round((parseFloat(n) || 0) * 100) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+// App-wide date display: "2026-08-25" (or a Date) -> "25-Aug-2026" (same as PHP date('d-M-Y'))
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function fmtDate(d) {
+  if (!d) return '';
+  if (d instanceof Date) return String(d.getDate()).padStart(2, '0') + '-' + MONTHS_SHORT[d.getMonth()] + '-' + d.getFullYear();
+  const m = String(d).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? m[3] + '-' + MONTHS_SHORT[+m[2] - 1] + '-' + m[1] : String(d);
+}
+
 function escHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
@@ -11,7 +20,9 @@ function escHtml(s) {
 // Live item search -> fills a row. Used on billing / quotation / purchase screens.
 // The result list is attached to <body> with position:fixed, so it floats above everything and is never
 // clipped by the scrolling .table-responsive around the line items. Keyboard: ↑ ↓ to move, Enter to pick, Esc to close.
-function attachItemSearch(input, onPick) {
+// The last entry is "+ Add new product" (opts.quickAdd !== false): opens quickAddItem() and picks the new product.
+function attachItemSearch(input, onPick, opts = {}) {
+  const quickAdd = opts.quickAdd !== false;
   let box = null, active = -1, seq = 0;
   const close = () => { if (box) { box.remove(); box = null; active = -1; } };
   const place = () => {
@@ -26,7 +37,7 @@ function attachItemSearch(input, onPick) {
     box.style.bottom = up ? (window.innerHeight - r.top + 2) + 'px' : '';
   };
   const highlight = i => {
-    const items = box ? box.children : [];
+    const items = box ? box.querySelectorAll('button') : [];
     if (!items.length) return;
     active = (i + items.length) % items.length;
     [...items].forEach((el, k) => el.classList.toggle('active', k === active));
@@ -40,9 +51,15 @@ function attachItemSearch(input, onPick) {
     try { rows = await (await fetch(BASE_URL + 'api/item_search.php?q=' + encodeURIComponent(term))).json(); } catch { return; }
     if (my !== seq) return;            // a newer search already started; ignore this older answer
     close();
-    if (!rows.length) return;
+    if (!rows.length && !quickAdd) return;
     box = document.createElement('div');
     box.className = 'list-group shadow item-search-results';
+    if (!rows.length) {
+      const none = document.createElement('div');
+      none.className = 'list-group-item small text-muted qa-none';
+      none.innerHTML = `<i class="bi bi-search"></i> No product found for “${escHtml(term)}”`;
+      box.appendChild(none);
+    }
     rows.forEach(r => {
       const a = document.createElement('button');
       a.type = 'button';
@@ -53,19 +70,131 @@ function attachItemSearch(input, onPick) {
       a.onclick = () => { onPick(r); close(); };
       box.appendChild(a);
     });
+    if (quickAdd) {
+      const a = document.createElement('button');
+      a.type = 'button';
+      a.className = 'list-group-item list-group-item-action qa-add-btn';
+      a.innerHTML = `<i class="bi bi-plus-circle-fill"></i><span>Add new product “<strong>${escHtml(term)}</strong>”</span><kbd>Enter</kbd>`;
+      a.addEventListener('mousedown', ev => ev.preventDefault());
+      a.onclick = () => { close(); quickAddItem(term, r => { onPick(r); input.focus(); }); };
+      box.appendChild(a);
+      if (!rows.length) { active = 0; a.classList.add('active'); }   // only choice: Enter = add it
+    }
     document.body.appendChild(box);
     place();
   });
   input.addEventListener('keydown', ev => {
     if (!box) return;
+    const items = [...box.querySelectorAll('button')];
     if (ev.key === 'ArrowDown') { ev.preventDefault(); highlight(active + 1); }
     else if (ev.key === 'ArrowUp') { ev.preventDefault(); highlight(active - 1); }
-    else if (ev.key === 'Enter') { ev.preventDefault(); box.children[Math.max(0, active)].click(); }   // never submits the bill
+    else if (ev.key === 'Enter') { ev.preventDefault(); items[Math.max(0, active)]?.click(); }   // never submits the bill
     else if (ev.key === 'Escape') { close(); }
   });
   input.addEventListener('blur', () => setTimeout(close, 150));
   window.addEventListener('resize', place);
   document.addEventListener('scroll', place, true);   // capture: also catches the table's own horizontal scroll
+}
+
+// ---------------------------------------------------------------- quick add product
+// Small form (Bootstrap modal) to create a product that is not in stock yet, straight from a search box.
+// term = what was typed: a code-like term (no spaces, has a digit) goes to Part No., anything else to Name.
+// onCreated(item) gets the new product in the same shape as api/item_search.php rows.
+let qaMeta = null;
+function quickAddItem(term, onCreated) {
+  let el = document.getElementById('qaModal');
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'modal fade'; el.id = 'qaModal'; el.tabIndex = -1;
+    el.innerHTML = `
+<div class="modal-dialog modal-dialog-centered modal-lg"><form class="modal-content qa-form" autocomplete="off" novalidate>
+  <div class="modal-header qa-head">
+    <div><h5 class="modal-title"><i class="bi bi-box-seam"></i> Quick add product</h5>
+      <div class="small qa-sub">Not in stock yet? Save it here and it goes straight onto your bill.</div></div>
+    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+  </div>
+  <div class="modal-body">
+    <div class="alert alert-danger py-2 small d-none qa-err"></div>
+    <div class="row g-2">
+      <div class="col-md-8"><label class="form-label">Product name <span class="text-danger">*</span></label>
+        <input class="form-control" name="name" maxlength="200" required placeholder="e.g. BRAKE SHOE SPLENDOR"></div>
+      <div class="col-md-4"><label class="form-label">Part no. <span class="text-muted small">(supplier / company)</span></label>
+        <input class="form-control" name="mfr_part_no" maxlength="80" placeholder="optional"></div>
+      <div class="col-6 col-md-4"><label class="form-label">Brand</label><input class="form-control" name="brand" list="qaBrands" maxlength="80"></div>
+      <div class="col-6 col-md-4"><label class="form-label">Category</label><input class="form-control" name="category" list="qaCats" maxlength="80"></div>
+      <div class="col-6 col-md-2"><label class="form-label">GST %</label><select class="form-select" name="gst_rate">
+        <option>0</option><option>5</option><option>12</option><option selected>18</option><option>28</option></select></div>
+      <div class="col-6 col-md-2"><label class="form-label">Unit</label><input class="form-control" name="unit" list="qaUnits" value="Nos" maxlength="20"></div>
+    </div>
+    <div class="qa-prices mt-3">
+      <div class="d-flex align-items-center mb-2">
+        <span class="fw-semibold me-auto"><i class="bi bi-tags"></i> Prices</span>
+        <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="qaIncl" name="incl" value="1">
+          <label class="form-check-label small" for="qaIncl">Prices include GST</label></div>
+      </div>
+      <div class="row g-2">
+        <div class="col-6 col-md-3"><label class="form-label">Retail price ₹ <span class="text-danger">*</span></label><input class="form-control num" name="sale_price" inputmode="decimal" required></div>
+        <div class="col-6 col-md-3"><label class="form-label">Dealer price ₹</label><input class="form-control num" name="dealer_price" inputmode="decimal" placeholder="same as retail"></div>
+        <div class="col-6 col-md-3"><label class="form-label">MRP ₹</label><input class="form-control num" name="mrp" inputmode="decimal"></div>
+        <div class="col-6 col-md-3"><label class="form-label">Purchase price ₹</label><input class="form-control num" name="purchase_price" inputmode="decimal"></div>
+      </div>
+    </div>
+    <div class="row g-2 mt-1">
+      <div class="col-6 col-md-3"><label class="form-label">HSN code</label><input class="form-control" name="hsn_code" maxlength="20" inputmode="numeric"></div>
+      <div class="col-6 col-md-3"><label class="form-label">Opening stock</label><input class="form-control num" name="opening_qty" value="0" inputmode="decimal"></div>
+      <div class="col-md-6 small text-muted d-flex align-items-end pb-1"><span><i class="bi bi-info-circle"></i> Leave stock 0 if you don't have it now — you can still bill it. A part no. like VEN… is made automatically.</span></div>
+    </div>
+    <datalist id="qaBrands"></datalist><datalist id="qaCats"></datalist><datalist id="qaUnits"></datalist>
+  </div>
+  <div class="modal-footer">
+    <span class="small text-muted me-auto d-none d-md-inline"><kbd>Enter</kbd> save · <kbd>Esc</kbd> cancel</span>
+    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+    <button type="submit" class="btn btn-primary qa-save"><i class="bi bi-check-lg"></i> Save &amp; add to bill</button>
+  </div>
+</form></div>`;
+    document.body.appendChild(el);
+    const f = el.querySelector('form');
+    try { f.incl.checked = localStorage.getItem('vendhan.qaIncl') !== '0'; } catch (e) { f.incl.checked = true; }
+    f.incl.addEventListener('change', () => { try { localStorage.setItem('vendhan.qaIncl', f.incl.checked ? '1' : '0'); } catch (e) {} });
+    el.addEventListener('shown.bs.modal', () => { const t = f.elements.name.value ? f.sale_price : f.elements.name; t.focus(); t.select(); });
+    f.addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const err = f.querySelector('.qa-err'), btn = f.querySelector('.qa-save');
+      const bad = [f.elements.name, f.sale_price].find(i => !i.value.trim() || (i === f.sale_price && !(parseFloat(i.value) > 0)));
+      [f.elements.name, f.sale_price].forEach(i => i.classList.toggle('is-invalid', i === bad));
+      if (bad) { bad.focus(); return; }
+      btn.disabled = true; err.classList.add('d-none');
+      const body = new FormData(f); body.append('_csrf', typeof CSRF !== 'undefined' ? CSRF : '');
+      let res;
+      try { res = await (await fetch(BASE_URL + 'api/item_quick_add.php', { method: 'POST', body })).json(); }
+      catch (e) { res = { ok: false, error: 'Could not reach the server. Check the connection and try again.' }; }
+      btn.disabled = false;
+      if (res.ok) { bootstrap.Modal.getInstance(el).hide(); el._onCreated && el._onCreated(res.item); return; }
+      err.innerHTML = '<i class="bi bi-exclamation-triangle"></i> ' + escHtml(res.error || 'Could not save.');
+      if (res.existing) {
+        const use = document.createElement('button');
+        use.type = 'button'; use.className = 'btn btn-sm btn-outline-danger ms-2'; use.textContent = 'Use that product';
+        use.onclick = () => { bootstrap.Modal.getInstance(el).hide(); el._onCreated && el._onCreated(res.existing); };
+        err.appendChild(use);
+      }
+      err.classList.remove('d-none');
+    });
+  }
+  const f = el.querySelector('form');
+  f.reset(); f.unit.value = 'Nos'; f.gst_rate.value = '18'; f.opening_qty.value = '0';
+  try { f.incl.checked = localStorage.getItem('vendhan.qaIncl') !== '0'; } catch (e) { f.incl.checked = true; }
+  f.querySelectorAll('.is-invalid').forEach(i => i.classList.remove('is-invalid'));
+  f.querySelector('.qa-err').classList.add('d-none');
+  const t = String(term || '').trim();
+  if (t && !/\s/.test(t) && /\d/.test(t)) f.mfr_part_no.value = t.toUpperCase(); else f.elements.name.value = t.toUpperCase();
+  el._onCreated = onCreated;
+  if (!qaMeta) {
+    qaMeta = fetch(BASE_URL + 'api/item_quick_add.php?meta=1').then(r => r.json()).then(m => {
+      const fill = (id, list) => { document.getElementById(id).innerHTML = (list || []).map(v => `<option value="${escHtml(v)}">`).join(''); };
+      fill('qaBrands', m.brands); fill('qaCats', m.categories); fill('qaUnits', m.units);
+    }).catch(() => { qaMeta = null; });
+  }
+  bootstrap.Modal.getOrCreateInstance(el).show();
 }
 
 // Retail / dealer pricing on bill & quotation forms.
@@ -128,7 +257,7 @@ document.addEventListener('DOMContentLoaded', () => {
 document.addEventListener('DOMContentLoaded', function () {
   if (!window.jQuery || !jQuery.fn.daterangepicker || !window.moment) return;
   const $ = jQuery;
-  const ISO = 'YYYY-MM-DD', SHOW = 'DD-MM-YYYY';
+  const ISO = 'YYYY-MM-DD', SHOW = 'DD-MMM-YYYY';   // shown as 25-Aug-2026
   const fyStart = m => moment([m.month() >= 3 ? m.year() : m.year() - 1, 3, 1]);
   const ALL = 'All Dates';
 
@@ -163,16 +292,16 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
-  // <input type="date"> -> same calendar, shown as dd-mm-yyyy; the original input keeps the yyyy-mm-dd value and name.
+  // <input type="date"> -> same calendar, shown as dd-mmm-yyyy (25-Aug-2026); the original input keeps the yyyy-mm-dd value and name.
   function singlePicker(inp) {
     const disp = document.createElement('input');
-    disp.type = 'text'; disp.className = inp.className; disp.readOnly = true; disp.placeholder = 'dd-mm-yyyy';
+    disp.type = 'text'; disp.className = inp.className; disp.readOnly = true; disp.placeholder = 'dd-mmm-yyyy';
     disp.style.background = '#fff'; disp.style.cursor = 'pointer';
     const required = inp.required;
     inp.type = 'hidden'; inp.required = false;
     inp.after(disp);
     if ('optional' in inp.dataset) {   // optional date (data-optional): Backspace / Delete clears it
-      disp.placeholder = 'dd-mm-yyyy';
+      disp.placeholder = 'dd-mmm-yyyy';
       disp.title = 'Backspace / Delete to clear';
       disp.addEventListener('keydown', ev => {
         if (ev.key === 'Backspace' || ev.key === 'Delete') { ev.preventDefault(); inp.value = ''; disp.value = ''; inp.dispatchEvent(new Event('change', { bubbles: true })); }

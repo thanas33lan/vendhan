@@ -95,7 +95,7 @@ a { text-decoration:none; }
 .qb-cust-chip { display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:20px; background:var(--brand-soft); color:var(--brand-dark); font-weight:600; }
 .qb-cust-chip.is-direct { background:#fff3cd; color:#7a5c00; }
 .qb-x { border:0; background:rgba(0,0,0,.08); border-radius:50%; width:20px; height:20px; line-height:18px; padding:0; font-size:1rem; color:inherit; }
-.qb-cust-search { min-width:240px; }
+.qb-cust-search { flex:1 1 240px; min-width:240px; }   /* stays on the same line as the customer chip */
 .qb-cust-search > .bi { position:absolute; left:12px; top:50%; transform:translateY(-50%); color:#8a92a6; }
 .qb-cust-search > .form-control { padding-left:36px; }
 .qb-dues { margin-top:10px; border-top:1px dashed #e3e6ef; padding-top:10px; }
@@ -262,3 +262,10 @@ body { --sidebar-width: 12.75rem; }
 .rem-item.sent { opacity:.5; }
 .rem-item.rem-all { color:var(--bs-primary); font-weight:600; border-right:0; }
 .rem-ticker-empty { padding:0 .75rem; color:#6b7280; }
+
+/* Quick Bill: keep the customer list and the product list above the cards below them.
+   (Dark mode blurs each card and the cards rise in on load — both put every card on its own layer,
+   so without this the bill-items card covered the customer search results.) */
+.qb .qb-cust   { position:relative; z-index:6; }
+.qb .qb-search { position:relative; z-index:5; }
+.qb-cust-search > .qb-drop { left:auto; min-width:min(460px, calc(100vw - 48px)); }   /* wide list even though the box is short */

@@ -24,8 +24,8 @@ $rows = all("SELECT * FROM quotations WHERE " . implode(' AND ', $w) . " ORDER B
     <?php foreach ($rows as $r): ?>
       <tr>
         <td><a href="<?= url('quotations/view.php?id=' . $r['id']) ?>" class="fw-semibold"><?= e($r['quote_no']) ?></a></td>
-        <td><?= date('d-m-Y', strtotime($r['quote_date'])) ?></td>
-        <td class="<?= $r['valid_until'] && $r['valid_until'] < today() && $r['status'] === 'pending' ? 'text-danger' : '' ?>"><?= $r['valid_until'] ? date('d-m-Y', strtotime($r['valid_until'])) : '—' ?></td>
+        <td><?= date('d-M-Y', strtotime($r['quote_date'])) ?></td>
+        <td class="<?= $r['valid_until'] && $r['valid_until'] < today() && $r['status'] === 'pending' ? 'text-danger' : '' ?>"><?= $r['valid_until'] ? date('d-M-Y', strtotime($r['valid_until'])) : '—' ?></td>
         <td><?= e($r['customer_name']) ?></td>
         <td class="num"><?= money($r['total']) ?></td>
         <td><span class="badge bg-<?= ['pending' => 'warning text-dark', 'accepted' => 'info', 'converted' => 'success', 'rejected' => 'secondary'][$r['status']] ?>"><?= $r['status'] ?></span></td>

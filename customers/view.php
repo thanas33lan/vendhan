@@ -11,18 +11,38 @@ if (!$c) { flash('Customer not found', 'danger'); redirect('customers/index.php'
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (post('action') === 'collect') {
         $amt = num(post('amount'));
+        $out = post('direction') === 'out';   // money paid TO the customer (e.g. for goods bought from them) = negative payment
         if ($amt > 0) {
+            $invId = $out ? null : ((int) post('invoice_id') ?: null);
             insert('customer_payments', [
                 'customer_id' => $id,
-                'invoice_id'  => (int) post('invoice_id') ?: null,
-                'amount'      => $amt,
+                'invoice_id'  => $invId,
+                'amount'      => $out ? -$amt : $amt,
                 'mode'        => post('mode') ?: 'Cash',
                 'paid_on'     => post('paid_on') ?: today(),
                 'note'        => trim(post('note')) ?: null,
                 'created_by'  => $U['id'],
             ]);
-            if ((int) post('invoice_id')) refresh_invoice_status((int) post('invoice_id'));
-            flash('Payment of ' . inr($amt) . ' recorded.');
+            if ($invId) refresh_invoice_status($invId);
+            flash(($out ? 'Payment of ' . inr($amt) . ' to the customer' : 'Payment of ' . inr($amt)) . ' recorded.');
+        }
+    } elseif (post('action') === 'delete_payment' && is_admin()) {
+        $p = one("SELECT * FROM customer_payments WHERE id = ? AND customer_id = ?", [(int) post('payment_id'), $id]);
+        if ($p) {
+            q("DELETE FROM customer_payments WHERE id = ?", [$p['id']]);
+            if ($p['invoice_id']) {
+                refresh_invoice_status((int) $p['invoice_id']);
+                q("UPDATE invoices SET updated_at = NOW() WHERE id = ?", [$p['invoice_id']]);   // saved bill PDF is rebuilt with the new due
+            }
+            flash(((float) $p['amount'] < 0 ? 'Payment to customer' : 'Received amount') . ' of ' . inr(abs((float) $p['amount'])) . ' dated '
+                  . date('d-M-Y', strtotime($p['paid_on'])) . ' deleted.', 'warning');
+        }
+    } elseif (post('action') === 'delete_goods' && is_admin()) {
+        try {
+            $g = delete_customer_goods((int) post('goods_id'));
+            flash('Goods entry ' . e($g['entry_no']) . ' deleted — its items were taken back out of stock.', 'warning');
+        } catch (Throwable $e) {
+            flash(e($e->getMessage()), 'danger');
         }
     } elseif (post('action') === 'reminder') {
         insert('service_reminders', [
@@ -46,6 +66,13 @@ $bal = customer_balance($id);
 $invoices = all("SELECT * FROM invoices WHERE customer_id = ? AND invoice_date BETWEEN ? AND ? ORDER BY invoice_date DESC, id DESC", [$id, $R['sql_from'], $R['sql_to']]);
 $payments = all("SELECT p.*, i.invoice_no FROM customer_payments p LEFT JOIN invoices i ON i.id = p.invoice_id
                  WHERE p.customer_id = ? AND p.paid_on BETWEEN ? AND ? ORDER BY p.paid_on DESC, p.id DESC", [$id, $R['sql_from'], $R['sql_to']]);
+$goods = all("SELECT * FROM customer_goods WHERE customer_id = ? AND entry_date BETWEEN ? AND ? ORDER BY entry_date DESC, id DESC", [$id, $R['sql_from'], $R['sql_to']]);
+$goodsLines = [];
+if ($goods) {
+    foreach (all("SELECT * FROM customer_goods_items WHERE goods_id IN (" . implode(',', array_map(fn($g) => (int) $g['id'], $goods)) . ") ORDER BY id") as $l) {
+        $goodsLines[(int) $l['goods_id']][] = $l;
+    }
+}
 $reminders = all("SELECT * FROM service_reminders WHERE customer_id = ? ORDER BY due_date DESC", [$id]);
 $openInvoices = all("SELECT * FROM invoices WHERE customer_id = ? AND status <> 'paid' ORDER BY invoice_date DESC, id DESC", [$id]);
 
@@ -63,6 +90,7 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
     <?php elseif ($c['customer_type'] === 'dealer'): ?><div class="small text-danger"><i class="bi bi-exclamation-circle"></i> Legal name missing — <a href="<?= url('customers/edit.php?id=' . $c['id']) ?>">add it</a> for GST bills.</div><?php endif; ?></div>
   <div>
     <a class="btn btn-outline-primary" href="<?= url('customers/edit.php?id=' . $id) ?>"><i class="bi bi-pencil"></i> Edit</a>
+    <a class="btn btn-outline-success" href="<?= url('customers/goods.php?customer_id=' . $id) ?>" title="Customer gave us goods — add them to stock and credit their account"><i class="bi bi-box-arrow-in-down"></i> Goods from Customer</a>
     <a class="btn btn-primary" href="<?= url('invoices/edit.php?customer_id=' . $id) ?>"><i class="bi bi-receipt"></i> New Bill</a>
   </div>
 </div>
@@ -84,25 +112,62 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
     <?php if ($wa): ?><button type="button" class="btn btn-sm btn-success mt-1" onclick="openReminder()"><i class="bi bi-whatsapp"></i> Send Due Reminder</button><?php endif; ?>
   </div></div></div>
   <div class="col-md-3"><div class="card stat-card"><div class="card-body">
-    <div class="stat-label">Opening Balance<?= $R['from'] ? ' · ' . date('d-m-Y', strtotime($R['from'])) : '' ?></div><div class="stat-value"><?= inr($L['opening']) ?></div></div></div></div>
+    <div class="stat-label">Opening Balance<?= $R['from'] ? ' · ' . date('d-M-Y', strtotime($R['from'])) : '' ?></div><div class="stat-value"><?= inr($L['opening']) ?></div></div></div></div>
   <div class="col-md-3"><div class="card stat-card"><div class="card-body">
-    <div class="stat-label">Billed · <?= e($R['label']) ?></div><div class="stat-value"><?= inr($L['debit']) ?></div></div></div></div>
+    <div class="stat-label">Billed / Paid out · <?= e($R['label']) ?></div><div class="stat-value"><?= inr($L['debit']) ?></div></div></div></div>
   <div class="col-md-3"><div class="card stat-card"><div class="card-body">
-    <div class="stat-label">Received · <?= e($R['label']) ?></div><div class="stat-value"><?= inr($L['credit']) ?></div>
+    <div class="stat-label">Received (cash + goods) · <?= e($R['label']) ?></div><div class="stat-value"><?= inr($L['credit']) ?></div>
     <div class="small text-muted">Closing balance <?= inr($L['closing']) ?></div></div></div></div>
 </div>
 
 <div class="row g-3">
-  <div class="col-lg-7">
-    <div class="card mb-3">
-      <div class="card-header">Bills <span class="text-muted small">· <?= e($R['label']) ?></span></div>
+  <div class="col-xl-8 col-lg-7">
+    <div class="card cust-tabs">
+      <div class="card-header pb-0 border-0">
+        <ul class="nav nav-tabs card-header-tabs" role="tablist">
+          <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabStatement" type="button" role="tab"><i class="bi bi-journal-text"></i> Statement</button></li>
+          <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabBills" type="button" role="tab"><i class="bi bi-receipt"></i> Bills <span class="badge rounded-pill bg-light text-muted"><?= count($invoices) ?></span></button></li>
+          <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabPayments" type="button" role="tab"><i class="bi bi-cash-coin"></i> Payments <span class="badge rounded-pill bg-light text-muted"><?= count($payments) ?></span></button></li>
+          <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabGoods" type="button" role="tab"><i class="bi bi-box-arrow-in-down"></i> Goods <span class="badge rounded-pill bg-light text-muted"><?= count($goods) ?></span></button></li>
+        </ul>
+      </div>
+      <div class="tab-content">
+
+      <!-- statement: newest first, running balance after each entry -->
+      <div class="tab-pane fade show active" id="tabStatement" role="tabpanel">
+        <div class="table-responsive"><table class="table table-sm mb-0 stmt-table">
+          <thead><tr><th>Date</th><th>Particulars</th><th>Ref.</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead>
+          <tbody>
+          <?php foreach (array_reverse($L['rows']) as $r):
+            $link = $r['type'] === 'goods' ? '#g' . $r['id'] : ($r['invoice_id'] ? url('invoices/view.php?id=' . $r['invoice_id']) : '');
+          ?>
+            <tr class="stmt-<?= e($r['type']) ?>">
+              <td data-sort="<?= e($r['date']) ?>"><?= date('d-M-Y', strtotime($r['date'])) ?></td>
+              <td class="stmt-part"><?php if ($r['type'] === 'goods'): ?><i class="bi bi-box-arrow-in-down text-success"></i> <?php elseif ($r['debit'] > 0 && $r['type'] === 'payment'): ?><i class="bi bi-arrow-up-right text-danger"></i> <?php endif; ?><?= e($r['particulars']) ?></td>
+              <td><?= $link ? '<a href="' . e($link) . '"' . ($r['type'] === 'goods' ? ' data-goods-link' : '') . '>' . e($r['ref']) . '</a>' : e($r['ref']) ?></td>
+              <td class="num text-danger"><?= $r['debit'] ? money($r['debit']) : '' ?></td>
+              <td class="num text-success"><?= $r['credit'] ? money($r['credit']) : '' ?></td>
+              <td class="num fw-semibold"><?= drcr($r['balance']) ?></td>
+            </tr>
+          <?php endforeach; ?>
+          <?php if (!$L['rows']): ?><tr><td colspan="6" class="text-muted text-center py-3">No transactions in this period</td></tr><?php endif; ?>
+          </tbody>
+          <tfoot>
+            <tr class="table-light"><td colspan="3">Opening balance<?= $R['from'] ? ' · ' . date('d-M-Y', strtotime($R['from'])) : '' ?></td><td></td><td></td><td class="num fw-semibold"><?= drcr($L['opening']) ?></td></tr>
+            <tr class="fw-bold"><td colspan="3">Total &nbsp;/&nbsp; Closing balance</td><td class="num text-danger"><?= money($L['debit']) ?></td><td class="num text-success"><?= money($L['credit']) ?></td><td class="num"><?= drcr($L['closing']) ?></td></tr>
+          </tfoot>
+        </table></div>
+        <div class="small text-muted px-3 py-2">Dr = customer owes us · Cr = we owe the customer (advance). Same entries as the Statement PDF.</div>
+      </div>
+
+      <div class="tab-pane fade" id="tabBills" role="tabpanel">
       <div class="table-responsive"><table class="table table-sm mb-0">
         <thead><tr><th>No.</th><th>Date</th><th class="num">Total</th><th class="num">Paid</th><th>Status</th></tr></thead>
         <tbody>
         <?php foreach ($invoices as $i): ?>
           <tr>
             <td><a href="<?= url('invoices/view.php?id=' . $i['id']) ?>"><?= e($i['invoice_no']) ?></a></td>
-            <td><?= date('d-m-Y', strtotime($i['invoice_date'])) ?></td>
+            <td><?= date('d-M-Y', strtotime($i['invoice_date'])) ?></td>
             <td class="num"><?= money($i['total']) ?></td>
             <td class="num"><?= money(invoice_paid_total((int) $i['id'])) ?></td>
             <td><span class="badge badge-soft-<?= $i['status'] === 'paid' ? 'success' : ($i['status'] === 'partial' ? 'warning' : 'danger') ?>"><?= $i['status'] ?></span></td>
@@ -111,41 +176,101 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
         <?php if (!$invoices): ?><tr><td colspan="5" class="text-muted text-center py-3">No bills</td></tr><?php endif; ?>
         </tbody>
       </table></div>
-    </div>
+      </div>
 
-    <div class="card">
-      <div class="card-header">Payments Received <span class="text-muted small">· <?= e($R['label']) ?></span></div>
+      <div class="tab-pane fade" id="tabPayments" role="tabpanel">
       <div class="table-responsive"><table class="table table-sm mb-0">
-        <thead><tr><th>Date</th><th class="num">Amount</th><th>Mode</th><th>Against</th><th>Note</th></tr></thead>
+        <thead><tr><th>Date</th><th>Type</th><th class="num">Amount</th><th>Mode</th><th>Against</th><th>Note</th><?php if (is_admin()): ?><th class="no-sort"></th><?php endif; ?></tr></thead>
         <tbody>
-        <?php foreach ($payments as $p): ?>
-          <tr><td><?= date('d-m-Y', strtotime($p['paid_on'])) ?></td><td class="num"><?= money($p['amount']) ?></td>
+        <?php foreach ($payments as $p): $out = (float) $p['amount'] < 0; ?>
+          <tr><td data-sort="<?= e($p['paid_on']) ?>"><?= date('d-M-Y', strtotime($p['paid_on'])) ?></td>
+          <td><?= $out ? '<span class="badge badge-soft-danger"><i class="bi bi-arrow-up-right"></i> Paid to customer</span>' : '<span class="badge badge-soft-success"><i class="bi bi-arrow-down-left"></i> Received</span>' ?></td>
+          <td class="num <?= $out ? 'text-danger' : '' ?>"><?= money(abs((float) $p['amount'])) ?></td>
           <td><?= e($p['mode']) ?></td>
-          <td><?= $p['invoice_id'] ? '<a href="' . url('invoices/view.php?id=' . $p['invoice_id']) . '">' . e($p['invoice_no'] ?: 'Bill #' . $p['invoice_id']) . '</a>' : '—' ?></td><td><?= e($p['note']) ?></td></tr>
+          <td><?= $p['invoice_id'] ? '<a href="' . url('invoices/view.php?id=' . $p['invoice_id']) . '">' . e($p['invoice_no'] ?: 'Bill #' . $p['invoice_id']) . '</a>' : '—' ?></td><td><?= e($p['note']) ?></td>
+          <?php if (is_admin()): ?><td class="text-end">
+            <form method="post" class="d-inline" onsubmit="return confirm('Delete this <?= $out ? 'payment to the customer' : 'received amount' ?> of ₹<?= money(abs((float) $p['amount'])) ?> dated <?= date('d-M-Y', strtotime($p['paid_on'])) ?>?\nThe customer\'s balance will change.')">
+              <?= csrf_field() ?><input type="hidden" name="action" value="delete_payment"><input type="hidden" name="payment_id" value="<?= (int) $p['id'] ?>">
+              <button class="btn btn-sm btn-icon btn-outline-danger" title="Delete this receipt"><i class="bi bi-trash"></i></button>
+            </form>
+          </td><?php endif; ?></tr>
         <?php endforeach; ?>
-        <?php if (!$payments): ?><tr><td colspan="5" class="text-muted text-center py-3">No payments</td></tr><?php endif; ?>
+        <?php if (!$payments): ?><tr><td colspan="7" class="text-muted text-center py-3">No payments</td></tr><?php endif; ?>
         </tbody>
       </table></div>
+      </div>
+
+      <div class="tab-pane fade" id="tabGoods" role="tabpanel">
+        <div class="d-flex align-items-center px-3 py-2 small text-muted">
+          <span class="me-auto">Goods this customer gave us — added to stock and credited to their account.</span>
+          <a class="btn btn-sm btn-success" href="<?= url('customers/goods.php?customer_id=' . $id) ?>"><i class="bi bi-plus-lg"></i> Add goods</a>
+        </div>
+        <div class="table-responsive"><table class="table table-sm mb-0">
+          <thead><tr><th>Entry</th><th>Date</th><th>Items</th><th class="num">Amount</th><?php if (is_admin()): ?><th class="no-sort"></th><?php endif; ?></tr></thead>
+          <tbody>
+          <?php foreach ($goods as $g): ?>
+            <tr id="g<?= (int) $g['id'] ?>">
+              <td class="fw-semibold"><?= e($g['entry_no']) ?></td>
+              <td data-sort="<?= e($g['entry_date']) ?>"><?= date('d-M-Y', strtotime($g['entry_date'])) ?></td>
+              <td><?php foreach ($goodsLines[(int) $g['id']] ?? [] as $l): ?>
+                <div><a href="<?= url('items/ledger.php?id=' . $l['item_id']) ?>"><?= e($l['description']) ?></a>
+                  <span class="text-muted small"><?= e($l['part_number']) ?> · <?= rtrim(rtrim(number_format((float) $l['qty'], 2, '.', ''), '0'), '.') ?> × ₹<?= money($l['rate']) ?></span></div>
+              <?php endforeach; ?>
+              <?php if ($g['note']): ?><div class="small text-muted"><i class="bi bi-chat-left-text"></i> <?= e($g['note']) ?></div><?php endif; ?></td>
+              <td class="num text-success fw-semibold"><?= money($g['total']) ?></td>
+              <?php if (is_admin()): ?><td class="text-end text-nowrap">
+                <a class="btn btn-sm btn-icon btn-outline-primary" href="<?= url('customers/goods.php?id=' . (int) $g['id']) ?>" title="Edit this goods entry"><i class="bi bi-pencil"></i></a>
+                <form method="post" class="d-inline" onsubmit="return confirm('Delete goods entry <?= e($g['entry_no']) ?> (₹<?= money($g['total']) ?>)?\nIts items will be taken back out of stock and the credit removed from the customer\'s account.')">
+                  <?= csrf_field() ?><input type="hidden" name="action" value="delete_goods"><input type="hidden" name="goods_id" value="<?= (int) $g['id'] ?>">
+                  <button class="btn btn-sm btn-icon btn-outline-danger" title="Delete this goods entry"><i class="bi bi-trash"></i></button>
+                </form>
+              </td><?php endif; ?>
+            </tr>
+          <?php endforeach; ?>
+          <?php if (!$goods): ?><tr><td colspan="5" class="text-muted text-center py-3">No goods received from this customer</td></tr><?php endif; ?>
+          </tbody>
+        </table></div>
+      </div>
+
+      </div>
     </div>
   </div>
 
-  <div class="col-lg-5">
+  <div class="col-xl-4 col-lg-5">
     <div class="card mb-3">
-      <div class="card-header">Collect Payment</div>
+      <div class="card-header">Payment</div>
       <div class="card-body">
-        <form method="post" class="row g-2">
+        <form method="post" class="row g-2" id="payForm">
           <?= csrf_field() ?><input type="hidden" name="action" value="collect">
+          <div class="col-12">
+            <div class="btn-group w-100 pay-dir" role="group" aria-label="Payment direction">
+              <input type="radio" class="btn-check" name="direction" id="dirIn" value="in" checked>
+              <label class="btn btn-outline-success" for="dirIn"><i class="bi bi-arrow-down-left"></i> Received from customer</label>
+              <input type="radio" class="btn-check" name="direction" id="dirOut" value="out">
+              <label class="btn btn-outline-danger" for="dirOut"><i class="bi bi-arrow-up-right"></i> Paid to customer</label>
+            </div>
+            <div class="small text-muted mt-1 d-none" id="dirOutHint">Money we gave the customer (e.g. for goods we bought from them). It is added to what they owe.</div>
+          </div>
           <div class="col-6"><label class="form-label">Amount ₹</label><input class="form-control num" name="amount" required></div>
           <div class="col-6"><label class="form-label">Date</label><input type="date" class="form-control" name="paid_on" value="<?= today() ?>"></div>
           <div class="col-6"><label class="form-label">Mode</label><select class="form-select" name="mode">
             <option>Cash</option><option>UPI</option><option>Card</option><option>Bank Transfer</option><option>Cheque</option></select></div>
-          <div class="col-6"><label class="form-label">Against Bill</label><select class="form-select js-search" name="invoice_id">
+          <div class="col-6" id="againstWrap"><label class="form-label">Against Bill</label><select class="form-select js-search" name="invoice_id">
             <option value="">General / On account</option>
             <?php foreach ($openInvoices as $i): ?><option value="<?= $i['id'] ?>"><?= e($i['invoice_no']) ?> (<?= money($i['total'] - invoice_paid_total((int) $i['id'])) ?> due)</option><?php endforeach; ?>
           </select></div>
           <div class="col-12"><label class="form-label">Note</label><input class="form-control" name="note"></div>
-          <div class="col-12"><button class="btn btn-success w-100"><i class="bi bi-cash"></i> Record Payment</button></div>
+          <div class="col-12"><button class="btn btn-success w-100" id="payBtn"><i class="bi bi-cash"></i> <span>Record Payment Received</span></button></div>
         </form>
+        <script>
+        document.querySelectorAll('#payForm [name=direction]').forEach(r => r.addEventListener('change', () => {
+          const out = document.getElementById('dirOut').checked, b = document.getElementById('payBtn');
+          b.className = 'btn w-100 ' + (out ? 'btn-danger' : 'btn-success');
+          b.querySelector('span').textContent = out ? 'Record Payment to Customer' : 'Record Payment Received';
+          document.getElementById('againstWrap').classList.toggle('d-none', out);
+          document.getElementById('dirOutHint').classList.toggle('d-none', !out);
+        }));
+        </script>
       </div>
     </div>
 
@@ -155,13 +280,13 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
         <tbody>
         <?php foreach ($reminders as $r):
           $msg = strtr(setting('service_msg_' . $r['service_type'], setting('service_msg_general', '')), [
-            '{name}' => $c['name'], '{vehicle}' => $r['vehicle_no'] ?: $c['vehicle_no'], '{due}' => date('d-m-Y', strtotime($r['due_date'])),
+            '{name}' => $c['name'], '{vehicle}' => $r['vehicle_no'] ?: $c['vehicle_no'], '{due}' => date('d-M-Y', strtotime($r['due_date'])),
             '{company}' => company_name(), '{phone}' => setting('company_phone', ''),
           ]);
         ?>
           <tr>
             <td><span class="badge bg-secondary"><?= ucfirst($r['service_type']) ?></span> <?= e($r['vehicle_no']) ?>
-              <br><small class="<?= $r['due_date'] < today() && $r['status'] === 'pending' ? 'text-danger' : 'text-muted' ?>">Due <?= date('d-m-Y', strtotime($r['due_date'])) ?> · <?= $r['status'] ?></small></td>
+              <br><small class="<?= $r['due_date'] < today() && $r['status'] === 'pending' ? 'text-danger' : 'text-muted' ?>">Due <?= date('d-M-Y', strtotime($r['due_date'])) ?> · <?= $r['status'] ?></small></td>
             <td class="text-end">
               <?php if ($wa): ?><a class="btn btn-sm btn-outline-success" target="_blank" href="<?= e(wa_link($wa, $msg)) ?>"
                  onclick="fetch(BASE_URL+'reminders/mark_sent.php?id=<?= $r['id'] ?>')"><i class="bi bi-whatsapp"></i></a><?php endif; ?>
@@ -186,6 +311,24 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
   </div>
 </div>
 
+<script>
+// Goods links in the statement (and #goods after saving an entry) open the Goods tab and point at the entry.
+function showGoods(hash) {
+  const tab = document.querySelector('[data-bs-target="#tabGoods"]');
+  if (!tab || !window.bootstrap) return;
+  bootstrap.Tab.getOrCreateInstance(tab).show();
+  const row = hash && hash.length > 2 ? document.querySelector(hash) : null;
+  setTimeout(() => {
+    (row || document.getElementById('tabGoods')).scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (row) { row.classList.add('row-flash'); setTimeout(() => row.classList.remove('row-flash'), 1800); }
+  }, 180);
+}
+document.addEventListener('click', ev => {
+  const a = ev.target.closest('[data-goods-link]');
+  if (a) { ev.preventDefault(); showGoods(a.getAttribute('href')); }
+});
+document.addEventListener('DOMContentLoaded', () => { if (/^#(goods|g\d+)$/.test(location.hash)) showGoods(location.hash === '#goods' ? '' : location.hash); });
+</script>
 <?php if ($wa): ?>
 <!-- WhatsApp due reminder: summary image + message -->
 <div class="modal fade" id="reminderModal" tabindex="-1">
@@ -221,12 +364,12 @@ const REM = <?= json_encode([
     'wa' => wa_link($wa, ''), 'file' => (strtolower(trim(preg_replace('/[^A-Za-z0-9]+/', '_', $c['name']), '_')) ?: 'customer') . '_due_' . $rDate . '.png',
 ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
 const remMoney = n => '₹' + Number(n).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-const remDate = d => d.split('-').reverse().join('-');
+const remDate = fmtDate;   // 25-Aug-2026
 const remDayLabel = d => {
   if (d === REM.today) return 'Today';
   const y = new Date(REM.today + 'T00:00:00Z'); y.setUTCDate(y.getUTCDate() - 1);
   if (d === y.toISOString().slice(0, 10)) return 'Yesterday';
-  return new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+  const dt = new Date(d + 'T00:00:00'); return dt.toLocaleDateString('en-IN', { weekday: 'short' }) + ', ' + fmtDate(d);
 };
 let remBlob = null;
 
@@ -339,7 +482,7 @@ async function remDraw() {
   // footer
   y += 34; font('500', 16);
   text(due ? (REM.upi ? 'Pay by UPI: ' + REM.upi : 'Kindly pay the balance at the earliest.') : 'Thank you for your business!', W / 2, y, 'center', '#374151');
-  y += 24; font('400', 12); text('Generated on ' + new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }), W / 2, y, 'center', '#9ca3af');
+  y += 24; font('400', 12); text('Generated on ' + fmtDate(new Date()) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', '#9ca3af');
   y += 22;
 
   const out = document.createElement('canvas'); out.width = W * SC; out.height = Math.ceil(y * SC);

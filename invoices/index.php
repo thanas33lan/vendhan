@@ -50,7 +50,7 @@ $sumGst   = array_sum(array_map(fn($r) => $r['cgst'] + $r['sgst'] + $r['igst'], 
     <?php foreach ($rows as $r): $paid = invoice_paid_total((int) $r['id']); ?>
       <tr>
         <td><a href="<?= url('invoices/view.php?id=' . $r['id']) ?>" class="fw-semibold"><?= e($r['invoice_no']) ?></a></td>
-        <td><?= date('d-m-Y', strtotime($r['invoice_date'])) ?></td>
+        <td><?= date('d-M-Y', strtotime($r['invoice_date'])) ?></td>
         <td><?= e($r['customer_name']) ?></td>
         <td><?php if ($r['day_bill_id']): ?><a href="<?= url('invoices/day_bills.php?id=' . $r['day_bill_id']) ?>" class="badge badge-soft-warning text-decoration-none" title="Receipt — merged into the day GST bill">Receipt</a>
             <?php else: ?><span class="badge bg-<?= $r['invoice_type'] === 'gst' ? 'primary' : 'secondary' ?>"><?= $r['invoice_type'] === 'gst' ? 'GST' : 'Cash' ?></span><?php endif; ?></td>

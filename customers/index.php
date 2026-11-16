@@ -50,7 +50,7 @@ $totalPending = array_sum(array_map(fn($c) => max(0, $c['bal']), $list));
         <td><?= e($c['phone']) ?></td>
         <td><?= e($c['vehicle_no']) ?> <span class="text-muted small"><?= e($c['vehicle_model']) ?></span></td>
         <td><?= e($c['gstin']) ?></td>
-        <td class="text-nowrap small"><?php $ts = strtotime($c['created_at']); ?><?= date('d-m-Y', $ts) ?><?php if (date('H:i:s', $ts) !== '00:00:00'): ?> <span class="text-muted"><?= date('h:i A', $ts) ?></span><?php endif; ?></td>
+        <td class="text-nowrap small"><?php $ts = strtotime($c['created_at']); ?><?= date('d-M-Y', $ts) ?><?php if (date('H:i:s', $ts) !== '00:00:00'): ?> <span class="text-muted"><?= date('h:i A', $ts) ?></span><?php endif; ?></td>
         <td class="num <?= $c['bal'] > 0.5 ? 'text-danger fw-semibold' : ($c['bal'] < -0.5 ? 'text-success' : '') ?>"><?= money($c['bal']) ?></td>
         <td class="text-nowrap text-end">
           <a class="btn btn-sm btn-outline-primary" href="<?= url('customers/edit.php?id=' . $c['id']) ?>"><i class="bi bi-pencil"></i></a>

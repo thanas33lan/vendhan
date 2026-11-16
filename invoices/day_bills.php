@@ -10,7 +10,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'close') {
     if ($db && $db['status'] === 'open') {
         $st = close_day_bill((int) $db['id'], (int) $U['id']);
         flash($st === 'closed'
-            ? 'Day closed — GST bill ' . $db['invoice_no'] . ' made for all receipts of ' . date('d-m-Y', strtotime($db['bill_date'])) . '.'
+            ? 'Day closed — GST bill ' . $db['invoice_no'] . ' made for all receipts of ' . date('d-M-Y', strtotime($db['bill_date'])) . '.'
             : 'Day closed with no receipts — number ' . $db['invoice_no'] . ' is void.', $st === 'closed' ? 'success' : 'warning');
     }
     redirect('invoices/day_bills.php' . ($db ? '?id=' . $db['id'] : ''));
@@ -50,8 +50,8 @@ $badge = fn($s) => ['open' => 'warning', 'closed' => 'success', 'void' => 'secon
   <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
     <div>
       <h5 class="mb-1"><?= e($one['invoice_no']) ?> <span class="badge bg-<?= $badge($one['status']) ?>"><?= e($one['status']) ?></span></h5>
-      <div class="text-muted small">Date <?= date('d-m-Y', strtotime($one['bill_date'])) ?> · <?= count($rec) ?> receipt<?= count($rec) === 1 ? '' : 's' ?>
-        <?= $one['closed_at'] ? ' · closed ' . date('d-m-Y H:i', strtotime($one['closed_at'])) . ($one['auto_closed'] ? ' (automatically)' : '') : '' ?></div>
+      <div class="text-muted small">Date <?= date('d-M-Y', strtotime($one['bill_date'])) ?> · <?= count($rec) ?> receipt<?= count($rec) === 1 ? '' : 's' ?>
+        <?= $one['closed_at'] ? ' · closed ' . date('d-M-Y h:i A', strtotime($one['closed_at'])) . ($one['auto_closed'] ? ' (automatically)' : '') : '' ?></div>
     </div>
     <div class="d-flex gap-1 flex-wrap">
       <?php if ($rec): ?>
@@ -59,7 +59,7 @@ $badge = fn($s) => ['open' => 'warning', 'closed' => 'success', 'void' => 'secon
       <a class="btn btn-outline-danger" href="<?= url('invoices/day_bill_pdf.php?id=' . $one['id'] . '&dl=1') ?>" title="Download"><i class="bi bi-download"></i></a>
       <?php endif; ?>
       <?php if ($one['status'] === 'open'): ?>
-      <form method="post" class="d-inline" onsubmit="return confirm('Close <?= e(date('d-m-Y', strtotime($one['bill_date']))) ?> and make the GST bill <?= e($one['invoice_no']) ?> from <?= count($rec) ?> receipt(s)? Later direct sales today will start a new day bill.')">
+      <form method="post" class="d-inline" onsubmit="return confirm('Close <?= e(date('d-M-Y', strtotime($one['bill_date']))) ?> and make the GST bill <?= e($one['invoice_no']) ?> from <?= count($rec) ?> receipt(s)? Later direct sales today will start a new day bill.')">
         <?= csrf_field() ?><input type="hidden" name="action" value="close"><input type="hidden" name="id" value="<?= $one['id'] ?>">
         <button class="btn btn-success"><i class="bi bi-check2-circle"></i> Close day &amp; make GST bill</button>
       </form>
@@ -96,7 +96,7 @@ $badge = fn($s) => ['open' => 'warning', 'closed' => 'success', 'void' => 'secon
     <?php foreach ($list as $d): ?>
       <tr class="<?= $one && $one['id'] == $d['id'] ? 'table-active' : '' ?>">
         <td><a class="fw-semibold" href="<?= url('invoices/day_bills.php?id=' . $d['id']) ?>"><?= e($d['invoice_no']) ?></a></td>
-        <td><?= date('d-m-Y', strtotime($d['bill_date'])) ?></td>
+        <td><?= date('d-M-Y', strtotime($d['bill_date'])) ?></td>
         <td class="num"><?= (int) $d['receipts'] ?></td>
         <td class="num"><?= money($d['taxable']) ?></td><td class="num"><?= money($d['gst']) ?></td>
         <td class="num fw-semibold"><?= money($d['total']) ?></td>

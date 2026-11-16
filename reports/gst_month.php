@@ -19,7 +19,7 @@ $noGstin = count(array_filter($purch, fn($r) => $r['gstin'] === ''));
 $noBillNo = count(array_filter($purch, fn($r) => $r['bill_no'] === ''));
 $net = $st['tax'] - $pt['tax'];
 $x = fn($w, $dl = false) => url('reports/gst_export.php?month=' . $M['ym'] . '&what=' . $w . ($dl ? '&dl=1' : ''));
-$d = fn($v) => date('d/m/Y', strtotime($v));
+$d = fn($v) => date('d-M-Y', strtotime($v));
 $prev = date('Y-m', strtotime($M['from'] . ' -1 month'));
 $next = date('Y-m', strtotime($M['from'] . ' +1 month'));
 ?>

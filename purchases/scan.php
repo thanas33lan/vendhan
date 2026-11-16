@@ -109,7 +109,7 @@ $maxMb = round(bill_effective_max_bytes() / 1048576, 1);
   <table class="table table-sm mb-0">
     <?php foreach ($pending as $p): $pd = $p['extracted_json'] ? json_decode($p['extracted_json'], true) : null; ?>
     <tr>
-      <td><?= date('d-m-Y H:i', strtotime($p['created_at'])) ?></td>
+      <td><?= date('d-M-Y h:i A', strtotime($p['created_at'])) ?></td>
       <td><?= e($pd['supplier']['name'] ?? '—') ?> <?= !empty($pd['bill_no']) ? '· ' . e($pd['bill_no']) : '' ?></td>
       <td><?= e($p['uname'] ?? '') ?></td>
       <td><span class="badge bg-<?= $p['status'] === 'extracted' ? 'info' : 'secondary' ?>"><?= $p['status'] === 'extracted' ? 'ready to review' : 'needs manual entry' ?></span></td>

@@ -135,7 +135,7 @@ function receipt_pdf_html(int $id, float $pageH = 0, bool $noGst = false): strin
     $ph    = setting('company_phone', '');
     $gstin = setting('company_gstin', '');
     $when  = strtotime($inv['created_at'] ?: $inv['invoice_date']);
-    $date  = date('d-m-Y', strtotime($inv['invoice_date']));
+    $date  = date('d-M-Y', strtotime($inv['invoice_date']));
     $time  = $inv['created_at'] ? date('h:i A', $when) : '';
     $m = fn($n) => money($n);
     $pageCss = $pageH > 0 ? sprintf('%.2fpt %.2fpt', RECEIPT_W, $pageH) : sprintf('%.2fpt 5000pt', RECEIPT_W);

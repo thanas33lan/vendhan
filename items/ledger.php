@@ -19,12 +19,14 @@ $moves = all("SELECT * FROM stock_movements WHERE item_id = ? ORDER BY id DESC L
     <tbody>
     <?php foreach ($moves as $m): ?>
       <tr>
-        <td><?= date('d-m-Y H:i', strtotime($m['created_at'])) ?></td>
+        <td><?= date('d-M-Y h:i A', strtotime($m['created_at'])) ?></td>
         <td><span class="badge bg-<?= $m['qty_change'] >= 0 ? 'success' : 'danger' ?>"><?= str_replace('_', ' ', $m['type']) ?></span></td>
         <td class="num <?= $m['qty_change'] >= 0 ? 'text-success' : 'text-danger' ?>"><?= $m['qty_change'] > 0 ? '+' : '' ?><?= rtrim(rtrim($m['qty_change'], '0'), '.') ?></td>
         <td class="num"><?= rtrim(rtrim($m['balance'], '0'), '.') ?></td>
         <td><?php if ($m['ref_type'] === 'invoice'): ?><a href="<?= url('invoices/view.php?id=' . $m['ref_id']) ?>">Bill #<?= $m['ref_id'] ?></a>
             <?php elseif ($m['ref_type'] === 'purchase'): ?><a href="<?= url('purchases/view.php?id=' . $m['ref_id']) ?>">Purchase #<?= $m['ref_id'] ?></a>
+            <?php elseif ($m['ref_type'] === 'customer_goods' && ($gc = scalar("SELECT customer_id FROM customer_goods WHERE id = ?", [$m['ref_id']]))): ?><a href="<?= url('customers/view.php?id=' . $gc . '#g' . $m['ref_id']) ?>">Goods from customer</a>
+            <?php elseif ($m['ref_type'] === 'customer_goods'): ?>Goods from customer (deleted)
             <?php else: ?><?= e($m['ref_type']) ?><?php endif; ?></td>
         <td><?= e($m['note']) ?></td>
       </tr>

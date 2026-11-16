@@ -57,7 +57,7 @@ $openP = array_filter($purchases, fn($p) => $p['paid_amount'] + 0.01 < $p['total
       <table class="table table-sm mb-0"><thead><tr><th>Bill</th><th>Date</th><th class="num">Total</th><th class="num">Paid</th><th class="num">Due</th></tr></thead><tbody>
       <?php foreach ($purchases as $p): ?>
         <tr><td><a href="<?= url('purchases/view.php?id=' . $p['id']) ?>"><?= e($p['bill_no'] ?: '#' . $p['id']) ?></a></td>
-        <td><?= date('d-m-Y', strtotime($p['bill_date'])) ?></td>
+        <td><?= date('d-M-Y', strtotime($p['bill_date'])) ?></td>
         <td class="num"><?= money($p['total']) ?></td><td class="num"><?= money($p['paid_amount']) ?></td>
         <td class="num <?= $p['total'] - $p['paid_amount'] > 0.5 ? 'text-danger' : '' ?>"><?= money($p['total'] - $p['paid_amount']) ?></td></tr>
       <?php endforeach; ?>
@@ -67,7 +67,7 @@ $openP = array_filter($purchases, fn($p) => $p['paid_amount'] + 0.01 < $p['total
     <div class="card"><div class="card-header">Payments Made</div><div class="table-responsive">
       <table class="table table-sm mb-0"><thead><tr><th>Date</th><th class="num">Amount</th><th>Mode</th><th>Against</th><th>Note</th></tr></thead><tbody>
       <?php foreach ($payments as $p): ?>
-        <tr><td><?= date('d-m-Y', strtotime($p['paid_on'])) ?></td><td class="num"><?= money($p['amount']) ?></td>
+        <tr><td><?= date('d-M-Y', strtotime($p['paid_on'])) ?></td><td class="num"><?= money($p['amount']) ?></td>
         <td><?= e($p['mode']) ?></td><td><?= $p['purchase_id'] ? 'Purchase #' . $p['purchase_id'] : '—' ?></td><td><?= e($p['note']) ?></td></tr>
       <?php endforeach; ?>
       <?php if (!$payments): ?><tr><td colspan="5" class="text-muted text-center py-3">No payments</td></tr><?php endif; ?>

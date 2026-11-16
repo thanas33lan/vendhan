@@ -61,8 +61,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $wa = $qn['customer_phone'];
 $shareMsg = strtr("Hello {name}, please find our quotation {no} dated {date} for Rs.{total} from {company}. Valid till {valid}.", [
-    '{name}' => $qn['customer_name'], '{no}' => $qn['quote_no'], '{date}' => date('d-m-Y', strtotime($qn['quote_date'])),
-    '{total}' => money($qn['total']), '{company}' => company_name(), '{valid}' => $qn['valid_until'] ? date('d-m-Y', strtotime($qn['valid_until'])) : '-',
+    '{name}' => $qn['customer_name'], '{no}' => $qn['quote_no'], '{date}' => date('d-M-Y', strtotime($qn['quote_date'])),
+    '{total}' => money($qn['total']), '{company}' => company_name(), '{valid}' => $qn['valid_until'] ? date('d-M-Y', strtotime($qn['valid_until'])) : '-',
 ]);
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3 d-print-none">
@@ -91,8 +91,8 @@ $shareMsg = strtr("Hello {name}, please find our quotation {no} dated {date} for
       <div class="small"><?= nl2br(e(setting('company_address', ''))) ?></div>
       <div class="small">Ph: <?= e(setting('company_phone', '')) ?><?= setting('company_gstin') ? ' · GSTIN: ' . e(setting('company_gstin')) : '' ?></div></div>
     <div class="text-end"><h4 class="mb-0">QUOTATION</h4>
-      <div class="small"><strong><?= e($qn['quote_no']) ?></strong><br>Date: <?= date('d-m-Y', strtotime($qn['quote_date'])) ?>
-      <?= $qn['valid_until'] ? '<br>Valid until: ' . date('d-m-Y', strtotime($qn['valid_until'])) : '' ?></div></div>
+      <div class="small"><strong><?= e($qn['quote_no']) ?></strong><br>Date: <?= date('d-M-Y', strtotime($qn['quote_date'])) ?>
+      <?= $qn['valid_until'] ? '<br>Valid until: ' . date('d-M-Y', strtotime($qn['valid_until'])) : '' ?></div></div>
   </div>
   <hr>
   <p class="small mb-2"><strong>To:</strong> <?= e($qn['customer_name']) ?><?= $qn['customer_phone'] ? ' · ' . e($qn['customer_phone']) : '' ?></p>

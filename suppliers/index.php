@@ -6,7 +6,7 @@ require_once __DIR__ . '/../includes/header.php';
 $search = trim(get('q'));
 $where = ['1=1']; $params = [];
 if ($search !== '') { $where[] = '(name LIKE :s1 OR phone LIKE :s2 OR gstin LIKE :s3)'; $params['s1'] = $params['s2'] = $params['s3'] = "%$search%"; }
-$rows = all("SELECT * FROM suppliers WHERE " . implode(' AND ', $where) . " ORDER BY name LIMIT 500", $params);
+$rows = all("SELECT * FROM suppliers WHERE " . implode(' AND ', $where) . " ORDER BY id DESC LIMIT 500", $params);   // newest first (click a column header to sort)
 $list = [];
 foreach ($rows as $s) $list[] = $s + ['bal' => supplier_balance((int) $s['id'])];
 $totalDue = array_sum(array_map(fn($s) => max(0, $s['bal']), $list));

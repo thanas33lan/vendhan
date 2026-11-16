@@ -230,7 +230,7 @@ function gst_report_html(array $M, array $parts = ['summary', 'sales', 'purchase
     $sales = gst_sales_register($M['from'], $M['to']);
     $purch = gst_purchase_register($M['from'], $M['to']);
     $st = gst_totals($sales); $pt = gst_totals($purch);
-    $d = fn($x) => date('d/m/Y', strtotime($x));
+    $d = fn($x) => date('d-M-Y', strtotime($x));
     $m = fn($x) => money($x);
     ob_start(); ?>
 <!doctype html><html><head><meta charset="utf-8"><style>
@@ -250,7 +250,7 @@ function gst_report_html(array $M, array $parts = ['summary', 'sales', 'purchase
   <table style="border:0"><tr>
     <td style="border:0"><h1><?= e(company_name()) ?> — <?= $cover ? 'Sales GST Bills' : 'GST Report' ?>, <?= e($M['label']) ?></h1>
       <div class="muted"><?= e(setting('company_address', '')) ?><?= setting('company_gstin') ? ' · GSTIN: <b>' . e(setting('company_gstin')) . '</b>' : '' ?></div></td>
-    <td class="n muted" style="border:0">Period <?= $d($M['from']) ?> to <?= $d($M['to']) ?><br>Generated <?= date('d/m/Y h:i A') ?></td>
+    <td class="n muted" style="border:0">Period <?= $d($M['from']) ?> to <?= $d($M['to']) ?><br>Generated <?= date('d-M-Y h:i A') ?></td>
   </tr></table>
 
 <?php if (in_array('summary', $parts, true)):

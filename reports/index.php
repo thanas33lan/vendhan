@@ -20,7 +20,7 @@ $collected = (float) scalar("SELECT COALESCE(SUM(amount),0) FROM customer_paymen
 $gstByRate = all("SELECT ii.gst_rate, SUM(ii.taxable_amount) taxable, SUM(ii.cgst) cgst, SUM(ii.sgst) sgst, SUM(ii.igst) igst
                   FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
                   WHERE i.invoice_type = 'gst' AND i.invoice_date BETWEEN :f AND :t
-                  GROUP BY ii.gst_rate ORDER BY ii.gst_rate", $P);
+                  GROUP BY ii.gst_rate ORDER BY ii.gst_rate DESC", $P);
 
 // Payment mode split
 $modes = all("SELECT payment_mode m, SUM(paid_amount) amt FROM invoices WHERE account_only = 0 AND invoice_date BETWEEN :f AND :t GROUP BY payment_mode", $P);
@@ -73,7 +73,7 @@ $netProfit = $grossProfit - $expenses;
       <table class="table table-sm mb-0"><thead><tr><th>Date</th><th class="num">Bills</th><th class="num">Taxable</th><th class="num">GST</th><th class="num">Total</th><th class="num">Collected</th></tr></thead>
       <tbody>
       <?php foreach ($daily as $d): ?>
-        <tr><td><?= date('d-m-Y', strtotime($d['d'])) ?></td><td class="num"><?= $d['bills'] ?></td>
+        <tr><td><?= date('d-M-Y', strtotime($d['d'])) ?></td><td class="num"><?= $d['bills'] ?></td>
         <td class="num"><?= money($d['taxable']) ?></td><td class="num"><?= money($d['gst']) ?></td>
         <td class="num fw-semibold"><?= money($d['total']) ?></td><td class="num"><?= money($d['paid']) ?></td></tr>
       <?php endforeach; ?>

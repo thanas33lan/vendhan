@@ -77,8 +77,9 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('logout.php'
 <link href="<?= url('assets/css/theme.css') . '?v=' . filemtime(APP_ROOT . '/assets/css/theme.css') ?>" rel="stylesheet">
 <script>window.VENDHAN_FINDER = <?= json_encode($finder, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
 <script src="<?= url('assets/js/shortcuts.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/shortcuts.js') ?>" defer></script>
+<script src="<?= url('assets/js/sortable.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/sortable.js') ?>" defer></script>
 <script src="<?= url('assets/js/theme.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/theme.js') ?>"></script>
-<script>const BASE_URL = <?= json_encode(BASE_URL) ?>;</script>
+<script>const BASE_URL = <?= json_encode(BASE_URL) ?>, CSRF = <?= json_encode(csrf_token()) ?>;</script>
 <script src="<?= url('assets/js/app.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/app.js') ?>"></script>
 </head>
 <?php $pageIcon = $NAV === 'settings' ? 'bi-gear' : ($links[$NAV][2] ?? ''); ?>
@@ -213,6 +214,41 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('logout.php'
   </div>
 
   <div class="container-fluid content-inner py-4">
+    <?php
+    // Breadcrumb: Home › [parent section] › section › page. The last crumb is filled in from the
+    // page's own heading by theme.js (e.g. the customer's name, bill no.), $PAGE_TITLE until then.
+    $CRUMB_PARENT = ['daybills' => 'invoices', 'quick' => 'invoices', 'gstmonth' => 'reports'];
+    $crumbs = [];
+    if ($NAV !== 'dashboard') {
+        if (isset($CRUMB_PARENT[$NAV])) { [$h, $l, $i] = $links[$CRUMB_PARENT[$NAV]]; $crumbs[] = [url($h), $l, $i]; }
+        $sec = $NAV === 'settings' ? ['settings/index.php', 'Settings', 'bi-sliders'] : ($links[$NAV] ?? null);
+        if ($sec) $crumbs[] = [url($sec[0]), $sec[1], $sec[2]];
+        if (!$sec || strcasecmp($sec[1], $PAGE_TITLE) !== 0) $crumbs[] = [null, $PAGE_TITLE, ''];
+    } else {
+        $crumbs[] = [null, 'Dashboard', 'bi-speedometer2'];
+    }
+    $last = count($crumbs) - 1;
+    ?>
+    <nav class="crumbs d-print-none" aria-label="Breadcrumb">
+      <button type="button" class="crumbs-back" onclick="history.length > 1 ? history.back() : location.href='<?= url('index.php') ?>'" title="Back (Alt+←)" aria-label="Go back">
+        <i class="bi bi-arrow-left"></i>
+      </button>
+      <ol>
+        <li class="crumb crumb-home" style="--i:0">
+          <a href="<?= url('index.php') ?>" title="Dashboard"><i class="bi bi-house-door-fill"></i><span class="visually-hidden">Home</span></a>
+        </li>
+        <?php foreach ($crumbs as $n => [$href, $label, $icon]): ?>
+        <li class="crumb<?= $n === $last ? ' crumb-current' : '' ?>" style="--i:<?= $n + 1 ?>"<?= $n === $last ? ' aria-current="page"' : '' ?>>
+          <i class="bi bi-chevron-right crumb-sep" aria-hidden="true"></i>
+          <?php if ($n === $last || !$href): ?>
+            <span class="crumb-pill"><?php if ($icon): ?><i class="bi <?= $icon ?>"></i><?php endif; ?><span class="crumb-text" data-crumb-title><?= e($label) ?></span></span>
+          <?php else: ?>
+            <a href="<?= e($href) ?>"><i class="bi <?= $icon ?>"></i><span class="crumb-text"><?= e($label) ?></span></a>
+          <?php endif; ?>
+        </li>
+        <?php endforeach; ?>
+      </ol>
+    </nav>
     <?php foreach (flash() as $f): ?>
       <div class="alert alert-<?= e($f['type']) ?> alert-dismissible fade show d-print-none" role="alert">
         <?= $f['msg'] /* trusted */ ?>

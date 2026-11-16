@@ -1,10 +1,12 @@
 <?php
+require_once __DIR__ . '/customer_goods.php';
 /**
  * Customer ledger statement for a date range: opening balance, dated debit/credit rows with running
  * balance, and closing balance. Used by customers/view.php and the statement PDF (customers/statement_pdf.php).
  *
  * Debits  = bills (invoices.total, on invoice_date).
- * Credits = amount paid at billing (invoices.paid_amount, on invoice_date) + later collections (customer_payments).
+ * Credits = amount paid at billing (invoices.paid_amount, on invoice_date) + later collections (customer_payments)
+ *           + goods the customer gave us (customer_goods). Money paid out to the customer is a negative payment = debit.
  * Opening = customers.opening_balance + everything dated before $from.
  */
 
@@ -19,7 +21,8 @@ function customer_ledger(int $customerId, string $from, string $to): array
     if ($from) {
         $P = [$customerId, $from];
         $opening += (float) scalar("SELECT COALESCE(SUM(total - paid_amount),0) FROM invoices WHERE customer_id = ? AND invoice_date < ?", $P)
-                  - (float) scalar("SELECT COALESCE(SUM(amount),0) FROM customer_payments WHERE customer_id = ? AND paid_on < ?", $P);
+                  - (float) scalar("SELECT COALESCE(SUM(amount),0) FROM customer_payments WHERE customer_id = ? AND paid_on < ?", $P)
+                  - (float) scalar("SELECT COALESCE(SUM(total),0) FROM customer_goods WHERE customer_id = ? AND entry_date < ?", $P);
     }
 
     $rows = [];
@@ -39,6 +42,11 @@ function customer_ledger(int $customerId, string $from, string $to): array
         $rows[] = ['date' => $p['paid_on'], 'k' => 2, 'id' => (int) $p['id'], 'type' => 'payment', 'invoice_id' => $p['invoice_id'] ? (int) $p['invoice_id'] : null,
                    'ref' => $p['invoice_no'] ?: '', 'particulars' => $part, 'debit' => 0.0, 'credit' => (float) $p['amount'],
                    'mode' => $p['mode'], 'note' => $p['note']];
+    }
+    foreach (all("SELECT * FROM customer_goods WHERE customer_id = ? AND entry_date BETWEEN ? AND ? ORDER BY entry_date, id", [$customerId, $f, $t]) as $g) {
+        $part = 'Goods received – ' . customer_goods_summary((int) $g['id']) . ($g['note'] ? ' (' . $g['note'] . ')' : '');
+        $rows[] = ['date' => $g['entry_date'], 'k' => 3, 'id' => (int) $g['id'], 'type' => 'goods', 'invoice_id' => null,
+                   'ref' => $g['entry_no'], 'particulars' => $part, 'debit' => 0.0, 'credit' => (float) $g['total']];
     }
     usort($rows, fn($a, $b) => [$a['date'], $a['k'], $a['id']] <=> [$b['date'], $b['k'], $b['id']]);
 
@@ -104,7 +112,12 @@ function customer_timeline(int $customerId, string $from, string $to): array
         $sale = $r['debit'] > 0;
         $e = ['date' => $r['date'], 'kind' => $sale ? 'sale' : 'received', 'amount' => $sale ? $r['debit'] : $r['credit'],
               'ref' => $r['ref'], 'note' => '', 'time' => '', 'sort' => '', 'n' => $n];
-        if ($r['type'] === 'payment') {
+        if ($r['type'] === 'goods') {
+            $g = one("SELECT created_at FROM customer_goods WHERE id = ?", [$r['id']]);
+            $e['note'] = 'Goods: ' . customer_goods_summary($r['id']);
+            $e['time'] = $time($g['created_at'], 0);
+            $e['sort'] = (string) $g['created_at'];
+        } elseif ($r['type'] === 'payment') {
             $p = one("SELECT created_at, account_only, mode, note FROM customer_payments WHERE id = ?", [$r['id']]);
             $note = trim((string) $p['note']);
             if (($r['ref'] !== '' && $note === 'Against ' . $r['ref']) || $note === 'Received') $note = '';
@@ -172,7 +185,7 @@ function customer_statement_pdf_bytes(array $L): string
     $ph   = setting('company_phone', '');
     $mail = setting('company_email', '');
     $gstin = setting('company_gstin', '');
-    $d = fn($x) => date('d-m-Y', strtotime($x));
+    $d = fn($x) => date('d-M-Y', strtotime($x));
     $period = !$L['from'] && !$L['to'] ? 'All transactions up to ' . $d(today())
         : ($L['from'] ? $d($L['from']) : 'Start') . '  to  ' . $d($L['to'] ?: today());
 
@@ -244,8 +257,8 @@ function customer_statement_pdf_bytes(array $L): string
   <table class="sum" style="margin-top:8pt">
     <tr>
       <td><div class="lbl">Opening Balance</div><div class="v"><?= drcr($L['opening']) ?></div></td>
-      <td><div class="lbl">Total Billed</div><div class="v dr"><?= money($L['debit']) ?></div></td>
-      <td><div class="lbl">Total Received</div><div class="v cr"><?= money($L['credit']) ?></div></td>
+      <td><div class="lbl">Total Debit (bills, paid out)</div><div class="v dr"><?= money($L['debit']) ?></div></td>
+      <td><div class="lbl">Total Credit (received, goods)</div><div class="v cr"><?= money($L['credit']) ?></div></td>
       <td><div class="lbl">Closing Balance</div><div class="v"><?= drcr($L['closing']) ?></div></td>
     </tr>
   </table>

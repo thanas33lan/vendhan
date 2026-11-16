@@ -32,7 +32,7 @@ $todaySale = (float) scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE a
       <label class="form-check-label small" for="qbIncl">Rates incl. GST</label>
     </div>
     <div class="ms-auto d-flex align-items-center gap-3 small text-muted">
-      <span><i class="bi bi-calendar3"></i> <?= date('d M Y') ?></span>
+      <span><i class="bi bi-calendar3"></i> <?= date('d-M-Y') ?></span>
       <span>Today: <strong class="text-body"><?= $todayN ?></strong> bill<?= $todayN === 1 ? '' : 's' ?> · <strong class="text-body"><?= inr($todaySale) ?></strong></span>
       <a href="<?= url('invoices/edit.php') ?>" class="btn btn-sm btn-light" title="Full bill form (order date, HSN, discounts, service reminder…)"><i class="bi bi-layout-text-window"></i> Full form</a>
       <button type="button" class="btn btn-sm btn-light" id="qbFull" title="Full screen (F9)"><i class="bi bi-arrows-fullscreen"></i> <span>Full screen</span> <kbd class="ms-1">F9</kbd></button>
@@ -264,7 +264,7 @@ function renderDues() {
   const box = $('qbDues'), c = S.cust;
   if (!c || isDirect() || c.balance === undefined) { box.classList.add('d-none'); box.innerHTML = ''; return; }
   const bal = num(c.balance);
-  const fmtD = s => s ? s.split('-').reverse().join('-') : '';
+  const fmtD = fmtDate;   // 25-Aug-2026
   let html = `<div class="qb-dues-head">
       <div class="qb-due-amt ${bal > 0.5 ? 'is-due' : 'is-clear'}"><span>${bal > 0.5 ? 'Pending dues' : (bal < -0.5 ? 'Advance' : 'No dues')}</span><strong>${rupee(Math.abs(bal))}</strong></div>
       <div class="qb-dues-facts small">`;
@@ -343,7 +343,18 @@ async function itemSearch() {
   try { rows = await (await fetch(BASE_URL + 'api/item_search.php?q=' + encodeURIComponent(q))).json(); } catch (e) { return; }
   if (my !== itemSeq) return;
   itemRows = rows;
-  if (!rows.length) { drop.innerHTML = '<div class="qb-drop-title py-3 text-center">No product found for “' + escHtml(q) + '”</div>'; drop.classList.remove('d-none'); pendingEnter = false; return; }
+  // last choice is always "+ Add new product": not in stock yet -> quick add form -> straight to the qty popup
+  const addBtn = `<button type="button" class="qb-add-new${rows.length ? '' : ' active'}" data-add>
+      <i class="bi bi-plus-circle-fill"></i><div class="me-auto text-start"><div class="fw-semibold">Add new product “${escHtml(q)}”</div>
+      <div class="small text-muted">Not in stock yet? Save it and bill it now</div></div><kbd>${rows.length ? '↓ Enter' : 'Enter'}</kbd></button>`;
+  if (!rows.length) {
+    drop.innerHTML = '<div class="qb-drop-title py-2 text-center">No product found for “' + escHtml(q) + '”</div>' + addBtn;
+    drop.classList.remove('d-none');
+    drop.querySelector('[data-add]').addEventListener('mousedown', ev => ev.preventDefault());
+    drop.querySelector('[data-add]').onclick = () => quickAddFromSearch(q);
+    if (pendingEnter) { pendingEnter = false; quickAddFromSearch(q); }   // scanned / typed code that we don't have
+    return;
+  }
   const inc = incl();
   drop.innerHTML = rows.map((r, i) => {
     const st = num(r.stock_qty), d = num(r.dealer_price);
@@ -352,13 +363,17 @@ async function itemSearch() {
         <div class="small text-muted"><span class="text-primary">${escHtml(r.part_number)}</span>${r.mfr_part_no ? ' · ' + escHtml(r.mfr_part_no) : ''}${r.brand ? ' · ' + escHtml(r.brand) : ''}</div></div>
       <span class="qb-stock ${st <= 0 ? 'out' : st <= 2 ? 'low' : ''}">${st <= 0 ? 'No stock' : escHtml(+st) + ' ' + escHtml(r.unit || '')}</span>
       <span class="qb-prices"><span>R ${rupee(priceFor(r, 'retail', inc))}</span>${d > 0 ? `<span class="dl">D ${rupee(priceFor(r, 'dealer', inc))}</span>` : ''}</span></button>`;
-  }).join('');
+  }).join('') + addBtn;
   drop.classList.remove('d-none');
   drop.querySelectorAll('button').forEach(b => {
     b.addEventListener('mousedown', ev => ev.preventDefault());
-    b.onclick = () => openPop(itemRows[+b.dataset.i]);
+    b.onclick = 'add' in b.dataset ? () => quickAddFromSearch(q) : () => openPop(itemRows[+b.dataset.i]);
   });
   if (pendingEnter) { pendingEnter = false; openPop(rows[0]); }   // barcode scanner: Enter came before the results
+}
+function quickAddFromSearch(q) {
+  closeDrop($('qbDrop'));
+  quickAddItem(q, r => { $('qbQ').value = ''; itemRows = []; openPop(r); });
 }
 let itemTimer;
 $('qbQ').addEventListener('input', () => { clearTimeout(itemTimer); itemTimer = setTimeout(itemSearch, 120); });
@@ -625,7 +640,7 @@ document.addEventListener('fullscreenchange', syncFull);
 
 // ------------------------------------------------------------------ keyboard
 document.addEventListener('keydown', ev => {
-  if (pop) return;
+  if (pop || document.querySelector('.modal.show')) return;   // quick add product form is open
   if ((ev.key === 'F9' || ev.key === 'F11') && document.documentElement.requestFullscreen) { ev.preventDefault(); toggleFull(); }
   else if (ev.key === 'F2') { ev.preventDefault(); $('qbQ').focus(); $('qbQ').select(); }
   else if (ev.key === 'F4') { ev.preventDefault(); $('qbCustQ').focus(); $('qbCustQ').select(); }
