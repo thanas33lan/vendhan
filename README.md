@@ -5,20 +5,21 @@ PHP 8 + MySQL, no framework. Runs on Apache with the `vendhan` database.
 ## First-time setup
 
 1. `git clone` the repo into `/var/www/vendhan`, then `composer install --no-dev` (PDF / QR / Anthropic SDK into `vendor/`).
-2. Create the database: `mysql -u root -p -e "CREATE DATABASE vendhan CHARACTER SET utf8mb4"`
-3. `cp config/local.sample.php config/local.php` and fill in the DB login (and other settings).
-   `config/local.php` holds the passwords — it is in `.gitignore`, never commit it.
-   Make it readable by the web server only: `chmod 640 config/local.php && setfacl -m u:www-data:r config/local.php`
-4. Open **`http://<server>/vendhan/`** in a browser — a new install goes straight to the **setup wizard**
-   (`install.php`). It creates all tables from `config/schema.sql`, records every migration as applied, seeds
-   default settings + expense categories, then asks step by step:
-   1. **Your shop** — name, phone, address, state, GSTIN (checked against the state), bill number prefix.
-   2. **Your login** — the owner's admin account.
+2. Open **`http://<server>/vendhan/`** in a browser. A new install goes straight to the **setup wizard** (`install.php`):
+   1. **Database** — database name, MySQL host / username / password. It checks the login, **creates the database
+      if it does not exist** (empty), creates all tables, and saves the login in `config/local.php`.
+      If the web server may not write `config/`, it shows the file's text to save by hand.
+      (Manual alternative: `cp config/local.sample.php config/local.php` and fill it in — then this step is skipped.)
+   2. **Your shop** — name, phone, address, state, GSTIN (checked against the state), bill number prefix.
+   3. **Your login** — the owner's admin account.
    Then Sign In opens **Quick Bill**. With no products yet, type a product name and press Enter: a short form asks
    the selling price, GST, qty for this bill and how many are in the shop, saves the product and bills it.
-   Once a login exists the wizard is closed (it changes nothing; edit details in Settings).
-5. Delete `install.php` afterwards (optional).
-6. More details (logo, signature, bank, UPI QR, terms) in **Settings → Company & Invoice**.
+   The database step appears only while `config/local.php` does not exist; once a login exists the wizard is closed.
+3. Keep `config/local.php` private: `chmod 640 config/local.php && setfacl -m u:www-data:r config/local.php`
+   (it holds the database password and is in `.gitignore`).
+4. Delete `install.php` afterwards (optional).
+5. More details (logo, signature, bank, UPI QR, terms) in **Settings → Company & Invoice**.
+6. The MySQL user needs rights to create the database — or create it empty in your hosting panel first.
 7. Add staff logins under **Settings → Users**.
 8. Turn on the nightly backup (see **Database backups** below).
 
