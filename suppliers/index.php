@@ -13,7 +13,7 @@ $totalDue = array_sum(array_map(fn($s) => max(0, $s['bal']), $list));
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h4 class="mb-0">Suppliers <span class="text-muted fs-6">· total dues <?= inr($totalDue) ?></span></h4>
-  <a href="<?= url('suppliers/edit.php') ?>" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New Supplier</a>
+  <?php if (can('suppliers.create')): ?><a href="<?= url('suppliers/edit.php') ?>" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New Supplier</a><?php endif; ?>
 </div>
 <div class="card mb-3"><div class="card-body py-2"><form class="row g-2">
   <div class="col-md-5"><input class="form-control" name="q" value="<?= e($search) ?>" placeholder="Name, phone, GSTIN…"></div>
@@ -29,7 +29,7 @@ $totalDue = array_sum(array_map(fn($s) => max(0, $s['bal']), $list));
         <td><?= e($s['phone']) ?></td><td><?= e($s['gstin']) ?></td>
         <td class="num <?= $s['bal'] > 0.5 ? 'text-danger fw-semibold' : '' ?>"><?= money($s['bal']) ?></td>
         <td class="text-end text-nowrap">
-          <a class="btn btn-sm btn-outline-primary" href="<?= url('suppliers/edit.php?id=' . $s['id']) ?>"><i class="bi bi-pencil"></i></a>
+          <?php if (can('suppliers.edit')): ?><a class="btn btn-sm btn-outline-primary" href="<?= url('suppliers/edit.php?id=' . $s['id']) ?>"><i class="bi bi-pencil"></i></a><?php endif; ?>
           <a class="btn btn-sm btn-outline-dark" href="<?= url('suppliers/view.php?id=' . $s['id']) ?>">Ledger</a>
         </td>
       </tr>

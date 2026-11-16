@@ -8,6 +8,7 @@ $s  = one("SELECT * FROM suppliers WHERE id = ?", [$id]);
 if (!$s) { flash('Supplier not found', 'danger'); redirect('suppliers/index.php'); }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'pay') {
+    need('suppliers.pay');
     $amt = num(post('amount'));
     if ($amt > 0) {
         insert('supplier_payments', [
@@ -35,8 +36,8 @@ $openP = array_filter($purchases, fn($p) => $p['paid_amount'] + 0.01 < $p['total
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h4 class="mb-0"><?= e($s['name']) ?> <span class="text-muted fs-6"><?= e($s['phone']) ?></span></h4>
   <div>
-    <a class="btn btn-outline-primary" href="<?= url('suppliers/edit.php?id=' . $id) ?>"><i class="bi bi-pencil"></i> Edit</a>
-    <a class="btn btn-primary" href="<?= url('purchases/edit.php?supplier_id=' . $id) ?>"><i class="bi bi-truck"></i> New Purchase</a>
+    <?php if (can('suppliers.edit')): ?><a class="btn btn-outline-primary" href="<?= url('suppliers/edit.php?id=' . $id) ?>"><i class="bi bi-pencil"></i> Edit</a><?php endif; ?>
+    <?php if (can('purchases.create')): ?><a class="btn btn-primary" href="<?= url('purchases/edit.php?supplier_id=' . $id) ?>"><i class="bi bi-truck"></i> New Purchase</a><?php endif; ?>
   </div>
 </div>
 
@@ -75,6 +76,7 @@ $openP = array_filter($purchases, fn($p) => $p['paid_amount'] + 0.01 < $p['total
     </div></div>
   </div>
   <div class="col-lg-5">
+    <?php if (can('suppliers.pay')): ?>
     <div class="card"><div class="card-header">Record Payment to Supplier</div><div class="card-body">
       <form method="post" class="row g-2">
         <?= csrf_field() ?><input type="hidden" name="action" value="pay">
@@ -90,6 +92,7 @@ $openP = array_filter($purchases, fn($p) => $p['paid_amount'] + 0.01 < $p['total
         <div class="col-12"><button class="btn btn-success w-100"><i class="bi bi-cash"></i> Record Payment</button></div>
       </form>
     </div></div>
+    <?php endif; ?>
   </div>
 </div>
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

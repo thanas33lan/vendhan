@@ -17,13 +17,14 @@ if ($filter === '' || $filter === 'all') { /* all */ }
 
 $items = all("SELECT * FROM items WHERE " . implode(' AND ', $where) . " ORDER BY id DESC LIMIT 500", $params);   // newest first (click a column header to sort)
 $priceNew = array_flip(array_map('intval', array_column(all("SELECT DISTINCT item_id FROM item_price_changes WHERE seen_at IS NULL"), 'item_id')));
+$seeCost = can('items.cost');
 $stockValue = (float) scalar("SELECT COALESCE(SUM(stock_qty * purchase_price),0) FROM items WHERE active = 1");
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
-  <h4 class="mb-0">Stock / Items <span class="text-muted fs-6" data-live="sum">· stock value <?= inr($stockValue) ?></span></h4>
+  <h4 class="mb-0">Stock / Items <?php if ($seeCost): ?><span class="text-muted fs-6" data-live="sum">· stock value <?= inr($stockValue) ?></span><?php endif; ?></h4>
   <div>
-    <a href="<?= url('items/import.php') ?>" class="btn btn-outline-secondary"><i class="bi bi-upload"></i> Import CSV</a>
-    <a href="<?= url('items/edit.php') ?>" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New Item</a>
+    <?php if (can('items.import')): ?><a href="<?= url('items/import.php') ?>" class="btn btn-outline-secondary"><i class="bi bi-upload"></i> Import CSV</a><?php endif; ?>
+    <?php if (can('items.create')): ?><a href="<?= url('items/edit.php') ?>" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New Item</a><?php endif; ?>
   </div>
 </div>
 
@@ -49,33 +50,33 @@ $stockValue = (float) scalar("SELECT COALESCE(SUM(stock_qty * purchase_price),0)
     <table class="table table-sm table-hover mb-0">
       <thead><tr>
         <th>Part No.</th><th>Name</th><th>Brand</th><th>Category</th><th>HSN</th>
-        <th class="num">Stock</th><th class="num">Buy</th><th class="num">Retail</th><th class="num">Dealer</th><th class="num">MRP</th><th>GST</th><th></th>
+        <th class="num">Stock</th><?php if ($seeCost): ?><th class="num">Buy</th><?php endif; ?><th class="num">Retail</th><th class="num">Dealer</th><th class="num">MRP</th><th>GST</th><th></th>
       </tr></thead>
       <tbody>
       <?php foreach ($items as $it): ?>
         <tr class="<?= $it['stock_qty'] <= $it['reorder_level'] ? 'table-warning' : '' ?>">
           <td class="fw-semibold text-nowrap"><?= e($it['part_number']) ?><?php if ($it['mfr_part_no']): ?><br><small class="text-muted fw-normal">Mfr: <?= e($it['mfr_part_no']) ?></small><?php endif; ?></td>
-          <td><?= e($it['name']) ?><?= isset($priceNew[(int) $it['id']]) ? ' <a href="' . url('items/edit.php?id=' . $it['id']) . '" class="pa-dot" title="New price from supplier"><i class="bi bi-bell-fill"></i></a>' : '' ?><?= $it['active'] ? '' : ' <span class="badge bg-secondary">inactive</span>' ?></td>
+          <td><?= e($it['name']) ?><?= $seeCost && isset($priceNew[(int) $it['id']]) ? ' <a href="' . url('items/edit.php?id=' . $it['id']) . '" class="pa-dot" title="New price from supplier"><i class="bi bi-bell-fill"></i></a>' : '' ?><?= $it['active'] ? '' : ' <span class="badge bg-secondary">inactive</span>' ?></td>
           <td><?= e($it['brand']) ?></td>
           <td><?= e($it['category']) ?></td>
           <td><?= e($it['hsn_code']) ?></td>
           <td class="num"><?= rtrim(rtrim($it['stock_qty'], '0'), '.') ?: 0 ?> <span class="text-muted small"><?= e($it['unit']) ?></span></td>
           <?php $pi = (int) $it['price_includes_gst'] === 1;   // show in the item's own mode
                 $px = fn($k) => money($pi ? with_gst($it[$k], $it['gst_rate']) : $it[$k]); ?>
-          <td class="num"><?= $px('purchase_price') ?></td>
+          <?php if ($seeCost): ?><td class="num"><?= $px('purchase_price') ?></td><?php endif; ?>
           <td class="num"><?= $px('sale_price') ?><?= $pi ? '<br><span class="badge badge-soft-success">incl. GST</span>' : '' ?></td>
           <td class="num"><?= (float) $it['dealer_price'] > 0 ? $px('dealer_price') : '<span class="text-muted">—</span>' ?></td>
           <td class="num"><?= money($it['mrp']) ?></td>
           <td><?= rtrim(rtrim($it['gst_rate'], '0'), '.') ?>%</td>
           <td class="text-nowrap">
-            <a class="btn btn-sm btn-outline-secondary" href="<?= url('items/adjust.php?id=' . $it['id']) ?>" title="Adjust stock"><i class="bi bi-sliders"></i></a>
-            <a class="btn btn-sm btn-outline-primary" href="<?= url('items/edit.php?id=' . $it['id']) ?>" title="Edit"><i class="bi bi-pencil"></i></a>
-            <a class="btn btn-sm btn-outline-secondary" href="<?= url('items/edit.php?clone=' . $it['id']) ?>" title="Clone (copy to a new item)"><i class="bi bi-copy"></i></a>
+            <?php if (can('items.adjust')): ?><a class="btn btn-sm btn-outline-secondary" href="<?= url('items/adjust.php?id=' . $it['id']) ?>" title="Adjust stock"><i class="bi bi-sliders"></i></a><?php endif; ?>
+            <?php if (can('items.edit')): ?><a class="btn btn-sm btn-outline-primary" href="<?= url('items/edit.php?id=' . $it['id']) ?>" title="Edit"><i class="bi bi-pencil"></i></a><?php endif; ?>
+            <?php if (can('items.create')): ?><a class="btn btn-sm btn-outline-secondary" href="<?= url('items/edit.php?clone=' . $it['id']) ?>" title="Clone (copy to a new item)"><i class="bi bi-copy"></i></a><?php endif; ?>
             <a class="btn btn-sm btn-outline-dark" href="<?= url('items/ledger.php?id=' . $it['id']) ?>"><i class="bi bi-clock-history"></i></a>
           </td>
         </tr>
       <?php endforeach; ?>
-      <?php if (!$items): ?><tr><td colspan="12" class="text-center text-muted py-4">No items found</td></tr><?php endif; ?>
+      <?php if (!$items): ?><tr><td colspan="<?= $seeCost ? 12 : 11 ?>" class="text-center text-muted py-4">No items found</td></tr><?php endif; ?>
       </tbody>
     </table>
   </div>

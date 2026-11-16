@@ -4,6 +4,7 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_login();
 check_csrf();
+need_page();
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') redirect('items/index.php');
 $itemId = (int) post('item_id');
 $n = q("UPDATE item_price_changes SET seen_at = NOW() WHERE seen_at IS NULL" . ($itemId ? ' AND item_id = ?' : ''), $itemId ? [$itemId] : [])->rowCount();

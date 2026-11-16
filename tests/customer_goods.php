@@ -33,6 +33,9 @@ function test(string $name, callable $fn): void
 function eq($a, $b, string $msg = ''): void { if ($a != $b) throw new Exception(($msg ? "$msg: " : '') . 'expected ' . var_export($b, true) . ', got ' . var_export($a, true)); }
 function ok($c, string $msg = 'assertion failed'): void { if (!$c) throw new Exception($msg); }
 
+// signed in as the owner (privileges are checked with can())
+$_SESSION['uid'] = insert('users', ['name' => 'Owner', 'username' => 'owner', 'password_hash' => 'x', 'role' => 'admin']);
+
 $cid = insert('customers', ['name' => 'TEST CUSTOMER', 'phone' => '9000000001', 'opening_balance' => 0, 'active' => 1]);
 $i1 = create_item(['name' => 'OLD BATTERY', 'brand' => 'EXIDE', 'category' => 'BATTERY', 'purchase_price' => 500, 'sale_price' => 800, 'gst_rate' => 18, 'stock_qty' => 0]);
 $i2 = create_item(['name' => 'SCRAP TYRE', 'brand' => 'MRF', 'category' => 'TYRE', 'purchase_price' => 100, 'sale_price' => 0, 'gst_rate' => 18, 'stock_qty' => 3]);
@@ -184,6 +187,37 @@ test('price saved from a bill is logged in history but not as a notification', f
     $c = one("SELECT * FROM item_price_changes ORDER BY id DESC LIMIT 1");
     eq($c['source'], 'bill'); eq((int) $c['ref_id'], 77); ok($c['seen_at'] !== null, 'seen');
     eq(count(unseen_price_changes()), 0);
+});
+
+test('roles: every privilege allowed unless switched off; staff keeps the old admin-only limits', function () {
+    $staff = (int) scalar("SELECT id FROM roles WHERE slug = 'staff'");
+    ok($staff > 0, 'staff role seeded');
+    eq((int) scalar("SELECT COUNT(*) FROM permissions"), 47, 'catalogue size');
+    ok(isset(role_denied('staff')['bills.delete']) && isset(role_denied('staff')['settings.view']), 'staff limits');
+    ok(!isset(role_denied('staff')['bills.quick']), 'staff can bill');
+    eq(role_denied('admin'), [], 'admin: everything');
+    // a new role: nothing stored = everything allowed
+    $rid = insert('roles', ['slug' => 'cashier', 'name' => 'Cashier']);
+    eq(role_denied('cashier'), [], 'new role allowed');
+});
+
+test('roles: switching off works, admin can never lose "Users, roles & privileges"', function () {
+    $admin = (int) scalar("SELECT id FROM roles WHERE slug = 'admin'");
+    q("INSERT INTO role_permissions (role_id, perm, allowed) VALUES (?, 'bills.delete', 0), (?, 'settings.users', 0)", [$admin, $admin]);
+    eq(role_denied('admin', true), ['bills.delete' => true], 'bills.delete off, settings.users stays on');
+    ok(!can('bills.delete') && can('settings.users') && can('bills.quick'), 'can() for the signed-in admin');
+    q("DELETE FROM role_permissions WHERE role_id = ?", [$admin]);
+    role_denied('admin', true);
+    ok(can('bills.delete'), 'allowed again');
+});
+
+test('page privileges: each page maps to its privilege', function () {
+    eq(page_perm('invoices/view.php'), 'bills.view');
+    eq(page_perm('invoices/pdf.php'), 'bills.view');
+    eq(page_perm('items/adjust.php'), 'items.adjust');
+    eq(page_perm('settings/roles.php'), 'settings.users');
+    eq(page_perm('reports/gst_export.php'), 'reports.gst');
+    ok(page_perm('api/item_search.php') === null, 'helpers need only a login');
 });
 
 echo "\n$pass passed, $fail failed\n";

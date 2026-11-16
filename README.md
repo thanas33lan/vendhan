@@ -23,6 +23,24 @@ PHP 8 + MySQL, no framework. Runs on Apache with the `vendhan` database.
 7. Add staff logins under **Settings → Users**.
 8. Turn on the nightly backup (see **Database backups** below).
 
+## Roles & privileges
+
+Settings → **Users & Roles → Roles & privileges** (`settings/roles.php`) switches every page and action on or off per role.
+Everything is in the database — no files:
+
+| Table | What |
+|-------|------|
+| `permissions` | the catalogue: one row per page or action (`kind`), its module, and `pages` = the PHP pages it opens |
+| `roles` | Admin and Staff (built in) + roles you add (e.g. Cashier) |
+| `role_permissions` | per-role switches. **No row = allowed** — every privilege is on until switched off |
+
+- Admin starts with everything; "Users, roles & privileges" can never be switched off for Admin (no lock-out),
+  and nobody can change their own role.
+- Staff starts with the old limits: no deleting bills / payments / goods / expenses, no Settings.
+- In code: `can('bills.delete')` to show a button, `need('bills.delete')` before doing it. A page listed in
+  `permissions.pages` is checked automatically by `includes/header.php` (or `need_page()` for PDF / file endpoints).
+- A new privilege = a migration that inserts its `permissions` row (it starts allowed for every role).
+
 ## Configuration
 
 | File | In git? | What |

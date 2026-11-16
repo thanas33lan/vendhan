@@ -23,6 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     echo json_encode(['brands' => $col('brand'), 'categories' => $col('category'), 'units' => array_values(array_unique(array_merge(['Nos', 'Set', 'Pair', 'Litre', 'Box', 'Metre', 'Kg'], $col('unit'))))]);
     exit;
 }
+need('items.create');   // role privilege "Add products"
 if (!hash_equals($_SESSION['csrf'] ?? '', (string) ($_POST['_csrf'] ?? ''))) $fail('Session expired — reload the page and try again.', null, 403);
 
 $name = trim(preg_replace('/\s+/', ' ', (string) post('name')));

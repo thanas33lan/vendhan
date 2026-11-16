@@ -8,6 +8,7 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/gst_report.php';
 require_login();
+need_page();   // role privilege for this page (permissions.pages)
 
 $M = gst_month(get('month'));
 $what = get('what');

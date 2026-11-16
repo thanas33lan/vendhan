@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 $U = require_login();
+need_page();
 
 $id = (int) get('id');
 $r = one("SELECT * FROM service_reminders WHERE id = ?", [$id]);

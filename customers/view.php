@@ -12,6 +12,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (post('action') === 'collect') {
         $amt = num(post('amount'));
         $out = post('direction') === 'out';   // money paid TO the customer (e.g. for goods bought from them) = negative payment
+        need($out ? 'payments.pay' : 'payments.receive');
         if ($amt > 0) {
             $invId = $out ? null : ((int) post('invoice_id') ?: null);
             insert('customer_payments', [
@@ -26,7 +27,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($invId) refresh_invoice_status($invId);
             flash(($out ? 'Payment of ' . inr($amt) . ' to the customer' : 'Payment of ' . inr($amt)) . ' recorded.');
         }
-    } elseif (post('action') === 'delete_payment' && is_admin()) {
+    } elseif (post('action') === 'delete_payment') {
+        need('payments.delete');
         $p = one("SELECT * FROM customer_payments WHERE id = ? AND customer_id = ?", [(int) post('payment_id'), $id]);
         if ($p) {
             q("DELETE FROM customer_payments WHERE id = ?", [$p['id']]);
@@ -37,7 +39,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash(((float) $p['amount'] < 0 ? 'Payment to customer' : 'Received amount') . ' of ' . inr(abs((float) $p['amount'])) . ' dated '
                   . date('d-M-Y', strtotime($p['paid_on'])) . ' deleted.', 'warning');
         }
-    } elseif (post('action') === 'delete_goods' && is_admin()) {
+    } elseif (post('action') === 'delete_goods') {
+        need('goods.delete');
         try {
             $g = delete_customer_goods((int) post('goods_id'));
             flash('Goods entry ' . e($g['entry_no']) . ' deleted — its items were taken back out of stock.', 'warning');
@@ -45,6 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash(e($e->getMessage()), 'danger');
         }
     } elseif (post('action') === 'reminder') {
+        need('reminders.send');
         insert('service_reminders', [
             'customer_id'  => $id,
             'service_type' => post('service_type') ?: 'general',
@@ -89,9 +93,9 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
     <?php if (trim((string) $c['legal_name']) !== ''): ?><div class="small text-muted">Legal name: <strong><?= e($c['legal_name']) ?></strong></div>
     <?php elseif ($c['customer_type'] === 'dealer'): ?><div class="small text-danger"><i class="bi bi-exclamation-circle"></i> Legal name missing — <a href="<?= url('customers/edit.php?id=' . $c['id']) ?>">add it</a> for GST bills.</div><?php endif; ?></div>
   <div>
-    <a class="btn btn-outline-primary" href="<?= url('customers/edit.php?id=' . $id) ?>"><i class="bi bi-pencil"></i> Edit</a>
-    <a class="btn btn-outline-success" href="<?= url('customers/goods.php?customer_id=' . $id) ?>" title="Customer gave us goods — add them to stock and credit their account"><i class="bi bi-box-arrow-in-down"></i> Goods from Customer</a>
-    <a class="btn btn-primary" href="<?= url('invoices/edit.php?customer_id=' . $id) ?>"><i class="bi bi-receipt"></i> New Bill</a>
+    <?php if (can('customers.edit')): ?><a class="btn btn-outline-primary" href="<?= url('customers/edit.php?id=' . $id) ?>"><i class="bi bi-pencil"></i> Edit</a><?php endif; ?>
+    <?php if (can('goods.create')): ?><a class="btn btn-outline-success" href="<?= url('customers/goods.php?customer_id=' . $id) ?>" title="Customer gave us goods — add them to stock and credit their account"><i class="bi bi-box-arrow-in-down"></i> Goods from Customer</a><?php endif; ?>
+    <?php if (can('bills.create')): ?><a class="btn btn-primary" href="<?= url('invoices/edit.php?customer_id=' . $id) ?>"><i class="bi bi-receipt"></i> New Bill</a><?php endif; ?>
   </div>
 </div>
 
@@ -180,7 +184,7 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
 
       <div class="tab-pane fade" id="tabPayments" role="tabpanel">
       <div class="table-responsive"><table class="table table-sm mb-0">
-        <thead><tr><th>Date</th><th>Type</th><th class="num">Amount</th><th>Mode</th><th>Against</th><th>Note</th><?php if (is_admin()): ?><th class="no-sort"></th><?php endif; ?></tr></thead>
+        <thead><tr><th>Date</th><th>Type</th><th class="num">Amount</th><th>Mode</th><th>Against</th><th>Note</th><?php if (can('payments.delete')): ?><th class="no-sort"></th><?php endif; ?></tr></thead>
         <tbody>
         <?php foreach ($payments as $p): $out = (float) $p['amount'] < 0; ?>
           <tr><td data-sort="<?= e($p['paid_on']) ?>"><?= date('d-M-Y', strtotime($p['paid_on'])) ?></td>
@@ -188,7 +192,7 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
           <td class="num <?= $out ? 'text-danger' : '' ?>"><?= money(abs((float) $p['amount'])) ?></td>
           <td><?= e($p['mode']) ?></td>
           <td><?= $p['invoice_id'] ? '<a href="' . url('invoices/view.php?id=' . $p['invoice_id']) . '">' . e($p['invoice_no'] ?: 'Bill #' . $p['invoice_id']) . '</a>' : '—' ?></td><td><?= e($p['note']) ?></td>
-          <?php if (is_admin()): ?><td class="text-end">
+          <?php if (can('payments.delete')): ?><td class="text-end">
             <form method="post" class="d-inline" onsubmit="return confirm('Delete this <?= $out ? 'payment to the customer' : 'received amount' ?> of ₹<?= money(abs((float) $p['amount'])) ?> dated <?= date('d-M-Y', strtotime($p['paid_on'])) ?>?\nThe customer\'s balance will change.')">
               <?= csrf_field() ?><input type="hidden" name="action" value="delete_payment"><input type="hidden" name="payment_id" value="<?= (int) $p['id'] ?>">
               <button class="btn btn-sm btn-icon btn-outline-danger" title="Delete this receipt"><i class="bi bi-trash"></i></button>
@@ -206,7 +210,7 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
           <a class="btn btn-sm btn-success" href="<?= url('customers/goods.php?customer_id=' . $id) ?>"><i class="bi bi-plus-lg"></i> Add goods</a>
         </div>
         <div class="table-responsive"><table class="table table-sm mb-0">
-          <thead><tr><th>Entry</th><th>Date</th><th>Items</th><th class="num">Amount</th><?php if (is_admin()): ?><th class="no-sort"></th><?php endif; ?></tr></thead>
+          <thead><tr><th>Entry</th><th>Date</th><th>Items</th><th class="num">Amount</th><?php if (can('goods.edit') || can('goods.delete')): ?><th class="no-sort"></th><?php endif; ?></tr></thead>
           <tbody>
           <?php foreach ($goods as $g): ?>
             <tr id="g<?= (int) $g['id'] ?>">
@@ -218,12 +222,12 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
               <?php endforeach; ?>
               <?php if ($g['note']): ?><div class="small text-muted"><i class="bi bi-chat-left-text"></i> <?= e($g['note']) ?></div><?php endif; ?></td>
               <td class="num text-success fw-semibold"><?= money($g['total']) ?></td>
-              <?php if (is_admin()): ?><td class="text-end text-nowrap">
-                <a class="btn btn-sm btn-icon btn-outline-primary" href="<?= url('customers/goods.php?id=' . (int) $g['id']) ?>" title="Edit this goods entry"><i class="bi bi-pencil"></i></a>
-                <form method="post" class="d-inline" onsubmit="return confirm('Delete goods entry <?= e($g['entry_no']) ?> (₹<?= money($g['total']) ?>)?\nIts items will be taken back out of stock and the credit removed from the customer\'s account.')">
+              <?php if (can('goods.edit') || can('goods.delete')): ?><td class="text-end text-nowrap">
+                <?php if (can('goods.edit')): ?><a class="btn btn-sm btn-icon btn-outline-primary" href="<?= url('customers/goods.php?id=' . (int) $g['id']) ?>" title="Edit this goods entry"><i class="bi bi-pencil"></i></a><?php endif; ?>
+                <?php if (can('goods.delete')): ?><form method="post" class="d-inline" onsubmit="return confirm('Delete goods entry <?= e($g['entry_no']) ?> (₹<?= money($g['total']) ?>)?\nIts items will be taken back out of stock and the credit removed from the customer\'s account.')">
                   <?= csrf_field() ?><input type="hidden" name="action" value="delete_goods"><input type="hidden" name="goods_id" value="<?= (int) $g['id'] ?>">
                   <button class="btn btn-sm btn-icon btn-outline-danger" title="Delete this goods entry"><i class="bi bi-trash"></i></button>
-                </form>
+                </form><?php endif; ?>
               </td><?php endif; ?>
             </tr>
           <?php endforeach; ?>
@@ -240,14 +244,15 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
     <div class="card mb-3">
       <div class="card-header">Payment</div>
       <div class="card-body">
+        <?php $canIn = can('payments.receive'); $canOut = can('payments.pay'); if ($canIn || $canOut): ?>
         <form method="post" class="row g-2" id="payForm">
           <?= csrf_field() ?><input type="hidden" name="action" value="collect">
           <div class="col-12">
             <div class="btn-group w-100 pay-dir" role="group" aria-label="Payment direction">
-              <input type="radio" class="btn-check" name="direction" id="dirIn" value="in" checked>
-              <label class="btn btn-outline-success" for="dirIn"><i class="bi bi-arrow-down-left"></i> Received from customer</label>
-              <input type="radio" class="btn-check" name="direction" id="dirOut" value="out">
-              <label class="btn btn-outline-danger" for="dirOut"><i class="bi bi-arrow-up-right"></i> Paid to customer</label>
+              <?php if ($canIn): ?><input type="radio" class="btn-check" name="direction" id="dirIn" value="in" checked>
+              <label class="btn btn-outline-success" for="dirIn"><i class="bi bi-arrow-down-left"></i> Received from customer</label><?php endif; ?>
+              <?php if ($canOut): ?><input type="radio" class="btn-check" name="direction" id="dirOut" value="out" <?= $canIn ? '' : 'checked' ?>>
+              <label class="btn btn-outline-danger" for="dirOut"><i class="bi bi-arrow-up-right"></i> Paid to customer</label><?php endif; ?>
             </div>
             <div class="small text-muted mt-1 d-none" id="dirOutHint">Money we gave the customer (e.g. for goods we bought from them). It is added to what they owe.</div>
           </div>
@@ -264,13 +269,15 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
         </form>
         <script>
         document.querySelectorAll('#payForm [name=direction]').forEach(r => r.addEventListener('change', () => {
-          const out = document.getElementById('dirOut').checked, b = document.getElementById('payBtn');
+          const out = !!document.getElementById('dirOut')?.checked, b = document.getElementById('payBtn');
           b.className = 'btn w-100 ' + (out ? 'btn-danger' : 'btn-success');
           b.querySelector('span').textContent = out ? 'Record Payment to Customer' : 'Record Payment Received';
           document.getElementById('againstWrap').classList.toggle('d-none', out);
           document.getElementById('dirOutHint').classList.toggle('d-none', !out);
         }));
+        document.querySelector('#payForm [name=direction]:checked')?.dispatchEvent(new Event('change'));   // only "paid to" allowed -> set up for it
         </script>
+        <?php else: ?><div class="text-muted small"><i class="bi bi-shield-lock"></i> Your role may not record payments.</div><?php endif; ?>
       </div>
     </div>
 
@@ -297,7 +304,7 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
         </tbody>
       </table></div>
       <div class="card-body">
-        <form method="post" class="row g-2">
+        <?php if (can('reminders.send')): ?><form method="post" class="row g-2">
           <?= csrf_field() ?><input type="hidden" name="action" value="reminder">
           <div class="col-6"><label class="form-label">Type</label><select class="form-select" name="service_type">
             <option value="oil">Engine Oil</option><option value="battery">Battery</option><option value="tyre">Tyre</option><option value="general">General Service</option></select></div>
@@ -305,7 +312,7 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
           <div class="col-6"><label class="form-label">Vehicle</label><input class="form-control" name="vehicle_no" value="<?= e($c['vehicle_no']) ?>"></div>
           <div class="col-6"><label class="form-label">Last Service</label><input type="date" class="form-control" name="last_service_date"></div>
           <div class="col-12"><button class="btn btn-outline-primary w-100"><i class="bi bi-plus"></i> Add Reminder</button></div>
-        </form>
+        </form><?php endif; ?>
       </div>
     </div>
   </div>

@@ -5,6 +5,7 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/day_bill.php';
 require_login();
+need_page();   // role privilege for this page (permissions.pages)
 
 $db = one("SELECT * FROM day_bills WHERE id = ?", [(int) get('id')]);
 if (!$db || !scalar("SELECT COUNT(*) FROM invoices WHERE day_bill_id = ?", [$db['id']])) {

@@ -239,6 +239,7 @@ function price_change_source(array $c): string
  */
 function price_alert_html(int $itemId = 0): string
 {
+    if (!can('items.cost')) return '';   // buying prices are hidden from this role
     $rows = unseen_price_changes($itemId);
     if (!$rows) return '';
     $items = count(array_unique(array_column($rows, 'item_id')));

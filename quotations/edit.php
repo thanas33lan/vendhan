@@ -4,6 +4,7 @@ $NAV = 'quotations';
 require_once __DIR__ . '/../includes/header.php';
 
 $id = (int) get('id');
+need($id ? 'quotes.edit' : 'quotes.create');
 $existing = $id ? one("SELECT * FROM quotations WHERE id = ?", [$id]) : null;
 if ($id && !$existing) { flash('Quotation not found', 'danger'); redirect('quotations/index.php'); }
 $exItems = $id ? all("SELECT * FROM quotation_items WHERE quotation_id = ?", [$id]) : [];

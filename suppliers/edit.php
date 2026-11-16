@@ -4,6 +4,7 @@ $NAV = 'suppliers';
 require_once __DIR__ . '/../includes/header.php';
 
 $id = (int) get('id');
+need($id ? 'suppliers.edit' : 'suppliers.create');
 $s  = $id ? one("SELECT * FROM suppliers WHERE id = ?", [$id]) : null;
 if ($id && !$s) { flash('Supplier not found', 'danger'); redirect('suppliers/index.php'); }
 

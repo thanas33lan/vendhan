@@ -6,6 +6,7 @@ require_once __DIR__ . '/../includes/header.php';
 require_once __DIR__ . '/../includes/day_bill.php';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'close') {
+    need('daybills.close');
     $db = one("SELECT * FROM day_bills WHERE id = ?", [(int) post('id')]);
     if ($db && $db['status'] === 'open') {
         $st = close_day_bill((int) $db['id'], (int) $U['id']);
@@ -58,7 +59,7 @@ $badge = fn($s) => ['open' => 'warning', 'closed' => 'success', 'void' => 'secon
       <a class="btn btn-outline-danger" target="_blank" href="<?= url('invoices/day_bill_pdf.php?id=' . $one['id']) ?>"><i class="bi bi-file-earmark-pdf"></i> <?= $one['status'] === 'open' ? 'Preview GST Bill' : 'GST Bill PDF' ?></a>
       <a class="btn btn-outline-danger" href="<?= url('invoices/day_bill_pdf.php?id=' . $one['id'] . '&dl=1') ?>" title="Download"><i class="bi bi-download"></i></a>
       <?php endif; ?>
-      <?php if ($one['status'] === 'open'): ?>
+      <?php if ($one['status'] === 'open' && can('daybills.close')): ?>
       <form method="post" class="d-inline" onsubmit="return confirm('Close <?= e(date('d-M-Y', strtotime($one['bill_date']))) ?> and make the GST bill <?= e($one['invoice_no']) ?> from <?= count($rec) ?> receipt(s)? Later direct sales today will start a new day bill.')">
         <?= csrf_field() ?><input type="hidden" name="action" value="close"><input type="hidden" name="id" value="<?= $one['id'] ?>">
         <button class="btn btn-success"><i class="bi bi-check2-circle"></i> Close day &amp; make GST bill</button>

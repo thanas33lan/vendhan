@@ -4,6 +4,8 @@ $NAV = 'items';
 require_once __DIR__ . '/../includes/header.php';
 
 $id   = (int) get('id');
+need($id ? 'items.edit' : 'items.create');
+$seeCost = can('items.cost');   // purchase price is hidden (and kept as it was) without "See purchase (cost) prices"
 $item = $id ? one("SELECT * FROM items WHERE id = ?", [$id]) : null;
 if ($id && !$item) { flash('Item not found', 'danger'); redirect('items/index.php'); }
 
@@ -35,6 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($data['price_includes_gst']) {
         foreach (['purchase_price', 'sale_price', 'dealer_price'] as $k) $data[$k] = without_gst($data[$k], $data['gst_rate']);
     }
+    if (!$seeCost) $data['purchase_price'] = $id ? (float) scalar("SELECT purchase_price FROM items WHERE id = ?", [$id]) : 0;
     $errors = [];
     if ($data['name'] === '') $errors[] = 'Name is required.';
 
@@ -74,7 +77,7 @@ $gstRates = [0, 5, 12, 18, 28];
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h4 class="mb-0"><?= $id ? 'Edit Item' : ($cloneOf ? 'New Item (clone)' : 'New Item') ?></h4>
-  <?php if ($id): ?><a class="btn btn-outline-secondary" href="<?= url('items/edit.php?clone=' . $id) ?>"><i class="bi bi-copy"></i> Clone</a><?php endif; ?>
+  <?php if ($id && can('items.create')): ?><a class="btn btn-outline-secondary" href="<?= url('items/edit.php?clone=' . $id) ?>"><i class="bi bi-copy"></i> Clone</a><?php endif; ?>
 </div>
 <?= $id ? price_alert_html($id) : '' ?>
 <?php if ($cloneOf): ?>
@@ -127,8 +130,10 @@ $gstRates = [0, 5, 12, 18, 28];
         <label class="form-check-label fw-semibold" for="priceIncl">Prices include GST</label>
         <small class="text-muted">— switch on to type Purchase / Retail / Dealer prices including GST. MRP always includes GST.</small></div>
     </div>
+    <?php if ($seeCost): ?>
     <div class="col-md-3"><label class="form-label">Purchase Price (₹) <span class="text-muted small gstlbl"></span></label>
       <input class="form-control num gstprice" name="purchase_price" value="<?= $pv('purchase_price') ?>"><small class="text-muted other"></small></div>
+    <?php endif; ?>
     <div class="col-md-3"><label class="form-label">Retail Price (₹) <span class="text-muted small gstlbl"></span></label>
       <input class="form-control num gstprice" name="sale_price" value="<?= $pv('sale_price') ?>"><small class="text-muted other"></small></div>
     <div class="col-md-3"><label class="form-label">Dealer Price (₹) <span class="text-muted small gstlbl"></span></label>

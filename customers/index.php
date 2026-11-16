@@ -22,7 +22,7 @@ $totalPending = array_sum(array_map(fn($c) => max(0, $c['bal']), $list));
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h4 class="mb-0">Customers <span class="text-muted fs-6" data-live="sum">· pending shown <?= inr($totalPending) ?></span></h4>
-  <a href="<?= url('customers/edit.php') ?>" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New Customer</a>
+  <?php if (can('customers.create')): ?><a href="<?= url('customers/edit.php') ?>" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New Customer</a><?php endif; ?>
 </div>
 <div class="card mb-3"><div class="card-body py-2"><form class="row g-2" data-live-search>
   <div class="col-md-3"><input class="form-control" name="q" value="<?= e($search) ?>" placeholder="Name, phone, vehicle no…" autocomplete="off" type="search"></div>
@@ -53,7 +53,7 @@ $totalPending = array_sum(array_map(fn($c) => max(0, $c['bal']), $list));
         <td class="text-nowrap small"><?php $ts = strtotime($c['created_at']); ?><?= date('d-M-Y', $ts) ?><?php if (date('H:i:s', $ts) !== '00:00:00'): ?> <span class="text-muted"><?= date('h:i A', $ts) ?></span><?php endif; ?></td>
         <td class="num <?= $c['bal'] > 0.5 ? 'text-danger fw-semibold' : ($c['bal'] < -0.5 ? 'text-success' : '') ?>"><?= money($c['bal']) ?></td>
         <td class="text-nowrap text-end">
-          <a class="btn btn-sm btn-outline-primary" href="<?= url('customers/edit.php?id=' . $c['id']) ?>"><i class="bi bi-pencil"></i></a>
+          <?php if (can('customers.edit')): ?><a class="btn btn-sm btn-outline-primary" href="<?= url('customers/edit.php?id=' . $c['id']) ?>"><i class="bi bi-pencil"></i></a><?php endif; ?>
           <a class="btn btn-sm btn-outline-dark" href="<?= url('customers/view.php?id=' . $c['id']) ?>">Ledger</a>
         </td>
       </tr>

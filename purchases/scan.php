@@ -66,7 +66,7 @@ $maxMb = round(bill_effective_max_bytes() / 1048576, 1);
 <div class="alert alert-warning">
   <strong>Bill photo entry is not ready on this server.</strong>
   <ul class="mb-1"><?php foreach ($problems as $p): ?><li><?= e($p) ?></li><?php endforeach; ?></ul>
-  <?php if (is_admin()): ?>
+  <?php if (can('settings.view')): ?>
   <div class="small">To set up the private photo folder, run on the server:<br>
     <code>sudo mkdir -p <?= e(bill_storage_dir()) ?> &amp;&amp; sudo chown www-data:www-data <?= e(bill_storage_dir()) ?> &amp;&amp; sudo chmod 750 <?= e(bill_storage_dir()) ?></code></div>
   <?php else: ?><div class="small">Please ask the administrator.</div><?php endif; ?>

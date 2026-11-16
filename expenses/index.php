@@ -5,6 +5,7 @@ require_once __DIR__ . '/../includes/header.php';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (post('action') === 'add') {
+        need('expenses.add');
         $amt = num(post('amount'));
         if ($amt > 0 && post('category')) {
             insert('expenses', [
@@ -14,7 +15,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ]);
             flash('Expense added.');
         } else flash('Enter category and amount.', 'danger');
-    } elseif (post('action') === 'delete' && is_admin()) {
+    } elseif (post('action') === 'delete') {
+        need('expenses.delete');
         q("DELETE FROM expenses WHERE id = ?", [(int) post('id')]);
         flash('Expense deleted.');
     }
@@ -32,6 +34,7 @@ arsort($byCat);
 <h4 class="mb-3">Expense Tracker</h4>
 <div class="row g-3">
   <div class="col-lg-4">
+    <?php if (can('expenses.add')): ?>
     <div class="card mb-3"><div class="card-header">Add Expense</div><div class="card-body">
       <form method="post" class="row g-2">
         <?= csrf_field() ?><input type="hidden" name="action" value="add">
@@ -45,6 +48,7 @@ arsort($byCat);
         <div class="col-12"><button class="btn btn-primary w-100">Add</button></div>
       </form>
     </div></div>
+    <?php endif; ?>
     <div class="card"><div class="card-header">By Category (range)</div>
       <table class="table table-sm mb-0">
         <?php foreach ($byCat as $c => $a): ?><tr><td><?= e($c) ?></td><td class="num"><?= money($a) ?></td></tr><?php endforeach; ?>
@@ -68,7 +72,7 @@ arsort($byCat);
             <td><?= date('d-M-Y', strtotime($r['spent_on'])) ?></td>
             <td><?= e($r['category']) ?></td><td><?= e($r['paid_to']) ?></td><td><?= e($r['mode']) ?></td><td><?= e($r['note']) ?></td>
             <td class="num"><?= money($r['amount']) ?></td>
-            <td class="text-end"><?php if (is_admin()): ?><form method="post" class="d-inline" onsubmit="return confirm('Delete?')"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= $r['id'] ?>"><button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button></form><?php endif; ?></td>
+            <td class="text-end"><?php if (can('expenses.delete')): ?><form method="post" class="d-inline" onsubmit="return confirm('Delete?')"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= $r['id'] ?>"><button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button></form><?php endif; ?></td>
           </tr>
         <?php endforeach; ?>
         <?php if (!$rows): ?><tr><td colspan="7" class="text-center text-muted py-4">No expenses in range</td></tr><?php endif; ?>

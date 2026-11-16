@@ -34,7 +34,7 @@ $todaySale = (float) scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE a
     <div class="ms-auto d-flex align-items-center gap-3 small text-muted">
       <span><i class="bi bi-calendar3"></i> <?= date('d-M-Y') ?></span>
       <span>Today: <strong class="text-body"><?= $todayN ?></strong> bill<?= $todayN === 1 ? '' : 's' ?> · <strong class="text-body"><?= inr($todaySale) ?></strong></span>
-      <a href="<?= url('invoices/edit.php') ?>" class="btn btn-sm btn-light" title="Full bill form (order date, HSN, discounts, service reminder…)"><i class="bi bi-layout-text-window"></i> Full form</a>
+      <?php if (can('bills.create')): ?><a href="<?= url('invoices/edit.php') ?>" class="btn btn-sm btn-light" title="Full bill form (order date, HSN, discounts, service reminder…)"><i class="bi bi-layout-text-window"></i> Full form</a><?php endif; ?>
       <button type="button" class="btn btn-sm btn-light" id="qbFull" title="Full screen (F9)"><i class="bi bi-arrows-fullscreen"></i> <span>Full screen</span> <kbd class="ms-1">F9</kbd></button>
     </div>
   </div>
@@ -363,12 +363,15 @@ async function itemSearch() {
   if (my !== itemSeq) return;
   itemRows = rows;
   // last choice is always "+ Add new product": not in stock yet -> quick add form -> straight to the qty popup
-  const addBtn = `<button type="button" class="qb-add-new${rows.length ? '' : ' active'}" data-add>
+  const canAdd = CAN['items.create'];   // role privilege "Add products"
+  const addBtn = !canAdd ? '' : `<button type="button" class="qb-add-new${rows.length ? '' : ' active'}" data-add>
       <i class="bi bi-plus-circle-fill"></i><div class="me-auto text-start"><div class="fw-semibold">Add new product “${escHtml(q)}”</div>
       <div class="small text-muted">Not in stock yet? Save it and bill it now</div></div><kbd>${rows.length ? '↓ Enter' : 'Enter'}</kbd></button>`;
   if (!rows.length) {
-    drop.innerHTML = '<div class="qb-drop-title py-2 text-center">No product found for “' + escHtml(q) + '”</div>' + addBtn;
+    drop.innerHTML = '<div class="qb-drop-title py-2 text-center">No product found for “' + escHtml(q) + '”</div>'
+      + (canAdd ? addBtn : '<div class="small text-muted text-center pb-2">Ask the admin to add this product.</div>');
     drop.classList.remove('d-none');
+    if (!canAdd) { pendingEnter = false; return; }
     drop.querySelector('[data-add]').addEventListener('mousedown', ev => ev.preventDefault());
     drop.querySelector('[data-add]').onclick = () => quickAddFromSearch(q);
     if (pendingEnter) { pendingEnter = false; quickAddFromSearch(q); }   // scanned / typed code that we don't have
@@ -454,7 +457,7 @@ function popCalc() {
 // "Save as new price": offered when the typed rate differs from the product's saved Retail / Dealer price
 function setPriceUI() {
   const rate = num($('qbPopRate').value), cur = priceFor(pop.r, pop.ptype, incl());
-  const show = rate > 0 && Math.abs(rate - cur) >= 0.005;
+  const show = CAN['bills.price_save'] && rate > 0 && Math.abs(rate - cur) >= 0.005;
   $('qbSetPriceWrap').classList.toggle('d-none', !show);
   if (!show) return;
   const dealerUnset = pop.ptype === 'dealer' && !(num(pop.r.dealer_price) > 0);
@@ -528,7 +531,7 @@ function render(flash = -1) {
   body.innerHTML = S.lines.map((l, i) => {
     const c = lineCalc(l);
     // rate differs from the product's saved price -> "save as new price" toggle (on = updated when the bill is saved)
-    const diff = l.item && l.rate > 0 && Math.abs(l.rate - priceFor(l.item, l.ptype, inc)) >= 0.005;
+    const diff = CAN['bills.price_save'] && l.item && l.rate > 0 && Math.abs(l.rate - priceFor(l.item, l.ptype, inc)) >= 0.005;
     if (!diff) l.setPrice = false;
     const sp = diff ? ` <button type="button" class="qb-sp${l.setPrice ? ' on' : ''}" data-sp title="${l.setPrice ? 'Will be saved as the product’s new ' + (l.ptype === 'dealer' ? 'Dealer' : 'Retail') + ' price — click to undo' : 'Save this rate as the product’s new ' + (l.ptype === 'dealer' ? 'Dealer' : 'Retail') + ' price'}">
         <i class="bi bi-tag${l.setPrice ? '-fill' : ''}"></i> ${l.setPrice ? 'New price ✓' : 'Save price'}</button>` : '';
@@ -616,6 +619,7 @@ $('qbIncl').addEventListener('change', e => switchPricing(() => { S.inclPref = e
 
 // ------------------------------------------------------------------ save
 function saveBill() {
+  if (!CAN['bills.create']) { alert('Your role may not save bills. Ask the admin to allow "Save new bills".'); return; }
   if (!S.lines.length) { $('qbQ').focus(); return; }
   if (!S.cust && !S.newCust.name.trim()) { $('qbNewName').classList.add('is-invalid'); $('qbNewName').focus(); return; }
   const t = totals(), f = $('qbForm');

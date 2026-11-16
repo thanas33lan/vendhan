@@ -7,6 +7,9 @@ require_once __DIR__ . '/reminder_ticker.php';
 ob_start();
 $U = require_login();
 check_csrf();
+// Role privileges: the page's own privilege (permissions.pages) is checked here; actions are checked in the pages.
+$DENY_PERM = (($pp = page_perm(current_page_path())) && !can($pp)) ? $pp : null;
+$ROLE_NAME = (string) (scalar("SELECT name FROM roles WHERE slug = ?", [$U['role']]) ?: ucfirst($U['role']));
 $PAGE_TITLE = $PAGE_TITLE ?? 'Dashboard';
 $NAV = $NAV ?? '';
 $HU = url('assets/hope-ui/');
@@ -27,6 +30,13 @@ $links = [
     'gstmonth'   => ['reports/gst_month.php',  'GST Monthly', 'bi-file-earmark-spreadsheet'],
 ];
 
+// menu pages the role may open
+$NAV_PERMS = ['quick' => 'bills.quick', 'dashboard' => 'dashboard.view', 'invoices' => 'bills.view', 'daybills' => 'daybills.view',
+              'quotations' => 'quotes.view', 'items' => 'items.view', 'purchases' => 'purchases.view', 'customers' => 'customers.view',
+              'suppliers' => 'suppliers.view', 'expenses' => 'expenses.view', 'reminders' => 'reminders.view',
+              'reports' => 'reports.view', 'gstmonth' => 'reports.gst'];
+$links = array_filter($links, fn($k) => can($NAV_PERMS[$k]), ARRAY_FILTER_USE_KEY);
+
 // Keyboard shortcuts: "G then <key>" opens a menu page, "N then <key>" starts something new.
 // Shown as badges in the side menu and listed in the Ctrl+K page finder (assets/js/shortcuts.js).
 $NAV_KEYS = ['quick' => 'Q', 'dashboard' => 'D', 'invoices' => 'B', 'daybills' => 'Y', 'quotations' => 'O', 'items' => 'S',
@@ -36,18 +46,19 @@ $finder = [];
 foreach ($links as $k => [$href, $label, $icon]) {
     $finder[] = ['group' => 'Pages', 'label' => $label, 'href' => url($href), 'icon' => $icon, 'keys' => 'G ' . $NAV_KEYS[$k]];
 }
-if ($U['role'] === 'admin') $finder[] = ['group' => 'Pages', 'label' => 'Settings', 'href' => url('settings/index.php'), 'icon' => 'bi-sliders', 'keys' => 'G A'];
+if (can('settings.view')) $finder[] = ['group' => 'Pages', 'label' => 'Settings', 'href' => url('settings/index.php'), 'icon' => 'bi-sliders', 'keys' => 'G A'];
 foreach ([
-    ['New Bill (full form)',        'invoices/edit.php',     'bi-receipt',             'N B', 'invoice create'],
-    ['New Quotation',               'quotations/edit.php',   'bi-file-earmark-plus',   'N O', 'estimate quote'],
-    ['New Purchase Entry',          'purchases/edit.php',    'bi-truck',               'N P', 'stock in supplier bill'],
-    ['Purchase from Bill Photo',    'purchases/scan.php',    'bi-camera',              'N F', 'scan photo image'],
-    ['New Customer',                'customers/edit.php',    'bi-person-plus',         'N C', 'add customer dealer'],
-    ['New Supplier',                'suppliers/edit.php',    'bi-building-add',        'N U', 'add supplier vendor'],
-    ['New Item / Product',          'items/edit.php',        'bi-box-seam',            'N I', 'add stock part product'],
-    ['Import Items from CSV',       'items/import.php',      'bi-upload',              '',    'excel upload'],
-    ['Add Expense',                 'expenses/index.php',    'bi-cash-stack',          'N E', 'spend'],
-] as [$label, $href, $icon, $keys, $kw]) {
+    ['New Bill (full form)',        'invoices/edit.php',     'bi-receipt',             'N B', 'invoice create',         'bills.create'],
+    ['New Quotation',               'quotations/edit.php',   'bi-file-earmark-plus',   'N O', 'estimate quote',         'quotes.create'],
+    ['New Purchase Entry',          'purchases/edit.php',    'bi-truck',               'N P', 'stock in supplier bill', 'purchases.create'],
+    ['Purchase from Bill Photo',    'purchases/scan.php',    'bi-camera',              'N F', 'scan photo image',       'purchases.scan'],
+    ['New Customer',                'customers/edit.php',    'bi-person-plus',         'N C', 'add customer dealer',    'customers.create'],
+    ['New Supplier',                'suppliers/edit.php',    'bi-building-add',        'N U', 'add supplier vendor',    'suppliers.create'],
+    ['New Item / Product',          'items/edit.php',        'bi-box-seam',            'N I', 'add stock part product', 'items.create'],
+    ['Import Items from CSV',       'items/import.php',      'bi-upload',              '',    'excel upload',           'items.import'],
+    ['Add Expense',                 'expenses/index.php',    'bi-cash-stack',          'N E', 'spend',                  'expenses.add'],
+] as [$label, $href, $icon, $keys, $kw, $perm]) {
+    if (!can($perm)) continue;
     $finder[] = ['group' => 'Create', 'label' => $label, 'href' => url($href), 'icon' => $icon, 'keys' => $keys, 'kw' => $kw];
 }
 foreach ([
@@ -55,6 +66,7 @@ foreach ([
     ['Reminder Sent Log',           'reminders/index.php?tab=log',  'bi-clock-history',  'history whatsapp'],
     ['Service Reminders',           'reminders/index.php?tab=service', 'bi-tools',       'oil battery tyre'],
 ] as [$label, $href, $icon, $kw]) {
+    if (!can('reminders.view')) break;
     $finder[] = ['group' => 'More', 'label' => $label, 'href' => url($href), 'icon' => $icon, 'keys' => '', 'kw' => $kw];
 }
 $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('logout.php'), 'icon' => 'bi-box-arrow-right', 'keys' => 'G L', 'kw' => 'sign out exit logout'];
@@ -79,7 +91,8 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('logout.php'
 <script src="<?= url('assets/js/shortcuts.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/shortcuts.js') ?>" defer></script>
 <script src="<?= url('assets/js/sortable.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/sortable.js') ?>" defer></script>
 <script src="<?= url('assets/js/theme.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/theme.js') ?>"></script>
-<script>const BASE_URL = <?= json_encode(BASE_URL) ?>, CSRF = <?= json_encode(csrf_token()) ?>;</script>
+<script>const BASE_URL = <?= json_encode(BASE_URL) ?>, CSRF = <?= json_encode(csrf_token()) ?>,
+  CAN = <?= json_encode(array_combine($jsPerms = ['items.create', 'bills.price_save', 'items.cost', 'bills.create'], array_map('can', $jsPerms))) ?>;   // privileges the page scripts need</script>
 <script src="<?= url('assets/js/app.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/app.js') ?>"></script>
 </head>
 <?php $pageIcon = $NAV === 'settings' ? 'bi-gear' : ($links[$NAV][2] ?? ''); ?>
@@ -108,7 +121,7 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('logout.php'
           </a>
         </li>
         <?php endforeach; ?>
-        <?php if ($U['role'] === 'admin'): ?>
+        <?php if (can('settings.view')): ?>
         <li class="nav-item">
           <a class="nav-link <?= $NAV === 'settings' ? 'active' : '' ?>" href="<?= url('settings/index.php') ?>">
             <i class="icon"><i class="bi bi-sliders"></i></i>
@@ -191,16 +204,16 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('logout.php'
             </li>
             <li class="nav-item dropdown">
               <a class="nav-link nav-account" href="#" id="navUserDrop" role="button" data-bs-toggle="dropdown" aria-expanded="false" title="<?= e($U['name']) ?>">
-                <span><?= e(ucfirst($U['role'])) ?></span>
+                <span><?= e($ROLE_NAME) ?></span>
                 <i class="bi bi-chevron-down"></i>
               </a>
               <ul class="dropdown-menu dropdown-menu-end nav-account-menu" aria-labelledby="navUserDrop">
                 <li class="px-3 pt-1 pb-2">
                   <div class="fw-semibold text-body"><?= e($U['name']) ?></div>
-                  <div class="small text-muted"><?= e($U['username'] ?? '') ?> &middot; <?= e(ucfirst($U['role'])) ?></div>
+                  <div class="small text-muted"><?= e($U['username'] ?? '') ?> &middot; <?= e($ROLE_NAME) ?></div>
                 </li>
                 <li><hr class="dropdown-divider mt-0"></li>
-                <?php if ($U['role'] === 'admin'): ?>
+                <?php if (can('settings.view')): ?>
                 <li><a class="dropdown-item" href="<?= url('settings/index.php') ?>"><i class="bi bi-sliders me-2"></i>Settings</a></li>
                 <li><hr class="dropdown-divider"></li>
                 <?php endif; ?>
@@ -220,7 +233,7 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('logout.php'
     $CRUMB_PARENT = ['daybills' => 'invoices', 'quick' => 'invoices', 'gstmonth' => 'reports'];
     $crumbs = [];
     if ($NAV !== 'dashboard') {
-        if (isset($CRUMB_PARENT[$NAV])) { [$h, $l, $i] = $links[$CRUMB_PARENT[$NAV]]; $crumbs[] = [url($h), $l, $i]; }
+        if (isset($CRUMB_PARENT[$NAV], $links[$CRUMB_PARENT[$NAV]])) { [$h, $l, $i] = $links[$CRUMB_PARENT[$NAV]]; $crumbs[] = [url($h), $l, $i]; }
         $sec = $NAV === 'settings' ? ['settings/index.php', 'Settings', 'bi-sliders'] : ($links[$NAV] ?? null);
         if ($sec) $crumbs[] = [url($sec[0]), $sec[1], $sec[2]];
         if (!$sec || strcasecmp($sec[1], $PAGE_TITLE) !== 0) $crumbs[] = [null, $PAGE_TITLE, ''];
@@ -255,3 +268,7 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('logout.php'
         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
       </div>
     <?php endforeach; ?>
+<?php
+define('LAYOUT_OPEN', true);   // need() can now show its "No access" card inside the layout
+if ($DENY_PERM) { http_response_code(403); echo no_access_html($DENY_PERM); require __DIR__ . '/footer.php'; exit; }
+?>

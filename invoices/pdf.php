@@ -9,6 +9,7 @@ require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/invoice_pdf.php';
 require_once __DIR__ . '/../includes/receipt_pdf.php';
 require_login();
+need_page();   // role privilege for this page (permissions.pages)
 
 $id = (int) get('id');
 $inv = one("SELECT * FROM invoices WHERE id = ?", [$id]);

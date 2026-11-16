@@ -4,6 +4,7 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/bill_scan.php';
 require_login();
+need_page();   // role privilege for this page (permissions.pages)
 
 $d = one("SELECT image_file FROM purchase_bill_drafts WHERE id = ?", [(int) get('id')]);
 $path = $d ? bill_image_path($d['image_file']) : null;

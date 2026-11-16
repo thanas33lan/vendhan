@@ -22,7 +22,7 @@ function escHtml(s) {
 // clipped by the scrolling .table-responsive around the line items. Keyboard: ↑ ↓ to move, Enter to pick, Esc to close.
 // The last entry is "+ Add new product" (opts.quickAdd !== false): opens quickAddItem() and picks the new product.
 function attachItemSearch(input, onPick, opts = {}) {
-  const quickAdd = opts.quickAdd !== false;
+  const quickAdd = opts.quickAdd !== false && (typeof CAN === 'undefined' || CAN['items.create'] !== false);
   let box = null, active = -1, seq = 0;
   const close = () => { if (box) { box.remove(); box = null; active = -1; } };
   const place = () => {

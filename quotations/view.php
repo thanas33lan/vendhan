@@ -11,11 +11,13 @@ $items = all("SELECT * FROM quotation_items WHERE quotation_id = ?", [$id]);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $act = post('action');
     if (in_array($act, ['accepted', 'rejected', 'pending'])) {
+        need('quotes.status');
         q("UPDATE quotations SET status = ? WHERE id = ?", [$act, $id]);
         flash('Status updated.');
         redirect('quotations/view.php?id=' . $id);
     }
     if ($act === 'convert' && $qn['status'] !== 'converted') {
+        need('quotes.convert');
         $pdo = db(); $pdo->beginTransaction();
         try {
             $sub = $disc = $taxable = $cgst = $sgst = $igst = 0;
@@ -70,14 +72,17 @@ $shareMsg = strtr("Hello {name}, please find our quotation {no} dated {date} for
   <div>
     <button class="btn btn-outline-dark" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>
     <?php if ($wa): ?><a class="btn btn-outline-success" target="_blank" href="<?= e(wa_link($wa, $shareMsg)) ?>"><i class="bi bi-whatsapp"></i> Send</a><?php endif; ?>
-    <a class="btn btn-outline-primary" href="<?= url('quotations/edit.php?id=' . $id) ?>"><i class="bi bi-pencil"></i> Edit</a>
+    <?php if (can('quotes.edit')): ?><a class="btn btn-outline-primary" href="<?= url('quotations/edit.php?id=' . $id) ?>"><i class="bi bi-pencil"></i> Edit</a><?php endif; ?>
   </div>
 </div>
 
 <div class="d-print-none mb-3">
+  <?php if (can('quotes.status')): ?>
   <form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="action" value="accepted"><button class="btn btn-sm btn-info">Mark Accepted</button></form>
   <form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="action" value="rejected"><button class="btn btn-sm btn-outline-secondary">Mark Rejected</button></form>
-  <?php if ($qn['status'] !== 'converted'): ?>
+  <?php endif; ?>
+  <?php if ($qn['status'] !== 'converted' && !can('quotes.convert')): ?>
+  <?php elseif ($qn['status'] !== 'converted'): ?>
   <form method="post" class="d-inline" onsubmit="return confirm('Convert to a GST bill? Stock will be reduced.')"><?= csrf_field() ?><input type="hidden" name="action" value="convert"><button class="btn btn-sm btn-success"><i class="bi bi-arrow-right-circle"></i> Convert to Bill</button></form>
   <?php else: ?>
   <a class="btn btn-sm btn-success" href="<?= url('invoices/view.php?id=' . $qn['converted_invoice_id']) ?>">View Bill →</a>

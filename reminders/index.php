@@ -4,6 +4,7 @@ $NAV = 'reminders';
 require_once __DIR__ . '/../includes/header.php';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    need('reminders.send');
     $act = post('action'); $id = (int) post('id');
     if ($act === 'done')      q("UPDATE service_reminders SET status = 'done' WHERE id = ?", [$id]);
     if ($act === 'cancel')    q("UPDATE service_reminders SET status = 'cancelled' WHERE id = ?", [$id]);
@@ -59,8 +60,10 @@ $horizon = (int) get('days', 14);
             <?php if ($ph): ?><a class="btn btn-sm btn-success" target="_blank"
               href="<?= e(wa_link($ph, $msg)) ?>"
               onclick="fetch(BASE_URL+'reminders/mark_sent.php?id=<?= $r['id'] ?>&phone=<?= urlencode($ph) ?>')"><i class="bi bi-whatsapp"></i></a><?php endif; ?>
+            <?php if (can('reminders.send')): ?>
             <form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="tab" value="service"><input type="hidden" name="action" value="done"><input type="hidden" name="id" value="<?= $r['id'] ?>"><button class="btn btn-sm btn-outline-success" title="Mark done">✓</button></form>
             <form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="tab" value="service"><input type="hidden" name="action" value="cancel"><input type="hidden" name="id" value="<?= $r['id'] ?>"><button class="btn btn-sm btn-outline-secondary" title="Cancel">✕</button></form>
+            <?php endif; ?>
           </td>
         </tr>
       <?php endforeach; ?>

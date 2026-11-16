@@ -4,6 +4,7 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/customer_ledger.php';
 require_login();
+need_page();   // role privilege for this page (permissions.pages)
 
 $id = (int) get('id');
 if (!one("SELECT id FROM customers WHERE id = ?", [$id])) {

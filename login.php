@@ -5,12 +5,12 @@ require_once __DIR__ . '/includes/functions.php';
 // brand-new install (no tables or no login yet): run the setup wizard first
 try { $needSetup = (int) scalar("SELECT COUNT(*) FROM users") === 0; } catch (Throwable $e) { $needSetup = true; }
 if ($needSetup) redirect('install.php');
-if (current_user()) redirect('invoices/quick.php');
+if (current_user()) redirect(home_path());
 
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (login_attempt(trim(post('username')), post('password'))) {
-        redirect('invoices/quick.php');
+        redirect(home_path());
     }
     $error = 'Invalid username or password.';
 }

@@ -61,7 +61,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // product prices to update from this bill (rate as typed, before the incl-GST conversion below)
             $priceUpdates = [];
             foreach ($lines as $l) {
-                if ($l['set_price'] && $l['item_id']) $priceUpdates[] = [(int) $l['item_id'], $l['set_price'], $l['rate']];
+                if ($l['set_price'] && $l['item_id'] && can('bills.price_save')) $priceUpdates[] = [(int) $l['item_id'], $l['set_price'], $l['rate']];
             }
             $subtotal = $discountTotal = $taxable = $cgst = $sgst = $igst = 0;
             foreach ($lines as &$l) {
@@ -357,7 +357,7 @@ function calc() {
     const spBtn = tr.querySelector('.bill-sp'), spIn = tr.querySelector('.sp');
     if (spBtn) {
       const pt = priceType();
-      const diff = !!(tr._item && tr.querySelector('.iid').value && r > 0 && Math.abs(r - priceFor(tr._item, pt, incl)) >= 0.005);
+      const diff = !!(CAN['bills.price_save'] && tr._item && tr.querySelector('.iid').value && r > 0 && Math.abs(r - priceFor(tr._item, pt, incl)) >= 0.005);
       if (!diff) tr.dataset.sp = '';
       const on = diff && tr.dataset.sp === '1';
       spBtn.classList.toggle('d-none', !diff);

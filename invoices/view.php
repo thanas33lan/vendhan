@@ -9,6 +9,7 @@ if (!$inv) { flash('Bill not found', 'danger'); redirect('invoices/index.php'); 
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (post('action') === 'collect') {
+        need('payments.receive');
         $amt = num(post('amount'));
         if ($amt > 0 && $inv['customer_id']) {
             insert('customer_payments', [
@@ -23,7 +24,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             refresh_invoice_status($id);
             flash('Payment recorded.');
         }
-    } elseif (post('action') === 'delete' && is_admin()) {
+    } elseif (post('action') === 'delete') {
+        need('bills.delete');
         $dbOf = $inv['day_bill_id'] ? one("SELECT * FROM day_bills WHERE id = ?", [$inv['day_bill_id']]) : null;
         if ($dbOf && $dbOf['status'] !== 'open') {
             flash('Receipt ' . $inv['invoice_no'] . ' is part of the closed day bill ' . $dbOf['invoice_no'] . ' (a GST invoice already made) — it cannot be cancelled.', 'danger');
@@ -185,7 +187,7 @@ if ($pay && $pay['upi'] !== '') $shareMsg .= ' Pay by UPI: ' . $pay['upi'] . ' (
       <div class="small text-muted mt-1">After the customer pays, record it below with mode <strong>UPI</strong>.</div>
     </div></div>
     <?php endif; ?>
-    <?php if ($due > 0.5): ?>
+    <?php if ($due > 0.5 && can('payments.receive')): ?>
     <div class="card mb-3"><div class="card-header">Collect Payment</div><div class="card-body">
       <form method="post" class="row g-2">
         <?= csrf_field() ?><input type="hidden" name="action" value="collect">
@@ -199,7 +201,7 @@ if ($pay && $pay['upi'] !== '') $shareMsg .= ' Pay by UPI: ' . $pay['upi'] . ' (
     <div class="card"><div class="card-body">
       <p class="mb-1"><strong>Customer:</strong> <?= $cust ? '<a href="' . url('customers/view.php?id=' . $cust['id']) . '">' . e($cust['name']) . '</a>' : e($inv['customer_name']) ?></p>
       <p class="mb-1"><strong>Created:</strong> <?= date('d-M-Y h:i A', strtotime($inv['created_at'])) ?></p>
-      <?php if (is_admin()): ?>
+      <?php if (can('bills.delete')): ?>
       <hr>
       <form method="post" onsubmit="return confirm('Cancel this bill and restore stock? This cannot be undone.')">
         <?= csrf_field() ?><input type="hidden" name="action" value="delete">

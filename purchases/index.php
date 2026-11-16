@@ -12,8 +12,8 @@ $due = array_sum(array_map(fn($r) => $r['total'] - $r['paid_amount'], $rows));
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h4 class="mb-0">Purchases</h4>
   <div class="d-flex gap-2">
-    <a href="<?= url('purchases/scan.php') ?>" class="btn btn-outline-primary"><i class="bi bi-camera"></i> From Bill Photo</a>
-    <a href="<?= url('purchases/edit.php') ?>" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New Purchase</a>
+    <?php if (can('purchases.scan')): ?><a href="<?= url('purchases/scan.php') ?>" class="btn btn-outline-primary"><i class="bi bi-camera"></i> From Bill Photo</a><?php endif; ?>
+    <?php if (can('purchases.create')): ?><a href="<?= url('purchases/edit.php') ?>" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New Purchase</a><?php endif; ?>
   </div>
 </div>
 <div class="card mb-3"><div class="card-body py-2"><form class="row g-2 align-items-end">

@@ -27,20 +27,116 @@ function require_login(): array
     return $u;
 }
 
-function require_admin(): array
-{
-    $u = require_login();
-    if ($u['role'] !== 'admin') {
-        http_response_code(403);
-        exit('Access denied — admin only.');
-    }
-    return $u;
-}
-
+/** The Admin role (owner). Privileges are checked with can(); this is only "is this the owner role". */
 function is_admin(): bool
 {
     $u = current_user();
     return $u && $u['role'] === 'admin';
+}
+
+// ---------------------------------------------------------------- roles & privileges
+// Catalogue in table `permissions`, per-role switches in `role_permissions` (no row = allowed).
+
+/** Privileges that can never be switched off for a role: Admin always keeps "Users, roles & privileges". */
+const LOCKED_PERMS = ['admin' => ['settings.users']];
+
+/** Denied privileges of a role, as [perm => true]. */
+function role_denied(string $roleSlug, bool $fresh = false): array
+{
+    static $cache = [];
+    if ($fresh || !isset($cache[$roleSlug])) {
+        $cache[$roleSlug] = [];
+        try {
+            foreach (all("SELECT rp.perm FROM role_permissions rp JOIN roles r ON r.id = rp.role_id WHERE r.slug = ? AND rp.allowed = 0", [$roleSlug]) as $r) {
+                $cache[$roleSlug][$r['perm']] = true;
+            }
+        } catch (PDOException $e) {
+            // roles tables not there yet (database not updated): old rule, admin = everything, staff = no admin-only actions
+            if ($roleSlug !== 'admin') $cache[$roleSlug] = array_fill_keys(['bills.delete', 'payments.delete', 'goods.edit', 'goods.delete',
+                'expenses.delete', 'settings.view', 'settings.company', 'settings.messages', 'settings.categories', 'settings.users'], true);
+        }
+        foreach (LOCKED_PERMS[$roleSlug] ?? [] as $p) unset($cache[$roleSlug][$p]);
+    }
+    return $cache[$roleSlug];
+}
+
+/** May the signed-in user do this? Every privilege is allowed unless switched off for the user's role. */
+function can(string $perm): bool
+{
+    $u = current_user();
+    return $u !== null && !isset(role_denied((string) $u['role'])[$perm]);
+}
+
+/** Label of a privilege for messages ("Cancel / delete bills"). */
+function perm_label(string $perm): string
+{
+    try { return (string) (scalar("SELECT label FROM permissions WHERE perm = ?", [$perm]) ?: $perm); } catch (PDOException $e) { return $perm; }
+}
+
+/**
+ * Stop here unless the user has $perm. Inside a page (layout already started) it shows a friendly "No access" card;
+ * JSON / file endpoints get a plain 403.
+ */
+function need(string $perm): void
+{
+    if (can($perm)) return;
+    http_response_code(403);
+    if (defined('LAYOUT_OPEN')) {
+        echo no_access_html($perm);
+        require __DIR__ . '/footer.php';
+        exit;
+    }
+    $accept = $_SERVER['HTTP_ACCEPT'] ?? '';
+    if (str_contains($accept, 'application/json') || str_contains($_SERVER['SCRIPT_NAME'] ?? '', '/api/')) {
+        header('Content-Type: application/json');
+        exit(json_encode(['ok' => false, 'error' => 'You are not allowed to: ' . perm_label($perm) . '. Ask the admin.']));
+    }
+    exit('Not allowed: ' . perm_label($perm) . '. Ask the admin to allow it for your role.');
+}
+
+/** The privilege that opens this PHP page (permissions.pages), or null when the page has no page-level privilege. */
+function page_perm(string $relPath): ?string
+{
+    try {
+        $p = scalar("SELECT perm FROM permissions WHERE FIND_IN_SET(?, REPLACE(pages, ' ', '')) ORDER BY sort LIMIT 1", [$relPath]);
+        return $p ? (string) $p : null;
+    } catch (PDOException $e) { return null; }
+}
+
+/** Current script relative to the app folder, e.g. "invoices/view.php". */
+function current_page_path(): string
+{
+    $f = str_replace('\\', '/', realpath($_SERVER['SCRIPT_FILENAME'] ?? '') ?: '');
+    $root = str_replace('\\', '/', APP_ROOT) . '/';
+    return str_starts_with($f, $root) ? substr($f, strlen($root)) : '';
+}
+
+/** Endpoints that do not load the layout (PDFs, images, small POST handlers): check their page privilege. */
+function need_page(): void
+{
+    if ($p = page_perm(current_page_path())) need($p);
+}
+
+/** First page this user may open (after sign-in, and the "Go back" of the no-access card). */
+function home_path(): string
+{
+    foreach (['bills.quick' => 'invoices/quick.php', 'dashboard.view' => 'index.php', 'bills.view' => 'invoices/index.php',
+              'customers.view' => 'customers/index.php', 'items.view' => 'items/index.php', 'quotes.view' => 'quotations/index.php',
+              'purchases.view' => 'purchases/index.php', 'reports.view' => 'reports/index.php', 'settings.view' => 'settings/index.php'] as $p => $path) {
+        if (can($p)) return $path;
+    }
+    return 'logout.php';
+}
+
+function no_access_html(string $perm): string
+{
+    return '<div class="no-access card mx-auto my-4"><div class="card-body text-center p-4 p-md-5">'
+         . '<div class="na-ico"><i class="bi bi-shield-lock"></i></div>'
+         . '<h4 class="mt-3 mb-1">You don\'t have access to this</h4>'
+         . '<p class="text-muted mb-1">Not allowed for your role: <strong>' . e(perm_label($perm)) . '</strong></p>'
+         . '<p class="text-muted small mb-4">Ask the admin to allow it in Settings → Users → Roles &amp; privileges.</p>'
+         . '<a class="btn btn-primary" href="' . e(url(home_path())) . '"><i class="bi bi-house"></i> Go to my start page</a>'
+         . '</div></div>';
 }
 
 function login_attempt(string $username, string $password): bool

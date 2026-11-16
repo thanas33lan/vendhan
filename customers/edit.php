@@ -4,6 +4,7 @@ $NAV = 'customers';
 require_once __DIR__ . '/../includes/header.php';
 
 $id = (int) get('id');
+need($id ? 'customers.edit' : 'customers.create');
 $c  = $id ? one("SELECT * FROM customers WHERE id = ?", [$id]) : null;
 if ($id && !$c) { flash('Customer not found', 'danger'); redirect('customers/index.php'); }
 

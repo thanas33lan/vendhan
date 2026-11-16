@@ -10,7 +10,7 @@ $rows = all("SELECT * FROM quotations WHERE " . implode(' AND ', $w) . " ORDER B
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h4 class="mb-0">Quotations</h4>
-  <a href="<?= url('quotations/edit.php') ?>" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New Quotation</a>
+  <?php if (can('quotes.create')): ?><a href="<?= url('quotations/edit.php') ?>" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New Quotation</a><?php endif; ?>
 </div>
 <div class="mb-3">
   <?php foreach (['' => 'All', 'pending' => 'Pending', 'accepted' => 'Accepted', 'converted' => 'Converted', 'rejected' => 'Rejected'] as $k => $lbl): ?>

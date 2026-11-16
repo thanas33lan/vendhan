@@ -6,11 +6,11 @@ $NAV = 'customers';
 require_once __DIR__ . '/../includes/header.php';
 require_once __DIR__ . '/../includes/customer_goods.php';
 
-// ?id=<goods entry> = edit that entry (admin, like delete); otherwise ?customer_id= = new entry
+// ?id=<goods entry> = edit that entry (privilege goods.edit); otherwise ?customer_id= = new entry (goods.create)
 $gid = (int) (get('id') ?: post('goods_id'));
 $g = $gid ? one("SELECT * FROM customer_goods WHERE id = ?", [$gid]) : null;
 if ($gid && !$g) { flash('Goods entry not found', 'danger'); redirect('customers/index.php'); }
-if ($g && !is_admin()) { flash('Only an admin can edit a goods entry.', 'danger'); redirect('customers/view.php?id=' . $g['customer_id'] . '#g' . $gid); }
+need($g ? 'goods.edit' : 'goods.create');
 
 $cid = $g ? (int) $g['customer_id'] : (int) (get('customer_id') ?: post('customer_id'));
 $c = one("SELECT id, name, phone, customer_type FROM customers WHERE id = ?", [$cid]);

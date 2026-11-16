@@ -21,7 +21,7 @@ $sumGst   = array_sum(array_map(fn($r) => $r['cgst'] + $r['sgst'] + $r['igst'], 
   <div>
     <a href="<?= url('invoices/day_bills.php') ?>" class="btn btn-outline-primary"><i class="bi bi-calendar-check"></i> Day Bills
       <?php if ($openDays = (int) scalar("SELECT COUNT(*) FROM day_bills WHERE status = 'open'")): ?><span class="badge bg-warning text-dark"><?= $openDays ?> open</span><?php endif; ?></a>
-    <a href="<?= url('invoices/edit.php') ?>" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New Bill</a>
+    <?php if (can('bills.create')): ?><a href="<?= url('invoices/edit.php') ?>" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New Bill</a><?php endif; ?>
   </div>
 </div>
 

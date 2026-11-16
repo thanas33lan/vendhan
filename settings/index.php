@@ -2,10 +2,17 @@
 $PAGE_TITLE = 'Settings';
 $NAV = 'settings';
 require_once __DIR__ . '/../includes/header.php';
-require_admin();
+// page: privilege settings.view (checked by header.php); each tab / action has its own privilege
+const SETTINGS_TABS = ['tc' => 'settings.company', 'tm' => 'settings.messages', 'tcat' => 'settings.categories', 'tu' => 'settings.users'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $act = post('action');
+    need(match ($act) {
+        'company', 'signature_remove', 'payqr_remove', 'logo_remove' => 'settings.company',
+        'messages' => 'settings.messages',
+        'cat_add', 'cat_del' => 'settings.categories',
+        default => 'settings.users',
+    });
     if ($act === 'company') {
         foreach (['company_name', 'company_address', 'company_phone', 'company_gstin', 'company_state', 'company_state_code',
                   'country_code', 'invoice_prefix', 'quote_prefix', 'invoice_terms', 'bank_details', 'company_email', 'company_tagline'] as $k) {
@@ -99,35 +106,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($act === 'user_add') {
         $un = trim(post('username'));
         if (strlen($un) >= 3 && strlen(post('password')) >= 4 && !one("SELECT id FROM users WHERE username = ?", [$un])) {
+            $role = scalar("SELECT slug FROM roles WHERE slug = ?", [post('role')]) ?: 'staff';
             insert('users', ['name' => trim(post('name')) ?: $un, 'username' => $un,
-                'password_hash' => password_hash(post('password'), PASSWORD_DEFAULT), 'role' => post('role') === 'admin' ? 'admin' : 'staff']);
+                'password_hash' => password_hash(post('password'), PASSWORD_DEFAULT), 'role' => $role]);
             flash('User created.');
         } else flash('Invalid or duplicate username / short password.', 'danger');
     } elseif ($act === 'user_toggle') {
         q("UPDATE users SET active = 1 - active WHERE id = ? AND id <> ?", [(int) post('id'), $U['id']]);
         flash('User updated.');
+    } elseif ($act === 'user_role') {
+        $role = scalar("SELECT slug FROM roles WHERE slug = ?", [post('role')]);
+        if ($role && (int) post('id') !== (int) $U['id']) {   // you cannot change your own role (no locking yourself out)
+            q("UPDATE users SET role = ? WHERE id = ?", [$role, (int) post('id')]);
+            flash('Role changed.');
+        } else flash('You cannot change your own role.', 'danger');
     } elseif ($act === 'user_pw') {
         if (strlen(post('password')) >= 4) {
             q("UPDATE users SET password_hash = ? WHERE id = ?", [password_hash(post('password'), PASSWORD_DEFAULT), (int) post('id')]);
             flash('Password reset.');
         } else flash('Password too short.', 'danger');
     }
-    redirect('settings/index.php');
+    // back to the same tab
+    redirect('settings/index.php#' . match (true) { str_starts_with((string) $act, 'user_') => 'tu', str_starts_with((string) $act, 'cat_') => 'tcat', $act === 'messages' => 'tm', default => 'tc' });
 }
+$tabs = array_filter(SETTINGS_TABS, 'can');
 
 $s = fn($k, $d = '') => e(setting($k, $d));
 $cats = all("SELECT * FROM expense_categories ORDER BY name");
 $users = all("SELECT * FROM users ORDER BY id");
+$roles = all("SELECT r.*, (SELECT COUNT(*) FROM users u WHERE u.role = r.slug) AS n FROM roles r ORDER BY r.is_system DESC, r.name");
+$roleName = array_column($roles, 'name', 'slug');
 ?>
 <h4 class="mb-3">Settings</h4>
+<?php $first = array_key_first($tabs); $tabLbl = ['tc' => 'Company &amp; Invoice', 'tm' => 'WhatsApp Messages', 'tcat' => 'Expense Categories', 'tu' => 'Users &amp; Roles']; ?>
 <ul class="nav nav-tabs mb-3" role="tablist">
-  <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tc">Company &amp; Invoice</button></li>
-  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tm">WhatsApp Messages</button></li>
-  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tcat">Expense Categories</button></li>
-  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tu">Users</button></li>
+  <?php foreach ($tabs as $t => $_): ?>
+  <li class="nav-item"><button class="nav-link<?= $t === $first ? ' active' : '' ?>" data-bs-toggle="tab" data-bs-target="#<?= $t ?>"><?= $tabLbl[$t] ?></button></li>
+  <?php endforeach; ?>
 </ul>
+<?php if (!$tabs): ?><div class="alert alert-light border">Your role can open Settings but none of its sections. Ask the admin.</div><?php endif; ?>
 <div class="tab-content">
-  <div class="tab-pane fade show active" id="tc">
+  <?php if (isset($tabs['tc'])): ?>
+  <div class="tab-pane fade<?= $first === 'tc' ? ' show active' : '' ?>" id="tc">
     <form method="post" enctype="multipart/form-data" class="card" style="max-width:820px"><div class="card-body">
       <?= csrf_field() ?><input type="hidden" name="action" value="company">
       <div class="row g-3">
@@ -220,7 +240,9 @@ $users = all("SELECT * FROM users ORDER BY id");
     <?php endif; ?>
   </div>
 
-  <div class="tab-pane fade" id="tm">
+  <?php endif; ?>
+<?php if (isset($tabs['tm'])): ?>
+  <div class="tab-pane fade<?= $first === 'tm' ? ' show active' : '' ?>" id="tm">
     <form method="post" class="card" style="max-width:820px"><div class="card-body">
       <?= csrf_field() ?><input type="hidden" name="action" value="messages">
       <p class="text-muted small">Placeholders: <code>{name}</code> <code>{vehicle}</code> <code>{due}</code> <code>{company}</code> <code>{phone}</code> <code>{amount}</code></p>
@@ -233,7 +255,9 @@ $users = all("SELECT * FROM users ORDER BY id");
     </div></form>
   </div>
 
-  <div class="tab-pane fade" id="tcat">
+  <?php endif; ?>
+<?php if (isset($tabs['tcat'])): ?>
+  <div class="tab-pane fade<?= $first === 'tcat' ? ' show active' : '' ?>" id="tcat">
     <div class="card" style="max-width:480px"><div class="card-body">
       <form method="post" class="row g-2 mb-3"><?= csrf_field() ?><input type="hidden" name="action" value="cat_add">
         <div class="col"><input class="form-control" name="name" placeholder="New category" required></div>
@@ -249,14 +273,24 @@ $users = all("SELECT * FROM users ORDER BY id");
     </div></div>
   </div>
 
-  <div class="tab-pane fade" id="tu">
+  <?php endif; ?>
+<?php if (isset($tabs['tu'])): ?>
+  <div class="tab-pane fade<?= $first === 'tu' ? ' show active' : '' ?>" id="tu">
+    <a class="roles-banner mb-3" href="<?= url('settings/roles.php') ?>">
+      <span class="rb-ico"><i class="bi bi-shield-lock"></i></span>
+      <span class="flex-grow-1"><span class="fw-semibold d-block">Roles &amp; privileges</span>
+        <span class="small">Choose what each role may open and do — page by page, action by action.
+          <?= count($roles) ?> role<?= count($roles) === 1 ? '' : 's' ?>: <?= e(implode(', ', array_column($roles, 'name'))) ?></span></span>
+      <span class="btn btn-primary btn-sm">Open <i class="bi bi-arrow-right"></i></span>
+    </a>
     <div class="row g-3">
       <div class="col-md-5"><div class="card"><div class="card-header">Add User</div><div class="card-body">
         <form method="post" class="row g-2"><?= csrf_field() ?><input type="hidden" name="action" value="user_add">
           <div class="col-12"><label class="form-label">Full Name</label><input class="form-control" name="name"></div>
           <div class="col-12"><label class="form-label">Username</label><input class="form-control" name="username" required></div>
           <div class="col-7"><label class="form-label">Password</label><input class="form-control" name="password" required></div>
-          <div class="col-5"><label class="form-label">Role</label><select class="form-select" name="role"><option value="staff">Staff</option><option value="admin">Admin</option></select></div>
+          <div class="col-5"><label class="form-label">Role</label><select class="form-select" name="role">
+            <?php foreach ($roles as $ro): ?><option value="<?= e($ro['slug']) ?>" <?= $ro['slug'] === 'staff' ? 'selected' : '' ?>><?= e($ro['name']) ?></option><?php endforeach; ?></select></div>
           <div class="col-12"><button class="btn btn-primary w-100">Create</button></div>
         </form>
       </div></div></div>
@@ -266,7 +300,11 @@ $users = all("SELECT * FROM users ORDER BY id");
         <?php foreach ($users as $u): ?>
           <tr>
             <td><?= e($u['name']) ?></td><td><?= e($u['username']) ?></td>
-            <td><span class="badge bg-<?= $u['role'] === 'admin' ? 'primary' : 'secondary' ?>"><?= $u['role'] ?></span></td>
+            <td><?php if ($u['id'] == $U['id']): ?><span class="badge bg-primary" title="You cannot change your own role"><?= e($roleName[$u['role']] ?? $u['role']) ?></span>
+              <?php else: ?><form method="post" class="m-0"><?= csrf_field() ?><input type="hidden" name="action" value="user_role"><input type="hidden" name="id" value="<?= $u['id'] ?>">
+                <select class="form-select form-select-sm role-pick" name="role" onchange="this.form.submit()" title="Change role">
+                  <?php foreach ($roles as $ro): ?><option value="<?= e($ro['slug']) ?>" <?= $ro['slug'] === $u['role'] ? 'selected' : '' ?>><?= e($ro['name']) ?></option><?php endforeach; ?>
+                </select></form><?php endif; ?></td>
             <td><?= $u['active'] ? '<span class="text-success">active</span>' : '<span class="text-muted">disabled</span>' ?></td>
             <td class="text-end text-nowrap">
               <?php if ($u['id'] != $U['id']): ?>
@@ -283,7 +321,12 @@ $users = all("SELECT * FROM users ORDER BY id");
       </table></div></div></div>
     </div>
   </div>
+<?php endif; ?>
 </div>
+<script>
+// open the tab named in the address (#tu after a user change, #tcat …)
+window.addEventListener('load', () => { const b = location.hash && document.querySelector('.nav-tabs [data-bs-target="' + location.hash + '"]'); if (b) bootstrap.Tab.getOrCreateInstance(b).show(); });
+</script>
 <!-- Image crop (logo, signature, payment QR): any <input type="file" data-crop> opens this before upload -->
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.js"></script>
