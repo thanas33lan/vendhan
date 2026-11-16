@@ -1,20 +1,24 @@
 <?php
 /**
  * First-time setup wizard.
- *   0. Database   — only while config/local.php does not exist: MySQL host / database name / login. Checks the
- *                   login, creates the (empty) database when missing and writes config/local.php (or shows its text
- *                   to paste when the web server may not write it). The tables are then created automatically.
+ *   0. Database   — MySQL host / database name / login. Checks the login, creates the (empty) database when missing
+ *                   and writes config/local.php (or shows its text to paste when the web server may not write it).
+ *                   Shown on a new install (no config/local.php), whenever the saved login does not work (wrong
+ *                   password, database missing, server not answering …) so it can be corrected here, and on request
+ *                   ("Change" link). Changing the database of a shop that is already set up needs that shop's admin login.
  *   1. Your shop   — company name, phone, address, state, GSTIN, invoice prefix (saved to settings)
- *   2. Your login  — the owner's (admin) account
+ *   2. Your login  — the owner's (admin) account: role "admin" = every privilege
  *   3. Done        — go to Sign In (username filled in); after signing in the app opens Quick Bill.
- * Every load also creates / verifies the tables. Once a user exists the wizard is closed: it only says
- * "already set up" and changes nothing (company details are then edited under Settings).
+ * While no user exists every load creates any missing tables from config/schema.sql (empty, plus the built-in roles
+ * and privileges) and marks all migrations as applied. Once a user exists the wizard is closed: it only says
+ * "already set up", shows which database it uses, and changes nothing.
  */
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
 
-$err = null; $errors = []; $dbNote = null; $pasteConfig = null;
+$err = null; $errors = []; $dbNote = null; $pasteConfig = null; $connErr = null;
 $localFile = __DIR__ . '/config/local.php';
+$hasConfig = is_file($localFile) || getenv('DB_USER') !== false;
 
 // ---- what the server needs
 $reqs = [
@@ -26,16 +30,50 @@ $reqs = [
 ];
 $reqFail = array_filter($reqs, fn($r) => !$r[1]);
 if (!$reqFail) require_once __DIR__ . '/includes/invoice_pdf.php';   // GST_STATES
+require_once __DIR__ . '/includes/migrate.php';                      // sql_statements(), migrations_*()
 
-// ---- step 0: database login (only for a brand-new install: no config/local.php and no DB_USER in the environment)
-$dbStep = !is_file($localFile) && getenv('DB_USER') === false;
-if ($dbStep && !$reqFail && $_SERVER['REQUEST_METHOD'] === 'POST' && post('step') === '0') {
+/** A MySQL connection error as [form field, message a shop owner understands]. */
+function db_error(PDOException $e, string $name, string $host, int $port): array
+{
+    $code = (int) ($e->errorInfo[1] ?? 0) ?: (int) $e->getCode();
+    if ($code === 1045) return ['db_pass', 'MySQL refused this username / password.'];
+    if ($code === 1049) return ['db_name', "Database \"$name\" does not exist yet. Press Save — it is created for you."];
+    if ($code === 1044 || $code === 1142) return ['db_name', "This MySQL user may not create or use \"$name\". Create the database in your hosting panel (and give this user access), then try again."];
+    if (in_array($code, [2002, 2005, 2006], true) || str_contains($e->getMessage(), 'getaddrinfo')) return ['db_host', "No MySQL server answers at $host:$port."];
+    return ['db_host', 'MySQL error: ' . $e->getMessage()];
+}
+
+// ---- the database in the saved settings: does it answer, and is a shop already set up in it?
+$users = 0;
+if ($hasConfig && !$reqFail) {
+    try {
+        $hasUsersTable = (bool) scalar("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'users'");
+        $users = $hasUsersTable ? (int) scalar("SELECT COUNT(*) FROM users") : 0;
+    } catch (PDOException $e) {
+        $connErr = db_error($e, DB_NAME, DB_HOST, (int) DB_PORT);
+    }
+}
+$setUp = $users > 0;
+// changing the database of a set-up shop needs its admin: signed in as admin, or the admin login typed in the form
+$adminSignedIn = $setUp && is_admin();
+// the database form: new install, saved login does not work, or asked for
+$dbStep = !$reqFail && (!$hasConfig || $connErr !== null || get('db') === 'edit' || post('step') === '0');
+
+// ---- step 0: save the database login
+if ($dbStep && $_SERVER['REQUEST_METHOD'] === 'POST' && post('step') === '0') {
     check_csrf();
     $c = ['host' => trim((string) post('db_host')) ?: 'localhost', 'port' => (int) post('db_port') ?: 3306,
           'name' => trim((string) post('db_name')), 'user' => trim((string) post('db_user')), 'pass' => (string) post('db_pass')];
+    if ($c['pass'] === '' && $hasConfig && !post('db_pass_none')) $c['pass'] = (string) DB_PASS;   // empty = keep the saved password
     if (!preg_match('/^[A-Za-z0-9_]{1,64}$/', $c['name'])) $errors['db_name'] = 'Use letters, numbers and _ only, e.g. vendhan.';
     if ($c['user'] === '') $errors['db_user'] = 'Enter the MySQL username.';
     if (!preg_match('/^[A-Za-z0-9.\-_:\[\]]{1,255}$/', $c['host'])) $errors['db_host'] = 'Enter a host name, e.g. localhost.';
+    if ($setUp && !$adminSignedIn) {
+        $au = one("SELECT * FROM users WHERE username = ? AND active = 1 AND role = 'admin'", [trim((string) post('admin_user'))]);
+        if (!$au || !password_verify((string) post('admin_pass'), $au['password_hash'])) {
+            $errors['admin_pass'] = 'This is not an admin login of the shop in the current database.';
+        }
+    }
     if (!$errors) {
         try {
             $pdo = new PDO(sprintf('mysql:host=%s;port=%d;charset=utf8mb4', $c['host'], $c['port']), $c['user'], $c['pass'],
@@ -47,70 +85,75 @@ if ($dbStep && !$reqFail && $_SERVER['REQUEST_METHOD'] === 'POST' && post('step'
                 // an existing database must be empty or already ours — never mix our tables into another app's database
                 $tables = (int) $pdo->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = " . $pdo->quote($c['name']))->fetchColumn();
                 $ours = (int) $pdo->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = " . $pdo->quote($c['name']) . " AND table_name IN ('invoices','items','settings')")->fetchColumn();
-                if ($tables > 0 && $ours < 3) $errors['db_name'] = "Database \"{$c['name']}\" already has other tables. Use a new name (it will be created) or an empty database.";
+                if ($tables > 0 && $ours < 3) $errors['db_name'] = "Database \"{$c['name']}\" already has other tables (another program's). Use a new name (it will be created) or an empty database.";
                 else $pdo->exec("USE `{$c['name']}`");   // checks this login may use it
             }
         } catch (PDOException $e) {
-            $code = (int) ($e->errorInfo[1] ?? 0);
-            if ($code === 1045) $errors['db_pass'] = 'MySQL refused this username / password.';
-            elseif ($code === 1044 || $code === 1142) $errors['db_name'] = "This MySQL user may not create or use \"{$c['name']}\". Create the database in your hosting panel (and give this user access), then try again.";
-            elseif (in_array($code, [2002, 2005, 2006], true) || str_contains($e->getMessage(), 'getaddrinfo')) $errors['db_host'] = "No MySQL server answers at {$c['host']}:{$c['port']}.";
-            else $errors['db_host'] = 'MySQL error: ' . $e->getMessage();
+            [$f, $m] = db_error($e, $c['name'], $c['host'], $c['port']);
+            $errors[$f] = $m;
         }
     }
     if (!$errors) {
-        $sample = (string) @file_get_contents(__DIR__ . '/config/local.sample.php');
-        $set = ['DB_HOST' => $c['host'], 'DB_PORT' => $c['port'], 'DB_NAME' => $c['name'], 'DB_USER' => $c['user'], 'DB_PASS' => $c['pass']];
-        foreach ($set as $k => $v) {
+        // keep everything else in an existing config/local.php (backups, API key …); only the DB_* lines change
+        $text = is_file($localFile) ? (string) file_get_contents($localFile) : (string) @file_get_contents(__DIR__ . '/config/local.sample.php');
+        foreach (['DB_HOST' => $c['host'], 'DB_PORT' => $c['port'], 'DB_NAME' => $c['name'], 'DB_USER' => $c['user'], 'DB_PASS' => $c['pass']] as $k => $v) {
             $line = "defined('$k') || define('$k', " . var_export($v, true) . ");" . ($k === 'DB_NAME' ? "   // keep \"defined() ||\": the tests use their own database" : '');
-            $sample = preg_replace("/^defined\('$k'\).*$/m", str_replace(['\\', '$'], ['\\\\', '\\$'], $line), $sample, 1, $n);
-            if (!$n) $sample .= "\n$line";
+            $text = preg_replace("/^\s*defined\('$k'\).*$/m", str_replace(['\\', '$'], ['\\\\', '\\$'], $line), $text, 1, $n);
+            if (!$n) $text = rtrim($text) . "\n$line\n";
         }
-        $sample = preg_replace('/^\/\/ Copy to config\/local\.php and fill in\./m', '// Written by the setup wizard on ' . date('d-M-Y h:i A') . '.', $sample, 1);
-        if (@file_put_contents($localFile, $sample, LOCK_EX) !== false) {
-            @chmod($localFile, 0640);
+        $text = preg_replace('/^\/\/ Copy to config\/local\.php and fill in\./m', '// Written by the setup wizard on ' . date('d-M-Y h:i A') . '.', $text, 1);
+        $new = !is_file($localFile);
+        if (@file_put_contents($localFile, $text, LOCK_EX) !== false) {
+            if ($new) @chmod($localFile, 0640);
+            if (function_exists('opcache_invalidate')) @opcache_invalidate($localFile, true);   // next request must read the new login
+            unset($_SESSION['uid']);
             redirect('install.php');   // next load uses the new login and creates the tables
         }
-        $pasteConfig = $sample;   // web server may not write config/: show the file to save by hand
+        $pasteConfig = $text;   // web server may not write config/: show the file to save by hand
     }
+} elseif ($connErr && $_SERVER['REQUEST_METHOD'] !== 'POST') {
+    $errors[$connErr[0]] = $connErr[1];   // show what is wrong with the saved login next to its field
 }
 
+$shopDone = false;
 if ($reqFail || $dbStep) {
     $step = 0;
 } else try {
-    $fresh = !scalar("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'invoices'");
-    db()->exec(file_get_contents(__DIR__ . '/config/schema.sql'));
-    require_once __DIR__ . '/includes/migrate.php';
-    if ($fresh) migrations_baseline();   // schema.sql already contains every migration
-    elseif ($pending = migrations_pending()) $dbNote = count($pending) . ' database update(s) pending — run: php tools/migrate.php';
+    if (!$setUp) {
+        // brand-new (or half-made) database: create every missing table, the built-in roles and the privilege list
+        foreach (sql_statements((string) file_get_contents(__DIR__ . '/config/schema.sql')) as $i => $stmt) {
+            try { db()->exec($stmt); }
+            catch (PDOException $e) { throw new RuntimeException('Creating the tables failed (config/schema.sql, statement ' . ($i + 1) . '): ' . $e->getMessage()); }
+        }
+        if (!migrations_applied()) migrations_baseline();   // schema.sql already contains every migration
 
-    $defaults = [
-        'company_name' => 'My Auto Spares', 'company_address' => '', 'company_phone' => '', 'company_gstin' => '',
-        'company_state' => 'Tamil Nadu', 'company_state_code' => '33', 'country_code' => '91',
-        'invoice_prefix' => 'INV', 'quote_prefix' => 'QT',
-        'invoice_terms' => 'Goods once sold will not be taken back. Warranty as per manufacturer.',
-        'bank_details' => '', 'low_stock_only_active' => '1',
-        'service_msg_oil'     => "Hello {name}, your vehicle {vehicle} is due for an ENGINE OIL change on {due}. Please visit {company}. Call {phone}.",
-        'service_msg_battery' => "Hello {name}, the BATTERY on your vehicle {vehicle} is due for a check-up around {due}. Visit {company} for a free test. Call {phone}.",
-        'service_msg_tyre'    => "Hello {name}, TYRE rotation / check for your vehicle {vehicle} is due on {due}. Visit {company}. Call {phone}.",
-        'service_msg_general' => "Hello {name}, your vehicle {vehicle} is due for service on {due}. Please visit {company}. Call {phone}.",
-        'due_msg'             => "Hello {name}, this is a gentle reminder from {company}. Your pending balance is Rs.{amount}. Kindly clear it at your convenience. Thank you!",
-    ];
-    foreach ($defaults as $k => $v) q("INSERT IGNORE INTO settings (k, v) VALUES (?, ?)", [$k, $v]);
-    foreach (['Rent', 'Salary', 'Electricity', 'Transport', 'Tea / Food', 'Stationery', 'Repairs', 'Misc'] as $c) {
-        q("INSERT IGNORE INTO expense_categories (name) VALUES (?)", [$c]);
+        $defaults = [
+            'company_name' => 'My Auto Spares', 'company_address' => '', 'company_phone' => '', 'company_gstin' => '',
+            'company_state' => 'Tamil Nadu', 'company_state_code' => '33', 'country_code' => '91',
+            'invoice_prefix' => 'INV', 'quote_prefix' => 'QT',
+            'invoice_terms' => 'Goods once sold will not be taken back. Warranty as per manufacturer.',
+            'bank_details' => '', 'low_stock_only_active' => '1',
+            'service_msg_oil'     => "Hello {name}, your vehicle {vehicle} is due for an ENGINE OIL change on {due}. Please visit {company}. Call {phone}.",
+            'service_msg_battery' => "Hello {name}, the BATTERY on your vehicle {vehicle} is due for a check-up around {due}. Visit {company} for a free test. Call {phone}.",
+            'service_msg_tyre'    => "Hello {name}, TYRE rotation / check for your vehicle {vehicle} is due on {due}. Visit {company}. Call {phone}.",
+            'service_msg_general' => "Hello {name}, your vehicle {vehicle} is due for service on {due}. Please visit {company}. Call {phone}.",
+            'due_msg'             => "Hello {name}, this is a gentle reminder from {company}. Your pending balance is Rs.{amount}. Kindly clear it at your convenience. Thank you!",
+        ];
+        foreach ($defaults as $k => $v) q("INSERT IGNORE INTO settings (k, v) VALUES (?, ?)", [$k, $v]);
+        foreach (['Rent', 'Salary', 'Electricity', 'Transport', 'Tea / Food', 'Stationery', 'Repairs', 'Misc'] as $cat) {
+            q("INSERT IGNORE INTO expense_categories (name) VALUES (?)", [$cat]);
+        }
+    } elseif ($pending = migrations_pending()) {
+        $dbNote = count($pending) . ' database update(s) pending — run: php tools/migrate.php';
     }
+    $shopDone = setting('setup_shop_done') === '1';
 } catch (Throwable $ex) {
     $err = $ex->getMessage();
 }
 
-if (!isset($step)) {
-    $hasUser = !$err && (int) scalar("SELECT COUNT(*) FROM users") > 0;
-    $shopDone = !$err && setting('setup_shop_done') === '1';
-    $step = $hasUser ? 3 : ($shopDone && get('step') !== '1' ? 2 : 1);
-}
+if (!isset($step)) $step = $setUp ? 3 : ($shopDone && get('step') !== '1' ? 2 : 1);
 
-if ($step > 0 && !$err && !$hasUser && $_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($step > 0 && !$err && !$setUp && $_SERVER['REQUEST_METHOD'] === 'POST') {
     check_csrf();
     if (post('step') === '1') {
         $f = [];
@@ -142,7 +185,9 @@ if ($step > 0 && !$err && !$hasUser && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (strlen($pw) < 6) $errors['password'] = 'Use at least 6 characters.';
         elseif ($pw !== $pw2) $errors['password2'] = 'The two passwords are not the same.';
         if (!$errors) {
+            // the owner: role "admin" has every privilege (no row in role_permissions = allowed)
             insert('users', ['name' => $name, 'username' => $un, 'password_hash' => password_hash($pw, PASSWORD_DEFAULT), 'role' => 'admin']);
+            unset($_SESSION['uid']);
             redirect('install.php?done=' . urlencode($un));
         }
         $step = 2;
@@ -159,6 +204,11 @@ $bad = fn(string $k) => isset($errors[$k]) ? ' is-invalid' : '';
 $msg = fn(string $k) => isset($errors[$k]) ? '<div class="invalid-feedback">' . e($errors[$k]) . '</div>' : '';
 $HU = url('assets/hope-ui/');
 $steps = [0 => ['Database', 'bi-database'], 1 => ['Your shop', 'bi-shop'], 2 => ['Your login', 'bi-person-lock'], 3 => ['Start billing', 'bi-receipt']];
+// "Database: vendhan on localhost · Change" — shown under the steps so a wrong database is easy to spot
+$dbBar = $hasConfig && !$connErr && !$reqFail && $step > 0
+    ? '<div class="setup-dbbar"><i class="bi bi-database-check"></i> Database <strong>' . e(DB_NAME) . '</strong> on ' . e(DB_HOST)
+      . ' · <a href="' . e(url('install.php?db=edit')) . '">Change</a></div>'
+    : '';
 ?>
 <!doctype html>
 <html lang="en" dir="ltr">
@@ -184,13 +234,18 @@ $steps = [0 => ['Database', 'bi-database'], 1 => ['Your shop', 'bi-shop'], 2 => 
       <li class="<?= $n < $step ? 'done' : ($n === $step ? 'now' : '') ?>"><span class="dot"><i class="bi <?= $n < $step ? 'bi-check-lg' : $icon ?>"></i></span><span class="lbl"><small>Step <?= $n + 1 ?></small><?= $label ?></span></li>
     <?php endforeach; ?>
   </ol>
+  <?= $dbBar ?>
 
   <div class="card setup-card"><div class="card-body p-4">
   <?php if ($err): ?>
-    <h5 class="text-danger"><i class="bi bi-database-x"></i> Cannot reach the database</h5>
-    <p class="mb-2">Check the database login in <code>config/local.php</code>, then reload this page.
-      (On a brand-new install you can delete that file and reload — the wizard then asks for the database login again.)</p>
-    <pre class="small bg-light p-2 rounded mb-0"><?= e($err) ?></pre>
+    <h5 class="text-danger"><i class="bi bi-database-x"></i> The tables could not be created</h5>
+    <p class="mb-2">The database answers, but setting it up failed. Check that this MySQL user may create tables in
+      <strong><?= e(DB_NAME) ?></strong>, or use another database.</p>
+    <pre class="small bg-light p-2 rounded"><?= e($err) ?></pre>
+    <div class="d-flex justify-content-between mt-3">
+      <a class="btn btn-light" href="<?= url('install.php') ?>"><i class="bi bi-arrow-clockwise"></i> Try again</a>
+      <a class="btn btn-primary" href="<?= url('install.php?db=edit') ?>"><i class="bi bi-pencil"></i> Change database settings</a>
+    </div>
 
   <?php elseif ($step === 0 && $reqFail): ?>
     <h4 class="mb-1">This server needs a few things first</h4>
@@ -205,33 +260,65 @@ $steps = [0 => ['Database', 'bi-database'], 1 => ['Your shop', 'bi-shop'], 2 => 
   <?php elseif ($step === 0 && $pasteConfig !== null): ?>
     <h4 class="mb-1"><i class="bi bi-check-circle text-success"></i> Database is ready — one file to save</h4>
     <p class="text-muted">The database login works and the database exists, but the web server is not allowed to write the settings file.
-      Save the text below as <code><?= e($localFile) ?></code>, then press <strong>Continue</strong>. The tables are created automatically.</p>
+      Save the text below as <code><?= e($localFile) ?></code> (replace everything in it), then press <strong>Continue</strong>. The tables are created automatically.</p>
     <textarea class="form-control font-monospace small" rows="12" readonly onclick="this.select()"><?= e($pasteConfig) ?></textarea>
     <div class="small text-muted mt-2">It holds the database password: keep it private (e.g. <code>chmod 640</code>). It is never added to git.</div>
     <div class="d-flex justify-content-end mt-3"><a class="btn btn-primary btn-lg px-4" href="<?= url('install.php') ?>">Continue <i class="bi bi-arrow-right"></i></a></div>
 
   <?php elseif ($step === 0): ?>
-    <h4 class="mb-1">Connect your database</h4>
-    <p class="text-muted mb-4">Enter the MySQL login from your server or hosting panel. If the database does not exist yet it is created for you,
-      with all its tables — empty and ready.</p>
+    <?php if (!$hasConfig): ?>
+      <h4 class="mb-1">Connect your database</h4>
+      <p class="text-muted mb-4">Enter the MySQL login from your server or hosting panel. If the database does not exist yet it is created for you,
+        with all its tables — empty and ready.</p>
+    <?php elseif ($connErr && $_SERVER['REQUEST_METHOD'] !== 'POST'): ?>
+      <h4 class="mb-1 text-danger"><i class="bi bi-database-x"></i> Cannot connect to the database</h4>
+      <p class="text-muted mb-4">The saved database settings do not work: <strong><?= e($connErr[1]) ?></strong><br>
+        Correct them below and press <strong>Save</strong>. A database that does not exist yet is created, with all its tables.</p>
+    <?php else: ?>
+      <h4 class="mb-1">Change database settings</h4>
+      <p class="text-muted mb-4">A new database name gives a new, empty database with all tables. Choosing a database that already has
+        this billing software's data opens that shop.</p>
+    <?php endif; ?>
+    <?php if ($setUp && !$adminSignedIn): ?>
+      <div class="alert alert-warning">
+        <i class="bi bi-exclamation-triangle"></i> This copy is now using database <strong><?= e(DB_NAME) ?></strong>, where the shop
+        <strong><?= e(company_name()) ?></strong> is already set up. To move to another database, also enter that shop's
+        <strong>admin</strong> username and password (at the bottom).
+      </div>
+    <?php endif; ?>
     <form method="post" novalidate autocomplete="off">
       <?= csrf_field() ?><input type="hidden" name="step" value="0">
       <div class="row g-3">
         <div class="col-md-6"><label class="form-label">Database name <span class="text-danger">*</span></label>
-          <input class="form-control form-control-lg<?= $bad('db_name') ?>" name="db_name" value="<?= $val('db_name', 'vendhan') ?>" required autofocus><?= $msg('db_name') ?>
+          <input class="form-control form-control-lg<?= $bad('db_name') ?>" name="db_name" value="<?= $val('db_name', $hasConfig ? (string) DB_NAME : 'vendhan') ?>" required autofocus><?= $msg('db_name') ?>
           <div class="form-text">New name = a new, empty database is made.</div></div>
         <div class="col-md-4"><label class="form-label">Server (host)</label>
-          <input class="form-control form-control-lg<?= $bad('db_host') ?>" name="db_host" value="<?= $val('db_host', 'localhost') ?>"><?= $msg('db_host') ?></div>
+          <input class="form-control form-control-lg<?= $bad('db_host') ?>" name="db_host" value="<?= $val('db_host', $hasConfig ? (string) DB_HOST : 'localhost') ?>"><?= $msg('db_host') ?></div>
         <div class="col-md-2"><label class="form-label">Port</label>
-          <input class="form-control form-control-lg" name="db_port" value="<?= $val('db_port', '3306') ?>" inputmode="numeric"></div>
+          <input class="form-control form-control-lg" name="db_port" value="<?= $val('db_port', $hasConfig ? (string) DB_PORT : '3306') ?>" inputmode="numeric"></div>
         <div class="col-md-6"><label class="form-label">MySQL username <span class="text-danger">*</span></label>
-          <input class="form-control form-control-lg<?= $bad('db_user') ?>" name="db_user" value="<?= $val('db_user') ?>" autocapitalize="none" required><?= $msg('db_user') ?></div>
+          <input class="form-control form-control-lg<?= $bad('db_user') ?>" name="db_user" value="<?= $val('db_user', $hasConfig ? (string) DB_USER : '') ?>" autocapitalize="none" required><?= $msg('db_user') ?></div>
         <div class="col-md-6"><label class="form-label">MySQL password</label>
-          <div class="input-group input-group-lg has-validation"><input type="password" class="form-control<?= $bad('db_pass') ?>" name="db_pass" id="dbPass" autocomplete="new-password">
-            <button type="button" class="btn btn-outline-secondary" onclick="const p=document.getElementById('dbPass');p.type=p.type==='password'?'text':'password'" title="Show password"><i class="bi bi-eye"></i></button><?= $msg('db_pass') ?></div></div>
+          <div class="input-group input-group-lg has-validation"><input type="password" class="form-control<?= $bad('db_pass') ?>" name="db_pass" id="dbPass" autocomplete="new-password"<?= $hasConfig ? ' placeholder="(unchanged)"' : '' ?>>
+            <button type="button" class="btn btn-outline-secondary" onclick="const p=document.getElementById('dbPass');p.type=p.type==='password'?'text':'password'" title="Show password"><i class="bi bi-eye"></i></button><?= $msg('db_pass') ?></div>
+          <?php if ($hasConfig): ?>
+            <div class="form-text">Leave empty to keep the saved password.</div>
+            <div class="form-check small mt-1"><input class="form-check-input" type="checkbox" name="db_pass_none" value="1" id="dbPassNone" <?= post('db_pass_none') ? 'checked' : '' ?>>
+              <label class="form-check-label" for="dbPassNone">This MySQL login has no password</label></div>
+          <?php endif; ?></div>
+        <?php if ($setUp && !$adminSignedIn): ?>
+          <div class="col-12"><hr class="my-1"><div class="fw-semibold">Admin login of <?= e(company_name()) ?></div></div>
+          <div class="col-md-6"><label class="form-label">Admin username</label>
+            <input class="form-control" name="admin_user" value="<?= $val('admin_user') ?>" autocapitalize="none"></div>
+          <div class="col-md-6"><label class="form-label">Admin password</label>
+            <input type="password" class="form-control<?= $bad('admin_pass') ?>" name="admin_pass" autocomplete="current-password"><?= $msg('admin_pass') ?></div>
+        <?php endif; ?>
       </div>
-      <div class="small text-muted mt-3"><i class="bi bi-shield-lock"></i> Saved only on this server in <code>config/local.php</code> (never in git). This step appears only once, on a new install.</div>
-      <div class="d-flex justify-content-end mt-4"><button class="btn btn-primary btn-lg px-4">Connect &amp; create <i class="bi bi-arrow-right"></i></button></div>
+      <div class="small text-muted mt-3"><i class="bi bi-shield-lock"></i> Saved only on this server in <code>config/local.php</code> (never in git).</div>
+      <div class="d-flex justify-content-between mt-4">
+        <?php if ($hasConfig && !$connErr): ?><a class="btn btn-light btn-lg" href="<?= url('install.php') ?>">Cancel</a><?php else: ?><span></span><?php endif; ?>
+        <button class="btn btn-primary btn-lg px-4"><?= $hasConfig ? 'Save' : 'Connect &amp; create' ?> <i class="bi bi-arrow-right"></i></button>
+      </div>
     </form>
 
   <?php elseif ($step === 1): ?>
@@ -292,8 +379,14 @@ $steps = [0 => ['Database', 'bi-database'], 1 => ['Your shop', 'bi-shop'], 2 => 
     <div class="text-center py-3">
       <div class="setup-done-ico"><i class="bi bi-check-lg"></i></div>
       <h4 class="mt-3 mb-1"><?= $u !== '' ? 'All set!' : 'Already set up' ?></h4>
-      <p class="text-muted mb-4"><?= $u !== '' ? 'Sign in and you go straight to <strong>Quick Bill</strong>. No products yet? Just type a product name while billing — we ask its price and stock and save it for next time.'
-          : 'This billing software is already set up. Company details can be changed in Settings.' ?></p>
+      <?php if ($u !== ''): ?>
+        <p class="text-muted mb-4">Sign in and you go straight to <strong>Quick Bill</strong>. No products yet? Just type a product name while billing — we ask its price and stock and save it for next time.</p>
+      <?php else: $bills = (int) scalar("SELECT COUNT(*) FROM invoices"); ?>
+        <p class="text-muted mb-2">The database <strong><?= e(DB_NAME) ?></strong> already has the shop <strong><?= e(company_name()) ?></strong>
+          (<?= $users ?> login<?= $users === 1 ? '' : 's' ?>, <?= $bills ?> bill<?= $bills === 1 ? '' : 's' ?>). Company details can be changed in Settings.</p>
+        <p class="small text-muted mb-4">New install but this is not your shop? It is connected to the wrong database —
+          <a href="<?= url('install.php?db=edit') ?>">use a different database</a>.</p>
+      <?php endif; ?>
       <a class="btn btn-primary btn-lg px-5" href="<?= url('login.php' . ($u !== '' ? '?u=' . urlencode($u) : '')) ?>">Sign in <i class="bi bi-box-arrow-in-right"></i></a>
       <?php if ($dbNote): ?><div class="alert alert-warning small mt-4 mb-0"><?= e($dbNote) ?></div><?php endif; ?>
     </div>

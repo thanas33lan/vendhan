@@ -1,13 +1,27 @@
 <?php
 require_once __DIR__ . '/db.php';
 
-if (session_status() === PHP_SESSION_NONE) {
+if (session_status() === PHP_SESSION_NONE && PHP_SAPI !== 'cli') {
+    // One cookie per copy of the app: two copies on the same server (e.g. a test copy next to the shop's) must never
+    // share a login. The cookie is limited to this copy's folder and named after it.
+    session_name('VBS' . substr(md5(APP_ROOT), 0, 10));
+    session_set_cookie_params(['path' => BASE_URL, 'httponly' => true, 'samesite' => 'Lax']);
     session_start();
+}
+
+/** Which database a login belongs to: a session made on one database is not valid after switching to another. */
+function session_db_key(): string
+{
+    return DB_HOST . ':' . DB_PORT . '/' . DB_NAME;
 }
 
 function current_user(): ?array
 {
     if (empty($_SESSION['uid'])) {
+        return null;
+    }
+    if (($_SESSION['db'] ?? '') !== session_db_key()) {
+        unset($_SESSION['uid']);
         return null;
     }
     static $u = null;
@@ -145,6 +159,7 @@ function login_attempt(string $username, string $password): bool
     if ($u && password_verify($password, $u['password_hash'])) {
         session_regenerate_id(true);
         $_SESSION['uid'] = $u['id'];
+        $_SESSION['db'] = session_db_key();
         return true;
     }
     return false;

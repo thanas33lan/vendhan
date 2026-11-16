@@ -812,3 +812,6 @@ html.dark .rp-role.active{background:linear-gradient(120deg,rgba(var(--brand-rgb
 html.dark .rp-row .rp-label{color:#e5e7eb}
 html.dark .rp-row.off .rp-label{color:#8a93a8}
 html.dark .rp-row:hover{background:rgba(255,255,255,.03)}
+/* setup wizard: which database this copy uses */
+.setup-dbbar{margin:-6px 0 14px;font-size:.85rem;color:var(--bs-secondary-color,#6c757d);text-align:center}
+.setup-dbbar i{color:var(--brand,#3a57e8)}

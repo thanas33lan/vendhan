@@ -35,6 +35,7 @@ function ok($c, string $msg = 'assertion failed'): void { if (!$c) throw new Exc
 
 // signed in as the owner (privileges are checked with can())
 $_SESSION['uid'] = insert('users', ['name' => 'Owner', 'username' => 'owner', 'password_hash' => 'x', 'role' => 'admin']);
+$_SESSION['db'] = session_db_key();
 
 $cid = insert('customers', ['name' => 'TEST CUSTOMER', 'phone' => '9000000001', 'opening_balance' => 0, 'active' => 1]);
 $i1 = create_item(['name' => 'OLD BATTERY', 'brand' => 'EXIDE', 'category' => 'BATTERY', 'purchase_price' => 500, 'sale_price' => 800, 'gst_rate' => 18, 'stock_qty' => 0]);
