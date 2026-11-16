@@ -2,6 +2,9 @@
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
 
+// brand-new install (no tables or no login yet): run the setup wizard first
+try { $needSetup = (int) scalar("SELECT COUNT(*) FROM users") === 0; } catch (Throwable $e) { $needSetup = true; }
+if ($needSetup) redirect('install.php');
 if (current_user()) redirect('invoices/quick.php');
 
 $error = '';
@@ -51,13 +54,13 @@ $HU = url('assets/hope-ui/');
                     <div class="col-lg-12">
                       <div class="form-group">
                         <label for="username" class="form-label">Username</label>
-                        <input type="text" class="form-control" id="username" name="username" autofocus required>
+                        <input type="text" class="form-control" id="username" name="username" value="<?= e(trim((string) ($_POST['username'] ?? get('u')))) ?>" <?= get('u') ? '' : 'autofocus' ?> required>
                       </div>
                     </div>
                     <div class="col-lg-12">
                       <div class="form-group">
                         <label for="password" class="form-label">Password</label>
-                        <input type="password" class="form-control" id="password" name="password" required>
+                        <input type="password" class="form-control" id="password" name="password" <?= get('u') ? 'autofocus' : '' ?> required>
                       </div>
                     </div>
                   </div>

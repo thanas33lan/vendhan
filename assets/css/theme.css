@@ -694,3 +694,45 @@ form[data-live-search].live-busy [name=q]{background-image:linear-gradient(90deg
 @keyframes liveBusy{from{background-position:200% 0}to{background-position:-200% 0}}
 mark.live-hit{padding:0 .1em;border-radius:3px;background:rgba(250,204,21,.45);color:inherit}
 html.dark mark.live-hit{background:rgba(250,204,21,.30)}
+
+/* ---- First-time setup wizard (install.php) ---- */
+.setup-body{min-height:100vh;background:radial-gradient(1200px 600px at 10% -10%,rgba(var(--brand-rgb,58,87,232),.16),transparent 60%),radial-gradient(900px 500px at 110% 110%,rgba(var(--brand-rgb,58,87,232),.12),transparent 60%),#f5f7fb}
+.setup-wrap{max-width:760px;margin:0 auto;padding:40px 16px 60px}
+.setup-brand{display:flex;align-items:center;gap:14px;margin-bottom:22px}
+.setup-logo{width:52px;height:52px;border-radius:16px;display:inline-flex;align-items:center;justify-content:center;font-size:26px;color:#fff;
+  background:linear-gradient(135deg,var(--brand,#3a57e8),var(--brand-2,#7b61ff));box-shadow:0 10px 24px rgba(var(--brand-rgb,58,87,232),.35)}
+.setup-steps{list-style:none;display:flex;gap:8px;padding:0;margin:0 0 18px;counter-reset:s}
+.setup-steps li{flex:1;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.7);border:1px solid rgba(0,0,0,.06);color:#8a92a6}
+.setup-steps .dot{width:34px;height:34px;flex:0 0 34px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:#e9ecf3;font-size:16px}
+.setup-steps .lbl{display:flex;flex-direction:column;line-height:1.15;font-weight:600}
+.setup-steps .lbl small{font-weight:500;font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;opacity:.8}
+.setup-steps li.now{background:#fff;color:#232d42;border-color:rgba(var(--brand-rgb,58,87,232),.35);box-shadow:0 6px 18px rgba(var(--brand-rgb,58,87,232),.12)}
+.setup-steps li.now .dot{background:var(--brand,#3a57e8);color:#fff}
+.setup-steps li.done{color:#1a7f4b}.setup-steps li.done .dot{background:#16a34a;color:#fff}
+.setup-card{border:0;border-radius:18px;box-shadow:0 18px 40px rgba(15,23,42,.08)}
+.setup-card .form-label{font-weight:600}
+.pw-meter{height:6px;border-radius:6px;background:#e9ecf3;overflow:hidden}
+.pw-meter span{display:block;height:100%;width:0;border-radius:6px;transition:width .25s,background .25s;background:#ef4444}
+.pw-meter span[data-s="2"]{background:#f59e0b}.pw-meter span[data-s="3"]{background:#22c55e}.pw-meter span[data-s="4"]{background:#16a34a}
+.setup-done-ico{width:84px;height:84px;margin:0 auto;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:44px;color:#fff;
+  background:linear-gradient(135deg,#22c55e,#16a34a);box-shadow:0 14px 30px rgba(22,163,74,.35);animation:setupPop .5s cubic-bezier(.2,1.6,.4,1)}
+@keyframes setupPop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
+@media (max-width:575px){.setup-steps .lbl small{display:none}.setup-steps li{padding:8px;gap:6px;font-size:.85rem}}
+html.dark .setup-body{background:radial-gradient(1200px 600px at 10% -10%,rgba(var(--brand-rgb,58,87,232),.22),transparent 60%),#0f1220}
+html.dark .setup-steps li{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.08);color:#9aa3b8}
+html.dark .setup-steps li.now{background:#1e2235;color:#fff}
+html.dark .setup-steps .dot,html.dark .pw-meter{background:#2a3048}
+html.dark .setup-steps li.done{color:#4ade80}
+
+/* quick add: "for this bill" mode (Quick Bill) */
+.qa-bill{display:none;padding:12px 14px;border-radius:12px;background:rgba(var(--brand-rgb,58,87,232),.06);border:1px dashed rgba(var(--brand-rgb,58,87,232),.35)}
+.qa-form.bill-mode .qa-bill{display:block}
+.qa-more-btn{display:none;text-decoration:none}
+.qa-form.bill-mode .qa-more-btn{display:inline-block}
+.qa-form.bill-mode.show-more .qa-more-btn i{transform:rotate(180deg)}
+.qa-form.bill-mode:not(.show-more) .qa-opt,.qa-form.bill-mode .qa-nobill{display:none!important}
+html.dark .qa-bill{background:rgba(var(--brand-rgb,58,87,232),.12)}
+.qb-welcome{max-width:520px;padding:16px 18px;border-radius:14px;color:var(--bs-body-color,#232d42);
+  background:linear-gradient(135deg,rgba(var(--brand-rgb,58,87,232),.08),rgba(var(--brand-rgb,58,87,232),.02));border:1px solid rgba(var(--brand-rgb,58,87,232),.2)}
+.qb-welcome .bi-stars{color:var(--brand,#3a57e8)}
+html.dark .qb-welcome{color:#e5e7eb;background:rgba(var(--brand-rgb,58,87,232),.12)}

@@ -100,8 +100,10 @@ function attachItemSearch(input, onPick, opts = {}) {
 // Small form (Bootstrap modal) to create a product that is not in stock yet, straight from a search box.
 // term = what was typed: a code-like term (no spaces, has a digit) goes to Part No., anything else to Name.
 // onCreated(item) gets the new product in the same shape as api/item_search.php rows.
+// opts.forBill (Quick Bill): the form also asks the qty for this bill and how many are in the shop now (= opening
+// stock), keeps the optional fields folded under "More details", and calls onCreated(item, {qty}).
 let qaMeta = null;
-function quickAddItem(term, onCreated) {
+function quickAddItem(term, onCreated, opts = {}) {
   let el = document.getElementById('qaModal');
   if (!el) {
     el = document.createElement('div');
@@ -118,13 +120,13 @@ function quickAddItem(term, onCreated) {
     <div class="row g-2">
       <div class="col-md-8"><label class="form-label">Product name <span class="text-danger">*</span></label>
         <input class="form-control" name="name" maxlength="200" required placeholder="e.g. BRAKE SHOE SPLENDOR"></div>
-      <div class="col-md-4"><label class="form-label">Part no. <span class="text-muted small">(supplier / company)</span></label>
+      <div class="col-md-4 qa-opt"><label class="form-label">Part no. <span class="text-muted small">(supplier / company)</span></label>
         <input class="form-control" name="mfr_part_no" maxlength="80" placeholder="optional"></div>
-      <div class="col-6 col-md-4"><label class="form-label">Brand</label><input class="form-control" name="brand" list="qaBrands" maxlength="80"></div>
-      <div class="col-6 col-md-4"><label class="form-label">Category</label><input class="form-control" name="category" list="qaCats" maxlength="80"></div>
+      <div class="col-6 col-md-4 qa-opt"><label class="form-label">Brand</label><input class="form-control" name="brand" list="qaBrands" maxlength="80"></div>
+      <div class="col-6 col-md-4 qa-opt"><label class="form-label">Category</label><input class="form-control" name="category" list="qaCats" maxlength="80"></div>
       <div class="col-6 col-md-2"><label class="form-label">GST %</label><select class="form-select" name="gst_rate">
         <option>0</option><option>5</option><option>12</option><option selected>18</option><option>28</option></select></div>
-      <div class="col-6 col-md-2"><label class="form-label">Unit</label><input class="form-control" name="unit" list="qaUnits" value="Nos" maxlength="20"></div>
+      <div class="col-6 col-md-2 qa-opt"><label class="form-label">Unit</label><input class="form-control" name="unit" list="qaUnits" value="Nos" maxlength="20"></div>
     </div>
     <div class="qa-prices mt-3">
       <div class="d-flex align-items-center mb-2">
@@ -134,15 +136,30 @@ function quickAddItem(term, onCreated) {
       </div>
       <div class="row g-2">
         <div class="col-6 col-md-3"><label class="form-label">Retail price ₹ <span class="text-danger">*</span></label><input class="form-control num" name="sale_price" inputmode="decimal" required></div>
-        <div class="col-6 col-md-3"><label class="form-label">Dealer price ₹</label><input class="form-control num" name="dealer_price" inputmode="decimal" placeholder="same as retail"></div>
-        <div class="col-6 col-md-3"><label class="form-label">MRP ₹</label><input class="form-control num" name="mrp" inputmode="decimal"></div>
-        <div class="col-6 col-md-3"><label class="form-label">Purchase price ₹</label><input class="form-control num" name="purchase_price" inputmode="decimal"></div>
+        <div class="col-6 col-md-3 qa-opt"><label class="form-label">Dealer price ₹</label><input class="form-control num" name="dealer_price" inputmode="decimal" placeholder="same as retail"></div>
+        <div class="col-6 col-md-3 qa-opt"><label class="form-label">MRP ₹</label><input class="form-control num" name="mrp" inputmode="decimal"></div>
+        <div class="col-6 col-md-3 qa-opt"><label class="form-label">Purchase price ₹</label><input class="form-control num" name="purchase_price" inputmode="decimal"></div>
       </div>
     </div>
+    <div class="qa-bill mt-3">
+      <div class="fw-semibold mb-2"><i class="bi bi-cart-check"></i> For this bill</div>
+      <div class="row g-2 align-items-end">
+        <div class="col-6 col-md-3"><label class="form-label">Qty to bill <span class="text-danger">*</span></label>
+          <input class="form-control num" name="bill_qty" value="1" inputmode="decimal"></div>
+        <div class="col-6 col-md-4"><label class="form-label">How many in your shop now? <span class="text-danger">*</span></label>
+          <input class="form-control num" name="have_qty" inputmode="decimal" placeholder="count incl. this sale"></div>
+        <div class="col-md-5 d-flex flex-wrap gap-1 pb-1">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-have="qty">Only these</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-have="0">None — ordering it</button>
+        </div>
+      </div>
+      <div class="small mt-2 qa-have-hint text-muted"></div>
+    </div>
+    <button type="button" class="btn btn-link btn-sm px-0 mt-2 qa-more-btn"><i class="bi bi-chevron-down"></i> More details <span class="text-muted">(part no., brand, dealer price, MRP, HSN…)</span></button>
     <div class="row g-2 mt-1">
-      <div class="col-6 col-md-3"><label class="form-label">HSN code</label><input class="form-control" name="hsn_code" maxlength="20" inputmode="numeric"></div>
-      <div class="col-6 col-md-3"><label class="form-label">Opening stock</label><input class="form-control num" name="opening_qty" value="0" inputmode="decimal"></div>
-      <div class="col-md-6 small text-muted d-flex align-items-end pb-1"><span><i class="bi bi-info-circle"></i> Leave stock 0 if you don't have it now — you can still bill it. A part no. like VEN… is made automatically.</span></div>
+      <div class="col-6 col-md-3 qa-opt"><label class="form-label">HSN code</label><input class="form-control" name="hsn_code" maxlength="20" inputmode="numeric"></div>
+      <div class="col-6 col-md-3 qa-nobill"><label class="form-label">Opening stock</label><input class="form-control num" name="opening_qty" value="0" inputmode="decimal"></div>
+      <div class="col-md-6 small text-muted d-flex align-items-end pb-1 qa-nobill"><span><i class="bi bi-info-circle"></i> Leave stock 0 if you don't have it now — you can still bill it. A part no. like VEN… is made automatically.</span></div>
     </div>
     <datalist id="qaBrands"></datalist><datalist id="qaCats"></datalist><datalist id="qaUnits"></datalist>
   </div>
@@ -157,19 +174,36 @@ function quickAddItem(term, onCreated) {
     try { f.incl.checked = localStorage.getItem('vendhan.qaIncl') !== '0'; } catch (e) { f.incl.checked = true; }
     f.incl.addEventListener('change', () => { try { localStorage.setItem('vendhan.qaIncl', f.incl.checked ? '1' : '0'); } catch (e) {} });
     el.addEventListener('shown.bs.modal', () => { const t = f.elements.name.value ? f.sale_price : f.elements.name; t.focus(); t.select(); });
+    f.querySelector('.qa-more-btn').onclick = () => f.classList.toggle('show-more');
+    const haveHint = () => {
+      const q = parseFloat(f.bill_qty.value) || 0, h = f.have_qty.value.trim(), n = parseFloat(h), u = f.unit.value || 'Nos', box = f.querySelector('.qa-have-hint');
+      box.className = 'small mt-2 qa-have-hint';
+      if (h === '' || isNaN(n)) { box.classList.add('text-muted'); box.innerHTML = '<i class="bi bi-info-circle"></i> Count the pieces in your shop, including the ones you are selling now.'; return; }
+      const left = Math.round((n - q) * 100) / 100;
+      if (left >= 0) { box.classList.add('text-success'); box.innerHTML = `<i class="bi bi-check-circle"></i> After this bill <strong>${left} ${escHtml(u)}</strong> left in stock.`; }
+      else { box.classList.add('text-danger'); box.innerHTML = `<i class="bi bi-exclamation-triangle"></i> You are billing ${q} but have ${n} — stock will show <strong>${left}</strong> until you enter a purchase.`; }
+    };
+    f.querySelectorAll('[data-have]').forEach(b => b.onclick = () => { f.have_qty.value = b.dataset.have === 'qty' ? (f.bill_qty.value || 1) : '0'; f.have_qty.classList.remove('is-invalid'); haveHint(); f.querySelector('.qa-save').focus(); });
+    [f.bill_qty, f.have_qty, f.unit].forEach(i => i.addEventListener('input', haveHint));
+    el._haveHint = haveHint;
     f.addEventListener('submit', async ev => {
       ev.preventDefault();
       const err = f.querySelector('.qa-err'), btn = f.querySelector('.qa-save');
-      const bad = [f.elements.name, f.sale_price].find(i => !i.value.trim() || (i === f.sale_price && !(parseFloat(i.value) > 0)));
-      [f.elements.name, f.sale_price].forEach(i => i.classList.toggle('is-invalid', i === bad));
-      if (bad) { bad.focus(); return; }
+      const bill = f.classList.contains('bill-mode');
+      const need = bill ? [f.elements.name, f.sale_price, f.bill_qty, f.have_qty] : [f.elements.name, f.sale_price];
+      const bad = need.find(i => !i.value.trim()
+        || ((i === f.sale_price || i === f.bill_qty) && !(parseFloat(i.value) > 0))
+        || (i === f.have_qty && !(parseFloat(i.value) >= 0)));
+      need.forEach(i => i.classList.toggle('is-invalid', i === bad));
+      if (bad) { if (bad.closest('.qa-opt')) f.classList.add('show-more'); bad.focus(); return; }
+      if (bill) f.opening_qty.value = f.have_qty.value;   // what they have now = opening stock; the bill then takes qty out
       btn.disabled = true; err.classList.add('d-none');
       const body = new FormData(f); body.append('_csrf', typeof CSRF !== 'undefined' ? CSRF : '');
       let res;
       try { res = await (await fetch(BASE_URL + 'api/item_quick_add.php', { method: 'POST', body })).json(); }
       catch (e) { res = { ok: false, error: 'Could not reach the server. Check the connection and try again.' }; }
       btn.disabled = false;
-      if (res.ok) { bootstrap.Modal.getInstance(el).hide(); el._onCreated && el._onCreated(res.item); return; }
+      if (res.ok) { bootstrap.Modal.getInstance(el).hide(); el._onCreated && el._onCreated(res.item, bill ? { qty: parseFloat(f.bill_qty.value) } : null); return; }
       err.innerHTML = '<i class="bi bi-exclamation-triangle"></i> ' + escHtml(res.error || 'Could not save.');
       if (res.existing) {
         const use = document.createElement('button');
@@ -182,11 +216,15 @@ function quickAddItem(term, onCreated) {
   }
   const f = el.querySelector('form');
   f.reset(); f.unit.value = 'Nos'; f.gst_rate.value = '18'; f.opening_qty.value = '0';
+  f.classList.toggle('bill-mode', !!opts.forBill); f.classList.remove('show-more');
+  f.bill_qty.value = (opts.forBill && opts.forBill.qty) || 1; f.have_qty.value = '';
+  el.querySelector('.qa-save').innerHTML = opts.forBill ? '<i class="bi bi-cart-plus"></i> Save &amp; add to bill' : '<i class="bi bi-check-lg"></i> Save &amp; add';
   try { f.incl.checked = localStorage.getItem('vendhan.qaIncl') !== '0'; } catch (e) { f.incl.checked = true; }
   f.querySelectorAll('.is-invalid').forEach(i => i.classList.remove('is-invalid'));
   f.querySelector('.qa-err').classList.add('d-none');
   const t = String(term || '').trim();
-  if (t && !/\s/.test(t) && /\d/.test(t)) f.mfr_part_no.value = t.toUpperCase(); else f.elements.name.value = t.toUpperCase();
+  if (t && !/\s/.test(t) && /\d/.test(t)) { f.mfr_part_no.value = t.toUpperCase(); f.classList.add('show-more'); } else f.elements.name.value = t.toUpperCase();
+  el._haveHint();
   el._onCreated = onCreated;
   if (!qaMeta) {
     qaMeta = fetch(BASE_URL + 'api/item_quick_add.php?meta=1').then(r => r.json()).then(m => {

@@ -100,8 +100,21 @@ $todaySale = (float) scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE a
           </table>
         </div>
         <div class="qb-empty text-center text-muted py-5" id="qbEmpty">
+          <?php if (!(int) scalar("SELECT COUNT(*) FROM items")): ?>
+          <div class="qb-welcome text-start mx-auto">
+            <div class="fw-bold fs-5 mb-1"><i class="bi bi-stars"></i> Welcome! Let's make your first bill</div>
+            <div class="mb-2">Your product list is empty — that's fine. Add products while you bill:</div>
+            <ol class="mb-2 ps-3">
+              <li>Type the product name in the search box above and press <kbd>Enter</kbd>.</li>
+              <li>Enter its <strong>selling price</strong>, the <strong>qty</strong> for this bill and <strong>how many you have</strong> in the shop.</li>
+              <li>It goes onto the bill and is saved — next time just search it.</li>
+            </ol>
+            <div class="small">Have a product list in Excel? <a href="<?= url('items/import.php') ?>">Import it from CSV</a>.</div>
+          </div>
+          <?php else: ?>
           <i class="bi bi-upc-scan fs-1 d-block mb-2 opacity-50"></i>
           Search or scan a product to start the bill
+          <?php endif; ?>
           <div class="small mt-2"><kbd>F2</kbd> search · <kbd>F4</kbd> customer · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> save bill</div>
         </div>
       </div>
@@ -379,7 +392,16 @@ async function itemSearch() {
 }
 function quickAddFromSearch(q) {
   closeDrop($('qbDrop'));
-  quickAddItem(q, r => { $('qbQ').value = ''; itemRows = []; openPop(r); });
+  // new product: the form asks price, qty and stock, then the line goes straight onto the bill
+  quickAddItem(q, (r, x) => {
+    $('qbQ').value = ''; itemRows = [];
+    if (!x) { openPop(r); return; }   // "Use that product" (already existed): normal qty popup
+    const ptype = defaultPtype(), rate = priceFor(r, ptype, incl());
+    S.lines.push({ item_id: r.id, pn: r.part_number, name: r.name, hsn: r.hsn_code || '', gst: num(r.gst_rate), stock: num(r.stock_qty), unit: r.unit || '', item: r, qty: x.qty, rate, ptype, auto: true, setPrice: false });
+    const sv = $('qbSaved'); if (sv) sv.remove();
+    render(S.lines.length - 1);
+    $('qbQ').focus();
+  }, { forBill: { qty: 1 } });
 }
 let itemTimer;
 $('qbQ').addEventListener('input', () => { clearTimeout(itemTimer); itemTimer = setTimeout(itemSearch, 120); });

@@ -9,12 +9,16 @@ PHP 8 + MySQL, no framework. Runs on Apache with the `vendhan` database.
 3. `cp config/local.sample.php config/local.php` and fill in the DB login (and other settings).
    `config/local.php` holds the passwords — it is in `.gitignore`, never commit it.
    Make it readable by the web server only: `chmod 640 config/local.php && setfacl -m u:www-data:r config/local.php`
-4. Open **`http://<server>/vendhan/install.php`** in a browser.
-   It creates all tables from `config/schema.sql`, records every migration as applied, seeds default
-   settings + expense categories, and asks you to create the first **admin** account.
-5. Delete `install.php` afterwards (optional but recommended).
-6. Log in, go to **Settings → Company & Invoice** and fill in shop name, GSTIN,
-   address, phone, invoice prefix, bank details, terms.
+4. Open **`http://<server>/vendhan/`** in a browser — a new install goes straight to the **setup wizard**
+   (`install.php`). It creates all tables from `config/schema.sql`, records every migration as applied, seeds
+   default settings + expense categories, then asks step by step:
+   1. **Your shop** — name, phone, address, state, GSTIN (checked against the state), bill number prefix.
+   2. **Your login** — the owner's admin account.
+   Then Sign In opens **Quick Bill**. With no products yet, type a product name and press Enter: a short form asks
+   the selling price, GST, qty for this bill and how many are in the shop, saves the product and bills it.
+   Once a login exists the wizard is closed (it changes nothing; edit details in Settings).
+5. Delete `install.php` afterwards (optional).
+6. More details (logo, signature, bank, UPI QR, terms) in **Settings → Company & Invoice**.
 7. Add staff logins under **Settings → Users**.
 8. Turn on the nightly backup (see **Database backups** below).
 
