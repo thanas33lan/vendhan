@@ -395,3 +395,21 @@ function site_theme_head(): string
         . '<style>:root{--p:' . $p . ';--p-rgb:' . site_rgb($p) . ';--s:' . $s . ';--s-rgb:' . site_rgb($s) . ';--radius:' . max(0, min(32, (int) $T['radius'])) . 'px;'
         . '--font:\'' . e($font) . '\',system-ui,-apple-system,\'Segoe UI\',Roboto,sans-serif}</style>' . "\n";
 }
+
+/**
+ * A website picture. Built-in artwork (assets/site/img/*.svg) is drawn INLINE so its theme hooks (--ink, --ink2, --shade)
+ * follow light / dark mode; ids inside are made unique per copy. Uploaded photos are a normal lazy <img>.
+ */
+function site_picture(?string $rel, string $alt = ''): string
+{
+    $rel = (string) $rel;
+    if (!site_image_ok($rel)) return '';
+    if (str_starts_with($rel, SITE_ART_DIR . '/') && str_ends_with($rel, '.svg')) {
+        static $n = 0, $cache = [];
+        $svg = $cache[$rel] ??= (string) file_get_contents(APP_ROOT . '/' . $rel);
+        $px = 'a' . (++$n) . '-';
+        $svg = preg_replace(['/\bid="([^"]+)"/', '/url\(#([^)]+)\)/'], ['id="' . $px . '$1"', 'url(#' . $px . '$1)'], $svg);
+        return preg_replace('/<svg\b[^>]*>/', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 450" preserveAspectRatio="xMidYMid slice" class="art-svg" role="img" aria-label="' . e($alt) . '">', $svg, 1);
+    }
+    return '<img src="' . e(site_img($rel)) . '" alt="' . e($alt) . '" loading="lazy">';
+}

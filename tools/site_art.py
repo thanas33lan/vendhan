@@ -17,6 +17,36 @@ def gear(cx, cy, ro, ri, teeth, tw=0.45):
 def ring(cx, cy, r, n, rr, fill, start=0):
     return ''.join(f'<circle cx="{cx + r*math.cos(start+i*2*math.pi/n):.1f}" cy="{cy + r*math.sin(start+i*2*math.pi/n):.1f}" r="{rr}" fill="{fill}"/>' for i in range(n))
 
+
+# ---- theme hooks: near-black colours become CSS variables with the original colour as fallback, so when the
+#      SVG is drawn inline on the website, light mode can repaint them in theme blue (as an <img> nothing changes).
+import re as _re
+def _lum(h):
+    r, g, b = (int(h[i:i+2], 16) / 255 for i in (1, 3, 5))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+def _var(h):
+    h = h.lower()
+    if len(h) == 4: h = '#' + ''.join(c * 2 for c in h[1:])
+    if h == '#000000': return 'var(--shade,#000)'
+    l = _lum(h)
+    if l < 0.13: return f'var(--ink,{h})'
+    if l < 0.30: return f'var(--ink2,{h})'
+    return None
+def themify(svg):
+    def tag(m):
+        t = m.group(0)
+        props = []
+        def attr(am):
+            name, val = am.group(1), am.group(2)
+            v = _var(val)
+            if v: props.append(f'{name}:{v}'); return ''
+            return am.group(0)
+        t = _re.sub(r'\s(fill|stroke|stop-color|flood-color)="(#[0-9a-fA-F]{3,6})"', attr, t)
+        if props:
+            t = t[:-2] + f' style="{";".join(props)}"/>' if t.endswith('/>') else t[:-1] + f' style="{";".join(props)}">'
+        return t
+    return _re.sub(r'<[a-zA-Z][^<>]*>', tag, svg)
+
 def svg(name, body, a1='#ffb347', a2='#ff6a00', glow='#ff7a1a', gx=300, gy=215):
     s = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 450" width="600" height="450">
 <defs>
@@ -35,7 +65,7 @@ def svg(name, body, a1='#ffb347', a2='#ff6a00', glow='#ff7a1a', gx=300, gy=215):
 <ellipse cx="300" cy="395" rx="190" ry="16" fill="#000" opacity=".28" filter="url(#blur)"/>
 <g filter="url(#sh)">{body}</g>
 </svg>'''
-    open(os.path.join(OUT, name), 'w').write(s)
+    open(os.path.join(OUT, name), 'w').write(themify(s))
 
 # 1 engine: piston + rod
 svg('engine.svg', f'''

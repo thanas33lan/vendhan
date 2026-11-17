@@ -83,7 +83,7 @@ function sec_hero(array $S, callable $x, callable $wa, string $telHref): void
           <rect x="214" y="150" width="132" height="230" rx="14" fill="var(--art-cyl)" stroke="url(#hm)" stroke-width="5"/>
           <g class="piston">
             <rect x="226" y="176" width="108" height="92" rx="12" fill="url(#hm)"/>
-            <rect x="226" y="192" width="108" height="5" fill="#2a3242"/><rect x="226" y="204" width="108" height="5" fill="#2a3242"/><rect x="226" y="216" width="108" height="5" fill="var(--p)"/>
+            <rect x="226" y="192" width="108" height="5" fill="var(--art-ink)"/><rect x="226" y="204" width="108" height="5" fill="var(--art-ink)"/><rect x="226" y="216" width="108" height="5" fill="var(--p)"/>
             <circle cx="280" cy="242" r="13" fill="var(--art-ink)"/><circle cx="280" cy="242" r="6" fill="url(#hm)"/>
             <path d="M270 246 L290 246 L300 352 L260 352Z" fill="url(#hm)" opacity=".92"/>
             <circle cx="280" cy="356" r="22" fill="url(#hm)"/><circle cx="280" cy="356" r="10" fill="var(--art-ink)"/>
@@ -128,10 +128,10 @@ function sec_products(array $S, callable $x, callable $wa): void
 <section class="sec" id="products"><div class="wrap">
   <?php sec_head($P, $x); ?>
   <div class="products">
-    <?php foreach ($P['items'] as $n => $it): $img = site_img($it['image'] ?? ''); ?>
+    <?php foreach ($P['items'] as $n => $it): ?>
     <article class="product rv" style="--d:<?= $n % 4 ?>">
       <div class="ph">
-        <?php if ($img): ?><img src="<?= e($img) ?>" alt="<?= $x($it['title']) ?>" loading="lazy"><?php endif; ?>
+        <?= site_picture($it['image'] ?? '', site_text($it['title'])) ?>
         <?php if (trim((string) ($it['tag'] ?? '')) !== ''): ?><span class="tag"><?= $x($it['tag']) ?></span><?php endif; ?>
       </div>
       <div class="body">
@@ -185,10 +185,10 @@ function sec_brands(array $S, callable $x): void
 
 function sec_about(array $S, callable $x): void
 {
-    $A = $S['about']; $img = site_img($A['image']); ?>
+    $A = $S['about']; $pic = site_picture($A['image'], site_text($A['title'])); ?>
 <section class="sec about alt" id="about"><div class="wrap">
   <div class="about-pic rv">
-    <?php if ($img): ?><div class="art"><img src="<?= e($img) ?>" alt="<?= $x($A['title']) ?>" loading="lazy"></div><?php endif; ?>
+    <?php if ($pic): ?><div class="art"><?= $pic ?></div><?php endif; ?>
     <?php if (trim((string) $A['badge_value']) !== ''): ?><div class="about-badge"><b data-count><?= $x($A['badge_value']) ?></b><span><?= $x($A['badge_label']) ?></span></div><?php endif; ?>
   </div>
   <div class="txt">
@@ -214,7 +214,7 @@ function sec_gallery(array $S, callable $x): void
   <div class="gallery">
     <?php foreach ($G['items'] as $n => $it): if (!($img = site_img($it['image'] ?? ''))) continue; ?>
     <figure class="rv" style="--d:<?= $n % 4 ?>" data-full="<?= e($img) ?>" tabindex="0">
-      <img src="<?= e($img) ?>" alt="<?= $x($it['caption'] ?? '') ?>" loading="lazy">
+      <?= site_picture($it['image'], site_text($it['caption'] ?? '')) ?>
       <?php if (trim((string) ($it['caption'] ?? '')) !== ''): ?><figcaption><?= $x($it['caption']) ?></figcaption><?php endif; ?>
     </figure>
     <?php endforeach; ?>
@@ -374,7 +374,7 @@ foreach ($S['order'] as $k) {
         <span class="credit">
           <span>&copy; <?= date('Y') ?> Code We Media</span>
           <span class="credit-logo" title="Code We Media">
-            <img class="mono" src="<?= url('assets/img/codewemedia-mono.png') ?>" alt="Code We Media">
+            <span class="mono" role="img" aria-label="Code We Media" style="--cwm:url('<?= url('assets/img/codewemedia-mono.png') ?>')"></span>
             <img class="color" src="<?= url('assets/img/codewemedia.png') ?>" alt="" aria-hidden="true">
           </span>
         </span>

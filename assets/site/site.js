@@ -94,7 +94,8 @@
   if (lb) {
     var lbImg = lb.querySelector('img'), lbCap = lb.querySelector('p');
     function openLb(fig) {
-      lbImg.src = fig.getAttribute('data-full'); lbImg.alt = fig.querySelector('img').alt;
+      var pic = fig.querySelector('img, svg');
+      lbImg.src = fig.getAttribute('data-full'); lbImg.alt = pic ? (pic.getAttribute('alt') || pic.getAttribute('aria-label') || '') : '';
       lbCap.textContent = (fig.querySelector('figcaption') || {}).textContent || '';
       lb.classList.add('open'); lb.querySelector('button').focus();
     }
