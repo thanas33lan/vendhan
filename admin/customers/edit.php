@@ -31,7 +31,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($data['day_bill'] && $data['gstin'] !== null) {
         flash('A customer with a GSTIN needs their own GST bill (B2B) — untick "Bill under DIRECT CUSTOMERS day bill" or remove the GSTIN.', 'danger');
     } else {
-        if ($id) { update('customers', $data, 'id = :id', ['id' => $id]); flash('Customer updated.'); }
+        if ($id) {
+            // the customer's bills / quotations that still show the old name & phone get the new ones
+            require_once APP_ROOT . '/includes/customer_sync.php';
+            db()->beginTransaction();
+            try {
+                update('customers', $data, 'id = :id', ['id' => $id]);
+                $synced = sync_customer_to_bills($id, $c, $data);
+                db()->commit();
+            } catch (Throwable $ex) {
+                db()->rollBack();
+                throw $ex;
+            }
+            $more = array_filter([$synced['bills'] ? $synced['bills'] . ' bill' . ($synced['bills'] > 1 ? 's' : '') : '',
+                                  $synced['quotes'] ? $synced['quotes'] . ' quotation' . ($synced['quotes'] > 1 ? 's' : '') : '']);
+            flash('Customer updated.' . ($more ? ' Name / phone also updated on ' . implode(' and ', $more) . '.' : ''));
+        }
         else { $id = insert('customers', $data); flash('Customer added.'); }
         redirect('admin/customers/view.php?id=' . $id);
     }

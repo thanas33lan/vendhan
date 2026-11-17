@@ -9,6 +9,7 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
 define('DB_NAME', 'vendhan_test');
 define('ANTHROPIC_API_KEY', '');
+define('INVOICE_PDF_DIR', sys_get_temp_dir() . '/vendhan_test_bills_' . getmypid());   // never the live bills/ folder
 $_SERVER['DOCUMENT_ROOT'] = '/var/www';
 require __DIR__ . '/../config/config.php';
 $root = new PDO(sprintf('mysql:host=%s;port=%d;charset=utf8mb4', DB_HOST, DB_PORT), DB_USER, DB_PASS, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
@@ -222,6 +223,33 @@ test('page privileges: each page maps to its privilege', function () {
     eq(page_perm('admin/settings/roles.php'), 'settings.users');
     eq(page_perm('admin/reports/gst_export.php'), 'reports.gst');
     ok(page_perm('admin/api/item_search.php') === null, 'helpers need only a login');
+});
+
+test('editing a customer updates name / phone on their bills and quotations that still show the old ones', function () {
+    require_once __DIR__ . '/../includes/customer_sync.php';
+    $cid = insert('customers', ['name' => 'Sankili', 'phone' => '+9177708994810', 'opening_balance' => 0, 'active' => 1]);
+    $mk = fn($no, $name, $phone) => insert('invoices', ['invoice_no' => $no, 'invoice_type' => 'gst', 'invoice_date' => '2026-11-15', 'customer_id' => $cid,
+        'customer_name' => $name, 'customer_phone' => $phone, 'subtotal' => 10, 'total' => 10, 'paid_amount' => 10, 'status' => 'paid']);
+    $b1 = $mk('S/1', 'Sankili', '+9177708994810');          // follows the customer
+    $b2 = $mk('S/2', 'SANKILI', null);                       // old upper-case copy, no phone
+    $b3 = $mk('S/3', 'Other Buyer', '9000000009');           // deliberately another name: untouched
+    $q1 = insert('quotations', ['quote_no' => 'SQ/1', 'quote_date' => '2026-11-15', 'customer_id' => $cid, 'customer_name' => 'Sankili', 'customer_phone' => '+9177708994810']);
+    // a saved PDF of a followed bill is removed (rebuilt on demand)
+    require_once __DIR__ . '/../includes/invoice_pdf.php';
+    $pdf = invoice_pdf_path(one("SELECT * FROM invoices WHERE id = ?", [$b1]));
+    @mkdir(dirname($pdf), 0777, true); file_put_contents($pdf, 'x');
+
+    $old = one("SELECT * FROM customers WHERE id = ?", [$cid]);
+    $new = ['name' => 'Sankili Motors', 'phone' => '+917708994810'];
+    update('customers', $new, 'id = :id', ['id' => $cid]);
+    eq(sync_customer_to_bills($cid, $old, $new), ['bills' => 2, 'quotes' => 1]);
+    $r = fn($id) => one("SELECT customer_name n, customer_phone p FROM invoices WHERE id = ?", [$id]);
+    eq($r($b1), ['n' => 'Sankili Motors', 'p' => '+917708994810']);
+    eq($r($b2), ['n' => 'Sankili Motors', 'p' => '+917708994810']);
+    eq($r($b3), ['n' => 'Other Buyer', 'p' => '9000000009']);
+    eq(one("SELECT customer_name n, customer_phone p FROM quotations WHERE id = ?", [$q1]), ['n' => 'Sankili Motors', 'p' => '+917708994810']);
+    ok(!is_file($pdf), 'old saved PDF removed');
+    eq(sync_customer_to_bills($cid, $new, $new), ['bills' => 0, 'quotes' => 0], 'nothing changed = nothing touched');
 });
 
 echo "\n$pass passed, $fail failed\n";
