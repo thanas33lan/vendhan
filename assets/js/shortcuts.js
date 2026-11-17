@@ -125,17 +125,17 @@
     const base = (typeof BASE_URL !== 'undefined' && BASE_URL) || '/';   // BASE_URL is a top-level const in header.php, not a window property
     const get = url => fetch(url, { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []).catch(() => []);
     const [custs, items] = await Promise.all([
-      get(base + 'api/customer_search.php?q=' + encodeURIComponent(q)),
-      get(base + 'api/item_search.php?q=' + encodeURIComponent(q)),
+      get(base + 'admin/api/customer_search.php?q=' + encodeURIComponent(q)),
+      get(base + 'admin/api/item_search.php?q=' + encodeURIComponent(q)),
     ]);
     if (my !== remoteSeq || !finder.classList.contains('show')) return;
     const extra = [];
     (Array.isArray(custs) ? custs : []).slice(0, 6).forEach(c => extra.push({
-      group: 'Customers', label: c.name, icon: 'bi-person', href: base + 'customers/view.php?id=' + c.id,
+      group: 'Customers', label: c.name, icon: 'bi-person', href: base + 'admin/customers/view.php?id=' + c.id,
       sub: [c.phone, +c.balance > 0.5 ? 'due ₹' + Math.round(+c.balance).toLocaleString('en-IN') : ''].filter(Boolean).join(' · '),
     }));
     (Array.isArray(items) ? items : []).slice(0, 6).forEach(i => extra.push({
-      group: 'Stock items', label: i.name, icon: 'bi-box', href: base + 'items/edit.php?id=' + i.id,
+      group: 'Stock items', label: i.name, icon: 'bi-box', href: base + 'admin/items/edit.php?id=' + i.id,
       sub: [i.part_number, i.brand, 'stock ' + (+i.stock_qty)].filter(Boolean).join(' · '),
     }));
     const keepActive = results[active];

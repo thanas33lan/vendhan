@@ -227,9 +227,9 @@ function price_change_source(array $c): string
 {
     if ($c['source'] === 'purchase') {
         $t = e($c['supplier_name'] ?: 'Supplier') . ($c['bill_no'] ? ' · Bill ' . e($c['bill_no']) : '');
-        return '<a href="' . url('purchases/view.php?id=' . (int) $c['ref_id']) . '">' . $t . '</a>';
+        return '<a href="' . url('admin/purchases/view.php?id=' . (int) $c['ref_id']) . '">' . $t . '</a>';
     }
-    if ($c['source'] === 'bill') return $c['ref_id'] ? '<a href="' . url('invoices/view.php?id=' . (int) $c['ref_id']) . '">Bill</a>' : 'Saved from a bill';
+    if ($c['source'] === 'bill') return $c['ref_id'] ? '<a href="' . url('admin/invoices/view.php?id=' . (int) $c['ref_id']) . '">Bill</a>' : 'Saved from a bill';
     return 'Edited on item form';
 }
 
@@ -253,7 +253,7 @@ function price_alert_html(int $itemId = 0): string
         <div class="fw-semibold"><?= $itemId ? 'New price from supplier' : ($items . ' product' . ($items > 1 ? 's' : '') . ' got a new price from suppliers') ?></div>
         <small class="text-muted">The last purchase changed <?= $itemId ? 'this product\'s' : 'these' ?> prices. Check the selling price still gives a good margin.</small>
       </div>
-      <form method="post" action="<?= url('items/price_seen.php') ?>" class="m-0">
+      <form method="post" action="<?= url('admin/items/price_seen.php') ?>" class="m-0">
         <?= csrf_field() ?><input type="hidden" name="item_id" value="<?= $itemId ?>"><input type="hidden" name="back" value="<?= e($back) ?>">
         <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-check2-all"></i> Mark as seen</button>
       </form>
@@ -265,12 +265,12 @@ function price_alert_html(int $itemId = 0): string
             $buy = (float) $c['cur_buy']; $sale = (float) $c['cur_sale'];
             $margin = $buy > 0 && $sale > 0 ? round(($sale - $buy) / $buy * 100, 1) : null; ?>
           <tr>
-            <?php if (!$itemId): ?><td><a class="fw-semibold" href="<?= url('items/edit.php?id=' . (int) $c['item_id']) ?>"><?= e($c['name']) ?></a><br><small class="text-muted"><?= e($c['part_number']) ?></small></td><?php endif; ?>
+            <?php if (!$itemId): ?><td><a class="fw-semibold" href="<?= url('admin/items/edit.php?id=' . (int) $c['item_id']) ?>"><?= e($c['name']) ?></a><br><small class="text-muted"><?= e($c['part_number']) ?></small></td><?php endif; ?>
             <td><?= price_change_text($c) ?></td>
             <td class="small"><?php if ($margin !== null && $c['field'] === 'purchase_price'): ?>Retail <?= price_show($c, 'sale_price', $sale) ?> · margin
               <span class="<?= $margin < 10 ? 'text-danger fw-semibold' : 'text-muted' ?>"><?= $margin ?>%</span><?php endif; ?></td>
             <td class="small text-muted"><?= price_change_source($c) ?><br><?= date('d-M-Y', strtotime($c['bill_date'] ?: $c['created_at'])) ?></td>
-            <?php if (!$itemId): ?><td class="text-end"><a class="btn btn-sm btn-outline-primary" href="<?= url('items/edit.php?id=' . (int) $c['item_id']) ?>#prices" title="Change selling price"><i class="bi bi-pencil"></i></a></td><?php endif; ?>
+            <?php if (!$itemId): ?><td class="text-end"><a class="btn btn-sm btn-outline-primary" href="<?= url('admin/items/edit.php?id=' . (int) $c['item_id']) ?>#prices" title="Change selling price"><i class="bi bi-pencil"></i></a></td><?php endif; ?>
           </tr>
         <?php endforeach; ?>
         <?php if (count($rows) > ($itemId ? 50 : 30)): ?><tr><td colspan="5" class="text-muted small">… and <?= count($rows) - ($itemId ? 50 : 30) ?> more</td></tr><?php endif; ?>

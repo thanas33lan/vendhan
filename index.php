@@ -1,173 +1,394 @@
 <?php
-$PAGE_TITLE = 'Dashboard';
-$NAV = 'dashboard';
-require_once __DIR__ . '/includes/header.php';
+/**
+ * Public one-page website of the shop. No login. Content, theme and pictures are managed in Admin → Website
+ * (admin/site/index.php); shop name, logo, phone, email, address and GSTIN come from Settings → Company.
+ * The billing software itself is at admin/ (sign in via login.php).
+ */
+require_once __DIR__ . '/includes/functions.php';
+require_once __DIR__ . '/includes/site.php';
 
-$today = today();
-$R = date_range('today');                      // dashboard period (picker at the top)
-$RP = [$R['sql_from'], $R['sql_to']];
-$rangeQs = http_build_query(['from' => $R['from'], 'to' => $R['to']]);
+// brand-new install (no database / no login yet): run the setup wizard first
+try { $needSetup = (int) scalar("SELECT COUNT(*) FROM users") === 0; } catch (Throwable $e) { $needSetup = true; }
+if ($needSetup) redirect('install.php');
 
-$sale      = (float) scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE account_only = 0 AND invoice_date BETWEEN ? AND ?", $RP);
-$bills     = (int) scalar("SELECT COUNT(*) FROM invoices WHERE account_only = 0 AND invoice_date BETWEEN ? AND ?", $RP);
-$gstRange  = (float) scalar("SELECT COALESCE(SUM(cgst+sgst+igst),0) FROM invoices WHERE account_only = 0 AND invoice_date BETWEEN ? AND ?", $RP);
-$collected = (float) scalar("SELECT COALESCE(SUM(amount),0) FROM customer_payments WHERE account_only = 0 AND amount > 0 AND paid_on BETWEEN ? AND ?", $RP)   // money in only
-           + (float) scalar("SELECT COALESCE(SUM(paid_amount),0) FROM invoices WHERE account_only = 0 AND invoice_date BETWEEN ? AND ?", $RP);
-$expense   = (float) scalar("SELECT COALESCE(SUM(amount),0) FROM expenses WHERE spent_on BETWEEN ? AND ?", $RP);
-$purchase  = (float) scalar("SELECT COALESCE(SUM(total),0) FROM purchases WHERE bill_date BETWEEN ? AND ?", $RP);
-$purchaseN = (int) scalar("SELECT COUNT(*) FROM purchases WHERE bill_date BETWEEN ? AND ?", $RP);
+$S = site_content();
+$T = $S['theme'];
+$shop     = company_name();
+$phone    = trim((string) setting('company_phone', ''));
+$email    = trim((string) setting('company_email', ''));
+$address  = trim((string) setting('company_address', ''));
+$gstin    = trim((string) setting('company_gstin', ''));
+$telHref  = $phone !== '' ? 'tel:+' . site_phone_digits($phone) : '';
+$waNumber = site_phone_digits(trim((string) $S['contact']['whatsapp']) ?: $phone);
+$wa       = fn(string $msg = '') => $waNumber !== '' ? 'https://wa.me/' . $waNumber . ($msg !== '' ? '?text=' . rawurlencode($msg) : '') : '#contact';
+$phoneShow = preg_match('/^\+?91?(\d{5})(\d{5})$/', preg_replace('/[^\d+]/', '', $phone), $m) ? '+91 ' . $m[1] . ' ' . $m[2] : $phone;
 
-// Receivables / payables
-$custPending = 0.0;
-foreach (all("SELECT id FROM customers") as $c) $custPending += max(0, customer_balance((int) $c['id']));
-$suppPending = 0.0;
-foreach (all("SELECT id FROM suppliers") as $s) $suppPending += max(0, supplier_balance((int) $s['id']));
+$mode = in_array($T['mode'], ['light', 'dark', 'auto'], true) ? $T['mode'] : 'auto';
+$on  = fn(string $k) => !empty($S['sections'][$k]['on']);
+$title = trim((string) $S['seo']['title']) ?: $shop . ' · Genuine Spare Parts';
+$x = fn($v) => e(site_text((string) $v));        // escape + live numbers ({parts} …)
 
-$lowStock = all("SELECT id, part_number, name, stock_qty, reorder_level FROM items
-                 WHERE active = 1 AND stock_qty <= reorder_level ORDER BY stock_qty ASC LIMIT 8");
-$lowStockCount = (int) scalar("SELECT COUNT(*) FROM items WHERE active = 1 AND stock_qty <= reorder_level");
+// menu: only sections that are switched on and have a heading
+$MENU = ['products' => 'Products', 'services' => 'Why us', 'about' => 'About', 'gallery' => 'Gallery', 'testimonials' => 'Reviews', 'contact' => 'Contact'];
+$menu = array_filter($MENU, fn($k) => $on($k), ARRAY_FILTER_USE_KEY);
+uksort($menu, fn($a, $b) => array_search($a, $S['order'], true) <=> array_search($b, $S['order'], true));
 
-$dueReminders = all("SELECT * FROM service_reminders WHERE status = 'pending' AND due_date <= ? ORDER BY due_date LIMIT 8", [date('Y-m-d', strtotime('+7 days'))]);
-$dueRemCount  = (int) scalar("SELECT COUNT(*) FROM service_reminders WHERE status = 'pending' AND due_date <= ?", [date('Y-m-d', strtotime('+7 days'))]);
-
-$recent = all("SELECT i.*, c.name cust FROM invoices i LEFT JOIN customers c ON c.id = i.customer_id
-                WHERE i.account_only = 0 AND i.invoice_date BETWEEN ? AND ? ORDER BY i.invoice_date DESC, i.id DESC LIMIT 8", $RP);
-
-$topPending = [];
-foreach (all("SELECT id, name, phone FROM customers") as $c) {
-    $b = customer_balance((int) $c['id']);
-    if ($b > 0.5) $topPending[] = $c + ['bal' => $b];
+/* ------------------------------------------------------------------ sections */
+function sec_hero(array $S, callable $x, callable $wa, string $telHref): void
+{
+    $h = $S['hero']; $img = site_img($h['image']);
+    $gearBig = site_gear_path(280, 280, 196, 172, 24); $gearSmall = site_gear_path(452, 116, 78, 64, 12); $gearTiny = site_gear_path(120, 450, 58, 47, 10);
+    ?>
+<header class="hero" id="home">
+  <span class="blob b1"></span><span class="blob b2"></span>
+  <div class="wrap">
+    <div>
+      <?php if (trim($h['badge']) !== ''): ?><span class="badge rv"><b>NEW</b><?= $x($h['badge']) ?></span><?php endif; ?>
+      <h1 class="rv" style="--d:1"><?= $x($h['title']) ?> <span class="grad"><?= $x($h['highlight']) ?></span></h1>
+      <p class="lead rv" style="--d:2"><?= $x($h['subtitle']) ?></p>
+      <div class="hero-cta rv" style="--d:3">
+        <?php if ($telHref && trim($h['btn1']) !== ''): ?><a class="btn btn-p" href="<?= e($telHref) ?>"><i class="bi bi-telephone-fill"></i><?= $x($h['btn1']) ?></a><?php endif; ?>
+        <?php if (trim($h['btn2']) !== ''): ?><a class="btn btn-wa" href="<?= e($wa('Hi, I need a spare part.')) ?>" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i><?= $x($h['btn2']) ?></a><?php endif; ?>
+        <a class="btn btn-ghost" href="#products"><i class="bi bi-grid"></i>Browse parts</a>
+      </div>
+      <?php if ($chips = site_lines($h['chips'])): ?>
+      <div class="chips rv" style="--d:4"><?php foreach ($chips as $c): ?><span><i class="bi bi-check-circle-fill"></i><?= $x($c) ?></span><?php endforeach; ?></div>
+      <?php endif; ?>
+    </div>
+    <div class="hero-art rv" style="--d:2">
+      <?php $st = $S['stats']['items'][0] ?? null; if ($st): ?>
+      <div class="float-card f1"><i class="bi <?= e($st['icon']) ?>"></i><div><b><?= $x($st['value']) ?></b><small><?= $x($st['label']) ?></small></div></div>
+      <?php endif; ?>
+      <div class="float-card f2"><i class="bi bi-shield-check"></i><div><b>Genuine</b><small>OEM quality parts</small></div></div>
+      <?php if ($img): ?>
+        <div class="hero-photo"><img src="<?= e($img) ?>" alt="<?= $x($h['title'] . ' ' . $h['highlight']) ?>" fetchpriority="high"></div>
+      <?php else: ?>
+      <svg viewBox="0 0 560 560" role="img" aria-label="Engine gears and piston illustration">
+        <defs>
+          <linearGradient id="hm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4f7fb"/><stop offset=".5" stop-color="#a3aebf"/><stop offset="1" stop-color="#4a5468"/></linearGradient>
+          <linearGradient id="hp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--p)"/><stop offset="1" stop-color="var(--s)"/></linearGradient>
+          <linearGradient id="hd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--art-g1)"/><stop offset="1" stop-color="var(--art-g2)"/></linearGradient>
+          <radialGradient id="hg"><stop offset="0" stop-color="var(--p)" stop-opacity=".55"/><stop offset="1" stop-color="var(--p)" stop-opacity="0"/></radialGradient>
+          <filter id="hs" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="18" stdDeviation="16" flood-color="#000" flood-opacity=".35"/></filter>
+        </defs>
+        <circle cx="280" cy="280" r="250" fill="url(#hg)"/>
+        <g class="orbit"><circle cx="280" cy="280" r="262" fill="none" stroke="url(#hp)" stroke-width="1.5" stroke-dasharray="4 14" opacity=".7"/><circle cx="280" cy="18" r="7" fill="var(--p)"/><circle cx="542" cy="280" r="5" fill="var(--s)"/></g>
+        <g filter="url(#hs)">
+          <path class="spin" d="<?= $gearBig ?>" fill="url(#hd)"/>
+          <circle cx="280" cy="280" r="150" fill="none" stroke="url(#hp)" stroke-width="3" opacity=".8"/>
+          <circle cx="280" cy="280" r="138" fill="var(--art-core)"/>
+          <path class="spin rev" d="<?= $gearSmall ?>" fill="url(#hp)"/><circle cx="452" cy="116" r="30" fill="var(--art-core)"/><circle cx="452" cy="116" r="13" fill="url(#hm)"/>
+          <path class="spin fast" d="<?= $gearTiny ?>" fill="url(#hm)"/><circle cx="120" cy="450" r="22" fill="var(--art-core)"/>
+          <!-- cylinder + piston -->
+          <rect x="214" y="150" width="132" height="230" rx="14" fill="var(--art-cyl)" stroke="url(#hm)" stroke-width="5"/>
+          <g class="piston">
+            <rect x="226" y="176" width="108" height="92" rx="12" fill="url(#hm)"/>
+            <rect x="226" y="192" width="108" height="5" fill="#2a3242"/><rect x="226" y="204" width="108" height="5" fill="#2a3242"/><rect x="226" y="216" width="108" height="5" fill="var(--p)"/>
+            <circle cx="280" cy="242" r="13" fill="var(--art-ink)"/><circle cx="280" cy="242" r="6" fill="url(#hm)"/>
+            <path d="M270 246 L290 246 L300 352 L260 352Z" fill="url(#hm)" opacity=".92"/>
+            <circle cx="280" cy="356" r="22" fill="url(#hm)"/><circle cx="280" cy="356" r="10" fill="var(--art-ink)"/>
+          </g>
+          <!-- spark plug + spark -->
+          <rect x="270" y="112" width="20" height="42" rx="5" fill="#eef1f6"/><rect x="264" y="140" width="32" height="14" rx="3" fill="url(#hm)"/><rect x="276" y="98" width="8" height="16" rx="3" fill="url(#hm)"/>
+          <g class="spark"><path d="M280 160 l-10 14 h8 l-6 14 l16 -18 h-8 l6 -10z" fill="#ffd166"/><circle cx="280" cy="176" r="22" fill="#ffd166" opacity=".25"/></g>
+        </g>
+      </svg>
+      <?php endif; ?>
+    </div>
+  </div>
+</header>
+<?php
 }
-usort($topPending, fn($a, $b) => $b['bal'] <=> $a['bal']);
-$topPending = array_slice($topPending, 0, 6);
 
-function stat_card($label, $value, $sub = '', $icon = 'bi-cash', $color = 'var(--brand)') {
-    echo '<div class="col-6 col-lg-3"><div class="card stat-card h-100" style="border-left-color:' . $color . '"><div class="card-body">';
-    echo '<div class="stat-label">' . e($label) . '</div>';
-    echo '<div class="stat-value">' . $value . '</div>';
-    if ($sub) echo '<div class="text-muted small">' . e($sub) . '</div>';
-    echo '</div></div></div>';
+function sec_stats(array $S, callable $x): void
+{
+    $items = array_filter($S['stats']['items'], fn($i) => trim((string) ($i['value'] ?? '')) !== '');
+    if (!$items) return; ?>
+<section class="stats"><div class="wrap"><div class="stats-grid">
+  <?php foreach (array_values($items) as $n => $i): ?>
+  <div class="stat rv" style="--d:<?= $n ?>"><i class="bi <?= e($i['icon'] ?: 'bi-star') ?>"></i><div><b data-count><?= $x($i['value']) ?></b><span><?= $x($i['label']) ?></span></div></div>
+  <?php endforeach; ?>
+</div></div></section>
+<?php
+}
+
+function sec_head(array $sec, callable $x): void
+{ ?>
+  <div class="sec-head">
+    <?php if (trim((string) ($sec['kicker'] ?? '')) !== ''): ?><span class="kicker rv"><?= $x($sec['kicker']) ?></span><?php endif; ?>
+    <h2 class="rv" style="--d:1"><?= $x($sec['title'] ?? '') ?></h2>
+    <?php if (trim((string) ($sec['subtitle'] ?? '')) !== ''): ?><p class="rv" style="--d:2"><?= $x($sec['subtitle']) ?></p><?php endif; ?>
+  </div>
+<?php
+}
+
+function sec_products(array $S, callable $x, callable $wa): void
+{
+    $P = $S['products']; ?>
+<section class="sec" id="products"><div class="wrap">
+  <?php sec_head($P, $x); ?>
+  <div class="products">
+    <?php foreach ($P['items'] as $n => $it): $img = site_img($it['image'] ?? ''); ?>
+    <article class="product rv" style="--d:<?= $n % 4 ?>">
+      <div class="ph">
+        <?php if ($img): ?><img src="<?= e($img) ?>" alt="<?= $x($it['title']) ?>" loading="lazy"><?php endif; ?>
+        <?php if (trim((string) ($it['tag'] ?? '')) !== ''): ?><span class="tag"><?= $x($it['tag']) ?></span><?php endif; ?>
+      </div>
+      <div class="body">
+        <h3><?= $x($it['title']) ?></h3>
+        <p><?= $x($it['text']) ?></p>
+        <a class="ask" href="<?= e($wa('Hi, I need ' . site_text($it['title']) . '. Is it available?')) ?>" target="_blank" rel="noopener">Ask price <i class="bi bi-arrow-right"></i></a>
+      </div>
+    </article>
+    <?php endforeach; ?>
+  </div>
+</div></section>
+<?php
+}
+
+function sec_services(array $S, callable $x): void
+{
+    $F = $S['services']; ?>
+<section class="sec alt" id="services"><div class="wrap">
+  <?php sec_head($F, $x); ?>
+  <div class="features">
+    <?php foreach ($F['items'] as $n => $it): ?>
+    <div class="feature rv" style="--d:<?= $n % 3 ?>">
+      <span class="no"><?= sprintf('%02d', $n + 1) ?></span>
+      <div class="ic"><i class="bi <?= e($it['icon'] ?: 'bi-star') ?>"></i></div>
+      <h3><?= $x($it['title']) ?></h3>
+      <p><?= $x($it['text']) ?></p>
+    </div>
+    <?php endforeach; ?>
+  </div>
+</div></section>
+<?php
+}
+
+function sec_brands(array $S, callable $x): void
+{
+    $B = $S['brands']; $list = site_lines($B['list']);
+    if (!$list) return;
+    $half = (int) ceil(count($list) / 2);
+    $rows = count($list) > 7 ? [array_slice($list, 0, $half), array_slice($list, $half)] : [$list]; ?>
+<section class="sec" id="brands"><div class="wrap">
+  <?php sec_head($B, $x); ?>
+</div>
+  <?php foreach ($rows as $row): $row = array_merge($row, $row, $row, $row); ?>
+  <div class="marquee" aria-label="Brands"><div class="marquee-track">
+    <?php foreach (array_merge($row, $row) as $b): ?><span class="brand-pill"><?= $x($b) ?></span><?php endforeach; ?>
+  </div></div>
+  <?php endforeach; ?>
+</section>
+<?php
+}
+
+function sec_about(array $S, callable $x): void
+{
+    $A = $S['about']; $img = site_img($A['image']); ?>
+<section class="sec about alt" id="about"><div class="wrap">
+  <div class="about-pic rv">
+    <?php if ($img): ?><div class="art"><img src="<?= e($img) ?>" alt="<?= $x($A['title']) ?>" loading="lazy"></div><?php endif; ?>
+    <?php if (trim((string) $A['badge_value']) !== ''): ?><div class="about-badge"><b data-count><?= $x($A['badge_value']) ?></b><span><?= $x($A['badge_label']) ?></span></div><?php endif; ?>
+  </div>
+  <div class="txt">
+    <span class="kicker rv"><?= $x($A['kicker']) ?></span>
+    <h2 class="rv" style="--d:1"><?= $x($A['title']) ?></h2>
+    <?php foreach (preg_split('/\R\s*\R/', trim((string) $A['text'])) as $para): if (trim($para) === '') continue; ?>
+      <p class="rv" style="--d:2"><?= nl2br($x(trim($para))) ?></p>
+    <?php endforeach; ?>
+    <?php if ($pts = site_lines($A['points'])): ?>
+    <ul class="ticks"><?php foreach ($pts as $n => $pt): ?><li class="rv" style="--d:<?= $n + 2 ?>"><i class="bi bi-check-lg"></i><?= $x($pt) ?></li><?php endforeach; ?></ul>
+    <?php endif; ?>
+    <a class="btn btn-p rv" href="#contact"><i class="bi bi-geo-alt-fill"></i>Visit the shop</a>
+  </div>
+</div></section>
+<?php
+}
+
+function sec_gallery(array $S, callable $x): void
+{
+    $G = $S['gallery']; ?>
+<section class="sec" id="gallery"><div class="wrap">
+  <?php sec_head($G, $x); ?>
+  <div class="gallery">
+    <?php foreach ($G['items'] as $n => $it): if (!($img = site_img($it['image'] ?? ''))) continue; ?>
+    <figure class="rv" style="--d:<?= $n % 4 ?>" data-full="<?= e($img) ?>" tabindex="0">
+      <img src="<?= e($img) ?>" alt="<?= $x($it['caption'] ?? '') ?>" loading="lazy">
+      <?php if (trim((string) ($it['caption'] ?? '')) !== ''): ?><figcaption><?= $x($it['caption']) ?></figcaption><?php endif; ?>
+    </figure>
+    <?php endforeach; ?>
+  </div>
+</div></section>
+<?php
+}
+
+function sec_testimonials(array $S, callable $x): void
+{
+    $R = $S['testimonials']; ?>
+<section class="sec alt" id="testimonials"><div class="wrap">
+  <?php sec_head($R, $x); ?>
+  <div class="reviews">
+    <?php foreach ($R['items'] as $n => $it): $r = max(1, min(5, (int) ($it['rating'] ?? 5))); ?>
+    <figure class="review rv" style="--d:<?= $n % 3 ?>; margin:0">
+      <span class="q"><i class="bi bi-quote"></i></span>
+      <div class="stars" aria-label="<?= $r ?> out of 5"><?= str_repeat('★', $r) . str_repeat('☆', 5 - $r) ?></div>
+      <p><?= $x($it['text']) ?></p>
+      <figcaption class="who"><span class="av"><?= e(mb_strtoupper(mb_substr(trim((string) $it['name']), 0, 1))) ?></span><div><b><?= $x($it['name']) ?></b><small><?= $x($it['place']) ?></small></div></figcaption>
+    </figure>
+    <?php endforeach; ?>
+  </div>
+</div></section>
+<?php
+}
+
+function sec_cta(array $S, callable $x, callable $wa): void
+{
+    $C = $S['cta']; ?>
+<section class="sec" id="cta" style="padding-bottom:0"><div class="wrap">
+  <div class="cta-band rv">
+    <svg class="gear-bg" viewBox="0 0 300 300" aria-hidden="true"><path class="spin" d="<?= site_gear_path(150, 150, 140, 118, 16) ?>" fill="#fff"/></svg>
+    <div><h2><?= $x($C['title']) ?></h2><p><?= $x($C['text']) ?></p></div>
+    <a class="btn btn-light" href="<?= e($wa('Hi, I need a spare part.')) ?>" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i><?= $x($C['button']) ?></a>
+  </div>
+</div></section>
+<?php
+}
+
+function sec_contact(array $S, callable $x, array $c): void
+{
+    $K = $S['contact'];
+    $mapQ = trim((string) $K['map_query']) ?: preg_replace('/\s+/', ' ', $c['address']); ?>
+<section class="sec" id="contact"><div class="wrap">
+  <?php sec_head($K, $x); ?>
+  <div class="contact-grid">
+    <div class="info-card rv">
+      <?php if ($c['address'] !== ''): ?><div class="info-row"><i class="bi bi-geo-alt-fill"></i><div><small>Address</small><?= nl2br(e($c['address'])) ?></div></div><?php endif; ?>
+      <?php if ($c['phone'] !== ''): ?><div class="info-row"><i class="bi bi-telephone-fill"></i><div><small>Phone</small><a href="<?= e($c['tel']) ?>"><?= e($c['phoneShow']) ?></a></div></div><?php endif; ?>
+      <?php if ($c['email'] !== ''): ?><div class="info-row"><i class="bi bi-envelope-fill"></i><div><small>Email</small><a href="mailto:<?= e($c['email']) ?>"><?= e($c['email']) ?></a></div></div><?php endif; ?>
+      <?php if ($hours = site_lines($K['hours'])): ?><div class="info-row"><i class="bi bi-clock-fill"></i><div><small>Opening hours</small><?= implode('<br>', array_map($x, $hours)) ?></div></div><?php endif; ?>
+      <?php if (!empty($K['show_gstin']) && $c['gstin'] !== ''): ?><div class="info-row"><i class="bi bi-receipt"></i><div><small>GSTIN</small><?= e($c['gstin']) ?></div></div><?php endif; ?>
+      <?php if (!empty($K['map']) && $mapQ !== ''): ?>
+      <div class="map"><iframe src="https://www.google.com/maps?q=<?= e(rawurlencode($mapQ)) ?>&amp;output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Map to the shop"></iframe></div>
+      <?php endif; ?>
+    </div>
+    <?php if (!empty($K['form'])): ?>
+    <form class="form-card rv" style="--d:1" id="enquiry" data-wa="<?= e($c['wa']) ?>">
+      <h3>Send an enquiry</h3>
+      <p>Tell us the part and your vehicle — we will reply on WhatsApp with price and availability.</p>
+      <div class="field-row">
+        <div class="field"><label for="eqName">Your name</label><input id="eqName" name="name" required autocomplete="name" placeholder="Name"></div>
+        <div class="field"><label for="eqPhone">Phone</label><input id="eqPhone" name="phone" type="tel" autocomplete="tel" placeholder="Mobile number"></div>
+      </div>
+      <div class="field"><label for="eqVehicle">Vehicle</label><input id="eqVehicle" name="vehicle" placeholder="e.g. TVS XL100 2019 / Mahindra Bolero"></div>
+      <div class="field"><label for="eqPart">Part you need</label><textarea id="eqPart" name="part" rows="3" required placeholder="Part name, part number, or what is the problem"></textarea></div>
+      <button class="btn btn-wa" type="submit"><i class="bi bi-whatsapp"></i>Send on WhatsApp</button>
+    </form>
+    <?php endif; ?>
+  </div>
+</div></section>
+<?php
 }
 ?>
-<div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-3">
-  <h4 class="mb-0">Dashboard <span class="text-muted fs-6">· <?= date('D, d-M-Y') ?></span></h4>
-  <div class="d-flex align-items-end gap-2">
-    <form class="row g-2 align-items-end"><?= date_range_field($R, 'Period') ?></form>
-    <a href="<?= url('invoices/edit.php') ?>" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New Bill</a>
-  </div>
-</div>
+<!doctype html>
+<html lang="en" data-theme="<?= $mode === 'dark' ? 'dark' : 'light' ?>"<?= empty($T['animations']) ? ' class="no-anim"' : '' ?>>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><?= e($title) ?></title>
+<meta name="description" content="<?= e(site_text($S['seo']['description'])) ?>">
+<meta property="og:title" content="<?= e($title) ?>">
+<meta property="og:description" content="<?= e(site_text($S['seo']['description'])) ?>">
+<meta property="og:type" content="website">
+<?php if ($ogImg = company_logo_url()): ?><meta property="og:image" content="<?= e($ogImg) ?>"><?php endif; ?>
+<?= favicon_tags() ?>
+<?= site_theme_head() ?>
+<script type="application/ld+json"><?= json_encode(array_filter([
+    '@context' => 'https://schema.org', '@type' => 'AutoPartsStore', 'name' => $shop, 'description' => site_text($S['seo']['description']),
+    'telephone' => $phone ?: null, 'email' => $email ?: null, 'address' => $address ?: null, 'image' => company_logo_url() ?: null,
+]), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?></script>
+</head>
+<body>
+<div class="progress" aria-hidden="true"></div>
 
-<div class="row g-3 mb-1">
-  <?php
-  stat_card('Sale', inr($sale), "$bills bill(s) · GST " . inr($gstRange), 'bi-receipt', '#0d4b8f');
-  stat_card('Collected', inr($collected), 'cash + part payments', 'bi-wallet2', '#1e7e34');
-  stat_card('Purchases', inr($purchase), "$purchaseN bill(s)", 'bi-truck', '#6f42c1');
-  stat_card('Expenses', inr($expense), '', 'bi-cash-stack', '#c0392b');
-  ?>
-</div>
-<div class="row g-3 mb-4">
-  <?php
-  stat_card("Customer Pending", inr($custPending), 'to collect', 'bi-people', '#d97706');
-  stat_card("Supplier Dues", inr($suppPending), 'to pay', 'bi-building', '#b45309');
-  stat_card("Low Stock Items", $lowStockCount, 'at / below reorder level', 'bi-box-seam', '#c0392b');
-  stat_card("Service Reminders", $dueRemCount, 'due within 7 days', 'bi-whatsapp', '#1e7e34');
-  ?>
-</div>
-
-<div class="row g-3">
-  <div class="col-lg-6">
-    <div class="card">
-      <div class="card-header d-flex justify-content-between"><span>Bills · <?= e($R['label']) ?></span><a href="<?= url('invoices/index.php?' . $rangeQs) ?>" class="small">All →</a></div>
-      <div class="table-responsive">
-        <table class="table table-sm mb-0">
-          <thead><tr><th>No.</th><th>Date</th><th>Customer</th><th class="num">Total</th><th>Status</th></tr></thead>
-          <tbody>
-          <?php foreach ($recent as $r): ?>
-            <tr>
-              <td><a href="<?= url('invoices/view.php?id=' . $r['id']) ?>"><?= e($r['invoice_no']) ?></a></td>
-              <td><?= date('d-M-Y', strtotime($r['invoice_date'])) ?></td>
-              <td><?= e($r['cust'] ?: $r['customer_name'] ?: 'Walk-in') ?></td>
-              <td class="num"><?= money($r['total']) ?></td>
-              <td><span class="badge badge-soft-<?= $r['status'] === 'paid' ? 'success' : ($r['status'] === 'partial' ? 'warning' : 'danger') ?>"><?= $r['status'] ?></span></td>
-            </tr>
-          <?php endforeach; ?>
-          <?php if (!$recent): ?><tr><td colspan="5" class="text-muted text-center py-3">No bills in this period</td></tr><?php endif; ?>
-          </tbody>
-        </table>
-      </div>
+<nav class="nav" aria-label="Main">
+  <div class="wrap">
+    <?= site_brand_html('#home') ?>
+    <ul class="menu" id="menu">
+      <?php foreach ($menu as $k => $label): ?><li><a href="#<?= $k ?>"><?= $label ?></a></li><?php endforeach; ?>
+    </ul>
+    <div class="nav-actions">
+      <?php if (!empty($T['toggle'])): ?><button class="icon-btn" type="button" id="themeBtn" aria-label="Switch light / dark"><i class="bi bi-moon-stars-fill"></i></button><?php endif; ?>
+      <?php if ($telHref): ?><a class="btn btn-p btn-sm nav-call" href="<?= e($telHref) ?>"><i class="bi bi-telephone-fill"></i><?= e($phoneShow) ?></a><?php endif; ?>
+      <button class="icon-btn burger" type="button" id="burger" aria-label="Menu" aria-controls="menu" aria-expanded="false"><i class="bi bi-list"></i></button>
     </div>
   </div>
+</nav>
 
-  <div class="col-lg-6">
-    <div class="card mb-3">
-      <div class="card-header d-flex justify-content-between"><span>Top Pending Customers</span><a href="<?= url('customers/index.php?filter=pending') ?>" class="small">All →</a></div>
-      <div class="table-responsive">
-        <table class="table table-sm mb-0">
-          <tbody>
-          <?php foreach ($topPending as $c): ?>
-            <tr>
-              <td><a href="<?= url('customers/view.php?id=' . $c['id']) ?>"><?= e($c['name']) ?></a> <span class="text-muted small"><?= e($c['phone']) ?></span></td>
-              <td class="num text-danger fw-semibold"><?= money($c['bal']) ?></td>
-              <td class="text-end" style="width:1%">
-                <?php if ((string) $c['phone'] !== ''): ?>
-                <a class="btn btn-sm btn-outline-success" target="_blank"
-                   href="<?= e(wa_link($c['phone'], strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => company_name(), '{amount}' => money($c['bal'])]))) ?>"><i class="bi bi-whatsapp"></i></a>
-                <?php endif; ?>
-              </td>
-            </tr>
-          <?php endforeach; ?>
-          <?php if (!$topPending): ?><tr><td class="text-muted text-center py-3">Nothing pending 🎉</td></tr><?php endif; ?>
-          </tbody>
-        </table>
+<?php
+$contactInfo = ['address' => $address, 'phone' => $phone, 'phoneShow' => $phoneShow, 'tel' => $telHref, 'email' => $email, 'gstin' => $gstin, 'wa' => $waNumber];
+foreach ($S['order'] as $k) {
+    if (!$on($k)) continue;
+    match ($k) {
+        'hero' => sec_hero($S, $x, $wa, $telHref),
+        'stats' => sec_stats($S, $x),
+        'products' => sec_products($S, $x, $wa),
+        'services' => sec_services($S, $x),
+        'brands' => sec_brands($S, $x),
+        'about' => sec_about($S, $x),
+        'gallery' => sec_gallery($S, $x),
+        'testimonials' => sec_testimonials($S, $x),
+        'cta' => sec_cta($S, $x, $wa),
+        'contact' => sec_contact($S, $x, $contactInfo),
+        default => null,
+    };
+}
+?>
+
+<footer class="foot">
+  <svg class="foot-gear" viewBox="0 0 300 300" aria-hidden="true"><path class="spin" d="<?= site_gear_path(150, 150, 140, 118, 16) ?>"/></svg>
+  <div class="wrap">
+    <div class="foot-grid">
+      <div>
+        <?= site_brand_html('#home') ?>
+        <p><?= $x($S['footer']['about']) ?></p>
+      </div>
+      <div>
+        <h4>Quick links</h4>
+        <ul><?php foreach ($menu as $k => $label): ?><li><a href="#<?= $k ?>"><?= $label ?></a></li><?php endforeach; ?></ul>
+      </div>
+      <div>
+        <h4>Get in touch</h4>
+        <ul>
+          <?php if ($phone): ?><li><a href="<?= e($telHref) ?>"><i class="bi bi-telephone me-1"></i> <?= e($phoneShow) ?></a></li><?php endif; ?>
+          <?php if ($waNumber): ?><li><a href="<?= e($wa()) ?>" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> WhatsApp</a></li><?php endif; ?>
+          <?php if ($email): ?><li><a href="mailto:<?= e($email) ?>"><i class="bi bi-envelope"></i> <?= e($email) ?></a></li><?php endif; ?>
+          <?php if ($address): ?><li><i class="bi bi-geo-alt"></i> <?= e($address) ?></li><?php endif; ?>
+        </ul>
       </div>
     </div>
-
-    <div class="card">
-      <div class="card-header d-flex justify-content-between"><span>Low Stock</span><a href="<?= url('items/index.php?filter=low') ?>" class="small">All →</a></div>
-      <div class="table-responsive">
-        <table class="table table-sm mb-0">
-          <tbody>
-          <?php foreach ($lowStock as $it): ?>
-            <tr>
-              <td><a href="<?= url('items/edit.php?id=' . $it['id']) ?>"><?= e($it['part_number']) ?></a> — <?= e($it['name']) ?></td>
-              <td class="num"><span class="badge badge-soft-danger"><?= rtrim(rtrim($it['stock_qty'], '0'), '.') ?></span> <span class="text-muted small">/ <?= rtrim(rtrim($it['reorder_level'], '0'), '.') ?></span></td>
-            </tr>
-          <?php endforeach; ?>
-          <?php if (!$lowStock): ?><tr><td class="text-muted text-center py-3">All good 👍</td></tr><?php endif; ?>
-          </tbody>
-        </table>
-      </div>
+    <div class="foot-bottom">
+      <span>&copy; <?= date('Y') ?> <?= e($shop) ?>. All rights reserved.</span>
+      <span class="foot-links">
+        <?php if (!empty($S['footer']['login_link'])): ?><a href="<?= url('admin/login.php') ?>"><i class="bi bi-lock"></i> Staff login</a><?php endif; ?>
+        <span class="credit">
+          <span>&copy; <?= date('Y') ?> Code We Media</span>
+          <span class="credit-logo" title="Code We Media">
+            <img class="mono" src="<?= url('assets/img/codewemedia-mono.png') ?>" alt="Code We Media">
+            <img class="color" src="<?= url('assets/img/codewemedia.png') ?>" alt="" aria-hidden="true">
+          </span>
+        </span>
+      </span>
     </div>
   </div>
-</div>
+</footer>
 
-<?php if ($dueReminders): ?>
-<div class="card mt-3">
-  <div class="card-header d-flex justify-content-between"><span>Upcoming Service Reminders</span><a href="<?= url('reminders/index.php') ?>" class="small">All →</a></div>
-  <div class="table-responsive">
-    <table class="table table-sm mb-0">
-      <thead><tr><th>Customer</th><th>Vehicle</th><th>Type</th><th>Due</th><th></th></tr></thead>
-      <tbody>
-      <?php foreach ($dueReminders as $r):
-        $cust = one("SELECT name, whatsapp, phone FROM customers WHERE id = ?", [$r['customer_id']]);
-        $ph = $cust['whatsapp'] ?: $cust['phone'];
-        $msg = strtr(setting('service_msg_' . $r['service_type'], setting('service_msg_general', '')), [
-          '{name}' => $cust['name'], '{vehicle}' => $r['vehicle_no'], '{due}' => date('d-M-Y', strtotime($r['due_date'])),
-          '{company}' => company_name(), '{phone}' => setting('company_phone', ''),
-        ]);
-      ?>
-        <tr>
-          <td><?= e($cust['name']) ?></td>
-          <td><?= e($r['vehicle_no']) ?></td>
-          <td><span class="badge bg-secondary"><?= ucfirst($r['service_type']) ?></span></td>
-          <td class="<?= $r['due_date'] < $today ? 'text-danger fw-semibold' : '' ?>"><?= date('d-M-Y', strtotime($r['due_date'])) ?></td>
-          <td class="text-end"><a class="btn btn-sm btn-outline-success" target="_blank" href="<?= e(wa_link($ph, $msg)) ?>"><i class="bi bi-whatsapp"></i> Send</a></td>
-        </tr>
-      <?php endforeach; ?>
-      </tbody>
-    </table>
-  </div>
+<div class="fab">
+  <button class="top" type="button" aria-label="Back to top"><i class="bi bi-arrow-up"></i></button>
+  <?php if ($waNumber): ?><a href="<?= e($wa('Hi, I need a spare part.')) ?>" target="_blank" rel="noopener" aria-label="Chat on WhatsApp"><i class="bi bi-whatsapp"></i></a><?php endif; ?>
 </div>
-<?php endif; ?>
+<div class="lightbox" role="dialog" aria-modal="true" aria-label="Picture"><button class="icon-btn" type="button" aria-label="Close"><i class="bi bi-x-lg"></i></button><div><img alt=""><p></p></div></div>
 
-<?php require_once __DIR__ . '/includes/footer.php'; ?>
+<script src="<?= url('assets/site/site.js') . '?v=' . filemtime(__DIR__ . '/assets/site/site.js') ?>" defer></script>
+</body>
+</html>

@@ -387,7 +387,7 @@ $dbBar = $hasConfig && !$connErr && !$reqFail && $step > 0
         <p class="small text-muted mb-4">New install but this is not your shop? It is connected to the wrong database —
           <a href="<?= url('install.php?db=edit') ?>">use a different database</a>.</p>
       <?php endif; ?>
-      <a class="btn btn-primary btn-lg px-5" href="<?= url('login.php' . ($u !== '' ? '?u=' . urlencode($u) : '')) ?>">Sign in <i class="bi bi-box-arrow-in-right"></i></a>
+      <a class="btn btn-primary btn-lg px-5" href="<?= url('admin/login.php' . ($u !== '' ? '?u=' . urlencode($u) : '')) ?>">Sign in <i class="bi bi-box-arrow-in-right"></i></a>
       <?php if ($dbNote): ?><div class="alert alert-warning small mt-4 mb-0"><?= e($dbNote) ?></div><?php endif; ?>
     </div>
   <?php endif; ?>

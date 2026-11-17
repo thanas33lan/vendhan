@@ -15,61 +15,63 @@ $NAV = $NAV ?? '';
 $HU = url('assets/hope-ui/');
 
 $links = [
-    'quick'      => ['invoices/quick.php',     'Quick Bill', 'bi-lightning-charge'],
-    'dashboard'  => ['index.php',              'Dashboard',  'bi-speedometer2'],
-    'invoices'   => ['invoices/index.php',     'Billing',    'bi-receipt'],
-    'daybills'   => ['invoices/day_bills.php', 'Day Bills',  'bi-calendar-check'],
-    'quotations' => ['quotations/index.php',   'Quotations', 'bi-file-earmark-text'],
-    'items'      => ['items/index.php',        'Stock',      'bi-box-seam'],
-    'purchases'  => ['purchases/index.php',    'Purchases',  'bi-truck'],
-    'customers'  => ['customers/index.php',    'Customers',  'bi-people'],
-    'suppliers'  => ['suppliers/index.php',    'Suppliers',  'bi-building'],
-    'expenses'   => ['expenses/index.php',     'Expenses',   'bi-cash-stack'],
-    'reminders'  => ['reminders/index.php',    'Reminders',  'bi-whatsapp'],
-    'reports'    => ['reports/index.php',      'Reports',    'bi-bar-chart'],
-    'gstmonth'   => ['reports/gst_month.php',  'GST Monthly', 'bi-file-earmark-spreadsheet'],
+    'quick'      => ['admin/invoices/quick.php',     'Quick Bill', 'bi-lightning-charge'],
+    'dashboard'  => ['admin/index.php',             'Dashboard',  'bi-speedometer2'],
+    'invoices'   => ['admin/invoices/index.php',     'Billing',    'bi-receipt'],
+    'daybills'   => ['admin/invoices/day_bills.php', 'Day Bills',  'bi-calendar-check'],
+    'quotations' => ['admin/quotations/index.php',   'Quotations', 'bi-file-earmark-text'],
+    'items'      => ['admin/items/index.php',        'Stock',      'bi-box-seam'],
+    'purchases'  => ['admin/purchases/index.php',    'Purchases',  'bi-truck'],
+    'customers'  => ['admin/customers/index.php',    'Customers',  'bi-people'],
+    'suppliers'  => ['admin/suppliers/index.php',    'Suppliers',  'bi-building'],
+    'expenses'   => ['admin/expenses/index.php',     'Expenses',   'bi-cash-stack'],
+    'reminders'  => ['admin/reminders/index.php',    'Reminders',  'bi-whatsapp'],
+    'reports'    => ['admin/reports/index.php',      'Reports',    'bi-bar-chart'],
+    'gstmonth'   => ['admin/reports/gst_month.php',  'GST Monthly', 'bi-file-earmark-spreadsheet'],
+    'site'       => ['admin/site/index.php',   'Website',    'bi-globe2'],
 ];
 
 // menu pages the role may open
 $NAV_PERMS = ['quick' => 'bills.quick', 'dashboard' => 'dashboard.view', 'invoices' => 'bills.view', 'daybills' => 'daybills.view',
               'quotations' => 'quotes.view', 'items' => 'items.view', 'purchases' => 'purchases.view', 'customers' => 'customers.view',
               'suppliers' => 'suppliers.view', 'expenses' => 'expenses.view', 'reminders' => 'reminders.view',
-              'reports' => 'reports.view', 'gstmonth' => 'reports.gst'];
+              'reports' => 'reports.view', 'gstmonth' => 'reports.gst', 'site' => 'site.manage'];
 $links = array_filter($links, fn($k) => can($NAV_PERMS[$k]), ARRAY_FILTER_USE_KEY);
 
 // Keyboard shortcuts: "G then <key>" opens a menu page, "N then <key>" starts something new.
 // Shown as badges in the side menu and listed in the Ctrl+K page finder (assets/js/shortcuts.js).
 $NAV_KEYS = ['quick' => 'Q', 'dashboard' => 'D', 'invoices' => 'B', 'daybills' => 'Y', 'quotations' => 'O', 'items' => 'S',
              'purchases' => 'P', 'customers' => 'C', 'suppliers' => 'U', 'expenses' => 'E', 'reminders' => 'R',
-             'reports' => 'T', 'gstmonth' => 'M', 'settings' => 'A', 'logout' => 'L'];
+             'reports' => 'T', 'gstmonth' => 'M', 'site' => 'W', 'settings' => 'A', 'logout' => 'L'];
 $finder = [];
 foreach ($links as $k => [$href, $label, $icon]) {
     $finder[] = ['group' => 'Pages', 'label' => $label, 'href' => url($href), 'icon' => $icon, 'keys' => 'G ' . $NAV_KEYS[$k]];
 }
-if (can('settings.view')) $finder[] = ['group' => 'Pages', 'label' => 'Settings', 'href' => url('settings/index.php'), 'icon' => 'bi-sliders', 'keys' => 'G A'];
+if (can('settings.view')) $finder[] = ['group' => 'Pages', 'label' => 'Settings', 'href' => url('admin/settings/index.php'), 'icon' => 'bi-sliders', 'keys' => 'G A'];
 foreach ([
-    ['New Bill (full form)',        'invoices/edit.php',     'bi-receipt',             'N B', 'invoice create',         'bills.create'],
-    ['New Quotation',               'quotations/edit.php',   'bi-file-earmark-plus',   'N O', 'estimate quote',         'quotes.create'],
-    ['New Purchase Entry',          'purchases/edit.php',    'bi-truck',               'N P', 'stock in supplier bill', 'purchases.create'],
-    ['Purchase from Bill Photo',    'purchases/scan.php',    'bi-camera',              'N F', 'scan photo image',       'purchases.scan'],
-    ['New Customer',                'customers/edit.php',    'bi-person-plus',         'N C', 'add customer dealer',    'customers.create'],
-    ['New Supplier',                'suppliers/edit.php',    'bi-building-add',        'N U', 'add supplier vendor',    'suppliers.create'],
-    ['New Item / Product',          'items/edit.php',        'bi-box-seam',            'N I', 'add stock part product', 'items.create'],
-    ['Import Items from CSV',       'items/import.php',      'bi-upload',              '',    'excel upload',           'items.import'],
-    ['Add Expense',                 'expenses/index.php',    'bi-cash-stack',          'N E', 'spend',                  'expenses.add'],
+    ['New Bill (full form)',        'admin/invoices/edit.php',     'bi-receipt',             'N B', 'invoice create',         'bills.create'],
+    ['New Quotation',               'admin/quotations/edit.php',   'bi-file-earmark-plus',   'N O', 'estimate quote',         'quotes.create'],
+    ['New Purchase Entry',          'admin/purchases/edit.php',    'bi-truck',               'N P', 'stock in supplier bill', 'purchases.create'],
+    ['Purchase from Bill Photo',    'admin/purchases/scan.php',    'bi-camera',              'N F', 'scan photo image',       'purchases.scan'],
+    ['New Customer',                'admin/customers/edit.php',    'bi-person-plus',         'N C', 'add customer dealer',    'customers.create'],
+    ['New Supplier',                'admin/suppliers/edit.php',    'bi-building-add',        'N U', 'add supplier vendor',    'suppliers.create'],
+    ['New Item / Product',          'admin/items/edit.php',        'bi-box-seam',            'N I', 'add stock part product', 'items.create'],
+    ['Import Items from CSV',       'admin/items/import.php',      'bi-upload',              '',    'excel upload',           'items.import'],
+    ['Add Expense',                 'admin/expenses/index.php',    'bi-cash-stack',          'N E', 'spend',                  'expenses.add'],
 ] as [$label, $href, $icon, $keys, $kw, $perm]) {
     if (!can($perm)) continue;
     $finder[] = ['group' => 'Create', 'label' => $label, 'href' => url($href), 'icon' => $icon, 'keys' => $keys, 'kw' => $kw];
 }
 foreach ([
-    ['Payment Due Reminders',       'reminders/index.php?tab=due',  'bi-currency-rupee', 'collect dues whatsapp'],
-    ['Reminder Sent Log',           'reminders/index.php?tab=log',  'bi-clock-history',  'history whatsapp'],
-    ['Service Reminders',           'reminders/index.php?tab=service', 'bi-tools',       'oil battery tyre'],
+    ['Payment Due Reminders',       'admin/reminders/index.php?tab=due',  'bi-currency-rupee', 'collect dues whatsapp'],
+    ['Reminder Sent Log',           'admin/reminders/index.php?tab=log',  'bi-clock-history',  'history whatsapp'],
+    ['Service Reminders',           'admin/reminders/index.php?tab=service', 'bi-tools',       'oil battery tyre'],
 ] as [$label, $href, $icon, $kw]) {
     if (!can('reminders.view')) break;
     $finder[] = ['group' => 'More', 'label' => $label, 'href' => url($href), 'icon' => $icon, 'keys' => '', 'kw' => $kw];
 }
-$finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('logout.php'), 'icon' => 'bi-box-arrow-right', 'keys' => 'G L', 'kw' => 'sign out exit logout'];
+$finder[] = ['group' => 'More', 'label' => 'Open the public website', 'href' => url(''), 'icon' => 'bi-box-arrow-up-right', 'keys' => '', 'kw' => 'site home page view'];
+$finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logout.php'), 'icon' => 'bi-box-arrow-right', 'keys' => 'G L', 'kw' => 'sign out exit logout'];
 ?>
 <!doctype html>
 <html lang="en" dir="ltr">
@@ -100,7 +102,7 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('logout.php'
 
 <aside class="sidebar sidebar-default sidebar-white sidebar-base navs-rounded-all d-print-none">
   <div class="sidebar-header brand-center d-flex align-items-center justify-content-center">
-    <a href="<?= url('index.php') ?>" class="navbar-brand brand-logo" aria-label="<?= e(company_name()) ?> — Dashboard">
+    <a href="<?= url('admin/index.php') ?>" class="navbar-brand brand-logo" aria-label="<?= e(company_name()) ?> — Dashboard">
       <span class="brand-halo" aria-hidden="true"></span>
       <span class="logo-main"><img src="<?= e(company_logo_url() ?: url('assets/img/logo-mark.svg')) ?>" alt="<?= e(company_name()) ?>"></span>
       <span class="brand-tip" role="tooltip"><span class="brand-tip-text"><?= e(company_name()) ?></span></span>
@@ -123,7 +125,7 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('logout.php'
         <?php endforeach; ?>
         <?php if (can('settings.view')): ?>
         <li class="nav-item">
-          <a class="nav-link <?= $NAV === 'settings' ? 'active' : '' ?>" href="<?= url('settings/index.php') ?>">
+          <a class="nav-link <?= $NAV === 'settings' ? 'active' : '' ?>" href="<?= url('admin/settings/index.php') ?>">
             <i class="icon"><i class="bi bi-sliders"></i></i>
             <span class="item-name">Settings</span>
             <kbd class="nav-key" title="Press G then A">G A</kbd>
@@ -131,7 +133,7 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('logout.php'
         </li>
         <?php endif; ?>
         <li class="nav-item">
-          <a class="nav-link" href="<?= url('logout.php') ?>">
+          <a class="nav-link" href="<?= url('admin/logout.php') ?>">
             <i class="icon"><i class="bi bi-box-arrow-right"></i></i>
             <span class="item-name">Log out</span>
             <kbd class="nav-key" title="Press G then L">G L</kbd>
@@ -151,7 +153,7 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('logout.php'
   <div class="position-relative">
     <nav class="nav navbar navbar-expand-lg navbar-light iq-navbar sticky-top d-print-none">
       <div class="container-fluid navbar-inner">
-        <a href="<?= url('index.php') ?>" class="navbar-brand d-lg-none d-flex align-items-center">
+        <a href="<?= url('admin/index.php') ?>" class="navbar-brand d-lg-none d-flex align-items-center">
           <img src="<?= e(company_logo_url() ?: url('assets/img/logo-mark.svg')) ?>" alt="" style="width:28px;height:28px;object-fit:contain">
           <span class="logo-title ms-2"><?= e(company_name()) ?></span>
         </a>
@@ -213,11 +215,12 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('logout.php'
                   <div class="small text-muted"><?= e($U['username'] ?? '') ?> &middot; <?= e($ROLE_NAME) ?></div>
                 </li>
                 <li><hr class="dropdown-divider mt-0"></li>
+                <li><a class="dropdown-item" href="<?= url('') ?>" target="_blank" rel="noopener"><i class="bi bi-globe2 me-2"></i>View website</a></li>
                 <?php if (can('settings.view')): ?>
-                <li><a class="dropdown-item" href="<?= url('settings/index.php') ?>"><i class="bi bi-sliders me-2"></i>Settings</a></li>
+                <li><a class="dropdown-item" href="<?= url('admin/settings/index.php') ?>"><i class="bi bi-sliders me-2"></i>Settings</a></li>
                 <li><hr class="dropdown-divider"></li>
                 <?php endif; ?>
-                <li><a class="dropdown-item" href="<?= url('logout.php') ?>"><i class="bi bi-box-arrow-right me-2"></i>Log out</a></li>
+                <li><a class="dropdown-item" href="<?= url('admin/logout.php') ?>"><i class="bi bi-box-arrow-right me-2"></i>Log out</a></li>
               </ul>
             </li>
           </ul>
@@ -234,7 +237,7 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('logout.php'
     $crumbs = [];
     if ($NAV !== 'dashboard') {
         if (isset($CRUMB_PARENT[$NAV], $links[$CRUMB_PARENT[$NAV]])) { [$h, $l, $i] = $links[$CRUMB_PARENT[$NAV]]; $crumbs[] = [url($h), $l, $i]; }
-        $sec = $NAV === 'settings' ? ['settings/index.php', 'Settings', 'bi-sliders'] : ($links[$NAV] ?? null);
+        $sec = $NAV === 'settings' ? ['admin/settings/index.php', 'Settings', 'bi-sliders'] : ($links[$NAV] ?? null);
         if ($sec) $crumbs[] = [url($sec[0]), $sec[1], $sec[2]];
         if (!$sec || strcasecmp($sec[1], $PAGE_TITLE) !== 0) $crumbs[] = [null, $PAGE_TITLE, ''];
     } else {
@@ -243,12 +246,12 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('logout.php'
     $last = count($crumbs) - 1;
     ?>
     <nav class="crumbs d-print-none" aria-label="Breadcrumb">
-      <button type="button" class="crumbs-back" onclick="history.length > 1 ? history.back() : location.href='<?= url('index.php') ?>'" title="Back (Alt+←)" aria-label="Go back">
+      <button type="button" class="crumbs-back" onclick="history.length > 1 ? history.back() : location.href='<?= url('admin/index.php') ?>'" title="Back (Alt+←)" aria-label="Go back">
         <i class="bi bi-arrow-left"></i>
       </button>
       <ol>
         <li class="crumb crumb-home" style="--i:0">
-          <a href="<?= url('index.php') ?>" title="Dashboard"><i class="bi bi-house-door-fill"></i><span class="visually-hidden">Home</span></a>
+          <a href="<?= url('admin/index.php') ?>" title="Dashboard"><i class="bi bi-house-door-fill"></i><span class="visually-hidden">Home</span></a>
         </li>
         <?php foreach ($crumbs as $n => [$href, $label, $icon]): ?>
         <li class="crumb<?= $n === $last ? ' crumb-current' : '' ?>" style="--i:<?= $n + 1 ?>"<?= $n === $last ? ' aria-current="page"' : '' ?>>

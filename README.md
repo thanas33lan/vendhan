@@ -25,7 +25,7 @@ PHP 8 + MySQL, no framework. Runs on Apache with the `vendhan` database.
 
 ## Roles & privileges
 
-Settings → **Users & Roles → Roles & privileges** (`settings/roles.php`) switches every page and action on or off per role.
+Settings → **Users & Roles → Roles & privileges** (`admin/settings/roles.php`) switches every page and action on or off per role.
 Everything is in the database — no files:
 
 | Table | What |
@@ -99,6 +99,25 @@ if you move the shop to another machine (they can be regenerated except uploads)
   sudo cp /var/www/vendhan/vendhan.conf /etc/apache2/sites-available/
   sudo a2ensite vendhan && sudo systemctl reload apache2
   ```
+
+## Public website (front page)
+
+`/vendhan/` (root `index.php`) is a public one-page website for the shop — no login. The billing software's
+software lives entirely under **`/vendhan/admin/`**: dashboard `admin/index.php`, sign-in `admin/login.php` (also linked in the
+website footer; the old `/vendhan/login.php` redirects there), and every module folder — `admin/invoices/` (Quick Bill, bills, day bills),
+`admin/quotations/`, `admin/items/`, `admin/purchases/`, `admin/customers/`, `admin/suppliers/`, `admin/expenses/`, `admin/reminders/`,
+`admin/reports/`, `admin/settings/`, `admin/site/` and the JSON helpers in `admin/api/`. Shared code stays in `includes/`, `config/`, `assets/`.
+
+- **Manage it** in the sidebar → **Website** (`admin/site/index.php`, privilege `site.manage`; staff role has it off by default).
+  Tabs: Theme & colours (light / dark / auto, visitor switch, colour presets, font, corner roundness, animations),
+  Sections & order (show / hide / reorder), Hero, Numbers, Products, Why choose us, Brands, About, Gallery, Reviews,
+  Call-to-action, Contact & footer, Google & sharing. Every tab has "Reset to original".
+- **Shop name, logo, phone, email, address, GSTIN** always come from Settings → Company.
+- Content is one JSON setting, `site_content`, merged over the defaults in `includes/site.php`.
+- Text can use live numbers: `{parts}` `{brands}` `{categories}` `{customers}` `{years}` (from the stock / bills tables).
+- Pictures: built-in artwork `assets/site/img/*.svg`, or uploads re-encoded to WEBP in `assets/uploads/site/`
+  (unused uploads are deleted on save). Front-end files: `assets/site/site.css`, `assets/site/site.js`.
+- The enquiry form and "Ask price" links open WhatsApp to the shop number (nothing is stored on the server).
 
 ## Modules
 

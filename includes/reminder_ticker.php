@@ -25,7 +25,7 @@ function reminder_ticker_html(): string
     $total = $items ? (int) scalar("SELECT COUNT(*) FROM service_reminders WHERE status = 'pending' AND due_date <= ?", [today()]) : 0;
     ob_start(); ?>
     <div class="rem-ticker d-none d-md-flex" role="region" aria-label="Today's reminders">
-      <a class="rem-ticker-label" href="<?= url('reminders/index.php') ?>"><i class="bi bi-bell-fill"></i> Today<?= $total ? ' <span class="badge">' . $total . '</span>' : '' ?></a>
+      <a class="rem-ticker-label" href="<?= url('admin/reminders/index.php') ?>"><i class="bi bi-bell-fill"></i> Today<?= $total ? ' <span class="badge">' . $total . '</span>' : '' ?></a>
       <div class="rem-ticker-viewport">
         <?php if (!$items): ?>
           <span class="rem-ticker-empty"><i class="bi bi-check2-circle"></i> No service reminders due today</span>
@@ -36,15 +36,15 @@ function reminder_ticker_html(): string
             <?php foreach ($items as $r): ?>
             <span class="rem-item<?= $r['overdue'] ? ' overdue' : '' ?>">
               <span class="rem-type"><?= e(ucfirst($r['service_type'])) ?></span>
-              <a href="<?= url('customers/view.php?id=' . $r['customer_id']) ?>" <?= $copy ? 'tabindex="-1"' : '' ?>><?= e($r['cname']) ?></a>
+              <a href="<?= url('admin/customers/view.php?id=' . $r['customer_id']) ?>" <?= $copy ? 'tabindex="-1"' : '' ?>><?= e($r['cname']) ?></a>
               <?php if ($r['vehicle_no']): ?><span class="rem-veh"><?= e($r['vehicle_no']) ?></span><?php endif; ?>
               <span class="rem-due"><?= $r['overdue'] ? 'overdue ' . date('d-M', strtotime($r['due_date'])) : 'due today' ?></span>
               <?php if ($r['ph']): ?><a class="rem-wa" target="_blank" title="Send on WhatsApp" <?= $copy ? 'tabindex="-1"' : '' ?>
                 href="<?= e(wa_link($r['ph'], $r['msg'])) ?>"
-                data-mark="<?= e(url('reminders/mark_sent.php?id=' . $r['id'] . '&phone=' . urlencode($r['ph']))) ?>"><i class="bi bi-whatsapp"></i></a><?php endif; ?>
+                data-mark="<?= e(url('admin/reminders/mark_sent.php?id=' . $r['id'] . '&phone=' . urlencode($r['ph']))) ?>"><i class="bi bi-whatsapp"></i></a><?php endif; ?>
             </span>
             <?php endforeach; ?>
-            <a class="rem-item rem-all" href="<?= url('reminders/index.php') ?>" <?= $copy ? 'tabindex="-1"' : '' ?>>All reminders →</a>
+            <a class="rem-item rem-all" href="<?= url('admin/reminders/index.php') ?>" <?= $copy ? 'tabindex="-1"' : '' ?>>All reminders →</a>
           </div>
           <?php endfor; ?>
         </div>

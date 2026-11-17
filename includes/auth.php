@@ -35,7 +35,7 @@ function require_login(): array
 {
     $u = current_user();
     if (!$u) {
-        header('Location: ' . BASE_URL . 'login.php');
+        header('Location: ' . BASE_URL . 'admin/login.php');
         exit;
     }
     return $u;
@@ -117,7 +117,7 @@ function page_perm(string $relPath): ?string
     } catch (PDOException $e) { return null; }
 }
 
-/** Current script relative to the app folder, e.g. "invoices/view.php". */
+/** Current script relative to the app folder, e.g. "admin/invoices/view.php". */
 function current_page_path(): string
 {
     $f = str_replace('\\', '/', realpath($_SERVER['SCRIPT_FILENAME'] ?? '') ?: '');
@@ -134,12 +134,12 @@ function need_page(): void
 /** First page this user may open (after sign-in, and the "Go back" of the no-access card). */
 function home_path(): string
 {
-    foreach (['bills.quick' => 'invoices/quick.php', 'dashboard.view' => 'index.php', 'bills.view' => 'invoices/index.php',
-              'customers.view' => 'customers/index.php', 'items.view' => 'items/index.php', 'quotes.view' => 'quotations/index.php',
-              'purchases.view' => 'purchases/index.php', 'reports.view' => 'reports/index.php', 'settings.view' => 'settings/index.php'] as $p => $path) {
+    foreach (['bills.quick' => 'admin/invoices/quick.php', 'dashboard.view' => 'admin/index.php', 'bills.view' => 'admin/invoices/index.php',
+              'customers.view' => 'admin/customers/index.php', 'items.view' => 'admin/items/index.php', 'quotes.view' => 'admin/quotations/index.php',
+              'purchases.view' => 'admin/purchases/index.php', 'reports.view' => 'admin/reports/index.php', 'settings.view' => 'admin/settings/index.php'] as $p => $path) {
         if (can($p)) return $path;
     }
-    return 'logout.php';
+    return 'admin/logout.php';
 }
 
 function no_access_html(string $perm): string

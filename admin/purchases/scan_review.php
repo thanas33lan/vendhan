@@ -1,0 +1,392 @@
+<?php
+// Photo-based purchase entry, step 2: review / correct the extracted bill, then confirm.
+$PAGE_TITLE = 'Review Bill Photo';
+$NAV = 'purchases';
+require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/bill_scan.php';
+
+$id = (int) get('id');
+$draft = load_bill_draft($id);
+if (!$draft) { flash('Bill photo not found.', 'danger'); redirect('admin/purchases/scan.php'); }
+if ($draft['status'] === 'saved') { flash('This bill is already saved.'); redirect('admin/purchases/view.php?id=' . $draft['purchase_id']); }
+if ($draft['status'] === 'discarded') { flash('That bill photo was discarded.', 'warning'); redirect('admin/purchases/scan.php'); }
+
+$data = $draft['data'];
+$check = null;
+$f = null;
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $act = post('action');
+    if ($act === 'retry') {
+        if (!bill_ocr_configured()) {
+            flash('Automatic reading is not set up. Enter the details by hand.', 'warning');
+        } elseif ($path = bill_image_path($draft['image_file'])) {
+            @set_time_limit(180);
+            try {
+                $new = bill_extract($path);
+                update('purchase_bill_drafts', ['status' => 'extracted', 'extracted_json' => json_encode($new, JSON_UNESCAPED_UNICODE), 'error' => null], 'id = :id', ['id' => $id]);
+                flash('Bill read again. Please check the details.');
+            } catch (BillExtractError $ex) {
+                update('purchase_bill_drafts', ['status' => 'failed', 'error' => mb_substr($ex->getMessage(), 0, 400)], 'id = :id', ['id' => $id]);
+                flash($ex->getMessage(), 'danger');
+            } catch (Throwable $ex) {
+                error_log('bill_scan: retry failed: ' . get_class($ex) . ' ' . $ex->getMessage());
+                flash('The bill could not be read because of an unexpected error. Enter it by hand, or try again later.', 'danger');
+            }
+        } else {
+            flash('The stored photo is missing. Please upload it again.', 'danger');
+        }
+        redirect('admin/purchases/scan_review.php?id=' . $id);
+    } elseif ($act === 'discard') {
+        update('purchase_bill_drafts', ['status' => 'discarded'], 'id = :id AND status <> :s', ['id' => $id, 's' => 'saved']);
+        if ($p = bill_image_path($draft['image_file'])) @unlink($p);
+        flash('Bill photo discarded. Nothing was saved.');
+        redirect('admin/purchases/scan.php');
+    } elseif ($act === 'save') {
+        $f = bill_review_form_from_post($_POST);
+        try {
+            $purchaseId = bill_review_save($id, $f, (int) $U['id']);
+            flash('Purchase recorded from the bill photo. Stock updated.');
+            redirect('admin/purchases/view.php?id=' . $purchaseId);
+        } catch (BillReviewError $ex) {
+            $check = bill_review_check($f, $draft);   // for showing discrepancies / duplicates again
+            $check['errors'] = $ex->errors;
+        } catch (Throwable $ex) {
+            error_log('bill_scan: save failed: ' . get_class($ex) . ' ' . $ex->getMessage());
+            $check = bill_review_check($f, $draft);
+            $check['errors'] = ['The purchase could not be saved: ' . $ex->getMessage() . ' Nothing was changed.'];
+        }
+    }
+}
+
+$f ??= bill_review_form_from_draft($draft, (int) get('supplier_id'));
+if ($check === null) {
+    // Show discrepancies / duplicates straight away, without nagging about the confirmation boxes yet.
+    $check = bill_review_check($f + [], $draft);
+    $check['errors'] = [];
+}
+$conf = $data['confidence'] ?? ['supplier' => 'low', 'bill_no' => 'low', 'bill_date' => 'low', 'totals' => 'low'];
+$supMatch = match_supplier($data['supplier'] ?? ['name' => null, 'gstin' => null, 'phone' => null]);
+$supIds = array_column($supMatch['candidates'], 'id');
+$suppliers = all("SELECT id, name, gstin FROM suppliers WHERE active = 1 ORDER BY name");
+
+// Field state: '' fine, 'check' uncertain, 'missing' empty
+$state = function (string $key) use ($f, $conf, $data): string {
+    $v = $f[$key] ?? null;
+    if ($v === null || $v === '') return 'missing';
+    if (!$data) return '';
+    $c = ['bill_no' => 'bill_no', 'bill_date' => 'bill_date', 'bill_total' => 'totals', 'bill_subtotal' => 'totals', 'bill_gst' => 'totals'][$key] ?? null;
+    return $c && ($conf[$c] ?? 'low') !== 'high' ? 'check' : '';
+};
+$cls = fn(string $s) => $s === 'missing' ? 'field-missing' : ($s === 'check' ? 'field-check' : '');
+$hint = fn(string $s) => $s === 'missing' ? '<div class="field-hint text-danger">Not found on the photo — please enter</div>'
+    : ($s === 'check' ? '<div class="field-hint text-warning-emphasis">Unclear on the photo — please check</div>' : '');
+
+// Focused questions for the person reviewing
+$questions = $data['questions'] ?? [];
+if ($f['supplier_choice'] === '') {
+    $questions[] = $supMatch['candidates']
+        ? 'Which supplier is this? The bill matches more than one possibility, or only weakly — choose below.'
+        : 'This supplier was not found in your supplier list. Choose an existing supplier or create a new one.';
+}
+$unmatched = 0;
+foreach ($f['lines'] as $l) if ($l['match'] === '' && ($l['pn'] !== '' || $l['name'] !== '')) $unmatched++;
+if ($unmatched) $questions[] = $unmatched . ' line(s) need you to choose the stock item, or confirm creating a new item.';
+$flagged = count(array_filter($f['lines'], fn($l) => !empty($l['flags'])));
+if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlighted). Check them against the photo.';
+?>
+<style>
+.field-check { border-color: #f0ad4e !important; background: #fff8e6 !important; }
+.field-missing { border-color: #dc3545 !important; background: #fff0f0 !important; }
+.field-hint { font-size: .78rem; }
+.bill-photo { position: sticky; top: 80px; }
+.bill-photo img { max-height: calc(100vh - 140px); object-fit: contain; cursor: zoom-in; }
+.line-table td { vertical-align: top; }
+.line-table tr.flagged > td:first-child { border-left: 3px solid #f0ad4e; }
+.line-table tr.unmatched > td:first-child { border-left: 3px solid #dc3545; }
+.match-why { font-size: .75rem; }
+</style>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h4 class="mb-0">Review Bill Photo <span class="text-muted fs-6">· draft #<?= $id ?></span></h4>
+  <div class="d-flex gap-2">
+    <a href="<?= url('admin/purchases/scan.php') ?>" class="btn btn-light">← Upload another</a>
+    <form method="post" class="d-inline" onsubmit="return confirm('Discard this bill photo? Nothing will be saved.')">
+      <?= csrf_field() ?><input type="hidden" name="action" value="discard">
+      <button class="btn btn-outline-danger"><i class="bi bi-trash"></i> Discard</button>
+    </form>
+  </div>
+</div>
+
+<?php if ($draft['status'] === 'failed' || ($data && !$data['readable'])): ?>
+<div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2">
+  <div><strong>The bill could not be read automatically.</strong>
+    <?= e($draft['error'] ?: ($data['problem'] ?? 'The photo was not clear enough.')) ?>
+    You can retry, retake the photo, or type the details below while looking at the photo.</div>
+  <div class="d-flex gap-2">
+    <?php if (bill_ocr_configured()): ?>
+    <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="retry"><button class="btn btn-sm btn-warning"><i class="bi bi-arrow-repeat"></i> Retry reading</button></form>
+    <?php endif; ?>
+    <a href="<?= url('admin/purchases/scan.php') ?>" class="btn btn-sm btn-outline-secondary"><i class="bi bi-camera"></i> Retake photo</a>
+  </div>
+</div>
+<?php endif; ?>
+
+<?php if ($check['errors']): ?>
+<div class="alert alert-danger"><strong>Not saved yet.</strong> Please fix:
+  <ul class="mb-0"><?php foreach ($check['errors'] as $er): ?><li><?= e($er) ?></li><?php endforeach; ?></ul></div>
+<?php endif; ?>
+
+<?php if ($questions || !empty($data['notes'])): ?>
+<div class="alert alert-info">
+  <strong><i class="bi bi-question-circle"></i> Please check:</strong>
+  <ul class="mb-0">
+    <?php foreach ($questions as $qq): ?><li><?= e($qq) ?></li><?php endforeach; ?>
+    <?php foreach ($data['notes'] ?? [] as $n): ?><li class="text-muted">Note from the bill reader: <?= e($n) ?></li><?php endforeach; ?>
+  </ul>
+</div>
+<?php endif; ?>
+
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="card bill-photo"><div class="card-body p-2 text-center">
+      <a href="<?= url('admin/purchases/bill_image.php?id=' . $id) ?>" target="_blank" rel="noopener" title="Open full size">
+        <img src="<?= url('admin/purchases/bill_image.php?id=' . $id) ?>" alt="Supplier bill photo" class="img-fluid border rounded">
+      </a>
+      <div class="small text-muted mt-1">Tap the photo to open it full size.</div>
+    </div></div>
+  </div>
+
+  <div class="col-lg-7">
+  <form method="post" class="card" id="reviewForm"><div class="card-body">
+    <?= csrf_field() ?>
+    <input type="hidden" name="action" value="save">
+
+    <h6 class="mb-2">Supplier</h6>
+    <?php if ($data && ($data['supplier']['name'] || $data['supplier']['gstin'])): ?>
+      <div class="small text-muted mb-2">On the bill: <strong><?= e($data['supplier']['name'] ?: '—') ?></strong>
+        <?= $data['supplier']['gstin'] ? ' · GSTIN ' . e($data['supplier']['gstin']) : '' ?>
+        <?= $data['supplier']['phone'] ? ' · ' . e($data['supplier']['phone']) : '' ?></div>
+    <?php endif; ?>
+    <select class="form-select js-search <?= $f['supplier_choice'] === '' ? 'field-missing' : '' ?>" name="supplier_choice" id="supplierChoice" required>
+      <option value="">— choose the supplier —</option>
+      <?php if ($supMatch['candidates']): ?>
+      <optgroup label="Possible matches">
+        <?php foreach ($supMatch['candidates'] as $c): ?>
+          <option value="<?= $c['id'] ?>" <?= $f['supplier_choice'] === (string) $c['id'] ? 'selected' : '' ?>><?= e($c['name']) ?> — <?= e($c['why']) ?></option>
+        <?php endforeach; ?>
+      </optgroup>
+      <?php endif; ?>
+      <option value="new" <?= $f['supplier_choice'] === 'new' ? 'selected' : '' ?>>+ Create new supplier from this bill</option>
+      <optgroup label="All suppliers">
+        <?php foreach ($suppliers as $s): if (in_array((int) $s['id'], $supIds, true)) continue; ?>
+          <option value="<?= $s['id'] ?>" <?= $f['supplier_choice'] === (string) $s['id'] ? 'selected' : '' ?>><?= e($s['name']) ?><?= $s['gstin'] ? ' · ' . e($s['gstin']) : '' ?></option>
+        <?php endforeach; ?>
+      </optgroup>
+    </select>
+    <?php if ($f['supplier_choice'] !== '' && $f['supplier_choice'] !== 'new' && $supMatch['selected'] && (string) $supMatch['selected'] === $f['supplier_choice']): ?>
+      <div class="small text-success mt-1"><i class="bi bi-check-circle"></i> Matched automatically (<?= e($supMatch['candidates'][0]['why']) ?>). Change it if wrong.</div>
+    <?php endif; ?>
+    <div id="newSupplier" class="row g-2 mt-1 <?= $f['supplier_choice'] === 'new' ? '' : 'd-none' ?>">
+      <div class="col-12 small text-muted">A new supplier will be created only when you save this purchase.</div>
+      <div class="col-md-6"><label class="form-label">Name</label><input class="form-control" name="ns_name" value="<?= e($f['new_supplier']['name']) ?>"></div>
+      <div class="col-md-6"><label class="form-label">GSTIN</label><input class="form-control" name="ns_gstin" value="<?= e($f['new_supplier']['gstin']) ?>" maxlength="15"></div>
+      <div class="col-md-6"><label class="form-label">Phone</label><input class="form-control" name="ns_phone" value="<?= e($f['new_supplier']['phone']) ?>"></div>
+      <div class="col-md-6"><label class="form-label">Address</label><input class="form-control" name="ns_address" value="<?= e($f['new_supplier']['address']) ?>"></div>
+    </div>
+
+    <div class="row g-3 mt-1">
+      <div class="col-sm-6"><label class="form-label">Supplier Bill No.</label>
+        <input class="form-control <?= $cls($state('bill_no')) ?>" name="bill_no" value="<?= e($f['bill_no']) ?>" id="billNo"><?= $hint($state('bill_no')) ?></div>
+      <div class="col-sm-6"><label class="form-label required">Bill Date</label>
+        <input type="date" class="form-control <?= $cls($state('bill_date')) ?>" name="bill_date" value="<?= e($f['bill_date']) ?>" required><?= $hint($state('bill_date')) ?></div>
+    </div>
+
+    <?php if ($check['duplicates']): ?>
+    <div class="alert alert-warning mt-3 mb-0">
+      <strong><i class="bi bi-exclamation-triangle"></i> Possible duplicate.</strong> This bill may already be entered:
+      <ul class="mb-1">
+        <?php foreach ($check['duplicates'] as $dp): ?>
+        <li><a href="<?= url('admin/purchases/view.php?id=' . $dp['id']) ?>" target="_blank">Purchase #<?= (int) $dp['id'] ?></a>
+          <?= $dp['bill_no'] ? '· bill ' . e($dp['bill_no']) : '' ?> <?= $dp['bill_date'] ? '· ' . date('d-M-Y', strtotime($dp['bill_date'])) : '' ?>
+          <?= $dp['total'] !== null ? '· ' . inr($dp['total']) : '' ?> <span class="text-muted">(<?= e($dp['reason']) ?>)</span></li>
+        <?php endforeach; ?>
+      </ul>
+      <label class="form-check mb-0"><input type="checkbox" class="form-check-input" name="confirm_duplicate" value="1" <?= $f['confirm_duplicate'] ? 'checked' : '' ?>>
+        <span class="form-check-label">This is a different bill — save it anyway.</span></label>
+    </div>
+    <?php endif; ?>
+
+    <h6 class="mt-4 mb-2">Items</h6>
+    <div class="small text-muted mb-2">Rate is per unit <strong>after discount, before GST</strong>. Each line must be matched to a stock item, or set to create a new item.</div>
+    <div class="table-responsive">
+    <table class="table table-sm line-table" id="lines">
+      <thead><tr>
+        <th style="min-width:230px">Stock item</th><th style="min-width:120px">Part No.</th><th style="min-width:160px">Description</th><th>HSN</th>
+        <th style="width:70px">Qty</th><th style="width:90px">Rate</th><th style="width:65px">GST%</th>
+        <th style="width:85px">Sell ₹</th><th style="width:85px">MRP ₹</th><th class="num">Amount</th><th></th>
+      </tr></thead>
+      <tbody>
+      <?php foreach ($f['lines'] as $l):
+          $m = ($l['pn'] !== '' || $l['name'] !== '') ? match_item($l) : ['candidates' => [], 'selected' => null];
+          $candIds = array_column($m['candidates'], 'id');
+          $extra = ($l['match'] !== '' && $l['match'] !== 'new' && !in_array((int) $l['match'], $candIds, true))
+              ? one("SELECT id, part_number, name FROM items WHERE id = ?", [(int) $l['match']]) : null;
+          $rowCls = ($l['match'] === '' ? 'unmatched' : '') . (!empty($l['flags']) ? ' flagged' : '');
+      ?>
+        <tr class="<?= $rowCls ?>">
+          <td>
+            <select class="form-select form-select-sm match <?= $l['match'] === '' ? 'field-missing' : '' ?>" name="match[]">
+              <option value="">— choose item —</option>
+              <?php foreach ($m['candidates'] as $c): ?>
+                <option value="<?= $c['id'] ?>" <?= $l['match'] === (string) $c['id'] ? 'selected' : '' ?>><?= e($c['part_number']) ?> — <?= e(mb_strimwidth($c['name'], 0, 40, '…')) ?> (<?= e($c['why']) ?>)</option>
+              <?php endforeach; ?>
+              <?php if ($extra): ?><option value="<?= $extra['id'] ?>" selected><?= e($extra['part_number']) ?> — <?= e($extra['name']) ?></option><?php endif; ?>
+              <option value="new" <?= $l['match'] === 'new' ? 'selected' : '' ?>>+ Create new item</option>
+            </select>
+            <input class="form-control form-control-sm mt-1 find" placeholder="Search other stock item…" autocomplete="off">
+            <?php if ($m['selected'] && $l['match'] === (string) $m['selected']): ?><div class="match-why text-success"><i class="bi bi-check-circle"></i> matched automatically</div><?php endif; ?>
+            <?php if ($l['flags']): ?><div class="match-why text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i> <?= e(implode('; ', $l['flags'])) ?></div><?php endif; ?>
+            <?php if ($l['note'] !== ''): ?><div class="match-why text-muted"><?= e($l['note']) ?></div><?php endif; ?>
+            <input type="hidden" name="flags[]" value="<?= e(implode('|', $l['flags'])) ?>"><input type="hidden" name="lnote[]" value="<?= e($l['note']) ?>">
+          </td>
+          <td><input class="form-control form-control-sm pn <?= $l['pn'] === '' ? 'field-missing' : '' ?>" name="pn[]" value="<?= e($l['pn']) ?>"></td>
+          <td><input class="form-control form-control-sm nm" name="name[]" value="<?= e($l['name']) ?>"></td>
+          <td><input class="form-control form-control-sm hsn" name="hsn[]" value="<?= e($l['hsn']) ?>" style="width:80px"></td>
+          <td><input class="form-control form-control-sm qty num <?= $l['qty'] <= 0 ? 'field-missing' : ($l['flags'] ? 'field-check' : '') ?>" name="qty[]" value="<?= e(rtrim(rtrim(number_format((float) $l['qty'], 2, '.', ''), '0'), '.')) ?>"></td>
+          <td><input class="form-control form-control-sm rate num <?= $l['flags'] ? 'field-check' : '' ?>" name="rate[]" value="<?= e(number_format((float) $l['rate'], 2, '.', '')) ?>"></td>
+          <td><input class="form-control form-control-sm gst num <?= in_array('GST % missing', $l['flags'], true) ? 'field-missing' : '' ?>" name="gst[]" value="<?= e((float) $l['gst']) ?>"></td>
+          <td><input class="form-control form-control-sm sell num" name="sell[]" value="<?= e((float) $l['sell']) ?>"></td>
+          <td><input class="form-control form-control-sm mrp num" name="mrp[]" value="<?= e((float) $l['mrp']) ?>"></td>
+          <td class="num amt">0.00</td>
+          <td><button type="button" class="btn btn-sm btn-outline-danger del" title="Remove line"><i class="bi bi-x"></i></button></td>
+        </tr>
+      <?php endforeach; ?>
+      </tbody>
+    </table>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-primary" id="addLine"><i class="bi bi-plus"></i> Add line</button>
+
+    <div class="row g-3 mt-2">
+      <div class="col-md-5">
+        <label class="form-label">Notes</label><textarea class="form-control" name="notes" rows="2"><?= e($f['notes']) ?></textarea>
+        <div class="mt-3">
+          <table class="table table-sm mb-0">
+            <tr><td>Paid now ₹</td><td><input class="form-control form-control-sm num" name="paid_amount" value="<?= e((float) $f['paid_amount']) ?>"></td></tr>
+            <tr><td>Pay mode</td><td><select class="form-select form-select-sm" name="pay_mode">
+              <?php foreach (['Cash', 'UPI', 'Bank Transfer', 'Cheque'] as $pm): ?><option <?= $f['pay_mode'] === $pm ? 'selected' : '' ?>><?= $pm ?></option><?php endforeach; ?>
+            </select></td></tr>
+          </table>
+        </div>
+      </div>
+      <div class="col-md-7">
+        <table class="table table-sm" id="totals">
+          <thead><tr><th></th><th class="num">Calculated</th><th class="num">On the bill</th></tr></thead>
+          <tr data-k="sub"><td>Taxable subtotal</td><td class="num calc">0.00</td>
+            <td><input class="form-control form-control-sm num billv <?= $cls($state('bill_subtotal')) ?>" name="bill_subtotal" value="<?= e($f['bill_subtotal'] ?? '') ?>"></td></tr>
+          <tr data-k="gst"><td>GST</td><td class="num calc">0.00</td>
+            <td><input class="form-control form-control-sm num billv <?= $cls($state('bill_gst')) ?>" name="bill_gst" value="<?= e($f['bill_gst'] ?? '') ?>"></td></tr>
+          <tr><td>Other charges / round-off ₹</td><td colspan="2"><input class="form-control form-control-sm num" name="other_charges" id="other" value="<?= e((float) $f['other_charges']) ?>"></td></tr>
+          <tr data-k="total" class="fw-bold"><td>Total</td><td class="num calc">0.00</td>
+            <td><input class="form-control form-control-sm num billv <?= $cls($state('bill_total')) ?>" name="bill_total" value="<?= e($f['bill_total'] ?? '') ?>"><?= $hint($state('bill_total')) ?></td></tr>
+        </table>
+        <div id="totalsWarn" class="alert alert-warning py-2 small d-none"></div>
+        <label class="form-check" id="confirmTotalsWrap">
+          <input type="checkbox" class="form-check-input" name="confirm_totals" value="1" <?= $f['confirm_totals'] ? 'checked' : '' ?>>
+          <span class="form-check-label small">I accept the difference between the calculated totals and the bill (or there is no bill total to check against).</span>
+        </label>
+      </div>
+    </div>
+    <hr>
+    <label class="form-check mb-3">
+      <input type="checkbox" class="form-check-input" name="confirm_review" value="1" required>
+      <span class="form-check-label">I have checked these details against the bill. Save the purchase and add the stock.</span>
+    </label>
+    <button class="btn btn-primary"><i class="bi bi-check-lg"></i> Confirm &amp; Save Purchase</button>
+    <span class="small text-muted ms-2">Nothing is saved until you press this.</span>
+  </div></form>
+  </div>
+</div>
+
+<template id="rowTpl">
+  <tr class="unmatched">
+    <td>
+      <select class="form-select form-select-sm match field-missing" name="match[]"><option value="">— choose item —</option><option value="new">+ Create new item</option></select>
+      <input class="form-control form-control-sm mt-1 find" placeholder="Search stock item…" autocomplete="off">
+      <input type="hidden" name="flags[]" value=""><input type="hidden" name="lnote[]" value="">
+    </td>
+    <td><input class="form-control form-control-sm pn" name="pn[]"></td>
+    <td><input class="form-control form-control-sm nm" name="name[]"></td>
+    <td><input class="form-control form-control-sm hsn" name="hsn[]" style="width:80px"></td>
+    <td><input class="form-control form-control-sm qty num" name="qty[]" value="1"></td>
+    <td><input class="form-control form-control-sm rate num" name="rate[]" value="0"></td>
+    <td><input class="form-control form-control-sm gst num" name="gst[]" value="18"></td>
+    <td><input class="form-control form-control-sm sell num" name="sell[]" value="0"></td>
+    <td><input class="form-control form-control-sm mrp num" name="mrp[]" value="0"></td>
+    <td class="num amt">0.00</td>
+    <td><button type="button" class="btn btn-sm btn-outline-danger del" title="Remove line"><i class="bi bi-x"></i></button></td>
+  </tr>
+</template>
+
+<script>
+(() => {
+  const TOL = <?= json_encode(BILL_TOTAL_TOLERANCE) ?>;
+  const tbody = document.querySelector('#lines tbody');
+  const val = el => parseFloat(String(el.value).replace(/,/g, '')) || 0;
+
+  function wire(tr) {
+    const sel = tr.querySelector('.match');
+    sel.addEventListener('change', () => {
+      sel.classList.toggle('field-missing', sel.value === '');
+      tr.classList.toggle('unmatched', sel.value === '');
+    });
+    attachItemSearch(tr.querySelector('.find'), r => {
+      let opt = [...sel.options].find(o => o.value === String(r.id));
+      if (!opt) { opt = new Option(r.part_number + ' — ' + r.name + ' (chosen)', r.id); sel.insertBefore(opt, sel.querySelector('option[value=new]')); }
+      sel.value = String(r.id); sel.dispatchEvent(new Event('change'));
+      tr.querySelector('.find').value = '';
+      if (!tr.querySelector('.hsn').value) tr.querySelector('.hsn').value = r.hsn_code || '';
+      if (!val(tr.querySelector('.sell'))) tr.querySelector('.sell').value = parseFloat(r.sale_price) || 0;
+      if (!val(tr.querySelector('.mrp'))) tr.querySelector('.mrp').value = parseFloat(r.mrp) || 0;
+    }, { quickAdd: false });   // this screen has its own "new item" choice
+    tr.querySelector('.del').addEventListener('click', () => { tr.remove(); calc(); });
+  }
+  tbody.querySelectorAll('tr').forEach(wire);
+  document.getElementById('addLine').addEventListener('click', () => {
+    tbody.appendChild(document.getElementById('rowTpl').content.cloneNode(true));
+    wire(tbody.lastElementChild); calc();
+  });
+
+  function calc() {
+    let sub = 0, gst = 0;
+    tbody.querySelectorAll('tr').forEach(tr => {
+      const amt = val(tr.querySelector('.qty')) * val(tr.querySelector('.rate'));
+      tr.querySelector('.amt').textContent = money(amt);
+      sub += amt; gst += amt * val(tr.querySelector('.gst')) / 100;
+    });
+    sub = Math.round(sub * 100) / 100; gst = Math.round(gst * 100) / 100;
+    const calcd = { sub, gst, total: Math.round((sub + gst + val(document.getElementById('other'))) * 100) / 100 };
+    const msgs = [];
+    document.querySelectorAll('#totals tr[data-k]').forEach(row => {
+      const k = row.dataset.k, input = row.querySelector('.billv');
+      row.querySelector('.calc').textContent = money(calcd[k]);
+      const off = input.value.trim() !== '' && Math.abs(val(input) - calcd[k]) > TOL;
+      row.classList.toggle('table-danger', off);
+      if (off) msgs.push(row.cells[0].textContent + ': calculated ₹' + money(calcd[k]) + ' vs bill ₹' + money(val(input)));
+    });
+    const noTotal = document.querySelector('[name=bill_total]').value.trim() === '';
+    if (noTotal) msgs.push('No bill total entered, so the total cannot be checked.');
+    const w = document.getElementById('totalsWarn');
+    w.innerHTML = msgs.length ? '<strong>Totals do not match the bill.</strong> Fix the lines/charges, or tick the box below to accept.<br>' + msgs.map(m => m.replace(/</g, '&lt;')).join('<br>') : '';
+    w.classList.toggle('d-none', !msgs.length);
+    document.getElementById('confirmTotalsWrap').classList.toggle('d-none', !msgs.length);
+  }
+  document.getElementById('reviewForm').addEventListener('input', calc);
+  document.getElementById('supplierChoice').addEventListener('change', e => {
+    document.getElementById('newSupplier').classList.toggle('d-none', e.target.value !== 'new');
+    [e.target, e.target.tomselect && e.target.tomselect.wrapper].forEach(el => el && el.classList.toggle('field-missing', e.target.value === ''));
+  });
+  calc();
+})();
+</script>
+<?php require_once __DIR__ . '/../../includes/footer.php'; ?>

@@ -193,9 +193,12 @@ test('price saved from a bill is logged in history but not as a notification', f
 test('roles: every privilege allowed unless switched off; staff keeps the old admin-only limits', function () {
     $staff = (int) scalar("SELECT id FROM roles WHERE slug = 'staff'");
     ok($staff > 0, 'staff role seeded');
-    eq((int) scalar("SELECT COUNT(*) FROM permissions"), 47, 'catalogue size');
+    eq((int) scalar("SELECT COUNT(*) FROM permissions"), 48, 'catalogue size');   // 47 + site.manage (V014)
     ok(isset(role_denied('staff')['bills.delete']) && isset(role_denied('staff')['settings.view']), 'staff limits');
     ok(!isset(role_denied('staff')['bills.quick']), 'staff can bill');
+    ok(isset(role_denied('staff')['site.manage']), 'staff may not change the website');
+    eq(page_perm('admin/site/index.php'), 'site.manage');
+    eq(page_perm('admin/index.php'), 'dashboard.view');
     eq(role_denied('admin'), [], 'admin: everything');
     // a new role: nothing stored = everything allowed
     $rid = insert('roles', ['slug' => 'cashier', 'name' => 'Cashier']);
@@ -213,12 +216,12 @@ test('roles: switching off works, admin can never lose "Users, roles & privilege
 });
 
 test('page privileges: each page maps to its privilege', function () {
-    eq(page_perm('invoices/view.php'), 'bills.view');
-    eq(page_perm('invoices/pdf.php'), 'bills.view');
-    eq(page_perm('items/adjust.php'), 'items.adjust');
-    eq(page_perm('settings/roles.php'), 'settings.users');
-    eq(page_perm('reports/gst_export.php'), 'reports.gst');
-    ok(page_perm('api/item_search.php') === null, 'helpers need only a login');
+    eq(page_perm('admin/invoices/view.php'), 'bills.view');
+    eq(page_perm('admin/invoices/pdf.php'), 'bills.view');
+    eq(page_perm('admin/items/adjust.php'), 'items.adjust');
+    eq(page_perm('admin/settings/roles.php'), 'settings.users');
+    eq(page_perm('admin/reports/gst_export.php'), 'reports.gst');
+    ok(page_perm('admin/api/item_search.php') === null, 'helpers need only a login');
 });
 
 echo "\n$pass passed, $fail failed\n";

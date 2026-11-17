@@ -1,0 +1,411 @@
+<?php
+$PAGE_TITLE = 'Settings';
+$NAV = 'settings';
+require_once __DIR__ . '/../../includes/header.php';
+// page: privilege settings.view (checked by header.php); each tab / action has its own privilege
+const SETTINGS_TABS = ['tc' => 'settings.company', 'tm' => 'settings.messages', 'tcat' => 'settings.categories', 'tu' => 'settings.users'];
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $act = post('action');
+    need(match ($act) {
+        'company', 'signature_remove', 'payqr_remove', 'logo_remove' => 'settings.company',
+        'messages' => 'settings.messages',
+        'cat_add', 'cat_del' => 'settings.categories',
+        default => 'settings.users',
+    });
+    if ($act === 'company') {
+        foreach (['company_name', 'company_address', 'company_phone', 'company_gstin', 'company_state', 'company_state_code',
+                  'country_code', 'invoice_prefix', 'quote_prefix', 'invoice_terms', 'bank_details', 'company_email', 'company_tagline'] as $k) {
+            save_setting($k, trim(post($k)));
+        }
+        save_setting('pdf_settings_ts', (string) time());   // invoice PDFs get rebuilt with the new details
+        $msg = 'Company settings saved.';
+        $type = 'success';
+        // UPI pay QR on bills
+        require_once APP_ROOT . '/includes/upi.php';
+        $upi = preg_replace('/\s+/', '', (string) post('upi_id'));
+        if ($upi === '' || preg_match(UPI_ID_PATTERN, $upi)) {
+            save_setting('upi_id', $upi);
+        } else {
+            $msg = 'Settings saved, but the UPI ID "' . $upi . '" does not look right (it should be like name@okaxis) — not changed.'; $type = 'danger';
+        }
+        save_setting('upi_name', trim(post('upi_name')));
+        $pq = $_FILES['company_payqr'] ?? null;
+        if ($pq && ($pq['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+            $err = save_upload_as_png($pq, PAYQR_FILE, 900);
+            if ($err === null) { save_setting('company_payqr', PAYQR_FILE); $msg = 'Company settings and payment QR saved.'; }
+            else { $msg = 'Settings saved, but the payment QR was not: ' . $err . '.'; $type = 'danger'; }
+        }
+        $up = $_FILES['company_logo'] ?? null;
+        if ($up && is_uploaded_file($up['tmp_name'] ?? '') && ($up['error'] ?? 1) === UPLOAD_ERR_OK) {
+            $ext = strtolower(pathinfo($up['name'], PATHINFO_EXTENSION));
+            if (!isset(LOGO_TYPES[$ext])) {
+                $msg = 'Logo not saved — use a PNG, JPG, WEBP or GIF image.'; $type = 'danger';
+            } elseif ($up['size'] > 2 * 1024 * 1024) {
+                $msg = 'Logo not saved — file is over 2 MB.'; $type = 'danger';
+            } elseif (@getimagesize($up['tmp_name']) === false) {
+                $msg = 'Logo not saved — that file is not a valid image.'; $type = 'danger';
+            } else {
+                $canonical = LOGO_TYPES[$ext];
+                delete_company_logo();
+                $dest = 'assets/uploads/logo.' . $canonical;
+                if (move_uploaded_file($up['tmp_name'], APP_ROOT . '/' . $dest)) {
+                    @chmod(APP_ROOT . '/' . $dest, 0644);
+                    save_setting('company_logo', $dest);
+                    $msg = 'Company settings and logo saved.';
+                } else {
+                    $msg = 'Settings saved, but the logo could not be written (is assets/uploads writable?).';
+                    $type = 'danger';
+                }
+            }
+        } elseif ($up && ($up['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE && ($up['error'] ?? 0) !== UPLOAD_ERR_OK) {
+            $msg = 'Settings saved, but the logo upload failed (code ' . (int) $up['error'] . ').'; $type = 'danger';
+        }
+        $sg = $_FILES['company_signature'] ?? null;
+        if ($sg && is_uploaded_file($sg['tmp_name'] ?? '') && ($sg['error'] ?? 1) === UPLOAD_ERR_OK) {
+            $ext = strtolower(pathinfo($sg['name'], PATHINFO_EXTENSION));
+            if (!isset(LOGO_TYPES[$ext]) || $sg['size'] > 2 * 1024 * 1024 || @getimagesize($sg['tmp_name']) === false) {
+                $msg = 'Signature not saved — use a PNG/JPG image under 2 MB.'; $type = 'danger';
+            } else {
+                $old = (string) setting('company_signature', '');
+                $dest = 'assets/uploads/signature.' . LOGO_TYPES[$ext];
+                if ($old !== '' && $old !== $dest) @unlink(APP_ROOT . '/' . $old);
+                if (move_uploaded_file($sg['tmp_name'], APP_ROOT . '/' . $dest)) {
+                    @chmod(APP_ROOT . '/' . $dest, 0644);
+                    save_setting('company_signature', $dest);
+                } else {
+                    $msg = 'Settings saved, but the signature could not be written (is assets/uploads writable?).'; $type = 'danger';
+                }
+            }
+        }
+        flash($msg, $type);
+    } elseif ($act === 'signature_remove') {
+        $old = (string) setting('company_signature', '');
+        if ($old !== '') @unlink(APP_ROOT . '/' . $old);
+        save_setting('company_signature', '');
+        flash('Signature removed.');
+    } elseif ($act === 'payqr_remove') {
+        @unlink(APP_ROOT . '/assets/uploads/payqr.png');
+        save_setting('company_payqr', '');
+        save_setting('pdf_settings_ts', (string) time());
+        flash('Payment QR removed.');
+    } elseif ($act === 'logo_remove') {
+        delete_company_logo();
+        flash('Logo removed.');
+    } elseif ($act === 'messages') {
+        foreach (['service_msg_oil', 'service_msg_battery', 'service_msg_tyre', 'service_msg_general', 'due_msg'] as $k) {
+            save_setting($k, trim(post($k)));
+        }
+        flash('Message templates saved.');
+    } elseif ($act === 'cat_add' && trim(post('name')) !== '') {
+        q("INSERT IGNORE INTO expense_categories (name) VALUES (?)", [trim(post('name'))]);
+        flash('Category added.');
+    } elseif ($act === 'cat_del') {
+        q("DELETE FROM expense_categories WHERE id = ?", [(int) post('id')]);
+        flash('Category removed.');
+    } elseif ($act === 'user_add') {
+        $un = trim(post('username'));
+        if (strlen($un) >= 3 && strlen(post('password')) >= 4 && !one("SELECT id FROM users WHERE username = ?", [$un])) {
+            $role = scalar("SELECT slug FROM roles WHERE slug = ?", [post('role')]) ?: 'staff';
+            insert('users', ['name' => trim(post('name')) ?: $un, 'username' => $un,
+                'password_hash' => password_hash(post('password'), PASSWORD_DEFAULT), 'role' => $role]);
+            flash('User created.');
+        } else flash('Invalid or duplicate username / short password.', 'danger');
+    } elseif ($act === 'user_toggle') {
+        q("UPDATE users SET active = 1 - active WHERE id = ? AND id <> ?", [(int) post('id'), $U['id']]);
+        flash('User updated.');
+    } elseif ($act === 'user_role') {
+        $role = scalar("SELECT slug FROM roles WHERE slug = ?", [post('role')]);
+        if ($role && (int) post('id') !== (int) $U['id']) {   // you cannot change your own role (no locking yourself out)
+            q("UPDATE users SET role = ? WHERE id = ?", [$role, (int) post('id')]);
+            flash('Role changed.');
+        } else flash('You cannot change your own role.', 'danger');
+    } elseif ($act === 'user_pw') {
+        if (strlen(post('password')) >= 4) {
+            q("UPDATE users SET password_hash = ? WHERE id = ?", [password_hash(post('password'), PASSWORD_DEFAULT), (int) post('id')]);
+            flash('Password reset.');
+        } else flash('Password too short.', 'danger');
+    }
+    // back to the same tab
+    redirect('admin/settings/index.php#' . match (true) { str_starts_with((string) $act, 'user_') => 'tu', str_starts_with((string) $act, 'cat_') => 'tcat', $act === 'messages' => 'tm', default => 'tc' });
+}
+$tabs = array_filter(SETTINGS_TABS, 'can');
+
+$s = fn($k, $d = '') => e(setting($k, $d));
+$cats = all("SELECT * FROM expense_categories ORDER BY name");
+$users = all("SELECT * FROM users ORDER BY id");
+$roles = all("SELECT r.*, (SELECT COUNT(*) FROM users u WHERE u.role = r.slug) AS n FROM roles r ORDER BY r.is_system DESC, r.name");
+$roleName = array_column($roles, 'name', 'slug');
+?>
+<h4 class="mb-3">Settings</h4>
+<?php $first = array_key_first($tabs); $tabLbl = ['tc' => 'Company &amp; Invoice', 'tm' => 'WhatsApp Messages', 'tcat' => 'Expense Categories', 'tu' => 'Users &amp; Roles']; ?>
+<ul class="nav nav-tabs mb-3" role="tablist">
+  <?php foreach ($tabs as $t => $_): ?>
+  <li class="nav-item"><button class="nav-link<?= $t === $first ? ' active' : '' ?>" data-bs-toggle="tab" data-bs-target="#<?= $t ?>"><?= $tabLbl[$t] ?></button></li>
+  <?php endforeach; ?>
+</ul>
+<?php if (!$tabs): ?><div class="alert alert-light border">Your role can open Settings but none of its sections. Ask the admin.</div><?php endif; ?>
+<div class="tab-content">
+  <?php if (isset($tabs['tc'])): ?>
+  <div class="tab-pane fade<?= $first === 'tc' ? ' show active' : '' ?>" id="tc">
+    <form method="post" enctype="multipart/form-data" class="card" style="max-width:820px"><div class="card-body">
+      <?= csrf_field() ?><input type="hidden" name="action" value="company">
+      <div class="row g-3">
+        <div class="col-12">
+          <label class="form-label">Shop Logo <span class="fw-normal text-muted">— printed on invoices, quotations &amp; reports</span></label>
+          <div class="d-flex align-items-center gap-3 flex-wrap">
+            <?php if ($logoUrl = company_logo_url()): ?>
+              <img src="<?= e($logoUrl) ?>" alt="logo" style="height:56px;max-width:190px;object-fit:contain;border:1px solid #e5e7eb;border-radius:6px;padding:4px;background:#fff">
+            <?php else: ?>
+              <span class="badge bg-secondary">No logo</span>
+            <?php endif; ?>
+            <input type="file" class="form-control" name="company_logo" accept="image/png,image/jpeg,image/webp,image/gif" style="max-width:320px"
+              data-crop="free" data-crop-title="Crop shop logo">
+          </div>
+          <div class="form-text">PNG (transparent) or JPG recommended. Max 2 MB. You can crop it after choosing. Saved when you press <strong>Save</strong>.</div>
+        </div>
+        <div class="col-12">
+          <label class="form-label">Authorised Signature <span class="fw-normal text-muted">— printed on the GST invoice PDF</span></label>
+          <div class="d-flex align-items-center gap-3 flex-wrap">
+            <?php $sigRel = (string) setting('company_signature', ''); if ($sigRel !== '' && is_file(APP_ROOT . '/' . $sigRel)): ?>
+              <img src="<?= e(url($sigRel) . '?v=' . filemtime(APP_ROOT . '/' . $sigRel)) ?>" alt="signature" style="height:48px;max-width:160px;object-fit:contain;border:1px solid #e5e7eb;border-radius:6px;padding:4px;background:#fff">
+            <?php else: ?>
+              <span class="badge bg-secondary">No signature</span>
+            <?php endif; ?>
+            <input type="file" class="form-control" name="company_signature" accept="image/png,image/jpeg" style="max-width:320px"
+              data-crop="free" data-crop-title="Crop signature">
+          </div>
+          <div class="form-text">Transparent PNG works best.</div>
+        </div>
+        <div class="col-md-6"><label class="form-label">Company Name</label><input class="form-control" name="company_name" value="<?= $s('company_name') ?>"></div>
+        <div class="col-md-3"><label class="form-label">Phone</label><input class="form-control" name="company_phone" value="<?= $s('company_phone') ?>"></div>
+        <div class="col-md-3"><label class="form-label">GSTIN</label><input class="form-control" name="company_gstin" value="<?= $s('company_gstin') ?>"></div>
+        <div class="col-md-6"><label class="form-label">Tagline <span class="fw-normal text-muted">(under the name on the invoice)</span></label><input class="form-control" name="company_tagline" value="<?= $s('company_tagline') ?>"></div>
+        <div class="col-md-6"><label class="form-label">Email</label><input type="email" class="form-control" name="company_email" value="<?= $s('company_email') ?>"></div>
+        <div class="col-12"><label class="form-label">Address</label><textarea class="form-control" name="company_address" rows="2"><?= $s('company_address') ?></textarea></div>
+        <div class="col-md-4"><label class="form-label">State</label><input class="form-control" name="company_state" value="<?= $s('company_state') ?>"></div>
+        <div class="col-md-2"><label class="form-label">State Code</label><input class="form-control" name="company_state_code" value="<?= $s('company_state_code') ?>"></div>
+        <div class="col-md-2"><label class="form-label">Country Code</label><input class="form-control" name="country_code" value="<?= $s('country_code', '91') ?>"></div>
+        <div class="col-md-2"><label class="form-label">Invoice Prefix</label><input class="form-control" name="invoice_prefix" value="<?= $s('invoice_prefix') ?>"><div class="form-text">GST bills: <?= $s('invoice_prefix') ?><?= e(fin_year_full(today())) ?>/1, /2 …</div></div>
+        <div class="col-md-2"><label class="form-label">Quote Prefix</label><input class="form-control" name="quote_prefix" value="<?= $s('quote_prefix') ?>"></div>
+        <div class="col-12"><label class="form-label">Invoice Terms &amp; Conditions</label><textarea class="form-control" name="invoice_terms" rows="2"><?= $s('invoice_terms') ?></textarea></div>
+        <div class="col-12"><label class="form-label">Bank Details (shown on invoice)</label><textarea class="form-control" name="bank_details" rows="2"><?= $s('bank_details') ?></textarea></div>
+        <div class="col-12"><hr class="my-1"><h6 class="mb-0"><i class="bi bi-qr-code"></i> UPI Scan &amp; Pay <span class="fw-normal text-muted small">— GPay / PhonePe / Paytm QR printed on bills with the amount due</span></h6></div>
+        <div class="col-12">
+          <label class="form-label">Payment QR Image <span class="fw-normal text-muted">— the QR from your GPay / PhonePe / bank app</span></label>
+          <div class="d-flex align-items-center gap-3 flex-wrap">
+            <?php require_once APP_ROOT . '/includes/upi.php'; if ($pqUrl = payqr_url()): ?>
+              <img src="<?= e($pqUrl) ?>" alt="payment QR" style="width:110px;height:110px;object-fit:contain;border:1px solid #e5e7eb;border-radius:6px;background:#fff">
+            <?php else: ?>
+              <span class="badge bg-secondary">No QR image</span>
+            <?php endif; ?>
+            <input type="file" class="form-control" name="company_payqr" accept="image/png,image/jpeg,image/webp" style="max-width:320px"
+              data-crop="1" data-crop-title="Crop payment QR — keep only the square code">
+          </div>
+          <div class="form-text">Take a screenshot of the QR in GPay (Profile → your QR code), choose it here and crop to just the square code.
+            When a QR image is uploaded, bills print <strong>this</strong> QR and the amount due next to it (the customer types the amount).</div>
+        </div>
+        <div class="col-md-5"><label class="form-label">UPI ID</label><input class="form-control" name="upi_id" id="upiId" value="<?= $s('upi_id') ?>" placeholder="e.g. vendhanautospares@okaxis" autocomplete="off">
+          <div class="form-text">Printed under the QR. Without a QR image, a QR is made from this ID with the amount filled in.</div></div>
+        <div class="col-md-4"><label class="form-label">Payee Name <span class="fw-normal text-muted">(optional)</span></label><input class="form-control" name="upi_name" value="<?= $s('upi_name') ?>" placeholder="<?= e(company_name()) ?>">
+          <div class="form-text">Name shown in the customer's UPI app.</div></div>
+        <div class="col-md-3 text-center">
+          <?php if (payqr_abs()): ?>
+            <span class="badge bg-success mt-4">Bills use the uploaded QR</span>
+          <?php elseif (upi_id() !== ''): ?>
+            <img src="<?= e(qr_png_data_uri(upi_pay_uri(1, 'Test payment'), 4)) ?>" alt="UPI QR" style="width:110px;height:110px;border:1px solid #e5e7eb;border-radius:6px">
+            <div class="form-text">Generated test QR for ₹1. If GPay refuses it, upload your own QR image above.</div>
+          <?php else: ?><span class="badge bg-secondary mt-4">No QR on bills</span><?php endif; ?>
+        </div>
+      </div>
+      <hr><button class="btn btn-primary">Save</button>
+    </div></form>
+    <?php if ((string) setting('company_signature', '') !== ''): ?>
+    <form method="post" class="mt-2 d-inline-block" onsubmit="return confirm('Remove the signature?')">
+      <?= csrf_field() ?><input type="hidden" name="action" value="signature_remove">
+      <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i> Remove signature</button>
+    </form>
+    <?php endif; ?>
+    <?php if (payqr_abs()): ?>
+    <form method="post" class="mt-2 d-inline-block" onsubmit="return confirm('Remove the payment QR image? Bills will use the QR made from the UPI ID, or none.')">
+      <?= csrf_field() ?><input type="hidden" name="action" value="payqr_remove">
+      <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i> Remove payment QR</button>
+    </form>
+    <?php endif; ?>
+    <?php if (company_logo_url()): ?>
+    <form method="post" class="mt-2" onsubmit="return confirm('Remove the shop logo?')">
+      <?= csrf_field() ?><input type="hidden" name="action" value="logo_remove">
+      <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i> Remove logo</button>
+    </form>
+    <?php endif; ?>
+  </div>
+
+  <?php endif; ?>
+<?php if (isset($tabs['tm'])): ?>
+  <div class="tab-pane fade<?= $first === 'tm' ? ' show active' : '' ?>" id="tm">
+    <form method="post" class="card" style="max-width:820px"><div class="card-body">
+      <?= csrf_field() ?><input type="hidden" name="action" value="messages">
+      <p class="text-muted small">Placeholders: <code>{name}</code> <code>{vehicle}</code> <code>{due}</code> <code>{company}</code> <code>{phone}</code> <code>{amount}</code></p>
+      <div class="mb-3"><label class="form-label">Engine Oil reminder</label><textarea class="form-control" name="service_msg_oil" rows="2"><?= $s('service_msg_oil') ?></textarea></div>
+      <div class="mb-3"><label class="form-label">Battery reminder</label><textarea class="form-control" name="service_msg_battery" rows="2"><?= $s('service_msg_battery') ?></textarea></div>
+      <div class="mb-3"><label class="form-label">Tyre reminder</label><textarea class="form-control" name="service_msg_tyre" rows="2"><?= $s('service_msg_tyre') ?></textarea></div>
+      <div class="mb-3"><label class="form-label">General service reminder</label><textarea class="form-control" name="service_msg_general" rows="2"><?= $s('service_msg_general') ?></textarea></div>
+      <div class="mb-3"><label class="form-label">Payment due reminder</label><textarea class="form-control" name="due_msg" rows="2"><?= $s('due_msg') ?></textarea></div>
+      <button class="btn btn-primary">Save</button>
+    </div></form>
+  </div>
+
+  <?php endif; ?>
+<?php if (isset($tabs['tcat'])): ?>
+  <div class="tab-pane fade<?= $first === 'tcat' ? ' show active' : '' ?>" id="tcat">
+    <div class="card" style="max-width:480px"><div class="card-body">
+      <form method="post" class="row g-2 mb-3"><?= csrf_field() ?><input type="hidden" name="action" value="cat_add">
+        <div class="col"><input class="form-control" name="name" placeholder="New category" required></div>
+        <div class="col-auto"><button class="btn btn-primary">Add</button></div>
+      </form>
+      <ul class="list-group">
+        <?php foreach ($cats as $c): ?>
+          <li class="list-group-item d-flex justify-content-between align-items-center"><?= e($c['name']) ?>
+            <form method="post" onsubmit="return confirm('Remove?')"><?= csrf_field() ?><input type="hidden" name="action" value="cat_del"><input type="hidden" name="id" value="<?= $c['id'] ?>"><button class="btn btn-sm btn-outline-danger"><i class="bi bi-x"></i></button></form>
+          </li>
+        <?php endforeach; ?>
+      </ul>
+    </div></div>
+  </div>
+
+  <?php endif; ?>
+<?php if (isset($tabs['tu'])): ?>
+  <div class="tab-pane fade<?= $first === 'tu' ? ' show active' : '' ?>" id="tu">
+    <a class="roles-banner mb-3" href="<?= url('admin/settings/roles.php') ?>">
+      <span class="rb-ico"><i class="bi bi-shield-lock"></i></span>
+      <span class="flex-grow-1"><span class="fw-semibold d-block">Roles &amp; privileges</span>
+        <span class="small">Choose what each role may open and do — page by page, action by action.
+          <?= count($roles) ?> role<?= count($roles) === 1 ? '' : 's' ?>: <?= e(implode(', ', array_column($roles, 'name'))) ?></span></span>
+      <span class="btn btn-primary btn-sm">Open <i class="bi bi-arrow-right"></i></span>
+    </a>
+    <div class="row g-3">
+      <div class="col-md-5"><div class="card"><div class="card-header">Add User</div><div class="card-body">
+        <form method="post" class="row g-2"><?= csrf_field() ?><input type="hidden" name="action" value="user_add">
+          <div class="col-12"><label class="form-label">Full Name</label><input class="form-control" name="name"></div>
+          <div class="col-12"><label class="form-label">Username</label><input class="form-control" name="username" required></div>
+          <div class="col-7"><label class="form-label">Password</label><input class="form-control" name="password" required></div>
+          <div class="col-5"><label class="form-label">Role</label><select class="form-select" name="role">
+            <?php foreach ($roles as $ro): ?><option value="<?= e($ro['slug']) ?>" <?= $ro['slug'] === 'staff' ? 'selected' : '' ?>><?= e($ro['name']) ?></option><?php endforeach; ?></select></div>
+          <div class="col-12"><button class="btn btn-primary w-100">Create</button></div>
+        </form>
+      </div></div></div>
+      <div class="col-md-7"><div class="card"><div class="table-responsive"><table class="table table-sm mb-0">
+        <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+        <?php foreach ($users as $u): ?>
+          <tr>
+            <td><?= e($u['name']) ?></td><td><?= e($u['username']) ?></td>
+            <td><?php if ($u['id'] == $U['id']): ?><span class="badge bg-primary" title="You cannot change your own role"><?= e($roleName[$u['role']] ?? $u['role']) ?></span>
+              <?php else: ?><form method="post" class="m-0"><?= csrf_field() ?><input type="hidden" name="action" value="user_role"><input type="hidden" name="id" value="<?= $u['id'] ?>">
+                <select class="form-select form-select-sm role-pick" name="role" onchange="this.form.submit()" title="Change role">
+                  <?php foreach ($roles as $ro): ?><option value="<?= e($ro['slug']) ?>" <?= $ro['slug'] === $u['role'] ? 'selected' : '' ?>><?= e($ro['name']) ?></option><?php endforeach; ?>
+                </select></form><?php endif; ?></td>
+            <td><?= $u['active'] ? '<span class="text-success">active</span>' : '<span class="text-muted">disabled</span>' ?></td>
+            <td class="text-end text-nowrap">
+              <?php if ($u['id'] != $U['id']): ?>
+              <form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="action" value="user_toggle"><input type="hidden" name="id" value="<?= $u['id'] ?>"><button class="btn btn-sm btn-outline-secondary"><?= $u['active'] ? 'Disable' : 'Enable' ?></button></form>
+              <?php endif; ?>
+              <button class="btn btn-sm btn-outline-primary" data-bs-toggle="collapse" data-bs-target="#pw<?= $u['id'] ?>">Reset PW</button>
+              <form method="post" class="collapse mt-1" id="pw<?= $u['id'] ?>"><?= csrf_field() ?><input type="hidden" name="action" value="user_pw"><input type="hidden" name="id" value="<?= $u['id'] ?>">
+                <div class="input-group input-group-sm"><input class="form-control" name="password" placeholder="new password"><button class="btn btn-primary">Set</button></div>
+              </form>
+            </td>
+          </tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table></div></div></div>
+    </div>
+  </div>
+<?php endif; ?>
+</div>
+<script>
+// open the tab named in the address (#tu after a user change, #tcat …)
+window.addEventListener('load', () => { const b = location.hash && document.querySelector('.nav-tabs [data-bs-target="' + location.hash + '"]'); if (b) bootstrap.Tab.getOrCreateInstance(b).show(); });
+</script>
+<!-- Image crop (logo, signature, payment QR): any <input type="file" data-crop> opens this before upload -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.js"></script>
+<div class="modal fade" id="cropModal" tabindex="-1" data-bs-backdrop="static">
+  <div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
+    <div class="modal-header py-2"><h6 class="modal-title" id="cropTitle">Crop image</h6></div>
+    <div class="modal-body p-2" style="background:#f3f4f6">
+      <div style="height:min(60vh,460px)"><img id="cropImg" alt="" style="display:block;max-width:100%"></div>
+    </div>
+    <div class="modal-footer py-2 justify-content-between">
+      <div class="btn-group">
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-crop-act="rotL" title="Rotate left"><i class="bi bi-arrow-counterclockwise"></i></button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-crop-act="rotR" title="Rotate right"><i class="bi bi-arrow-clockwise"></i></button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-crop-act="zoomIn" title="Zoom in"><i class="bi bi-zoom-in"></i></button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-crop-act="zoomOut" title="Zoom out"><i class="bi bi-zoom-out"></i></button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-crop-act="reset" title="Reset"><i class="bi bi-arrow-repeat"></i></button>
+      </div>
+      <div>
+        <button type="button" class="btn btn-light" data-crop-act="cancel">Cancel</button>
+        <button type="button" class="btn btn-outline-primary" data-crop-act="whole">Use whole image</button>
+        <button type="button" class="btn btn-primary" data-crop-act="ok"><i class="bi bi-crop"></i> Crop &amp; use</button>
+      </div>
+    </div>
+  </div></div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  if (!window.Cropper || !window.bootstrap) return;            // no cropper (offline): plain upload still works
+  const modalEl = document.getElementById('cropModal'), img = document.getElementById('cropImg');
+  const modal = new bootstrap.Modal(modalEl);
+  let cropper = null, input = null, srcUrl = null, done = false;
+
+  const preview = (inp, file) => {                             // small thumbnail of what will be uploaded
+    let p = inp.parentNode.querySelector('.crop-preview');
+    if (!p) { p = document.createElement('img'); p.className = 'crop-preview'; p.style.cssText = 'height:56px;max-width:160px;object-fit:contain;border:1px dashed #3a57e8;border-radius:6px;padding:2px;background:#fff'; inp.after(p); }
+    p.src = URL.createObjectURL(file); p.title = 'Will be uploaded when you press Save';
+  };
+  const setFile = (inp, file) => { const dt = new DataTransfer(); dt.items.add(file); inp.files = dt.files; preview(inp, file); };
+
+  document.querySelectorAll('input[type=file][data-crop]').forEach(inp => inp.addEventListener('change', () => {
+    const f = inp.files && inp.files[0];
+    if (!f || !f.type.startsWith('image/')) return;
+    input = inp; done = false;
+    inp._original = f;
+    document.getElementById('cropTitle').textContent = inp.dataset.cropTitle || 'Crop image';
+    if (srcUrl) URL.revokeObjectURL(srcUrl);
+    srcUrl = URL.createObjectURL(f);
+    img.src = srcUrl;
+    modal.show();
+  }));
+  modalEl.addEventListener('shown.bs.modal', () => {
+    const square = input.dataset.crop === '1';
+    cropper = new Cropper(img, { aspectRatio: square ? 1 : NaN, viewMode: 1, autoCropArea: square ? 0.8 : 1, background: false, responsive: true });
+  });
+  modalEl.addEventListener('hidden.bs.modal', () => {
+    if (cropper) { cropper.destroy(); cropper = null; }
+    if (!done && input) { input.value = ''; const p = input.parentNode.querySelector('.crop-preview'); if (p) p.remove(); }
+  });
+  modalEl.querySelectorAll('[data-crop-act]').forEach(b => b.addEventListener('click', () => {
+    const act = b.dataset.cropAct;
+    if (act === 'rotL') cropper.rotate(-90);
+    else if (act === 'rotR') cropper.rotate(90);
+    else if (act === 'zoomIn') cropper.zoom(0.1);
+    else if (act === 'zoomOut') cropper.zoom(-0.1);
+    else if (act === 'reset') cropper.reset();
+    else if (act === 'cancel') modal.hide();
+    else if (act === 'whole') { done = true; preview(input, input._original); modal.hide(); }
+    else if (act === 'ok') {
+      // output = the cropped area at its real size, only scaled down if bigger than max
+      const max = input.dataset.crop === '1' ? 900 : 800, d = cropper.getData(true);
+      const k = Math.min(1, max / Math.max(d.width, d.height));
+      const canvas = cropper.getCroppedCanvas({ width: Math.round(d.width * k), height: Math.round(d.height * k), imageSmoothingQuality: 'high' });
+      canvas.toBlob(blob => {
+        const name = (input._original.name || 'image').replace(/\.[^.]+$/, '') + '-cropped.png';
+        setFile(input, new File([blob], name, { type: 'image/png' }));
+        done = true; modal.hide();
+      }, 'image/png');
+    }
+  }));
+});
+</script>
+<?php require_once __DIR__ . '/../../includes/footer.php'; ?>

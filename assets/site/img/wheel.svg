@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 450" width="600" height="450">
+<defs>
+<radialGradient id="bg" cx="50%" cy="38%" r="75%"><stop offset="0" stop-color="#26324a"/><stop offset=".6" stop-color="#141b29"/><stop offset="1" stop-color="#0a0e16"/></radialGradient>
+<radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ff7a1a" stop-opacity=".42"/><stop offset="1" stop-color="#ff7a1a" stop-opacity="0"/></radialGradient>
+<linearGradient id="m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5f8fc"/><stop offset=".45" stop-color="#b9c3d1"/><stop offset=".55" stop-color="#8d98aa"/><stop offset="1" stop-color="#4d576a"/></linearGradient>
+<linearGradient id="mh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5a6477"/><stop offset=".3" stop-color="#e9eef5"/><stop offset=".55" stop-color="#a3aebf"/><stop offset="1" stop-color="#3f4859"/></linearGradient>
+<linearGradient id="d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4b566b"/><stop offset="1" stop-color="#171c26"/></linearGradient>
+<linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb347"/><stop offset="1" stop-color="#ff6a00"/></linearGradient>
+<radialGradient id="ball" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#ffffff"/><stop offset=".4" stop-color="#c4ccd8"/><stop offset="1" stop-color="#3c4454"/></radialGradient>
+<pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M30 0H0V30" fill="none" stroke="#fff" stroke-opacity=".05"/></pattern>
+<filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="14" stdDeviation="12" flood-color="#000" flood-opacity=".38"/></filter>
+<filter id="blur"><feGaussianBlur stdDeviation="6"/></filter>
+</defs>
+<ellipse cx="300" cy="215" rx="230" ry="200" fill="url(#glow)"/>
+<ellipse cx="300" cy="395" rx="190" ry="16" fill="#000" opacity=".28" filter="url(#blur)"/>
+<g filter="url(#sh)">
+<circle cx="300" cy="225" r="168" fill="#14181f"/>
+<circle cx="300" cy="225" r="160" fill="none" stroke="#2a313d" stroke-width="18" stroke-dasharray="14 10"/>
+<circle cx="300" cy="225" r="168" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="3"/>
+<circle cx="300" cy="225" r="110" fill="url(#mh)"/><circle cx="300" cy="225" r="98" fill="#0e121a"/>
+<circle cx="300" cy="225" r="98" fill="none" stroke="url(#a)" stroke-width="5"/>
+<path d="M300 225 L390.2 206.7 L390.2 243.3Z" fill="url(#m)"/><path d="M300 225 L345.2 305.1 L310.5 316.4Z" fill="url(#m)"/><path d="M300 225 L237.8 292.8 L216.3 263.2Z" fill="url(#m)"/><path d="M300 225 L216.3 186.8 L237.8 157.2Z" fill="url(#m)"/><path d="M300 225 L310.5 133.6 L345.2 144.9Z" fill="url(#m)"/>
+<circle cx="300" cy="225" r="34" fill="url(#m)"/><circle cx="300.0" cy="205.0" r="4" fill="#1a2030"/><circle cx="319.0" cy="218.8" r="4" fill="#1a2030"/><circle cx="311.7" cy="241.2" r="4" fill="#1a2030"/><circle cx="288.2" cy="241.2" r="4" fill="#1a2030"/><circle cx="281.0" cy="218.8" r="4" fill="#1a2030"/><circle cx="300" cy="225" r="9" fill="url(#a)"/>
+</g>
+</svg>

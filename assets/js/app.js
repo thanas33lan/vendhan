@@ -48,7 +48,7 @@ function attachItemSearch(input, onPick, opts = {}) {
     const term = input.value.trim(), my = ++seq;
     if (term.length < 2) { close(); return; }
     let rows;
-    try { rows = await (await fetch(BASE_URL + 'api/item_search.php?q=' + encodeURIComponent(term))).json(); } catch { return; }
+    try { rows = await (await fetch(BASE_URL + 'admin/api/item_search.php?q=' + encodeURIComponent(term))).json(); } catch { return; }
     if (my !== seq) return;            // a newer search already started; ignore this older answer
     close();
     if (!rows.length && !quickAdd) return;
@@ -200,7 +200,7 @@ function quickAddItem(term, onCreated, opts = {}) {
       btn.disabled = true; err.classList.add('d-none');
       const body = new FormData(f); body.append('_csrf', typeof CSRF !== 'undefined' ? CSRF : '');
       let res;
-      try { res = await (await fetch(BASE_URL + 'api/item_quick_add.php', { method: 'POST', body })).json(); }
+      try { res = await (await fetch(BASE_URL + 'admin/api/item_quick_add.php', { method: 'POST', body })).json(); }
       catch (e) { res = { ok: false, error: 'Could not reach the server. Check the connection and try again.' }; }
       btn.disabled = false;
       if (res.ok) { bootstrap.Modal.getInstance(el).hide(); el._onCreated && el._onCreated(res.item, bill ? { qty: parseFloat(f.bill_qty.value) } : null); return; }
@@ -227,7 +227,7 @@ function quickAddItem(term, onCreated, opts = {}) {
   el._haveHint();
   el._onCreated = onCreated;
   if (!qaMeta) {
-    qaMeta = fetch(BASE_URL + 'api/item_quick_add.php?meta=1').then(r => r.json()).then(m => {
+    qaMeta = fetch(BASE_URL + 'admin/api/item_quick_add.php?meta=1').then(r => r.json()).then(m => {
       const fill = (id, list) => { document.getElementById(id).innerHTML = (list || []).map(v => `<option value="${escHtml(v)}">`).join(''); };
       fill('qaBrands', m.brands); fill('qaCats', m.categories); fill('qaUnits', m.units);
     }).catch(() => { qaMeta = null; });
