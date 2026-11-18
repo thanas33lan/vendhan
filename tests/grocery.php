@@ -174,16 +174,50 @@ test('saving a bill gives the free goods to the shop; re-applying replaces them;
     eq($stock($g50), $s0 - 10);
 });
 
+echo "Tally-style bill\n";
+test('bill like the shop photo: rates incl. GST, 2% discount, GST after discount, Tamil names, one page', function () use ($shop) {
+    require_once APP_ROOT . '/includes/invoice_calc.php';
+    require_once APP_ROOT . '/includes/invoice_pdf.php';
+    save_setting('invoice_layout', 'tally');
+    eq(invoice_layout(), 'tally');
+    $lines = [];
+    foreach ([['50 GM மஞ்சள் பொடி', 10, 250], ['50 GM வத்தல் பொடி', 10, 300], ['50 GM சிக்கன் மசாலா', 20, 330]] as [$d, $q, $r]) {
+        $id = create_item(['name' => $d, 'unit' => 'Kg', 'gst_rate' => 5, 'sale_price' => $r / 1.05, 'stock_qty' => 0]);
+        $lines[] = ['item_id' => $id, 'pn' => '', 'desc' => $d, 'hsn' => '09109100', 'qty' => $q, 'rate' => $r, 'disc' => 0, 'gst' => 5];
+    }
+    [$lines, $tot] = compute_bill($lines, 'gst', true, false, 242.00);      // 2% of 12,100 incl. GST
+    eq($tot['total'], 11858.0);
+    ok(abs($tot['taxable_value'] * 0.05 - ($tot['cgst'] + $tot['sgst'])) < 0.02, 'GST on the amount after discount');
+    $inv = insert('invoices', ['invoice_no' => 'T/50', 'invoice_type' => 'gst', 'invoice_date' => '2026-11-18', 'customer_id' => $shop, 'customer_name' => 'AYYANAR STORES',
+                               'prices_include_gst' => 1, 'vehicle_no' => 'TN76AU5320'] + $tot);
+    foreach ($lines as $l) insert('invoice_items', bill_line_row($inv, $l, 'gst'));
+    eq(round((float) scalar("SELECT rate FROM invoice_items WHERE invoice_id = ? ORDER BY id LIMIT 1", [$inv]) * 1.05, 2), 250.0, 'rate keeps 4 decimals');
+    $html = invoice_pdf_html($inv);
+    ok(str_contains($html, 'TN76AU5320') && str_contains($html, '(-)2') && str_contains($html, 'Description of Goods'), 'tally layout parts');
+    ok(str_contains($html, '250.00'), 'rate incl. tax printed back as typed');
+    ok(class_exists('Imagick') ? str_contains($html, 'data:image/png') : true, 'Tamil drawn as picture');
+    $pdf = invoice_pdf_bytes($inv);
+    ok(str_starts_with($pdf, '%PDF'), 'pdf');
+    ok(substr_count($pdf, '/Type /Page') - substr_count($pdf, '/Type /Pages') === 1, 'one page');
+    // non-GST view of the same bill and the modern design still render
+    ok(str_contains(invoice_pdf_html($inv, 0, true), '(-)2'), 'discount kept in the without-GST view');
+    save_setting('invoice_layout', 'modern');
+    ok(str_contains(invoice_pdf_html($inv), 'NET TOTAL'), 'modern design');
+});
+
 echo "Migration V018 on an older database\n";
-test('V018 applies on top of a V017 database and keeps data', function () {
+test('V018 + V019 apply on top of a V017 database and keep data', function () {
     $pdo = new PDO(sprintf('mysql:host=%s;port=%d;charset=utf8mb4', DB_HOST, DB_PORT), DB_USER, DB_PASS, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-    $schema = shell_exec('cd ' . escapeshellarg(APP_ROOT) . ' && git show HEAD:config/schema.sql');
+    // schema as it was just before V018 was added
+    $schema = shell_exec('cd ' . escapeshellarg(APP_ROOT) . ' && c=$(git log --diff-filter=A --format=%H -- config/migrations/V018__grocery_mode.sql | tail -1)'
+                         . ' && git show "${c:-HEAD}~1:config/schema.sql" 2>/dev/null');
     if (!$schema) { echo "       (skipped: no git history)\n"; return; }
     $pdo->exec('DROP DATABASE IF EXISTS vendhan_test'); $pdo->exec('CREATE DATABASE vendhan_test CHARACTER SET utf8mb4'); $pdo->exec('USE vendhan_test');
     $pdo->exec($schema);
     $pdo->exec("INSERT INTO items (item_no, part_number, name, stock_qty) VALUES (1, 'VENX', 'OLD', 2.5)");
     require_once APP_ROOT . '/includes/migrate.php';
-    foreach (sql_statements((string) file_get_contents(APP_ROOT . '/config/migrations/V018__grocery_mode.sql')) as $st) $pdo->exec($st);
+    foreach (['V018__grocery_mode', 'V019__invoice_transport'] as $mf)
+        foreach (sql_statements((string) file_get_contents(APP_ROOT . "/config/migrations/$mf.sql")) as $st) $pdo->exec($st);
     eq($pdo->query("SELECT stock_qty FROM items WHERE part_number = 'VENX'")->fetchColumn(), '2.500');
     eq($pdo->query("SELECT v FROM settings WHERE k = 'business_type'")->fetchColumn(), 'spares');
     eq((int) $pdo->query("SELECT COUNT(*) FROM permissions WHERE perm IN ('purchases.return','stock.free','reports.stock')")->fetchColumn(), 3);

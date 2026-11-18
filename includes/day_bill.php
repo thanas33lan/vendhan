@@ -129,7 +129,7 @@ function day_bill_pdf_data(int $id): array
     foreach ($lines as $l) {
         $k = implode('|', [$l['item_id'] ?? '', $l['description'], $l['hsn_code'] ?? '', (string) round((float) $l['rate'], 2), (string) (float) $l['gst_rate']]);
         if (!isset($merged[$k])) { $merged[$k] = $l; continue; }
-        foreach (['qty', 'discount', 'taxable_amount', 'cgst', 'sgst', 'igst', 'amount'] as $f) $merged[$k][$f] = round($merged[$k][$f] + $l[$f], 2);
+        foreach (['qty', 'discount', 'taxable_amount', 'cgst', 'sgst', 'igst', 'amount'] as $f) $merged[$k][$f] = round($merged[$k][$f] + $l[$f], $f === 'qty' ? 3 : 2);
     }
     return [$inv, array_values($merged), $cust];
 }

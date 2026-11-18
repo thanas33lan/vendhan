@@ -175,6 +175,8 @@ CREATE TABLE IF NOT EXISTS invoices (
   customer_note VARCHAR(200) NULL DEFAULT NULL,      -- DIRECT CUSTOMERS: who actually bought (printed under the name)
   invoice_date  DATE NOT NULL,
   order_date    DATE NULL DEFAULT NULL,             -- customer's order date (optional, printed when set)
+  vehicle_no    VARCHAR(20) NULL DEFAULT NULL,       -- motor vehicle no. (transport), printed on the Tally-style bill
+  lr_no         VARCHAR(40) NULL DEFAULT NULL,       -- bill of lading / LR-RR no.
   is_interstate TINYINT(1) NOT NULL DEFAULT 0,
   prices_include_gst TINYINT(1) NOT NULL DEFAULT 0,   -- rates were entered including GST (stored line rates are before GST)
   subtotal      DECIMAL(12,2) NOT NULL DEFAULT 0,
@@ -203,7 +205,7 @@ CREATE TABLE IF NOT EXISTS invoice_items (
   description    VARCHAR(200) NOT NULL,
   hsn_code       VARCHAR(20) DEFAULT NULL,
   qty            DECIMAL(12,3) NOT NULL DEFAULT 0,
-  rate           DECIMAL(12,2) NOT NULL DEFAULT 0,
+  rate           DECIMAL(12,4) NOT NULL DEFAULT 0,
   discount       DECIMAL(12,2) NOT NULL DEFAULT 0,
   gst_rate       DECIMAL(5,2) NOT NULL DEFAULT 0,
   taxable_amount DECIMAL(12,2) NOT NULL DEFAULT 0,

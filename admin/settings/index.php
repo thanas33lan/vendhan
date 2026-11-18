@@ -18,6 +18,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                   'country_code', 'invoice_prefix', 'quote_prefix', 'invoice_terms', 'bank_details', 'company_email', 'company_tagline'] as $k) {
             save_setting($k, trim(post($k)));
         }
+        save_setting('invoice_layout', post('invoice_layout') === 'tally' ? 'tally' : 'modern');   // bill design
+        save_setting('invoice_declaration', trim(post('invoice_declaration')));
         save_setting('pdf_settings_ts', (string) time());   // invoice PDFs get rebuilt with the new details
         $newBiz = post('business_type');
         if (isset(BUSINESS_TYPES[$newBiz]) && $newBiz !== business_type()) {   // kind of shop changed: words, units, colours follow
@@ -201,6 +203,17 @@ $roleName = array_column($roles, 'name', 'slug');
         <div class="col-md-2"><label class="form-label">Country Code</label><input class="form-control" name="country_code" value="<?= $s('country_code', '91') ?>"></div>
         <div class="col-md-2"><label class="form-label">Invoice Prefix</label><input class="form-control" name="invoice_prefix" value="<?= $s('invoice_prefix') ?>"><div class="form-text">GST bills: <?= $s('invoice_prefix') ?><?= e(fin_year_full(today())) ?>/1, /2 …</div></div>
         <div class="col-md-2"><label class="form-label">Quote Prefix</label><input class="form-control" name="quote_prefix" value="<?= $s('quote_prefix') ?>"></div>
+<?php require_once APP_ROOT . '/includes/invoice_pdf.php'; $lay = invoice_layout(); ?>
+        <div class="col-12"><label class="form-label">Bill design (GST invoice PDF)</label>
+          <div class="biz-pick">
+            <input type="radio" class="btn-check" name="invoice_layout" id="layTally" value="tally" <?= $lay === 'tally' ? 'checked' : '' ?>>
+            <label class="biz-card biz-grocery" for="layTally"><i class="bi bi-table"></i><strong>Classic (Tally style)</strong><small>Ruled table — Sl No, Description of Goods, HSN, GST Rate, Quantity, Rate incl. tax, Rate, per, Amount; discount, CGST, SGST and round off inside the table; HSN tax summary; declaration and bank details.</small></label>
+            <input type="radio" class="btn-check" name="invoice_layout" id="layModern" value="modern" <?= $lay === 'modern' ? 'checked' : '' ?>>
+            <label class="biz-card biz-spares" for="layModern"><i class="bi bi-palette"></i><strong>Modern (blue)</strong><small>Coloured header, boxes for buyer and details, GST table and totals box.</small></label>
+          </div>
+          <div class="form-text">Saved bills are re-made in the new design the next time they are opened.</div></div>
+        <div class="col-12"><label class="form-label">Declaration <span class="fw-normal text-muted">(Classic design)</span></label>
+          <input class="form-control" name="invoice_declaration" value="<?= $s('invoice_declaration') ?>" placeholder="We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct."></div>
         <div class="col-12"><label class="form-label">Invoice Terms &amp; Conditions</label><textarea class="form-control" name="invoice_terms" rows="2"><?= $s('invoice_terms') ?></textarea></div>
         <div class="col-12"><label class="form-label">Bank Details (shown on invoice)</label><textarea class="form-control" name="bank_details" rows="2"><?= $s('bank_details') ?></textarea></div>
         <div class="col-12"><hr class="my-1"><h6 class="mb-0"><i class="bi bi-qr-code"></i> UPI Scan &amp; Pay <span class="fw-normal text-muted small">— GPay / PhonePe / Paytm QR printed on bills with the amount due</span></h6></div>

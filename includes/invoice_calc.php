@@ -42,6 +42,10 @@ function compute_bill(array $lines, string $type, bool $incl, bool $isInter, flo
         $share = min(1, $extraDisc / ($taxable + $cgst + $sgst + $igst));
         $cgst *= 1 - $share; $sgst *= 1 - $share; $igst *= 1 - $share;
         $extraDisc = round($taxable * $share, 2);
+    } elseif ($taxable > 0 && $extraDisc > 0) {
+        // discount on the bill lowers the taxable value, so GST is charged on the amount after discount (as Tally does)
+        $share = min(1, $extraDisc / $taxable);
+        $cgst *= 1 - $share; $sgst *= 1 - $share; $igst *= 1 - $share;
     }
     $taxable -= $extraDisc;
     // from the rounded figures that get printed, so taxable + GST + round off = total exactly

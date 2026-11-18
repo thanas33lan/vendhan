@@ -51,6 +51,16 @@ created by the wizard).
 - **Stock Reports** — Spend (by supplier / category / product, returns, expenses), Reorder (suggested qty from recent sales,
   WhatsApp order per supplier), Free goods, Wastage, Expiry.
 
+### Bill design (GST invoice PDF)
+Settings → Company → **Bill design**: *Classic (Tally style)* — the grocery default — or *Modern (blue)*.
+Classic = ruled table with Sl No, Description of Goods, HSN/SAC, GST Rate, Quantity (10.000 KGS), Rate (Incl. of Tax), Rate, per,
+Amount; *Less: Discount (−)2 %*, CGST, SGST, Round Off inside the table; amount in words; HSN-wise tax summary; declaration
+(editable in Settings), bank details, customer's seal and authorised signatory. Bill form has **Vehicle No.**, **LR / RR No.**
+and **Discount %**. GST is charged on the amount after the bill discount. Tamil (or any Tamil + English) product / customer
+names print correctly: they are drawn with ImageMagick + Pango (`php-imagick`, a Tamil font such as Lohit Tamil / Noto Sans
+Tamil) — without those the text falls back to the PDF font. Code: `includes/invoice_pdf_tally.php`, `pdf_text()`.
+Migration `V019__invoice_transport.sql`.
+
 Logic: `includes/business.php` (kind of shop), `includes/stock_ops.php` (returns, supplier goods, free/waste, offers, supplier
 ledger). Migration `V018__grocery_mode.sql`. Tests: `php tests/grocery.php`. Grocery website artwork: `python3 tools/grocery_art.py`.
 

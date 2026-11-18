@@ -70,6 +70,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (is_direct_sale($custId, $type)) $isInter = 0;   // day-bill receipts: over-the-counter B2C sale, always CGST + SGST
     }
     $incl = post('prices_include_gst') && $type === 'gst' ? 1 : 0;   // rates typed including GST (cash bills have no GST)
+    $vehicleNo = mb_substr(strtoupper(trim((string) post('vehicle_no'))), 0, 20) ?: null;   // transport details (Tally-style bill)
+    $lrNo = mb_substr(trim((string) post('lr_no')), 0, 40) ?: null;
     $orderDate = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) post('order_date')) && strtotime(post('order_date')) ? post('order_date') : null;
     $custNote = $custId && (int) $custId === $directId ? (mb_substr(trim(preg_replace('/\s+/', ' ', (string) post('customer_note'))), 0, 200) ?: null) : null;
 
@@ -105,8 +107,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 q("DELETE FROM invoice_items WHERE invoice_id = ?", [$invId]);
                 q("UPDATE invoices SET " . implode(', ', array_map(fn($k) => "$k = ?", array_keys($tot))) .
-                  ", is_interstate = ?, prices_include_gst = ?, order_date = ?, paid_amount = ?, payment_mode = ?, notes = ?, customer_note = ?, updated_at = NOW() WHERE id = ?",
-                  [...array_values($tot), $isInter, $incl, $orderDate, $paid, post('payment_mode') ?: $edit['payment_mode'] ?: 'Cash',
+                  ", is_interstate = ?, prices_include_gst = ?, order_date = ?, vehicle_no = ?, lr_no = ?, paid_amount = ?, payment_mode = ?, notes = ?, customer_note = ?, updated_at = NOW() WHERE id = ?",
+                  [...array_values($tot), $isInter, $incl, $orderDate, $vehicleNo, $lrNo, $paid, post('payment_mode') ?: $edit['payment_mode'] ?: 'Cash',
                    trim(post('notes')) ?: null, $custNote, $invId]);
                 foreach ($lines as $l) insert('invoice_items', bill_line_row($invId, $l, $type));
                 refresh_invoice_status($invId);
@@ -124,6 +126,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'customer_id' => $custId, 'customer_name' => $custName ?: 'Walk-in', 'customer_phone' => $custPhone ?: null,
                     'invoice_date' => post('invoice_date') ?: today(),
                     'order_date'   => $orderDate,
+                    'vehicle_no'   => $vehicleNo, 'lr_no' => $lrNo,
                     'is_interstate' => $isInter, 'prices_include_gst' => $incl,
                 ] + $tot + [
                     'paid_amount' => $paid, 'payment_mode' => post('payment_mode') ?: 'Cash',
@@ -280,7 +283,8 @@ if ($edit) [$editRows, $editExtra] = bill_form_lines($edit, all("SELECT * FROM i
     <div class="col-md-3 newcust"><label class="form-label">Name</label><input class="form-control" name="customer_name" id="custName"></div>
     <div class="col-md-2 newcust"><label class="form-label">Phone</label><input class="form-control" name="customer_phone" id="custPhone"></div>
     <div class="col-md-3 newcust"><label class="form-label">GSTIN</label><input class="form-control" name="customer_gstin"></div>
-    <div class="col-md-2"><label class="form-label">Vehicle No.</label><input class="form-control text-uppercase" name="vehicle_no" id="vehNo"></div>
+    <div class="col-md-2"><label class="form-label">Vehicle No.</label><input class="form-control text-uppercase" name="vehicle_no" id="vehNo" maxlength="20" value="<?= e($edit['vehicle_no'] ?? '') ?>"></div>
+    <div class="col-md-2"><label class="form-label">LR / RR No.</label><input class="form-control" name="lr_no" maxlength="40" value="<?= e($edit['lr_no'] ?? '') ?>" placeholder="optional" title="Bill of lading / LR-RR no. (transport)"></div>
     <div class="col-md-3 newcust"><div class="form-check"><input type="checkbox" class="form-check-input" name="save_customer" id="saveCust" checked>
       <label class="form-check-label" for="saveCust">Save as customer</label></div>
       <div class="form-check"><input type="checkbox" class="form-check-input" name="new_dealer" id="newDealer">
@@ -323,7 +327,10 @@ if ($edit) [$editRows, $editExtra] = bill_form_lines($edit, all("SELECT * FROM i
       <table class="table table-sm">
         <tr><td>Subtotal</td><td class="num" id="t_sub">0.00</td></tr>
         <tr><td>Line Discounts</td><td class="num" id="t_ldisc">0.00</td></tr>
-        <tr><td>Extra Discount ₹</td><td class="num"><input class="form-control form-control-sm num" name="extra_discount" value="<?= $edit ? money($editExtra) : 0 ?>" oninput="calc()"></td></tr>
+        <tr><td>Discount % <span class="text-muted small">(whole bill)</span></td>
+          <td class="num"><div class="input-group input-group-sm ms-auto" style="max-width:130px"><input class="form-control num" id="discPct" placeholder="e.g. 2" inputmode="decimal" oninput="calc()"><span class="input-group-text">%</span></div></td></tr>
+        <tr><td>Extra Discount ₹</td>
+          <td class="num"><input class="form-control form-control-sm num" name="extra_discount" value="<?= $edit ? money($editExtra) : 0 ?>" oninput="document.getElementById('discPct').value='';calc()"></td></tr>
         <tr><td>Taxable Value</td><td class="num" id="t_taxable">0.00</td></tr>
         <tr class="gstrow"><td>CGST</td><td class="num" id="t_cgst">0.00</td></tr>
         <tr class="gstrow"><td>SGST</td><td class="num" id="t_sgst">0.00</td></tr>
@@ -353,7 +360,7 @@ if ($edit) [$editRows, $editExtra] = bill_form_lines($edit, all("SELECT * FROM i
       <input type="hidden" class="sp" name="set_price[]" value="">
       <button type="button" class="bill-sp d-none" title="Save this rate as the product's new price"><i class="bi bi-tag"></i> <span>Save price</span></button></td>
     <td><input class="form-control form-control-sm disc num" name="disc[]" value="0" oninput="calc()"></td>
-    <td class="gstcol"><input class="form-control form-control-sm gst num" name="gst[]" value="18" oninput="calc()"></td>
+    <td class="gstcol"><input class="form-control form-control-sm gst num" name="gst[]" value="<?= qty_fmt(biz_default_gst()) ?>" oninput="calc()"></td>
     <td class="num amt">0.00</td>
     <td><button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove();calc()"><i class="bi bi-x"></i></button></td>
   </tr>
@@ -421,10 +428,15 @@ function calc() {
     tr.querySelector('.amt').textContent = money(ta + t);
     sub += ta + dEx; ldisc += dEx; taxable += ta; tax += t;
   });
+  // "Disc %" fills the extra discount: % of the bill before GST (or of the incl.-GST total when rates include GST)
+  const pctIn = document.getElementById('discPct'), pct = parseFloat(pctIn && pctIn.value) || 0;
+  if (pct > 0) document.querySelector('[name=extra_discount]').value = round2((incl ? taxable + tax : taxable) * pct / 100).toFixed(2);
   let extra = parseFloat(document.querySelector('[name=extra_discount]').value) || 0;
   if (incl && taxable > 0) {              // extra discount typed including GST: off taxable value and GST in proportion
     const share = Math.min(1, extra / (taxable + tax));
     tax *= 1 - share; extra = round2(taxable * share);
+  } else if (taxable > 0 && extra > 0) {  // GST is charged on the amount after the bill discount
+    tax *= 1 - Math.min(1, extra / taxable);
   }
   taxable -= extra;
   const cgst = inter ? 0 : tax / 2, sgst = inter ? 0 : tax / 2, igst = inter ? tax : 0;

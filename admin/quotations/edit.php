@@ -119,7 +119,7 @@ foreach ($exItems as $it) $jsRows[] = ['pn' => $it['part_number'], 'desc' => $it
   <td><input class="form-control form-control-sm qty num" name="qty[]" value="1" oninput="calc()"></td>
   <td><input class="form-control form-control-sm rate num" name="rate[]" value="0" oninput="calc()"></td>
   <td><input class="form-control form-control-sm disc num" name="disc[]" value="0" oninput="calc()"></td>
-  <td><input class="form-control form-control-sm gst num" name="gst[]" value="18" oninput="calc()"></td>
+  <td><input class="form-control form-control-sm gst num" name="gst[]" value="<?= qty_fmt(biz_default_gst()) ?>" oninput="calc()"></td>
   <td class="num amt">0.00</td>
   <td><button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove();calc()"><i class="bi bi-x"></i></button></td>
 </tr></template>

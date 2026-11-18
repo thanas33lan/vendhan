@@ -58,6 +58,50 @@ function company_signature_abs(): ?string
     return $abs !== '' && is_file($abs) ? $abs : null;
 }
 
+/** Does the text contain Tamil letters? */
+function has_tamil(?string $s): bool
+{
+    return (bool) preg_match('/[\x{0B80}-\x{0BFF}]/u', (string) $s);
+}
+
+/**
+ * Text for a PDF. dompdf cannot join Tamil letters (vowel signs land in the wrong place), so text with Tamil is drawn by
+ * ImageMagick + Pango (which shapes it correctly) into a sharp transparent picture placed inline. Other text: escaped as is.
+ * $pt = font size, $maxPt = widest the picture may be (shrunk to fit). Falls back to plain text when Imagick / Pango is missing.
+ */
+function pdf_text(?string $s, float $pt = 8, bool $bold = false, string $color = '#111827', float $maxPt = 0): string
+{
+    $s = (string) $s;
+    if (!has_tamil($s) || !class_exists('Imagick')) return e($s);
+    static $cache = [];
+    $key = md5("$s|$pt|$bold|$color|$maxPt");
+    if (isset($cache[$key])) return $cache[$key];
+    try {
+        $im = new Imagick();
+        $im->setResolution(288, 288);                         // 4 px per pt: crisp when printed
+        $im->setBackgroundColor(new ImagickPixel('transparent'));
+        $im->readImage('pango:<span font="DejaVu Sans, Lohit Tamil, Noto Sans Tamil, Latha ' . round($pt * 1.06, 1) . '"' . ($bold ? ' weight="bold"' : '')
+            . ' foreground="' . preg_replace('/[^#0-9a-fA-F]/', '', $color) . '">' . htmlspecialchars($s, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</span>');
+        $im->setImageFormat('png');
+        $w = $im->getImageWidth() / 4; $h = $im->getImageHeight() / 4;
+        if ($maxPt > 0 && $w > $maxPt) { $h *= $maxPt / $w; $w = $maxPt; }
+        $out = '<img src="data:image/png;base64,' . base64_encode($im->getImageBlob()) . '" style="width:' . round($w, 2) . 'pt; height:' . round($h, 2)
+             . 'pt; vertical-align:middle" alt="' . e($s) . '">';
+        $im->clear();
+    } catch (Throwable $e) {
+        $out = e($s);
+    }
+    return $cache[$key] = $out;
+}
+
+/** Bill design: 'tally' (classic Tally-style GST invoice — the grocery default) or 'modern' (the blue design). */
+function invoice_layout(): string
+{
+    $v = (string) setting('invoice_layout', '');
+    if ($v === '') $v = is_grocery() ? 'tally' : 'modern';
+    return $v === 'tally' ? 'tally' : 'modern';
+}
+
 /** "Rupees Ten Thousand Two Hundred Fifty Only" */
 function amount_words_rupees($n): string
 {
@@ -111,6 +155,10 @@ function invoice_pdf_data(int $id): array
  */
 function invoice_pdf_html_for(array $data, int $fillerH = 0, bool $noGst = false): string
 {
+    if (invoice_layout() === 'tally') {
+        require_once __DIR__ . '/invoice_pdf_tally.php';
+        return invoice_pdf_tally_html($data, $fillerH, $noGst);
+    }
     [$inv, $items, $cust] = $data;
     $incl  = $noGst && $inv['invoice_type'] === 'gst';   // fold GST into the rates
     $gstOn = $inv['invoice_type'] === 'gst' && !$noGst;
@@ -264,7 +312,7 @@ function invoice_pdf_html_for(array $data, int $fillerH = 0, bool $noGst = false
         <div class="box">
           <div class="box-h lbl">Bill To</div>
           <div class="box-b" style="min-height:58pt">
-            <div class="b" style="font-size:9.5pt; color:#111827"><?= e(strtoupper($inv['customer_name'] ?: 'Walk-in')) ?></div>
+            <div class="b" style="font-size:9.5pt; color:#111827"><?= pdf_text(strtoupper($inv['customer_name'] ?: 'Walk-in'), 9.5, true) ?></div>
             <?php if (!empty($inv['customer_note'])): ?><div style="font-size:8.2pt"><?= e($inv['customer_note']) ?></div><?php endif; ?>
             <?php $legal = trim((string) ($cust['legal_name'] ?? '')); if ($legal !== '' && strcasecmp($legal, (string) $inv['customer_name']) !== 0): ?>
               <div style="font-size:7.8pt"><span class="muted">Legal Name:</span> <b><?= e($legal) ?></b></div>
@@ -304,7 +352,7 @@ function invoice_pdf_html_for(array $data, int $fillerH = 0, bool $noGst = false
     <?php foreach ($items as $k => $it): ?>
       <tr class="<?= $k % 2 ? 'alt' : '' ?>">
         <td class="c"><?= $k + 1 ?></td>
-        <td class="desc"><?= e(strtoupper($it['description'])) ?><?php if ($it['part_number'] && strtoupper($it['part_number']) !== strtoupper($it['description']) && !ctype_digit((string) $it['part_number'])): ?><br><span class="pn"><?= biz('code') ?>: <?= e($it['part_number']) ?></span><?php endif; ?></td>
+        <td class="desc"><?= pdf_text(strtoupper($it['description']), 7.8, true, '#111827', 190) ?><?php if ($it['part_number'] && strtoupper($it['part_number']) !== strtoupper($it['description']) && !ctype_digit((string) $it['part_number'])): ?><br><span class="pn"><?= biz('code') ?>: <?= e($it['part_number']) ?></span><?php endif; ?></td>
         <td><?= e($it['hsn_code']) ?></td>
         <td class="r"><?= qty_fmt($it['qty']) ?></td>
         <td><?= e(strtoupper($it['unit'] ?: 'PCS')) ?></td>
@@ -323,7 +371,7 @@ function invoice_pdf_html_for(array $data, int $fillerH = 0, bool $noGst = false
       foreach (invoice_free_lines((int) $inv['id']) as $fl): ?>
       <tr>
         <td class="c">+</td>
-        <td class="desc"><?= e(strtoupper($fl['description'])) ?> <b>(FREE)</b><br><span class="pn"><?= e($fl['offer_name'] ?: $fl['reason']) ?></span></td>
+        <td class="desc"><?= pdf_text(strtoupper($fl['description']), 7.8, true, '#111827', 160) ?> <b>(FREE)</b><br><span class="pn"><?= e($fl['offer_name'] ?: $fl['reason']) ?></span></td>
         <td></td><td class="r"><?= qty_fmt($fl['qty']) ?></td><td></td><td class="r">0.00</td>
         <?php if ($showDisc): ?><td></td><?php endif; ?><?php if ($gstOn): ?><td></td><td></td><td></td><?php endif; ?>
         <td class="r b">0.00</td>
@@ -500,6 +548,7 @@ function invoice_pdf_saved(int $id, bool $regen = false): array
                        strtotime((string) scalar("SELECT MAX(created_at) FROM customer_payments WHERE invoice_id = ?", [$id])) ?: 0);
         $fresh = is_file($path) && !$regen
             && filemtime($path) >= filemtime(APP_ROOT . '/includes/invoice_pdf.php')
+            && filemtime($path) >= filemtime(APP_ROOT . '/includes/invoice_pdf_tally.php')
             && filemtime($path) >= (int) setting('pdf_settings_ts', 0)
             && filemtime($path) >= $changed;
         if (!$fresh) $path = save_invoice_pdf($id);
