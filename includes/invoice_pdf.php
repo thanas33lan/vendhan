@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/pdf_lang.php';
 /**
  * GST invoice PDF (A4, laid out like the shop's original Crystal Reports bill).
  *
@@ -72,7 +73,8 @@ function has_tamil(?string $s): bool
 function pdf_text(?string $s, float $pt = 8, bool $bold = false, string $color = '#111827', float $maxPt = 0): string
 {
     $s = (string) $s;
-    if (!has_tamil($s) || !class_exists('Imagick')) return e($s);
+    // names / addresses / product names: never translated on Tamil bills (includes/pdf_lang.php)
+    if (!has_tamil($s) || !class_exists('Imagick')) return '<span translate="no">' . e($s) . '</span>';
     static $cache = [];
     $key = md5("$s|$pt|$bold|$color|$maxPt");
     if (isset($cache[$key])) return $cache[$key];
@@ -105,6 +107,7 @@ function invoice_layout(): string
 /** "Rupees Ten Thousand Two Hundred Fifty Only" */
 function amount_words_rupees($n): string
 {
+    if (bill_lang() === 'ta') return amount_words_ta($n);
     $w = amount_words($n);
     return 'Rupees ' . preg_replace('/\s*Rupees Only$/', '', $w) . ' Only';
 }
@@ -154,6 +157,12 @@ function invoice_pdf_data(int $id): array
  * Extra keys on $inv: _day_bill (merged GST bill of the day's receipts), _receipt_of (receipt: the day bill number it belongs to).
  */
 function invoice_pdf_html_for(array $data, int $fillerH = 0, bool $noGst = false): string
+{
+    return pdf_lang_html(invoice_pdf_html_layout($data, $fillerH, $noGst));   // Tamil bills: Settings → bill language
+}
+
+/** The bill in the chosen design, in English. */
+function invoice_pdf_html_layout(array $data, int $fillerH = 0, bool $noGst = false): string
 {
     if (invoice_layout() === 'tally') {
         require_once __DIR__ . '/invoice_pdf_tally.php';

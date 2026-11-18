@@ -21,7 +21,7 @@ function invoice_pdf_tally_html(array $data, int $fillerH = 0, bool $noGst = fal
     $fold  = $noGst && $inv['invoice_type'] === 'gst';          // "without GST" view of a GST bill: GST folded into the rates
     $inter = (bool) $inv['is_interstate'];
     $m = fn($n) => number_format((float) $n, 2, '.', ',');
-    $words = fn($n) => 'INR ' . preg_replace('/\s*Rupees Only$/', '', amount_words($n)) . ' Only';
+    $words = fn($n) => bill_lang() === 'ta' ? amount_words_ta($n) : 'INR ' . preg_replace('/\s*Rupees Only$/', '', amount_words($n)) . ' Only';
 
     // lines: Amount = value before GST (after any line discount), as Tally prints it
     $sumLines = $sumQty = $lineDisc = 0.0;

@@ -1353,7 +1353,7 @@ Switch light / dark	வெளிச்சம் / இருள் மாற்�
 Switch off	அணை
 Switch on	இயக்கு
 Switch sections on or off and change their order with the arrows. The top menu follows this order.	பகுதிகளை இயக்கவும் அல்லது அணைக்கவும், அம்புகளால் வரிசையை மாற்றவும். மேல் மெனு இந்த வரிசையைப் பின்பற்றும்.
-TAX INVOICE	வரி இன்வாய்ஸ்
+TAX INVOICE	வரி விலைப்பட்டியல்
 TOTAL	மொத்தம்
 Total	மொத்தம்
 Total:	மொத்தம்:
@@ -1964,3 +1964,114 @@ Tamil text saved.	தமிழ் உரை சேமிக்கப்பட்
 Remove?	நீக்கவா?
 {n} items · {q} qty	{n} பொருட்கள் · {q} அளவு
 {n} item · {q} qty	{n} பொருள் · {q} அளவு
+
+# ---- PDF bills (Settings → Company → Bill language)
+Tax Invoice	வரி விலைப்பட்டியல்
+Invoice	விலைப்பட்டியல்
+Bill of Supply	வழங்கல் பில்
+Account Receipt	கணக்கு ரசீது
+Original for Recipient	பெறுநருக்கான அசல்
+ORIGINAL FOR RECIPIENT	பெறுநருக்கான அசல்
+Day bill · Direct customers	நாள் பில் · நேரடி வாடிக்கையாளர்கள்
+DAY BILL · DIRECT CUSTOMERS	நாள் பில் · நேரடி வாடிக்கையாளர்கள்
+ORIGINAL · DAY BILL (DIRECT CUSTOMERS)	அசல் · நாள் பில் (நேரடி வாடிக்கையாளர்கள்)
+Included in tax invoice {no}	வரி விலைப்பட்டியல் {no}-இல் சேர்க்கப்பட்டது
+INCLUDED IN TAX INVOICE {no}	வரி விலைப்பட்டியல் {no}-இல் சேர்க்கப்பட்டது
+Dated	தேதி
+Mode/Terms of Payment	பணம் செலுத்தும் முறை
+Buyer's Order Date	வாங்குபவர் ஆர்டர் தேதி
+Motor Vehicle No.	வாகன எண்
+Bill of Lading/LR-RR No.	LR-RR எண்
+Place of Supply	வழங்கல் இடம்
+Tax Type	வரி வகை
+Buyer (Bill to)	வாங்குபவர் (பில் பெறுபவர்)
+Bill To	பில் பெறுபவர்
+GSTIN/UIN	GSTIN/UIN
+Unregistered	பதிவு செய்யப்படாதவர்
+State Name	மாநிலம்
+State Name :	மாநிலம் :
+Contact	தொடர்பு
+Contact :	தொடர்பு :
+Description of Goods	பொருள் விவரம்
+Item Description	பொருள் விவரம்
+Incl. of Tax	வரி உட்பட
+(Incl. of Tax)	(வரி உட்பட)
+Disc.	தள்ளு.
+Less :	கழிவு :
+Less: Discount	கழிவு: தள்ளுபடி
+Add: CGST	கூட்டு: CGST
+Add: SGST	கூட்டு: SGST
+Add: IGST	கூட்டு: IGST
+IGST (Inter-state)	IGST (மாநிலங்களுக்கு இடையே)
+Amount Chargeable (in words)	செலுத்த வேண்டிய தொகை (எழுத்தில்)
+Amount in words	தொகை எழுத்தில்
+Tax Amount (in words) :	வரித் தொகை (எழுத்தில்) :
+Taxable	வரிக்குட்பட்ட
+Tax Amount	வரித் தொகை
+State Tax	மாநில வரி
+Gross Total	மொத்தத் தொகை
+Sub Total	துணை மொத்தம்
+NET TOTAL	நிகர மொத்தம்
+Round Off (+/−)	முழுமையாக்கல் (+/−)
+Remarks:	குறிப்புகள்:
+Company's Bank Details	நிறுவன வங்கி விவரங்கள்
+Bank Details	வங்கி விவரங்கள்
+Scan & pay by UPI	UPI மூலம் ஸ்கேன் செய்து செலுத்துங்கள்
+Scan with GPay, PhonePe, Paytm or any UPI app	GPay, PhonePe, Paytm அல்லது எந்த UPI செயலியிலும் ஸ்கேன் செய்யுங்கள்
+and enter this amount	மற்றும் இந்தத் தொகையை உள்ளிடுங்கள்
+Amount due	செலுத்த வேண்டிய தொகை
+Part paid	பகுதி செலுத்தப்பட்டது
+Customer's Seal and Signature	வாடிக்கையாளர் முத்திரை மற்றும் கையொப்பம்
+This is a Computer Generated Invoice	இது கணினியால் உருவாக்கப்பட்ட விலைப்பட்டியல்
+This is a computer generated invoice.	இது கணினியால் உருவாக்கப்பட்ட விலைப்பட்டியல்.
+Thank you! Goods once sold will not be taken back.	நன்றி! விற்ற பொருட்கள் திரும்பப் பெறப்படாது.
+Customer Order Date	வாடிக்கையாளர் ஆர்டர் தேதி
+Details	விவரங்கள்
+UOM	அலகு
+Page {a} of {b}	பக்கம் {a} / {b}
+Cash / UPI	ரொக்கம் / UPI
+Tamil Nadu	தமிழ்நாடு
+Puducherry	புதுச்சேரி
+Kerala	கேரளா
+Karnataka	கர்நாடகா
+Andhra Pradesh	ஆந்திரப் பிரதேசம்
+Telangana	தெலங்கானா
+RECEIPT	ரசீது
+CASH BILL	ரொக்க பில்
+GST Amt	GST தொகை
+CGST Amt	CGST தொகை
+SGST Amt	SGST தொகை
+IGST Amt	IGST தொகை
+
+# ---- Import items
+Download example file	எடுத்துக்காட்டுக் கோப்பைப் பதிவிறக்கு
+Open it in Excel, replace the example rows with your products, save as	Excel-இல் திறந்து, எடுத்துக்காட்டு வரிகளுக்குப் பதில் உங்கள் பொருட்களை உள்ளிட்டு, இவ்வாறு சேமிக்கவும்:
+and upload it here.	பின் இங்கே பதிவேற்றவும்.
+Format the	இந்த நெடுவரிசைகளை
+columns as	இவ்வாறு வடிவமைக்கவும்:
+before typing, so Excel keeps leading zeros and long numbers.	தட்டச்சு செய்வதற்கு முன் — அப்போது Excel முன் பூஜ்ஜியங்களையும் நீண்ட எண்களையும் மாற்றாது.
+Text	உரை (Text)
+Columns (first row = these names, any order; only	நெடுவரிசைகள் (முதல் வரி = இந்தப் பெயர்கள், எந்த வரிசையிலும்; இது மட்டும்
+is required):	அவசியம்):
+Column	நெடுவரிசை
+What to type	என்ன உள்ளிட வேண்டும்
+Example	எடுத்துக்காட்டு
+Your code or the supplier / company part no. A row with a code that is already in stock updates that product. Empty = new product, code made automatically.	உங்கள் குறியீடு அல்லது சப்ளையர் / நிறுவனப் பாகம் எண். ஏற்கனவே இருப்பிலுள்ள குறியீடு கொண்ட வரி அந்தப் பொருளைப் புதுப்பிக்கும். காலியாக இருந்தால் = புதிய பொருள், குறியீடு தானாக உருவாகும்.
+Product name (required). Tamil names are fine.	பொருள் பெயர் (அவசியம்). தமிழ்ப் பெயர்களும் சரி.
+HSN code for GST bills	GST பில்களுக்கான HSN குறியீடு
+Unit: Nos, Pkt, Kg, Ltr, Box, Set…	அலகு: Nos, Pkt, Kg, Ltr, Box, Set…
+GST % (0, 5, 12, 18, 28)	GST % (0, 5, 12, 18, 28)
+Buying price	வாங்கும் விலை
+Retail selling price	சில்லறை விற்பனை விலை
+Wholesale price for shops (empty = same as retail)	கடைகளுக்கான மொத்த விலை (காலியாக இருந்தால் = சில்லறை விலையே)
+Dealer price (empty = same as retail)	டீலர் விலை (காலியாக இருந்தால் = சில்லறை விலையே)
+MRP (always including GST)	MRP (எப்போதும் GST உட்பட)
+1 = the prices in this row include GST; 0 or empty = before GST	1 = இந்த வரியின் விலைகள் GST உட்பட; 0 அல்லது காலி = GST-க்கு முன்
+Show in the reorder list when stock falls to this	இருப்பு இந்த அளவுக்குக் குறைந்தால் மறு ஆர்டர் பட்டியலில் காட்டு
+Stock in the shop now (new products only)	இப்போது கடையில் உள்ள இருப்பு (புதிய பொருட்களுக்கு மட்டும்)
+Barcode printed on the pack (optional)	பேக்கில் அச்சிட்ட பார்கோடு (விருப்பத்தேர்வு)
+{n} created, {u} updated, {s} skipped.	{n} உருவாக்கப்பட்டன, {u} புதுப்பிக்கப்பட்டன, {s} தவிர்க்கப்பட்டன.
+Row {n}: missing name	வரி {n}: பெயர் இல்லை
+Bill language (PDF bills and receipts)	பில் மொழி (PDF பில்கள் மற்றும் ரசீதுகள்)
+Labels, totals and amount in words in Tamil. Customer and product names print as typed. Your own Declaration / Terms print as typed — type them in Tamil if you want.	லேபிள்கள், மொத்தங்கள் மற்றும் எழுத்தில் தொகை தமிழில். வாடிக்கையாளர் மற்றும் பொருள் பெயர்கள் தட்டச்சு செய்தபடியே அச்சிடப்படும். உங்கள் உறுதிமொழி / விதிமுறைகள் தட்டச்சு செய்தபடியே — வேண்டுமானால் தமிழில் தட்டச்சு செய்யவும்.
+and upload it here. Format the	பின் இங்கே பதிவேற்றவும். இந்த நெடுவரிசைகளை

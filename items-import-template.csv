@@ -1,5 +1,5 @@
-part_number,name,brand,category,hsn_code,unit,gst_rate,purchase_price,sale_price,mrp,reorder_level,opening_qty
-OIL-5W30-1L,Engine Oil 5W30 1L,Castrol,Engine Oil,27101980,Litre,18,350,480,520,5,20
-BAT-EXIDE-35,Exide Battery 35Ah,Exide,Battery,8507,Nos,28,3200,4100,4500,2,4
-TYRE-9010-TVS,Tyre 90/90-10,TVS Eurogrip,Tyre,4011,Nos,28,1100,1450,1600,4,10
-BRK-PAD-ACT,Brake Pad Set Activa,Bosch,Brakes,8708,Set,28,180,320,360,6,15
+part_number,name,brand,category,hsn_code,unit,gst_rate,purchase_price,sale_price,dealer_price,mrp,price_includes_gst,reorder_level,opening_qty,barcode
+OIL-5W30-1L,Engine Oil 5W30 1L,Castrol,Engine Oil,27101980,Ltr,18,350,480,440,520,0,5,20,
+BAT-EXIDE-35,Exide Battery 35Ah,Exide,Battery,8507,Nos,28,3200,4100,3850,4500,0,2,4,
+TYRE-9010-TVS,Tyre 90/90-10,TVS Eurogrip,Tyre,4011,Nos,28,1100,1450,1380,1600,0,4,10,
+BRK-PAD-ACT,Brake Pad Set Activa,Bosch,Brakes,8708,Set,28,180,320,290,360,0,6,15,

@@ -172,7 +172,12 @@ remembers its choice; until then the shop default from **Settings → Language**
   text, and the shop's own word changes (saved in the `lang_custom_ta` setting; they win over `lang/ta.txt`).
 - Mark text that must never be translated (names, codes) with `translate="no"`. Use `__('Phrase')` in PHP for text
   that is not part of a page (e.g. a WhatsApp message).
-- PDFs (bills, statements, GST reports) stay English. The setup wizard (`install.php`) is English only.
+- **Tamil PDF bills**: Settings → Company → *Bill language* (`bill_lang` = en / ta). GST invoice (both designs), day bill
+  and 80 mm receipt: labels, totals and the amount in words (`amount_words_ta()`) print in Tamil (`includes/pdf_lang.php`).
+  dompdf cannot join Tamil letters, so Tamil words are drawn by pango (Imagick) as small pictures sized in `em`; drawn
+  words are cached in `<tmp>/vendhan-pdf-ta/`. A Tamil bill takes about twice as long to make the first time (~8–10 s).
+  Names, addresses and product names print as typed. Statements and GST reports stay English.
+- The setup wizard (`install.php`) is English only.
 
 ## Modules
 

@@ -103,6 +103,12 @@ function receipt_logo_uri(): ?string
 
 function receipt_pdf_html(int $id, float $pageH = 0, bool $noGst = false): string
 {
+    require_once __DIR__ . '/pdf_lang.php';
+    return pdf_lang_html(receipt_pdf_html_en($id, $pageH, $noGst));   // Tamil bills: Settings → bill language
+}
+
+function receipt_pdf_html_en(int $id, float $pageH = 0, bool $noGst = false): string
+{
     $inv = one("SELECT * FROM invoices WHERE id = ?", [$id]);
     if (!$inv) throw new RuntimeException("Invoice $id not found");
     $items = all("SELECT ii.*, i.unit FROM invoice_items ii LEFT JOIN items i ON i.id = ii.item_id WHERE ii.invoice_id = ? ORDER BY ii.id", [$id]);
