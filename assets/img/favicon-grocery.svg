@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Grocery shop">
+  <rect width="64" height="64" rx="15" fill="#15803d"/>
+  <!-- sack of grains -->
+  <path d="M22 17c2-3 6-4 10-4s8 1 10 4l-3 4H25z" fill="#fde68a"/>
+  <path d="M24 21h16c5 4 8 10 8 16 0 9-7 14-16 14s-16-5-16-14c0-6 3-12 8-16z" fill="#fff"/>
+  <path d="M25 21h14" stroke="#d97706" stroke-width="2.6" stroke-linecap="round"/>
+  <!-- leaf + grains on the sack -->
+  <path d="M32 44c-6-1-9-6-8-12 6 0 9 5 8 12z" fill="#16a34a"/>
+  <path d="M32 44c6-1 9-6 8-12-6 0-9 5-8 12z" fill="#22c55e"/>
+  <circle cx="27" cy="27.5" r="1.6" fill="#d97706"/><circle cx="32" cy="26.5" r="1.6" fill="#d97706"/><circle cx="37" cy="27.5" r="1.6" fill="#d97706"/>
+</svg>

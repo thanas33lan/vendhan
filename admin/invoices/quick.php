@@ -16,6 +16,12 @@ if ($direct) $direct['balance'] = customer_balance($directId);
 
 $saved = (int) get('saved') ? one("SELECT id, invoice_no, total, paid_amount, payment_mode, customer_name, day_bill_id FROM invoices WHERE id = ?", [(int) get('saved')]) : null;
 $todayN = (int) scalar("SELECT COUNT(*) FROM invoices WHERE account_only = 0 AND invoice_date = ?", [today()]);
+// offers (buy N get M free) running today: shown on the cart line; given when the bill is saved
+require_once __DIR__ . '/../../includes/stock_ops.php';
+$qbOffers = [];
+foreach (active_offers(today()) as $iid => $list) foreach ($list as $o) {
+    $qbOffers[$iid][] = ['buy' => (float) $o['buy_qty'], 'free' => (float) $o['free_qty'], 'name' => $o['free_name'], 'type' => $o['customer_type'], 'text' => offer_text($o)];
+}
 $todaySale = (float) scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE account_only = 0 AND invoice_date = ?", [today()]);
 ?>
 <div class="qb" id="qb">
@@ -63,7 +69,7 @@ $todaySale = (float) scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE a
           <div class="qb-cust-chip" id="qbCustChip"></div>
           <div class="qb-cust-search position-relative flex-grow-1">
             <i class="bi bi-person-search"></i>
-            <input class="form-control" id="qbCustQ" placeholder="Search customer — name, phone, vehicle no." autocomplete="off">
+            <input class="form-control" id="qbCustQ" placeholder="Search customer — name, phone<?= is_grocery() ? ', shop' : ', vehicle no.' ?>" autocomplete="off">
             <kbd class="qb-kbd qb-kbd-sm" title="Press F4 to search customer">F4</kbd>
             <div class="qb-drop d-none" id="qbCustDrop"></div>
           </div>
@@ -75,14 +81,14 @@ $todaySale = (float) scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE a
         </div>
         <div id="qbDues" class="qb-dues d-none"></div>
         <div id="qbNoteWrap" class="mt-2 d-none">
-          <input class="form-control form-control-sm" id="qbNote" maxlength="200" placeholder="Customer note (printed under DIRECT CUSTOMERS) — e.g. Ramesh · 98xxxxxxxx · TN45 AB 1234">
+          <input class="form-control form-control-sm" id="qbNote" maxlength="200" placeholder="Customer note (printed under DIRECT CUSTOMERS) — e.g. Ramesh · 98xxxxxxxx<?= is_grocery() ? ' · Main Road' : ' · TN45 AB 1234' ?>">
         </div>
       </div></div>
 
       <!-- product search -->
       <div class="qb-search position-relative mb-3">
         <i class="bi bi-search"></i>
-        <input class="form-control" id="qbQ" placeholder="Search product — part no., name, brand…" autocomplete="off" autofocus>
+        <input class="form-control" id="qbQ" placeholder="<?= is_grocery() ? 'Search or scan product — name, size, brand, barcode…' : 'Search product — part no., name, brand…' ?>" autocomplete="off" autofocus>
         <kbd class="qb-kbd">F2</kbd>
         <div class="qb-drop qb-drop-items d-none" id="qbDrop"></div>
       </div>
@@ -173,7 +179,7 @@ $todaySale = (float) scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE a
     <label class="form-label small mb-1">Price</label>
     <div class="qb-ptype mb-3" id="qbPtype">
       <button type="button" data-t="retail"><span>Retail <kbd>R</kbd></span><strong id="qbPRetail"></strong></button>
-      <button type="button" data-t="dealer"><span>Dealer <kbd>D</kbd></span><strong id="qbPDealer"></strong></button>
+      <button type="button" data-t="dealer"><span><?= biz('dealer') ?> <kbd>D</kbd></span><strong id="qbPDealer"></strong></button>
     </div>
     <div class="row g-2 align-items-end mb-2">
       <div class="col-6"><label class="form-label small mb-1">Quantity</label>
@@ -245,7 +251,7 @@ function renderCustomer() {
   const chip = $('qbCustChip');
   if (S.cust) {
     chip.innerHTML = `<i class="bi bi-person-fill"></i> ${escHtml(S.cust.name)} `
-      + (S.cust.customer_type === 'dealer' ? '<span class="badge badge-soft-dealer">Dealer</span>' : '<span class="badge badge-soft-secondary">Retail</span>')
+      + (S.cust.customer_type === 'dealer' ? '<span class="badge badge-soft-dealer">' + BIZ.dealer + '</span>' : '<span class="badge badge-soft-secondary">Retail</span>')
       + (isDirect() ? '' : ' <button type="button" class="qb-x" title="Back to DIRECT CUSTOMERS" id="qbCustReset">×</button>');
   } else {
     chip.innerHTML = `<i class="bi bi-person-plus-fill"></i> New customer <button type="button" class="qb-x" title="Back to DIRECT CUSTOMERS" id="qbCustReset">×</button>`;
@@ -313,7 +319,7 @@ async function custSearch() {
   const drop = $('qbCustDrop');
   let html = q === '' && rows.length ? '<div class="qb-drop-title">Highest pending dues</div>' : '';
   html += rows.map((c, i) => `<button type="button" data-i="${i}">
-      <div class="me-auto"><strong>${escHtml(c.name)}</strong> ${c.customer_type === 'dealer' ? '<span class="badge badge-soft-dealer">Dealer</span>' : ''}
+      <div class="me-auto"><strong>${escHtml(c.name)}</strong> ${c.customer_type === 'dealer' ? '<span class="badge badge-soft-dealer">' + BIZ.dealer + '</span>' : ''}
         <div class="small text-muted">${escHtml([c.phone, c.vehicle_no].filter(Boolean).join(' · '))}${num(c.unpaid_bills) ? ` · ${num(c.unpaid_bills)} unpaid bill${num(c.unpaid_bills) > 1 ? 's' : ''}` : ''}</div></div>
       <span class="qb-bal ${num(c.balance) > 0.5 ? 'is-due' : ''}">${num(c.balance) > 0.5 ? rupee(c.balance) + ' due' : 'No dues'}</span></button>`).join('');
   if (q !== '') html += `<button type="button" data-new="1" class="qb-new"><i class="bi bi-person-plus"></i> New customer “${escHtml(q)}”</button>`;
@@ -462,7 +468,7 @@ function setPriceUI() {
   if (!show) return;
   const dealerUnset = pop.ptype === 'dealer' && !(num(pop.r.dealer_price) > 0);
   $('qbSetPriceAmt').textContent = rupee(rate);
-  $('qbSetPriceType').textContent = pop.ptype === 'dealer' ? 'Dealer' : 'Retail';
+  $('qbSetPriceType').textContent = pop.ptype === 'dealer' ? BIZ.dealer : 'Retail';
   $('qbSetPriceIncl').textContent = S.type === 'gst' ? (incl() ? ' (incl. GST)' : ' (+GST)') : '';
   $('qbSetPriceOld').textContent = dealerUnset ? 'not set (uses retail ' + rupee(cur) + ')' : rupee(cur);
 }
@@ -523,6 +529,18 @@ function repriceDefault(from, to) {
   S.lines.forEach(l => { if (l.auto && l.ptype === from) { l.ptype = to; l.rate = priceFor(l.item, to, incl()); } });
 }
 
+// offer on this product: "Offer 10 + 1" hint, or "+1 FREE" once the quantity earns it (given when the bill is saved)
+const QB_OFFERS = <?= json_encode($qbOffers, JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+function offerBadge(l) {
+  const list = (l.item && QB_OFFERS[l.item.id]) || [];
+  const ct = custType();
+  const o = list.find(x => x.type === 'all' || x.type === ct);
+  if (!o) return '';
+  const times = Math.floor((+l.qty + 0.0005) / o.buy);
+  return times >= 1
+    ? ` <span class="badge bg-success" title="${escHtml(o.text)} — given when the bill is saved"><i class="bi bi-gift-fill"></i> +${+(times * o.free).toFixed(3)} FREE ${o.name !== l.name ? escHtml(o.name) : ''}</span>`
+    : ` <span class="badge badge-soft-success" title="${escHtml(o.text)}"><i class="bi bi-gift"></i> ${escHtml(o.text)}</span>`;
+}
 function render(flash = -1) {
   const body = $('qbBody'), inc = incl();
   $('qbRateHead').textContent = S.type !== 'gst' ? 'Rate' : (inc ? 'Rate incl. GST' : 'Rate +GST');
@@ -533,12 +551,12 @@ function render(flash = -1) {
     // rate differs from the product's saved price -> "save as new price" toggle (on = updated when the bill is saved)
     const diff = CAN['bills.price_save'] && l.item && l.rate > 0 && Math.abs(l.rate - priceFor(l.item, l.ptype, inc)) >= 0.005;
     if (!diff) l.setPrice = false;
-    const sp = diff ? ` <button type="button" class="qb-sp${l.setPrice ? ' on' : ''}" data-sp title="${l.setPrice ? 'Will be saved as the product’s new ' + (l.ptype === 'dealer' ? 'Dealer' : 'Retail') + ' price — click to undo' : 'Save this rate as the product’s new ' + (l.ptype === 'dealer' ? 'Dealer' : 'Retail') + ' price'}">
+    const sp = diff ? ` <button type="button" class="qb-sp${l.setPrice ? ' on' : ''}" data-sp title="${l.setPrice ? 'Will be saved as the product’s new ' + (l.ptype === 'dealer' ? BIZ.dealer : 'Retail') + ' price — click to undo' : 'Save this rate as the product’s new ' + (l.ptype === 'dealer' ? BIZ.dealer : 'Retail') + ' price'}">
         <i class="bi bi-tag${l.setPrice ? '-fill' : ''}"></i> ${l.setPrice ? 'New price ✓' : 'Save price'}</button>` : '';
     return `<tr data-i="${i}" class="${i === flash ? 'qb-flash' : ''}">
       <td class="text-muted">${i + 1}</td>
       <td><div class="fw-semibold">${escHtml(l.name)}</div>
-        <div class="small text-muted">${escHtml(l.pn)} · <span class="badge ${l.ptype === 'dealer' ? 'badge-soft-dealer' : 'badge-soft-secondary'}">${l.ptype === 'dealer' ? 'Dealer' : 'Retail'}</span>${l.qty > l.stock ? ' <span class="text-danger"><i class="bi bi-exclamation-triangle"></i> stock ' + (+l.stock) + '</span>' : ''}${sp}</div></td>
+        <div class="small text-muted">${escHtml(l.pn)} · <span class="badge ${l.ptype === 'dealer' ? 'badge-soft-dealer' : 'badge-soft-secondary'}">${l.ptype === 'dealer' ? BIZ.dealer : 'Retail'}</span>${l.qty > l.stock ? ' <span class="text-danger"><i class="bi bi-exclamation-triangle"></i> stock ' + (+l.stock) + '</span>' : ''}${sp}${offerBadge(l)}</div></td>
       <td><div class="input-group input-group-sm qb-lqty"><button class="btn btn-outline-secondary" type="button" data-q="-1">−</button>
         <input class="form-control text-center" value="${+l.qty}" data-f="qty" inputmode="decimal"><button class="btn btn-outline-secondary" type="button" data-q="1">+</button></div></td>
       <td><input class="form-control form-control-sm num" value="${l.rate}" data-f="rate" inputmode="decimal"></td>

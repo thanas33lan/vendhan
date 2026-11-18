@@ -50,6 +50,124 @@ const SITE_ICONS = ['bi-patch-check', 'bi-truck', 'bi-tools', 'bi-shield-check',
 
 function site_defaults(): array
 {
+    return is_grocery() ? site_merge(site_defaults_spares(), site_defaults_grocery()) : site_defaults_spares();
+}
+
+/** Website text and pictures for a grocery shop (wholesale + retail; no vegetables). Merged over the spare-parts defaults. */
+function site_defaults_grocery(): array
+{
+    $a = SITE_ART_DIR . '/';
+    return [
+        'theme' => ['primary' => '#16a34a', 'secondary' => '#d97706', 'font' => 'Poppins'],
+        'seo' => ['description' => 'Wholesale and retail groceries — rice, dal, oil, masala, spices, tea, snacks and household items. Best rates for shops, proper GST bills, home and shop delivery.'],
+        'hero' => [
+            'badge' => 'Wholesale & retail · Best rates',
+            'title' => 'Everything for your',
+            'highlight' => 'kitchen & shop.',
+            'subtitle' => 'Rice, dal, edible oil, masala, spices, tea, snacks and household items — in every pack size from 50 GM to 50 KG. Shops get wholesale rates. Walk in, call or WhatsApp your list.',
+            'chips' => "Wholesale rates for shops
+All pack sizes
+Door delivery",
+        ],
+        'stats' => ['items' => [
+            ['value' => '{parts}+', 'label' => 'Products & pack sizes', 'icon' => 'bi-basket2'],
+            ['value' => '{brands}+', 'label' => 'Trusted brands',       'icon' => 'bi-award'],
+            ['value' => '{customers}+', 'label' => 'Shops & families',  'icon' => 'bi-people'],
+            ['value' => '7 days',   'label' => 'Open every week',       'icon' => 'bi-calendar-check'],
+        ]],
+        'products' => [
+            'kicker' => 'What we sell',
+            'title' => 'Groceries for home and shop',
+            'subtitle' => 'Packed and loose, retail and wholesale — the same good quality every time.',
+            'items' => [
+                ['title' => 'Rice & Grains',      'tag' => 'Ponni · Basmati · Idli rice', 'text' => 'Raw rice, boiled rice, basmati and idli rice in 1 KG to 25 KG bags, plus wheat and millets.', 'image' => $a . 'g-rice.svg'],
+                ['title' => 'Dal & Pulses',       'tag' => 'Toor · Urad · Moong',         'text' => 'Toor dal, urad dal, moong, channa, rajma and more — clean, sorted and fresh.', 'image' => $a . 'g-dal.svg'],
+                ['title' => 'Edible Oil & Ghee',  'tag' => 'Groundnut · Gingelly · Sunflower', 'text' => 'Cooking oils in pouches, bottles and tins, ghee and vanaspati.', 'image' => $a . 'g-oil.svg'],
+                ['title' => 'Masala Powders',     'tag' => 'Turmeric · Chilli · Coriander', 'text' => 'Turmeric, chilli, coriander, sambar and chicken masala in 20 GM to 1 KG packs.', 'image' => $a . 'g-masala.svg'],
+                ['title' => 'Whole Spices',       'tag' => 'Pepper · Jeera · Cardamom',   'text' => 'Pepper, cumin, mustard, cardamom, cloves, cinnamon and all whole spices.', 'image' => $a . 'g-spices.svg'],
+                ['title' => 'Tea & Coffee',       'tag' => 'Dust · Leaf · Filter coffee', 'text' => 'Tea dust, leaf tea and filter coffee powder from the brands you like.', 'image' => $a . 'g-tea.svg'],
+                ['title' => 'Snacks & Biscuits',  'tag' => 'Biscuits · Chips · Mixture',  'text' => 'Biscuits, chips, mixture, sweets and noodles — wholesale cartons for shops.', 'image' => $a . 'g-snacks.svg'],
+                ['title' => 'Soaps & Household',  'tag' => 'Soap · Detergent · Cleaners', 'text' => 'Bath soaps, detergent powder, dishwash, cleaners and pooja items.', 'image' => $a . 'g-soap.svg'],
+            ],
+        ],
+        'services' => [
+            'kicker' => 'Why choose us',
+            'title' => 'The grocery shop shops buy from',
+            'subtitle' => 'Fair weight, fair price and stock you can count on.',
+            'items' => [
+                ['icon' => 'bi-cash-coin',        'title' => 'Wholesale Rates',     'text' => 'Special rates for shops, hotels and bulk buyers — ask for the wholesale price.'],
+                ['icon' => 'bi-box-seam',         'title' => 'Every Pack Size',     'text' => 'From 20 GM sachets to 50 KG bags — buy just what you need.'],
+                ['icon' => 'bi-patch-check',      'title' => 'Fresh Stock',         'text' => 'Fast-moving stock, checked for expiry and packed clean.'],
+                ['icon' => 'bi-gift',             'title' => 'Offers',              'text' => 'Buy more, get more — regular 10 + 1 offers on popular items.'],
+                ['icon' => 'bi-truck',            'title' => 'Door Delivery',       'text' => 'Send your list on WhatsApp — we deliver to homes and shops nearby.'],
+                ['icon' => 'bi-receipt',          'title' => 'Proper GST Bills',    'text' => 'Every sale with a proper bill — GST invoice for registered shops.'],
+            ],
+        ],
+        'brands' => [
+            'kicker' => 'Brands we stock',
+            'title' => 'Trusted names in every kitchen',
+            'list' => "Aachi
+Sakthi
+Idhayam
+Gold Winner
+Aashirvaad
+Tata
+Bru
+3 Roses
+Britannia
+Parle
+Sunfeast
+Surf Excel",
+        ],
+        'about' => [
+            'kicker' => 'About us',
+            'title' => 'Your neighbourhood grocery wholesaler',
+            'text' => "We are a family-run grocery shop serving homes, small shops, hotels and canteens. Our shelves carry rice, dal, oil, masala, spices, snacks and household goods in every pack size.
+
+Whether you need one packet or a full shop order, we give you the right weight, the right price and a proper bill every time.",
+            'points' => "Retail and wholesale under one roof
+All pack sizes, packed and loose
+GST invoice with every sale
+UPI, cash and credit for regular shops",
+            'image' => $a . 'g-about.svg',
+            'badge_label' => 'products on our shelves',
+        ],
+        'gallery' => [
+            'kicker' => 'Gallery',
+            'title' => 'Inside our store',
+            'subtitle' => 'Neat racks, clean packing and quick billing.',
+            'items' => [
+                ['image' => $a . 'g-shelves.svg',   'caption' => 'Well-stocked racks'],
+                ['image' => $a . 'g-rice.svg',      'caption' => 'Rice in every bag size'],
+                ['image' => $a . 'g-spices.svg',    'caption' => 'Whole spices'],
+                ['image' => $a . 'g-dryfruits.svg', 'caption' => 'Dry fruits & nuts'],
+                ['image' => $a . 'g-oil.svg',       'caption' => 'Oils & ghee'],
+                ['image' => $a . 'g-counter.svg',   'caption' => 'Quick, correct billing'],
+            ],
+        ],
+        'testimonials' => [
+            'kicker' => 'Reviews',
+            'title' => 'What our customers say',
+            'items' => [
+                ['name' => 'Selvam Stores', 'place' => 'Shop owner',       'rating' => 5, 'text' => 'Wholesale rates are the best around, and the 10 + 1 offers help my margin. Bills are always correct.'],
+                ['name' => 'Lakshmi R.',    'place' => 'Home customer',    'rating' => 5, 'text' => 'Fresh masala and good rice every month. I send my list on WhatsApp and it comes home.'],
+                ['name' => 'Annapoorna Mess', 'place' => 'Hotel',          'rating' => 5, 'text' => 'Oil, dal and rice in big bags with proper GST bills. Reliable shop for our kitchen.'],
+            ],
+        ],
+        'cta' => [
+            'title' => 'Send us your grocery list',
+            'text' => 'Type your list or send a photo on WhatsApp — we reply with the total and keep it packed for you.',
+            'button' => 'Order on WhatsApp',
+        ],
+        'contact' => ['hours' => "Mon – Sat: 7:00 AM – 9:30 PM
+Sunday: 7:00 AM – 1:00 PM"],
+        'footer' => ['about' => 'Wholesale and retail groceries — rice, dal, oil, masala, spices and household needs, with fair weight and honest prices.'],
+    ];
+}
+
+/** Website text and pictures for a spare parts shop. */
+function site_defaults_spares(): array
+{
     $a = SITE_ART_DIR . '/';
     return [
         'theme' => [
@@ -62,7 +180,7 @@ function site_defaults(): array
             'animations' => 1,
         ],
         'seo' => [
-            'title' => '',             // empty = "<shop name> · Genuine Spare Parts"
+            'title' => '',             // empty = "<shop name> · Genuine Spare Parts" (grocery: "· Wholesale & Retail Grocery")
             'description' => 'Genuine two-wheeler, car and commercial-vehicle spare parts, lubricants, filters, batteries and accessories — at the right price, ready on the shelf.',
         ],
         'sections' => array_map(fn() => ['on' => 1], SITE_SECTIONS),
@@ -360,7 +478,7 @@ function site_gear_path(float $cx, float $cy, float $ro, float $ri, int $teeth):
  */
 function site_brand_html(string $href = '#home', string $extraClass = '', bool $tag = true): string
 {
-    $logo = company_logo_url() ?: url('assets/img/logo-mark.svg');
+    $logo = company_logo_url() ?: default_logo_url();
     $slogan = $tag ? trim((string) setting('company_tagline', '')) : '';
     $letters = '';
     foreach (mb_str_split($slogan) as $i => $ch) {

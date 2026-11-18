@@ -30,9 +30,9 @@ $totalPending = array_sum(array_map(fn($c) => max(0, $c['bal']), $list));
     <option value="">All</option><option value="pending" <?= $filter === 'pending' ? 'selected' : '' ?>>With pending balance</option>
   </select></div>
   <div class="col-md-2"><select class="form-select" name="type" onchange="this.form.submit()">
-    <option value="">Retail + Dealer</option>
+    <option value="">Retail + <?= biz('dealer') ?></option>
     <option value="retail" <?= $ctype === 'retail' ? 'selected' : '' ?>>Retail only</option>
-    <option value="dealer" <?= $ctype === 'dealer' ? 'selected' : '' ?>>Dealers only</option>
+    <option value="dealer" <?= $ctype === 'dealer' ? 'selected' : '' ?>><?= biz('dealers') ?> only</option>
   </select></div>
   <div class="col-md-2"><select class="form-select" name="sort" onchange="this.form.submit()">
     <option value="">Newest first</option>

@@ -815,3 +815,21 @@ html.dark .rp-row:hover{background:rgba(255,255,255,.03)}
 /* setup wizard: which database this copy uses */
 .setup-dbbar{margin:-6px 0 14px;font-size:.85rem;color:var(--bs-secondary-color,#6c757d);text-align:center}
 .setup-dbbar i{color:var(--brand,#3a57e8)}
+
+/* ---------- kind of shop (setup wizard) ---------- */
+.biz-pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.biz-card{display:flex;flex-direction:column;gap:4px;padding:16px 18px;border:2px solid #e2e8f0;border-radius:16px;cursor:pointer;background:#fff;transition:border-color .15s,box-shadow .15s,transform .15s}
+.biz-card i{font-size:28px;line-height:1}
+.biz-card small{color:#64748b;line-height:1.35}
+.biz-card:hover{transform:translateY(-1px);box-shadow:0 6px 18px rgba(15,23,42,.08)}
+.biz-grocery i{color:#15803d} .biz-spares i{color:#3a57e8}
+.btn-check:checked + .biz-grocery{border-color:#15803d;box-shadow:0 0 0 4px rgba(21,128,61,.14);background:#f2fbf5}
+.btn-check:checked + .biz-spares{border-color:#3a57e8;box-shadow:0 0 0 4px rgba(58,87,232,.14);background:#f3f5ff}
+.biz-pick.is-bad .biz-card{border-color:#fca5a5}
+html.dark .biz-card{background:#1b2235;border-color:#2c3550} html.dark .biz-card small{color:#94a3b8}
+html.dark .btn-check:checked + .biz-grocery{background:#12291b} html.dark .btn-check:checked + .biz-spares{background:#161f3d}
+
+/* ---------- grocery shop touches ---------- */
+body[data-biz="grocery"] .stat-card{border-top:3px solid rgba(217,119,6,.55)}
+body[data-biz="grocery"] .pack-table td{vertical-align:middle}
+.bill-free-line td{background:rgba(22,163,74,.06)}

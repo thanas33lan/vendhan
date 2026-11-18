@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 450" width="600" height="450">
+<defs>
+<radialGradient id="bg" cx="50%" cy="38%" r="75%"><stop offset="0" style="stop-color:var(--ink2,#2a3a2c)"/><stop offset=".6" style="stop-color:var(--ink,#16211a)"/><stop offset="1" style="stop-color:var(--ink,#0b120d)"/></radialGradient>
+<radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ef4444" stop-opacity=".45"/><stop offset="1" stop-color="#ef4444" stop-opacity="0"/></radialGradient>
+<linearGradient id="sh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".18"/><stop offset=".5" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#000" stop-opacity=".2"/></linearGradient>
+</defs>
+<rect width="600" height="450" fill="url(#bg)"/>
+<circle cx="300" cy="225" r="210" fill="url(#glow)"/>
+<ellipse cx="300" cy="392" rx="230" ry="20" fill="#000" opacity=".28"/>
+<g transform="translate(120 120) rotate(-6 50.0 80.0)">
+<path d="M0 9.6 L10.0 0 L90.0 0 L100 9.6 L100 160 L0 160Z" fill="#dc2626"/>
+<path d="M0 9.6 L10.0 0 L90.0 0 L100 9.6 L100 160 L0 160Z" fill="url(#sh)"/>
+<rect x="0" y="3.2" width="100" height="9.6" fill="#000" opacity=".15"/>
+<rect x="8.0" y="67.2" width="84.0" height="38.4" rx="5" fill="#7f1d1d"/>
+<text x="50.0" y="92.8" font-family="Poppins,Arial" font-weight="800" font-size="17" fill="#fff" text-anchor="middle">CHILLI</text>
+<circle cx="50.0" cy="40.0" r="13.0" fill="#fff" opacity=".85"/><circle cx="50.0" cy="40.0" r="8.0" fill="#7f1d1d"/>
+</g><g transform="translate(240 100) rotate(0 55.0 87.5)">
+<path d="M0 10.5 L11.0 0 L99.0 0 L110 10.5 L110 175 L0 175Z" fill="#eab308"/>
+<path d="M0 10.5 L11.0 0 L99.0 0 L110 10.5 L110 175 L0 175Z" fill="url(#sh)"/>
+<rect x="0" y="3.5" width="110" height="10.5" fill="#000" opacity=".15"/>
+<rect x="8.8" y="73.5" width="92.39999999999999" height="42.0" rx="5" fill="#92400e"/>
+<text x="55.0" y="101.5" font-family="Poppins,Arial" font-weight="800" font-size="19" fill="#fff" text-anchor="middle">MANJAL</text>
+<circle cx="55.0" cy="43.75" r="14.3" fill="#fff" opacity=".85"/><circle cx="55.0" cy="43.75" r="8.8" fill="#92400e"/>
+</g><g transform="translate(370 125) rotate(6 50.0 80.0)">
+<path d="M0 9.6 L10.0 0 L90.0 0 L100 9.6 L100 160 L0 160Z" fill="#16a34a"/>
+<path d="M0 9.6 L10.0 0 L90.0 0 L100 9.6 L100 160 L0 160Z" fill="url(#sh)"/>
+<rect x="0" y="3.2" width="100" height="9.6" fill="#000" opacity=".15"/>
+<rect x="8.0" y="67.2" width="84.0" height="38.4" rx="5" fill="#14532d"/>
+<text x="50.0" y="92.8" font-family="Poppins,Arial" font-weight="800" font-size="17" fill="#fff" text-anchor="middle">MALLI</text>
+<circle cx="50.0" cy="40.0" r="13.0" fill="#fff" opacity=".85"/><circle cx="50.0" cy="40.0" r="8.0" fill="#14532d"/>
+</g><g><ellipse cx="300" cy="340" rx="70" ry="19.6" fill="#ef4444"/>
+<path d="M230 340 Q237.0 399.5 300 399.5 Q363.0 399.5 370 340Z" fill="#7c2d12"/>
+<path d="M230 340 Q237.0 399.5 300 399.5 Q363.0 399.5 370 340Z" fill="url(#sh)"/></g>
+</svg>

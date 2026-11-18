@@ -33,7 +33,11 @@ CREATE TABLE IF NOT EXISTS items (
   item_no        INT NULL UNIQUE,                      -- permanent number, last part of the part number
   part_number    VARCHAR(80)  NOT NULL UNIQUE,         -- auto: VEN + 3 brand + 3 category letters + item_no
   mfr_part_no    VARCHAR(80)  DEFAULT NULL,            -- supplier's / manufacturer's own part number
+  barcode        VARCHAR(40)  DEFAULT NULL,            -- printed barcode (EAN) — scan to bill
   name           VARCHAR(180) NOT NULL,
+  base_name      VARCHAR(180) DEFAULT NULL,            -- grocery: product name without the pack size
+  pack_size      VARCHAR(30)  DEFAULT NULL,            -- grocery: 50 GM, 1 KG, 500 ML …
+  group_id       INT NULL DEFAULT NULL,                -- grocery: all pack sizes of one product share the id of the first size
   brand          VARCHAR(100) DEFAULT NULL,
   category       VARCHAR(100) DEFAULT NULL,
   supplier_id    INT NULL DEFAULT NULL,                -- usual supplier (product form)
@@ -45,21 +49,21 @@ CREATE TABLE IF NOT EXISTS items (
   dealer_price   DECIMAL(12,4) NOT NULL DEFAULT 0,   -- 0 = use sale_price for dealers too
   mrp            DECIMAL(12,2) NOT NULL DEFAULT 0,   -- MRP always includes GST
   price_includes_gst TINYINT(1) NOT NULL DEFAULT 0,  -- enter/show this item's prices including GST
-  stock_qty      DECIMAL(12,2) NOT NULL DEFAULT 0,
-  reorder_level  DECIMAL(12,2) NOT NULL DEFAULT 0,
+  stock_qty      DECIMAL(12,3) NOT NULL DEFAULT 0,
+  reorder_level  DECIMAL(12,3) NOT NULL DEFAULT 0,
   rack_location  VARCHAR(60)  DEFAULT NULL,
   active         TINYINT(1) NOT NULL DEFAULT 1,
   created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  INDEX (name), INDEX (brand), INDEX (category), INDEX (mfr_part_no), INDEX (supplier_id)
+  INDEX (name), INDEX (brand), INDEX (category), INDEX (mfr_part_no), INDEX (supplier_id), INDEX (group_id), INDEX (barcode)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS stock_movements (
   id         BIGINT AUTO_INCREMENT PRIMARY KEY,
   item_id    INT NOT NULL,
-  type       ENUM('purchase','sale','adjustment','sale_return','purchase_return','opening') NOT NULL,
-  qty_change DECIMAL(12,2) NOT NULL,
-  balance    DECIMAL(12,2) NOT NULL DEFAULT 0,
+  type       ENUM('purchase','sale','adjustment','sale_return','purchase_return','opening','free','waste') NOT NULL,
+  qty_change DECIMAL(12,3) NOT NULL,
+  balance    DECIMAL(12,3) NOT NULL DEFAULT 0,
   ref_type   VARCHAR(30) DEFAULT NULL,
   ref_id     BIGINT DEFAULT NULL,
   note       VARCHAR(255) DEFAULT NULL,
@@ -122,11 +126,14 @@ CREATE TABLE IF NOT EXISTS purchase_items (
   item_id     INT NOT NULL,
   part_number VARCHAR(80) DEFAULT NULL,
   description VARCHAR(200) DEFAULT NULL,
-  qty         DECIMAL(12,2) NOT NULL DEFAULT 0,
+  qty         DECIMAL(12,3) NOT NULL DEFAULT 0,
+  free_qty    DECIMAL(12,3) NOT NULL DEFAULT 0,         -- free from the supplier (10 + 1): into stock, not charged
   rate        DECIMAL(12,2) NOT NULL DEFAULT 0,
   gst_rate    DECIMAL(5,2) NOT NULL DEFAULT 0,
   amount      DECIMAL(12,2) NOT NULL DEFAULT 0,
-  INDEX (purchase_id), INDEX (item_id)
+  batch_no    VARCHAR(40) DEFAULT NULL,
+  expiry_date DATE DEFAULT NULL,
+  INDEX (purchase_id), INDEX (item_id), INDEX (expiry_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS supplier_payments (
@@ -195,7 +202,7 @@ CREATE TABLE IF NOT EXISTS invoice_items (
   part_number    VARCHAR(80) DEFAULT NULL,
   description    VARCHAR(200) NOT NULL,
   hsn_code       VARCHAR(20) DEFAULT NULL,
-  qty            DECIMAL(12,2) NOT NULL DEFAULT 0,
+  qty            DECIMAL(12,3) NOT NULL DEFAULT 0,
   rate           DECIMAL(12,2) NOT NULL DEFAULT 0,
   discount       DECIMAL(12,2) NOT NULL DEFAULT 0,
   gst_rate       DECIMAL(5,2) NOT NULL DEFAULT 0,
@@ -240,7 +247,7 @@ CREATE TABLE IF NOT EXISTS customer_goods_items (
   item_id     INT NOT NULL,
   part_number VARCHAR(80) DEFAULT NULL,
   description VARCHAR(255) NOT NULL,
-  qty         DECIMAL(12,2) NOT NULL,
+  qty         DECIMAL(12,3) NOT NULL,
   rate        DECIMAL(12,2) NOT NULL,
   amount      DECIMAL(12,2) NOT NULL,
   INDEX (goods_id), INDEX (item_id)
@@ -274,7 +281,7 @@ CREATE TABLE IF NOT EXISTS quotation_items (
   part_number   VARCHAR(80) DEFAULT NULL,
   description   VARCHAR(200) NOT NULL,
   hsn_code      VARCHAR(20) DEFAULT NULL,
-  qty           DECIMAL(12,2) NOT NULL DEFAULT 0,
+  qty           DECIMAL(12,3) NOT NULL DEFAULT 0,
   rate          DECIMAL(12,2) NOT NULL DEFAULT 0,
   discount      DECIMAL(12,2) NOT NULL DEFAULT 0,
   gst_rate      DECIMAL(5,2) NOT NULL DEFAULT 0,
@@ -475,3 +482,120 @@ INSERT IGNORE INTO role_permissions (role_id, perm, allowed)
 SELECT r.id, p.perm, 0 FROM roles r JOIN permissions p
 WHERE r.slug = 'staff' AND p.perm IN ('bills.edit', 'bills.delete', 'payments.delete', 'goods.edit', 'goods.delete', 'expenses.delete',
   'settings.view', 'settings.company', 'settings.messages', 'settings.categories', 'settings.users', 'site.manage');
+
+-- V018 grocery mode / stock control
+INSERT IGNORE INTO settings (k, v) VALUES ('business_type', 'spares');
+
+-- Goods sent back to a supplier (debit note). Reduces stock and what we owe the supplier.
+CREATE TABLE IF NOT EXISTS purchase_returns (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  return_no   VARCHAR(30) NOT NULL UNIQUE,              -- PR/<FY>/0001
+  supplier_id INT NOT NULL,
+  purchase_id BIGINT NULL DEFAULT NULL,                 -- the supplier bill the goods came on (optional)
+  return_date DATE NOT NULL,
+  subtotal    DECIMAL(12,2) NOT NULL DEFAULT 0,
+  gst_amount  DECIMAL(12,2) NOT NULL DEFAULT 0,
+  total       DECIMAL(12,2) NOT NULL DEFAULT 0,
+  reason      VARCHAR(60) NULL DEFAULT NULL,
+  note        VARCHAR(255) NULL DEFAULT NULL,
+  created_by  INT NULL DEFAULT NULL,
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (supplier_id), INDEX (purchase_id), INDEX (return_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS purchase_return_items (
+  id               BIGINT AUTO_INCREMENT PRIMARY KEY,
+  return_id        INT NOT NULL,
+  purchase_item_id BIGINT NULL DEFAULT NULL,
+  item_id          INT NOT NULL,
+  part_number      VARCHAR(80) NULL DEFAULT NULL,
+  description      VARCHAR(200) NOT NULL,
+  qty              DECIMAL(12,3) NOT NULL,
+  rate             DECIMAL(12,2) NOT NULL,              -- before GST, as on the purchase
+  gst_rate         DECIMAL(5,2) NOT NULL DEFAULT 0,
+  amount           DECIMAL(12,2) NOT NULL,              -- qty x rate (before GST)
+  INDEX (return_id), INDEX (item_id), INDEX (purchase_item_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Goods a supplier takes from our stock. The value is taken off what we owe them (or they pay for it).
+CREATE TABLE IF NOT EXISTS supplier_goods (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  supplier_id INT NOT NULL,
+  entry_no    VARCHAR(30) NOT NULL UNIQUE,              -- SG/<FY>/0001
+  entry_date  DATE NOT NULL,
+  total       DECIMAL(12,2) NOT NULL DEFAULT 0,
+  note        VARCHAR(255) NULL DEFAULT NULL,
+  created_by  INT NULL DEFAULT NULL,
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (supplier_id), INDEX (entry_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS supplier_goods_items (
+  id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+  goods_id    INT NOT NULL,
+  item_id     INT NOT NULL,
+  part_number VARCHAR(80) NULL DEFAULT NULL,
+  description VARCHAR(200) NOT NULL,
+  qty         DECIMAL(12,3) NOT NULL,
+  rate        DECIMAL(12,2) NOT NULL,                   -- agreed rate (final, incl. GST if any)
+  amount      DECIMAL(12,2) NOT NULL,
+  INDEX (goods_id), INDEX (item_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Stock that leaves without a sale: free goods (offers, samples, gifts) and wastage (expired, damaged …).
+CREATE TABLE IF NOT EXISTS stock_issues (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  issue_no    VARCHAR(30) NOT NULL UNIQUE,              -- FR/<FY>/0001 (free) · WS/<FY>/0001 (waste)
+  kind        ENUM('free','waste') NOT NULL,
+  issue_date  DATE NOT NULL,
+  customer_id INT NULL DEFAULT NULL,                    -- free: which shop / customer got it
+  invoice_id  BIGINT NULL DEFAULT NULL,                 -- free: given with this bill
+  offer_id    INT NULL DEFAULT NULL,                    -- free: given by this offer (auto from a bill)
+  reason      VARCHAR(60) NOT NULL,
+  note        VARCHAR(255) NULL DEFAULT NULL,
+  total_cost  DECIMAL(12,2) NOT NULL DEFAULT 0,         -- value at purchase price
+  created_by  INT NULL DEFAULT NULL,
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (kind, issue_date), INDEX (customer_id), INDEX (invoice_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS stock_issue_items (
+  id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+  issue_id    INT NOT NULL,
+  item_id     INT NOT NULL,
+  part_number VARCHAR(80) NULL DEFAULT NULL,
+  description VARCHAR(200) NOT NULL,
+  qty         DECIMAL(12,3) NOT NULL,
+  cost_rate   DECIMAL(12,2) NOT NULL DEFAULT 0,         -- purchase price before GST at the time
+  cost        DECIMAL(12,2) NOT NULL DEFAULT 0,
+  INDEX (issue_id), INDEX (item_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Offers: buy N get M free (e.g. 10 + 1). Applied when a bill is saved; the free goods are recorded as a free issue.
+CREATE TABLE IF NOT EXISTS offers (
+  id            INT AUTO_INCREMENT PRIMARY KEY,
+  name          VARCHAR(120) NOT NULL,
+  item_id       INT NOT NULL,                           -- buy this product
+  buy_qty       DECIMAL(12,3) NOT NULL,
+  free_item_id  INT NULL DEFAULT NULL,                  -- get this product free (NULL = the same product)
+  free_qty      DECIMAL(12,3) NOT NULL,
+  customer_type ENUM('all','retail','dealer') NOT NULL DEFAULT 'all',
+  valid_from    DATE NULL DEFAULT NULL,
+  valid_to      DATE NULL DEFAULT NULL,
+  active        TINYINT(1) NOT NULL DEFAULT 1,
+  created_by    INT NULL DEFAULT NULL,
+  created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (item_id), INDEX (active)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT INTO permissions (perm, module, module_label, module_icon, label, description, kind, pages, sort) VALUES
+  ('purchases.return', 'purchases', 'Purchases', 'bi-truck', 'Purchase returns', 'Send goods back to a supplier (debit note); reduces stock and the supplier due', 'action', NULL, 603),
+  ('purchases.returns_view', 'purchases', 'Purchases', 'bi-truck', 'Purchase return list & debit notes', NULL, 'page', 'admin/purchases/returns.php', 604),
+  ('suppliers.goods', 'suppliers', 'Suppliers', 'bi-building', 'Goods taken by a supplier', 'Supplier takes stock from us; value taken off what we owe', 'action', 'admin/suppliers/goods.php', 804),
+  ('suppliers.statement', 'suppliers', 'Suppliers', 'bi-building', 'Supplier statement PDF', NULL, 'page', 'admin/suppliers/statement_pdf.php', 805),
+  ('stock.free', 'stockctl', 'Free & Wastage', 'bi-gift', 'Free goods', 'Record goods given free (offers, samples, gifts)', 'page', 'admin/stock/issues.php', 1050),
+  ('stock.waste', 'stockctl', 'Free & Wastage', 'bi-gift', 'Wastage', 'Record expired / damaged / spoiled stock', 'action', NULL, 1051),
+  ('stock.offers', 'stockctl', 'Free & Wastage', 'bi-gift', 'Offers (buy N get M free)', NULL, 'page', 'admin/stock/offers.php', 1052),
+  ('reports.stock', 'reports', 'Reports', 'bi-bar-chart', 'Stock reports', 'Spend, reorder, free goods, wastage, expiry', 'page', 'admin/stock/report.php', 1102)
+ON DUPLICATE KEY UPDATE module = VALUES(module), module_label = VALUES(module_label), module_icon = VALUES(module_icon), label = VALUES(label),
+  description = VALUES(description), kind = VALUES(kind), pages = VALUES(pages), sort = VALUES(sort);

@@ -34,6 +34,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         foreach (all("SELECT item_id, qty FROM invoice_items WHERE invoice_id = ? AND item_id IS NOT NULL", [$id]) as $li) {
             move_stock((int) $li['item_id'], (float) $li['qty'], 'sale_return', 'invoice', $id, 'Bill ' . $inv['invoice_no'] . ' cancelled');
         }
+        require_once __DIR__ . '/../../includes/stock_ops.php';
+        remove_invoice_free($id);   // free goods given with the bill come back too
         q("DELETE FROM invoice_items WHERE invoice_id = ?", [$id]);
         q("DELETE FROM customer_payments WHERE invoice_id = ?", [$id]);
         q("DELETE FROM invoices WHERE id = ?", [$id]);
@@ -119,7 +121,7 @@ if ($pay && $pay['upi'] !== '') $shareMsg .= ' Pay by UPI: ' . $pay['upi'] . ' (
       </div>
       <table>
         <thead><tr>
-          <th>#</th><th>Part No.</th><th>Description</th><?= $gstOn ? '<th>HSN</th>' : '' ?>
+          <th>#</th><th><?= biz('code') ?></th><th>Description</th><?= $gstOn ? '<th>HSN</th>' : '' ?>
           <th class="num">Qty</th><th class="num">Rate</th><th class="num">Disc</th>
           <?= $gstOn ? '<th class="num">GST%</th>' : '' ?><th class="num">Amount</th>
         </tr></thead>
@@ -128,11 +130,20 @@ if ($pay && $pay['upi'] !== '') $shareMsg .= ' Pay by UPI: ' . $pay['upi'] . ' (
           <tr>
             <td><?= $k + 1 ?></td><td><?= e($it['part_number']) ?></td><td><?= e($it['description']) ?></td>
             <?= $gstOn ? '<td>' . e($it['hsn_code']) . '</td>' : '' ?>
-            <td class="num"><?= rtrim(rtrim($it['qty'], '0'), '.') ?></td>
+            <td class="num"><?= qty_fmt($it['qty']) ?></td>
             <td class="num"><?= money($it['rate']) ?></td>
             <td class="num"><?= money($it['discount']) ?></td>
             <?= $gstOn ? '<td class="num">' . rtrim(rtrim($it['gst_rate'], '0'), '.') . '</td>' : '' ?>
             <td class="num"><?= money($it['taxable_amount']) ?></td>
+          </tr>
+        <?php endforeach; ?>
+        <?php require_once APP_ROOT . '/includes/stock_ops.php';
+        foreach (invoice_free_lines($id) as $fl): ?>
+          <tr class="bill-free-line">
+            <td><i class="bi bi-gift"></i></td><td></td><td><?= e($fl['description']) ?> <span class="badge badge-soft-success">FREE</span>
+              <span class="small text-muted"><?= e($fl['offer_name'] ?: $fl['reason']) ?></span></td>
+            <?= $gstOn ? '<td></td>' : '' ?>
+            <td class="num"><?= qty_fmt($fl['qty']) ?></td><td class="num">0.00</td><td class="num"></td><?= $gstOn ? '<td></td>' : '' ?><td class="num">0.00</td>
           </tr>
         <?php endforeach; ?>
         </tbody>

@@ -2,6 +2,7 @@
 $PAGE_TITLE = 'Supplier Ledger';
 $NAV = 'suppliers';
 require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/stock_ops.php';
 
 $id = (int) get('id');
 $s  = one("SELECT * FROM suppliers WHERE id = ?", [$id]);
@@ -10,89 +11,195 @@ if (!$s) { flash('Supplier not found', 'danger'); redirect('admin/suppliers/inde
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'pay') {
     need('suppliers.pay');
     $amt = num(post('amount'));
+    $in = post('direction') === 'in';   // money the supplier paid us (refund / for goods they took)
     if ($amt > 0) {
+        $pid = $in ? 0 : (int) post('purchase_id');
         insert('supplier_payments', [
-            'supplier_id' => $id,
-            'purchase_id' => (int) post('purchase_id') ?: null,
-            'amount'      => $amt,
-            'mode'        => post('mode') ?: 'Cash',
-            'paid_on'     => post('paid_on') ?: today(),
-            'note'        => trim(post('note')) ?: null,
-            'created_by'  => $U['id'],
+            'supplier_id' => $id, 'purchase_id' => $pid ?: null, 'amount' => $in ? -$amt : $amt,
+            'mode' => post('mode') ?: 'Cash', 'paid_on' => post('paid_on') ?: today(),
+            'note' => trim(post('note')) ?: null, 'created_by' => $U['id'],
         ]);
-        if ((int) post('purchase_id')) {
-            q("UPDATE purchases SET paid_amount = paid_amount + ? WHERE id = ?", [$amt, (int) post('purchase_id')]);
-        }
-        flash('Payment of ' . inr($amt) . ' recorded.');
+        if ($pid) q("UPDATE purchases SET paid_amount = paid_amount + ? WHERE id = ?", [$amt, $pid]);
+        flash(($in ? 'Received ' . inr($amt) . ' from the supplier.' : 'Payment of ' . inr($amt) . ' recorded.'));
     }
     redirect('admin/suppliers/view.php?id=' . $id);
 }
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'del_pay') {
+    need('payments.delete');
+    $p = one("SELECT * FROM supplier_payments WHERE id = ? AND supplier_id = ?", [(int) post('pid'), $id]);
+    if ($p) {
+        if ($p['purchase_id'] && $p['amount'] > 0) q("UPDATE purchases SET paid_amount = GREATEST(0, paid_amount - ?) WHERE id = ?", [$p['amount'], $p['purchase_id']]);
+        q("DELETE FROM supplier_payments WHERE id = ?", [$p['id']]);
+        flash('Payment entry deleted.');
+    }
+    redirect('admin/suppliers/view.php?id=' . $id . '&tab=payments');
+}
 
+$R = date_range('all');
+$L = supplier_ledger($id, $R['from'], $R['to']);
 $bal = supplier_balance($id);
-$purchases = all("SELECT * FROM purchases WHERE supplier_id = ? ORDER BY bill_date DESC, id DESC", [$id]);
-$payments  = all("SELECT * FROM supplier_payments WHERE supplier_id = ? ORDER BY paid_on DESC, id DESC", [$id]);
-$openP = array_filter($purchases, fn($p) => $p['paid_amount'] + 0.01 < $p['total']);
+$tab = in_array(get('tab'), ['statement', 'purchases', 'returns', 'goods', 'payments'], true) ? get('tab') : 'statement';
+$purchases = all("SELECT p.*, (SELECT COALESCE(SUM(total),0) FROM purchase_returns r WHERE r.purchase_id = p.id) AS returned
+                  FROM purchases p WHERE supplier_id = ? ORDER BY bill_date DESC, id DESC", [$id]);
+$payments  = all("SELECT sp.*, p.bill_no FROM supplier_payments sp LEFT JOIN purchases p ON p.id = sp.purchase_id WHERE sp.supplier_id = ? ORDER BY paid_on DESC, sp.id DESC", [$id]);
+$returns   = all("SELECT r.*, p.bill_no FROM purchase_returns r LEFT JOIN purchases p ON p.id = r.purchase_id WHERE r.supplier_id = ? ORDER BY return_date DESC, r.id DESC", [$id]);
+$goods     = all("SELECT * FROM supplier_goods WHERE supplier_id = ? ORDER BY entry_date DESC, id DESC", [$id]);
+$openP = array_filter($purchases, fn($p) => $p['paid_amount'] + $p['returned'] + 0.01 < $p['total']);
+$sum = fn($rows, $k) => array_sum(array_column($rows, $k));
+$paidOut = array_sum(array_filter(array_column($payments, 'amount'), fn($a) => $a > 0));
+$paidIn = -array_sum(array_filter(array_column($payments, 'amount'), fn($a) => $a < 0));
+$qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to']);
 ?>
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h4 class="mb-0"><?= e($s['name']) ?> <span class="text-muted fs-6"><?= e($s['phone']) ?></span></h4>
-  <div>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h4 class="mb-0"><?= e($s['name']) ?> <span class="text-muted fs-6"><?= e($s['phone']) ?><?= $s['gstin'] ? ' · ' . e($s['gstin']) : '' ?></span></h4>
+  <div class="d-flex flex-wrap gap-2">
     <?php if (can('suppliers.edit')): ?><a class="btn btn-outline-primary" href="<?= url('admin/suppliers/edit.php?id=' . $id) ?>"><i class="bi bi-pencil"></i> Edit</a><?php endif; ?>
+    <?php if (can('purchases.return')): ?><a class="btn btn-outline-danger" href="<?= url('admin/purchases/return.php?supplier_id=' . $id) ?>"><i class="bi bi-arrow-return-left"></i> Return goods</a><?php endif; ?>
+    <?php if (can('suppliers.goods')): ?><a class="btn btn-outline-success" href="<?= url('admin/suppliers/goods.php?supplier_id=' . $id) ?>"><i class="bi bi-box-arrow-right"></i> Goods taken by supplier</a><?php endif; ?>
     <?php if (can('purchases.create')): ?><a class="btn btn-primary" href="<?= url('admin/purchases/edit.php?supplier_id=' . $id) ?>"><i class="bi bi-truck"></i> New Purchase</a><?php endif; ?>
   </div>
 </div>
 
 <div class="row g-3 mb-3">
-  <div class="col-md-3"><div class="card stat-card"><div class="card-body"><div class="stat-label">Pending Due</div>
-    <div class="stat-value <?= $bal > 0.5 ? 'text-danger' : 'text-success' ?>"><?= inr($bal) ?></div></div></div></div>
-  <div class="col-md-3"><div class="card stat-card"><div class="card-body"><div class="stat-label">Total Purchased</div>
-    <div class="stat-value"><?= inr(array_sum(array_column($purchases, 'total'))) ?></div></div></div></div>
-  <div class="col-md-3"><div class="card stat-card"><div class="card-body"><div class="stat-label">Total Paid</div>
-    <div class="stat-value"><?= inr(array_sum(array_column($payments, 'amount'))) ?></div></div></div></div>
-  <div class="col-md-3"><div class="card stat-card"><div class="card-body"><div class="stat-label">Opening Balance</div>
-    <div class="stat-value"><?= inr($s['opening_balance']) ?></div></div></div></div>
+  <div class="col-6 col-md"><div class="card stat-card mb-0"><div class="card-body"><div class="stat-label"><?= $bal < -0.5 ? 'Supplier owes us' : 'We owe (pending)' ?></div>
+    <div class="stat-value <?= $bal > 0.5 ? 'text-danger' : 'text-success' ?>"><?= inr(abs($bal)) ?></div></div></div></div>
+  <div class="col-6 col-md"><div class="card stat-card mb-0"><div class="card-body"><div class="stat-label">Purchased</div><div class="stat-value"><?= inr($sum($purchases, 'total')) ?></div></div></div></div>
+  <div class="col-6 col-md"><div class="card stat-card mb-0"><div class="card-body"><div class="stat-label">Paid</div><div class="stat-value"><?= inr($paidOut) ?></div>
+    <?php if ($paidIn > 0): ?><div class="small text-muted">received back <?= inr($paidIn) ?></div><?php endif; ?></div></div></div>
+  <div class="col-6 col-md"><div class="card stat-card mb-0"><div class="card-body"><div class="stat-label">Returned</div><div class="stat-value"><?= inr($sum($returns, 'total')) ?></div></div></div></div>
+  <div class="col-6 col-md"><div class="card stat-card mb-0"><div class="card-body"><div class="stat-label">Goods they took</div><div class="stat-value"><?= inr($sum($goods, 'total')) ?></div></div></div></div>
 </div>
 
 <div class="row g-3">
-  <div class="col-lg-7">
-    <div class="card mb-3"><div class="card-header">Purchases</div><div class="table-responsive">
-      <table class="table table-sm mb-0"><thead><tr><th>Bill</th><th>Date</th><th class="num">Total</th><th class="num">Paid</th><th class="num">Due</th></tr></thead><tbody>
-      <?php foreach ($purchases as $p): ?>
+  <div class="col-xl-8">
+    <ul class="nav nav-tabs mb-0">
+      <?php foreach (['statement' => ['Statement', 'bi-journal-text'], 'purchases' => ['Purchases', 'bi-truck'], 'returns' => ['Returns', 'bi-arrow-return-left'],
+                      'goods' => ['Goods taken', 'bi-box-arrow-right'], 'payments' => ['Payments', 'bi-cash']] as $k => [$l, $ic]): ?>
+        <li class="nav-item"><a class="nav-link <?= $tab === $k ? 'active' : '' ?>" href="<?= url('admin/suppliers/view.php?' . $qs . '&tab=' . $k) ?>"><i class="bi <?= $ic ?>"></i> <?= $l ?></a></li>
+      <?php endforeach; ?>
+    </ul>
+    <div class="card" style="border-top-left-radius:0">
+    <?php if ($tab === 'statement'): ?>
+      <div class="card-body py-2 border-bottom"><form class="row g-2 align-items-end">
+        <input type="hidden" name="id" value="<?= $id ?>">
+        <?= date_range_field($R, 'Period') ?>
+        <div class="col-auto"><button class="btn btn-primary">Go</button></div>
+        <div class="col-auto ms-auto">
+          <?php if (can('suppliers.statement')): ?>
+          <a class="btn btn-outline-danger" target="_blank" href="<?= url('admin/suppliers/statement_pdf.php?' . $qs) ?>"><i class="bi bi-file-earmark-pdf"></i> Statement PDF</a>
+          <a class="btn btn-outline-secondary" href="<?= url('admin/suppliers/statement_pdf.php?' . $qs . '&dl=1') ?>" title="Download"><i class="bi bi-download"></i></a>
+          <?php endif; ?>
+        </div>
+      </form></div>
+      <div class="table-responsive"><table class="table table-sm mb-0" data-no-sort>
+        <thead><tr><th>Date</th><th>Particulars</th><th>Ref.</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead>
+        <tbody>
+          <tr class="table-light fw-semibold"><td><?= $L['from'] ? date('d-M-Y', strtotime($L['from'])) : '' ?></td><td colspan="4">Opening balance</td><td class="num"><?= crdr($L['opening']) ?></td></tr>
+          <?php foreach ($L['rows'] as $r):
+              $link = ['purchase' => 'admin/purchases/view.php?id=', 'return' => 'admin/purchases/return.php?id='][$r['type']] ?? null; ?>
+          <tr>
+            <td class="text-nowrap"><?= date('d-M-Y', strtotime($r['date'])) ?></td>
+            <td class="small"><?= e($r['particulars']) ?></td>
+            <td class="small text-nowrap"><?= $link ? '<a href="' . url($link . $r['id']) . '">' . e($r['ref']) . '</a>' : e($r['ref']) ?></td>
+            <td class="num"><?= $r['debit'] ? money($r['debit']) : '' ?></td>
+            <td class="num"><?= $r['credit'] ? money($r['credit']) : '' ?></td>
+            <td class="num text-nowrap"><?= crdr($r['balance']) ?></td>
+          </tr>
+          <?php endforeach; ?>
+          <?php if (!$L['rows']): ?><tr><td colspan="6" class="text-center text-muted py-3">No entries in this period</td></tr><?php endif; ?>
+        </tbody>
+        <tfoot><tr class="fw-bold"><td colspan="3">Total / closing balance</td><td class="num"><?= money($L['debit']) ?></td><td class="num"><?= money($L['credit']) ?></td><td class="num"><?= crdr($L['closing']) ?></td></tr></tfoot>
+      </table></div>
+      <div class="card-body py-2 small text-muted">Credit = purchases (we owe more) · Debit = payments, returns and goods the supplier took (we owe less). <strong>Cr</strong> balance = we owe the supplier, <strong>Dr</strong> = the supplier owes us.</div>
+
+    <?php elseif ($tab === 'purchases'): ?>
+      <div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Bill</th><th>Date</th><th class="num">Total</th><th class="num">Returned</th><th class="num">Paid</th><th class="num">Due</th><th class="no-sort"></th></tr></thead><tbody>
+      <?php foreach ($purchases as $p): $due = $p['total'] - $p['paid_amount'] - $p['returned']; ?>
         <tr><td><a href="<?= url('admin/purchases/view.php?id=' . $p['id']) ?>"><?= e($p['bill_no'] ?: '#' . $p['id']) ?></a></td>
-        <td><?= date('d-M-Y', strtotime($p['bill_date'])) ?></td>
-        <td class="num"><?= money($p['total']) ?></td><td class="num"><?= money($p['paid_amount']) ?></td>
-        <td class="num <?= $p['total'] - $p['paid_amount'] > 0.5 ? 'text-danger' : '' ?>"><?= money($p['total'] - $p['paid_amount']) ?></td></tr>
+        <td data-sort="<?= e($p['bill_date']) ?>"><?= date('d-M-Y', strtotime($p['bill_date'])) ?></td>
+        <td class="num"><?= money($p['total']) ?></td><td class="num"><?= $p['returned'] > 0 ? money($p['returned']) : '' ?></td><td class="num"><?= money($p['paid_amount']) ?></td>
+        <td class="num <?= $due > 0.5 ? 'text-danger' : '' ?>"><?= money($due) ?></td>
+        <td class="text-end"><?php if (can('purchases.return')): ?><a class="btn btn-sm btn-outline-danger" href="<?= url('admin/purchases/return.php?purchase_id=' . $p['id']) ?>" title="Return goods from this bill"><i class="bi bi-arrow-return-left"></i></a><?php endif; ?></td></tr>
       <?php endforeach; ?>
-      <?php if (!$purchases): ?><tr><td colspan="5" class="text-muted text-center py-3">No purchases</td></tr><?php endif; ?>
-      </tbody></table>
-    </div></div>
-    <div class="card"><div class="card-header">Payments Made</div><div class="table-responsive">
-      <table class="table table-sm mb-0"><thead><tr><th>Date</th><th class="num">Amount</th><th>Mode</th><th>Against</th><th>Note</th></tr></thead><tbody>
+      <?php if (!$purchases): ?><tr><td colspan="7" class="text-muted text-center py-3">No purchases</td></tr><?php endif; ?>
+      </tbody></table></div>
+
+    <?php elseif ($tab === 'returns'): ?>
+      <div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Date</th><th>Return No.</th><th>Bill</th><th><?= biz('items') ?></th><th>Reason</th><th class="num">Amount</th></tr></thead><tbody>
+      <?php foreach ($returns as $r): ?>
+        <tr><td data-sort="<?= e($r['return_date']) ?>"><?= date('d-M-Y', strtotime($r['return_date'])) ?></td>
+        <td><a href="<?= url('admin/purchases/return.php?id=' . $r['id']) ?>"><?= e($r['return_no']) ?></a></td>
+        <td><?= $r['purchase_id'] ? '<a href="' . url('admin/purchases/view.php?id=' . $r['purchase_id']) . '">' . e($r['bill_no'] ?: '#' . $r['purchase_id']) . '</a>' : '—' ?></td>
+        <td class="small"><?= e(lines_summary(all("SELECT description, qty FROM purchase_return_items WHERE return_id = ?", [$r['id']]), 10)) ?></td>
+        <td class="small"><?= e($r['reason']) ?></td><td class="num"><?= money($r['total']) ?></td></tr>
+      <?php endforeach; ?>
+      <?php if (!$returns): ?><tr><td colspan="6" class="text-muted text-center py-3">Nothing returned to this supplier</td></tr><?php endif; ?>
+      </tbody></table></div>
+
+    <?php elseif ($tab === 'goods'): ?>
+      <div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Date</th><th>Entry</th><th><?= biz('items') ?> taken</th><th class="num">Amount</th><th class="no-sort"></th></tr></thead><tbody>
+      <?php foreach ($goods as $g): $gl = all("SELECT description, qty, rate FROM supplier_goods_items WHERE goods_id = ? ORDER BY id", [$g['id']]); ?>
+        <tr><td data-sort="<?= e($g['entry_date']) ?>"><?= date('d-M-Y', strtotime($g['entry_date'])) ?></td><td><?= e($g['entry_no']) ?></td>
+        <td class="small"><?php foreach ($gl as $l): ?><div><?= e($l['description']) ?> <strong>× <?= qty_fmt($l['qty']) ?></strong> <span class="text-muted">@ <?= money($l['rate']) ?></span></div><?php endforeach; ?>
+          <?= $g['note'] ? '<div class="text-muted">' . e($g['note']) . '</div>' : '' ?></td>
+        <td class="num"><?= money($g['total']) ?></td>
+        <td class="text-end"><?php if (can('suppliers.goods')): ?><form method="post" action="<?= url('admin/suppliers/goods.php') ?>" onsubmit="return confirm('Delete <?= e($g['entry_no']) ?>? The goods come back into stock.')">
+          <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= $g['id'] ?>">
+          <button class="btn btn-sm btn-icon btn-outline-danger" title="Delete"><i class="bi bi-trash"></i></button></form><?php endif; ?></td></tr>
+      <?php endforeach; ?>
+      <?php if (!$goods): ?><tr><td colspan="5" class="text-muted text-center py-3">The supplier has not taken any goods from us</td></tr><?php endif; ?>
+      </tbody></table></div>
+
+    <?php else: ?>
+      <div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Date</th><th class="num">Amount</th><th>Mode</th><th>Against</th><th>Note</th><th class="no-sort"></th></tr></thead><tbody>
       <?php foreach ($payments as $p): ?>
-        <tr><td><?= date('d-M-Y', strtotime($p['paid_on'])) ?></td><td class="num"><?= money($p['amount']) ?></td>
-        <td><?= e($p['mode']) ?></td><td><?= $p['purchase_id'] ? 'Purchase #' . $p['purchase_id'] : '—' ?></td><td><?= e($p['note']) ?></td></tr>
+        <tr><td data-sort="<?= e($p['paid_on']) ?>"><?= date('d-M-Y', strtotime($p['paid_on'])) ?></td>
+        <td class="num <?= $p['amount'] < 0 ? 'text-success' : '' ?>"><?= $p['amount'] < 0 ? 'Received ' . money(-$p['amount']) : money($p['amount']) ?></td>
+        <td><?= e($p['mode']) ?></td><td><?= $p['purchase_id'] ? 'Bill ' . e($p['bill_no'] ?: '#' . $p['purchase_id']) : '—' ?></td><td class="small"><?= e($p['note']) ?></td>
+        <td class="text-end"><?php if (can('payments.delete')): ?><form method="post" onsubmit="return confirm('Delete this payment entry?')"><?= csrf_field() ?>
+          <input type="hidden" name="action" value="del_pay"><input type="hidden" name="pid" value="<?= $p['id'] ?>"><button class="btn btn-sm btn-icon btn-outline-danger"><i class="bi bi-trash"></i></button></form><?php endif; ?></td></tr>
       <?php endforeach; ?>
-      <?php if (!$payments): ?><tr><td colspan="5" class="text-muted text-center py-3">No payments</td></tr><?php endif; ?>
-      </tbody></table>
-    </div></div>
+      <?php if (!$payments): ?><tr><td colspan="6" class="text-muted text-center py-3">No payments</td></tr><?php endif; ?>
+      </tbody></table></div>
+    <?php endif; ?>
+    </div>
   </div>
-  <div class="col-lg-5">
+  <div class="col-xl-4">
     <?php if (can('suppliers.pay')): ?>
-    <div class="card"><div class="card-header">Record Payment to Supplier</div><div class="card-body">
+    <div class="card"><div class="card-header">Payment</div><div class="card-body">
       <form method="post" class="row g-2">
         <?= csrf_field() ?><input type="hidden" name="action" value="pay">
+        <div class="col-12"><div class="btn-group btn-group-sm w-100" role="group">
+          <input type="radio" class="btn-check" name="direction" id="dirOut" value="out" checked><label class="btn btn-outline-primary" for="dirOut"><i class="bi bi-arrow-up-right"></i> Paid to supplier</label>
+          <input type="radio" class="btn-check" name="direction" id="dirIn" value="in"><label class="btn btn-outline-success" for="dirIn"><i class="bi bi-arrow-down-left"></i> Received from supplier</label>
+        </div></div>
         <div class="col-6"><label class="form-label">Amount ₹</label><input class="form-control num" name="amount" required></div>
         <div class="col-6"><label class="form-label">Date</label><input type="date" class="form-control" name="paid_on" value="<?= today() ?>"></div>
         <div class="col-6"><label class="form-label">Mode</label><select class="form-select" name="mode">
           <option>Cash</option><option>UPI</option><option>Bank Transfer</option><option>Cheque</option></select></div>
-        <div class="col-6"><label class="form-label">Against Purchase</label><select class="form-select js-search" name="purchase_id">
-          <option value="">General / On account</option>
-          <?php foreach ($openP as $p): ?><option value="<?= $p['id'] ?>"><?= e($p['bill_no'] ?: '#' . $p['id']) ?> (<?= money($p['total'] - $p['paid_amount']) ?> due)</option><?php endforeach; ?>
+        <div class="col-6" id="againstWrap"><label class="form-label">Against bill</label><select class="form-select js-search" name="purchase_id">
+          <option value="">On account</option>
+          <?php foreach ($openP as $p): ?><option value="<?= $p['id'] ?>"><?= e($p['bill_no'] ?: '#' . $p['id']) ?> (<?= money($p['total'] - $p['paid_amount'] - $p['returned']) ?> due)</option><?php endforeach; ?>
         </select></div>
         <div class="col-12"><label class="form-label">Note</label><input class="form-control" name="note"></div>
-        <div class="col-12"><button class="btn btn-success w-100"><i class="bi bi-cash"></i> Record Payment</button></div>
+        <div class="col-12"><button class="btn btn-success w-100"><i class="bi bi-cash"></i> Save</button></div>
       </form>
+      <p class="small text-muted mt-2 mb-0"><em>Received from supplier</em> = the supplier paid you (refund, or for goods they took).</p>
     </div></div>
     <?php endif; ?>
+    <div class="card mt-3"><div class="card-body small">
+      <div class="fw-semibold mb-1">Supplier details</div>
+      <?= $s['address'] ? nl2br(e($s['address'])) . '<br>' : '' ?>
+      <?= $s['phone'] ? 'Ph: ' . e($s['phone']) . '<br>' : '' ?>
+      <?= $s['gstin'] ? 'GSTIN: ' . e($s['gstin']) . '<br>' : '' ?>
+      Opening balance: <?= inr($s['opening_balance']) ?>
+      <?php $prods = (int) scalar("SELECT COUNT(*) FROM items WHERE supplier_id = ?", [$id]);
+      if ($prods): ?><br><a href="<?= url('admin/stock/report.php?tab=reorder&supplier_id=' . $id) ?>"><?= $prods ?> <?= strtolower(biz('items')) ?> from this supplier — reorder list</a><?php endif; ?>
+    </div></div>
   </div>
 </div>
+<script>
+(() => { const w = document.getElementById('againstWrap');
+  document.querySelectorAll('[name=direction]').forEach(r => r.addEventListener('change', () => w.classList.toggle('d-none', document.getElementById('dirIn').checked))); })();
+</script>
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>

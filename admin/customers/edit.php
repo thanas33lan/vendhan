@@ -64,9 +64,9 @@ $v = fn($k, $d = '') => e($c[$k] ?? $d);
         <input type="radio" class="btn-check" name="customer_type" id="ctRetail" value="retail" <?= $ct === 'retail' ? 'checked' : '' ?>>
         <label class="btn btn-outline-primary" for="ctRetail"><i class="bi bi-person"></i> Retail</label>
         <input type="radio" class="btn-check" name="customer_type" id="ctDealer" value="dealer" <?= $ct === 'dealer' ? 'checked' : '' ?>>
-        <label class="btn btn-outline-warning" for="ctDealer"><i class="bi bi-shop"></i> Dealer / Wholesale</label>
+        <label class="btn btn-outline-warning" for="ctDealer"><i class="bi bi-shop"></i> <?= is_grocery() ? 'Wholesale (shop)' : 'Dealer / Wholesale' ?></label>
       </div>
-      <small class="text-muted ms-2">Dealers are billed at each item's Dealer Price.</small>
+      <small class="text-muted ms-2"><?= is_grocery() ? 'Wholesale customers (shops) are billed at each product\'s Wholesale Price.' : 'Dealers are billed at each item\'s Dealer Price.' ?></small>
       <div class="form-check mt-2"><input type="checkbox" class="form-check-input" name="day_bill" id="dayBill" value="1" <?= !empty($c['day_bill']) ? 'checked' : '' ?>>
         <label class="form-check-label" for="dayBill">Bill under DIRECT CUSTOMERS day bill <span class="text-muted">(receipts 26A, 26B … merged into the day's one GST bill; dues &amp; payments still tracked on this customer)</span></label>
         <div class="form-text">Only for customers without a GSTIN.</div></div></div>
@@ -79,7 +79,7 @@ $v = fn($k, $d = '') => e($c[$k] ?? $d);
     <div class="col-md-4"><label class="form-label">GSTIN</label><input class="form-control" name="gstin" value="<?= $v('gstin') ?>"></div>
     <div class="col-md-2"><label class="form-label">State Code</label><input class="form-control" name="state_code" value="<?= $v('state_code') ?>" placeholder="33"></div>
     <div class="col-md-3"><label class="form-label">Vehicle No.</label><input class="form-control text-uppercase" name="vehicle_no" value="<?= $v('vehicle_no') ?>"></div>
-    <div class="col-md-3"><label class="form-label">Vehicle Model</label><input class="form-control" name="vehicle_model" value="<?= $v('vehicle_model') ?>"></div>
+    <?php if (!is_grocery()): ?><div class="col-md-3"><label class="form-label">Vehicle Model</label><input class="form-control" name="vehicle_model" value="<?= $v('vehicle_model') ?>"></div><?php else: ?><input type="hidden" name="vehicle_model" value="<?= $v('vehicle_model') ?>"><?php endif; ?>
     <div class="col-12"><label class="form-label">Address</label><textarea class="form-control" name="address" rows="2"><?= $v('address') ?></textarea></div>
     <div class="col-md-3"><label class="form-label">Opening Balance (₹)</label><input class="form-control num" name="opening_balance" value="<?= $v('opening_balance', '0') ?>">
       <small class="text-muted">+ve = customer owes you</small></div>

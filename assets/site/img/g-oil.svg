@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 450" width="600" height="450">
+<defs>
+<radialGradient id="bg" cx="50%" cy="38%" r="75%"><stop offset="0" style="stop-color:var(--ink2,#2a3a2c)"/><stop offset=".6" style="stop-color:var(--ink,#16211a)"/><stop offset="1" style="stop-color:var(--ink,#0b120d)"/></radialGradient>
+<radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#facc15" stop-opacity=".45"/><stop offset="1" stop-color="#facc15" stop-opacity="0"/></radialGradient>
+<linearGradient id="sh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".18"/><stop offset=".5" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#000" stop-opacity=".2"/></linearGradient>
+</defs>
+<rect width="600" height="450" fill="url(#bg)"/>
+<circle cx="300" cy="225" r="210" fill="url(#glow)"/>
+<ellipse cx="300" cy="392" rx="230" ry="20" fill="#000" opacity=".28"/>
+<g transform="translate(140 90)">
+<rect x="39.6" y="0" width="30.800000000000004" height="23.2" rx="4" fill="#b91c1c"/>
+<path d="M41.8 23.2 h26.4 v23.2 q41.8 17.4 41.8 58.0 v179.8 q0 11.6 -6.6 11.6 h-96.8 q-6.6 0 -6.6 -11.6 v-179.8 q0 -40.6 41.8 -58.0z" fill="#facc15" opacity=".93"/>
+<path d="M41.8 23.2 h26.4 v23.2 q41.8 17.4 41.8 58.0 v179.8 q0 11.6 -6.6 11.6 h-96.8 q-6.6 0 -6.6 -11.6 v-179.8 q0 -40.6 41.8 -58.0z" fill="url(#sh)"/>
+<rect x="8.8" y="139.2" width="92.39999999999999" height="75.4" rx="6" fill="#b91c1c"/>
+<text x="55.0" y="188.5" font-family="Poppins,Arial" font-weight="800" font-size="22" fill="#fff" text-anchor="middle">OIL</text>
+<rect x="17.6" y="63.8" width="8.8" height="145.0" rx="4" fill="#fff" opacity=".35"/>
+</g><g transform="translate(270 70)">
+<rect x="46.8" y="0" width="36.400000000000006" height="24.8" rx="4" fill="#15803d"/>
+<path d="M49.4 24.8 h31.2 v24.8 q49.4 18.599999999999998 49.4 62.0 v192.2 q0 12.4 -7.8 12.4 h-114.4 q-7.8 0 -7.8 -12.4 v-192.2 q0 -43.400000000000006 49.4 -62.0z" fill="#eab308" opacity=".93"/>
+<path d="M49.4 24.8 h31.2 v24.8 q49.4 18.599999999999998 49.4 62.0 v192.2 q0 12.4 -7.8 12.4 h-114.4 q-7.8 0 -7.8 -12.4 v-192.2 q0 -43.400000000000006 49.4 -62.0z" fill="url(#sh)"/>
+<rect x="10.4" y="148.79999999999998" width="109.2" height="80.60000000000001" rx="6" fill="#15803d"/>
+<text x="65.0" y="201.5" font-family="Poppins,Arial" font-weight="800" font-size="26" fill="#fff" text-anchor="middle">OIL</text>
+<rect x="20.8" y="68.2" width="10.4" height="155.0" rx="4" fill="#fff" opacity=".35"/>
+</g><g transform="translate(420 140)">
+<rect x="28.799999999999997" y="0" width="22.400000000000002" height="19.2" rx="4" fill="#1d4ed8"/>
+<path d="M30.4 19.2 h19.2 v19.2 q30.4 14.399999999999999 30.4 48.0 v148.8 q0 9.6 -4.8 9.6 h-70.4 q-4.8 0 -4.8 -9.6 v-148.8 q0 -33.6 30.4 -48.0z" fill="#fde047" opacity=".93"/>
+<path d="M30.4 19.2 h19.2 v19.2 q30.4 14.399999999999999 30.4 48.0 v148.8 q0 9.6 -4.8 9.6 h-70.4 q-4.8 0 -4.8 -9.6 v-148.8 q0 -33.6 30.4 -48.0z" fill="url(#sh)"/>
+<rect x="6.4" y="115.19999999999999" width="67.2" height="62.400000000000006" rx="6" fill="#1d4ed8"/>
+<text x="40.0" y="156.0" font-family="Poppins,Arial" font-weight="800" font-size="16" fill="#fff" text-anchor="middle">GHEE</text>
+<rect x="12.8" y="52.8" width="6.4" height="120.0" rx="4" fill="#fff" opacity=".35"/>
+</g><g transform="translate(90 360) rotate(-10) scale(1.1)"><path d="M0 0c18-22 46-24 60-14-12 20-40 30-60 14z" fill="#22c55e"/><path d="M4 -1c18-6 34-10 52-12" stroke="#14532d" stroke-width="2" fill="none" opacity=".5"/></g>
+</svg>

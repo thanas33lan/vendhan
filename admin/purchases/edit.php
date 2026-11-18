@@ -12,12 +12,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $lines = [];
     foreach ((array) post('pn', []) as $i => $pn) {
         $pn = trim($pn);
+        $nm = trim(post('name')[$i] ?? '');
         $qty = num(post('qty')[$i] ?? 0);
         $rate = num(post('rate')[$i] ?? 0);
-        if ($pn === '' || $qty <= 0) continue;
+        if (($pn === '' && $nm === '') || $qty <= 0) continue;
         $lines[] = [
             'pn' => $pn,
-            'name' => trim(post('name')[$i] ?? $pn),
+            'item_id' => (int) (post('item_id')[$i] ?? 0) ?: null,
+            'name' => $nm !== '' ? $nm : $pn,
+            'free' => num(post('free')[$i] ?? 0),
+            'batch' => trim(post('batch')[$i] ?? ''),
+            'expiry' => trim(post('expiry')[$i] ?? ''),
             'qty' => $qty,
             'rate' => $rate,
             'gst' => num(post('gst')[$i] ?? 0),
@@ -77,8 +82,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <div class="table-responsive">
     <table class="table table-sm line-table" id="lines">
       <thead><tr>
-        <th style="width:22%">Part No.</th><th>Description</th><th>HSN</th>
-        <th style="width:8%">Qty</th><th style="width:11%">Rate</th><th style="width:7%">GST%</th>
+        <th style="width:<?= is_grocery() ? 14 : 22 ?>%"><?= biz('code') ?></th><th>Description</th><th>HSN</th>
+        <th style="width:8%">Qty</th><th style="width:7%" title="Free from the supplier — goes into stock, not charged">Free</th>
+        <?php if (is_grocery()): ?><th style="width:8%">Batch</th><th style="width:10%">Expiry</th><?php endif; ?>
+        <th style="width:11%">Rate</th><th style="width:7%">GST%</th>
         <th style="width:11%">Sell ₹</th><th style="width:11%">MRP ₹</th><th class="num">Amount</th><th></th>
       </tr></thead>
       <tbody></tbody>
@@ -108,12 +115,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 <template id="rowTpl">
   <tr>
-    <td><input class="form-control form-control-sm pn" name="pn[]" autocomplete="off"></td>
+    <td><input type="hidden" class="iid" name="item_id[]"><input class="form-control form-control-sm pn" name="pn[]" autocomplete="off" placeholder="<?= is_grocery() ? 'search…' : '' ?>"></td>
     <td><input class="form-control form-control-sm nm" name="name[]"></td>
     <td><input class="form-control form-control-sm hsn" name="hsn[]" style="width:80px"></td>
     <td><input class="form-control form-control-sm qty num" name="qty[]" value="1" oninput="calc()"></td>
+    <td><input class="form-control form-control-sm free num" name="free[]" value="0"></td>
+    <?php if (is_grocery()): ?><td><input class="form-control form-control-sm batch" name="batch[]"></td>
+    <td><input type="date" class="form-control form-control-sm expiry" name="expiry[]"></td><?php endif; ?>
     <td><input class="form-control form-control-sm rate num" name="rate[]" value="0" oninput="calc()"></td>
-    <td><input class="form-control form-control-sm gst num" name="gst[]" value="18" oninput="calc()"></td>
+    <td><input class="form-control form-control-sm gst num" name="gst[]" value="<?= qty_fmt(biz_default_gst()) ?>" oninput="calc()"></td>
     <td><input class="form-control form-control-sm sell num" name="sell[]" value="0"></td>
     <td><input class="form-control form-control-sm mrp num" name="mrp[]" value="0"></td>
     <td class="num amt">0.00</td>
@@ -129,6 +139,7 @@ function addRow(data) {
   const pn = tr.querySelector('.pn');
   attachItemSearch(pn, r => {
     pn.value = r.part_number;
+    tr.querySelector('.iid').value = r.id;
     tr.querySelector('.nm').value = r.name;
     tr.querySelector('.hsn').value = r.hsn_code || '';
     tr.querySelector('.gst').value = parseFloat(r.gst_rate);
@@ -136,7 +147,8 @@ function addRow(data) {
     tr.querySelector('.sell').value = parseFloat(r.sale_price) || 0;
     tr.querySelector('.mrp').value = parseFloat(r.mrp) || 0;
     calc();
-  }, { quickAdd: false });   // unknown part numbers become new items when the purchase is saved
+  }, { quickAdd: false });
+  pn.addEventListener('input', () => { tr.querySelector('.iid').value = ''; });   // typed something else: not the picked product any more   // unknown part numbers become new items when the purchase is saved
   if (data) Object.entries(data).forEach(([k, v]) => { const el = tr.querySelector('.' + k); if (el) el.value = v; });
   calc();
 }

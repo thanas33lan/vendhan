@@ -1,4 +1,4 @@
-# Vendhan — Spare Parts Billing Software
+# Vendhan — Billing Software for Spare Parts and Grocery Shops
 
 PHP 8 + MySQL, no framework. Runs on Apache with the `vendhan` database.
 
@@ -22,6 +22,37 @@ PHP 8 + MySQL, no framework. Runs on Apache with the `vendhan` database.
 6. The MySQL user needs rights to create the database — or create it empty in your hosting panel first.
 7. Add staff logins under **Settings → Users**.
 8. Turn on the nightly backup (see **Database backups** below).
+
+## Grocery or spare parts
+
+The setup wizard (`install.php`, step "Your shop") asks **what the shop sells**: *Grocery shop* or *Spare parts shop*.
+It can be changed later in Settings → Company. The data stays the same; what changes:
+
+| | Grocery | Spare parts |
+|---|---|---|
+| Words | Product, Item Code, **Wholesale** price/customers | Item, Part No., Dealer |
+| Product form | one product with many **pack sizes** (50 GM, 1 KG, LOOSE per KG …), each with its own buy / retail / wholesale / MRP / stock / reorder / barcode | one item per part number |
+| Defaults | GST 5 %, units Kg/Gm/Pkt/Ltr…, green theme, grocery logo, grocery website text & artwork | GST 18 %, Nos, blue theme |
+| Hidden | vehicle service reminders | — |
+
+Quantities have 3 decimals (0.250 KG loose sales). Non-GST walk-in customers are billed as **DIRECT CUSTOMERS** (day bills;
+created by the wizard).
+
+### Stock control (both kinds of shop)
+- **Purchase returns** (debit note) — Purchases → *Return goods*, from a supplier bill (checks how many can go back) or without one.
+  Stock goes out, the supplier due goes down. List: sidebar *Purchase Returns*.
+- **Free qty from supplier**, batch no. and **expiry date** on purchase lines.
+- **Goods taken by a supplier** — supplier page → *Goods taken by supplier*: stock out, value off what we owe (or "Received now").
+- **Supplier statement** — supplier page tabs Statement / Purchases / Returns / Goods taken / Payments, date range, PDF.
+  Payments can be *Paid to* or *Received from* the supplier.
+- **Free goods** (which shop, why) and **Wastage** (why) — sidebar *Free & Wastage*; valued at purchase price.
+- **Offers** (buy N get M free, e.g. 10 + 1) — given automatically when a bill is saved, recorded as free goods for that shop,
+  printed on the bill as FREE lines; Quick Bill shows the offer on the cart line.
+- **Stock Reports** — Spend (by supplier / category / product, returns, expenses), Reorder (suggested qty from recent sales,
+  WhatsApp order per supplier), Free goods, Wastage, Expiry.
+
+Logic: `includes/business.php` (kind of shop), `includes/stock_ops.php` (returns, supplier goods, free/waste, offers, supplier
+ledger). Migration `V018__grocery_mode.sql`. Tests: `php tests/grocery.php`. Grocery website artwork: `python3 tools/grocery_art.py`.
 
 ## Roles & privileges
 

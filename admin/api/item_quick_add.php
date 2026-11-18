@@ -20,7 +20,7 @@ $fail = function (string $msg, ?array $existing = null, int $code = 422) {
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     if (!get('meta')) $fail('POST only', null, 405);
     $col = fn($c) => array_column(all("SELECT DISTINCT $c v FROM items WHERE $c IS NOT NULL AND $c <> '' ORDER BY $c LIMIT 400"), 'v');
-    echo json_encode(['brands' => $col('brand'), 'categories' => $col('category'), 'units' => array_values(array_unique(array_merge(['Nos', 'Set', 'Pair', 'Litre', 'Box', 'Metre', 'Kg'], $col('unit'))))]);
+    echo json_encode(['brands' => $col('brand'), 'categories' => $col('category'), 'units' => array_values(array_unique(array_merge(biz_units(), $col('unit'))))]);
     exit;
 }
 need('items.create');   // role privilege "Add products"
@@ -49,7 +49,7 @@ $data = [
     'brand'          => trim((string) post('brand')) ?: null,
     'category'       => trim((string) post('category')) ?: null,
     'hsn_code'       => trim((string) post('hsn_code')) ?: null,
-    'unit'           => trim((string) post('unit')) ?: 'Nos',
+    'unit'           => trim((string) post('unit')) ?: (is_grocery() ? 'Pkt' : 'Nos'),
     'gst_rate'       => $gst,
     'purchase_price' => $price('purchase_price'),
     'sale_price'     => $price('sale_price'),

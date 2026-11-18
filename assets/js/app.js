@@ -1,3 +1,5 @@
+// Words that differ between a grocery and a spare-parts shop (set by includes/header.php; defaults = spare parts)
+window.BIZ = Object.assign({ dealer: 'Dealer', retail: 'Retail', code: 'Part No.', item: 'Item', mfr_code: 'Part no.', unit: 'Nos', gst: 18, example_item: 'e.g. BRAKE SHOE SPLENDOR' }, window.BIZ || {});
 // Vendhan billing - shared UI helpers
 
 function money(n) {
@@ -65,7 +67,7 @@ function attachItemSearch(input, onPick, opts = {}) {
       a.type = 'button';
       a.className = 'list-group-item list-group-item-action';
       a.innerHTML = `<strong>${escHtml(r.part_number)}</strong>${r.mfr_part_no ? ' <span class="text-muted">[' + escHtml(r.mfr_part_no) + ']</span>' : ''} — ${escHtml(r.name)} <span class="text-muted">(${escHtml(r.brand || '')})</span>
-        <br><small>Stock: ${escHtml(r.stock_qty)} · MRP ₹${money(r.mrp)} · Retail ₹${money(r.sale_price)}${parseFloat(r.dealer_price) > 0 ? ' · Dealer ₹' + money(r.dealer_price) : ''} · GST ${escHtml(r.gst_rate)}%</small>`;
+        <br><small>Stock: ${escHtml(r.stock_qty)} · MRP ₹${money(r.mrp)} · Retail ₹${money(r.sale_price)}${parseFloat(r.dealer_price) > 0 ? ' · ' + BIZ.dealer + ' ₹' + money(r.dealer_price) : ''} · GST ${escHtml(r.gst_rate)}%</small>`;
       a.addEventListener('mousedown', ev => ev.preventDefault());   // keep focus in the input
       a.onclick = () => { onPick(r); close(); };
       box.appendChild(a);
@@ -119,14 +121,14 @@ function quickAddItem(term, onCreated, opts = {}) {
     <div class="alert alert-danger py-2 small d-none qa-err"></div>
     <div class="row g-2">
       <div class="col-md-8"><label class="form-label">Product name <span class="text-danger">*</span></label>
-        <input class="form-control" name="name" maxlength="200" required placeholder="e.g. BRAKE SHOE SPLENDOR"></div>
-      <div class="col-md-4 qa-opt"><label class="form-label">Part no. <span class="text-muted small">(supplier / company)</span></label>
+        <input class="form-control" name="name" maxlength="200" required placeholder="${BIZ.example_item}"></div>
+      <div class="col-md-4 qa-opt"><label class="form-label">${BIZ.mfr_code} <span class="text-muted small">(optional)</span></label>
         <input class="form-control" name="mfr_part_no" maxlength="80" placeholder="optional"></div>
       <div class="col-6 col-md-4 qa-opt"><label class="form-label">Brand</label><input class="form-control" name="brand" list="qaBrands" maxlength="80"></div>
       <div class="col-6 col-md-4 qa-opt"><label class="form-label">Category</label><input class="form-control" name="category" list="qaCats" maxlength="80"></div>
       <div class="col-6 col-md-2"><label class="form-label">GST %</label><select class="form-select" name="gst_rate">
-        <option>0</option><option>5</option><option>12</option><option selected>18</option><option>28</option></select></div>
-      <div class="col-6 col-md-2 qa-opt"><label class="form-label">Unit</label><input class="form-control" name="unit" list="qaUnits" value="Nos" maxlength="20"></div>
+        ${[0, 5, 12, 18, 28].map(g => '<option' + (g == BIZ.gst ? ' selected' : '') + '>' + g + '</option>').join('')}</select></div>
+      <div class="col-6 col-md-2 qa-opt"><label class="form-label">Unit</label><input class="form-control" name="unit" list="qaUnits" value="${BIZ.unit}" maxlength="20"></div>
     </div>
     <div class="qa-prices mt-3">
       <div class="d-flex align-items-center mb-2">
@@ -136,7 +138,7 @@ function quickAddItem(term, onCreated, opts = {}) {
       </div>
       <div class="row g-2">
         <div class="col-6 col-md-3"><label class="form-label">Retail price ₹ <span class="text-danger">*</span></label><input class="form-control num" name="sale_price" inputmode="decimal" required></div>
-        <div class="col-6 col-md-3 qa-opt"><label class="form-label">Dealer price ₹</label><input class="form-control num" name="dealer_price" inputmode="decimal" placeholder="same as retail"></div>
+        <div class="col-6 col-md-3 qa-opt"><label class="form-label">${BIZ.dealer} price ₹</label><input class="form-control num" name="dealer_price" inputmode="decimal" placeholder="same as retail"></div>
         <div class="col-6 col-md-3 qa-opt"><label class="form-label">MRP ₹</label><input class="form-control num" name="mrp" inputmode="decimal"></div>
         <div class="col-6 col-md-3 qa-opt"><label class="form-label">Purchase price ₹</label><input class="form-control num" name="purchase_price" inputmode="decimal"></div>
       </div>

@@ -12,8 +12,9 @@
 
   function apply() {
     var mode = read(KEY_MODE, 'light');
-    var accent = read(KEY_ACCENT, 'blue');
-    if (ACCENTS.indexOf(accent) < 0) accent = 'blue';
+    var def = root.getAttribute('data-default-accent') || 'blue';   // green for a grocery shop (includes/header.php)
+    var accent = read(KEY_ACCENT, def);
+    if (ACCENTS.indexOf(accent) < 0) accent = def;
     var dark = mode === 'dark' || (mode === 'auto' && media && media.matches);
     root.classList.toggle('dark', dark);          // Hope UI dark.css styles ".dark …"
     root.setAttribute('data-theme', dark ? 'dark' : 'light');

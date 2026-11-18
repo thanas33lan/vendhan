@@ -155,15 +155,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
+            // offers (buy N get M free): the free goods go out of stock as a free entry linked to this bill and customer
+            require_once __DIR__ . '/../../includes/stock_ops.php';
+            $freeGiven = [];
+            if (post('apply_offers', '1') !== '0') $freeGiven = apply_bill_offers((int) $invId, (int) $U['id']);
+            else remove_invoice_free((int) $invId, true);
+
             $changedPrices = [];
             foreach ($priceUpdates as [$pid, $ptype, $typed]) {
                 if ($ch = save_item_price_from_bill($pid, $ptype, $typed, (bool) $incl, (int) $invId)) $changedPrices[] = $ch;
             }
 
             $pdo->commit();
+            if ($freeGiven) {
+                flash('<i class="bi bi-gift-fill"></i> Offer — given free: ' . implode(', ', array_map(fn($f) => '<strong>' . e($f[0]) . '</strong> × ' . qty_fmt($f[1]), $freeGiven))
+                    . '. Hand these over with the bill.', 'info');
+            }
             if ($changedPrices) {
                 flash('<i class="bi bi-tag-fill"></i> New price saved: ' . implode(', ', array_map(
-                    fn($c) => '<strong>' . e($c[0]) . '</strong> ' . ($c[1] === 'dealer' ? 'Dealer' : 'Retail') . ' ' . inr($c[2]) . ' incl. GST', $changedPrices)), 'info');
+                    fn($c) => '<strong>' . e($c[0]) . '</strong> ' . ($c[1] === 'dealer' ? biz('dealer') : 'Retail') . ' ' . inr($c[2]) . ' incl. GST', $changedPrices)), 'info');
             }
             if ($edit) {
                 require_once __DIR__ . '/../../includes/invoice_pdf.php';
@@ -251,7 +261,7 @@ if ($edit) [$editRows, $editExtra] = bill_form_lines($edit, all("SELECT * FROM i
         <?php endif; ?>
         <?php foreach ($customers as $c): ?>
           <option value="<?= $c['id'] ?>" data-phone="<?= e($c['whatsapp'] ?: $c['phone']) ?>" data-state="<?= e($c['state_code']) ?>" data-vehicle="<?= e($c['vehicle_no']) ?>" data-type="<?= e($c['customer_type']) ?>" data-daybill="<?= $c['day_bill'] && trim((string) $c['gstin']) === '' ? 1 : 0 ?>" <?= $preCust === (int) $c['id'] ? 'selected' : '' ?>>
-            <?= e($c['name']) ?><?= $c['customer_type'] === 'dealer' ? ' [Dealer]' : '' ?><?= $c['phone'] ? ' · ' . e($c['phone']) : '' ?>
+            <?= e($c['name']) ?><?= $c['customer_type'] === 'dealer' ? ' [' . biz('dealer') . ']' : '' ?><?= $c['phone'] ? ' · ' . e($c['phone']) : '' ?>
           </option>
         <?php endforeach; ?>
       </select>
@@ -266,7 +276,7 @@ if ($edit) [$editRows, $editExtra] = bill_form_lines($edit, all("SELECT * FROM i
         (<a href="<?= url('admin/invoices/day_bills.php') ?>" target="_blank">Day Bills</a>).</div>
     </div>
     <div class="col-md-4 d-none" id="custNoteWrap"><label class="form-label">Customer Note <span class="fw-normal text-muted">(printed under DIRECT CUSTOMERS)</span></label>
-      <input class="form-control" name="customer_note" id="custNote" maxlength="200" value="<?= e($edit['customer_note'] ?? '') ?>" placeholder="e.g. Ramesh · 98xxxxxxxx · TN45 AB 1234"></div>
+      <input class="form-control" name="customer_note" id="custNote" maxlength="200" value="<?= e($edit['customer_note'] ?? '') ?>" placeholder="e.g. Ramesh · 98xxxxxxxx<?= is_grocery() ? '' : ' · TN45 AB 1234' ?>"></div>
     <div class="col-md-3 newcust"><label class="form-label">Name</label><input class="form-control" name="customer_name" id="custName"></div>
     <div class="col-md-2 newcust"><label class="form-label">Phone</label><input class="form-control" name="customer_phone" id="custPhone"></div>
     <div class="col-md-3 newcust"><label class="form-label">GSTIN</label><input class="form-control" name="customer_gstin"></div>
@@ -274,7 +284,7 @@ if ($edit) [$editRows, $editExtra] = bill_form_lines($edit, all("SELECT * FROM i
     <div class="col-md-3 newcust"><div class="form-check"><input type="checkbox" class="form-check-input" name="save_customer" id="saveCust" checked>
       <label class="form-check-label" for="saveCust">Save as customer</label></div>
       <div class="form-check"><input type="checkbox" class="form-check-input" name="new_dealer" id="newDealer">
-      <label class="form-check-label" for="newDealer">Dealer (use dealer price)</label></div></div>
+      <label class="form-check-label" for="newDealer"><?= biz('dealer') ?> (use <?= strtolower(biz('dealer_price')) ?>)</label></div></div>
     <div class="col-md-4 newcust d-none" id="newLegalWrap"><label class="form-label required">Legal Name <span class="fw-normal text-muted">(as per GST)</span></label>
       <input class="form-control" name="customer_legal_name" id="newLegal" maxlength="200"></div>
   </div>
@@ -282,7 +292,7 @@ if ($edit) [$editRows, $editExtra] = bill_form_lines($edit, all("SELECT * FROM i
   <div class="table-responsive">
     <table class="table table-sm line-table" id="lines">
       <thead><tr>
-        <th style="width:16%">Part No.</th><th>Description</th><th style="width:8%">HSN</th>
+        <th style="width:16%"><?= biz('code') ?></th><th>Description</th><th style="width:8%">HSN</th>
         <th style="width:7%">Qty</th><th style="width:11%" class="ratehead">Rate</th><th style="width:9%">Disc ₹</th>
         <th style="width:6%" class="gstcol">GST%</th><th class="num">Amount</th><th></th>
       </tr></thead>
@@ -295,7 +305,7 @@ if ($edit) [$editRows, $editExtra] = bill_form_lines($edit, all("SELECT * FROM i
     <div class="col-md-5">
       <label class="form-label">Notes (on bill)</label>
       <textarea class="form-control" name="notes" rows="2"><?= e($edit['notes'] ?? '') ?></textarea>
-      <div class="border rounded p-2 mt-2 bg-light<?= $edit ? ' d-none' : '' ?>">
+      <div class="border rounded p-2 mt-2 bg-light<?= $edit || is_grocery() ? ' d-none' : '' ?>">
         <label class="form-label">Set Service Reminder (WhatsApp later)</label>
         <div class="row g-2">
           <div class="col-6"><select class="form-select form-select-sm" name="rem_type">
@@ -465,7 +475,7 @@ let lastPriceType = null;
 function applyPriceType() {
   const t = priceType();
   document.getElementById('priceTypeBadge').innerHTML = t === 'dealer'
-    ? '<span class="badge badge-soft-dealer">Dealer</span>' : '<span class="badge badge-soft-secondary">Retail</span>';
+    ? '<span class="badge badge-soft-dealer">' + BIZ.dealer + '</span>' : '<span class="badge badge-soft-secondary">Retail</span>';
   if (lastPriceType !== null && t !== lastPriceType) {
     const n = repriceLines(document.querySelector("#lines tbody"), t, inclOn());
     document.getElementById('repriceNote').textContent = n ? '· ' + n + ' line rate(s) updated to ' + t + ' price' : '';

@@ -20,20 +20,23 @@ $links = [
     'invoices'   => ['admin/invoices/index.php',     'Billing',    'bi-receipt'],
     'daybills'   => ['admin/invoices/day_bills.php', 'Day Bills',  'bi-calendar-check'],
     'quotations' => ['admin/quotations/index.php',   'Quotations', 'bi-file-earmark-text'],
-    'items'      => ['admin/items/index.php',        'Stock',      'bi-box-seam'],
+    'items'      => ['admin/items/index.php',        biz('stock_menu'), is_grocery() ? 'bi-basket2' : 'bi-box-seam'],
+    'stockctl'   => ['admin/stock/issues.php',       'Free & Wastage', 'bi-gift'],
     'purchases'  => ['admin/purchases/index.php',    'Purchases',  'bi-truck'],
+    'returns'    => ['admin/purchases/returns.php',  'Purchase Returns', 'bi-arrow-return-left'],
     'customers'  => ['admin/customers/index.php',    'Customers',  'bi-people'],
     'suppliers'  => ['admin/suppliers/index.php',    'Suppliers',  'bi-building'],
     'expenses'   => ['admin/expenses/index.php',     'Expenses',   'bi-cash-stack'],
     'reminders'  => ['admin/reminders/index.php',    'Reminders',  'bi-whatsapp'],
     'reports'    => ['admin/reports/index.php',      'Reports',    'bi-bar-chart'],
+    'stockrep'   => ['admin/stock/report.php',       'Stock Reports', 'bi-clipboard-data'],
     'gstmonth'   => ['admin/reports/gst_month.php',  'GST Monthly', 'bi-file-earmark-spreadsheet'],
     'site'       => ['admin/site/index.php',   'Website',    'bi-globe2'],
 ];
 
 // menu pages the role may open
 $NAV_PERMS = ['quick' => 'bills.quick', 'dashboard' => 'dashboard.view', 'invoices' => 'bills.view', 'daybills' => 'daybills.view',
-              'quotations' => 'quotes.view', 'items' => 'items.view', 'purchases' => 'purchases.view', 'customers' => 'customers.view',
+              'quotations' => 'quotes.view', 'items' => 'items.view', 'stockctl' => 'stock.free', 'purchases' => 'purchases.view', 'returns' => 'purchases.returns_view', 'stockrep' => 'reports.stock', 'customers' => 'customers.view',
               'suppliers' => 'suppliers.view', 'expenses' => 'expenses.view', 'reminders' => 'reminders.view',
               'reports' => 'reports.view', 'gstmonth' => 'reports.gst', 'site' => 'site.manage'];
 $links = array_filter($links, fn($k) => can($NAV_PERMS[$k]), ARRAY_FILTER_USE_KEY);
@@ -41,6 +44,7 @@ $links = array_filter($links, fn($k) => can($NAV_PERMS[$k]), ARRAY_FILTER_USE_KE
 // Keyboard shortcuts: "G then <key>" opens a menu page, "N then <key>" starts something new.
 // Shown as badges in the side menu and listed in the Ctrl+K page finder (assets/js/shortcuts.js).
 $NAV_KEYS = ['quick' => 'Q', 'dashboard' => 'D', 'invoices' => 'B', 'daybills' => 'Y', 'quotations' => 'O', 'items' => 'S',
+             'stockctl' => 'F', 'returns' => 'X', 'stockrep' => 'K',
              'purchases' => 'P', 'customers' => 'C', 'suppliers' => 'U', 'expenses' => 'E', 'reminders' => 'R',
              'reports' => 'T', 'gstmonth' => 'M', 'site' => 'W', 'settings' => 'A', 'logout' => 'L'];
 $finder = [];
@@ -55,7 +59,11 @@ foreach ([
     ['Purchase from Bill Photo',    'admin/purchases/scan.php',    'bi-camera',              'N F', 'scan photo image',       'purchases.scan'],
     ['New Customer',                'admin/customers/edit.php',    'bi-person-plus',         'N C', 'add customer dealer',    'customers.create'],
     ['New Supplier',                'admin/suppliers/edit.php',    'bi-building-add',        'N U', 'add supplier vendor',    'suppliers.create'],
-    ['New Item / Product',          'admin/items/edit.php',        'bi-box-seam',            'N I', 'add stock part product', 'items.create'],
+    ['New ' . biz('item'),          'admin/items/edit.php',        'bi-box-seam',            'N I', 'add stock part product item pack size', 'items.create'],
+    ['Return goods to supplier',    'admin/purchases/return.php',  'bi-arrow-return-left',   'N X', 'purchase return debit note', 'purchases.return'],
+    ['Give goods free',             'admin/stock/issues.php?kind=free', 'bi-gift',          '',    'free gift sample offer', 'stock.free'],
+    ['Record wastage',              'admin/stock/issues.php?kind=waste', 'bi-trash3',       'N W', 'waste expired damaged', 'stock.waste'],
+    ['Offers (buy N get free)',     'admin/stock/offers.php',      'bi-stars',               '',    'scheme 10+1 free offer', 'stock.offers'],
     ['Import Items from CSV',       'admin/items/import.php',      'bi-upload',              '',    'excel upload',           'items.import'],
     ['Add Expense',                 'admin/expenses/index.php',    'bi-cash-stack',          'N E', 'spend',                  'expenses.add'],
 ] as [$label, $href, $icon, $keys, $kw, $perm]) {
@@ -74,7 +82,7 @@ $finder[] = ['group' => 'More', 'label' => 'Open the public website', 'href' => 
 $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logout.php'), 'icon' => 'bi-box-arrow-right', 'keys' => 'G L', 'kw' => 'sign out exit logout'];
 ?>
 <!doctype html>
-<html lang="en" dir="ltr">
+<html lang="en" dir="ltr" data-default-accent="<?= default_accent() ?>">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
@@ -93,18 +101,21 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
 <script src="<?= url('assets/js/shortcuts.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/shortcuts.js') ?>" defer></script>
 <script src="<?= url('assets/js/sortable.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/sortable.js') ?>" defer></script>
 <script src="<?= url('assets/js/theme.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/theme.js') ?>"></script>
+<script>window.BIZ = <?= json_encode(['dealer' => biz('dealer'), 'retail' => biz('retail'), 'code' => biz('code'), 'item' => biz('item'), 'mfr_code' => biz('mfr_code'),
+  'unit' => is_grocery() ? 'Pkt' : 'Nos', 'gst' => biz_default_gst(), 'example_item' => is_grocery() ? 'e.g. 50 GM TURMERIC POWDER' : 'e.g. BRAKE SHOE SPLENDOR', 'grocery' => is_grocery()]) ?>;</script>
 <script>const BASE_URL = <?= json_encode(BASE_URL) ?>, CSRF = <?= json_encode(csrf_token()) ?>,
   CAN = <?= json_encode(array_combine($jsPerms = ['items.create', 'bills.price_save', 'items.cost', 'bills.create'], array_map('can', $jsPerms))) ?>;   // privileges the page scripts need</script>
 <script src="<?= url('assets/js/app.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/app.js') ?>"></script>
+<script src="<?= url('assets/js/lines.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/lines.js') ?>"></script>
 </head>
 <?php $pageIcon = $NAV === 'settings' ? 'bi-gear' : ($links[$NAV][2] ?? ''); ?>
-<body data-nav="<?= e($NAV) ?>" data-page-icon="<?= e($pageIcon) ?>">
+<body data-nav="<?= e($NAV) ?>" data-page-icon="<?= e($pageIcon) ?>" data-biz="<?= business_type() ?>">
 
 <aside class="sidebar sidebar-default sidebar-white sidebar-base navs-rounded-all d-print-none">
   <div class="sidebar-header brand-center d-flex align-items-center justify-content-center">
     <a href="<?= url('admin/index.php') ?>" class="navbar-brand brand-logo" aria-label="<?= e(company_name()) ?> — Dashboard">
       <span class="brand-halo" aria-hidden="true"></span>
-      <span class="logo-main"><img src="<?= e(company_logo_url() ?: url('assets/img/logo-mark.svg')) ?>" alt="<?= e(company_name()) ?>"></span>
+      <span class="logo-main"><img src="<?= e(company_logo_url() ?: default_logo_url()) ?>" alt="<?= e(company_name()) ?>"></span>
       <span class="brand-tip" role="tooltip"><span class="brand-tip-text"><?= e(company_name()) ?></span></span>
     </a>
     <div class="sidebar-toggle" data-toggle="sidebar" data-active="true" data-hint="Collapse menu" aria-label="Collapse menu (Ctrl+B)">
@@ -154,7 +165,7 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
     <nav class="nav navbar navbar-expand-lg navbar-light iq-navbar sticky-top d-print-none">
       <div class="container-fluid navbar-inner">
         <a href="<?= url('admin/index.php') ?>" class="navbar-brand d-lg-none d-flex align-items-center">
-          <img src="<?= e(company_logo_url() ?: url('assets/img/logo-mark.svg')) ?>" alt="" style="width:28px;height:28px;object-fit:contain">
+          <img src="<?= e(company_logo_url() ?: default_logo_url()) ?>" alt="" style="width:28px;height:28px;object-fit:contain">
           <span class="logo-title ms-2"><?= e(company_name()) ?></span>
         </a>
         <div class="sidebar-toggle" data-toggle="sidebar" data-active="true">
@@ -162,7 +173,7 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
             <svg width="20px" class="icon-20" viewBox="0 0 24 24"><path fill="currentColor" d="M4,11V13H16L10.5,18.5L11.92,19.92L19.84,12L11.92,4.08L10.5,5.5L16,11H4Z"/></svg>
           </i>
         </div>
-        <?= reminder_ticker_html() ?>
+        <?= is_grocery() ? '' : reminder_ticker_html() ?>
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarTop" aria-controls="navbarTop" aria-expanded="false" aria-label="Toggle navigation">
           <span class="navbar-toggler-icon">
             <span class="mt-2 navbar-toggler-bar bar1"></span>
@@ -233,7 +244,7 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
     <?php
     // Breadcrumb: Home › [parent section] › section › page. The last crumb is filled in from the
     // page's own heading by theme.js (e.g. the customer's name, bill no.), $PAGE_TITLE until then.
-    $CRUMB_PARENT = ['daybills' => 'invoices', 'quick' => 'invoices', 'gstmonth' => 'reports'];
+    $CRUMB_PARENT = ['daybills' => 'invoices', 'quick' => 'invoices', 'gstmonth' => 'reports', 'returns' => 'purchases', 'stockctl' => 'items', 'stockrep' => 'reports'];
     $crumbs = [];
     if ($NAV !== 'dashboard') {
         if (isset($CRUMB_PARENT[$NAV], $links[$CRUMB_PARENT[$NAV]])) { [$h, $l, $i] = $links[$CRUMB_PARENT[$NAV]]; $crumbs[] = [url($h), $l, $i]; }

@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/business.php';
 
 function e($s): string
 {
@@ -130,7 +131,7 @@ function move_stock(int $itemId, float $qtyChange, string $type, string $refType
 function customer_type_badge(?string $type): string
 {
     return $type === 'dealer'
-        ? '<span class="badge badge-soft-dealer">Dealer</span>'
+        ? '<span class="badge badge-soft-dealer">' . biz('dealer') . '</span>'
         : '<span class="badge badge-soft-secondary">Retail</span>';
 }
 
@@ -296,14 +297,18 @@ function customer_balance(int $customerId): float
     return round((float) $c['opening_balance'] + $inv - $atBill - $pay - $goods, 2);
 }
 
-/** Supplier outstanding = opening + purchase totals - payments */
+/** Supplier outstanding (what we owe) = opening + purchases - payments - purchase returns - goods the supplier took */
 function supplier_balance(int $supplierId): float
 {
     $s = one("SELECT opening_balance FROM suppliers WHERE id = ?", [$supplierId]);
     if (!$s) return 0.0;
     $pur = (float) scalar("SELECT COALESCE(SUM(total),0) FROM purchases WHERE supplier_id = ?", [$supplierId]);
+    // payments: + paid to the supplier, - money the supplier paid us
     $pay = (float) scalar("SELECT COALESCE(SUM(amount),0) FROM supplier_payments WHERE supplier_id = ?", [$supplierId]);
-    return round((float) $s['opening_balance'] + $pur - $pay, 2);
+    // goods sent back (purchase returns) and goods the supplier took from our stock reduce what we owe
+    $ret = (float) scalar("SELECT COALESCE(SUM(total),0) FROM purchase_returns WHERE supplier_id = ?", [$supplierId]);
+    $took = (float) scalar("SELECT COALESCE(SUM(total),0) FROM supplier_goods WHERE supplier_id = ?", [$supplierId]);
+    return round((float) $s['opening_balance'] + $pur - $pay - $ret - $took, 2);
 }
 
 function invoice_paid_total(int $invoiceId): float
@@ -370,6 +375,7 @@ function favicon_tags(): string
         }
         if ($out !== '') return $out;
     }
+    if (is_grocery()) return '<link rel="icon" type="image/svg+xml" href="' . e(url('assets/img/favicon-grocery.svg')) . '">' . "\n";
     return '<link rel="icon" type="image/svg+xml" href="' . e(url('assets/img/favicon.svg')) . '">' . "\n"
          . '<link rel="alternate icon" href="' . e(url('assets/img/favicon.ico')) . '" sizes="16x16 32x32 48x48">' . "\n"
          . '<link rel="apple-touch-icon" href="' . e(url('assets/img/apple-touch-icon.png')) . '">' . "\n";
@@ -495,7 +501,9 @@ function item_code_letters(?string $s): string
 
 function item_code(?string $brand, ?string $category, int $itemNo): string
 {
-    return ITEM_CODE_PREFIX . item_code_letters($brand) . item_code_letters($category) . str_pad((string) $itemNo, 3, '0', STR_PAD_LEFT);
+    // shop's own prefix (setup wizard: same as the bill prefix); the original shop keeps VEN
+    $prefix = preg_replace('/[^A-Z0-9]/', '', strtoupper((string) setting('item_code_prefix', ITEM_CODE_PREFIX))) ?: ITEM_CODE_PREFIX;
+    return $prefix . item_code_letters($brand) . item_code_letters($category) . str_pad((string) $itemNo, 3, '0', STR_PAD_LEFT);
 }
 
 /**

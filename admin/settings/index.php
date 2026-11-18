@@ -19,6 +19,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             save_setting($k, trim(post($k)));
         }
         save_setting('pdf_settings_ts', (string) time());   // invoice PDFs get rebuilt with the new details
+        $newBiz = post('business_type');
+        if (isset(BUSINESS_TYPES[$newBiz]) && $newBiz !== business_type()) {   // kind of shop changed: words, units, colours follow
+            save_setting('business_type', $newBiz);
+            apply_business_defaults($newBiz);
+        }
         $msg = 'Company settings saved.';
         $type = 'success';
         // UPI pay QR on bills
@@ -177,6 +182,14 @@ $roleName = array_column($roles, 'name', 'slug');
           </div>
           <div class="form-text">Transparent PNG works best.</div>
         </div>
+        <div class="col-12"><label class="form-label">Kind of shop</label>
+          <div class="biz-pick">
+          <?php foreach (BUSINESS_TYPES as $bk => [$blbl, $bdesc, $bicon]): ?>
+            <input type="radio" class="btn-check" name="business_type" id="sbiz_<?= $bk ?>" value="<?= $bk ?>" <?= business_type() === $bk ? 'checked' : '' ?>>
+            <label class="biz-card biz-<?= $bk ?>" for="sbiz_<?= $bk ?>"><i class="bi <?= $bicon ?>"></i><strong><?= e($blbl) ?></strong><small><?= e($bdesc) ?></small></label>
+          <?php endforeach; ?>
+          </div>
+          <div class="form-text">Changes the words on screen (Wholesale / Dealer, Product / Part), units, default GST, colours and the product form. Your data stays the same.</div></div>
         <div class="col-md-6"><label class="form-label">Company Name</label><input class="form-control" name="company_name" value="<?= $s('company_name') ?>"></div>
         <div class="col-md-3"><label class="form-label">Phone</label><input class="form-control" name="company_phone" value="<?= $s('company_phone') ?>"></div>
         <div class="col-md-3"><label class="form-label">GSTIN</label><input class="form-control" name="company_gstin" value="<?= $s('company_gstin') ?>"></div>

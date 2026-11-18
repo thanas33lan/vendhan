@@ -199,7 +199,7 @@ function receipt_pdf_html(int $id, float $pageH = 0, bool $noGst = false): strin
     <tr class="ih"><td>Item</td><td class="r">Qty</td><td class="r">Rate</td><td class="r">Amount</td></tr>
     <?php foreach ($items as $it):
         $f = $gstOn ? 1 + $it['gst_rate'] / 100 : 1; ?>
-      <tr><td><?= e($it['description']) ?></td><td class="r"><?= pdf_num($it['qty']) ?></td><td class="r"><?= $m($it['rate'] * $f) ?></td><td class="r"><?= $m($it['amount']) ?></td></tr>
+      <tr><td><?= e($it['description']) ?></td><td class="r"><?= qty_fmt($it['qty']) ?></td><td class="r"><?= $m($it['rate'] * $f) ?></td><td class="r"><?= $m($it['amount']) ?></td></tr>
       <?php if ($it['discount'] > 0): ?><tr class="sub"><td colspan="4">&nbsp; less discount <?= $m($it['discount'] * $f) ?></td></tr><?php endif; ?>
     <?php endforeach; ?>
   </table>

@@ -3,7 +3,7 @@
   <footer class="footer d-print-none">
     <div class="footer-body">
       <div class="left-panel text-muted small">
-        <?= e(company_name()) ?> &middot; Spare Parts Billing
+        <?= e(company_name()) ?> &middot; <?= is_grocery() ? 'Grocery Billing &amp; Stock' : 'Spare Parts Billing' ?>
       </div>
       <div class="right-panel ms-auto d-flex align-items-center gap-2 text-muted small app-credit">
         <span>&copy; <?= date('Y') ?> Code We Media. All rights reserved.</span>

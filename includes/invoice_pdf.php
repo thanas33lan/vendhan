@@ -304,9 +304,9 @@ function invoice_pdf_html_for(array $data, int $fillerH = 0, bool $noGst = false
     <?php foreach ($items as $k => $it): ?>
       <tr class="<?= $k % 2 ? 'alt' : '' ?>">
         <td class="c"><?= $k + 1 ?></td>
-        <td class="desc"><?= e(strtoupper($it['description'])) ?><?php if ($it['part_number'] && strtoupper($it['part_number']) !== strtoupper($it['description']) && !ctype_digit((string) $it['part_number'])): ?><br><span class="pn">Part No: <?= e($it['part_number']) ?></span><?php endif; ?></td>
+        <td class="desc"><?= e(strtoupper($it['description'])) ?><?php if ($it['part_number'] && strtoupper($it['part_number']) !== strtoupper($it['description']) && !ctype_digit((string) $it['part_number'])): ?><br><span class="pn"><?= biz('code') ?>: <?= e($it['part_number']) ?></span><?php endif; ?></td>
         <td><?= e($it['hsn_code']) ?></td>
-        <td class="r"><?= pdf_num($it['qty']) ?></td>
+        <td class="r"><?= qty_fmt($it['qty']) ?></td>
         <td><?= e(strtoupper($it['unit'] ?: 'PCS')) ?></td>
         <td class="r"><?= $m2($it['rate']) ?></td>
         <?php if ($showDisc): ?><td class="r"><?= $it['discount'] > 0 ? $m2($it['discount']) : '–' ?></td><?php endif; ?>
@@ -318,10 +318,21 @@ function invoice_pdf_html_for(array $data, int $fillerH = 0, bool $noGst = false
         <td class="r b"><?= $m2($it['amount']) ?></td>
       </tr>
     <?php endforeach; ?>
+    <?php // free goods given with this bill (offers, gifts): printed at no charge so the customer can check them
+    if (!empty($inv['id']) && empty($inv['_day_bill'])) { require_once APP_ROOT . '/includes/stock_ops.php';
+      foreach (invoice_free_lines((int) $inv['id']) as $fl): ?>
+      <tr>
+        <td class="c">+</td>
+        <td class="desc"><?= e(strtoupper($fl['description'])) ?> <b>(FREE)</b><br><span class="pn"><?= e($fl['offer_name'] ?: $fl['reason']) ?></span></td>
+        <td></td><td class="r"><?= qty_fmt($fl['qty']) ?></td><td></td><td class="r">0.00</td>
+        <?php if ($showDisc): ?><td></td><?php endif; ?><?php if ($gstOn): ?><td></td><td></td><td></td><?php endif; ?>
+        <td class="r b">0.00</td>
+      </tr>
+    <?php endforeach; } ?>
     </tbody>
     <tfoot><tr>
       <td></td><td>Total</td><td></td>
-      <td class="r"><?= pdf_num($qtyTotal) ?></td><td></td><td></td>
+      <td class="r"><?= qty_fmt($qtyTotal) ?></td><td></td><td></td>
       <?php if ($showDisc): ?><td class="r"><?= $m2($lineDisc) ?></td><?php endif; ?>
       <?php if ($gstOn): ?><td class="r"><?= $m2($taxable) ?></td><td></td><td class="r"><?= $m2($taxTotal) ?></td><?php endif; ?>
       <td class="r"><?= $m2($gross) ?></td>

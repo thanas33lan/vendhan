@@ -115,8 +115,8 @@
     var f = form.elements, num = form.getAttribute('data-wa');
     var lines = ['Hi, I have an enquiry.', '', 'Name: ' + f.name.value.trim()];
     if (f.phone.value.trim()) lines.push('Phone: ' + f.phone.value.trim());
-    if (f.vehicle.value.trim()) lines.push('Vehicle: ' + f.vehicle.value.trim());
-    lines.push('Part needed: ' + f.part.value.trim());
+    if (f.vehicle.value.trim()) lines.push((f.vehicle.getAttribute('data-label') || 'Vehicle') + ': ' + f.vehicle.value.trim());
+    lines.push((f.part.getAttribute('data-label') === 'List' ? 'My list: ' : 'Part needed: ') + f.part.value.trim());
     var url = 'https://wa.me/' + num + '?text=' + encodeURIComponent(lines.join('\n'));
     if (!num) { alert('WhatsApp number is not set yet. Please call the shop.'); return; }
     window.open(url, '_blank', 'noopener');

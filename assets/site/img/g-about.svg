@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 450" width="600" height="450">
+<defs>
+<radialGradient id="bg" cx="50%" cy="38%" r="75%"><stop offset="0" style="stop-color:var(--ink2,#2a3a2c)"/><stop offset=".6" style="stop-color:var(--ink,#16211a)"/><stop offset="1" style="stop-color:var(--ink,#0b120d)"/></radialGradient>
+<radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fde68a" stop-opacity=".45"/><stop offset="1" stop-color="#fde68a" stop-opacity="0"/></radialGradient>
+<linearGradient id="sh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".18"/><stop offset=".5" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#000" stop-opacity=".2"/></linearGradient>
+</defs>
+<rect width="600" height="450" fill="url(#bg)"/>
+<circle cx="300" cy="225" r="210" fill="url(#glow)"/>
+<ellipse cx="300" cy="392" rx="230" ry="20" fill="#000" opacity=".28"/>
+<g transform="translate(70 200)">
+<path d="M18.0 0 Q75.0 -21.599999999999998 132.0 0 L147.0 147.6 Q75.0 187.20000000000002 3.0 147.6Z" fill="#c8a165"/>
+<path d="M18.0 0 Q75.0 -21.599999999999998 132.0 0 L147.0 147.6 Q75.0 187.20000000000002 3.0 147.6Z" fill="url(#sh)"/>
+<path d="M15.0 2 Q75.0 18.0 135.0 2 Q75.0 -36.0 15.0 2z" fill="#fffbeb"/>
+<rect x="30.0" y="61.2" width="90.0" height="46.800000000000004" rx="8" fill="#fff8e7"/>
+<text x="75.0" y="93.60000000000001" font-family="Poppins,Arial" font-weight="700" font-size="22" fill="#7c2d12" text-anchor="middle">RICE</text>
+</g><g transform="translate(240 150)">
+<rect x="32.4" y="0" width="25.200000000000003" height="18.400000000000002" rx="4" fill="#b91c1c"/>
+<path d="M34.2 18.400000000000002 h21.599999999999998 v18.400000000000002 q34.2 13.799999999999999 34.2 46.0 v142.6 q0 9.200000000000001 -5.3999999999999995 9.200000000000001 h-79.2 q-5.3999999999999995 0 -5.3999999999999995 -9.200000000000001 v-142.6 q0 -32.2 34.2 -46.0z" fill="#facc15" opacity=".93"/>
+<path d="M34.2 18.400000000000002 h21.599999999999998 v18.400000000000002 q34.2 13.799999999999999 34.2 46.0 v142.6 q0 9.200000000000001 -5.3999999999999995 9.200000000000001 h-79.2 q-5.3999999999999995 0 -5.3999999999999995 -9.200000000000001 v-142.6 q0 -32.2 34.2 -46.0z" fill="url(#sh)"/>
+<rect x="7.2" y="110.39999999999999" width="75.6" height="59.800000000000004" rx="6" fill="#b91c1c"/>
+<text x="45.0" y="149.5" font-family="Poppins,Arial" font-weight="800" font-size="18" fill="#fff" text-anchor="middle">OIL</text>
+<rect x="14.4" y="50.6" width="7.2" height="115.0" rx="4" fill="#fff" opacity=".35"/>
+</g><g transform="translate(350 190) rotate(0 45.0 75.0)">
+<path d="M0 9.0 L9.0 0 L81.0 0 L90 9.0 L90 150 L0 150Z" fill="#eab308"/>
+<path d="M0 9.0 L9.0 0 L81.0 0 L90 9.0 L90 150 L0 150Z" fill="url(#sh)"/>
+<rect x="0" y="3.0" width="90" height="9.0" fill="#000" opacity=".15"/>
+<rect x="7.2" y="63.0" width="75.6" height="36.0" rx="5" fill="#92400e"/>
+<text x="45.0" y="87.0" font-family="Poppins,Arial" font-weight="800" font-size="15" fill="#fff" text-anchor="middle">MASALA</text>
+<circle cx="45.0" cy="37.5" r="11.700000000000001" fill="#fff" opacity=".85"/><circle cx="45.0" cy="37.5" r="7.2" fill="#92400e"/>
+</g><g transform="translate(460 210)">
+<rect x="6.4" y="0" width="67.2" height="21.000000000000004" rx="6" fill="#78350f"/>
+<rect x="0" y="18.0" width="80" height="132.0" rx="12.8" fill="#e8f3ff" opacity=".35"/>
+<rect x="4.8" y="45.0" width="70.4" height="99.0" rx="10.4" fill="#ef4444"/>
+<rect x="9.6" y="75.0" width="60.8" height="33.0" rx="5" fill="#fff8e7"/>
+<text x="40.0" y="97.5" font-family="Poppins,Arial" font-weight="700" font-size="14" fill="#7c2d12" text-anchor="middle">PICKLE</text>
+<rect x="9.6" y="27.0" width="6.4" height="105.0" rx="4" fill="#fff" opacity=".35"/>
+</g><g transform="translate(60 180) rotate(-25) scale(1.2)"><path d="M0 0c18-22 46-24 60-14-12 20-40 30-60 14z" fill="#22c55e"/><path d="M4 -1c18-6 34-10 52-12" stroke="#14532d" stroke-width="2" fill="none" opacity=".5"/></g><g transform="translate(480 190) rotate(200) scale(1)"><path d="M0 0c18-22 46-24 60-14-12 20-40 30-60 14z" fill="#22c55e"/><path d="M4 -1c18-6 34-10 52-12" stroke="#14532d" stroke-width="2" fill="none" opacity=".5"/></g>
+</svg>

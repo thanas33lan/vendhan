@@ -4,6 +4,8 @@ $NAV = 'items';
 require_once __DIR__ . '/../../includes/header.php';
 
 $id   = (int) get('id');
+// grocery shop: products have pack sizes — one form for the product and all its sizes
+if (is_grocery()) redirect('admin/items/product.php' . ($id ? '?id=' . $id : (get('clone') ? '?clone=' . (int) get('clone') : '')));
 need($id ? 'items.edit' : 'items.create');
 $seeCost = can('items.cost');   // purchase price is hidden (and kept as it was) without "See purchase (cost) prices"
 $item = $id ? one("SELECT * FROM items WHERE id = ?", [$id]) : null;
@@ -254,7 +256,7 @@ if ($history): ?>
 (() => {
   const out = document.getElementById('pnPreview'), b = document.querySelector('[name=brand]'), c = document.querySelector('[name=category]');
   const L = s => { s = (s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return s ? s.slice(0, 3).padEnd(3, 'X') : 'GEN'; };
-  const upd = () => { const no = out.dataset.no; out.value = 'VEN' + L(b.value) + L(c.value) + (no ? String(no).padStart(3, '0') : '###'); };
+  const upd = () => { const no = out.dataset.no; out.value = <?= json_encode(preg_replace('/[^A-Z0-9]/', '', strtoupper((string) setting('item_code_prefix', ITEM_CODE_PREFIX))) ?: ITEM_CODE_PREFIX) ?> + L(b.value) + L(c.value) + (no ? String(no).padStart(3, '0') : '###'); };
   b.addEventListener('input', upd); c.addEventListener('input', upd); upd();
 })();
 </script>

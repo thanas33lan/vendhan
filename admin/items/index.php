@@ -8,23 +8,26 @@ $filter = get('filter');
 $where  = ['1=1'];
 $params = [];
 if ($search !== '') {
-    $where[] = '(part_number LIKE :s1 OR name LIKE :s2 OR brand LIKE :s3 OR category LIKE :s4 OR mfr_part_no LIKE :s5)';
+    $where[] = '(part_number LIKE :s1 OR name LIKE :s2 OR brand LIKE :s3 OR category LIKE :s4 OR mfr_part_no LIKE :s5 OR barcode = :s6)';
     $params['s1'] = $params['s2'] = $params['s3'] = $params['s4'] = $params['s5'] = "%$search%";
+    $params['s6'] = $search;
 }
 if ($filter === 'low')      $where[] = 'stock_qty <= reorder_level AND active = 1';
 if ($filter === 'inactive') $where[] = 'active = 0';
 if ($filter === '' || $filter === 'all') { /* all */ }
 
-$items = all("SELECT * FROM items WHERE " . implode(' AND ', $where) . " ORDER BY id DESC LIMIT 500", $params);   // newest first (click a column header to sort)
+$G = is_grocery();
+// grocery: the sizes of one product stay together (product name, then the order the sizes were added)
+$items = all("SELECT * FROM items WHERE " . implode(' AND ', $where) . ($G ? " ORDER BY COALESCE(NULLIF(base_name, ''), name), COALESCE(group_id, id), id LIMIT 800" : " ORDER BY id DESC LIMIT 500"), $params);   // newest first (click a column header to sort)
 $priceNew = array_flip(array_map('intval', array_column(all("SELECT DISTINCT item_id FROM item_price_changes WHERE seen_at IS NULL"), 'item_id')));
 $seeCost = can('items.cost');
 $stockValue = (float) scalar("SELECT COALESCE(SUM(stock_qty * purchase_price),0) FROM items WHERE active = 1");
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
-  <h4 class="mb-0">Stock / Items <?php if ($seeCost): ?><span class="text-muted fs-6" data-live="sum">· stock value <?= inr($stockValue) ?></span><?php endif; ?></h4>
+  <h4 class="mb-0"><?= $G ? 'Products &amp; Stock' : 'Stock / Items' ?> <?php if ($seeCost): ?><span class="text-muted fs-6" data-live="sum">· stock value <?= inr($stockValue) ?></span><?php endif; ?></h4>
   <div>
     <?php if (can('items.import')): ?><a href="<?= url('admin/items/import.php') ?>" class="btn btn-outline-secondary"><i class="bi bi-upload"></i> Import CSV</a><?php endif; ?>
-    <?php if (can('items.create')): ?><a href="<?= url('admin/items/edit.php') ?>" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New Item</a><?php endif; ?>
+    <?php if (can('items.create')): ?><a href="<?= url('admin/items/edit.php') ?>" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New <?= biz('item') ?></a><?php endif; ?>
   </div>
 </div>
 
@@ -32,7 +35,7 @@ $stockValue = (float) scalar("SELECT COALESCE(SUM(stock_qty * purchase_price),0)
 
 <div class="card mb-3"><div class="card-body py-2">
   <form class="row g-2 align-items-center" data-live-search>
-    <div class="col-md-5"><input class="form-control" name="q" value="<?= e($search) ?>" placeholder="Search part number, name, brand…" autocomplete="off" type="search"></div>
+    <div class="col-md-5"><input class="form-control" name="q" value="<?= e($search) ?>" placeholder="<?= e(biz('search_hint')) ?>" autocomplete="off" type="search"></div>
     <div class="col-md-3">
       <select class="form-select" name="filter" onchange="this.form.submit()">
         <option value="">All active</option>
@@ -49,18 +52,19 @@ $stockValue = (float) scalar("SELECT COALESCE(SUM(stock_qty * purchase_price),0)
   <div class="table-responsive">
     <table class="table table-sm table-hover mb-0">
       <thead><tr>
-        <th>Part No.</th><th>Name</th><th>Brand</th><th>Category</th><th>HSN</th>
-        <th class="num">Stock</th><?php if ($seeCost): ?><th class="num">Buy</th><?php endif; ?><th class="num">Retail</th><th class="num">Dealer</th><th class="num">MRP</th><th>GST</th><th></th>
+        <th><?= biz('code') ?></th><th>Name</th><?php if ($G): ?><th>Pack</th><?php endif; ?><th>Brand</th><th>Category</th><th>HSN</th>
+        <th class="num">Stock</th><?php if ($seeCost): ?><th class="num">Buy</th><?php endif; ?><th class="num">Retail</th><th class="num"><?= biz('dealer') ?></th><th class="num">MRP</th><th>GST</th><th></th>
       </tr></thead>
       <tbody>
       <?php foreach ($items as $it): ?>
         <tr class="<?= $it['stock_qty'] <= $it['reorder_level'] ? 'table-warning' : '' ?>">
           <td class="fw-semibold text-nowrap"><?= e($it['part_number']) ?><?php if ($it['mfr_part_no']): ?><br><small class="text-muted fw-normal">Mfr: <?= e($it['mfr_part_no']) ?></small><?php endif; ?></td>
-          <td><?= e($it['name']) ?><?= $seeCost && isset($priceNew[(int) $it['id']]) ? ' <a href="' . url('admin/items/edit.php?id=' . $it['id']) . '" class="pa-dot" title="New price from supplier"><i class="bi bi-bell-fill"></i></a>' : '' ?><?= $it['active'] ? '' : ' <span class="badge bg-secondary">inactive</span>' ?></td>
+          <td><?= e($G && $it['base_name'] ? $it['base_name'] : $it['name']) ?><?= $seeCost && isset($priceNew[(int) $it['id']]) ? ' <a href="' . url('admin/items/edit.php?id=' . $it['id']) . '" class="pa-dot" title="New price from supplier"><i class="bi bi-bell-fill"></i></a>' : '' ?><?= $it['active'] ? '' : ' <span class="badge bg-secondary">inactive</span>' ?></td>
+          <?php if ($G): ?><td class="text-nowrap fw-semibold"><?= e($it['pack_size']) ?></td><?php endif; ?>
           <td><?= e($it['brand']) ?></td>
           <td><?= e($it['category']) ?></td>
           <td><?= e($it['hsn_code']) ?></td>
-          <td class="num"><?= rtrim(rtrim($it['stock_qty'], '0'), '.') ?: 0 ?> <span class="text-muted small"><?= e($it['unit']) ?></span></td>
+          <td class="num"><?= qty_fmt($it['stock_qty']) ?> <span class="text-muted small"><?= e($it['unit']) ?></span></td>
           <?php $pi = (int) $it['price_includes_gst'] === 1;   // show in the item's own mode
                 $px = fn($k) => money($pi ? with_gst($it[$k], $it['gst_rate']) : $it[$k]); ?>
           <?php if ($seeCost): ?><td class="num"><?= $px('purchase_price') ?></td><?php endif; ?>
@@ -76,7 +80,7 @@ $stockValue = (float) scalar("SELECT COALESCE(SUM(stock_qty * purchase_price),0)
           </td>
         </tr>
       <?php endforeach; ?>
-      <?php if (!$items): ?><tr><td colspan="<?= $seeCost ? 12 : 11 ?>" class="text-center text-muted py-4">No items found</td></tr><?php endif; ?>
+      <?php if (!$items): ?><tr><td colspan="<?= ($seeCost ? 12 : 11) + ($G ? 1 : 0) ?>" class="text-center text-muted py-4">No items found</td></tr><?php endif; ?>
       </tbody>
     </table>
   </div>

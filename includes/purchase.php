@@ -74,9 +74,9 @@ function create_purchase(array $p, int $userId, bool $autoCreateItems = true): i
         if ($itemId === null) {
             $itemId = create_item([
                 'mfr_part_no' => ($l['pn'] ?? '') !== '' ? $l['pn'] : null, 'name' => $l['name'],
-                'hsn_code' => ($l['hsn'] ?? '') ?: null, 'gst_rate' => $l['gst'] ?: 18,
+                'hsn_code' => ($l['hsn'] ?? '') ?: null, 'gst_rate' => $l['gst'] ?: biz_default_gst(),
                 'purchase_price' => $l['rate'], 'sale_price' => $l['sell'] ?? 0, 'mrp' => $l['mrp'] ?? 0,
-                'stock_qty' => 0,
+                'stock_qty' => 0, 'unit' => is_grocery() ? 'Pkt' : 'Nos',
             ]);
         } else {
             $upd = ['purchase_price' => $l['rate']];
@@ -88,12 +88,17 @@ function create_purchase(array $p, int $userId, bool $autoCreateItems = true): i
             log_price_changes($itemId, $item, array_intersect_key($upd, PRICE_FIELDS), 'purchase', $purchaseId, (int) $p['supplier_id']);
         }
         $partNo = (string) scalar("SELECT part_number FROM items WHERE id = ?", [$itemId]);
+        $free = max(0, round((float) ($l['free'] ?? 0), 3));   // free from the supplier (10 + 1): into stock, not charged
+        $exp = (string) ($l['expiry'] ?? '');
         insert('purchase_items', [
             'purchase_id' => $purchaseId, 'item_id' => $itemId, 'part_number' => $partNo,
-            'description' => $l['name'], 'qty' => $l['qty'], 'rate' => $l['rate'],
+            'description' => $l['name'], 'qty' => $l['qty'], 'free_qty' => $free, 'rate' => $l['rate'],
             'gst_rate' => $l['gst'], 'amount' => round($l['qty'] * $l['rate'], 2),
+            'batch_no' => trim((string) ($l['batch'] ?? '')) ?: null,
+            'expiry_date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $exp) && strtotime($exp) ? $exp : null,
         ]);
-        move_stock($itemId, (float) $l['qty'], 'purchase', 'purchase', $purchaseId, 'Purchase ' . ($billNo !== '' ? $billNo : '#' . $purchaseId));
+        move_stock($itemId, (float) $l['qty'] + $free, 'purchase', 'purchase', $purchaseId,
+            'Purchase ' . ($billNo !== '' ? $billNo : '#' . $purchaseId) . ($free > 0 ? ' (incl. ' . qty_fmt($free) . ' free)' : ''));
     }
 
     if ($paid > 0) {
