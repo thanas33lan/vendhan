@@ -1,0 +1,1966 @@
+# Tamil dictionary for the website and admin — one phrase per line: English<TAB>Tamil
+# The English must be the whole text exactly as it shows on screen (spaces / line breaks do not matter).
+# {name} in a phrase matches any text, e.g. "Bill {no} saved."	"பில் {no} சேமிக்கப்பட்டது."
+# Lines starting with # are notes. The shop can add or change phrases in Admin → Settings → Language.
+
+# ---- common words
+Add	சேர்
+Add new	புதிதாகச் சேர்
+Add line	வரி சேர்
+Add Row	வரிசை சேர்
+Address	முகவரி
+Adjust	மாற்று
+Active	செயலில்
+Inactive	செயலில் இல்லை
+All	அனைத்தும்
+Amount	தொகை
+Amount ₹	தொகை ₹
+Apply	பயன்படுத்து
+Back	பின்செல்
+Go back	பின்செல்
+Back (Alt+←)	பின்செல் (Alt+←)
+Balance	நிலுவை
+Balance Due	செலுத்த வேண்டிய நிலுவை
+Balance due	செலுத்த வேண்டிய நிலுவை
+Balance as on	இந்த தேதி வரை நிலுவை
+Bill	பில்
+Bills	பில்கள்
+Bill #	பில் #
+Bill No.	பில் எண்
+Bill No:	பில் எண்:
+Bill Date	பில் தேதி
+Bill Type	பில் வகை
+Bill type	பில் வகை
+Bill total	பில் மொத்தம்
+Bill items	பில் பொருட்கள்
+Bill options	பில் விருப்பங்கள்
+Bill photo	பில் புகைப்படம்
+Bill photo preview	பில் புகைப்படம் முன்னோட்டம்
+Bill To:	பில் பெறுபவர்:
+Billing	பில்லிங்
+Brand	பிராண்ட்
+Brands	பிராண்டுகள்
+Buy	வாங்கு
+Bought	வாங்கியது
+Bought from	வாங்கியது
+By	மூலம்
+Calculated	கணக்கிடப்பட்டது
+Cancel	ரத்து செய்
+Cancel Bill	பில்லை ரத்து செய்
+Card	கார்டு
+Cash	ரொக்கம்
+Cheque	காசோலை
+Bank Transfer	வங்கி பரிமாற்றம்
+Category	வகை
+Change	மாற்று
+Clear all	அனைத்தையும் அழி
+Close	மூடு
+Closing	இறுதி
+Closing Balance	இறுதி நிலுவை
+Closing balance	இறுதி நிலுவை
+Colour	நிறம்
+Contact	தொடர்பு
+Continue →	தொடர் →
+Cost	அடக்க விலை
+Create	உருவாக்கு
+Create it	உருவாக்கு
+Created	உருவாக்கப்பட்டது
+Created:	உருவாக்கப்பட்டது:
+Credit	வரவு
+Cr	வ
+Debit	பற்று
+Dr	ப
+Current Stock	தற்போதைய இருப்பு
+Current stock:	தற்போதைய இருப்பு:
+Current balance:	தற்போதைய நிலுவை:
+Customer	வாடிக்கையாளர்
+Customers	வாடிக்கையாளர்கள்
+Customer:	வாடிக்கையாளர்:
+Customer Type	வாடிக்கையாளர் வகை
+Customer Note	வாடிக்கையாளர் குறிப்பு
+Customer Ledger	வாடிக்கையாளர் கணக்கேடு
+Dark	இருள்
+Light	வெளிச்சம்
+Auto	தானியங்கி
+Dashboard	டாஷ்போர்டு
+Date	தேதி
+Date:	தேதி:
+Dates	தேதிகள்
+Date range	தேதி வரம்பு
+All dates	அனைத்து தேதிகளும்
+All Dates	அனைத்து தேதிகளும்
+Custom Range	தனிப்பயன் வரம்பு
+Last 7 Days	கடந்த 7 நாட்கள்
+Last 7 days	கடந்த 7 நாட்கள்
+Last 3 days	கடந்த 3 நாட்கள்
+Last 30 Days	கடந்த 30 நாட்கள்
+Last Month	கடந்த மாதம்
+Last Financial Year	கடந்த நிதியாண்டு
+7 days	7 நாட்கள்
+Any time	எப்போது வேண்டுமானாலும்
+Dealer	டீலர்
+Dealers	டீலர்கள்
+Dealer / Wholesale	டீலர் / மொத்த விற்பனை
+Dealer Price	டீலர் விலை
+Dealer Price (₹)	டீலர் விலை (₹)
+Delete	நீக்கு
+Description	விவரம்
+Disable	முடக்கு
+Enable	இயக்கு
+Disc	தள்ளு.
+Disc %	தள்ளு. %
+Disc ₹	தள்ளு. ₹
+Discount	தள்ளுபடி
+Discount %	தள்ளுபடி %
+Discount ₹	தள்ளுபடி ₹
+Discounts	தள்ளுபடிகள்
+Extra Discount ₹	கூடுதல் தள்ளுபடி ₹
+Line Discounts	வரி தள்ளுபடிகள்
+Discard	கைவிடு
+Download	பதிவிறக்கு
+Download PDF	PDF பதிவிறக்கு
+Due	நிலுவை
+Due:	நிலுவை:
+Due Date	செலுத்த வேண்டிய தேதி
+Due now	இப்போது செலுத்த வேண்டியது
+Edit	திருத்து
+Email	மின்னஞ்சல்
+Entries	பதிவுகள்
+Entry	பதிவு
+Error:	பிழை:
+Expenses	செலவுகள்
+Expiry	காலாவதி
+Expired	காலாவதியானது
+Free	இலவசம்
+FREE	இலவசம்
+From	இருந்து
+Full	முழு
+Full amount	முழுத் தொகை
+Gallery	படத்தொகுப்பு
+Generated	உருவாக்கப்பட்டது
+Generated on	உருவாக்கிய தேதி
+Given	கொடுத்தது
+Given to	கொடுக்கப்பட்டவர்
+Go	செல்
+Goods	பொருட்கள்
+Hidden	மறைக்கப்பட்டது
+Home	முகப்பு
+Icon	ஐகான்
+Image	படம்
+In stock	இருப்பில் உள்ளது
+Item	பொருள்
+Items	பொருட்கள்
+Item Name	பொருள் பெயர்
+Item Code	பொருள் குறியீடு
+Item code	பொருள் குறியீடு
+Kind	வகை
+Label	லேபிள்
+Ledger	கணக்கேடு
+List	பட்டியல்
+Log out	வெளியேறு
+Main	முதன்மை
+Menu	மெனு
+Message	செய்தி
+Mobile number	மொபைல் எண்
+Mode	முறை
+More	மேலும்
+More details	மேலும் விவரங்கள்
+Move down	கீழே நகர்த்து
+Move up	மேலே நகர்த்து
+Name	பெயர்
+Name:	பெயர்:
+Full Name	முழுப் பெயர்
+Name is required.	பெயர் அவசியம்.
+Net	நிகரம்
+New	புதியது
+NEW	புதிது
+No.	எண்
+Rate	விலை
+Qty	அளவு
+
+# ---- menu / pages
+Quick Bill	விரைவு பில்
+Day Bills	நாள் பில்கள்
+Day bill	நாள் பில்
+Quotations	விலைப்புள்ளிகள்
+Stock	இருப்பு
+Products	பொருட்கள்
+Parts & Stock	உதிரிபாகங்கள் & இருப்பு
+Free & Wastage	இலவசம் & வீணானவை
+Purchases	கொள்முதல்கள்
+Purchase Returns	கொள்முதல் திருப்பல்கள்
+Suppliers	சப்ளையர்கள்
+Reminders	நினைவூட்டல்கள்
+Reports	அறிக்கைகள்
+Stock Reports	இருப்பு அறிக்கைகள்
+GST Monthly	GST மாதாந்திரம்
+Website	இணையதளம்
+Settings	அமைப்புகள்
+Pages	பக்கங்கள்
+Find a page	பக்கத்தைத் தேடு
+Find any page (Ctrl+K)	எந்தப் பக்கத்தையும் தேடு (Ctrl+K)
+Go to…	செல்…
+Go to page, create new, or find a customer / part…	பக்கத்திற்குச் செல், புதியது உருவாக்கு, அல்லது வாடிக்கையாளர் / பொருளைத் தேடு…
+Go to my start page	என் தொடக்கப் பக்கத்திற்குச் செல்
+Collapse menu	மெனுவைச் சுருக்கு
+Collapse menu (Ctrl+B)	மெனுவைச் சுருக்கு (Ctrl+B)
+Breadcrumb	வழித்தடம்
+View website	இணையதளத்தைப் பார்
+Open the public website	பொது இணையதளத்தைத் திற
+Theme & colour	தீம் & நிறம்
+Animations & lighting	அசைவூட்டம் & ஒளி
+Show shortcut keys in menu	மெனுவில் குறுக்குவிசைகளைக் காட்டு
+Blue	நீலம்
+Violet	ஊதா
+Teal	நீலப்பச்சை
+Green	பச்சை
+Orange	ஆரஞ்சு
+Rose	ரோஜா
+Crimson	அடர் சிவப்பு
+Emerald	மரகதம்
+Gold & Steel	தங்கம் & எஃகு
+Toggle navigation	வழிசெலுத்தலை மாற்று
+Create	உருவாக்கு
+New Bill	புதிய பில்
+New Bill (full form)	புதிய பில் (முழுப் படிவம்)
+New Quotation	புதிய விலைப்புள்ளி
+New Purchase	புதிய கொள்முதல்
+New Purchase Entry	புதிய கொள்முதல் பதிவு
+Purchase from Bill Photo	பில் புகைப்படத்திலிருந்து கொள்முதல்
+New Purchase from Bill Photo	பில் புகைப்படத்திலிருந்து புதிய கொள்முதல்
+New Customer	புதிய வாடிக்கையாளர்
+New Supplier	புதிய சப்ளையர்
+New Item	புதிய பொருள்
+New Product	புதிய பொருள்
+New Part	புதிய உதிரிபாகம்
+New Item (clone)	புதிய பொருள் (நகல்)
+New Product (copy)	புதிய பொருள் (நகல்)
+Return goods to supplier	சப்ளையருக்குப் பொருட்களைத் திருப்பு
+Give goods free	பொருட்களை இலவசமாகக் கொடு
+Record wastage	வீணானதைப் பதிவு செய்
+Offers (buy N get free)	சலுகைகள் (N வாங்கினால் இலவசம்)
+Import Items from CSV	CSV-இலிருந்து பொருட்களை இறக்கு
+Import Items	பொருட்களை இறக்கு
+Import CSV	CSV இறக்கு
+Add Expense	செலவு சேர்
+Payment Due Reminders	நிலுவை நினைவூட்டல்கள்
+Reminder Sent Log	அனுப்பிய நினைவூட்டல் பதிவு
+Service Reminders	சர்வீஸ் நினைவூட்டல்கள்
+Spare Parts Billing	உதிரிபாக பில்லிங்
+Grocery Billing & Stock	மளிகை பில்லிங் & இருப்பு
+All rights reserved.	அனைத்து உரிமைகளும் பாதுகாக்கப்பட்டவை.
+{year} Code We Media. All rights reserved.	{year} Code We Media. அனைத்து உரிமைகளும் பாதுகாக்கப்பட்டவை.
+
+# ---- A–C
+(+GST)	(+GST)
+(Classic design)	(பழைய வடிவம்)
+(as per GST)	(GST படி)
+(auto)	(தானியங்கி)
+(automatically)	(தானாக)
+(before GST)	(GST-க்கு முன்)
+(incl. GST)	(GST உட்பட)
+(chosen)	(தேர்ந்தெடுத்தது)
+(from quote)	(விலைப்புள்ளியிலிருந்து)
+(none)	(ஏதுமில்லை)
+(optional)	(விருப்பத்தேர்வு)
+(one per line)	(ஒரு வரிக்கு ஒன்று)
+(one per line — they scroll across the page)	(ஒரு வரிக்கு ஒன்று — பக்கத்தில் நகர்ந்து செல்லும்)
+(receipt)	(ரசீது)
+(same)	(அதே)
+(they owe us)	(அவர்கள் நமக்குத் தர வேண்டியது)
+(under the name on the invoice)	(இன்வாய்ஸில் பெயருக்குக் கீழ்)
+(whole bill)	(முழு பில்)
+(printed under DIRECT CUSTOMERS)	(DIRECT CUSTOMERS கீழ் அச்சிடப்படும்)
+(shown by Google and when the link is shared on WhatsApp)	(Google-லும் WhatsApp-இல் இணைப்பைப் பகிரும்போதும் காட்டப்படும்)
+(part no., brand, dealer price, MRP, HSN…)	(பாகம் எண், பிராண்ட், டீலர் விலை, MRP, HSN…)
+(GST bill for direct customers, made when the day is closed).	(நேரடி வாடிக்கையாளர்களுக்கான GST பில், நாள் முடிக்கும்போது உருவாகும்).
+(a GST invoice already made) — it cannot be cancelled.	(GST இன்வாய்ஸ் ஏற்கனவே உருவாகிவிட்டது) — இதை ரத்து செய்ய முடியாது.
++ Add supplier	+ சப்ளையர் சேர்
++ Create new item	+ புதிய பொருள் உருவாக்கு
++ Create new supplier from this bill	+ இந்த பில்லிலிருந்து புதிய சப்ளையர் உருவாக்கு
+0 items	0 பொருட்கள்
+100% Genuine	100% அசல்
+A chosen product no longer exists.	தேர்ந்தெடுத்த பொருள் இப்போது இல்லை.
+A customer with a GSTIN needs their own GST bill (B2B) — untick "Bill under DIRECT CUSTOMERS day bill" or remove the GSTIN.	GSTIN உள்ள வாடிக்கையாளருக்குத் தனி GST பில் (B2B) தேவை — "DIRECT CUSTOMERS நாள் பில்லின் கீழ் பில்" என்பதை நீக்கவும் அல்லது GSTIN-ஐ நீக்கவும்.
+A look at the racks, the parts and the work we love.	எங்கள் அலமாரிகள், உதிரிபாகங்கள் மற்றும் நாங்கள் விரும்பும் வேலை — ஒரு பார்வை.
+A new supplier will be created only when you save this purchase.	இந்தக் கொள்முதலைச் சேமிக்கும்போது மட்டுமே புதிய சப்ளையர் உருவாகும்.
+A role with this name already exists.	இந்தப் பெயரில் ஏற்கனவே ஒரு பங்கு உள்ளது.
+A size row does not belong to this product.	ஒரு அளவு வரிசை இந்தப் பொருளைச் சேர்ந்தது அல்ல.
+ACCOUNT RECEIPT	கணக்கு ரசீது
+ACCOUNT STATEMENT	கணக்கு அறிக்கை
+About	எங்களைப் பற்றி
+About us	எங்களைப் பற்றி
+About the shop	கடையைப் பற்றி
+Account update	கணக்கு நிலவரம்
+Account update from	கணக்கு நிலவரம் —
+Active (available for billing)	செயலில் (பில்லிங்கிற்குக் கிடைக்கும்)
+Add Reminder	நினைவூட்டல் சேர்
+Add User	பயனர் சேர்
+Add at least one item with quantity.	அளவுடன் குறைந்தது ஒரு பொருளைச் சேர்க்கவும்.
+Add at least one line item.	குறைந்தது ஒரு பொருள் வரியைச் சேர்க்கவும்.
+Add at least one line.	குறைந்தது ஒரு வரியைச் சேர்க்கவும்.
+Add at least one pack size with its price.	விலையுடன் குறைந்தது ஒரு பேக் அளவைச் சேர்க்கவும்.
+Add at least one product with a quantity.	அளவுடன் குறைந்தது ஒரு பொருளைச் சேர்க்கவும்.
+Add goods	பொருட்கள் சேர்
+Add number	எண் சேர்
+Add offer	சலுகை சேர்
+Add or remove items (the date stays)	பொருட்களைச் சேர் அல்லது நீக்கு (தேதி மாறாது)
+Add pack size	பேக் அளவு சேர்
+Add picture	படம் சேர்
+Add product card	பொருள் அட்டை சேர்
+Add products	பொருட்கள் சேர்
+Add reason	காரணம் சேர்
+Add review	மதிப்புரை சேர்
+Add stock (+)	இருப்பு சேர் (+)
+Adjust Stock	இருப்பை மாற்று
+Adjust stock	இருப்பை மாற்று
+Adjust Stock —	இருப்பை மாற்று —
+Adjustment type	மாற்ற வகை
+Admin and Staff are built in and cannot be deleted.	Admin மற்றும் Staff உள்ளமைந்தவை, அவற்றை நீக்க முடியாது.
+Advance	முன்பணம்
+Advance with us	எங்களிடம் உள்ள முன்பணம்
+After the customer pays, record it below with mode	வாடிக்கையாளர் பணம் செலுத்திய பின், கீழே இந்த முறையுடன் பதிவு செய்யவும்
+After this bill	இந்த பில்லுக்குப் பின்
+Against	எதிராக
+Against Bill	பில்லுக்கு எதிராக
+Against bill	பில்லுக்கு எதிராக
+All Bills	அனைத்து பில்களும்
+All Sales Bills PDF (auditor)	அனைத்து விற்பனை பில்கள் PDF (தணிக்கையாளருக்கு)
+All active	அனைத்தும் செயலில்
+All good 👍	எல்லாம் சரி 👍
+All reasons	அனைத்து காரணங்களும்
+All reminders →	அனைத்து நினைவூட்டல்கள் →
+All returns	அனைத்து திருப்பல்களும்
+All suppliers	அனைத்து சப்ளையர்களும்
+All transactions up to	இது வரையிலான அனைத்து பரிவர்த்தனைகளும்
+All →	அனைத்தும் →
+Allow / deny the whole section	முழுப் பகுதியையும் அனுமதி / மறு
+Allow all	அனைத்தையும் அனுமதி
+Allowed	அனுமதிக்கப்பட்டது
+Allowed privileges are on. Switch off what this role must not do.	அனுமதிக்கப்பட்ட உரிமைகள் இயக்கத்தில் உள்ளன. இந்தப் பங்கு செய்யக்கூடாதவற்றை அணைக்கவும்.
+Already on this bill:	ஏற்கனவே இந்த பில்லில்:
+Always on for	எப்போதும் இயக்கத்தில்:
+Amount in words:	தொகை எழுத்தில்:
+An action on a page	பக்கத்தில் ஒரு செயல்
+Animations (moving gears, scroll effects, glow)	அசைவூட்டங்கள் (சுழலும் கியர்கள், உருள் விளைவுகள், ஒளிர்வு)
+Approx. cost	தோராயமான அடக்க விலை
+Ask on WhatsApp	WhatsApp-இல் கேளுங்கள்
+Ask price	விலை கேளுங்கள்
+Ask the admin to add this product.	இந்தப் பொருளைச் சேர்க்க நிர்வாகியிடம் கேளுங்கள்.
+At or below reorder level — order now (	மறு ஆர்டர் அளவு அல்லது அதற்குக் கீழ் — இப்போது ஆர்டர் செய்யவும் (
+Atta, Rava & Flour	ஆட்டா, ரவை & மாவு
+Authorised Signatory	அங்கீகரிக்கப்பட்ட கையொப்பம்
+Auto (follow device)	தானியங்கி (சாதனத்தைப் பின்பற்று)
+Auto spare parts — part numbers, dealer prices, vehicle service reminders.	வாகன உதிரிபாகங்கள் — பாகம் எண்கள், டீலர் விலைகள், வாகன சர்வீஸ் நினைவூட்டல்கள்.
+Auto-created from bill	பில்லிலிருந்து தானாக உருவானது
+Automatic bill reading is not set up, so enter the details by hand beside the photo.	தானியங்கி பில் வாசிப்பு அமைக்கப்படவில்லை, எனவே புகைப்படத்தின் அருகே விவரங்களைக் கையால் உள்ளிடவும்.
+Automatic reading is not set up. Enter the details by hand.	தானியங்கி வாசிப்பு அமைக்கப்படவில்லை. விவரங்களைக் கையால் உள்ளிடவும்.
+Available for billing	பில்லிங்கிற்குக் கிடைக்கும்
+Avg rate	சராசரி விலை
+Baby Care	குழந்தை பராமரிப்பு
+Back to DIRECT CUSTOMERS	DIRECT CUSTOMERS-க்குத் திரும்பு
+Back to top	மேலே செல்
+Backspace / Delete to clear	அழிக்க Backspace / Delete
+Badge number	பேட்ஜ் எண்
+Badge text	பேட்ஜ் உரை
+Bag	பை
+Bottle	பாட்டில்
+Box	பெட்டி
+Bundle	கட்டு
+Case	கேஸ்
+Dozen	டஜன்
+Jar	ஜாடி
+Ball and roller bearings, wheel bearing kits and seals for a smooth, silent ride.	மென்மையான, சத்தமில்லாத பயணத்திற்கு பால் & ரோலர் பேரிங்குகள், வீல் பேரிங் கிட்கள் மற்றும் சீல்கள்.
+Bank Details (shown on invoice)	வங்கி விவரங்கள் (இன்வாய்ஸில் காட்டப்படும்)
+Bank:	வங்கி:
+Barcode	பார்கோடு
+Batch	தொகுதி (Batch)
+Bath soaps, detergent powder, dishwash, cleaners and pooja items.	குளியல் சோப்புகள், சலவைத் தூள், பாத்திரம் கழுவும் பொருட்கள், சுத்தம் செய்யும் பொருட்கள் மற்றும் பூஜைப் பொருட்கள்.
+Batteries	பேட்டரிகள்
+Battery	பேட்டரி
+Battery check	பேட்டரி சோதனை
+Battery reminder	பேட்டரி நினைவூட்டல்
+Bearings	பேரிங்குகள்
+Below this, the product shows in the reorder list	இதற்குக் கீழ் சென்றால், பொருள் மறு ஆர்டர் பட்டியலில் காட்டப்படும்
+Best Prices	சிறந்த விலைகள்
+Beverages	பானங்கள்
+Big title	பெரிய தலைப்பு
+Bike owner	பைக் உரிமையாளர்
+Bill cancelled and stock restored.	பில் ரத்து செய்யப்பட்டு இருப்பு மீட்டமைக்கப்பட்டது.
+Bill design (GST invoice PDF)	பில் வடிவமைப்பு (GST இன்வாய்ஸ் PDF)
+Bill not found	பில் கிடைக்கவில்லை
+Bill not found.	பில் கிடைக்கவில்லை.
+Bill of lading / LR-RR no. (transport)	சரக்கு ரசீது / LR-RR எண் (போக்குவரத்து)
+Bill photo discarded. Nothing was saved.	பில் புகைப்படம் கைவிடப்பட்டது. எதுவும் சேமிக்கப்படவில்லை.
+Bill photo entry is not ready on this server.	இந்த சர்வரில் பில் புகைப்படப் பதிவு தயாராக இல்லை.
+Bill photo not found.	பில் புகைப்படம் கிடைக்கவில்லை.
+Bill read again. Please check the details.	பில் மீண்டும் வாசிக்கப்பட்டது. விவரங்களைச் சரிபார்க்கவும்.
+Bill under DIRECT CUSTOMERS day bill	DIRECT CUSTOMERS நாள் பில்லின் கீழ் பில்
+Billed / Paid out ·	பில் செய்தது / செலுத்தியது ·
+Billing, stock and accounts of	பில்லிங், இருப்பு மற்றும் கணக்குகள் —
+Bills use the uploaded QR	பில்களில் பதிவேற்றிய QR பயன்படும்
+Biscuits & Snacks	பிஸ்கட் & தின்பண்டங்கள்
+Biscuits · Chips · Mixture	பிஸ்கட் · சிப்ஸ் · மிக்சர்
+Biscuits, chips, mixture, sweets and noodles — wholesale cartons for shops.	பிஸ்கட், சிப்ஸ், மிக்சர், இனிப்புகள் மற்றும் நூடுல்ஸ் — கடைகளுக்கு மொத்த பெட்டிகளில்.
+Brake shoes, pads, discs, cables and clutch plates for sure, smooth stopping.	உறுதியான, மென்மையான நிறுத்தத்திற்கு பிரேக் ஷூ, பேட், டிஸ்க், கேபிள் மற்றும் கிளட்ச் பிளேட்டுகள்.
+Brakes & Clutch	பிரேக் & கிளட்ச்
+Brand names	பிராண்ட் பெயர்கள்
+Brands we stock	நாங்கள் வைத்திருக்கும் பிராண்டுகள்
+Broken (glass / jar)	உடைந்தது (கண்ணாடி / ஜாடி)
+Browse parts	உதிரிபாகங்களைப் பார்
+Browse products	பொருட்களைப் பார்
+Button	பொத்தான்
+Buy more, get more — regular 10 + 1 offers on popular items.	அதிகம் வாங்குங்கள், அதிகம் பெறுங்கள் — பிரபல பொருட்களுக்கு வழக்கமான 10 + 1 சலுகைகள்.
+Buy qty	வாங்கும் அளவு
+Buy ₹	வாங்கு ₹
+By Category (range)	வகை வாரியாக (வரம்பு)
+By category	வகை வாரியாக
+By month	மாத வாரியாக
+By supplier	சப்ளையர் வாரியாக
+CASH BILL	ரொக்க பில்
+Cash Bill	ரொக்க பில்
+Cash Bill (no GST)	ரொக்க பில் (GST இல்லை)
+Cash bill — no GST	ரொக்க பில் — GST இல்லை
+CSV file	CSV கோப்பு
+CSV import opening stock	CSV இறக்குமதி தொடக்க இருப்பு
+Call button	அழைப்பு பொத்தான்
+Call now	இப்போது அழையுங்கள்
+Call-to-action band	அழைப்புப் பட்டை
+Call-to-action	அழைப்புப் பட்டை
+Can return	திருப்பக்கூடியது
+Cannot create a temporary folder.	தற்காலிக கோப்புறையை உருவாக்க முடியவில்லை.
+Caps Lock is on	Caps Lock இயக்கத்தில் உள்ளது
+Caption	தலைப்புக் குறிப்பு
+Category added.	வகை சேர்க்கப்பட்டது.
+Category removed.	வகை நீக்கப்பட்டது.
+Central Tax	மத்திய வரி
+Central Tax (₹)	மத்திய வரி (₹)
+Chain & sprocket kits	செயின் & ஸ்ப்ராக்கெட் கிட்கள்
+Change role	பங்கை மாற்று
+Change selling price	விற்பனை விலையை மாற்று
+Changes the words on screen (Wholesale / Dealer, Product / Part), units, default GST, colours and the product form. Your data stays the same.	திரையிலுள்ள சொற்கள் (மொத்தம் / டீலர், பொருள் / உதிரிபாகம்), அலகுகள், இயல்புநிலை GST, நிறங்கள் மற்றும் பொருள் படிவத்தை மாற்றும். உங்கள் தரவு மாறாது.
+Chat on WhatsApp	WhatsApp-இல் உரையாடுங்கள்
+Choose a different name.	வேறு பெயரைத் தேர்ந்தெடுக்கவும்.
+Choose a supplier.	ஒரு சப்ளையரைத் தேர்ந்தெடுக்கவும்.
+Choose the supplier.	சப்ளையரைத் தேர்ந்தெடுக்கவும்.
+Choose image	படத்தைத் தேர்ந்தெடு
+Choose what each role may open and do — page by page, action by action.	ஒவ்வொரு பங்கும் எதைத் திறக்கலாம், செய்யலாம் என்பதைத் தேர்வு செய்யவும் — பக்கம் பக்கமாக, செயல் செயலாக.
+Choose why it was given free.	ஏன் இலவசமாகக் கொடுக்கப்பட்டது என்பதைத் தேர்ந்தெடுக்கவும்.
+Choose why it was wasted.	ஏன் வீணானது என்பதைத் தேர்ந்தெடுக்கவும்.
+Classic (Tally style)	பழைய வடிவம் (Tally பாணி)
+Click to sort	வரிசைப்படுத்த கிளிக் செய்யவும்
+Clone	நகலெடு
+Clone (copy to a new item)	நகலெடு (புதிய பொருளாக)
+Close the day bill	நாள் பில்லை முடி
+Close the open day bill first	முதலில் திறந்துள்ள நாள் பில்லை முடிக்கவும்
+Collect Payment	பணம் வசூலி
+Collected	வசூலானது
+Collected later	பின்னர் வசூலானது
+Collection by Mode	முறை வாரியாக வசூல்
+Colour presets	நிறத் தொகுப்புகள்
+Coloured header, boxes for buyer and details, GST table and totals box.	வண்ணத் தலைப்பு, வாங்குபவர் மற்றும் விவரப் பெட்டிகள், GST அட்டவணை மற்றும் மொத்தப் பெட்டி.
+Coloured part of the title	தலைப்பின் வண்ணப் பகுதி
+Come to the shop or send an enquiry	கடைக்கு வாருங்கள் அல்லது விசாரணை அனுப்புங்கள்
+Company & Invoice	நிறுவனம் & இன்வாய்ஸ்
+Company Name	நிறுவனப் பெயர்
+Company settings and logo saved.	நிறுவன அமைப்புகள் மற்றும் லோகோ சேமிக்கப்பட்டன.
+Company settings and payment QR saved.	நிறுவன அமைப்புகள் மற்றும் கட்டண QR சேமிக்கப்பட்டன.
+Company settings saved.	நிறுவன அமைப்புகள் சேமிக்கப்பட்டன.
+Computer	கணினி
+Contact & enquiry	தொடர்பு & விசாரணை
+Contact & footer	தொடர்பு & அடிக்குறிப்பு
+Convert to Bill	பில்லாக மாற்று
+Converted	மாற்றப்பட்டது
+Converted to bill	பில்லாக மாற்றப்பட்டது
+Cooking oils in pouches, bottles and tins, ghee and vanaspati.	பாக்கெட், பாட்டில், டின்களில் சமையல் எண்ணெய், நெய் மற்றும் வனஸ்பதி.
+Copied from	இதிலிருந்து நகலெடுக்கப்பட்டது:
+Copy as new product	புதிய பொருளாக நகலெடு
+Copy switches from	இதிலிருந்து அமைப்புகளை நகலெடு:
+Corner roundness:	மூலை வளைவு:
+Cost of Goods Sold	விற்ற பொருட்களின் அடக்கச் செலவு
+Cost of free goods	இலவசப் பொருட்களின் அடக்கச் செலவு
+
+# ---- C–N
+Save	சேமி
+Could not make the image. Use the PDF instead.	படத்தை உருவாக்க முடியவில்லை. அதற்குப் பதிலாக PDF-ஐப் பயன்படுத்தவும்.
+Could not make the image:	படத்தை உருவாக்க முடியவில்லை:
+Could not reach the server. Check the connection and try again.	சர்வரை அடைய முடியவில்லை. இணைப்பைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.
+Could not save the product:	பொருளைச் சேமிக்க முடியவில்லை:
+Could not save.	சேமிக்க முடியவில்லை.
+Count the pieces in your shop, including the ones you are selling now.	இப்போது விற்பவை உட்பட, உங்கள் கடையில் உள்ள எண்ணிக்கையை எண்ணவும்.
+Country Code	நாட்டுக் குறியீடு
+Create role	பங்கு உருவாக்கு
+Crop image	படத்தை வெட்டு
+Crop payment QR — keep only the square code	கட்டண QR-ஐ வெட்டு — சதுரக் குறியீட்டை மட்டும் வைக்கவும்
+Crop shop logo	கடை லோகோவை வெட்டு
+Crop signature	கையொப்பத்தை வெட்டு
+Customer Order Date:	வாடிக்கையாளர் ஆர்டர் தேதி:
+Customer Pending	வாடிக்கையாளர் நிலுவை
+Customer Reminders	வாடிக்கையாளர் நினைவூட்டல்கள்
+Customer account entry — not in sales / GST reports	வாடிக்கையாளர் கணக்குப் பதிவு — விற்பனை / GST அறிக்கைகளில் இல்லை
+Customer added.	வாடிக்கையாளர் சேர்க்கப்பட்டார்.
+Customer buys	வாடிக்கையாளர் வாங்குவது
+Customer gave us goods — add them to stock and credit their account	வாடிக்கையாளர் பொருட்கள் தந்தார் — இருப்பில் சேர்த்து அவர் கணக்கில் வரவு வை
+Customer not found	வாடிக்கையாளர் கிடைக்கவில்லை
+Customer not found.	வாடிக்கையாளர் கிடைக்கவில்லை.
+Customer order date	வாடிக்கையாளர் ஆர்டர் தேதி
+Customer reviews	வாடிக்கையாளர் மதிப்புரைகள்
+Customer updated.	வாடிக்கையாளர் புதுப்பிக்கப்பட்டார்.
+Customer's order · optional	வாடிக்கையாளர் ஆர்டர் · விருப்பத்தேர்வு
+Daily Sale	தினசரி விற்பனை
+Dal & Pulses	பருப்பு வகைகள்
+Damaged	சேதமடைந்தது
+Damaged / torn pack	சேதமடைந்த / கிழிந்த பேக்
+Damaged, stock count correction, free replacement…	சேதம், இருப்பு எண்ணிக்கைத் திருத்தம், இலவச மாற்று…
+Day bill PDF save failed:	நாள் பில் PDF சேமிப்பு தோல்வி:
+Day bill not found or has no receipts.	நாள் பில் கிடைக்கவில்லை அல்லது ரசீதுகள் இல்லை.
+Day bill total	நாள் பில் மொத்தம்
+Day bill ·	நாள் பில் ·
+Day closed — GST bill	நாள் முடிந்தது — GST பில்
+Days left	மீதமுள்ள நாட்கள்
+Dealers are billed at each item's Dealer Price.	டீலர்களுக்கு ஒவ்வொரு பொருளின் டீலர் விலையில் பில் போடப்படும்.
+Dear	அன்புள்ள
+Declaration	உறுதிமொழி
+Delete role	பங்கை நீக்கு
+Delete this goods entry	இந்தப் பொருள் பதிவை நீக்கு
+Delete this receipt	இந்த ரசீதை நீக்கு
+Denied	மறுக்கப்பட்டது
+Denied only	மறுக்கப்பட்டவை மட்டும்
+Deny all	அனைத்தையும் மறு
+Deny every privilege for this role? Its users will only be able to sign in.	இந்தப் பங்கிற்கு எல்லா உரிமைகளையும் மறுக்கவா? அதன் பயனர்கள் உள்நுழைய மட்டுமே முடியும்.
+Direct Sale	நேரடி விற்பனை
+Direct sale	நேரடி விற்பனை
+Door Delivery	வீட்டு டெலிவரி
+Download as image (A4 or receipt, as chosen)	படமாகப் பதிவிறக்கு (தேர்ந்தபடி A4 அல்லது ரசீது)
+Dry Fruits & Nuts	உலர் பழங்கள் & கொட்டைகள்
+Dry fruits & nuts	உலர் பழங்கள் & கொட்டைகள்
+Due reminder image	நிலுவை நினைவூட்டல் படம்
+Due reminder —	நிலுவை நினைவூட்டல் —
+Dust · Leaf · Filter coffee	டஸ்ட் · இலை · ஃபில்டர் காபி
+Edible Oil	சமையல் எண்ணெய்
+Edible Oil & Ghee	சமையல் எண்ணெய் & நெய்
+Edit Bill	பில்லைத் திருத்து
+Edit Customer	வாடிக்கையாளரைத் திருத்து
+Edit Item	பொருளைத் திருத்து
+Edit Product	பொருளைத் திருத்து
+Edit Supplier	சப்ளையரைத் திருத்து
+Edit offer	சலுகையைத் திருத்து
+Edit this goods entry	இந்தப் பொருள் பதிவைத் திருத்து
+Edit goods from	பொருட்களைத் திருத்து —
+Edited on item form	பொருள் படிவத்தில் திருத்தப்பட்டது
+Editing entry	பதிவைத் திருத்துகிறது
+Electricals	மின் பாகங்கள்
+Engine Oil	இன்ஜின் ஆயில்
+Engine Oil change	இன்ஜின் ஆயில் மாற்றம்
+Engine Oil reminder	இன்ஜின் ஆயில் நினைவூட்டல்
+Engine Parts	இன்ஜின் பாகங்கள்
+Engine oils, gear oils, coolants and greases from the brands mechanics trust.	மெக்கானிக்குகள் நம்பும் பிராண்டுகளின் இன்ஜின் ஆயில், கியர் ஆயில், கூலன்ட் மற்றும் கிரீஸ்.
+Engine · Gear · Grease	இன்ஜின் · கியர் · கிரீஸ்
+Engine, brakes, electricals, filters, lubricants and more — genuine spares from top brands, on the shelf and ready to fit. Walk in, call or WhatsApp us.	இன்ஜின், பிரேக், மின் பாகங்கள், ஃபில்டர்கள், லூப்ரிகன்ட்கள் மற்றும் பல — முன்னணி பிராண்டுகளின் அசல் உதிரிபாகங்கள், பொருத்தத் தயாராக. நேரில் வாருங்கள், அழையுங்கள் அல்லது WhatsApp செய்யுங்கள்.
+Enquiry form (sends to WhatsApp)	விசாரணைப் படிவம் (WhatsApp-க்கு அனுப்பும்)
+Enter a quantity greater than zero.	பூஜ்ஜியத்தை விட அதிக அளவை உள்ளிடவும்.
+Enter a role name.	பங்கின் பெயரை உள்ளிடவும்.
+Enter category and amount.	வகை மற்றும் தொகையை உள்ளிடவும்.
+Enter how many to buy and how many are free.	எத்தனை வாங்க வேண்டும், எத்தனை இலவசம் என்பதை உள்ளிடவும்.
+Enter manually instead	அதற்குப் பதிலாகக் கையால் உள்ளிடு
+Enter purchase	கொள்முதலை உள்ளிடு
+Enter the new customer's name for a credit bill.	கடன் பில்லுக்குப் புதிய வாடிக்கையாளரின் பெயரை உள்ளிடவும்.
+Enter the product name.	பொருளின் பெயரை உள்ளிடவும்.
+Enter the quantity going back for at least one product.	குறைந்தது ஒரு பொருளுக்குத் திரும்பும் அளவை உள்ளிடவும்.
+Entry not found.	பதிவு கிடைக்கவில்லை.
+Every Pack Size	ஒவ்வொரு பேக் அளவும்
+Every entry	ஒவ்வொரு பதிவும்
+Every part I need is available here. Genuine stock and the dealer price helps my garage a lot.	எனக்குத் தேவையான எல்லா உதிரிபாகங்களும் இங்கே கிடைக்கின்றன. அசல் சரக்கும் டீலர் விலையும் என் கேரேஜுக்கு மிகவும் உதவுகின்றன.
+Every part your vehicle needs.	உங்கள் வாகனத்திற்குத் தேவையான ஒவ்வொரு பாகமும்.
+Every part your	உங்கள் வாகனத்திற்குத் தேவையான
+vehicle needs.	ஒவ்வொரு பாகமும்.
+Every sale with a proper GST invoice for your accounts.	உங்கள் கணக்குகளுக்கு ஒவ்வொரு விற்பனைக்கும் முறையான GST இன்வாய்ஸ்.
+Every sale with a proper bill — GST invoice for registered shops.	ஒவ்வொரு விற்பனைக்கும் முறையான பில் — பதிவுசெய்த கடைகளுக்கு GST இன்வாய்ஸ்.
+Everyone	அனைவரும்
+Everything	அனைத்தும்
+Everything for your	உங்களுக்குத் தேவையான அனைத்தும் —
+Excess input tax credit (carried forward)	கூடுதல் உள்ளீட்டு வரி வரவு (முன்னோக்கிக் கொண்டு செல்லப்பட்டது)
+Excess input credit	கூடுதல் உள்ளீட்டு வரவு
+Excess quantity	அதிக அளவு
+Exit full screen	முழுத் திரையிலிருந்து வெளியேறு
+Expected columns (header row, order flexible):	எதிர்பார்க்கும் நெடுவரிசைகள் (தலைப்பு வரிசை, வரிசை முறை மாறலாம்):
+Expense Categories	செலவு வகைகள்
+Expense Tracker	செலவுக் கண்காணிப்பு
+Expense added.	செலவு சேர்க்கப்பட்டது.
+Expense deleted.	செலவு நீக்கப்பட்டது.
+Expert Advice	நிபுணர் ஆலோசனை
+Expired / near expiry	காலாவதியானவை / விரைவில் காலாவதியாகுபவை
+Expired or expiring within	காலாவதியானவை அல்லது இதற்குள் காலாவதியாகுபவை:
+Fair retail prices and special rates for dealers and garages.	நியாயமான சில்லறை விலைகள், டீலர்கள் மற்றும் கேரேஜ்களுக்குச் சிறப்பு விலைகள்.
+Fair weight, fair price and stock you can count on.	சரியான எடை, நியாயமான விலை, நம்பகமான சரக்கு.
+Fast delivery to garages and workshops around town.	நகரைச் சுற்றியுள்ள கேரேஜ்கள் மற்றும் பட்டறைகளுக்கு விரைவான டெலிவரி.
+Fast-moving stock, checked for expiry and packed clean.	விரைவாக விற்கும் சரக்கு, காலாவதி சரிபார்க்கப்பட்டு சுத்தமாக பேக் செய்யப்பட்டது.
+Festival gift	பண்டிகைப் பரிசு
+Filters	ஃபில்டர்கள்
+Filters and oils for our lorries always in stock, with proper GST bills. Reliable shop.	எங்கள் லாரிகளுக்கான ஃபில்டர்களும் ஆயில்களும் எப்போதும் இருப்பில், முறையான GST பில்லுடன். நம்பகமான கடை.
+Find a privilege — e.g. delete, price, GST…	உரிமையைத் தேடு — எ.கா. நீக்கு, விலை, GST…
+Fix the lines/charges, or tick the box below to accept.	வரிகள்/கட்டணங்களைச் சரிசெய்யவும், அல்லது ஏற்க கீழே உள்ள பெட்டியைத் தேர்வு செய்யவும்.
+Fleet owner	வாகனத் தொகுப்பு உரிமையாளர்
+Font	எழுத்துரு
+Footer	அடிக்குறிப்பு
+For	க்கு
+For this bill	இந்த பில்லுக்கு
+Free Goods	இலவசப் பொருட்கள்
+Free goods	இலவசப் பொருட்கள்
+Free from supplier	சப்ளையரிடமிருந்து இலவசம்
+Free from the supplier — goes into stock, not charged	சப்ளையரிடமிருந்து இலவசம் — இருப்பில் சேரும், கட்டணம் இல்லை
+Free goods (cost)	இலவசப் பொருட்கள் (அடக்க விலை)
+Free goods given	கொடுத்த இலவசப் பொருட்கள்
+Free goods given by an offer are linked to the bill — cancel or edit the bill to change them.	சலுகையில் கொடுத்த இலவசப் பொருட்கள் பில்லுடன் இணைந்தவை — மாற்ற பில்லை ரத்து செய்யவும் அல்லது திருத்தவும்.
+Free product	இலவசப் பொருள்
+Free qty	இலவச அளவு
+Fresh Stock	புதிய சரக்கு
+Fresh stock	புதிய சரக்கு
+Fresh masala and good rice every month. I send my list on WhatsApp and it comes home.	ஒவ்வொரு மாதமும் புதிய மசாலா, நல்ல அரிசி. என் பட்டியலை WhatsApp-இல் அனுப்பினால் வீட்டுக்கே வருகிறது.
+From 20 GM sachets to 50 KG bags — buy just what you need.	20 கிராம் சாஷே முதல் 50 கிலோ மூட்டை வரை — தேவையானதை மட்டும் வாங்குங்கள்.
+From Bill Photo	பில் புகைப்படத்திலிருந்து
+From Settings → Company:	அமைப்புகள் → நிறுவனம் என்பதிலிருந்து:
+From daily commuters to heavy commercial vehicles — find the right part, the first time.	தினசரிப் பயண வாகனங்கள் முதல் கனரக வணிக வாகனங்கள் வரை — சரியான பாகத்தை முதல் முறையிலேயே பெறுங்கள்.
+From quotation	விலைப்புள்ளியிலிருந்து
+From the last purchase of this product — saved when you save.	இந்தப் பொருளின் கடைசிக் கொள்முதலிலிருந்து — நீங்கள் சேமிக்கும்போது சேமிக்கப்படும்.
+From which bill?	எந்த பில்லிலிருந்து?
+Full bill form (order date, HSN, discounts, service reminder…)	முழு பில் படிவம் (ஆர்டர் தேதி, HSN, தள்ளுபடிகள், சர்வீஸ் நினைவூட்டல்…)
+Full form	முழுப் படிவம்
+Full screen	முழுத் திரை
+Full screen (F9)	முழுத் திரை (F9)
+Fungus / moisture	பூஞ்சை / ஈரம்
+GST % missing	GST % இல்லை
+GST Bill	GST பில்
+GST Bill No.	GST பில் எண்
+GST Bill PDF	GST பில் PDF
+GST bill PDF	GST பில் PDF
+GST Invoice	GST இன்வாய்ஸ்
+GST Monthly (for accountant)	GST மாதாந்திரம் (கணக்காளருக்கு)
+GST Monthly Report	GST மாதாந்திர அறிக்கை
+GST Output Summary	GST வெளியீட்டுச் சுருக்கம்
+GST Rate	GST விகிதம்
+GST Report	GST அறிக்கை
+GST Report PDF	GST அறிக்கை PDF
+GST bills go as receipts of the DIRECT CUSTOMERS day bill	GST பில்கள் DIRECT CUSTOMERS நாள் பில்லின் ரசீதுகளாகச் செல்லும்
+GST bills:	GST பில்கள்:
+GST export failed:	GST ஏற்றுமதி தோல்வி:
+GST in it	அதில் GST
+GST in range:	வரம்பில் GST:
+GST tax invoice	GST வரி இன்வாய்ஸ்
+GSTIN of buyer	வாங்குபவரின் GSTIN
+GSTIN of supplier	சப்ளையரின் GSTIN
+General / On account	பொது / கணக்கில்
+General Service	பொது சர்வீஸ்
+General service	பொது சர்வீஸ்
+General service reminder	பொது சர்வீஸ் நினைவூட்டல்
+Generated test QR for ₹1. If GPay refuses it, upload your own QR image above.	₹1-க்கு சோதனை QR உருவாக்கப்பட்டது. GPay ஏற்கவில்லை என்றால், மேலே உங்கள் சொந்த QR படத்தைப் பதிவேற்றவும்.
+Genuine	அசல்
+Genuine parts	அசல் உதிரிபாகங்கள்
+Genuine parts · Trusted since years	அசல் உதிரிபாகங்கள் · பல ஆண்டுகளாக நம்பிக்கை
+Genuine spare parts, lubricants and accessories for every vehicle — with honest prices and expert help.	ஒவ்வொரு வாகனத்திற்கும் அசல் உதிரிபாகங்கள், லூப்ரிகன்ட்கள் மற்றும் துணைப்பொருட்கள் — நேர்மையான விலையுடனும் நிபுணர் உதவியுடனும்.
+Genuine two-wheeler, car and commercial-vehicle spare parts, lubricants, filters, batteries and accessories — at the right price, ready on the shelf.	இருசக்கர வாகனம், கார் மற்றும் வணிக வாகனங்களுக்கான அசல் உதிரிபாகங்கள், லூப்ரிகன்ட்கள், ஃபில்டர்கள், பேட்டரிகள் மற்றும் துணைப்பொருட்கள் — சரியான விலையில், தயாராக.
+Get in touch	தொடர்பு கொள்ளுங்கள்
+Ghee & Vanaspati	நெய் & வனஸ்பதி
+Given to (shop / customer)	கொடுக்கப்பட்டவர் (கடை / வாடிக்கையாளர்)
+Goods entry	பொருள் பதிவு
+Goods entry not found	பொருள் பதிவு கிடைக்கவில்லை
+Goods entry not found.	பொருள் பதிவு கிடைக்கவில்லை.
+Goods from	பொருட்கள் — இவரிடமிருந்து:
+Goods from Customer	வாடிக்கையாளரிடமிருந்து பொருட்கள்
+Goods from customer	வாடிக்கையாளரிடமிருந்து பொருட்கள்
+Goods once sold will not be taken back. Check the weight and packing before leaving the counter. Subject to local jurisdiction.	விற்ற பொருட்கள் திரும்பப் பெறப்படாது. கவுண்டரை விட்டுச் செல்லும் முன் எடை மற்றும் பேக்கிங்கைச் சரிபார்க்கவும். உள்ளூர் நீதிமன்ற வரம்புக்கு உட்பட்டது.
+Goods once sold will not be taken back. Warranty as per manufacturer.	விற்ற பொருட்கள் திரும்பப் பெறப்படாது. உத்தரவாதம் தயாரிப்பாளர் விதிப்படி.
+Goods returned	திருப்பிய பொருட்கள்
+Goods taken	எடுத்த பொருட்கள்
+Goods taken by	எடுத்தவர்:
+Goods taken by Supplier	சப்ளையர் எடுத்த பொருட்கள்
+Goods taken by supplier	சப்ளையர் எடுத்த பொருட்கள்
+Goods taken by supplier –	சப்ளையர் எடுத்த பொருட்கள் –
+Goods they took	அவர்கள் எடுத்த பொருட்கள்
+Goods this customer gave us — added to stock and credited to their account.	இந்த வாடிக்கையாளர் தந்த பொருட்கள் — இருப்பில் சேர்க்கப்பட்டு அவர் கணக்கில் வரவு வைக்கப்பட்டது.
+Goods:	பொருட்கள்:
+Goodwill / regular customer	நல்லெண்ணம் / வழக்கமான வாடிக்கையாளர்
+Google & sharing	Google & பகிர்வு
+Groceries for home and shop	வீட்டிற்கும் கடைக்கும் மளிகைப் பொருட்கள்
+Grocery basket with rice, oil, dal and masala	அரிசி, எண்ணெய், பருப்பு மற்றும் மசாலாவுடன் மளிகைக் கூடை
+Grocery shop	மளிகைக் கடை
+Gross Profit	மொத்த லாபம்
+Groundnut · Gingelly · Sunflower	கடலை · நல்லெண்ணெய் · சூரியகாந்தி
+HSN Code	HSN குறியீடு
+HSN code	HSN குறியீடு
+HSN-wise	HSN வாரியாக
+Happy customers	மகிழ்ச்சியான வாடிக்கையாளர்கள்
+Have a product list in Excel?	Excel-இல் பொருள் பட்டியல் உள்ளதா?
+Hero banner	முகப்புப் பதாகை
+Hi, I have an enquiry.	வணக்கம், எனக்கு ஒரு விசாரணை உள்ளது.
+Hi, I need a spare part.	வணக்கம், எனக்கு ஒரு உதிரிபாகம் வேண்டும்.
+Hi, I would like to order groceries.	வணக்கம், நான் மளிகைப் பொருட்கள் ஆர்டர் செய்ய விரும்புகிறேன்.
+Hidden on the website	இணையதளத்தில் மறைக்கப்பட்டது
+Hide password	கடவுச்சொல்லை மறை
+Show password	கடவுச்சொல்லைக் காட்டு
+Highest pending dues	அதிக நிலுவைகள்
+Home customer	வீட்டு வாடிக்கையாளர்
+Honest prices, genuine stock and people who know their parts.	நேர்மையான விலைகள், அசல் சரக்கு, உதிரிபாகங்களை நன்கு அறிந்தவர்கள்.
+Hotel	உணவகம்
+Household	வீட்டு உபயோகப் பொருட்கள்
+How many in your shop now?	இப்போது உங்கள் கடையில் எத்தனை உள்ளன?
+I accept the difference between the calculated totals and the bill (or there is no bill total to check against).	கணக்கிட்ட மொத்தத்திற்கும் பில்லுக்கும் இடையிலான வேறுபாட்டை ஏற்கிறேன் (அல்லது சரிபார்க்க பில் மொத்தம் இல்லை).
+I have checked these details against the bill. Save the purchase and add the stock.	இந்த விவரங்களை பில்லுடன் சரிபார்த்துவிட்டேன். கொள்முதலைச் சேமித்து இருப்பைச் சேர்.
+Image saved to Downloads — attach it in the WhatsApp chat (📎 → Photos).	படம் Downloads-இல் சேமிக்கப்பட்டது — WhatsApp உரையாடலில் இணைக்கவும் (📎 → Photos).
+Import it from CSV	CSV-இலிருந்து இறக்கு
+In words:	எழுத்தில்:
+Insects / weevils	பூச்சிகள் / வண்டுகள்
+Inside our store	எங்கள் கடைக்குள்
+Integrated Tax	ஒருங்கிணைந்த வரி
+Integrated Tax (₹)	ஒருங்கிணைந்த வரி (₹)
+Inter-state (IGST)	மாநிலங்களுக்கு இடையே (IGST)
+Inter-state sale (charge IGST instead of CGST+SGST)	மாநிலங்களுக்கு இடையிலான விற்பனை (CGST+SGST-க்குப் பதில் IGST)
+Invalid or duplicate username / short password.	தவறான அல்லது ஏற்கனவே உள்ள பயனர்பெயர் / குறுகிய கடவுச்சொல்.
+Invalid username or password.	தவறான பயனர்பெயர் அல்லது கடவுச்சொல்.
+Invoice Date	இன்வாய்ஸ் தேதி
+Invoice No.	இன்வாய்ஸ் எண்
+Invoice Prefix	இன்வாய்ஸ் முன்னொட்டு
+Invoice Value	இன்வாய்ஸ் மதிப்பு
+Invoice Value (₹)	இன்வாய்ஸ் மதிப்பு (₹)
+Invoice number	இன்வாய்ஸ் எண்
+It goes onto the bill and is saved — next time just search it.	இது பில்லில் சேர்ந்து சேமிக்கப்படும் — அடுத்த முறை தேடினால் போதும்.
+Item Ledger	பொருள் கணக்கேடு
+Item not found	பொருள் கிடைக்கவில்லை
+Item-wise Profit (approx.)	பொருள் வாரியான லாபம் (தோராயமாக)
+JPG, PNG or WEBP. Lay the bill flat, fill the frame, and avoid shadows and glare. One page per photo.	JPG, PNG அல்லது WEBP. பில்லைத் தட்டையாக வைத்து, சட்டகம் முழுவதும் நிரப்பி, நிழல் மற்றும் ஒளிர்வைத் தவிர்க்கவும். ஒரு புகைப்படத்திற்கு ஒரு பக்கம்.
+Kind of shop	கடையின் வகை
+Kindly pay the balance at the earliest.	நிலுவைத் தொகையை விரைவில் செலுத்தவும்.
+LOOSE (per KG)	உதிரி (ஒரு கிலோவுக்கு)
+LR / RR No.	LR / RR எண்
+Last Service	கடைசி சர்வீஸ்
+Last bill	கடைசி பில்
+Last paid	கடைசியாகச் செலுத்தியது
+Leave stock 0 if you don't have it now — you can still bill it. A part no. like VEN… is made automatically.	இப்போது இல்லையென்றால் இருப்பை 0 என விடவும் — அப்போதும் பில் போடலாம். VEN… போன்ற பாகம் எண் தானாக உருவாகும்.
+Legal Name	சட்டப் பெயர்
+Legal Name:	சட்டப் பெயர்:
+Legal name	சட்டப் பெயர்
+Legal name:	சட்டப் பெயர்:
+Legal name is required for a dealer (the name registered with GST).	டீலருக்குச் சட்டப் பெயர் அவசியம் (GST-இல் பதிவுசெய்த பெயர்).
+Legal name missing —	சட்டப் பெயர் இல்லை —
+Light or dark	வெளிச்சம் அல்லது இருள்
+Lighting	ஒளி
+Live numbers you can type anywhere:	எங்கும் தட்டச்சு செய்யக்கூடிய நேரடி எண்கள்:
+Logo not saved — file is over 2 MB.	லோகோ சேமிக்கப்படவில்லை — கோப்பு 2 MB-க்கு மேல்.
+Logo not saved — that file is not a valid image.	லோகோ சேமிக்கப்படவில்லை — அந்தக் கோப்பு சரியான படம் அல்ல.
+Logo not saved — use a PNG, JPG, WEBP or GIF image.	லோகோ சேமிக்கப்படவில்லை — PNG, JPG, WEBP அல்லது GIF படத்தைப் பயன்படுத்தவும்.
+Logo removed.	லோகோ நீக்கப்பட்டது.
+Long-life batteries for bikes, cars and tractors with genuine warranty.	பைக், கார், டிராக்டர்களுக்கு அசல் உத்தரவாதத்துடன் நீண்ட ஆயுள் பேட்டரிகள்.
+Loss (at cost)	நஷ்டம் (அடக்க விலையில்)
+Loss at cost	அடக்க விலையில் நஷ்டம்
+Low Stock	குறைந்த இருப்பு
+Low Stock Items	குறைந்த இருப்புப் பொருட்கள்
+Low stock only	குறைந்த இருப்பு மட்டும்
+MRP always includes GST.	MRP எப்போதும் GST உட்பட.
+Main colour	முதன்மை நிறம்
+Manual adjustment	கைமுறை மாற்றம்
+Manual purchase entry	கைமுறை கொள்முதல் பதிவு
+Map search	வரைபடத் தேடல்
+Map to the shop	கடைக்கு வழி வரைபடம்
+Mark Accepted	ஏற்றதாகக் குறி
+Mark Fully Paid	முழுமையாகச் செலுத்தியதாகக் குறி
+Mark Rejected	நிராகரித்ததாகக் குறி
+Mark as seen	பார்த்ததாகக் குறி
+Mark done	முடிந்ததாகக் குறி
+Masala & Spices	மசாலா & வாசனைப் பொருட்கள்
+Masala Powders	மசாலாப் பொடிகள்
+Mechanic, Tenkasi	மெக்கானிக், தென்காசி
+Message (sent with the image)	செய்தி (படத்துடன் அனுப்பப்படும்)
+Message templates saved.	செய்தி வார்ப்புருக்கள் சேமிக்கப்பட்டன.
+Mfr / Supplier Part No.	தயாரிப்பாளர் / சப்ளையர் பாகம் எண்
+Missing / theft	காணவில்லை / திருட்டு
+Modern (blue)	நவீன வடிவம் (நீலம்)
+Mon – Sat: 7:00 AM – 9:30 PM Sunday: 7:00 AM – 1:00 PM	திங்கள் – சனி: காலை 7:00 – இரவு 9:30 ஞாயிறு: காலை 7:00 – மதியம் 1:00
+Mon – Sat: 9:00 AM – 9:00 PM Sunday: 9:00 AM – 1:00 PM	திங்கள் – சனி: காலை 9:00 – இரவு 9:00 ஞாயிறு: காலை 9:00 – மதியம் 1:00
+Money we gave the customer (e.g. for goods we bought from them). It is added to what they owe.	நாம் வாடிக்கையாளருக்குக் கொடுத்த பணம் (எ.கா. அவரிடம் வாங்கிய பொருட்களுக்கு). அவர் தர வேண்டியதில் சேர்க்கப்படும்.
+Movement History —	நகர்வு வரலாறு —
+My list:	என் பட்டியல்:
+Name A–Z	பெயர் அ–ஃ
+Name / phone also updated on	பெயர் / தொலைபேசி இவற்றிலும் புதுப்பிக்கப்பட்டது:
+Name shown in the customer's UPI app.	வாடிக்கையாளரின் UPI செயலியில் காட்டப்படும் பெயர்.
+Name, phone, GSTIN…	பெயர், தொலைபேசி, GSTIN…
+Name, phone, vehicle no…	பெயர், தொலைபேசி, வாகன எண்…
+Neat racks, clean packing and quick billing.	ஒழுங்கான அலமாரிகள், சுத்தமான பேக்கிங், விரைவான பில்லிங்.
+Need a part today?	இன்றே உதிரிபாகம் தேவையா?
+Net (after expenses)	நிகரம் (செலவுகளுக்குப் பின்)
+Net GST payable	செலுத்த வேண்டிய நிகர GST
+Net GST payable (output − input)	செலுத்த வேண்டிய நிகர GST (வெளியீடு − உள்ளீடு)
+Net Profit	நிகர லாபம்
+Net spend on stock	சரக்கிற்கான நிகரச் செலவு
+New / one-time	புதிய / ஒரு முறை
+New category	புதிய வகை
+New customer	புதிய வாடிக்கையாளர்
+New customer name	புதிய வாடிக்கையாளர் பெயர்
+New offer	புதிய சலுகை
+New price from supplier	சப்ளையரிடமிருந்து புதிய விலை
+New price saved:	புதிய விலை சேமிக்கப்பட்டது:
+New return	புதிய திருப்பல்
+New role	புதிய பங்கு
+Newest first	புதியவை முதலில்
+Next free number — confirmed when you save.	அடுத்த காலி எண் — சேமிக்கும்போது உறுதியாகும்.
+Next month	அடுத்த மாதம்
+No / name / phone	எண் / பெயர் / தொலைபேசி
+No GST bills	GST பில்கள் இல்லை
+No GST sales	GST விற்பனை இல்லை
+No GST sales bills	GST விற்பனை பில்கள் இல்லை
+No GST sales bills in	இதில் GST விற்பனை பில்கள் இல்லை:
+No GST sales bills this month	இந்த மாதம் GST விற்பனை பில்கள் இல்லை
+No QR image	QR படம் இல்லை
+No QR on bills	பில்களில் QR இல்லை
+No address yet	இன்னும் முகவரி இல்லை
+No balance due	நிலுவை இல்லை
+No balance due. Thank you!	நிலுவை இல்லை. நன்றி!
+No bill total entered, so the total cannot be checked.	பில் மொத்தம் உள்ளிடப்படவில்லை, எனவே மொத்தத்தைச் சரிபார்க்க முடியாது.
+No bill — pick products	பில் இல்லை — பொருட்களைத் தேர்ந்தெடு
+No bills	பில்கள் இல்லை
+No bills in range	வரம்பில் பில்கள் இல்லை
+No bills in this period	இந்தக் காலத்தில் பில்கள் இல்லை
+No customer named	இந்தப் பெயரில் வாடிக்கையாளர் இல்லை:
+No customers	வாடிக்கையாளர்கள் இல்லை
+No day bills in range	வரம்பில் நாள் பில்கள் இல்லை
+No entries in this period	இந்தக் காலத்தில் பதிவுகள் இல்லை
+No expenses in range	வரம்பில் செலவுகள் இல்லை
+No goods received from this customer	இந்த வாடிக்கையாளரிடமிருந்து பொருட்கள் பெறப்படவில்லை
+No items found	பொருட்கள் கிடைக்கவில்லை
+No logo	லோகோ இல்லை
+No match	பொருத்தம் இல்லை
+No movements	நகர்வுகள் இல்லை
+No offers yet.	இன்னும் சலுகைகள் இல்லை.
+No payments	பணம் செலுத்தல்கள் இல்லை
+No pending balances 🎉	நிலுவைகள் இல்லை 🎉
+No pending reminders	நிலுவையிலுள்ள நினைவூட்டல்கள் இல்லை
+No picture	படம் இல்லை
+No purchases	கொள்முதல்கள் இல்லை
+No purchases in range	வரம்பில் கொள்முதல்கள் இல்லை
+No quotations	விலைப்புள்ளிகள் இல்லை
+No receipts	ரசீதுகள் இல்லை
+No returns in this period.	இந்தக் காலத்தில் திருப்பல்கள் இல்லை.
+No sales	விற்பனை இல்லை
+No sales or payments in this period	இந்தக் காலத்தில் விற்பனையோ பணம் செலுத்தலோ இல்லை
+No service reminders due today	இன்று சர்வீஸ் நினைவூட்டல்கள் இல்லை
+No signature	கையொப்பம் இல்லை
+No suppliers	சப்ளையர்கள் இல்லை
+No transactions in this period	இந்தக் காலத்தில் பரிவர்த்தனைகள் இல்லை
+No users have this role yet.	இந்தப் பங்கில் இன்னும் பயனர்கள் இல்லை.
+Hello {name}, please find our quotation {no} dated {date} for Rs.{total} from {company}. Valid till {valid}.	வணக்கம் {name}, {company} வழங்கும் {date} தேதியிட்ட எங்கள் விலைப்புள்ளி {no}, தொகை ரூ.{total}. {valid} வரை செல்லுபடியாகும்.
+Hello {name}, thank you for your purchase at {company}. Bill {no} dated {date}, amount Rs.{total}. Balance due Rs.{due}.	வணக்கம் {name}, {company}-இல் வாங்கியதற்கு நன்றி. பில் {no}, தேதி {date}, தொகை ரூ.{total}. நிலுவை ரூ.{due}.
+Hello {name}, this is a gentle reminder from {company}. Your pending balance is Rs.{amount}. Kindly clear it at your convenience. Thank you!	வணக்கம் {name}, இது {company}-இடமிருந்து ஒரு அன்பான நினைவூட்டல். உங்கள் நிலுவைத் தொகை ரூ.{amount}. வசதிப்படி செலுத்தவும். நன்றி!
+
+# ---- N–S
+None	ஏதுமில்லை
+None — ordering it	ஏதுமில்லை — ஆர்டர் செய்கிறேன்
+Noodles & Pasta	நூடுல்ஸ் & பாஸ்தா
+Nos	எண்ணம்
+Not allowed for your role:	உங்கள் பங்கிற்கு அனுமதி இல்லை:
+Not allowed:	அனுமதி இல்லை:
+Not found on the photo — please enter	புகைப்படத்தில் கிடைக்கவில்லை — உள்ளிடவும்
+Not in dates	தேதிகளில் இல்லை
+Not in stock yet? Save it and bill it now	இன்னும் இருப்பில் இல்லையா? சேமித்து இப்போதே பில் போடுங்கள்
+Not in stock yet? Save it here and it goes straight onto your bill.	இன்னும் இருப்பில் இல்லையா? இங்கே சேமித்தால் நேரடியாக உங்கள் பில்லில் சேரும்.
+Not saved yet.	இன்னும் சேமிக்கப்படவில்லை.
+Not saved — check the connection	சேமிக்கப்படவில்லை — இணைப்பைச் சரிபார்க்கவும்
+Note	குறிப்பு
+Note:	குறிப்பு:
+Note from the bill reader:	பில் வாசிப்பாளரின் குறிப்பு:
+Notes	குறிப்புகள்
+Notes:	குறிப்புகள்:
+Notes (on bill)	குறிப்புகள் (பில்லில்)
+Nothing expired or expiring within	இதற்குள் காலாவதியானது அல்லது காலாவதியாகுவது எதுவுமில்லை:
+Nothing found	எதுவும் கிடைக்கவில்லை
+Nothing in this period	இந்தக் காலத்தில் எதுவுமில்லை
+Nothing is at the reorder level.	எதுவும் மறு ஆர்டர் அளவில் இல்லை.
+Nothing is saved until you press this.	இதை அழுத்தும் வரை எதுவும் சேமிக்கப்படாது.
+Nothing new.	புதிதாக எதுவுமில்லை.
+Nothing pending 🎉	நிலுவையில் எதுவுமில்லை 🎉
+Nothing recorded in this period.	இந்தக் காலத்தில் எதுவும் பதிவாகவில்லை.
+Nothing returned to this supplier	இந்த சப்ளையருக்கு எதுவும் திருப்பப்படவில்லை
+Nothing running out this week.	இந்த வாரம் எதுவும் தீர்ந்துபோகவில்லை.
+Nothing sent yet	இன்னும் எதுவும் அனுப்பப்படவில்லை
+Nothing was changed.	எதுவும் மாற்றப்படவில்லை.
+Number	எண்
+Numbers strip	எண்கள் பட்டை
+OEM quality parts	OEM தரமான உதிரிபாகங்கள்
+OPEN	திறந்துள்ளது
+Off	அணை
+Offer	சலுகை
+Offers	சலுகைகள்
+Offer (buy N get free)	சலுகை (N வாங்கினால் இலவசம்)
+Offer 10 + 1	சலுகை 10 + 1
+Offer added — it is given automatically on new bills.	சலுகை சேர்க்கப்பட்டது — புதிய பில்களில் தானாக வழங்கப்படும்.
+Offer deleted. Free goods already given stay in the free goods list.	சலுகை நீக்கப்பட்டது. ஏற்கனவே கொடுத்த இலவசப் பொருட்கள் இலவசப் பட்டியலில் இருக்கும்.
+Offer saved.	சலுகை சேமிக்கப்பட்டது.
+Offer updated.	சலுகை புதுப்பிக்கப்பட்டது.
+Offer — given free:	சலுகை — இலவசமாகக் கொடுத்தது:
+Offers — buy N get M free	சலுகைகள் — N வாங்கினால் M இலவசம்
+Oil · Air · Fuel	ஆயில் · ஏர் · ஃப்யூல்
+Oil, air and fuel filters for two-wheelers, LCV and HCV — keep engines clean.	இருசக்கர வாகனம், LCV, HCV-க்கு ஆயில், ஏர், ஃப்யூல் ஃபில்டர்கள் — இன்ஜினைச் சுத்தமாக வைத்திருங்கள்.
+Oil, dal and rice in big bags with proper GST bills. Reliable shop for our kitchen.	எண்ணெய், பருப்பு, அரிசி பெரிய மூட்டைகளில் முறையான GST பில்லுடன். எங்கள் சமையலறைக்கு நம்பகமான கடை.
+Oils & Lubricants	ஆயில் & லூப்ரிகன்ட்கள்
+Oils & ghee	எண்ணெய் & நெய்
+Old balance	பழைய நிலுவை
+On account	கணக்கில்
+On the bill	பில்லில்
+On the bill:	பில்லில்:
+On: rates shown are the final price including GST	இயக்கத்தில்: காட்டப்படும் விலைகள் GST உட்பட இறுதி விலை
+Only	மட்டும்
+Only for customers without a GSTIN.	GSTIN இல்லாத வாடிக்கையாளர்களுக்கு மட்டும்.
+Only original and OEM-grade parts from authorised distributors.	அங்கீகரிக்கப்பட்ட விநியோகஸ்தர்களிடமிருந்து அசல் மற்றும் OEM தர உதிரிபாகங்கள் மட்டும்.
+Only these	இவை மட்டும்
+Open	திற
+Open bill	பில்லைத் திற
+Open customer ledger	வாடிக்கையாளர் கணக்கேட்டைத் திற
+Open every week	ஒவ்வொரு வாரமும் திறந்திருக்கும்
+Open full size	முழு அளவில் திற
+Open menu	மெனுவைத் திற
+Open website	இணையதளத்தைத் திற
+Opening	தொடக்கம்
+Opening Balance	தொடக்க நிலுவை
+Opening Balance (₹)	தொடக்க நிலுவை (₹)
+Opening balance	தொடக்க நிலுவை
+Opening Stock Qty	தொடக்க இருப்பு அளவு
+Opening stock	தொடக்க இருப்பு
+Opening stock (how many in the shop now)	தொடக்க இருப்பு (இப்போது கடையில் எத்தனை)
+Opening stock (quick add)	தொடக்க இருப்பு (விரைவுச் சேர்ப்பு)
+Opening hours	திறந்திருக்கும் நேரம்
+Opens a page	ஒரு பக்கத்தைத் திறக்கும்
+Operating Expenses	இயக்கச் செலவுகள்
+Optional — e.g. old batteries exchanged, returned unused parts	விருப்பத்தேர்வு — எ.கா. மாற்றிய பழைய பேட்டரிகள், பயன்படுத்தாமல் திருப்பிய பாகங்கள்
+Order Date	ஆர்டர் தேதி
+Order for how many days of sales?	எத்தனை நாள் விற்பனைக்கு ஆர்டர் செய்ய வேண்டும்?
+Order from	இவரிடம் ஆர்டர் செய்:
+Order on WhatsApp	WhatsApp-இல் ஆர்டர் செய்யுங்கள்
+Orientation	திசை அமைவு
+Other	மற்றவை
+Other Charges	பிற கட்டணங்கள்
+Other Charges ₹	பிற கட்டணங்கள் ₹
+Other charges / round-off ₹	பிற கட்டணங்கள் / முழுமையாக்கல் ₹
+Output GST	வெளியீட்டு GST
+Output − input, before any earlier credit	வெளியீடு − உள்ளீடு, முந்தைய வரவுக்கு முன்
+Outstanding	நிலுவையில்
+PNG (transparent) or JPG recommended. Max 2 MB. You can crop it after choosing. Saved when you press	PNG (ஒளி ஊடுருவும்) அல்லது JPG பரிந்துரைக்கப்படுகிறது. அதிகபட்சம் 2 MB. தேர்ந்தெடுத்த பின் வெட்டலாம். இதை அழுத்தும்போது சேமிக்கப்படும்:
+PROVISIONAL — the day is still open.	தற்காலிகம் — நாள் இன்னும் திறந்துள்ளது.
+Pack	பேக்
+Pack size	பேக் அளவு
+Packed and loose, retail and wholesale — the same good quality every time.	பேக் செய்தவை, உதிரி, சில்லறை, மொத்தம் — ஒவ்வொரு முறையும் அதே நல்ல தரம்.
+Page title	பக்கத் தலைப்பு
+Paid	செலுத்தியது
+Paid (net)	செலுத்தியது (நிகரம்)
+Paid Now ₹	இப்போது செலுத்தியது ₹
+Paid now ₹	இப்போது செலுத்தியது ₹
+Paid To	செலுத்தப்பட்டவர்
+Paid at billing	பில்லிங்கின்போது செலுத்தியது
+Paid at billing ₹	பில்லிங்கின்போது செலுத்தியது ₹
+Paid for goods	பொருட்களுக்குச் செலுத்தியது
+Paid to customer	வாடிக்கையாளருக்குச் செலுத்தியது
+Paid to supplier	சப்ளையருக்குச் செலுத்தியது
+Paid to suppliers	சப்ளையர்களுக்குச் செலுத்தியது
+Paid with purchase entry	கொள்முதல் பதிவுடன் செலுத்தியது
+Paid ·	செலுத்தியது ·
+Paid:	செலுத்தியது:
+Pair	ஜோடி
+Part	உதிரிபாகம்
+Part No.	பாகம் எண்
+Part Number	பாகம் எண்
+Part number	பாகம் எண்
+Part no.	பாகம் எண்
+Part name, part number, or what is the problem	பாகத்தின் பெயர், பாகம் எண், அல்லது என்ன பிரச்சனை
+Part needed:	தேவையான பாகம்:
+Part of day bill	நாள் பில்லின் பகுதி
+Part you need	உங்களுக்குத் தேவையான பாகம்
+Partial	பகுதி
+Particulars	விவரங்கள்
+Parts in stock	இருப்பில் உள்ள உதிரிபாகங்கள்
+Password	கடவுச்சொல்
+Password reset.	கடவுச்சொல் மீட்டமைக்கப்பட்டது.
+Password too short.	கடவுச்சொல் மிகக் குறுகியது.
+Pay Mode	செலுத்தும் முறை
+Pay mode	செலுத்தும் முறை
+Pay by UPI:	UPI மூலம் செலுத்துங்கள்:
+Payee Name	பெறுநர் பெயர்
+Payment	பணம் செலுத்தல்
+Payments	பணம் செலுத்தல்கள்
+Payment QR Image	கட்டண QR படம்
+Payment QR removed.	கட்டண QR நீக்கப்பட்டது.
+Payment direction	பணம் செல்லும் திசை
+Payment due reminder	நிலுவை நினைவூட்டல்
+Payment entry deleted.	பணப் பதிவு நீக்கப்பட்டது.
+Payment made	பணம் செலுத்தப்பட்டது
+Payment of	பணம் செலுத்தல்:
+Payment received	பணம் பெறப்பட்டது
+Payment recorded.	பணம் பதிவு செய்யப்பட்டது.
+Payment to customer	வாடிக்கையாளருக்குப் பணம்
+Payment, UPI QR & bill options	பணம், UPI QR & பில் விருப்பங்கள்
+Pending	நிலுவையில்
+Pending Due	நிலுவைத் தொகை
+Pending amount	நிலுவைத் தொகை
+Pending amount:	நிலுவைத் தொகை:
+Pepper · Jeera · Cardamom	மிளகு · சீரகம் · ஏலக்காய்
+Pepper, cumin, mustard, cardamom, cloves, cinnamon and all whole spices.	மிளகு, சீரகம், கடுகு, ஏலக்காய், கிராம்பு, பட்டை மற்றும் அனைத்து முழு வாசனைப் பொருட்கள்.
+Per day	ஒரு நாளுக்கு
+Period	காலம்
+Period:	காலம்:
+Personal Care	தனிநபர் பராமரிப்பு
+Ph:	தொ.பே:
+Phone	தொலைபேசி
+Phone:	தொலைபேசி:
+Pick an existing supplier, or type a new name to add it.	ஏற்கனவே உள்ள சப்ளையரைத் தேர்ந்தெடுக்கவும், அல்லது புதிய பெயரைத் தட்டச்சு செய்து சேர்க்கவும்.
+Pick an existing supplier.	ஏற்கனவே உள்ள சப்ளையரைத் தேர்ந்தெடுக்கவும்.
+Pick the product the customer buys.	வாடிக்கையாளர் வாங்கும் பொருளைத் தேர்ந்தெடுக்கவும்.
+Pick the products the customer gave you. They are	வாடிக்கையாளர் தந்த பொருட்களைத் தேர்ந்தெடுக்கவும். அவை
+Pick the products the supplier took from your shop. They go	சப்ளையர் உங்கள் கடையிலிருந்து எடுத்த பொருட்களைத் தேர்ந்தெடுக்கவும். அவை
+Pickles & Papad	ஊறுகாய் & அப்பளம்
+Picture	படம்
+Pistons · Rings · Gaskets	பிஸ்டன் · ரிங் · கேஸ்கெட்
+Pistons, rings, valves, gasket kits, timing parts and complete engine overhaul kits.	பிஸ்டன், ரிங், வால்வுகள், கேஸ்கெட் கிட்கள், டைமிங் பாகங்கள் மற்றும் முழு இன்ஜின் ஓவர்ஹால் கிட்கள்.
+Pkt	பாக்கெட்
+Place of supply	வழங்கல் இடம்
+Placeholders:	இட நிரப்பிகள்:
+Please ask the administrator.	நிர்வாகியிடம் கேளுங்கள்.
+Please check:	சரிபார்க்கவும்:
+Please fix:	சரிசெய்யவும்:
+Ponni · Basmati · Idli rice	பொன்னி · பாஸ்மதி · இட்லி அரிசி
+Pooja Items	பூஜைப் பொருட்கள்
+Possible duplicate.	இரட்டிப்பாக இருக்கலாம்.
+Possible matches	பொருந்தக்கூடியவை
+Press F4 to search customer	வாடிக்கையாளரைத் தேட F4 அழுத்தவும்
+Preview	முன்னோட்டம்
+Preview GST Bill	GST பில் முன்னோட்டம்
+Previous month	முந்தைய மாதம்
+Price	விலை
+Prices	விலைகள்
+Price History	விலை வரலாறு
+Price list:	விலைப் பட்டியல்:
+Price updates marked as seen.	விலை மாற்றங்கள் பார்த்ததாகக் குறிக்கப்பட்டன.
+Prices include GST	விலைகளில் GST உட்பட
+Prices subject to change. Taxes as applicable.	விலைகள் மாறக்கூடியவை. வரிகள் பொருந்தும்படி.
+Print	அச்சிடு
+Print debit note	பற்றுக் குறிப்பை அச்சிடு
+Printed on the GST bill under the trade name. Required for dealers.	GST பில்லில் வணிகப் பெயருக்குக் கீழ் அச்சிடப்படும். டீலர்களுக்கு அவசியம்.
+Printed under the QR. Without a QR image, a QR is made from this ID with the amount filled in.	QR-க்குக் கீழ் அச்சிடப்படும். QR படம் இல்லையென்றால், தொகையுடன் இந்த ID-யிலிருந்து QR உருவாகும்.
+Probably left	மீதமிருக்கலாம்
+Product	பொருள்
+Product cards	பொருள் அட்டைகள்
+Product created	பொருள் உருவாக்கப்பட்டது
+Product name	பொருள் பெயர்
+Product name is too long.	பொருள் பெயர் மிக நீளமானது.
+Product not found	பொருள் கிடைக்கவில்லை
+Product updated	பொருள் புதுப்பிக்கப்பட்டது
+Products & Stock	பொருட்கள் & இருப்பு
+Products & pack sizes	பொருட்கள் & பேக் அளவுகள்
+Profit	லாபம்
+Promotion from company	நிறுவன விளம்பரச் சலுகை
+Proper GST Bills	முறையான GST பில்கள்
+Purchase	கொள்முதல்
+Purchase #	கொள்முதல் #
+Purchase Excel	கொள்முதல் Excel
+Purchase Price (₹)	கொள்முதல் விலை (₹)
+Purchase price ₹	கொள்முதல் விலை ₹
+Purchase Register (inward supplies / input tax credit) —	கொள்முதல் பதிவேடு (உள்வரும் சரக்குகள் / உள்ளீட்டு வரி வரவு) —
+Purchase Return	கொள்முதல் திருப்பல்
+Purchase return	கொள்முதல் திருப்பல்
+Purchase not found	கொள்முதல் கிடைக்கவில்லை
+Purchase not found.	கொள்முதல் கிடைக்கவில்லை.
+Purchase recorded from the bill photo. Stock updated.	பில் புகைப்படத்திலிருந்து கொள்முதல் பதிவானது. இருப்பு புதுப்பிக்கப்பட்டது.
+Purchase recorded. Stock updated.	கொள்முதல் பதிவானது. இருப்பு புதுப்பிக்கப்பட்டது.
+Purchase –	கொள்முதல் –
+Purchased	வாங்கியது
+Purchases (input tax credit)	கொள்முதல்கள் (உள்ளீட்டு வரி வரவு)
+Purchases (input tax)	கொள்முதல்கள் (உள்ளீட்டு வரி)
+Purchases by GST rate	GST விகித வாரியாகக் கொள்முதல்கள்
+Purchases in period	காலத்தில் கொள்முதல்கள்
+QR and the amount due next to it (the customer types the amount).	QR மற்றும் அதன் அருகே நிலுவைத் தொகை (வாடிக்கையாளர் தொகையைத் தட்டச்சு செய்வார்).
+QUOTATION	விலைப்புள்ளி
+Quotation	விலைப்புள்ளி
+Qty bought	வாங்கிய அளவு
+Qty to bill	பில் போட வேண்டிய அளவு
+Quality not good	தரம் சரியில்லை
+Quantity	அளவு
+Quick Delivery	விரைவு டெலிவரி
+Quick add item failed:	விரைவுப் பொருள் சேர்ப்பு தோல்வி:
+Quick add product	விரைவாகப் பொருள் சேர்
+Quick add:	விரைவுச் சேர்ப்பு:
+Quick links	விரைவு இணைப்புகள்
+Quick, correct billing	விரைவான, சரியான பில்லிங்
+Quotation not found	விலைப்புள்ளி கிடைக்கவில்லை
+Quotation saved.	விலைப்புள்ளி சேமிக்கப்பட்டது.
+Quote Prefix	விலைப்புள்ளி முன்னொட்டு
+Quote at dealer price	டீலர் விலையில் விலைப்புள்ளி
+Rack / Location	அலமாரி / இடம்
+Rack / shelf	அலமாரி / தட்டு
+Rat / pest damage	எலி / பூச்சி சேதம்
+Rate (+GST)	விலை (+GST)
+Rate +GST	விலை +GST
+Rate (incl. GST)	விலை (GST உட்பட)
+Rate incl. GST	விலை GST உட்பட
+Rate cannot be negative.	விலை எதிர்மறையாக இருக்க முடியாது.
+Rate difference	விலை வேறுபாடு
+Rate is per unit	விலை ஒரு அலகுக்கு
+Rate ₹	விலை ₹
+Rate-wise	விகித வாரியாக
+Rates incl. GST	விலைகள் GST உட்பட
+Rates include GST	விலைகளில் GST உட்பட
+Raw rice, boiled rice, basmati and idli rice in 1 KG to 25 KG bags, plus wheat and millets.	பச்சரிசி, புழுங்கலரிசி, பாஸ்மதி, இட்லி அரிசி 1 கிலோ முதல் 25 கிலோ மூட்டைகளில், கூடவே கோதுமை மற்றும் சிறுதானியங்கள்.
+Read bill	பில்லை வாசி
+Ready Stock	தயார் சரக்கு
+Ready-made art	தயாரான படங்கள்
+Reason	காரணம்
+Reasons	காரணங்கள்
+Reason:	காரணம்:
+Reason / Note	காரணம் / குறிப்பு
+Receipt	ரசீது
+Receipts	ரசீதுகள்
+Receipt PDF save failed:	ரசீது PDF சேமிப்பு தோல்வி:
+Receipt — merged into the day GST bill	ரசீது — நாள் GST பில்லில் இணைக்கப்பட்டது
+Received	பெறப்பட்டது
+Received:	பெறப்பட்டது:
+Received (cash + goods) ·	பெறப்பட்டது (ரொக்கம் + பொருட்கள்) ·
+Received amount	பெற்ற தொகை
+Received from customer	வாடிக்கையாளரிடமிருந்து பெறப்பட்டது
+Received from supplier	சப்ளையரிடமிருந்து பெறப்பட்டது
+Received now	இப்போது பெறப்பட்டது
+Received now ₹	இப்போது பெறப்பட்டது ₹
+Record	பதிவு செய்
+Record Payment Received	பெற்ற பணத்தைப் பதிவு செய்
+Record Payment to Customer	வாடிக்கையாளருக்குச் செலுத்தியதைப் பதிவு செய்
+Record as wastage	வீணானதாகப் பதிவு செய்
+Ref.	குறிப்பு எண்
+Reference	குறிப்பு
+Registered legal name of the business	வணிகத்தின் பதிவுசெய்த சட்டப் பெயர்
+Rejected	நிராகரிக்கப்பட்டது
+Remove	நீக்கு
+Remove all items from this bill?	இந்த பில்லிலிருந்து எல்லாப் பொருட்களையும் நீக்கவா?
+Remove line	வரியை நீக்கு
+Remove logo	லோகோவை நீக்கு
+Remove payment QR	கட்டண QR-ஐ நீக்கு
+Remove signature	கையொப்பத்தை நீக்கு
+Remove stock (−)	இருப்பைக் குறை (−)
+Rename	பெயர் மாற்று
+Reorder	மறு ஆர்டர்
+Reorder Level	மறு ஆர்டர் அளவு
+Reorder level	மறு ஆர்டர் அளவு
+Reorder at	மறு ஆர்டர் அளவு
+Replacement	மாற்றுப் பொருள்
+Report	அறிக்கை
+Reset	மீட்டமை
+Reset PW	கடவுச்சொல் மீட்டமை
+Reset to original	அசல் நிலைக்கு மீட்டமை
+Retail	சில்லறை
+Retail +	சில்லறை +
+Retail only	சில்லறை மட்டும்
+Retail Price (₹)	சில்லறை விலை (₹)
+Retail price ₹	சில்லறை விலை ₹
+Retail ₹	சில்லறை ₹
+Retail and wholesale under one roof All pack sizes, packed and loose GST invoice with every sale UPI, cash and credit for regular shops	ஒரே கூரையின் கீழ் சில்லறையும் மொத்தமும் அனைத்து பேக் அளவுகளும், பேக் மற்றும் உதிரி ஒவ்வொரு விற்பனைக்கும் GST இன்வாய்ஸ் வழக்கமான கடைகளுக்கு UPI, ரொக்கம் மற்றும் கடன்
+Retake photo	மீண்டும் புகைப்படம் எடு
+Retry reading	மீண்டும் வாசிக்க முயற்சி
+Return	திருப்பல்
+Returns	திருப்பல்கள்
+Return No.	திருப்பல் எண்
+Return date	திருப்பிய தேதி
+Return goods	பொருட்களைத் திருப்பு
+Return goods from this bill	இந்த பில்லிலிருந்து பொருட்களைத் திருப்பு
+Return not found	திருப்பல் கிடைக்கவில்லை
+Return not found.	திருப்பல் கிடைக்கவில்லை.
+Return qty	திருப்பும் அளவு
+Return to supplier	சப்ளையருக்குத் திருப்பு
+Returned	திருப்பப்பட்டது
+Returned:	திருப்பப்பட்டது:
+Returned to supplier	சப்ளையருக்குத் திருப்பப்பட்டது
+Returned to suppliers	சப்ளையர்களுக்குத் திருப்பப்பட்டது
+Returns + goods taken	திருப்பல்கள் + எடுத்த பொருட்கள்
+Revenue	வருவாய்
+Review	மதிப்புரை
+Reviews	மதிப்புரைகள்
+Review Bill Photo	பில் புகைப்படத்தைச் சரிபார்
+Rice & Grains	அரிசி & தானியங்கள்
+Rice in every bag size	எல்லா மூட்டை அளவுகளிலும் அரிசி
+Rice, dal, edible oil, masala, spices, tea, snacks and household items — in every pack size from 50 GM to 50 KG. Shops get wholesale rates. Walk in, call or WhatsApp your list.	அரிசி, பருப்பு, சமையல் எண்ணெய், மசாலா, வாசனைப் பொருட்கள், டீ, தின்பண்டங்கள் மற்றும் வீட்டு உபயோகப் பொருட்கள் — 50 கிராம் முதல் 50 கிலோ வரை எல்லா அளவுகளிலும். கடைகளுக்கு மொத்த விலை. நேரில் வாருங்கள், அழையுங்கள் அல்லது உங்கள் பட்டியலை WhatsApp செய்யுங்கள்.
+Role	பங்கு
+Role changed.	பங்கு மாற்றப்பட்டது.
+Role saved.	பங்கு சேமிக்கப்பட்டது.
+Roles & Privileges	பங்குகள் & உரிமைகள்
+Rotate left	இடப்புறம் சுழற்று
+Rotate right	வலப்புறம் சுழற்று
+Round Off	முழுமையாக்கல்
+Round off	முழுமையாக்கல்
+Rupees Only	ரூபாய் மட்டும்
+Running	நடப்பு
+Sale	விற்பனை
+Sales	விற்பனைகள்
+Sale Revenue (taxable)	விற்பனை வருவாய் (வரிக்குட்பட்டது)
+Sale Total	விற்பனை மொத்தம்
+Sales (output tax)	விற்பனைகள் (வெளியீட்டு வரி)
+Sales Excel	விற்பனை Excel
+Sales GST Bills	விற்பனை GST பில்கள்
+Sales Register (outward supplies) —	விற்பனைப் பதிவேடு (வெளிச்செல்லும் சரக்குகள்) —
+Sales bill	விற்பனை பில்
+Sales by GST rate	GST விகித வாரியாக விற்பனைகள்
+Same	அதே
+Same product	அதே பொருள்
+Sample	மாதிரி
+Save & add	சேமித்துச் சேர்
+Save & add to bill	சேமித்து பில்லில் சேர்
+Save Bill	பில்லைச் சேமி
+Save Changes	மாற்றங்களைச் சேமி
+Save changes	மாற்றங்களைச் சேமி
+Save Purchase	கொள்முதலைச் சேமி
+Save Quotation	விலைப்புள்ளியைச் சேமி
+Save as customer	வாடிக்கையாளராகச் சேமி
+Save as new price	புதிய விலையாகச் சேமி
+Save offer	சலுகையைச் சேமி
+Save price	விலையைச் சேமி
+Save product	பொருளைச் சேமி
+Save return — out of stock, off supplier due	திருப்பலைச் சேமி — இருப்பிலிருந்து குறையும், சப்ளையர் நிலுவையிலிருந்து குறையும்
+Save this rate as the product's new price	இந்த விலையைப் பொருளின் புதிய விலையாகச் சேமி
+Save — add to stock & credit customer	சேமி — இருப்பில் சேர்த்து வாடிக்கையாளருக்கு வரவு வை
+Save — take out of stock	சேமி — இருப்பிலிருந்து எடு
+Saved	சேமிக்கப்பட்டது
+Saved as a receipt (26A, 26B…) — merged into one GST bill when the day is closed.	ரசீதாகச் சேமிக்கப்பட்டது (26A, 26B…) — நாள் முடிக்கும்போது ஒரே GST பில்லாக இணையும்.
+Saved as a retail customer	சில்லறை வாடிக்கையாளராகச் சேமிக்கப்பட்டது
+Saved as receipt	ரசீதாகச் சேமிக்கப்பட்டது
+Saved bills are re-made in the new design the next time they are opened.	சேமித்த பில்கள் அடுத்த முறை திறக்கும்போது புதிய வடிவத்தில் உருவாகும்.
+Saved from a bill	பில்லிலிருந்து சேமிக்கப்பட்டது
+Saved, but some pictures were not used:	சேமிக்கப்பட்டது, ஆனால் சில படங்கள் பயன்படுத்தப்படவில்லை:
+Saving…	சேமிக்கிறது…
+Search	தேடு
+Search and pick a product to add it. Product not in the list?	பொருளைத் தேடித் தேர்ந்தெடுத்துச் சேர்க்கவும். பட்டியலில் இல்லையா?
+Search and pick a product. Rate starts at the purchase price — change it to the agreed price.	பொருளைத் தேடித் தேர்ந்தெடுக்கவும். விலை கொள்முதல் விலையில் தொடங்கும் — ஒப்புக்கொண்ட விலைக்கு மாற்றவும்.
+Search and pick the products going back. Better: choose the bill above so the rate and quantities are checked.	திரும்பும் பொருட்களைத் தேடித் தேர்ந்தெடுக்கவும். சிறந்தது: விலையும் அளவும் சரிபார்க்கப்பட மேலே பில்லைத் தேர்ந்தெடுக்கவும்.
+Search and pick the products.	பொருட்களைத் தேடித் தேர்ந்தெடுக்கவும்.
+Search or scan a product to start the bill	பில்லைத் தொடங்க ஒரு பொருளைத் தேடவும் அல்லது ஸ்கேன் செய்யவும்
+Search or scan product — name, size, brand, barcode…	பொருளைத் தேடு அல்லது ஸ்கேன் செய் — பெயர், அளவு, பிராண்ட், பார்கோடு…
+Search other stock item…	வேறு இருப்புப் பொருளைத் தேடு…
+Search pages	பக்கங்களைத் தேடு
+Search part number, name, brand…	பாகம் எண், பெயர், பிராண்ட் தேடு…
+Search product name, brand, barcode, item code…	பொருள் பெயர், பிராண்ட், பார்கோடு, பொருள் குறியீடு தேடு…
+Search product to add — part no., name, brand…	சேர்க்க வேண்டிய பொருளைத் தேடு — பாகம் எண், பெயர், பிராண்ட்…
+Search product — part no., name, brand…	பொருளைத் தேடு — பாகம் எண், பெயர், பிராண்ட்…
+Search stock item…	இருப்புப் பொருளைத் தேடு…
+Searching customers & stock…	வாடிக்கையாளர்கள் & இருப்பைத் தேடுகிறது…
+Second colour	இரண்டாம் நிறம்
+Sections & order	பகுதிகள் & வரிசை
+Sell ₹	விற்பனை ₹
+Send	அனுப்பு
+Send Due Reminder	நிலுவை நினைவூட்டல் அனுப்பு
+Send an enquiry	விசாரணை அனுப்புங்கள்
+Send on WhatsApp	WhatsApp-இல் அனுப்பு
+Send order on WhatsApp	WhatsApp-இல் ஆர்டர் அனுப்புங்கள்
+Send to accountant:	கணக்காளருக்கு அனுப்பு:
+Send us the part name or a photo on WhatsApp — we check stock and reply with the price right away.	பாகத்தின் பெயர் அல்லது புகைப்படத்தை WhatsApp-இல் அனுப்புங்கள் — இருப்பைச் சரிபார்த்து உடனே விலையுடன் பதிலளிக்கிறோம்.
+Send us your grocery list	உங்கள் மளிகைப் பட்டியலை அனுப்புங்கள்
+Send your grocery list — we will reply on WhatsApp with the total and delivery time.	உங்கள் மளிகைப் பட்டியலை அனுப்புங்கள் — மொத்தத் தொகை மற்றும் டெலிவரி நேரத்துடன் WhatsApp-இல் பதிலளிப்போம்.
+Send your list on WhatsApp — we deliver to homes and shops nearby.	உங்கள் பட்டியலை WhatsApp-இல் அனுப்புங்கள் — அருகிலுள்ள வீடுகளுக்கும் கடைகளுக்கும் டெலிவரி செய்கிறோம்.
+Sent At	அனுப்பிய நேரம்
+Sent Log	அனுப்பிய பதிவு
+Service Reminders (Oil / Battery / Tyre)	சர்வீஸ் நினைவூட்டல்கள் (ஆயில் / பேட்டரி / டயர்)
+Service reminder added.	சர்வீஸ் நினைவூட்டல் சேர்க்கப்பட்டது.
+Session expired — reload the page and try again.	அமர்வு காலாவதியானது — பக்கத்தை மீண்டும் ஏற்றி முயற்சிக்கவும்.
+Session expired. Please go back and try again.	அமர்வு காலாவதியானது. பின்சென்று மீண்டும் முயற்சிக்கவும்.
+Set	அமை
+Set Service Reminder (WhatsApp later)	சர்வீஸ் நினைவூட்டல் அமை (பின்னர் WhatsApp)
+Set exact count	சரியான எண்ணிக்கையை அமை
+Settings saved, but the payment QR was not:	அமைப்புகள் சேமிக்கப்பட்டன, ஆனால் கட்டண QR சேமிக்கப்படவில்லை:
+Settings saved, but the logo could not be written (is assets/uploads writable?).	அமைப்புகள் சேமிக்கப்பட்டன, ஆனால் லோகோவை எழுத முடியவில்லை (assets/uploads எழுதக்கூடியதா?).
+Settings saved, but the signature could not be written (is assets/uploads writable?).	அமைப்புகள் சேமிக்கப்பட்டன, ஆனால் கையொப்பத்தை எழுத முடியவில்லை (assets/uploads எழுதக்கூடியதா?).
+Settings → Company	அமைப்புகள் → நிறுவனம்
+Shock absorbers, fork parts, bushes and steering parts for a comfortable ride.	வசதியான பயணத்திற்கு ஷாக் அப்சார்பர், ஃபோர்க் பாகங்கள், புஷ்கள் மற்றும் ஸ்டீயரிங் பாகங்கள்.
+Shocks · Bushes	ஷாக் · புஷ்
+Shop	கடை
+Shop / area	கடை / பகுதி
+Shop / customer	கடை / வாடிக்கையாளர்
+Shop Logo	கடை லோகோ
+Shop expenses	கடைச் செலவுகள்
+Shop owner	கடை உரிமையாளர்
+Shops & families	கடைகள் & குடும்பங்கள்
+Short description	சுருக்க விவரம்
+Short text about the shop	கடையைப் பற்றிய சிறு உரை
+Show	காட்டு
+Show GSTIN	GSTIN காட்டு
+Show Google map	Google வரைபடம் காட்டு
+Show a light / dark switch to visitors	பார்வையாளர்களுக்கு வெளிச்சம் / இருள் மாற்றியைக் காட்டு
+Show due within	இதற்குள் நிலுவையுள்ளவற்றைக் காட்டு
+Show this bill without GST (not saved)	இந்த பில்லை GST இல்லாமல் காட்டு (சேமிக்கப்படாது)
+Shown	காட்டப்படுகிறது
+Shown on the website	இணையதளத்தில் காட்டப்படுகிறது
+Sign in	உள்நுழை
+Sign In	உள்நுழை
+Signature not saved — use a PNG/JPG image under 2 MB.	கையொப்பம் சேமிக்கப்படவில்லை — 2 MB-க்குக் குறைவான PNG/JPG படத்தைப் பயன்படுத்தவும்.
+Signature removed.	கையொப்பம் நீக்கப்பட்டது.
+Small badge text	சிறிய பேட்ஜ் உரை
+Small heading	சிறிய தலைப்பு
+Snacks & Biscuits	தின்பண்டங்கள் & பிஸ்கட்
+Soap · Detergent · Cleaners	சோப் · டிடர்ஜென்ட் · கிளீனர்
+Soaps & Detergents	சோப் & டிடர்ஜென்ட்
+Soaps & Household	சோப் & வீட்டு உபயோகம்
+Spare parts for every ride	ஒவ்வொரு வாகனத்திற்கும் உதிரிபாகங்கள்
+Spare parts shop	உதிரிபாகக் கடை
+Spark plugs, CDI units, relays, switches, horns and wiring harnesses.	ஸ்பார்க் பிளக், CDI யூனிட், ரிலே, ஸ்விட்ச், ஹாரன் மற்றும் வயரிங் ஹார்னஸ்.
+Spark · Wiring · CDI	ஸ்பார்க் · வயரிங் · CDI
+Special rates for shops, hotels and bulk buyers — ask for the wholesale price.	கடைகள், உணவகங்கள் மற்றும் மொத்த வாங்குபவர்களுக்குச் சிறப்பு விலை — மொத்த விலையைக் கேளுங்கள்.
+Spend	செலவு
+Spent (incl. GST)	செலவு (GST உட்பட)
+Spilled / leaked	சிந்தியது / கசிந்தது
+Staff login	ஊழியர் உள்நுழைவு
+Stars	நட்சத்திரங்கள்
+Start	தொடங்கு
+Start with everything allowed	அனைத்தும் அனுமதியுடன் தொடங்கு
+State	மாநிலம்
+State Code	மாநிலக் குறியீடு
+State/UT Tax	மாநில/யூனியன் பிரதேச வரி
+State/UT Tax (₹)	மாநில/யூனியன் பிரதேச வரி (₹)
+Statement	கணக்கு அறிக்கை
+Statement Date	அறிக்கை தேதி
+Statement PDF	கணக்கு அறிக்கை PDF
+Status	நிலை
+Status updated.	நிலை புதுப்பிக்கப்பட்டது.
+Stock / Items	இருப்பு / பொருட்கள்
+Stock adjusted. New balance:	இருப்பு மாற்றப்பட்டது. புதிய இருப்பு:
+Stock history	இருப்பு வரலாறு
+Stock item	இருப்புப் பொருள்
+Stock items	இருப்புப் பொருட்கள்
+Stock thrown away or lost — expired, torn packs, insects, spilled. It goes out of stock and the loss (at purchase price) shows in the report by reason.	தூக்கி எறிந்த அல்லது இழந்த சரக்கு — காலாவதி, கிழிந்த பேக், பூச்சி, சிந்தியது. இருப்பிலிருந்து குறையும், நஷ்டம் (கொள்முதல் விலையில்) காரண வாரியாக அறிக்கையில் தெரியும்.
+Stock:	இருப்பு:
+Story	கதை
+Sub-title	துணைத் தலைப்பு
+Subtotal	துணை மொத்தம்
+Sugar, Jaggery & Salt	சர்க்கரை, வெல்லம் & உப்பு
+
+# ---- S–Z
+Suggested order	பரிந்துரைக்கப்பட்ட ஆர்டர்
+Summary	சுருக்கம்
+Supplier	சப்ளையர்
+Supplier:	சப்ளையர்:
+Supplier Bill No.	சப்ளையர் பில் எண்
+Supplier Dues	சப்ளையர் நிலுவைகள்
+Supplier Item Code	சப்ளையர் பொருள் குறியீடு
+Supplier Ledger	சப்ளையர் கணக்கேடு
+Supplier Ledger →	சப்ளையர் கணக்கேடு →
+Supplier added.	சப்ளையர் சேர்க்கப்பட்டார்.
+Supplier updated.	சப்ளையர் புதுப்பிக்கப்பட்டார்.
+Supplier bill photo	சப்ளையர் பில் புகைப்படம்
+Supplier details	சப்ளையர் விவரங்கள்
+Supplier not found	சப்ளையர் கிடைக்கவில்லை
+Supplier not found.	சப்ளையர் கிடைக்கவில்லை.
+Supplier not set	சப்ளையர் அமைக்கப்படவில்லை
+Supplier owes us	சப்ளையர் நமக்குத் தர வேண்டியது
+Supplier statement →	சப்ளையர் கணக்கு அறிக்கை →
+Suspension	சஸ்பென்ஷன்
+Switch light / dark	வெளிச்சம் / இருள் மாற்று
+Switch off	அணை
+Switch on	இயக்கு
+Switch sections on or off and change their order with the arrows. The top menu follows this order.	பகுதிகளை இயக்கவும் அல்லது அணைக்கவும், அம்புகளால் வரிசையை மாற்றவும். மேல் மெனு இந்த வரிசையைப் பின்பற்றும்.
+TAX INVOICE	வரி இன்வாய்ஸ்
+TOTAL	மொத்தம்
+Total	மொத்தம்
+Total:	மொத்தம்:
+Tag on picture	படத்தில் குறிச்சொல்
+Tagline	விளம்பர வாசகம்
+Take photo	புகைப்படம் எடு
+Taken by supplier	சப்ளையர் எடுத்தது
+Tap the photo to open it full size.	முழு அளவில் திறக்க புகைப்படத்தைத் தட்டவும்.
+Taxable	வரிக்குட்பட்டது
+Taxable Value	வரிக்குட்பட்ட மதிப்பு
+Taxable Value (₹)	வரிக்குட்பட்ட மதிப்பு (₹)
+Taxable value	வரிக்குட்பட்ட மதிப்பு
+Taxable subtotal	வரிக்குட்பட்ட துணை மொத்தம்
+Tea & Coffee	டீ & காபி
+Tea dust, leaf tea and filter coffee powder from the brands you like.	உங்களுக்குப் பிடித்த பிராண்டுகளின் டீ தூள், இலை டீ மற்றும் ஃபில்டர் காபி தூள்.
+Tell us the part and your vehicle — we will reply on WhatsApp with price and availability.	பாகத்தையும் உங்கள் வாகனத்தையும் சொல்லுங்கள் — விலை மற்றும் இருப்புடன் WhatsApp-இல் பதிலளிப்போம்.
+Tell us your vehicle and we find the exact matching part.	உங்கள் வாகனத்தைச் சொல்லுங்கள், சரியாகப் பொருந்தும் பாகத்தைக் கண்டுபிடிக்கிறோம்.
+Test payment	சோதனைக் கட்டணம்
+Text	உரை
+Text under the title	தலைப்பின் கீழ் உரை
+Thank you for your business!	உங்கள் வணிகத்திற்கு நன்றி!
+That bill photo was discarded.	அந்த பில் புகைப்படம் கைவிடப்பட்டது.
+That day	அந்த நாள்
+That line is not on this purchase bill.	அந்த வரி இந்தக் கொள்முதல் பில்லில் இல்லை.
+The bill could not be read automatically.	பில்லைத் தானாக வாசிக்க முடியவில்லை.
+The bill could not be read because of an unexpected error. Enter it by hand, or try again later.	எதிர்பாராத பிழையால் பில்லை வாசிக்க முடியவில்லை. கையால் உள்ளிடவும், அல்லது பின்னர் முயற்சிக்கவும்.
+The bill could not be read because of an unexpected error. Press Retry, or enter it by hand.	எதிர்பாராத பிழையால் பில்லை வாசிக்க முடியவில்லை. மீண்டும் முயற்சி அழுத்தவும், அல்லது கையால் உள்ளிடவும்.
+The bill date does not change	பில் தேதி மாறாது
+The day bill	நாள் பில்
+The grocery shop shops buy from	கடைகள் வாங்கும் மளிகைக் கடை
+The last purchase changed	கடைசிக் கொள்முதல் மாற்றியது
+The offer ends before it starts — check the dates.	சலுகை தொடங்கும் முன்பே முடிகிறது — தேதிகளைச் சரிபார்க்கவும்.
+The page is blocked, so these actions cannot be reached.	பக்கம் தடுக்கப்பட்டுள்ளது, எனவே இந்தச் செயல்களை அடைய முடியாது.
+The parts shop mechanics recommend	மெக்கானிக்குகள் பரிந்துரைக்கும் உதிரிபாகக் கடை
+The photo is sent to Anthropic's Claude service to read the bill. Nothing is saved to purchases or stock until you check the details and confirm.	பில்லை வாசிக்க புகைப்படம் Anthropic-இன் Claude சேவைக்கு அனுப்பப்படும். நீங்கள் விவரங்களைச் சரிபார்த்து உறுதிசெய்யும் வரை கொள்முதலிலோ இருப்பிலோ எதுவும் சேமிக்கப்படாது.
+The photo was not clear enough.	புகைப்படம் போதுமான தெளிவாக இல்லை.
+The purchase could not be saved:	கொள்முதலைச் சேமிக்க முடியவில்லை:
+The stored photo is missing. Please upload it again.	சேமித்த புகைப்படம் காணவில்லை. மீண்டும் பதிவேற்றவும்.
+The supplier has not taken any goods from us	சப்ளையர் நம்மிடமிருந்து எந்தப் பொருளும் எடுக்கவில்லை
+Theme & colours	தீம் & நிறங்கள்
+They found the exact brake shoe for my old bike in two minutes. Very helpful people.	என் பழைய பைக்கிற்கான சரியான பிரேக் ஷூவை இரண்டு நிமிடத்தில் கண்டுபிடித்தார்கள். மிகவும் உதவும் மனிதர்கள்.
+This Financial Year	இந்த நிதியாண்டு
+This Month	இந்த மாதம்
+This bill is already saved.	இந்த பில் ஏற்கனவே சேமிக்கப்பட்டது.
+This bill may already be entered:	இந்த பில் ஏற்கனவே உள்ளிடப்பட்டிருக்கலாம்:
+This is a different bill — save it anyway.	இது வேறு பில் — எப்படியும் சேமி.
+This is the public page people see at	மக்கள் பார்க்கும் பொதுப் பக்கம் இது:
+This supplier was not found in your supplier list. Choose an existing supplier or create a new one.	இந்த சப்ளையர் உங்கள் சப்ளையர் பட்டியலில் இல்லை. ஏற்கனவே உள்ளவரைத் தேர்ந்தெடுக்கவும் அல்லது புதியவரை உருவாக்கவும்.
+Thousands of parts on the shelf — no waiting for orders.	ஆயிரக்கணக்கான உதிரிபாகங்கள் தயாராக — ஆர்டருக்காகக் காத்திருக்க வேண்டாம்.
+Tick points	சரிக்குறிப் புள்ளிகள்
+Time	நேரம்
+Times	முறை
+Tin	டின்
+Tip: the 1st, 7th, 13th … picture is shown big. Shop photos from your phone are fine — they are resized automatically.	குறிப்பு: 1வது, 7வது, 13வது … படம் பெரியதாகக் காட்டப்படும். உங்கள் போனில் எடுத்த கடைப் படங்கள் போதும் — தானாக அளவு மாற்றப்படும்.
+Title	தலைப்பு
+To (supplier):	பெறுநர் (சப்ளையர்):
+To:	பெறுநர்:
+Today	இன்று
+Today:	இன்று:
+Today's reminders	இன்றைய நினைவூட்டல்கள்
+Today's sales	இன்றைய விற்பனை
+Toor dal, urad dal, moong, channa, rajma and more — clean, sorted and fresh.	துவரம் பருப்பு, உளுத்தம் பருப்பு, பாசிப் பருப்பு, கடலை, ராஜ்மா மற்றும் பல — சுத்தமாக, தரம்பிரித்து, புதிதாக.
+Toor · Urad · Moong	துவரை · உளுந்து · பாசிப்பயறு
+Top	மேல்
+Top Pending Customers	அதிக நிலுவையுள்ள வாடிக்கையாளர்கள்
+Total (with GST) — taken off the supplier due	மொத்தம் (GST உடன்) — சப்ளையர் நிலுவையிலிருந்து குறைக்கப்படும்
+Total / closing balance	மொத்தம் / இறுதி நிலுவை
+Total Credit (received, goods)	மொத்த வரவு (பெற்றது, பொருட்கள்)
+Total Debit (bills, paid out)	மொத்தப் பற்று (பில்கள், செலுத்தியது)
+Total GST	மொத்த GST
+Total Quantity	மொத்த அளவு
+Total Sale	மொத்த விற்பனை
+Total Tax	மொத்த வரி
+Total Value	மொத்த மதிப்பு
+Total credited to customer	வாடிக்கையாளருக்கு வரவு வைத்த மொத்தம்
+Total qty	மொத்த அளவு
+Total — taken off what we owe	மொத்தம் — நாம் தர வேண்டியதிலிருந்து குறைக்கப்படும்
+Totals do not match the bill.	மொத்தங்கள் பில்லுடன் பொருந்தவில்லை.
+Trade Name (shop / company name)	வணிகப் பெயர் (கடை / நிறுவனப் பெயர்)
+Trade name	வணிகப் பெயர்
+Trade/Legal name	வணிக/சட்டப் பெயர்
+Transmission parts	டிரான்ஸ்மிஷன் பாகங்கள்
+Transparent PNG works best.	ஒளி ஊடுருவும் PNG சிறந்தது.
+Trusted brands	நம்பகமான பிராண்டுகள்
+Trusted names in every kitchen	ஒவ்வொரு சமையலறையிலும் நம்பகமான பெயர்கள்
+Trusted names, genuine parts	நம்பகமான பெயர்கள், அசல் உதிரிபாகங்கள்
+Turmeric · Chilli · Coriander	மஞ்சள் · மிளகாய் · மல்லி
+Turmeric, chilli, coriander, sambar and chicken masala in 20 GM to 1 KG packs.	மஞ்சள், மிளகாய், மல்லி, சாம்பார் மற்றும் சிக்கன் மசாலா 20 கிராம் முதல் 1 கிலோ பேக்குகளில்.
+Type	வகை
+Type supplier name…	சப்ளையர் பெயரைத் தட்டச்சு செய்…
+Type the product name in the search box above and press	மேலே உள்ள தேடல் பெட்டியில் பொருள் பெயரைத் தட்டச்சு செய்து அழுத்தவும்:
+Type the product name.	பொருள் பெயரைத் தட்டச்சு செய்யவும்.
+Type the reason	காரணத்தைத் தட்டச்சு செய்யவும்
+Type the shop name…	கடைப் பெயரைத் தட்டச்சு செய்…
+Type to search…	தேட தட்டச்சு செய்…
+Type your list or send a photo on WhatsApp — we reply with the total and keep it packed for you.	உங்கள் பட்டியலைத் தட்டச்சு செய்யுங்கள் அல்லது WhatsApp-இல் புகைப்படம் அனுப்புங்கள் — மொத்தத் தொகையுடன் பதிலளித்து பேக் செய்து வைக்கிறோம்.
+Tyre	டயர்
+Tyre reminder	டயர் நினைவூட்டல்
+Tyre rotation	டயர் சுழற்சி
+Unclear on the photo — please check	புகைப்படத்தில் தெளிவில்லை — சரிபார்க்கவும்
+Undo changes	மாற்றங்களைத் திரும்பப் பெறு
+Unfinished bill photos	முடிக்காத பில் புகைப்படங்கள்
+Unit	அலகு
+Unknown entry type.	தெரியாத பதிவு வகை.
+Unpaid	செலுத்தப்படாதது
+Until	வரை
+Up to four numbers shown in the strip under the banner. The first one also floats on the hero picture.	பதாகைக்குக் கீழே உள்ள பட்டையில் நான்கு எண்கள் வரை காட்டப்படும். முதல் எண் முகப்புப் படத்திலும் மிதக்கும்.
+Upcoming	வரவிருப்பவை
+Upcoming Service Reminders	வரவிருக்கும் சர்வீஸ் நினைவூட்டல்கள்
+Upload bill photo	பில் புகைப்படத்தைப் பதிவேற்று
+Upload photo	புகைப்படத்தைப் பதிவேற்று
+Uploading	பதிவேற்றுகிறது
+Use	பயன்படுத்து
+Use that product	அந்தப் பொருளைப் பயன்படுத்து
+Use the small 80 mm receipt instead of the A4 GST invoice	A4 GST இன்வாய்ஸுக்குப் பதில் சிறிய 80 mm ரசீதைப் பயன்படுத்து
+Use whole image	முழுப் படத்தையும் பயன்படுத்து
+User created.	பயனர் உருவாக்கப்பட்டார்.
+User updated.	பயனர் புதுப்பிக்கப்பட்டார்.
+Username	பயனர்பெயர்
+Users	பயனர்கள்
+Users & Roles	பயனர்கள் & பங்குகள்
+Valid Until	செல்லுபடி தேதி
+Valid until:	செல்லுபடி தேதி:
+Value	மதிப்பு
+Vanakkam {name}, this is a gentle reminder from {company}. Your pending balance is Rs.{amount}. Kindly clear it at your convenience. Thank you!	வணக்கம் {name}, இது {company}-இடமிருந்து ஒரு அன்பான நினைவூட்டல். உங்கள் நிலுவைத் தொகை ரூ.{amount}. வசதிப்படி செலுத்தவும். நன்றி!
+Vehicle	வாகனம்
+Vehicle:	வாகனம்:
+Vehicle Model	வாகன மாடல்
+Vehicle No.	வாகன எண்
+View Bill →	பில்லைப் பார் →
+Visit the shop	கடைக்கு வாருங்கள்
+Visit us	எங்களைச் சந்தியுங்கள்
+Walk-in / New	நேரடி / புதியவர்
+Warranty backed	உத்தரவாதத்துடன்
+Was	முன்பு
+Wastage	வீணானவை
+Wastage (cost)	வீணானவை (அடக்க விலை)
+We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.	இந்த இன்வாய்ஸ் குறிப்பிட்ட பொருட்களின் உண்மையான விலையைக் காட்டுகிறது என்றும் அனைத்து விவரங்களும் உண்மையானவை, சரியானவை என்றும் உறுதியளிக்கிறோம்.
+We owe (pending)	நாம் தர வேண்டியது (நிலுவை)
+We owe now:	இப்போது நாம் தர வேண்டியது:
+Website preview	இணையதள முன்னோட்டம்
+Weight loss (loose goods)	எடை இழப்பு (உதிரிப் பொருட்கள்)
+Welcome back	மீண்டும் வருக
+Welcome! Let's make your first bill	வருக! உங்கள் முதல் பில்லை உருவாக்குவோம்
+Well-stocked racks	நிறைந்த அலமாரிகள்
+What is this role for?	இந்தப் பங்கு எதற்கு?
+What our customers say	எங்கள் வாடிக்கையாளர்கள் சொல்வது
+What we sell	நாங்கள் விற்பவை
+WhatsApp Messages	WhatsApp செய்திகள்
+WhatsApp button	WhatsApp பொத்தான்
+WhatsApp number	WhatsApp எண்
+WhatsApp number is not set yet. Please call the shop.	WhatsApp எண் இன்னும் அமைக்கப்படவில்லை. கடையை அழையுங்கள்.
+WhatsApp us	WhatsApp செய்யுங்கள்
+Wheel · Engine	வீல் · இன்ஜின்
+Wheels & tyres	வீல்கள் & டயர்கள்
+When off, staff open	அணைத்திருந்தால், ஊழியர்கள் திறப்பது:
+Which shop got it	எந்தக் கடை பெற்றது
+Which supplier is this? The bill matches more than one possibility, or only weakly — choose below.	இது எந்த சப்ளையர்? பில் ஒன்றுக்கு மேற்பட்டவற்றுடன் பொருந்துகிறது, அல்லது குறைவாகவே பொருந்துகிறது — கீழே தேர்ந்தெடுக்கவும்.
+Who / place	யார் / இடம்
+Whole Spices	முழு வாசனைப் பொருட்கள்
+Whole spices	முழு வாசனைப் பொருட்கள்
+Wholesale	மொத்த விற்பனை
+Wholesale & Retail Grocery	மொத்த & சில்லறை மளிகை
+Wholesale & retail groceries — rice, dal, oil, masala, packed foods. One product in many pack sizes.	மொத்த & சில்லறை மளிகை — அரிசி, பருப்பு, எண்ணெய், மசாலா, பேக் செய்த உணவுகள். ஒரு பொருள் பல பேக் அளவுகளில்.
+Wholesale & retail · Best rates	மொத்தம் & சில்லறை · சிறந்த விலை
+Wholesale (shop)	மொத்தம் (கடை)
+Wholesale Price	மொத்த விலை
+Wholesale Rates	மொத்த விலைகள்
+Wholesale and retail groceries — rice, dal, oil, masala, spices and household needs, with fair weight and honest prices.	மொத்த மற்றும் சில்லறை மளிகை — அரிசி, பருப்பு, எண்ணெய், மசாலா, வாசனைப் பொருட்கள் மற்றும் வீட்டுத் தேவைகள், சரியான எடை மற்றும் நேர்மையான விலையுடன்.
+Wholesale and retail groceries — rice, dal, oil, masala, spices, tea, snacks and household items. Best rates for shops, proper GST bills, home and shop delivery.	மொத்த மற்றும் சில்லறை மளிகை — அரிசி, பருப்பு, எண்ணெய், மசாலா, வாசனைப் பொருட்கள், டீ, தின்பண்டங்கள் மற்றும் வீட்டு உபயோகப் பொருட்கள். கடைகளுக்குச் சிறந்த விலை, முறையான GST பில், வீடு மற்றும் கடைக்கு டெலிவரி.
+Wholesale customers	மொத்த வாடிக்கையாளர்கள்
+Wholesale customers (shops) are billed at each product's Wholesale Price.	மொத்த வாடிக்கையாளர்களுக்கு (கடைகள்) ஒவ்வொரு பொருளின் மொத்த விலையில் பில் போடப்படும்.
+Wholesale rates are the best around, and the 10 + 1 offers help my margin. Bills are always correct.	இங்குள்ள மொத்த விலைகள்தான் சிறந்தவை, 10 + 1 சலுகைகள் என் லாபத்துக்கு உதவுகின்றன. பில்கள் எப்போதும் சரியாக இருக்கும்.
+Wholesale rates for shops All pack sizes Door delivery	கடைகளுக்கு மொத்த விலை அனைத்து பேக் அளவுகளும் வீட்டு டெலிவரி
+Genuine parts Best dealer prices Fast doorstep delivery	அசல் உதிரிபாகங்கள் சிறந்த டீலர் விலைகள் விரைவான வீட்டு டெலிவரி
+Genuine parts from authorised distributors Special dealer and garage pricing GST invoice with every sale UPI, cash and credit for regular customers	அங்கீகரிக்கப்பட்ட விநியோகஸ்தர்களின் அசல் உதிரிபாகங்கள் டீலர் மற்றும் கேரேஜுக்குச் சிறப்பு விலை ஒவ்வொரு விற்பனைக்கும் GST இன்வாய்ஸ் வழக்கமான வாடிக்கையாளர்களுக்கு UPI, ரொக்கம் மற்றும் கடன்
+Why	ஏன்
+Why choose us	எங்களை ஏன் தேர்வு செய்ய வேண்டும்
+Why us	ஏன் நாங்கள்
+Why — by reason	ஏன் — காரண வாரியாக
+Will be uploaded when you press Save	சேமி அழுத்தும்போது பதிவேற்றப்படும்
+With pending balance	நிலுவையுடன்
+Without GST	GST இல்லாமல்
+Workshop support	பட்டறை ஆதரவு
+Wrong item sent	தவறான பொருள் அனுப்பப்பட்டது
+Yesterday	நேற்று
+You are billing	நீங்கள் பில் போடுவது:
+You are not allowed to add suppliers — pick one from the list.	சப்ளையர்களைச் சேர்க்க உங்களுக்கு அனுமதி இல்லை — பட்டியலிலிருந்து தேர்ந்தெடுக்கவும்.
+You are not allowed to:	இதற்கு உங்களுக்கு அனுமதி இல்லை:
+You can see the list but not add entries.	பட்டியலைப் பார்க்கலாம், ஆனால் பதிவுகளைச் சேர்க்க முடியாது.
+You cannot change your own role	உங்கள் சொந்தப் பங்கை மாற்ற முடியாது
+You cannot change your own role.	உங்கள் சொந்தப் பங்கை மாற்ற முடியாது.
+You don't have access to this	இதற்கு உங்களுக்கு அணுகல் இல்லை
+Your list	உங்கள் பட்டியல்
+Your name	உங்கள் பெயர்
+Your neighbourhood grocery wholesaler	உங்கள் அருகிலுள்ள மளிகை மொத்த வியாபாரி
+Your neighbourhood spare parts experts	உங்கள் அருகிலுள்ள உதிரிபாக நிபுணர்கள்
+Your product list is empty — that's fine. Add products while you bill:	உங்கள் பொருள் பட்டியல் காலியாக உள்ளது — பரவாயில்லை. பில் போடும்போதே பொருட்களைச் சேர்க்கலாம்:
+Your role can open Settings but none of its sections. Ask the admin.	உங்கள் பங்கு அமைப்புகளைத் திறக்கலாம், ஆனால் அதன் எந்தப் பகுதியையும் அல்ல. நிர்வாகியிடம் கேளுங்கள்.
+Your role may not record payments.	உங்கள் பங்கு பணம் செலுத்தல்களைப் பதிவு செய்ய முடியாது.
+Your role may not save bills. Ask the admin to allow "Save new bills".	உங்கள் பங்கு பில்களைச் சேமிக்க முடியாது. "புதிய பில்களைச் சேமி" என்பதை அனுமதிக்க நிர்வாகியிடம் கேளுங்கள்.
+Zoom in	பெரிதாக்கு
+Zoom out	சிறிதாக்கு
+active	செயலில்
+inactive	செயலில் இல்லை
+added to stock	இருப்பில் சேர்க்கப்பட்டது
+after discount, before GST	தள்ளுபடிக்குப் பின், GST-க்கு முன்
+allowed	அனுமதி
+before GST	GST-க்கு முன்
+incl. GST	GST உட்பட
+credited to the customer's account	வாடிக்கையாளர் கணக்கில் வரவு வைக்கப்பட்டது
+create new…	புதியது உருவாக்கு…
+customers only	வாடிக்கையாளர்கள் மட்டும்
+days ago	நாட்களுக்கு முன்
+denied only	மறுக்கப்பட்டவை மட்டும்
+disabled	முடக்கப்பட்டது
+due from customer	வாடிக்கையாளரிடமிருந்து வர வேண்டியது
+due today	இன்று செலுத்த வேண்டியது
+due within 7 days	7 நாட்களுக்குள் செலுத்த வேண்டியது
+e.g. Aachi, Sakthi, own brand	எ.கா. ஆச்சி, சக்தி, சொந்த பிராண்ட்
+e.g. Cashier, Store keeper	எ.கா. காசாளர், கிடங்குப் பொறுப்பாளர்
+e.g. Diwali 10 + 1	எ.கா. தீபாவளி 10 + 1
+e.g. Masala & Spices	எ.கா. மசாலா & வாசனைப் பொருட்கள்
+e.g. Turmeric Powder, Ponni Rice, Toor Dal	எ.கா. மஞ்சள் தூள், பொன்னி அரிசி, துவரம் பருப்பு
+e.g. salesman took 2 bags for another shop	எ.கா. விற்பனையாளர் வேறு கடைக்கு 2 மூட்டை எடுத்தார்
+e.g. sent back with the van driver	எ.கா. வேன் ஓட்டுநரிடம் திருப்பி அனுப்பப்பட்டது
+edit	திருத்து
+given free	இலவசமாகக் கொடுத்தது
+go to page…	பக்கத்திற்குச் செல்…
+in stock	இருப்பில்
+in the shop.	கடையில்.
+in this period	இந்தக் காலத்தில்
+left in stock.	இருப்பில் மீதம்.
+matched automatically	தானாகப் பொருந்தியது
+missing	இல்லை
+months	மாதங்கள்
+needs manual entry	கைமுறை பதிவு தேவை
+new item	புதிய பொருள்
+new password	புதிய கடவுச்சொல்
+no email	மின்னஞ்சல் இல்லை
+no phone	தொலைபேசி இல்லை
+no invoice number	இன்வாய்ஸ் எண் இல்லை
+no supplier GSTIN	சப்ளையர் GSTIN இல்லை
+not kept on the server	சர்வரில் வைக்கப்படாது
+open	திறந்துள்ளது
+optional	விருப்பத்தேர்வு
+out of stock	இருப்பில் இல்லை
+pack size	பேக் அளவு
+parts on our shelves	எங்கள் அலமாரிகளில் உதிரிபாகங்கள்
+products on our shelves	எங்கள் அலமாரிகளில் பொருட்கள்
+payable to supplier	சப்ளையருக்குச் செலுத்த வேண்டியது
+receivable from supplier	சப்ளையரிடமிருந்து வர வேண்டியது
+price	விலை
+qty	அளவு
+ready to review	சரிபார்க்கத் தயார்
+received back	திரும்பப் பெறப்பட்டது
+same	அதே
+same as retail	சில்லறை விலையே
+save as new price	புதிய விலையாகச் சேமி
+save bill	பில்லைச் சேமி
+selling price	விற்பனை விலை
+set back to the original.	அசல் நிலைக்கு மீட்டமைக்கப்பட்டது.
+show active	செயலிலுள்ளவற்றைக் காட்டு
+to collect	வசூலிக்க வேண்டியது
+to pay	செலுத்த வேண்டியது
+taken off what we owe	நாம் தர வேண்டியதிலிருந்து குறைக்கப்பட்டது
+taken off what you owe the supplier	சப்ளையருக்கு நீங்கள் தர வேண்டியதிலிருந்து குறைக்கப்பட்டது
+will be on credit	கடனில் இருக்கும்
+· stock value	· இருப்பு மதிப்பு
+· total dues	· மொத்த நிலுவைகள்
+· pending shown	· நிலுவை காட்டப்படுகிறது
+— choose item —	— பொருளைத் தேர்ந்தெடு —
+— choose the supplier —	— சப்ளையரைத் தேர்ந்தெடு —
+— none —	— ஏதுமில்லை —
+— not a customer / walk-in —	— வாடிக்கையாளர் அல்ல / நேரடி —
+— not set —	— அமைக்கப்படவில்லை —
+— select —	— தேர்ந்தெடு —
+← Back	← பின்செல்
+← Upload another	← வேறொன்றைப் பதிவேற்று
+… and	… மற்றும்
+
+# ---- found on the rendered pages
+GST%	GST%
+Staff	ஊழியர்
+Admin	நிர்வாகி
+Owner — everything allowed unless you switch it off	உரிமையாளர் — நீங்கள் அணைக்காதவரை அனைத்தும் அனுமதி
+Counter staff — billing, stock and customers	கவுண்டர் ஊழியர் — பில்லிங், இருப்பு மற்றும் வாடிக்கையாளர்கள்
+built-in	உள்ளமைந்தது
+{n} user · {a} allowed	{n} பயனர் · {a} அனுமதி
+{n} users · {a} allowed	{n} பயனர்கள் · {a} அனுமதி
+/{n} allowed	/{n} அனுமதி
+Copy switches from {role}	{role}-இலிருந்து அமைப்புகளை நகலெடு
+Choose what each role may open and do — page by page, action by action. {n} roles: {list}	ஒவ்வொரு பங்கும் எதைத் திறக்கலாம், செய்யலாம் என்பதைத் தேர்வு செய்யவும் — பக்கம் பக்கமாக, செயல் செயலாக. {n} பங்குகள்: {list}
+Roles & privileges	பங்குகள் & உரிமைகள்
+Open the Dashboard	டாஷ்போர்டைத் திற
+Sales, collections and dues at a glance	விற்பனை, வசூல் மற்றும் நிலுவைகள் ஒரே பார்வையில்
+The fast billing screen	விரைவு பில்லிங் திரை
+Bill list, bill view & PDF	பில் பட்டியல், பில் பார்வை & PDF
+See saved bills, print and download them	சேமித்த பில்களைப் பார், அச்சிடு, பதிவிறக்கு
+Save new bills	புதிய பில்களைச் சேமி
+Full bill form, and saving from Quick Bill	முழு பில் படிவம், விரைவு பில்லிலிருந்து சேமித்தல்
+Save a new product price from a bill	பில்லிலிருந்து புதிய பொருள் விலையைச் சேமி
+The "Save price" option on bill lines	பில் வரிகளில் "விலையைச் சேமி" விருப்பம்
+Edit saved bills	சேமித்த பில்களைத் திருத்து
+Add / remove items on a bill; the bill date stays	பில்லில் பொருட்களைச் சேர் / நீக்கு; பில் தேதி மாறாது
+Cancel / delete bills	பில்களை ரத்து / நீக்கு
+Puts the stock back	இருப்பைத் திரும்ப வைக்கும்
+Day Bills page	நாள் பில்கள் பக்கம்
+Direct-customer receipts of the day	அன்றைய நேரடி வாடிக்கையாளர் ரசீதுகள்
+Close a day bill	நாள் பில்லை முடி
+Makes the GST invoice for the day	அன்றைய GST இன்வாய்ஸை உருவாக்கும்
+Quotation list & view	விலைப்புள்ளி பட்டியல் & பார்வை
+Create quotations	விலைப்புள்ளிகளை உருவாக்கு
+Edit quotations	விலைப்புள்ளிகளைத் திருத்து
+Mark accepted / rejected	ஏற்றது / நிராகரித்தது எனக் குறி
+Convert a quotation to a bill	விலைப்புள்ளியை பில்லாக மாற்று
+Reduces stock	இருப்பைக் குறைக்கும்
+Stock list & item history	இருப்புப் பட்டியல் & பொருள் வரலாறு
+Products, stock levels, movement history	பொருட்கள், இருப்பு அளவுகள், நகர்வு வரலாறு
+Item form and "Add new product" while billing	பொருள் படிவம் மற்றும் பில்லிங்கின்போது "புதிய பொருள் சேர்"
+Edit products & prices	பொருட்கள் & விலைகளைத் திருத்து
+Correct the stock count by hand	இருப்பு எண்ணிக்கையைக் கையால் திருத்து
+Import products from CSV	CSV-இலிருந்து பொருட்களை இறக்கு
+See purchase (cost) prices	கொள்முதல் (அடக்க) விலைகளைப் பார்
+Buy price, stock value and supplier price alerts	வாங்கும் விலை, இருப்பு மதிப்பு மற்றும் சப்ளையர் விலை எச்சரிக்கைகள்
+Purchase list & view	கொள்முதல் பட்டியல் & பார்வை
+Enter purchases	கொள்முதல்களை உள்ளிடு
+Adds stock and updates buy prices	இருப்பைச் சேர்த்து வாங்கும் விலைகளைப் புதுப்பிக்கும்
+Purchase from bill photo	பில் புகைப்படத்திலிருந்து கொள்முதல்
+Purchase returns	கொள்முதல் திருப்பல்கள்
+Send goods back to a supplier (debit note); reduces stock and the supplier due	சப்ளையருக்குப் பொருட்களைத் திருப்பி அனுப்பு (பற்றுக் குறிப்பு); இருப்பையும் சப்ளையர் நிலுவையையும் குறைக்கும்
+Purchase return list & debit notes	கொள்முதல் திருப்பல் பட்டியல் & பற்றுக் குறிப்புகள்
+Customer list, ledger & statement	வாடிக்கையாளர் பட்டியல், கணக்கேடு & கணக்கு அறிக்கை
+Add customers	வாடிக்கையாளர்களைச் சேர்
+Edit customers	வாடிக்கையாளர்களைத் திருத்து
+Receive payments	பணம் பெறு
+From the customer page and the bill page	வாடிக்கையாளர் பக்கம் மற்றும் பில் பக்கத்திலிருந்து
+Pay money to a customer	வாடிக்கையாளருக்குப் பணம் கொடு
+Delete received / paid amounts	பெற்ற / செலுத்திய தொகைகளை நீக்கு
+Record goods from a customer	வாடிக்கையாளரிடமிருந்து பெற்ற பொருட்களைப் பதிவு செய்
+Edit goods entries	பொருள் பதிவுகளைத் திருத்து
+Delete goods entries	பொருள் பதிவுகளை நீக்கு
+Supplier list & ledger	சப்ளையர் பட்டியல் & கணக்கேடு
+Add suppliers	சப்ளையர்களைச் சேர்
+Edit suppliers	சப்ளையர்களைத் திருத்து
+Pay suppliers	சப்ளையர்களுக்குப் பணம் செலுத்து
+Goods taken by a supplier	சப்ளையர் எடுத்த பொருட்கள்
+Supplier takes stock from us; value taken off what we owe	சப்ளையர் நம்மிடமிருந்து சரக்கு எடுக்கிறார்; மதிப்பு நாம் தர வேண்டியதிலிருந்து குறையும்
+Supplier statement PDF	சப்ளையர் கணக்கு அறிக்கை PDF
+Expenses page	செலவுகள் பக்கம்
+Add expenses	செலவுகளைச் சேர்
+Delete expenses	செலவுகளை நீக்கு
+Reminders page	நினைவூட்டல்கள் பக்கம்
+Payment-due and service reminders	நிலுவை மற்றும் சர்வீஸ் நினைவூட்டல்கள்
+Send reminders & update them	நினைவூட்டல்களை அனுப்பு & புதுப்பி
+WhatsApp reminders, mark done / cancelled	WhatsApp நினைவூட்டல்கள், முடிந்தது / ரத்து எனக் குறி
+Record goods given free (offers, samples, gifts)	இலவசமாகக் கொடுத்த பொருட்களைப் பதிவு செய் (சலுகைகள், மாதிரிகள், பரிசுகள்)
+Record expired / damaged / spoiled stock	காலாவதியான / சேதமான / கெட்டுப்போன சரக்கைப் பதிவு செய்
+Offers (buy N get M free)	சலுகைகள் (N வாங்கினால் M இலவசம்)
+Sales, purchase, profit and stock reports	விற்பனை, கொள்முதல், லாபம் மற்றும் இருப்பு அறிக்கைகள்
+GST Monthly & GST export	GST மாதாந்திரம் & GST ஏற்றுமதி
+Stock reports	இருப்பு அறிக்கைகள்
+Spend, reorder, free goods, wastage, expiry	செலவு, மறு ஆர்டர், இலவசப் பொருட்கள், வீணானவை, காலாவதி
+Manage the public website	பொது இணையதளத்தை நிர்வகி
+Theme, colours, text and pictures of the shop website	கடை இணையதளத்தின் தீம், நிறங்கள், உரை மற்றும் படங்கள்
+Open Settings	அமைப்புகளைத் திற
+Company & invoice details	நிறுவனம் & இன்வாய்ஸ் விவரங்கள்
+Name, GSTIN, logo, bank, prefixes	பெயர், GSTIN, லோகோ, வங்கி, முன்னொட்டுகள்
+WhatsApp message templates	WhatsApp செய்தி வார்ப்புருக்கள்
+Expense categories	செலவு வகைகள்
+Users, roles & privileges	பயனர்கள், பங்குகள் & உரிமைகள்
+Add users, reset passwords, change what each role may do	பயனர்களைச் சேர், கடவுச்சொற்களை மீட்டமை, ஒவ்வொரு பங்கும் செய்யக்கூடியதை மாற்று
+Electricity	மின்சாரம்
+Misc	இதர
+Rent	வாடகை
+Repairs	பழுதுபார்ப்பு
+Salary	சம்பளம்
+Stationery	எழுதுபொருட்கள்
+Tea / Food	டீ / உணவு
+Transport	போக்குவரத்து
+DIRECT CUSTOMERS	நேரடி வாடிக்கையாளர்கள் (DIRECT CUSTOMERS)
+change	மாற்று
+. Shop name, logo, phone, email, address and GSTIN come from	. கடைப் பெயர், லோகோ, தொலைபேசி, மின்னஞ்சல், முகவரி மற்றும் GSTIN இதிலிருந்து வருகின்றன:
+— printed on invoices, quotations & reports	— இன்வாய்ஸ்கள், விலைப்புள்ளிகள் & அறிக்கைகளில் அச்சிடப்படும்
+logo	லோகோ
+Authorised Signature	அங்கீகரிக்கப்பட்ட கையொப்பம்
+— printed on the GST invoice PDF	— GST இன்வாய்ஸ் PDF-இல் அச்சிடப்படும்
+GST bills: {x}	GST பில்கள்: {x}
+Ruled table — Sl No, Description of Goods, HSN, GST Rate, Quantity, Rate incl. tax, Rate, per, Amount; discount, CGST, SGST and round off inside the table; HSN tax summary; declaration and bank details.	கோடிட்ட அட்டவணை — வ.எண், பொருள் விவரம், HSN, GST விகிதம், அளவு, வரி உட்பட விலை, விலை, அலகு, தொகை; அட்டவணைக்குள் தள்ளுபடி, CGST, SGST, முழுமையாக்கல்; HSN வரிச் சுருக்கம்; உறுதிமொழி மற்றும் வங்கி விவரங்கள்.
+Invoice Terms & Conditions	இன்வாய்ஸ் விதிமுறைகள் & நிபந்தனைகள்
+UPI Scan & Pay	UPI ஸ்கேன் செய்து செலுத்துங்கள்
+— GPay / PhonePe / Paytm QR printed on bills with the amount due	— GPay / PhonePe / Paytm QR நிலுவைத் தொகையுடன் பில்களில் அச்சிடப்படும்
+— the QR from your GPay / PhonePe / bank app	— உங்கள் GPay / PhonePe / வங்கிச் செயலியின் QR
+Take a screenshot of the QR in GPay (Profile → your QR code), choose it here and crop to just the square code. When a QR image is uploaded, bills print	GPay-இல் QR-ஐ ஸ்கிரீன்ஷாட் எடுத்து (Profile → your QR code), இங்கே தேர்ந்தெடுத்து சதுரக் குறியீடு மட்டும் இருக்கும்படி வெட்டவும். QR படம் பதிவேற்றப்பட்டால், பில்களில் அச்சிடப்படுவது:
+this	இது
+Crop & use	வெட்டிப் பயன்படுத்து
+30 days	30 நாட்கள்
+60 days	60 நாட்கள்
+90 days	90 நாட்கள்
+15 days	15 நாட்கள்
+14 days	14 நாட்கள்
+45 days	45 நாட்கள்
+180 days	180 நாட்கள்
+· WhatsApp click-to-send	· WhatsApp கிளிக் செய்து அனுப்பு
+; merged into one GST bill when the day is closed (	; நாள் முடிக்கும்போது ஒரே GST பில்லாக இணையும் (
+Wholesale (use wholesale price)	மொத்தம் (மொத்த விலையைப் பயன்படுத்து)
+Without the size — the size is added for each pack below (e.g.	அளவு இல்லாமல் — ஒவ்வொரு பேக்கிற்கும் கீழே அளவு சேர்க்கப்படும் (எ.கா.
+). Tamil names are fine.	). தமிழ்ப் பெயர்களும் சரி.
+Pack sizes & prices	பேக் அளவுகள் & விலைகள்
+MRP always includes GST. Wholesale Price = rate for shops buying wholesale (empty = same as retail).	MRP எப்போதும் GST உட்பட. மொத்த விலை = மொத்தமாக வாங்கும் கடைகளுக்கான விலை (காலியாக இருந்தால் = சில்லறை விலையே).
+Wholesale ₹	மொத்தம் ₹
+Kg	கிலோ
+Gm	கிராம்
+Ltr	லிட்டர்
+Ml	மி.லி
+Litre	லிட்டர்
+Metre	மீட்டர்
+Each size has its own stock and prices and shows separately when billing. Loose goods sold by weight: use size	ஒவ்வொரு அளவுக்கும் தனி இருப்பும் விலையும் உண்டு, பில்லிங்கில் தனியாகக் காட்டப்படும். எடைக்கு விற்கும் உதிரிப் பொருட்கள்: இந்த அளவைப் பயன்படுத்தவும்
+, unit	, அலகு
+and bill 0.250 / 1.5 etc. To stop selling a size, untick	மற்றும் 0.250 / 1.5 என பில் போடவும். ஒரு அளவை விற்பதை நிறுத்த, இதன் தேர்வை நீக்கவும்:
+Turmeric, ginger, spices (5%)	மஞ்சள், இஞ்சி, வாசனைப் பொருட்கள் (5%)
+Turmeric powder (5%)	மஞ்சள் தூள் (5%)
+Chilli powder (5%)	மிளகாய்த் தூள் (5%)
+Coriander powder (5%)	மல்லித் தூள் (5%)
+Mixed masala (5%)	கலப்பு மசாலா (5%)
+Rice (0% loose / 5% branded packed)	அரிசி (0% உதிரி / 5% பிராண்ட் பேக்)
+Dal & pulses (0% loose / 5% packed)	பருப்பு வகைகள் (0% உதிரி / 5% பேக்)
+Wheat flour / atta (0% loose / 5% packed)	கோதுமை மாவு / ஆட்டா (0% உதிரி / 5% பேக்)
+Soybean oil (5%)	சோயா எண்ணெய் (5%)
+Groundnut oil (5%)	கடலை எண்ணெய் (5%)
+Sunflower oil (5%)	சூரியகாந்தி எண்ணெய் (5%)
+Ghee (12%)	நெய் (12%)
+Sugar (5%)	சர்க்கரை (5%)
+Salt (0%)	உப்பு (0%)
+Tea (5%)	டீ (5%)
+Coffee (5%)	காபி (5%)
+Biscuits (18%)	பிஸ்கட் (18%)
+Noodles / pasta (18%)	நூடுல்ஸ் / பாஸ்தா (18%)
+Pickles (12%)	ஊறுகாய் (12%)
+Soap (18%)	சோப் (18%)
+Detergent (18%)	டிடர்ஜென்ட் (18%)
+Dry fruits & nuts (5%/12%)	உலர் பழங்கள் & கொட்டைகள் (5%/12%)
+Wholesale customers only	மொத்த வாடிக்கையாளர்கள் மட்டும்
+Retail customers only	சில்லறை வாடிக்கையாளர்கள் மட்டும்
+Retail + Wholesale	சில்லறை + மொத்தம்
+Retail + Dealer	சில்லறை + டீலர்
+Dealers only	டீலர்கள் மட்டும்
+kitchen & shop.	சமையலறைக்கும் கடைக்கும்.
+Wholesale rates for shops	கடைகளுக்கு மொத்த விலை
+All pack sizes	அனைத்து பேக் அளவுகளும்
+Door delivery	வீட்டு டெலிவரி
+Packed & loose, best rates	பேக் & உதிரி, சிறந்த விலை
+We are a family-run grocery shop serving homes, small shops, hotels and canteens. Our shelves carry rice, dal, oil, masala, spices, snacks and household goods in every pack size.	நாங்கள் வீடுகள், சிறு கடைகள், உணவகங்கள் மற்றும் கேன்டீன்களுக்குச் சேவை செய்யும் குடும்பமாக நடத்தும் மளிகைக் கடை. எங்கள் அலமாரிகளில் அரிசி, பருப்பு, எண்ணெய், மசாலா, வாசனைப் பொருட்கள், தின்பண்டங்கள் மற்றும் வீட்டு உபயோகப் பொருட்கள் எல்லா பேக் அளவுகளிலும் உள்ளன.
+Whether you need one packet or a full shop order, we give you the right weight, the right price and a proper bill every time.	ஒரு பாக்கெட் வேண்டுமா அல்லது முழுக் கடை ஆர்டரா, ஒவ்வொரு முறையும் சரியான எடை, சரியான விலை, முறையான பில் தருகிறோம்.
+Retail and wholesale under one roof	ஒரே கூரையின் கீழ் சில்லறையும் மொத்தமும்
+All pack sizes, packed and loose	அனைத்து பேக் அளவுகளும், பேக் மற்றும் உதிரி
+GST invoice with every sale	ஒவ்வொரு விற்பனைக்கும் GST இன்வாய்ஸ்
+UPI, cash and credit for regular shops	வழக்கமான கடைகளுக்கு UPI, ரொக்கம் மற்றும் கடன்
+UPI, cash and credit for regular customers	வழக்கமான வாடிக்கையாளர்களுக்கு UPI, ரொக்கம் மற்றும் கடன்
+Genuine parts from authorised distributors	அங்கீகரிக்கப்பட்ட விநியோகஸ்தர்களின் அசல் உதிரிபாகங்கள்
+Special dealer and garage pricing	டீலர் மற்றும் கேரேஜுக்குச் சிறப்பு விலை
+Best dealer prices	சிறந்த டீலர் விலைகள்
+Fast doorstep delivery	விரைவான வீட்டு டெலிவரி
+{n} out of 5	5-க்கு {n}
+Mon – Sat: 7:00 AM – 9:30 PM	திங்கள் – சனி: காலை 7:00 – இரவு 9:30
+Sunday: 7:00 AM – 1:00 PM	ஞாயிறு: காலை 7:00 – மதியம் 1:00
+Mon – Sat: 9:00 AM – 9:00 PM	திங்கள் – சனி: காலை 9:00 – இரவு 9:00
+Sunday: 9:00 AM – 1:00 PM	ஞாயிறு: காலை 9:00 – மதியம் 1:00
+© {year} {shop}. All rights reserved.	© {year} {shop}. அனைத்து உரிமைகளும் பாதுகாக்கப்பட்டவை.
+Picture	படம்
+{n} bill(s) · GST ₹{x}	{n} பில்(கள்) · GST ₹{x}
+{n} bill(s)	{n} பில்(கள்)
+cash + part payments	ரொக்கம் + பகுதிப் பணம்
+at / below reorder level	மறு ஆர்டர் அளவில் / கீழ்
+Bills · {date}	பில்கள் · {date}
+bills ·	பில்கள் ·
+Search customer — name, phone, shop	வாடிக்கையாளரைத் தேடு — பெயர், தொலைபேசி, கடை
+Customer note (printed under DIRECT CUSTOMERS) — e.g. Ramesh · 98xxxxxxxx · Main Road	வாடிக்கையாளர் குறிப்பு (DIRECT CUSTOMERS கீழ் அச்சிடப்படும்) — எ.கா. ரமேஷ் · 98xxxxxxxx · மெயின் ரோடு
+e.g. Ramesh · 98xxxxxxxx	எ.கா. ரமேஷ் · 98xxxxxxxx
+Enter its	அதன்
+, the	,
+for this bill and	இந்த பில்லுக்கும்
+how many you have	உங்களிடம் எத்தனை உள்ளன
+search ·	தேடல் ·
+customer ·	வாடிக்கையாளர் ·
+as the new	புதியதாக
+· updated when the bill is saved ·	· பில் சேமிக்கும்போது புதுப்பிக்கப்படும் ·
+GST in range: ₹{x}	வரம்பில் GST: ₹{x}
+· one GST bill per day for direct customers	· நேரடி வாடிக்கையாளர்களுக்கு நாளுக்கு ஒரு GST பில்
+Bills for	பில்கள் —
+are printed as receipts	ரசீதுகளாக அச்சிடப்படும்
+. The plain number (	. வெறும் எண் (
+) is kept for that day's GST bill, which merges all its receipts when the day is closed. Other customers' bills meanwhile take the next number. A day left open is closed automatically when billing starts on a later date.	) அன்றைய GST பில்லுக்கு வைக்கப்படும், நாள் முடிக்கும்போது அதன் எல்லா ரசீதுகளும் இணையும். இடையில் மற்ற வாடிக்கையாளர்களின் பில்கள் அடுத்த எண்ணைப் பெறும். திறந்து விடப்பட்ட நாள், பிந்தைய தேதியில் பில்லிங் தொடங்கும்போது தானாக முடிக்கப்படும்.
+Accepted	ஏற்கப்பட்டது
+Sent	அனுப்பப்பட்டது
+Draft	வரைவு
+Cancelled	ரத்து செய்யப்பட்டது
+· stock value ₹{x}	· இருப்பு மதிப்பு ₹{x}
+Upload & Import	பதிவேற்றி இறக்கு
+Existing part numbers are updated (stock untouched); new ones are created with	ஏற்கனவே உள்ள பாகம் எண்கள் புதுப்பிக்கப்படும் (இருப்பு மாறாது); புதியவை இதனுடன் உருவாக்கப்படும்:
+as opening stock.	தொடக்க இருப்பாக.
+Goods handed over without charge — an offer (10 + 1), a sample, a festival gift. They go out of stock and show in the report with the shop and the reason. Offers set up under	கட்டணமின்றி கொடுத்த பொருட்கள் — சலுகை (10 + 1), மாதிரி, பண்டிகைப் பரிசு. இருப்பிலிருந்து குறைந்து, கடை மற்றும் காரணத்துடன் அறிக்கையில் காட்டப்படும். இதில் அமைத்த சலுகைகள்:
+are given automatically when a bill is saved.	பில் சேமிக்கும்போது தானாக வழங்கப்படும்.
+e.g. Diwali gift, new shop opening	எ.கா. தீபாவளிப் பரிசு, புதிய கடை திறப்பு
+e.g. batch B12, found in back store	எ.கா. தொகுதி B12, பின் கிடங்கில் கண்டது
+Example: buy	எடுத்துக்காட்டு: வாங்கு
+packets of 50 GM Turmeric, get	பாக்கெட் 50 கிராம் மஞ்சள், பெறு
+free. When a bill has 10 or more, the free packet is taken out of stock and listed under the shop's name — 20 bought = 2 free.	இலவசம். ஒரு பில்லில் 10 அல்லது அதற்கு மேல் இருந்தால், இலவச பாக்கெட் இருப்பிலிருந்து எடுக்கப்பட்டு கடையின் பெயரில் பதிவாகும் — 20 வாங்கினால் = 2 இலவசம்.
+(empty = the same product)	(காலியாக இருந்தால் = அதே பொருள்)
+— Spend · {range}	— செலவு · {range}
+GST in it ₹{x}	அதில் GST ₹{x}
+purchases − returns	கொள்முதல்கள் − திருப்பல்கள்
+rent, salary …	வாடகை, சம்பளம் …
+Top products by spend	அதிகச் செலவான பொருட்கள்
+Nothing expired or expiring within {n} days — type expiry dates on purchase entries to use this.	{n} நாட்களுக்குள் காலாவதியானது / காலாவதியாகுவது எதுவுமில்லை — இதைப் பயன்படுத்த கொள்முதல் பதிவுகளில் காலாவதி தேதிகளை உள்ளிடவும்.
+From the expiry dates typed on purchase entries. "Probably left" assumes the oldest stock is sold first. Sell these first, return them to the supplier, or record them as wastage.	கொள்முதல் பதிவுகளில் உள்ளிட்ட காலாவதி தேதிகளிலிருந்து. "மீதமிருக்கலாம்" என்பது பழைய சரக்கு முதலில் விற்கப்படும் என்ற அனுமானம். இவற்றை முதலில் விற்கவும், சப்ளையருக்குத் திருப்பவும், அல்லது வீணானதாகப் பதிவு செய்யவும்.
+Suggested qty = average sale of the last {d} days × {e} days + reorder level − stock in hand. Set a product's reorder level on its product page.	பரிந்துரை அளவு = கடந்த {d} நாட்களின் சராசரி விற்பனை × {e} நாட்கள் + மறு ஆர்டர் அளவு − கையிருப்பு. பொருளின் மறு ஆர்டர் அளவை அதன் பக்கத்தில் அமைக்கவும்.
+At or below reorder level — order now ({n})	மறு ஆர்டர் அளவு அல்லது அதற்குக் கீழ் — இப்போது ஆர்டர் செய்யவும் ({n})
+Will reach the reorder level within 7 days ({n})	7 நாட்களுக்குள் மறு ஆர்டர் அளவை எட்டும் ({n})
+Total ₹{a} · Pending ₹{b}	மொத்தம் ₹{a} · நிலுவை ₹{b}
+Total ₹{a}	மொத்தம் ₹{a}
+The private bill-photo folder {dir} is missing or not writable by the web server.	தனிப்பட்ட பில் புகைப்படக் கோப்புறை {dir} இல்லை அல்லது வெப் சர்வரால் எழுத முடியவில்லை.
+works as usual.	வழக்கம் போல் வேலை செய்யும்.
+{n} returns · total ₹{x}	{n} திருப்பல்கள் · மொத்தம் ₹{x}
+Products returned	திருப்பிய பொருட்கள்
+· pending shown ₹{x}	· காட்டப்படும் நிலுவை ₹{x}
+(receipts 26A, 26B … merged into the day's one GST bill; dues & payments still tracked on this customer)	(ரசீதுகள் 26A, 26B … அன்றைய ஒரே GST பில்லில் இணையும்; நிலுவைகளும் பணமும் இந்த வாடிக்கையாளரிடமே கணக்கிடப்படும்)
+if different	வேறுபட்டால்
++ve = customer owes you	+ = வாடிக்கையாளர் உங்களுக்குத் தர வேண்டியது
++ve = you owe them	+ = நீங்கள் அவருக்குத் தர வேண்டியது
+Billed / Paid out · {range}	பில் செய்தது / செலுத்தியது · {range}
+Received (cash + goods) · {range}	பெறப்பட்டது (ரொக்கம் + பொருட்கள்) · {range}
+Closing balance ₹{x}	இறுதி நிலுவை ₹{x}
+Total / Closing balance	மொத்தம் / இறுதி நிலுவை
+Dr = customer owes us · Cr = we owe the customer (advance). Same entries as the Statement PDF.	ப = வாடிக்கையாளர் நமக்குத் தர வேண்டியது · வ = நாம் வாடிக்கையாளருக்குத் தர வேண்டியது (முன்பணம்). கணக்கு அறிக்கை PDF-இல் உள்ள அதே பதிவுகள்.
+Goods from {name}	பொருட்கள் — {name} இடமிருந்து
+, and the total is	, மொத்தம்
+(it reduces what they owe and appears in their statement). Paying them cash for it? Record it on the customer page as	(அவர் தர வேண்டியதைக் குறைத்து, கணக்கு அறிக்கையில் தோன்றும்). இதற்குப் பணம் கொடுக்கிறீர்களா? வாடிக்கையாளர் பக்கத்தில் இவ்வாறு பதிவு செய்யவும்:
+first, then search again.	முதலில், பின்னர் மீண்டும் தேடவும்.
+· total dues ₹{x}	· மொத்த நிலுவைகள் ₹{x}
+Business Report · {range}	வணிக அறிக்கை · {range}
+Period P&L	காலத்தின் லாப நஷ்டம்
+· sales & purchase GST-wise, for the accountant	· கணக்காளருக்கு, GST வாரியாக விற்பனை & கொள்முதல்
+Sales ({n} bills)	விற்பனை ({n} பில்கள்)
+Taxable ₹{x}	வரிக்குட்பட்டது ₹{x}
+Input GST ({n} purchases)	உள்ளீட்டு GST ({n} கொள்முதல்கள்)
+Value ₹{a} · Taxable ₹{b}	மதிப்பு ₹{a} · வரிக்குட்பட்டது ₹{b}
+The auditor PDF has the sales register first, then all {n} GST bills of {month}. It is made when you click, downloaded to your computer, and is	தணிக்கையாளர் PDF-இல் முதலில் விற்பனைப் பதிவேடு, பின்னர் {month}-இன் அனைத்து {n} GST பில்களும் இருக்கும். கிளிக் செய்யும்போது உருவாகி, உங்கள் கணினியில் பதிவிறக்கப்படும், மேலும்
+No GST sales bills in {month}	{month}-இல் GST விற்பனை பில்கள் இல்லை
+No purchases entered for {month}	{month}-க்கு கொள்முதல்கள் உள்ளிடப்படவில்லை
+Buttons, highlights and icons use the main colour; gradients blend into the second colour.	பொத்தான்கள், சிறப்புக் குறிப்புகள், ஐகான்கள் முதன்மை நிறத்தைப் பயன்படுத்தும்; சாய்வுகள் இரண்டாம் நிறத்தில் கலக்கும்.
+Show {section}	{section} காட்டு
+Numbers strip	எண்கள் பட்டை
+(empty = hide)	(காலியாக இருந்தால் = மறை)
+Leave empty to show the	காலியாக விட்டால் இது காட்டப்படும்:
+animated engine artwork	அசையும் இன்ஜின் படம்
+animated grocery artwork	அசையும் மளிகைப் படம்
+(it takes your theme colours). A shop photo works well here.	(உங்கள் தீம் நிறங்களை எடுக்கும்). கடைப் புகைப்படம் இங்கே நன்றாகப் பொருந்தும்.
+e.g. {parts}+	எ.கா. {parts}+
+— each card has an “Ask price” link that opens WhatsApp	— ஒவ்வொரு அட்டையிலும் WhatsApp-ஐத் திறக்கும் “விலை கேளுங்கள்” இணைப்பு உள்ளது
+(empty line = new paragraph)	(காலி வரி = புதிய பத்தி)
+(empty = shop phone)	(காலியாக இருந்தால் = கடை தொலைபேசி)
+(empty = shop address; or type the shop name as on Google Maps)	(காலியாக இருந்தால் = கடை முகவரி; அல்லது Google Maps-இல் உள்ளபடி கடைப் பெயரைத் தட்டச்சு செய்யவும்)
+“Staff login” link in the footer	அடிக்குறிப்பில் “ஊழியர் உள்நுழைவு” இணைப்பு
+directly.	நேரடியாக.
+(browser tab and Google; empty = “{t}”)	(உலாவித் தாவல் மற்றும் Google; காலியாக இருந்தால் = “{t}”)
+{shop} · Genuine Spare Parts	{shop} · அசல் உதிரிபாகங்கள்
+{shop} · Wholesale & Retail Grocery	{shop} · மொத்த & சில்லறை மளிகை
+Racing Orange	ரேசிங் ஆரஞ்சு
+Royal Blue	ராயல் நீலம்
+Always on for Admin — so you cannot lock yourself out.	Admin-க்கு எப்போதும் இயக்கத்தில் — நீங்கள் உங்களையே பூட்டிக்கொள்ள முடியாது.
+Changes save as you switch and apply to these users on their next click. New privileges added in future updates start	மாற்றும்போதே சேமிக்கப்படும், இந்தப் பயனர்களின் அடுத்த கிளிக்கில் பொருந்தும். எதிர்கால மேம்பாடுகளில் வரும் புதிய உரிமைகள் தொடங்கும் நிலை:
+To set up the private photo folder, run on the server:	தனிப்பட்ட புகைப்படக் கோப்புறையை அமைக்க, சர்வரில் இதை இயக்கவும்:
+Brakes	பிரேக்
+Chain	செயின்
+Electrical	மின் பாகம்
+Engine	இன்ஜின்
+Gears	கியர்கள்
+Headlight	ஹெட்லைட்
+Lubricants	லூப்ரிகன்ட்கள்
+Shelves	அலமாரிகள்
+Tools	கருவிகள்
+Wheel	வீல்
+e.g. Selvam Stores, Surandai	எ.கா. செல்வம் ஸ்டோர்ஸ், சுரண்டை
+
+# ---- Settings → Language
+Language	மொழி
+Language & Tamil text	மொழி & தமிழ் உரை
+Default language and Tamil words for the website and admin	இணையதளம் மற்றும் நிர்வாகப் பகுதிக்கான இயல்புநிலை மொழி மற்றும் தமிழ்ச் சொற்கள்
+Default language	இயல்புநிலை மொழி
+Used for the website and the admin until a visitor picks a language with the	பார்வையாளர் இந்த மாற்றியைக் கொண்டு மொழியைத் தேர்ந்தெடுக்கும் வரை இணையதளத்திற்கும் நிர்வாகப் பகுதிக்கும் பயன்படும்:
+switch (each browser remembers its own choice).	(ஒவ்வொரு உலாவியும் தன் தேர்வை நினைவில் வைக்கும்).
+Your website's text in Tamil	உங்கள் இணையதள உரை தமிழில்
+Every text of your website (Admin → Website). The ready-made texts already have Tamil; texts you wrote yourself need yours — until then they show in English. Empty = use the built-in Tamil / English.	உங்கள் இணையதளத்தின் ஒவ்வொரு உரையும் (நிர்வாகம் → இணையதளம்). தயாரான உரைகளுக்கு ஏற்கனவே தமிழ் உள்ளது; நீங்களே எழுதிய உரைகளுக்கு உங்கள் தமிழ் தேவை — அதுவரை ஆங்கிலத்தில் காட்டப்படும். காலியாக இருந்தால் = உள்ளமைந்த தமிழ் / ஆங்கிலம்.
+{n} without Tamil	{n} தமிழ் இல்லாதவை
+Save website Tamil	இணையதளத் தமிழைச் சேமி
+Change or add Tamil words (admin and website)	தமிழ்ச் சொற்களை மாற்று அல்லது சேர் (நிர்வாகம் மற்றும் இணையதளம்)
+One per line:	ஒரு வரிக்கு ஒன்று:
+. The English must be the whole text exactly as it shows on the screen in English	. ஆங்கிலம், திரையில் ஆங்கிலத்தில் தெரிவது போலவே முழு உரையாக இருக்க வேண்டும்
+(e.g.	(எ.கா.
+). Your lines win over the built-in Tamil (	). உங்கள் வரிகள் உள்ளமைந்த தமிழை விட முன்னுரிமை பெறும் (
+phrases in	சொற்றொடர்கள் —
+A line with	இதைக் கொண்ட வரி
+matches any text there:	அங்கே எந்த உரையுடனும் பொருந்தும்:
+Save words	சொற்களைச் சேமி
+Language saved.	மொழி சேமிக்கப்பட்டது.
+Tamil text saved.	தமிழ் உரை சேமிக்கப்பட்டது.
+Remove?	நீக்கவா?
+{n} items · {q} qty	{n} பொருட்கள் · {q} அளவு
+{n} item · {q} qty	{n} பொருள் · {q} அளவு

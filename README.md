@@ -160,6 +160,20 @@ website footer; the old `/vendhan/login.php` redirects there), and every module 
   (unused uploads are deleted on save). Front-end files: `assets/site/site.css`, `assets/site/site.js`.
 - The enquiry form and "Ask price" links open WhatsApp to the shop number (nothing is stored on the server).
 
+## Tamil / English
+
+Every page of the website and the admin has a **தமிழ் | EN** switch (top bar, website menu, sign-in page). Each browser
+remembers its choice; until then the shop default from **Settings → Language** is used.
+
+- Tamil phrases live in `lang/ta.txt` (one line per phrase: `English<TAB>Tamil`; `{x}` matches any text, e.g. a bill number).
+  The finished page is translated on the server (`includes/lang.php`, PHP 8.4 HTML parser); text that scripts add later
+  (popups, search lists, alert / confirm) is translated in the browser by `assets/js/lang.js` from the same dictionary.
+- **Settings → Language** (privilege `settings.language`, off for Staff): default language, Tamil for the website's own
+  text, and the shop's own word changes (saved in the `lang_custom_ta` setting; they win over `lang/ta.txt`).
+- Mark text that must never be translated (names, codes) with `translate="no"`. Use `__('Phrase')` in PHP for text
+  that is not part of a page (e.g. a WhatsApp message).
+- PDFs (bills, statements, GST reports) stay English. The setup wizard (`install.php`) is English only.
+
 ## Modules
 
 | Menu        | What it does |

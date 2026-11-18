@@ -3,7 +3,7 @@ $PAGE_TITLE = 'Settings';
 $NAV = 'settings';
 require_once __DIR__ . '/../../includes/header.php';
 // page: privilege settings.view (checked by header.php); each tab / action has its own privilege
-const SETTINGS_TABS = ['tc' => 'settings.company', 'tm' => 'settings.messages', 'tcat' => 'settings.categories', 'tu' => 'settings.users'];
+const SETTINGS_TABS = ['tc' => 'settings.company', 'tm' => 'settings.messages', 'tcat' => 'settings.categories', 'tl' => 'settings.language', 'tu' => 'settings.users'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $act = post('action');
@@ -11,8 +11,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'company', 'signature_remove', 'payqr_remove', 'logo_remove' => 'settings.company',
         'messages' => 'settings.messages',
         'cat_add', 'cat_del' => 'settings.categories',
+        'lang_default', 'lang_site', 'lang_custom' => 'settings.language',
         default => 'settings.users',
     });
+    if (in_array($act, ['lang_default', 'lang_site', 'lang_custom'], true)) {
+        require_once APP_ROOT . '/includes/site.php';
+        if ($act === 'lang_default') {
+            save_setting('default_lang', isset(LANGS[post('default_lang')]) ? post('default_lang') : 'en');
+            flash('Language saved.');
+        } else {
+            // the shop's own phrases: website text (one box per text) or the free list ("English = Tamil" per line)
+            $custom = lang_custom();
+            $siteKeys = site_texts();
+            if ($act === 'lang_site') {
+                $en = (array) ($_POST['en'] ?? []); $ta = (array) ($_POST['ta'] ?? []);
+                $builtin = lang_file_phrases();
+                foreach ($en as $i => $k) {
+                    $k = lang_key((string) $k);
+                    if ($k === '' || !in_array($k, $siteKeys, true)) continue;
+                    $v = trim(str_replace(["\r", "\n"], ' ', (string) ($ta[$i] ?? '')));
+                    if ($v === '' || $v === ($builtin[$k] ?? null)) unset($custom[$k]); else $custom[$k] = mb_substr($v, 0, 2000);
+                }
+            } else {
+                foreach (array_keys($custom) as $k) if (!in_array($k, $siteKeys, true)) unset($custom[$k]);   // the list replaces the old list
+                foreach (preg_split('/\R/', (string) post('phrases')) as $line) {
+                    if (!str_contains($line, '=')) continue;
+                    [$k, $v] = array_map('trim', explode('=', $line, 2));
+                    $k = lang_key($k);
+                    if ($k !== '' && $v !== '') $custom[$k] = mb_substr($v, 0, 2000);
+                }
+            }
+            ksort($custom);
+            save_setting('lang_custom_ta', json_encode($custom, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+            flash('Tamil text saved.');
+        }
+        redirect('admin/settings/index.php#tl');
+    }
     if ($act === 'company') {
         foreach (['company_name', 'company_address', 'company_phone', 'company_gstin', 'company_state', 'company_state_code',
                   'country_code', 'invoice_prefix', 'quote_prefix', 'invoice_terms', 'bank_details', 'company_email', 'company_tagline'] as $k) {
@@ -145,7 +179,7 @@ $roles = all("SELECT r.*, (SELECT COUNT(*) FROM users u WHERE u.role = r.slug) A
 $roleName = array_column($roles, 'name', 'slug');
 ?>
 <h4 class="mb-3">Settings</h4>
-<?php $first = array_key_first($tabs); $tabLbl = ['tc' => 'Company &amp; Invoice', 'tm' => 'WhatsApp Messages', 'tcat' => 'Expense Categories', 'tu' => 'Users &amp; Roles']; ?>
+<?php $first = array_key_first($tabs); $tabLbl = ['tc' => 'Company &amp; Invoice', 'tm' => 'WhatsApp Messages', 'tcat' => 'Expense Categories', 'tl' => 'Language', 'tu' => 'Users &amp; Roles']; ?>
 <ul class="nav nav-tabs mb-3" role="tablist">
   <?php foreach ($tabs as $t => $_): ?>
   <li class="nav-item"><button class="nav-link<?= $t === $first ? ' active' : '' ?>" data-bs-toggle="tab" data-bs-target="#<?= $t ?>"><?= $tabLbl[$t] ?></button></li>
@@ -300,6 +334,58 @@ $roleName = array_column($roles, 'name', 'slug');
   </div>
 
   <?php endif; ?>
+<?php if (isset($tabs['tl'])):
+  require_once APP_ROOT . '/includes/site.php';
+  $langCustom = lang_custom(); $langBuiltin = lang_file_phrases(); $siteTexts = site_texts();
+  $otherCustom = array_diff_key($langCustom, array_flip($siteTexts));
+  $siteMissing = count(array_filter($siteTexts, fn($k) => !isset($langCustom[$k]) && !isset($langBuiltin[$k]))); ?>
+  <div class="tab-pane fade<?= $first === 'tl' ? ' show active' : '' ?>" id="tl">
+    <form method="post" class="card mb-3" style="max-width:820px"><div class="card-body">
+      <?= csrf_field() ?><input type="hidden" name="action" value="lang_default">
+      <h6 class="mb-1">Default language</h6>
+      <p class="text-muted small mb-2">Used for the website and the admin until a visitor picks a language with the <span translate="no">தமிழ் | EN</span> switch (each browser remembers its own choice).</p>
+      <div class="d-flex flex-wrap gap-3 align-items-center">
+        <?php foreach (LANGS as $k => $label): ?>
+        <div class="form-check mb-0"><input class="form-check-input" type="radio" name="default_lang" id="dl<?= $k ?>" value="<?= $k ?>" <?= setting('default_lang', 'en') === $k ? 'checked' : '' ?>>
+          <label class="form-check-label" for="dl<?= $k ?>" translate="no"><?= e($label) ?></label></div>
+        <?php endforeach; ?>
+        <button class="btn btn-primary btn-sm">Save</button>
+      </div>
+    </div></form>
+
+    <form method="post" class="card mb-3" style="max-width:1100px"><div class="card-body">
+      <?= csrf_field() ?><input type="hidden" name="action" value="lang_site">
+      <h6 class="mb-1">Your website's text in Tamil</h6>
+      <p class="text-muted small mb-2">Every text of your website (Admin → Website). The ready-made texts already have Tamil; texts you wrote yourself need yours —
+        until then they show in English. Empty = use the built-in Tamil / English.
+        <?php if ($siteMissing): ?><span class="badge bg-warning text-dark"><?= $siteMissing ?> without Tamil</span><?php endif; ?></p>
+      <div class="table-responsive"><table class="table table-sm align-middle mb-2">
+        <thead><tr><th style="width:45%">English</th><th translate="no">தமிழ்</th></tr></thead>
+        <tbody>
+        <?php foreach ($siteTexts as $i => $k): $have = $langCustom[$k] ?? ''; $base = $langBuiltin[$k] ?? ''; ?>
+          <tr<?= $have === '' && $base === '' ? ' class="table-warning"' : '' ?>>
+            <td class="small" style="white-space:normal;min-width:220px" translate="no"><?= e($k) ?><input type="hidden" name="en[<?= $i ?>]" value="<?= e($k) ?>"></td>
+            <td style="min-width:260px"><?php $long = mb_strlen($k) > 70; ?>
+              <<?= $long ? 'textarea rows="2"' : 'input' ?> class="form-control form-control-sm" name="ta[<?= $i ?>]" lang="ta" translate="no" placeholder="<?= e($base) ?>"<?= $long ? '>' . e($have) . '</textarea>' : ' value="' . e($have) . '">' ?>
+            </td>
+          </tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table></div>
+      <button class="btn btn-primary">Save website Tamil</button>
+    </div></form>
+
+    <form method="post" class="card" style="max-width:1100px"><div class="card-body">
+      <?= csrf_field() ?><input type="hidden" name="action" value="lang_custom">
+      <h6 class="mb-1">Change or add Tamil words (admin and website)</h6>
+      <p class="text-muted small mb-2">One per line: <code>English = தமிழ்</code>. The English must be the whole text exactly as it shows on the screen in English
+        (e.g. <code>Quick Bill = விரைவு பில்</code>). Your lines win over the built-in Tamil (<?= count($langBuiltin) ?> phrases in <code>lang/ta.txt</code>).
+        A line with <code>{x}</code> matches any text there: <code>Bill {no} saved. = பில் {no} சேமிக்கப்பட்டது.</code></p>
+      <textarea class="form-control font-monospace" name="phrases" rows="8" lang="ta" translate="no" placeholder="Quick Bill = விரைவு பில்"><?php foreach ($otherCustom as $k => $v) echo e($k . ' = ' . $v) . "\n"; ?></textarea>
+      <button class="btn btn-primary mt-2">Save words</button>
+    </div></form>
+  </div>
+<?php endif; ?>
 <?php if (isset($tabs['tu'])): ?>
   <div class="tab-pane fade<?= $first === 'tu' ? ' show active' : '' ?>" id="tu">
     <a class="roles-banner mb-3" href="<?= url('admin/settings/roles.php') ?>">

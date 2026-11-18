@@ -6,6 +6,7 @@
  */
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/site.php';
+lang_start();   // Tamil / English (includes/lang.php)
 
 // brand-new install (no database / no login yet): run the setup wizard first
 try { $needSetup = (int) scalar("SELECT COUNT(*) FROM users") === 0; } catch (Throwable $e) { $needSetup = true; }
@@ -26,7 +27,7 @@ $phoneShow = preg_match('/^\+?91?(\d{5})(\d{5})$/', preg_replace('/[^\d+]/', '',
 $mode = in_array($T['mode'], ['light', 'dark', 'auto'], true) ? $T['mode'] : 'auto';
 $on  = fn(string $k) => !empty($S['sections'][$k]['on']);
 $title = trim((string) $S['seo']['title']) ?: $shop . (is_grocery() ? ' · Wholesale & Retail Grocery' : ' · Genuine Spare Parts');
-$x = fn($v) => e(site_text((string) $v));        // escape + live numbers ({parts} …)
+$x = fn($v) => e(site_text(__((string) $v)));    // translate + escape + live numbers ({parts} …)
 
 // menu: only sections that are switched on and have a heading
 $MENU = ['products' => 'Products', 'services' => 'Why us', 'about' => 'About', 'gallery' => 'Gallery', 'testimonials' => 'Reviews', 'contact' => 'Contact'];
@@ -48,7 +49,7 @@ function sec_hero(array $S, callable $x, callable $wa, string $telHref): void
       <p class="lead rv" style="--d:2"><?= $x($h['subtitle']) ?></p>
       <div class="hero-cta rv" style="--d:3">
         <?php if ($telHref && trim($h['btn1']) !== ''): ?><a class="btn btn-p" href="<?= e($telHref) ?>"><i class="bi bi-telephone-fill"></i><?= $x($h['btn1']) ?></a><?php endif; ?>
-        <?php if (trim($h['btn2']) !== ''): ?><a class="btn btn-wa" href="<?= e($wa(is_grocery() ? 'Hi, I would like to order groceries.' : 'Hi, I need a spare part.')) ?>" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i><?= $x($h['btn2']) ?></a><?php endif; ?>
+        <?php if (trim($h['btn2']) !== ''): ?><a class="btn btn-wa" href="<?= e($wa(__(is_grocery() ? 'Hi, I would like to order groceries.' : 'Hi, I need a spare part.'))) ?>" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i><?= $x($h['btn2']) ?></a><?php endif; ?>
         <a class="btn btn-ghost" href="#products"><i class="bi bi-grid"></i><?= is_grocery() ? 'Browse products' : 'Browse parts' ?></a>
       </div>
       <?php if ($chips = site_lines($h['chips'])): ?>
@@ -288,7 +289,7 @@ function sec_cta(array $S, callable $x, callable $wa): void
   <div class="cta-band rv">
     <svg class="gear-bg" viewBox="0 0 300 300" aria-hidden="true"><path class="spin" d="<?= site_gear_path(150, 150, 140, 118, 16) ?>" fill="#fff"/></svg>
     <div><h2><?= $x($C['title']) ?></h2><p><?= $x($C['text']) ?></p></div>
-    <a class="btn btn-light" href="<?= e($wa(is_grocery() ? 'Hi, I would like to order groceries.' : 'Hi, I need a spare part.')) ?>" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i><?= $x($C['button']) ?></a>
+    <a class="btn btn-light" href="<?= e($wa(__(is_grocery() ? 'Hi, I would like to order groceries.' : 'Hi, I need a spare part.'))) ?>" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i><?= $x($C['button']) ?></a>
   </div>
 </div></section>
 <?php
@@ -342,6 +343,7 @@ function sec_contact(array $S, callable $x, array $c): void
 <?php if ($ogImg = company_logo_url()): ?><meta property="og:image" content="<?= e($ogImg) ?>"><?php endif; ?>
 <?= favicon_tags() ?>
 <?= site_theme_head() ?>
+<?= lang_head() ?>
 <script type="application/ld+json"><?= json_encode(array_filter([
     '@context' => 'https://schema.org', '@type' => 'AutoPartsStore', 'name' => $shop, 'description' => site_text($S['seo']['description']),
     'telephone' => $phone ?: null, 'email' => $email ?: null, 'address' => $address ?: null, 'image' => company_logo_url() ?: null,
@@ -357,6 +359,7 @@ function sec_contact(array $S, callable $x, array $c): void
       <?php foreach ($menu as $k => $label): ?><li><a href="#<?= $k ?>"><?= $label ?></a></li><?php endforeach; ?>
     </ul>
     <div class="nav-actions">
+      <?= lang_switch_html('site-lang') ?>
       <?php if (!empty($T['toggle'])): ?><button class="icon-btn" type="button" id="themeBtn" aria-label="Switch light / dark"><i class="bi bi-moon-stars-fill"></i></button><?php endif; ?>
       <?php if ($telHref): ?><a class="btn btn-p btn-sm nav-call" href="<?= e($telHref) ?>"><i class="bi bi-telephone-fill"></i><?= e($phoneShow) ?></a><?php endif; ?>
       <button class="icon-btn burger" type="button" id="burger" aria-label="Menu" aria-controls="menu" aria-expanded="false"><i class="bi bi-list"></i></button>
@@ -424,7 +427,7 @@ foreach ($S['order'] as $k) {
 
 <div class="fab">
   <button class="top" type="button" aria-label="Back to top"><i class="bi bi-arrow-up"></i></button>
-  <?php if ($waNumber): ?><a href="<?= e($wa(is_grocery() ? 'Hi, I would like to order groceries.' : 'Hi, I need a spare part.')) ?>" target="_blank" rel="noopener" aria-label="Chat on WhatsApp"><i class="bi bi-whatsapp"></i></a><?php endif; ?>
+  <?php if ($waNumber): ?><a href="<?= e($wa(__(is_grocery() ? 'Hi, I would like to order groceries.' : 'Hi, I need a spare part.'))) ?>" target="_blank" rel="noopener" aria-label="Chat on WhatsApp"><i class="bi bi-whatsapp"></i></a><?php endif; ?>
 </div>
 <div class="lightbox" role="dialog" aria-modal="true" aria-label="Picture"><button class="icon-btn" type="button" aria-label="Close"><i class="bi bi-x-lg"></i></button><div><img alt=""><p></p></div></div>
 

@@ -4,7 +4,7 @@ require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/reminder_ticker.php';
 // Buffer the page so redirect() still works after the (large) layout HTML below has been
 // emitted — pages handle their POST after including this file.
-ob_start();
+lang_start();   // also translates the finished page when Tamil is on (includes/lang.php)
 $U = require_login();
 check_csrf();
 // Role privileges: the page's own privilege (permissions.pages) is checked here; actions are checked in the pages.
@@ -106,6 +106,7 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
 <script>const BASE_URL = <?= json_encode(BASE_URL) ?>, CSRF = <?= json_encode(csrf_token()) ?>,
   CAN = <?= json_encode(array_combine($jsPerms = ['items.create', 'bills.price_save', 'items.cost', 'bills.create'], array_map('can', $jsPerms))) ?>;   // privileges the page scripts need</script>
 <script src="<?= url('assets/js/app.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/app.js') ?>"></script>
+<?= lang_head() ?>
 <script src="<?= url('assets/js/lines.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/lines.js') ?>"></script>
 </head>
 <?php $pageIcon = $NAV === 'settings' ? 'bi-gear' : ($links[$NAV][2] ?? ''); ?>
@@ -183,6 +184,7 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
         </button>
         <div class="collapse navbar-collapse" id="navbarTop">
           <ul class="mb-2 navbar-nav ms-auto align-items-center navbar-list mb-lg-0">
+            <li class="nav-item me-2"><?= lang_switch_html('nav-lang') ?></li>
             <li class="nav-item me-2">
               <a class="nav-link nav-finder" href="#" data-finder-open title="Find any page (Ctrl+K)">
                 <i class="bi bi-search"></i><span class="d-none d-xl-inline">Go to…</span><kbd>Ctrl K</kbd>

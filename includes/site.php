@@ -479,9 +479,11 @@ function site_gear_path(float $cx, float $cy, float $ro, float $ri, int $teeth):
 function site_brand_html(string $href = '#home', string $extraClass = '', bool $tag = true): string
 {
     $logo = company_logo_url() ?: default_logo_url();
-    $slogan = $tag ? trim((string) setting('company_tagline', '')) : '';
+    $slogan = $tag ? __(trim((string) setting('company_tagline', ''))) : '';
     $letters = '';
-    foreach (mb_str_split($slogan) as $i => $ch) {
+    // whole characters (grapheme clusters), so Tamil vowel signs stay joined to their letter
+    preg_match_all('/\X/u', $slogan, $gm);
+    foreach ($gm[0] as $i => $ch) {
         $letters .= '<span style="--i:' . $i . '">' . ($ch === ' ' ? '&nbsp;' : e($ch)) . '</span>';
     }
     return '<a class="brand ' . e($extraClass) . '" href="' . e($href) . '">'
@@ -511,7 +513,7 @@ function site_theme_head(): string
         . '<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">' . "\n"
         . '<link href="' . e(url('assets/site/site.css') . '?v=' . $css) . '" rel="stylesheet">' . "\n"
         . '<style>:root{--p:' . $p . ';--p-rgb:' . site_rgb($p) . ';--s:' . $s . ';--s-rgb:' . site_rgb($s) . ';--radius:' . max(0, min(32, (int) $T['radius'])) . 'px;'
-        . '--font:\'' . e($font) . '\',system-ui,-apple-system,\'Segoe UI\',Roboto,sans-serif}</style>' . "\n";
+        . '--site-font:\'' . e($font) . '\';--font:\'' . e($font) . '\',system-ui,-apple-system,\'Segoe UI\',Roboto,sans-serif}</style>' . "\n";
 }
 
 /**
@@ -530,4 +532,34 @@ function site_picture(?string $rel, string $alt = ''): string
         return preg_replace('/<svg\b[^>]*>/', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 450" preserveAspectRatio="xMidYMid slice" class="art-svg" role="img" aria-label="' . e($alt) . '">', $svg, 1);
     }
     return '<img src="' . e(site_img($rel)) . '" alt="' . e($alt) . '" loading="lazy">';
+}
+
+/**
+ * Every piece of website text a visitor reads, in the units it is translated in (one line of a list, one paragraph…),
+ * for Settings → Language. Pictures, icons, colours, brand names, numbers-only values and contact numbers are left out.
+ */
+function site_texts(): array
+{
+    $skip = ['image', 'icon', 'mode', 'primary', 'secondary', 'font', 'radius', 'toggle', 'animations', 'order', 'sections', 'theme',
+             'rating', 'list', 'map', 'whatsapp', 'login_link', 'on'];
+    $lines = ['chips', 'points', 'hours'];
+    $out = [];
+    $walk = function ($v, $key) use (&$walk, &$out, $skip, $lines) {
+        if (is_array($v)) {
+            foreach ($v as $k => $x) if (!is_string($k) || !in_array($k, $skip, true)) $walk($x, is_string($k) ? $k : $key);
+            return;
+        }
+        if (!is_string($v)) return;
+        $parts = in_array($key, $lines, true) ? site_lines($v) : preg_split('/\R\s*\R/', trim($v));
+        foreach ($parts as $p) {
+            $p = lang_key($p);
+            if ($p !== '' && preg_match('/\pL{2}/u', preg_replace('/\{\w+\}/', '', $p))) $out[$p] = true;
+        }
+    };
+    $C = site_content();
+    foreach ($C['order'] as $sec) if (!empty($C['sections'][$sec]['on']) && isset($C[$sec])) $walk($C[$sec], $sec);
+    $walk(['tagline' => (string) setting('company_tagline', '')], 'tagline');   // slogan under the shop name
+    $walk($C['footer'] ?? [], 'footer');
+    $walk($C['seo'] ?? [], 'seo');
+    return array_keys($out);
 }

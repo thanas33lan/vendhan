@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/site.php';   // the login page wears the website's theme (Admin → Website → Theme)
+lang_start();
 
 // brand-new install (no tables or no login yet): run the setup wizard first
 try { $needSetup = (int) scalar("SELECT COUNT(*) FROM users") === 0; } catch (Throwable $e) { $needSetup = true; }
@@ -27,6 +28,7 @@ $gear = fn(int $teeth, float $ro, float $ri) => '<svg viewBox="0 0 300 300" aria
 <title>Sign In &middot; <?= e(company_name()) ?></title>
 <?= favicon_tags() ?>
 <?= site_theme_head() ?>
+<?= lang_head() ?>
 <link href="<?= url('assets/site/login.css') . '?v=' . filemtime(APP_ROOT . '/assets/site/login.css') ?>" rel="stylesheet">
 </head>
 <body class="auth">
@@ -35,6 +37,7 @@ $gear = fn(int $teeth, float $ro, float $ri) => '<svg viewBox="0 0 300 300" aria
   <span class="blob b1"></span><span class="blob b2"></span>
   <div class="auth-top">
     <a href="<?= url('') ?>"><i class="bi bi-arrow-left"></i> Website</a>
+    <?= lang_switch_html('site-lang ms-auto') ?>
     <?php if (!empty($theme['toggle'])): ?><button class="icon-btn" type="button" id="themeBtn" aria-label="Switch light / dark"><i class="bi bi-moon-stars-fill"></i></button><?php endif; ?>
   </div>
 

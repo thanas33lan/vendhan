@@ -833,3 +833,17 @@ html.dark .btn-check:checked + .biz-grocery{background:#12291b} html.dark .btn-c
 body[data-biz="grocery"] .stat-card{border-top:3px solid rgba(217,119,6,.55)}
 body[data-biz="grocery"] .pack-table td{vertical-align:middle}
 .bill-free-line td{background:rgba(22,163,74,.06)}
+
+/* ---- Tamil / English switch in the top bar (includes/lang.php) ---- */
+.nav-lang { display:inline-flex; align-items:center; padding:2px; gap:2px; border-radius:999px; border:1px solid rgba(var(--brand-rgb), .25); background:var(--bs-body-bg, #fff); }
+.nav-lang a { padding:.2rem .6rem; border-radius:999px; font-size:.78rem; font-weight:600; line-height:1.3; color:#5c6670; text-decoration:none; white-space:nowrap; }
+.nav-lang a:hover { color:var(--brand); }
+.nav-lang a.on { background:var(--brand); color:#fff; }
+html.dark .nav-lang { background:transparent; border-color:rgba(255,255,255,.18); }
+html.dark .nav-lang a:not(.on) { color:#c3cad6; }
+/* Tamil words are longer: smaller menu text, allow wrapping in buttons / headers */
+html[lang="ta"] .sidebar .nav-link .item-name { font-size:.84rem; white-space:normal; line-height:1.25; }
+html[lang="ta"] .btn { white-space:normal; }
+html[lang="ta"] .table th { white-space:normal; }
+/* Tamil menu labels need the room the shortcut badges take; shortcuts still work and are listed with "?" */
+html[lang="ta"] .sidebar .nav-link .nav-key { display:none; }
