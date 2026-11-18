@@ -274,9 +274,16 @@ function makeSearchable(sel) {
   new TomSelect(sel, {
     allowEmptyOption: true,          // keep "Walk-in / New", "General / On account" etc. selectable
     maxOptions: null,                // show every match, not just the first 50
-    create: false,
+    // data-create="supplier": a name not in the list can be added — sent as "new:<name>", the server creates it
+    create: sel.dataset.create ? input => ({ value: 'new:' + input.trim(), text: input.trim() + ' (new ' + sel.dataset.create + ')' }) : false,
+    createFilter: input => input.trim().length > 0,
     searchField: ['text'],
     placeholder: sel.dataset.placeholder || 'Type to search…',
+    render: {
+      option_create: (data, escape) => '<div class="create"><i class="bi bi-plus-circle"></i> Add new ' + escape(sel.dataset.create || '') +
+        ': <strong>' + escape(data.input) + '</strong></div>',
+      no_results: sel.dataset.create ? () => null : () => '<div class="no-results">No match</div>',   // with "Add new" there is no dead end
+    },
   });
 }
 

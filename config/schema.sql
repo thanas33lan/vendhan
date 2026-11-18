@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS items (
   name           VARCHAR(180) NOT NULL,
   brand          VARCHAR(100) DEFAULT NULL,
   category       VARCHAR(100) DEFAULT NULL,
+  supplier_id    INT NULL DEFAULT NULL,                -- usual supplier (product form)
   hsn_code       VARCHAR(20)  DEFAULT NULL,
   unit           VARCHAR(20)  NOT NULL DEFAULT 'Nos',
   gst_rate       DECIMAL(5,2) NOT NULL DEFAULT 18.00,
@@ -50,7 +51,7 @@ CREATE TABLE IF NOT EXISTS items (
   active         TINYINT(1) NOT NULL DEFAULT 1,
   created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  INDEX (name), INDEX (brand), INDEX (category), INDEX (mfr_part_no)
+  INDEX (name), INDEX (brand), INDEX (category), INDEX (mfr_part_no), INDEX (supplier_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS stock_movements (
@@ -409,9 +410,10 @@ INSERT INTO permissions (perm, module, module_label, module_icon, label, descrip
 
   ('bills.quick',        'bills',     'Billing',    'bi-receipt',         'Quick Bill', 'The fast billing screen', 'page', 'admin/invoices/quick.php', 200),
   ('bills.view',         'bills',     'Billing',    'bi-receipt',         'Bill list, bill view & PDF', 'See saved bills, print and download them', 'page', 'admin/invoices/index.php,admin/invoices/view.php,admin/invoices/pdf.php', 201),
-  ('bills.create',       'bills',     'Billing',    'bi-receipt',         'Save new bills', 'Full bill form, and saving from Quick Bill', 'action', 'admin/invoices/edit.php', 202),
+  ('bills.create',       'bills',     'Billing',    'bi-receipt',         'Save new bills', 'Full bill form, and saving from Quick Bill', 'action', NULL, 202),
   ('bills.price_save',   'bills',     'Billing',    'bi-receipt',         'Save a new product price from a bill', 'The "Save price" option on bill lines', 'action', NULL, 203),
-  ('bills.delete',       'bills',     'Billing',    'bi-receipt',         'Cancel / delete bills', 'Puts the stock back', 'action', NULL, 204),
+  ('bills.edit',         'bills',     'Billing',    'bi-receipt',         'Edit saved bills', 'Add / remove items on a bill; the bill date stays', 'action', NULL, 204),
+  ('bills.delete',       'bills',     'Billing',    'bi-receipt',         'Cancel / delete bills', 'Puts the stock back', 'action', NULL, 205),
 
   ('daybills.view',      'daybills',  'Day Bills',  'bi-calendar-check',  'Day Bills page', 'Direct-customer receipts of the day', 'page', 'admin/invoices/day_bills.php,admin/invoices/day_bill_pdf.php', 300),
   ('daybills.close',     'daybills',  'Day Bills',  'bi-calendar-check',  'Close a day bill', 'Makes the GST invoice for the day', 'action', NULL, 301),
@@ -471,5 +473,5 @@ ON DUPLICATE KEY UPDATE module = VALUES(module), module_label = VALUES(module_la
 -- Staff keeps exactly what it could do before roles existed (these were admin-only).
 INSERT IGNORE INTO role_permissions (role_id, perm, allowed)
 SELECT r.id, p.perm, 0 FROM roles r JOIN permissions p
-WHERE r.slug = 'staff' AND p.perm IN ('bills.delete', 'payments.delete', 'goods.edit', 'goods.delete', 'expenses.delete',
+WHERE r.slug = 'staff' AND p.perm IN ('bills.edit', 'bills.delete', 'payments.delete', 'goods.edit', 'goods.delete', 'expenses.delete',
   'settings.view', 'settings.company', 'settings.messages', 'settings.categories', 'settings.users', 'site.manage');

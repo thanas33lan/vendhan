@@ -41,6 +41,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $errors = [];
     if ($data['name'] === '') $errors[] = 'Name is required.';
 
+    // Supplier: an existing one (id), or "new:<name>" typed in the box — reuses a supplier of that name, else adds it
+    $sup = trim((string) post('supplier_id'));
+    $newSupplier = null;
+    $data['supplier_id'] = null;
+    if (str_starts_with($sup, 'new:')) {
+        $sname = trim(preg_replace('/\s+/', ' ', substr($sup, 4)));
+        if ($sname !== '') {
+            $found = scalar("SELECT id FROM suppliers WHERE UPPER(TRIM(name)) = UPPER(?) ORDER BY active DESC, id LIMIT 1", [$sname]);
+            if ($found) $data['supplier_id'] = (int) $found;
+            elseif (!can('suppliers.create')) $errors[] = 'You are not allowed to add suppliers — pick one from the list.';
+            else $newSupplier = mb_substr($sname, 0, 150);
+        }
+    } elseif ((int) $sup && scalar("SELECT 1 FROM suppliers WHERE id = ?", [(int) $sup])) {
+        $data['supplier_id'] = (int) $sup;
+    }
+    if (!$errors && $newSupplier !== null) {
+        $data['supplier_id'] = insert('suppliers', ['name' => $newSupplier]);
+        flash('New supplier added: <strong>' . e($newSupplier) . '</strong> — add phone / GSTIN on the <a href="' . url('admin/suppliers/edit.php?id=' . $data['supplier_id']) . '">supplier page</a>.', 'info');
+    }
+
     if (!$errors) {
         if ($id) {
             $oldName = (string) scalar("SELECT name FROM items WHERE id = ?", [$id]);
@@ -74,6 +94,16 @@ foreach (all("SELECT DISTINCT unit FROM items WHERE unit <> '' ORDER BY unit") a
 }
 if (($item['unit'] ?? '') !== '' && !in_array($item['unit'], $units, true)) $units[] = $item['unit'];
 $gstRates = [0, 5, 12, 18, 28];
+
+// Supplier box: the product's supplier; for a product without one, the supplier of its last purchase is suggested
+$supId = (int) ($item['supplier_id'] ?? 0);
+$supFromPurchase = false;
+if (!$supId && $id && $_SERVER['REQUEST_METHOD'] !== 'POST') {
+    $supId = (int) scalar("SELECT p.supplier_id FROM purchase_items pi JOIN purchases p ON p.id = pi.purchase_id
+                            WHERE pi.item_id = ? ORDER BY p.bill_date DESC, p.id DESC LIMIT 1", [$id]);
+    $supFromPurchase = $supId > 0;
+}
+$suppliers = all("SELECT id, name, phone FROM suppliers WHERE active = 1 OR id = ? ORDER BY name", [$supId]);
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h4 class="mb-0"><?= $id ? 'Edit Item' : ($cloneOf ? 'New Item (clone)' : 'New Item') ?></h4>
@@ -100,6 +130,14 @@ $gstRates = [0, 5, 12, 18, 28];
     <div class="col-md-2"><label class="form-label">Category</label>
       <input class="form-control" name="category" value="<?= $v('category') ?>" list="cats"></div>
 
+    <div class="col-md-4"><label class="form-label">Supplier</label>
+      <select class="form-select js-search" name="supplier_id" id="supplierSel" data-placeholder="Type supplier name…"<?= can('suppliers.create') ? ' data-create="supplier"' : '' ?>>
+        <option value="">— not set —</option>
+        <?php foreach ($suppliers as $s): ?>
+          <option value="<?= $s['id'] ?>" <?= $supId === (int) $s['id'] ? 'selected' : '' ?>><?= e($s['name']) ?><?= $s['phone'] ? ' · ' . e($s['phone']) : '' ?></option>
+        <?php endforeach; ?>
+      </select>
+      <small class="text-muted"><?= $supFromPurchase ? 'From the last purchase of this product — saved when you save.' : (can('suppliers.create') ? 'Pick an existing supplier, or type a new name to add it.' : 'Pick an existing supplier.') ?></small></div>
     <div class="col-md-2"><label class="form-label">HSN Code</label>
       <input class="form-control" name="hsn_code" value="<?= $v('hsn_code') ?>"></div>
     <div class="col-md-2"><label class="form-label">Unit</label>

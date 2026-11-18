@@ -194,8 +194,8 @@ test('price saved from a bill is logged in history but not as a notification', f
 test('roles: every privilege allowed unless switched off; staff keeps the old admin-only limits', function () {
     $staff = (int) scalar("SELECT id FROM roles WHERE slug = 'staff'");
     ok($staff > 0, 'staff role seeded');
-    eq((int) scalar("SELECT COUNT(*) FROM permissions"), 48, 'catalogue size');   // 47 + site.manage (V014)
-    ok(isset(role_denied('staff')['bills.delete']) && isset(role_denied('staff')['settings.view']), 'staff limits');
+    eq((int) scalar("SELECT COUNT(*) FROM permissions"), 49, 'catalogue size');   // 47 + site.manage (V014) + bills.edit (V016)
+    ok(isset(role_denied('staff')['bills.delete']) && isset(role_denied('staff')['bills.edit']) && isset(role_denied('staff')['settings.view']), 'staff limits');
     ok(!isset(role_denied('staff')['bills.quick']), 'staff can bill');
     ok(isset(role_denied('staff')['site.manage']), 'staff may not change the website');
     eq(page_perm('admin/site/index.php'), 'site.manage');

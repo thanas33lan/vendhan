@@ -1,7 +1,10 @@
 <?php
-$PAGE_TITLE = 'New Bill';
+$id = (int) ($_GET['id'] ?? 0);   // set = edit an existing bill
+$PAGE_TITLE = $id ? 'Edit Bill' : 'New Bill';
 $NAV = 'invoices';
 require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/invoice_calc.php';
+need($id ? 'bills.edit' : 'bills.create');
 
 $customers = all("SELECT id, name, customer_type, day_bill, phone, whatsapp, gstin, state_code, vehicle_no FROM customers WHERE active = 1 ORDER BY name");
 $preCust = (int) get('customer_id');
@@ -9,6 +12,13 @@ $companyStateCode = setting('company_state_code', '33');
 require_once __DIR__ . '/../../includes/day_bill.php';
 $directId = direct_customer_id();
 if ($n = close_stale_day_bills(today(), (int) $U['id'])) flash("Closed $n earlier day bill" . ($n > 1 ? 's' : '') . ' for direct customers.', 'info');
+
+// Edit: bill number, date, customer and bill type stay as they are; lines, discounts, notes and payment can change.
+$edit = $id ? one("SELECT * FROM invoices WHERE id = ?", [$id]) : null;
+if ($id && !$edit) { flash('Bill not found', 'danger'); redirect('admin/invoices/index.php'); }
+$editDayBill = $edit && $edit['day_bill_id'] ? one("SELECT * FROM day_bills WHERE id = ?", [$edit['day_bill_id']]) : null;
+$editLater = $edit ? (float) scalar("SELECT COALESCE(SUM(amount),0) FROM customer_payments WHERE invoice_id = ?", [$id]) : 0;   // collected after billing
+if ($edit) $preCust = (int) $edit['customer_id'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $lines = [];
@@ -32,27 +42,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $errors = [];
     if (!$lines) $errors[] = 'Add at least one line item.';
 
-    // resolve customer
-    $custId = (int) post('customer_id') ?: null;
-    $custName = trim(post('customer_name'));
-    $custPhone = trim(post('customer_phone'));
-    if (!$custId && $custName !== '' && post('save_customer')) {
-        $custId = insert('customers', [
-            'name' => $custName, 'phone' => $custPhone ?: null, 'whatsapp' => $custPhone ?: null,
-            'gstin' => trim(post('customer_gstin')) ?: null, 'vehicle_no' => strtoupper(trim(post('vehicle_no'))) ?: null,
-            'customer_type' => post('new_dealer') ? 'dealer' : 'retail',
-            'legal_name' => trim(post('customer_legal_name')) ?: null,
-        ]);
+    if ($edit) {
+        $custId = $edit['customer_id'] ? (int) $edit['customer_id'] : null;
+        $custName = $edit['customer_name']; $custPhone = $edit['customer_phone'];
+        $type = $edit['invoice_type'];
+        $isInter = post('is_interstate') ? 1 : 0;
+        if ($editDayBill) $isInter = 0;
+    } else {
+        // resolve customer
+        $custId = (int) post('customer_id') ?: null;
+        $custName = trim(post('customer_name'));
+        $custPhone = trim(post('customer_phone'));
+        if (!$custId && $custName !== '' && post('save_customer')) {
+            $custId = insert('customers', [
+                'name' => $custName, 'phone' => $custPhone ?: null, 'whatsapp' => $custPhone ?: null,
+                'gstin' => trim(post('customer_gstin')) ?: null, 'vehicle_no' => strtoupper(trim(post('vehicle_no'))) ?: null,
+                'customer_type' => post('new_dealer') ? 'dealer' : 'retail',
+                'legal_name' => trim(post('customer_legal_name')) ?: null,
+            ]);
+        }
+        if ($custId) {
+            $c = one("SELECT * FROM customers WHERE id = ?", [$custId]);
+            $custName = $c['name']; $custPhone = $c['whatsapp'] ?: $c['phone'];
+        }
+        $isInter = post('is_interstate') ? 1 : 0;
+        $type = post('invoice_type') === 'non_gst' ? 'non_gst' : 'gst';
+        if (is_direct_sale($custId, $type)) $isInter = 0;   // day-bill receipts: over-the-counter B2C sale, always CGST + SGST
     }
-    if ($custId) {
-        $c = one("SELECT * FROM customers WHERE id = ?", [$custId]);
-        $custName = $c['name']; $custPhone = $c['whatsapp'] ?: $c['phone'];
-    }
-
-    $isInter = post('is_interstate') ? 1 : 0;
-    $type = post('invoice_type') === 'non_gst' ? 'non_gst' : 'gst';
-    $incl = post('prices_include_gst') && $type === 'gst' ? 1 : 0;
-    if (is_direct_sale($custId, $type)) $isInter = 0;   // day-bill receipts: over-the-counter B2C sale, always CGST + SGST   // rates typed including GST (cash bills have no GST)
+    $incl = post('prices_include_gst') && $type === 'gst' ? 1 : 0;   // rates typed including GST (cash bills have no GST)
+    $orderDate = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) post('order_date')) && strtotime(post('order_date')) ? post('order_date') : null;
+    $custNote = $custId && (int) $custId === $directId ? (mb_substr(trim(preg_replace('/\s+/', ' ', (string) post('customer_note'))), 0, 200) ?: null) : null;
 
     if (!$errors) {
         $pdo = db();
@@ -63,100 +82,77 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach ($lines as $l) {
                 if ($l['set_price'] && $l['item_id'] && can('bills.price_save')) $priceUpdates[] = [(int) $l['item_id'], $l['set_price'], $l['rate']];
             }
-            $subtotal = $discountTotal = $taxable = $cgst = $sgst = $igst = 0;
-            foreach ($lines as &$l) {
-                $rate = $type === 'gst' ? $l['gst'] : 0;
-                if ($incl) {
-                    // Rate & discount include GST: the line amount is final, GST is taken out of it.
-                    // Stored rate / discount / taxable are before GST, so the tax invoice prints as usual.
-                    $amt = round(max(0, $l['qty'] * $l['rate'] - $l['disc']), 2);
-                    $ta = round($amt / (1 + $rate / 100), 2);
-                    $tax = $amt - $ta;
-                    $l['rate'] = without_gst($l['rate'], $rate);
-                    $l['disc'] = round($l['disc'] / (1 + $rate / 100), 2);
-                    $gross = $ta + $l['disc'];
-                } else {
-                    $gross = $l['qty'] * $l['rate'];
-                    $ta = max(0, $gross - $l['disc']);
-                    $tax = $ta * $rate / 100;
+            [$lines, $tot] = compute_bill($lines, $type, (bool) $incl, (bool) $isInter, num(post('extra_discount')));
+            $roundedTotal = $tot['total'];
+
+            if ($edit) {
+                $invId = $id;
+                $invNo = $edit['invoice_no'];
+                q("SELECT id FROM invoices WHERE id = ? FOR UPDATE", [$invId]);
+                // "paid at billing" can change; payments collected later stay. Never more paid than the new total.
+                $paid = max(0, min(num(post('paid_amount')), $roundedTotal - $editLater));
+                $old = [];
+                foreach (all("SELECT item_id, qty FROM invoice_items WHERE invoice_id = ? AND item_id IS NOT NULL", [$invId]) as $li) {
+                    $old[(int) $li['item_id']] = ($old[(int) $li['item_id']] ?? 0) + (float) $li['qty'];
                 }
-                $l['_taxable'] = $ta; $l['_tax'] = $tax;
-                $l['_cgst'] = $isInter ? 0 : $tax / 2;
-                $l['_sgst'] = $isInter ? 0 : $tax / 2;
-                $l['_igst'] = $isInter ? $tax : 0;
-                $l['_amount'] = $ta + $tax;
-                $subtotal += $gross; $discountTotal += $l['disc']; $taxable += $ta;
-                $cgst += $l['_cgst']; $sgst += $l['_sgst']; $igst += $l['_igst'];
-            }
-            unset($l);
-            $extraDisc = num(post('extra_discount'));
-            if ($incl && $taxable > 0) {
-                // extra discount was typed including GST: take it off taxable value and GST in proportion
-                $share = min(1, $extraDisc / ($taxable + $cgst + $sgst + $igst));
-                $cgst *= 1 - $share; $sgst *= 1 - $share; $igst *= 1 - $share;
-                $extraDisc = round($taxable * $share, 2);
-            }
-            $taxable -= $extraDisc; // treat extra discount as reducing taxable base roughly
-            // from the rounded figures that get printed, so taxable + GST + round off = total exactly
-            $rawTotal = round($taxable, 2) + round($cgst, 2) + round($sgst, 2) + round($igst, 2);
-            $roundedTotal = round($rawTotal);
-            $roundOff = round($roundedTotal - $rawTotal, 2);
-
-            // DIRECT CUSTOMERS: a receipt (26A, 26B …) of the day bill; everyone else: the next GST bill number
-            $dayBill = is_direct_sale($custId, $type) ? open_day_bill(post('invoice_date') ?: today(), (int) $U['id']) : null;
-            $invNo = $dayBill ? next_receipt_no($dayBill)
-                : ($type === 'gst'
-                    ? next_invoice_no(setting('invoice_prefix', 'VEN'), post('invoice_date') ?: today())
-                    : next_doc_no('invoices', 'invoice_no', setting('invoice_prefix', 'VEN') . '/C'));
-            $paid = min(num(post('paid_amount')), $roundedTotal);
-
-            $invId = insert('invoices', [
-                'invoice_no' => $invNo, 'invoice_type' => $type, 'day_bill_id' => $dayBill['id'] ?? null,
-                'customer_id' => $custId, 'customer_name' => $custName ?: 'Walk-in', 'customer_phone' => $custPhone ?: null,
-                'invoice_date' => post('invoice_date') ?: today(),
-                'order_date'   => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) post('order_date')) && strtotime(post('order_date')) ? post('order_date') : null,
-                'is_interstate' => $isInter, 'prices_include_gst' => $incl,
-                'subtotal' => round($subtotal, 2), 'discount' => round($discountTotal + $extraDisc, 2),
-                'taxable_value' => round($taxable, 2),
-                'cgst' => round($cgst, 2), 'sgst' => round($sgst, 2), 'igst' => round($igst, 2),
-                'round_off' => $roundOff, 'total' => $roundedTotal,
-                'paid_amount' => $paid, 'payment_mode' => post('payment_mode') ?: 'Cash',
-                'status' => $paid <= 0 ? 'unpaid' : ($paid + 0.01 >= $roundedTotal ? 'paid' : 'partial'),
-                'notes' => trim(post('notes')) ?: null,
-                'customer_note' => $custId && (int) $custId === $directId ? (mb_substr(trim(preg_replace('/\s+/', ' ', (string) post('customer_note'))), 0, 200) ?: null) : null,
-                'created_by' => $U['id'],
-            ]);
-
-            foreach ($lines as $l) {
-                insert('invoice_items', [
-                    'invoice_id' => $invId, 'item_id' => $l['item_id'], 'part_number' => $l['pn'] ?: null,
-                    'description' => $l['desc'], 'hsn_code' => $l['hsn'] ?: null,
-                    'qty' => $l['qty'], 'rate' => $l['rate'], 'discount' => $l['disc'], 'gst_rate' => $type === 'gst' ? $l['gst'] : 0,
-                    'taxable_amount' => round($l['_taxable'], 2),
-                    'cgst' => round($l['_cgst'], 2), 'sgst' => round($l['_sgst'], 2), 'igst' => round($l['_igst'], 2),
-                    'amount' => round($l['_amount'], 2),
-                ]);
-                if ($l['item_id']) {
-                    move_stock((int) $l['item_id'], -$l['qty'], 'sale', 'invoice', $invId, 'Bill ' . $invNo);
+                $new = [];
+                foreach ($lines as $l) if ($l['item_id']) $new[(int) $l['item_id']] = ($new[(int) $l['item_id']] ?? 0) + $l['qty'];
+                // stock moves only by the difference per product
+                foreach ($old + $new as $iid => $_) {
+                    $back = round(($old[$iid] ?? 0) - ($new[$iid] ?? 0), 3);
+                    if (abs($back) < 0.0005) continue;
+                    move_stock($iid, $back, $back > 0 ? 'sale_return' : 'sale', 'invoice', $invId, 'Bill ' . $invNo . ' edited');
                 }
-            }
+                q("DELETE FROM invoice_items WHERE invoice_id = ?", [$invId]);
+                q("UPDATE invoices SET " . implode(', ', array_map(fn($k) => "$k = ?", array_keys($tot))) .
+                  ", is_interstate = ?, prices_include_gst = ?, order_date = ?, paid_amount = ?, payment_mode = ?, notes = ?, customer_note = ?, updated_at = NOW() WHERE id = ?",
+                  [...array_values($tot), $isInter, $incl, $orderDate, $paid, post('payment_mode') ?: $edit['payment_mode'] ?: 'Cash',
+                   trim(post('notes')) ?: null, $custNote, $invId]);
+                foreach ($lines as $l) insert('invoice_items', bill_line_row($invId, $l, $type));
+                refresh_invoice_status($invId);
+            } else {
+                // DIRECT CUSTOMERS: a receipt (26A, 26B …) of the day bill; everyone else: the next GST bill number
+                $dayBill = is_direct_sale($custId, $type) ? open_day_bill(post('invoice_date') ?: today(), (int) $U['id']) : null;
+                $invNo = $dayBill ? next_receipt_no($dayBill)
+                    : ($type === 'gst'
+                        ? next_invoice_no(setting('invoice_prefix', 'VEN'), post('invoice_date') ?: today())
+                        : next_doc_no('invoices', 'invoice_no', setting('invoice_prefix', 'VEN') . '/C'));
+                $paid = min(num(post('paid_amount')), $roundedTotal);
 
-            if ($paid > 0 && $custId) {
-                // reflected via invoices.paid_amount; no separate row needed
-            }
-
-            // optional service reminder
-            if (post('rem_type') && $custId) {
-                $months = max(1, (int) post('rem_months') ?: 3);
-                insert('service_reminders', [
-                    'customer_id' => $custId, 'invoice_id' => $invId,
-                    'service_type' => post('rem_type'),
-                    'vehicle_no' => strtoupper(trim(post('vehicle_no'))) ?: ($c['vehicle_no'] ?? null),
-                    'last_service_date' => post('invoice_date') ?: today(),
-                    'due_date' => date('Y-m-d', strtotime("+$months months", strtotime(post('invoice_date') ?: today()))),
-                    'note' => 'Auto-created from bill ' . $invNo,
+                $invId = insert('invoices', [
+                    'invoice_no' => $invNo, 'invoice_type' => $type, 'day_bill_id' => $dayBill['id'] ?? null,
+                    'customer_id' => $custId, 'customer_name' => $custName ?: 'Walk-in', 'customer_phone' => $custPhone ?: null,
+                    'invoice_date' => post('invoice_date') ?: today(),
+                    'order_date'   => $orderDate,
+                    'is_interstate' => $isInter, 'prices_include_gst' => $incl,
+                ] + $tot + [
+                    'paid_amount' => $paid, 'payment_mode' => post('payment_mode') ?: 'Cash',
+                    'status' => $paid <= 0 ? 'unpaid' : ($paid + 0.01 >= $roundedTotal ? 'paid' : 'partial'),
+                    'notes' => trim(post('notes')) ?: null,
+                    'customer_note' => $custNote,
                     'created_by' => $U['id'],
                 ]);
+
+                foreach ($lines as $l) {
+                    insert('invoice_items', bill_line_row($invId, $l, $type));
+                    if ($l['item_id']) {
+                        move_stock((int) $l['item_id'], -$l['qty'], 'sale', 'invoice', $invId, 'Bill ' . $invNo);
+                    }
+                }
+
+                // optional service reminder
+                if (post('rem_type') && $custId) {
+                    $months = max(1, (int) post('rem_months') ?: 3);
+                    insert('service_reminders', [
+                        'customer_id' => $custId, 'invoice_id' => $invId,
+                        'service_type' => post('rem_type'),
+                        'vehicle_no' => strtoupper(trim(post('vehicle_no'))) ?: ($c['vehicle_no'] ?? null),
+                        'last_service_date' => post('invoice_date') ?: today(),
+                        'due_date' => date('Y-m-d', strtotime("+$months months", strtotime(post('invoice_date') ?: today()))),
+                        'note' => 'Auto-created from bill ' . $invNo,
+                        'created_by' => $U['id'],
+                    ]);
+                }
             }
 
             $changedPrices = [];
@@ -168,6 +164,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($changedPrices) {
                 flash('<i class="bi bi-tag-fill"></i> New price saved: ' . implode(', ', array_map(
                     fn($c) => '<strong>' . e($c[0]) . '</strong> ' . ($c[1] === 'dealer' ? 'Dealer' : 'Retail') . ' ' . inr($c[2]) . ' incl. GST', $changedPrices)), 'info');
+            }
+            if ($edit) {
+                require_once __DIR__ . '/../../includes/invoice_pdf.php';
+                delete_invoice_pdf($edit);   // old A4 + receipt PDFs; they are rebuilt from the new lines
+                flash('Bill ' . $invNo . ' updated.' . ($editLater > $roundedTotal + 0.01
+                    ? ' Note: ₹' . money($editLater) . ' was already collected against it — more than the new total ₹' . money($roundedTotal) . '.' : ''),
+                    $editLater > $roundedTotal + 0.01 ? 'warning' : 'success');
+                try {
+                    if ($editDayBill && $editDayBill['status'] === 'closed') save_day_bill_pdf((int) $editDayBill['id']);   // the day's GST bill changes too
+                    elseif (!$editDayBill) save_invoice_pdf($invId);
+                } catch (Throwable $pe) {
+                    flash('Bill saved, but its PDF could not be saved: ' . $pe->getMessage(), 'warning');
+                }
+                redirect('admin/invoices/view.php?id=' . $invId);
             }
             $quick = post('after') === 'quick';   // sent from the Quick Bill screen: go back there, ready for the next bill
             if ($dayBill) {
@@ -186,39 +196,59 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } catch (Throwable $ex) {
             $pdo->rollBack();
             flash('Error: ' . $ex->getMessage(), 'danger');
+            if ($edit) redirect('admin/invoices/edit.php?id=' . $id);
             if (post('after') === 'quick') redirect('admin/invoices/quick.php');   // the quick screen keeps its cart as a draft
         }
     } else {
         foreach ($errors as $er) flash($er, 'danger');
+        if ($edit) redirect('admin/invoices/edit.php?id=' . $id);
         if (post('after') === 'quick') redirect('admin/invoices/quick.php');
     }
 }
+if ($edit) [$editRows, $editExtra] = bill_form_lines($edit, all("SELECT * FROM invoice_items WHERE invoice_id = ? ORDER BY id", [$id]));
 ?>
+<?php if ($edit): ?>
+<h4 class="mb-1">Edit Bill <?= e($edit['invoice_no']) ?></h4>
+<p class="text-muted small mb-3">Add, remove or change items. Bill number, date and customer stay the same; stock is adjusted by the difference.
+  <?php if ($editDayBill && $editDayBill['status'] === 'closed'): ?><br><span class="text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i>
+  This receipt is part of the closed day bill <?= e($editDayBill['invoice_no']) ?> — its GST bill will be rebuilt with these changes.</span><?php endif; ?></p>
+<?php else: ?>
 <h4 class="mb-3">New Bill</h4>
+<?php endif; ?>
 <form method="post" class="card" id="billForm"><div class="card-body">
   <?= csrf_field() ?>
   <div class="row g-3 mb-2">
     <div class="col-md-3"><label class="form-label">Bill Type</label>
-      <select class="form-select" name="invoice_type" id="invType">
-        <option value="gst">GST Invoice</option>
-        <option value="non_gst">Cash Bill (no GST)</option>
+      <select class="form-select" name="invoice_type" id="invType"<?= $edit ? ' disabled' : '' ?>>
+        <?php if (!$edit || $edit['invoice_type'] === 'gst'): ?><option value="gst">GST Invoice</option><?php endif; ?>
+        <?php if (!$edit || $edit['invoice_type'] === 'non_gst'): ?><option value="non_gst">Cash Bill (no GST)</option><?php endif; ?>
       </select></div>
+    <?php if ($edit): ?>
+    <div class="col-md-2"><label class="form-label">Date</label><input type="text" class="form-control" value="<?= date('d-M-Y', strtotime($edit['invoice_date'])) ?>" readonly disabled title="The bill date does not change"></div>
+    <?php else: ?>
     <div class="col-md-2"><label class="form-label">Date</label><input type="date" class="form-control" name="invoice_date" value="<?= today() ?>"></div>
-    <div class="col-md-2"><label class="form-label" title="Customer order date">Order Date</label><input type="date" class="form-control" name="order_date" value="" data-optional>
+    <?php endif; ?>
+    <div class="col-md-2"><label class="form-label" title="Customer order date">Order Date</label><input type="date" class="form-control" name="order_date" value="<?= e($edit['order_date'] ?? '') ?>" data-optional>
       <div class="form-text">Customer's order · optional</div></div>
     <div class="col-md-5">
-      <div class="form-check form-switch mt-2 gstopt"><input type="checkbox" class="form-check-input" name="prices_include_gst" id="inclGst" role="switch">
+      <div class="form-check form-switch mt-2 gstopt"><input type="checkbox" class="form-check-input" name="prices_include_gst" id="inclGst" role="switch"<?= $edit && $edit['prices_include_gst'] ? ' checked' : '' ?>>
         <label class="form-check-label fw-semibold" for="inclGst">Rates include GST</label>
         <small class="text-muted" id="inclHint"></small></div>
-      <div class="form-check"><input type="checkbox" class="form-check-input" name="is_interstate" id="inter">
+      <div class="form-check"><input type="checkbox" class="form-check-input" name="is_interstate" id="inter"<?= $edit && $edit['is_interstate'] ? ' checked' : '' ?><?= $editDayBill ? ' disabled title="Day-bill receipts are always CGST + SGST"' : '' ?>>
         <label class="form-check-label" for="inter">Inter-state sale (charge IGST instead of CGST+SGST)</label></div>
     </div>
   </div>
 
   <div class="row g-3 mb-3 align-items-end">
     <div class="col-md-4"><label class="form-label">Customer</label>
-      <select class="form-select js-search" name="customer_id" id="custSelect">
+      <select class="form-select js-search" name="customer_id" id="custSelect"<?= $edit ? ' disabled' : '' ?>>
+        <?php if ($edit):   // the customer stays: only this bill's customer is listed
+          $ec = $edit['customer_id'] ? one("SELECT id, name, customer_type, day_bill, phone, whatsapp, gstin, state_code, vehicle_no FROM customers WHERE id = ?", [$edit['customer_id']]) : null;
+          $customers = $ec ? [$ec] : []; ?>
+        <?php if (!$ec): ?><option value=""><?= e($edit['customer_name']) ?></option><?php endif; ?>
+        <?php else: ?>
         <option value="">Walk-in / New</option>
+        <?php endif; ?>
         <?php foreach ($customers as $c): ?>
           <option value="<?= $c['id'] ?>" data-phone="<?= e($c['whatsapp'] ?: $c['phone']) ?>" data-state="<?= e($c['state_code']) ?>" data-vehicle="<?= e($c['vehicle_no']) ?>" data-type="<?= e($c['customer_type']) ?>" data-daybill="<?= $c['day_bill'] && trim((string) $c['gstin']) === '' ? 1 : 0 ?>" <?= $preCust === (int) $c['id'] ? 'selected' : '' ?>>
             <?= e($c['name']) ?><?= $c['customer_type'] === 'dealer' ? ' [Dealer]' : '' ?><?= $c['phone'] ? ' · ' . e($c['phone']) : '' ?>
@@ -236,7 +266,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         (<a href="<?= url('admin/invoices/day_bills.php') ?>" target="_blank">Day Bills</a>).</div>
     </div>
     <div class="col-md-4 d-none" id="custNoteWrap"><label class="form-label">Customer Note <span class="fw-normal text-muted">(printed under DIRECT CUSTOMERS)</span></label>
-      <input class="form-control" name="customer_note" id="custNote" maxlength="200" placeholder="e.g. Ramesh · 98xxxxxxxx · TN45 AB 1234"></div>
+      <input class="form-control" name="customer_note" id="custNote" maxlength="200" value="<?= e($edit['customer_note'] ?? '') ?>" placeholder="e.g. Ramesh · 98xxxxxxxx · TN45 AB 1234"></div>
     <div class="col-md-3 newcust"><label class="form-label">Name</label><input class="form-control" name="customer_name" id="custName"></div>
     <div class="col-md-2 newcust"><label class="form-label">Phone</label><input class="form-control" name="customer_phone" id="custPhone"></div>
     <div class="col-md-3 newcust"><label class="form-label">GSTIN</label><input class="form-control" name="customer_gstin"></div>
@@ -264,8 +294,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <div class="row g-3 mt-2">
     <div class="col-md-5">
       <label class="form-label">Notes (on bill)</label>
-      <textarea class="form-control" name="notes" rows="2"></textarea>
-      <div class="border rounded p-2 mt-2 bg-light">
+      <textarea class="form-control" name="notes" rows="2"><?= e($edit['notes'] ?? '') ?></textarea>
+      <div class="border rounded p-2 mt-2 bg-light<?= $edit ? ' d-none' : '' ?>">
         <label class="form-label">Set Service Reminder (WhatsApp later)</label>
         <div class="row g-2">
           <div class="col-6"><select class="form-select form-select-sm" name="rem_type">
@@ -283,23 +313,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       <table class="table table-sm">
         <tr><td>Subtotal</td><td class="num" id="t_sub">0.00</td></tr>
         <tr><td>Line Discounts</td><td class="num" id="t_ldisc">0.00</td></tr>
-        <tr><td>Extra Discount ₹</td><td class="num"><input class="form-control form-control-sm num" name="extra_discount" value="0" oninput="calc()"></td></tr>
+        <tr><td>Extra Discount ₹</td><td class="num"><input class="form-control form-control-sm num" name="extra_discount" value="<?= $edit ? money($editExtra) : 0 ?>" oninput="calc()"></td></tr>
         <tr><td>Taxable Value</td><td class="num" id="t_taxable">0.00</td></tr>
         <tr class="gstrow"><td>CGST</td><td class="num" id="t_cgst">0.00</td></tr>
         <tr class="gstrow"><td>SGST</td><td class="num" id="t_sgst">0.00</td></tr>
         <tr class="gstrow"><td>IGST</td><td class="num" id="t_igst">0.00</td></tr>
         <tr><td>Round Off</td><td class="num" id="t_round">0.00</td></tr>
         <tr class="fw-bold fs-6"><td>Total</td><td class="num" id="t_total">0.00</td></tr>
-        <tr><td>Paid Now ₹</td><td class="num"><input class="form-control form-control-sm num" name="paid_amount" id="paidNow" value="0"></td></tr>
+        <?php if ($edit && $editLater > 0): ?><tr><td>Collected later</td><td class="num"><?= money($editLater) ?></td></tr><?php endif; ?>
+        <tr><td><?= $edit ? 'Paid at billing ₹' : 'Paid Now ₹' ?></td><td class="num"><input class="form-control form-control-sm num" name="paid_amount" id="paidNow" value="<?= $edit ? money($edit['paid_amount']) : 0 ?>"></td></tr>
         <tr><td>Mode</td><td><select class="form-select form-select-sm" name="payment_mode">
-          <option>Cash</option><option>UPI</option><option>Card</option><option>Bank Transfer</option><option>Credit</option></select></td></tr>
+          <?php foreach (['Cash', 'UPI', 'Card', 'Bank Transfer', 'Credit'] as $pm): ?><option<?= $edit && $edit['payment_mode'] === $pm ? ' selected' : '' ?>><?= $pm ?></option><?php endforeach; ?></select></td></tr>
       </table>
-      <button type="button" class="btn btn-sm btn-outline-success w-100 mb-2" onclick="document.getElementById('paidNow').value=document.getElementById('t_total').textContent.replace(/,/g,'')">Mark Fully Paid</button>
+      <button type="button" class="btn btn-sm btn-outline-success w-100 mb-2" onclick="document.getElementById('paidNow').value=Math.max(0, parseFloat(document.getElementById('t_total').textContent.replace(/,/g,'')) - <?= json_encode(round($editLater, 2)) ?>).toFixed(2)">Mark Fully Paid</button>
     </div>
   </div>
   <hr>
-  <button class="btn btn-primary btn-lg"><i class="bi bi-check-lg"></i> Save Bill</button>
-  <a href="<?= url('admin/invoices/index.php') ?>" class="btn btn-light">Cancel</a>
+  <button class="btn btn-primary btn-lg"><i class="bi bi-check-lg"></i> <?= $edit ? 'Save Changes' : 'Save Bill' ?></button>
+  <a href="<?= url($edit ? 'admin/invoices/view.php?id=' . $id : 'admin/invoices/index.php') ?>" class="btn btn-light">Cancel</a>
 </div></form>
 
 <template id="rowTpl">
@@ -320,6 +351,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 <script>
 const companyState = <?= json_encode($companyStateCode) ?>;
+const EDIT = <?= json_encode((bool) $edit) ?>;   // editing a saved bill: customer, type and date are fixed
 function addRow(data) {
   document.querySelector('#lines tbody').appendChild(document.getElementById('rowTpl').content.cloneNode(true));
   const tr = document.querySelector('#lines tbody tr:last-child');
@@ -414,10 +446,10 @@ function onInclChange() {
     });
     lastIncl = incl;
   }
-  try { localStorage.setItem('vendhan.billInclGst', inclEl.checked ? '1' : '0'); } catch (e) {}
+  if (!EDIT) try { localStorage.setItem('vendhan.billInclGst', inclEl.checked ? '1' : '0'); } catch (e) {}
   calc();
 }
-try { inclEl.checked = localStorage.getItem('vendhan.billInclGst') === '1'; } catch (e) {}   // remember the last choice
+if (!EDIT) try { inclEl.checked = localStorage.getItem('vendhan.billInclGst') === '1'; } catch (e) {}   // remember the last choice
 lastIncl = inclOn();
 inclEl.addEventListener('change', onInclChange);
 document.getElementById('invType').addEventListener('change', onInclChange);
@@ -451,10 +483,10 @@ function syncNewLegal() {
 ['newDealer', 'saveCust'].forEach(id => document.getElementById(id).addEventListener('change', syncNewLegal));
 custSelect.addEventListener('change', syncNewLegal);
 function toggleNewCust() {
-  const isNew = !custSelect.value;
+  const isNew = !custSelect.value && !EDIT;
   document.querySelectorAll('.newcust').forEach(el => el.style.display = isNew ? '' : 'none');
   const opt = custSelect.selectedOptions[0];
-  if (!isNew && opt) {
+  if (!isNew && opt && !EDIT) {
     document.getElementById('vehNo').value = opt.dataset.vehicle || '';
     if (opt.dataset.state && companyState) document.getElementById('inter').checked = (opt.dataset.state !== companyState), calc();
   }
@@ -464,11 +496,11 @@ function showDirect() {
   const opt = custSelect.selectedOptions[0];
   const on = document.getElementById('invType').value === 'gst'
     && ((directId && custSelect.value === String(directId)) || (opt && opt.dataset.daybill === '1'));
-  document.getElementById('directNote').classList.toggle('d-none', !on);
+  document.getElementById('directNote').classList.toggle('d-none', !on || EDIT);
   // customer note: for any bill to DIRECT CUSTOMERS (GST receipt or non-GST)
   const isDirect = directId && custSelect.value === String(directId);
   document.getElementById('custNoteWrap').classList.toggle('d-none', !isDirect);
-  if (!isDirect) document.getElementById('custNote').value = '';
+  if (!isDirect && !EDIT) document.getElementById('custNote').value = '';
 }
 document.getElementById('invType').addEventListener('change', showDirect);
 custSelect.addEventListener('change', showDirect);
@@ -476,6 +508,10 @@ custSelect.addEventListener('change', () => { toggleNewCust(); applyPriceType();
 toggleNewCust();
 applyPriceType();
 showDirect();
+<?php if ($edit): ?>
+<?= json_encode($editRows) ?>.forEach(r => addRow(r));
+<?php else: ?>
 addRow();
+<?php endif; ?>
 </script>
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>

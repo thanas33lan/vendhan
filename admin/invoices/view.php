@@ -79,6 +79,7 @@ if ($pay && $pay['upi'] !== '') $shareMsg .= ' Pay by UPI: ' . $pay['upi'] . ' (
     <a class="btn btn-sm btn-outline-success js-pdf" data-base="<?= e(url('admin/invoices/pdf.php?id=' . $id . '&dl=1&img=1')) ?>" href="<?= url('admin/invoices/pdf.php?id=' . $id . '&dl=1&img=1') ?>" title="Download as image (A4 or receipt, as chosen)"><i class="bi bi-download"></i> <i class="bi bi-image"></i></a>
     <button class="btn btn-sm btn-outline-dark" onclick="printBillPdf()"><i class="bi bi-printer"></i> Print</button>
     <button class="btn btn-sm btn-outline-success" onclick="sendBill()"><i class="bi bi-whatsapp"></i> Send</button>
+    <?php if (can('bills.edit')): ?><a class="btn btn-sm btn-outline-primary" href="<?= url('admin/invoices/edit.php?id=' . $id) ?>" title="Add or remove items (the date stays)"><i class="bi bi-pencil"></i> Edit</a><?php endif; ?>
     <a class="btn btn-sm btn-primary" href="<?= url('admin/invoices/edit.php') ?>"><i class="bi bi-plus"></i> New</a>
     <button type="button" class="btn btn-sm btn-outline-secondary position-relative" id="sidePanelBtn" title="Payment, UPI QR &amp; bill options" aria-controls="billSidePanel" aria-expanded="false"><i class="bi bi-gear"></i><?php if ($due > 0.5): ?><span class="position-absolute top-0 start-100 translate-middle p-1 bg-danger rounded-circle"><span class="visually-hidden">Balance due</span></span><?php endif; ?></button>
   </div>
