@@ -905,3 +905,9 @@ html.dark { --sb-thumb: rgba(var(--brand-rgb, 58, 87, 232), .6); --sb-track: rgb
 aside.sidebar { display: flex; flex-direction: column; }
 aside.sidebar > .sidebar-header, aside.sidebar > .sidebar-footer { flex: 0 0 auto; }
 aside.sidebar > .sidebar-body { flex: 1 1 auto; min-height: 0; height: auto !important; max-height: none !important; }
+
+/* Page-header action buttons (Edit / New Bill / Goods from Customer …): one compact size on every page */
+.content-inner .d-flex.mb-3:has(> h4, > div > h4) .btn {
+  --bs-btn-padding-y:.3rem; --bs-btn-padding-x:.75rem; --bs-btn-font-size:.85rem; --bs-btn-border-radius:.3rem;
+}
+.content-inner .d-flex.mb-3:has(> h4, > div > h4) .btn .badge { font-size:.7rem; }
