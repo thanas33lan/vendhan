@@ -376,6 +376,25 @@ document.addEventListener('DOMContentLoaded', function () {
   document.querySelectorAll('input[type="date"]:not([data-native])').forEach(singlePicker);
 });
 
+// ---------------------------------------------------------------- side menu groups
+// Opening / closing a group changes the menu height: tell the menu's scroller (Hope UI smooth-scrollbar) to re-measure,
+// and bring the opened group into view.
+['shown.bs.collapse', 'hidden.bs.collapse'].forEach(ev => document.addEventListener(ev, e => {
+  if (!e.target.classList.contains('sub-nav')) return;
+  const body = document.querySelector('.sidebar .data-scrollbar');
+  const sb = body && window.Scrollbar && window.Scrollbar.get(body);
+  if (!sb) return;
+  sb.update();
+  if (ev === 'shown.bs.collapse') sb.scrollIntoView(e.target, { onlyScrollIfNeeded: true, offsetBottom: 12 });
+}));
+// the open group of the current page: make sure it is visible after load
+document.addEventListener('DOMContentLoaded', () => setTimeout(() => {
+  const open = document.querySelector('.sidebar .sub-nav.show .nav-link.active');
+  const body = document.querySelector('.sidebar .data-scrollbar');
+  const sb = open && body && window.Scrollbar && window.Scrollbar.get(body);
+  if (sb) { sb.update(); sb.scrollIntoView(open, { onlyScrollIfNeeded: true, offsetBottom: 40 }); }
+}, 300));
+
 // ---------------------------------------------------------------- frozen action column
 // Every table whose LAST column holds action buttons (edit, clone, delete, view …) keeps that column in view on the
 // right when the table scrolls sideways (CSS .sticky-actions in app.css). Found automatically: the last header is

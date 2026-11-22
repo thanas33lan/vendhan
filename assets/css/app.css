@@ -291,12 +291,40 @@ html.dark .has-hscroll > .sticky-actions > :not(caption) > tr > :last-child::bef
 /* Side menu: an entry with a sub-menu (Reports). The arrow turns when it is open. */
 .sidebar .nav-group > .nav-link .right-icon { margin-left: auto; font-size: .75rem; transition: transform .2s; }
 .sidebar .nav-group > .nav-link[aria-expanded="true"] .right-icon { transform: rotate(90deg); }
-.sidebar .sub-nav { list-style: none; padding-left: 0 !important; margin: 0 !important; }
-.sidebar .sub-nav > .nav-item { margin: 0 !important; padding-left: 0 !important; }
-.sidebar .sub-nav .nav-link { padding: .38rem .4rem .38rem 1.1rem !important; font-size: .88em; margin-left: 0 !important; margin-right: 0 !important; }
-.sidebar .sub-nav .nav-link .icon { margin-right: .45rem; }
+.sidebar .nav-group > .nav-link[aria-expanded="true"] { color: var(--brand, #3a57e8); }
+/* sub-menu: a tree under the group — a thin theme-coloured line from the group icon, a small branch to each page,
+   smaller rounded items, and the current page as a soft pill with a dot on the line */
+.sidebar .sub-nav {
+  --tree: rgba(var(--brand-rgb, 58, 87, 232), .22);
+  list-style: none; position: relative;
+  margin: .1rem 0 .4rem calc(1.6rem - 3px) !important; padding: .15rem 0 .15rem .6rem !important;   /* line under the group icon centre */
+  border-left: 2px solid var(--tree);
+}
+.sidebar .sub-nav > .nav-item { margin: 1px 0 !important; padding-left: 0 !important; position: relative; }
+.sidebar .sub-nav > .nav-item::before {   /* branch */
+  content: ""; position: absolute; left: -.6rem; top: 50%; width: .45rem; height: 2px; border-radius: 2px; background: var(--tree);
+}
+.sidebar .sub-nav .nav-link {
+  padding: .3rem .4rem .3rem .45rem !important; margin: 0 .15rem 0 0 !important; font-size: .82rem; line-height: 1.3; min-height: 0;
+  border-radius: .55rem !important; color: var(--bs-secondary-color, #6b7280) !important; background: transparent !important; box-shadow: none !important;
+  transition: background-color .15s, color .15s, transform .15s;
+}
+.sidebar .sub-nav .nav-link .icon { margin-right: .4rem; font-size: .85rem; opacity: .75; }
 .sidebar .sub-nav .nav-link .item-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sidebar.sidebar-mini .sub-nav { padding-left: 0; }
+.sidebar .sub-nav .nav-link .nav-key { display: none; }
+.sidebar .sub-nav .nav-link:hover { background: rgba(var(--brand-rgb, 58, 87, 232), .08) !important; color: var(--brand, #3a57e8) !important; transform: translateX(2px); }
+.sidebar .sub-nav .nav-link.active {
+  background: rgba(var(--brand-rgb, 58, 87, 232), .13) !important; color: var(--brand, #3a57e8) !important; font-weight: 600;
+}
+.sidebar .sub-nav .nav-link.active .icon { opacity: 1; }
+.sidebar .sub-nav > .nav-item:has(> .nav-link.active)::before { background: var(--brand, #3a57e8); }
+.sidebar .sub-nav > .nav-item:has(> .nav-link.active)::after {   /* dot on the line */
+  content: ""; position: absolute; left: calc(-.6rem - 5px); top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%;
+  background: var(--brand, #3a57e8); box-shadow: 0 0 0 3px var(--bs-body-bg, #fff);
+}
+html.dark .sidebar .sub-nav > .nav-item:has(> .nav-link.active)::after { box-shadow: 0 0 0 3px var(--surface, #131a2d); }
+.sidebar.sidebar-mini:not(:hover) .sub-nav { margin: .1rem 0 .3rem !important; padding: 0 !important; border-left: 0; }
+.sidebar.sidebar-mini:not(:hover) .sub-nav > .nav-item::before, .sidebar.sidebar-mini:not(:hover) .sub-nav > .nav-item::after { display: none; }
 
 /* Reports: chart cards and the table toolbar (filter + Excel / PDF / Image) */
 .rk-card .card-header { background: transparent; }
@@ -306,3 +334,8 @@ html.dark .has-hscroll > .sticky-actions > :not(caption) > tr > :last-child::bef
 .rk-tools .rk-filter { width: 240px; }
 @media (max-width: 575.98px) { .rk-tools .rk-filter { width: 100%; } }
 @media print { .rk-dl, .rk-tools { display: none !important; } .rk-card { break-inside: avoid; } }
+/* collapsed (icons-only) menu: an open group shows its pages as smaller centred icons instead of a blank gap */
+.sidebar.sidebar-mini .sub-nav .nav-link .icon { display: inline-flex !important; }
+.sidebar.sidebar-mini:not(:hover) .sub-nav .nav-link { justify-content: center; padding: .34rem 0 !important; }
+.sidebar.sidebar-mini:not(:hover) .sub-nav .nav-link .icon { margin-right: 0; font-size: .85em; opacity: .8; }
+.sidebar.sidebar-mini:not(:hover) .nav-group > .nav-link .right-icon { display: none; }

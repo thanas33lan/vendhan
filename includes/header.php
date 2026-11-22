@@ -55,7 +55,18 @@ $NAV_KEYS = ['quick' => 'Q', 'dashboard' => 'D', 'invoices' => 'B', 'daybills' =
              'reports' => 'T', 'rep_sales' => 'H', 'rep_cust' => 'J', 'rep_purch' => 'I', 'rep_exp' => 'V',
              'gstmonth' => 'M', 'site' => 'W', 'settings' => 'A', 'logout' => 'L'];
 // side-menu entries shown as one item with a sub-menu (only the pages this role may open)
-$MENU_GROUPS = ['reports' => ['Reports', 'bi-bar-chart-line', ['reports', 'rep_sales', 'rep_cust', 'rep_purch', 'rep_exp', 'stockrep', 'gstmonth']]];
+// A group shows where its first page would be; with only one page allowed for the role it is a plain link.
+$MENU_GROUPS = [
+    'sales'     => ['Sales',     'bi-receipt-cutoff',  ['invoices', 'daybills', 'quotations']],
+    'stock'     => [biz('stock_menu'), is_grocery() ? 'bi-basket2' : 'bi-box-seam', ['items', 'stockctl']],
+    'purchase'  => ['Purchases', 'bi-truck',           ['purchases', 'returns', 'suppliers']],
+    'people'    => ['Customers', 'bi-people',          ['customers', 'reminders']],
+    'reports'   => ['Reports',   'bi-bar-chart-line',  ['reports', 'rep_sales', 'rep_cust', 'rep_purch', 'rep_exp', 'stockrep', 'gstmonth']],
+];
+// shorter names inside a group (the group already says "Reports" / "Purchases"); the full name stays in titles,
+// breadcrumbs, the Ctrl+K finder and the item's tooltip
+$SUB_LABELS = ['rep_sales' => 'Sales', 'rep_cust' => 'Customers', 'rep_purch' => 'Purchases', 'rep_exp' => 'Expenses',
+               'stockrep' => 'Stock', 'returns' => 'Returns'];
 $inGroup = [];
 foreach ($MENU_GROUPS as $g => [, , $keys]) foreach ($keys as $k) $inGroup[$k] = $g;
 $finder = [];
@@ -144,17 +155,18 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
             $groupDone[$g] = true;
             [$gLabel, $gIcon, $gKeys] = $MENU_GROUPS[$g];
             $gKeys = array_values(array_filter($gKeys, fn($k) => isset($links[$k])));
-            $gOpen = in_array($NAV, $gKeys, true); ?>
+            $gOpen = in_array($NAV, $gKeys, true);
+            if (count($gKeys) === 1): [$key, [$href, $label, $icon]] = [$gKeys[0], $links[$gKeys[0]]]; else: ?>
         <li class="nav-item nav-group">
           <a class="nav-link <?= $gOpen ? 'active' : '' ?>" data-bs-toggle="collapse" href="#sidebar-<?= $g ?>" role="button" aria-expanded="<?= $gOpen ? 'true' : 'false' ?>" aria-controls="sidebar-<?= $g ?>">
             <i class="icon"><i class="bi <?= $gIcon ?>"></i></i>
             <span class="item-name"><?= $gLabel ?></span>
             <i class="right-icon bi bi-chevron-right"></i>
           </a>
-          <ul class="sub-nav collapse <?= $gOpen ? 'show' : '' ?>" id="sidebar-<?= $g ?>">
-            <?php foreach ($gKeys as $sk): [$sh, $sl, $si] = $links[$sk]; ?>
+          <ul class="sub-nav collapse <?= $gOpen ? 'show' : '' ?>" id="sidebar-<?= $g ?>" data-bs-parent="#sidebar-menu">
+            <?php foreach ($gKeys as $sk): [$sh, $full, $si] = $links[$sk]; $sl = $SUB_LABELS[$sk] ?? $full; ?>
             <li class="nav-item">
-              <a class="nav-link <?= $NAV === $sk ? 'active' : '' ?>" <?= $NAV === $sk ? 'aria-current="page"' : '' ?> href="<?= url($sh) ?>">
+              <a class="nav-link <?= $NAV === $sk ? 'active' : '' ?>" <?= $NAV === $sk ? 'aria-current="page"' : '' ?> href="<?= url($sh) ?>" title="<?= e(strip_tags($full)) ?>">
                 <i class="icon"><i class="bi <?= $si ?>"></i></i>
                 <span class="item-name"><?= $sl ?></span>
                 <kbd class="nav-key" title="Press G then <?= $NAV_KEYS[$sk] ?>">G <?= $NAV_KEYS[$sk] ?></kbd>
@@ -163,7 +175,7 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
             <?php endforeach; ?>
           </ul>
         </li>
-        <?php continue; endif; ?>
+        <?php continue; endif; endif; ?>
         <li class="nav-item">
           <a class="nav-link <?= $NAV === $key ? 'active' : '' ?>" <?= $NAV === $key ? 'aria-current="page"' : '' ?> href="<?= url($href) ?>">
             <i class="icon"><i class="bi <?= $icon ?>"></i></i>

@@ -896,3 +896,7 @@ html.dark { --sb-thumb: rgba(var(--brand-rgb, 58, 87, 232), .6); --sb-track: rgb
 .sidebar .scrollbar-track-y { width: 8px !important; right: 2px !important; }
 .sidebar .scrollbar-thumb { background: var(--sb-thumb) !important; border-radius: 999px !important; box-shadow: none !important; width: 8px !important; }
 .sidebar .scrollbar-thumb:hover { background: var(--sb-thumb-hover) !important; }
+
+/* side menu: its scrollbar appears only while the mouse is over the menu (or while scrolling it) */
+.sidebar .scrollbar-track { opacity: 0 !important; transition: opacity .25s ease; }
+.sidebar:hover .scrollbar-track, .sidebar .scrollbar-track.show { opacity: 1 !important; }
