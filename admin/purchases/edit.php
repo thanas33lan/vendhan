@@ -86,7 +86,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <th style="width:8%">Qty</th><th style="width:7%" title="Free from the supplier — goes into stock, not charged">Free</th>
         <?php if (is_grocery()): ?><th style="width:8%">Batch</th><th style="width:10%">Expiry</th><?php endif; ?>
         <th style="width:11%">Rate</th><th style="width:7%">GST%</th>
-        <th style="width:11%">Sell ₹</th><th style="width:11%">MRP ₹</th><th class="num">Amount</th><th></th>
+        <th style="width:11%">Sell ₹</th><th style="width:11%">MRP ₹</th><th class="num">Amount</th><th class="no-sort text-nowrap">Action</th>
       </tr></thead>
       <tbody></tbody>
     </table>

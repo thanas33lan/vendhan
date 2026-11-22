@@ -146,7 +146,7 @@ function stat_card($label, $value, $sub = '', $icon = 'bi-cash', $color = 'var(-
   <div class="card-header d-flex justify-content-between"><span>Upcoming Service Reminders</span><a href="<?= url('admin/reminders/index.php') ?>" class="small">All →</a></div>
   <div class="table-responsive">
     <table class="table table-sm mb-0">
-      <thead><tr><th>Customer</th><th>Vehicle</th><th>Type</th><th>Due</th><th></th></tr></thead>
+      <thead><tr><th>Customer</th><th>Vehicle</th><th>Type</th><th>Due</th><th class="no-sort text-nowrap">Action</th></tr></thead>
       <tbody>
       <?php foreach ($dueReminders as $r):
         $cust = one("SELECT name, whatsapp, phone FROM customers WHERE id = ?", [$r['customer_id']]);

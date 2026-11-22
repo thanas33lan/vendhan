@@ -45,7 +45,7 @@ $sumGst   = array_sum(array_map(fn($r) => $r['cgst'] + $r['sgst'] + $r['igst'], 
 
 <div class="card"><div class="table-responsive">
   <table class="table table-sm table-hover mb-0">
-    <thead><tr><th>No.</th><th>Date</th><th>Customer</th><th>Type</th><th class="num">Taxable</th><th class="num">GST</th><th class="num">Total</th><th class="num">Due</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>No.</th><th>Date</th><th>Customer</th><th>Type</th><th class="num">Taxable</th><th class="num">GST</th><th class="num">Total</th><th class="num">Due</th><th>Status</th><th class="no-sort text-nowrap">Action</th></tr></thead>
     <tbody>
     <?php foreach ($rows as $r): $paid = invoice_paid_total((int) $r['id']); ?>
       <tr>
@@ -59,7 +59,7 @@ $sumGst   = array_sum(array_map(fn($r) => $r['cgst'] + $r['sgst'] + $r['igst'], 
         <td class="num fw-semibold"><?= money($r['total']) ?></td>
         <td class="num <?= $r['total'] - $paid > 0.5 ? 'text-danger' : '' ?>"><?= money(max(0, $r['total'] - $paid)) ?></td>
         <td><span class="badge badge-soft-<?= $r['status'] === 'paid' ? 'success' : ($r['status'] === 'partial' ? 'warning' : 'danger') ?>"><?= $r['status'] ?></span></td>
-        <td class="text-end"><a class="btn btn-sm btn-outline-dark" href="<?= url('admin/invoices/view.php?id=' . $r['id']) ?>"><i class="bi bi-eye"></i></a></td>
+        <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="<?= url('admin/invoices/view.php?id=' . $r['id']) ?>"><i class="bi bi-eye"></i></a></td>
       </tr>
     <?php endforeach; ?>
     <?php if (!$rows): ?><tr><td colspan="10" class="text-center text-muted py-4">No bills in range</td></tr><?php endif; ?>

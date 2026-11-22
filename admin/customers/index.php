@@ -42,7 +42,7 @@ $totalPending = array_sum(array_map(fn($c) => max(0, $c['bal']), $list));
 </form></div></div>
 <div class="card" data-live="list"><div class="table-responsive">
   <table class="table table-sm table-hover mb-0">
-    <thead><tr><th>Name</th><th>Phone</th><th>Vehicle</th><th>GSTIN</th><th class="text-nowrap">Created</th><th class="num">Balance</th><th></th></tr></thead>
+    <thead><tr><th>Name</th><th>Phone</th><th>Vehicle</th><th>GSTIN</th><th class="text-nowrap">Created</th><th class="num">Balance</th><th class="no-sort text-nowrap">Action</th></tr></thead>
     <tbody>
     <?php foreach ($list as $c): ?>
       <tr>
@@ -54,7 +54,7 @@ $totalPending = array_sum(array_map(fn($c) => max(0, $c['bal']), $list));
         <td class="num <?= $c['bal'] > 0.5 ? 'text-danger fw-semibold' : ($c['bal'] < -0.5 ? 'text-success' : '') ?>"><?= money($c['bal']) ?></td>
         <td class="text-nowrap text-end">
           <?php if (can('customers.edit')): ?><a class="btn btn-sm btn-outline-primary" href="<?= url('admin/customers/edit.php?id=' . $c['id']) ?>"><i class="bi bi-pencil"></i></a><?php endif; ?>
-          <a class="btn btn-sm btn-outline-dark" href="<?= url('admin/customers/view.php?id=' . $c['id']) ?>">Ledger</a>
+          <a class="btn btn-sm btn-outline-primary" href="<?= url('admin/customers/view.php?id=' . $c['id']) ?>">Ledger</a>
         </td>
       </tr>
     <?php endforeach; ?>

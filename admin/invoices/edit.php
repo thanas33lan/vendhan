@@ -312,7 +312,7 @@ if ($edit) [$editRows, $editExtra] = bill_form_lines($edit, all("SELECT * FROM i
       <thead><tr>
         <th style="width:16%"><?= biz('code') ?></th><th>Description</th><th style="width:8%">HSN</th>
         <th style="width:7%">Qty</th><th style="width:11%" class="ratehead">Rate</th><th style="width:9%">Disc ₹</th>
-        <th style="width:6%" class="gstcol">GST%</th><th class="num">Amount</th><th></th>
+        <th style="width:6%" class="gstcol">GST%</th><th class="num">Amount</th><th class="no-sort text-nowrap">Action</th>
       </tr></thead>
       <tbody></tbody>
     </table>

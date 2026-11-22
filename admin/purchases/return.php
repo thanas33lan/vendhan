@@ -48,7 +48,7 @@ if ($id = (int) get('id')) {
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 d-print-none">
   <h4 class="mb-0">Purchase Return <?= e($r['return_no']) ?></h4>
   <div class="d-flex gap-2">
-    <button class="btn btn-outline-dark" onclick="window.print()"><i class="bi bi-printer"></i> Print debit note</button>
+    <button class="btn btn-outline-primary" onclick="window.print()"><i class="bi bi-printer"></i> Print debit note</button>
     <a class="btn btn-light" href="<?= url('admin/suppliers/view.php?id=' . $r['supplier_id']) ?>">Supplier statement →</a>
     <?php if (can('purchases.return')): ?>
     <form method="post" onsubmit="return confirm('Delete this return? The goods come back into stock and the supplier due goes back up.')">
@@ -153,7 +153,7 @@ $left = $p ? purchase_returnable($pid) : [];
   <?php else: ?>
     <input class="form-control mb-2" id="retSearch" placeholder="<?= e(biz('search_hint')) ?>" autocomplete="off">
     <div class="table-responsive"><table class="table table-sm align-middle line-table" id="retLines" data-no-sort>
-      <thead><tr><th><?= biz('item') ?></th><th class="num" style="width:90px">In stock</th><th style="width:100px">Qty</th><th style="width:110px">Rate ₹ <small class="text-muted">before GST</small></th><th style="width:80px">GST%</th><th class="num">Amount</th><th style="width:40px"></th></tr></thead>
+      <thead><tr><th><?= biz('item') ?></th><th class="num" style="width:90px">In stock</th><th style="width:100px">Qty</th><th style="width:110px">Rate ₹ <small class="text-muted">before GST</small></th><th style="width:80px">GST%</th><th class="num">Amount</th><th class="no-sort text-nowrap" style="width:40px">Action</th></tr></thead>
       <tbody></tbody>
       <tfoot><tr class="fw-bold"><td colspan="5" class="text-end">Total (with GST) — taken off the supplier due</td><td class="num fs-5" id="retTotal">0.00</td><td></td></tr></tfoot>
     </table></div>

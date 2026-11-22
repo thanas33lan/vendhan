@@ -224,7 +224,7 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
       <thead><tr>
         <th style="min-width:230px">Stock item</th><th style="min-width:120px">Part No.</th><th style="min-width:160px">Description</th><th>HSN</th>
         <th style="width:70px">Qty</th><th style="width:90px">Rate</th><th style="width:65px">GST%</th>
-        <th style="width:85px">Sell ₹</th><th style="width:85px">MRP ₹</th><th class="num">Amount</th><th></th>
+        <th style="width:85px">Sell ₹</th><th style="width:85px">MRP ₹</th><th class="num">Amount</th><th class="no-sort text-nowrap">Action</th>
       </tr></thead>
       <tbody>
       <?php foreach ($f['lines'] as $l):

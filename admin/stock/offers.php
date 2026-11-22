@@ -88,7 +88,7 @@ $t = today();
   <div class="col-lg-7">
     <div class="card"><div class="table-responsive">
       <table class="table table-sm table-hover mb-0">
-        <thead><tr><th>Offer</th><th>For</th><th>Dates</th><th class="num">Given</th><?php if (can('items.cost')): ?><th class="num">Cost</th><?php endif; ?><th class="no-sort"></th></tr></thead>
+        <thead><tr><th>Offer</th><th>For</th><th>Dates</th><th class="num">Given</th><?php if (can('items.cost')): ?><th class="num">Cost</th><?php endif; ?><th class="no-sort text-nowrap">Action</th></tr></thead>
         <tbody>
         <?php foreach ($offers as $o):
             $running = $o['active'] && (!$o['valid_from'] || $o['valid_from'] <= $t) && (!$o['valid_to'] || $o['valid_to'] >= $t); ?>

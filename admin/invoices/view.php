@@ -79,7 +79,7 @@ if ($pay && $pay['upi'] !== '') $shareMsg .= ' Pay by UPI: ' . $pay['upi'] . ' (
     </div>
     <a class="btn btn-sm btn-outline-danger js-pdf" target="_blank" data-base="<?= e(url('admin/invoices/pdf.php?id=' . $id)) ?>" href="<?= url('admin/invoices/pdf.php?id=' . $id) ?>"><i class="bi bi-file-earmark-pdf"></i> PDF</a>
     <a class="btn btn-sm btn-outline-success js-pdf" data-base="<?= e(url('admin/invoices/pdf.php?id=' . $id . '&dl=1&img=1')) ?>" href="<?= url('admin/invoices/pdf.php?id=' . $id . '&dl=1&img=1') ?>" title="Download as image (A4 or receipt, as chosen)"><i class="bi bi-download"></i> <i class="bi bi-image"></i></a>
-    <button class="btn btn-sm btn-outline-dark" onclick="printBillPdf()"><i class="bi bi-printer"></i> Print</button>
+    <button class="btn btn-sm btn-outline-primary" onclick="printBillPdf()"><i class="bi bi-printer"></i> Print</button>
     <button class="btn btn-sm btn-outline-success" onclick="sendBill()"><i class="bi bi-whatsapp"></i> Send</button>
     <?php if (can('bills.edit')): ?><a class="btn btn-sm btn-outline-primary" href="<?= url('admin/invoices/edit.php?id=' . $id) ?>" title="Add or remove items (the date stays)"><i class="bi bi-pencil"></i> Edit</a><?php endif; ?>
     <a class="btn btn-sm btn-primary" href="<?= url('admin/invoices/edit.php') ?>"><i class="bi bi-plus"></i> New</a>

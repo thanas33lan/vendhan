@@ -78,7 +78,7 @@ $initLines = $g ? all("SELECT gi.qty, gi.rate, i.id, i.name, i.part_number, i.br
   </div>
   <div class="table-responsive">
     <table class="table table-sm align-middle line-table" id="goodsLines" data-no-sort>
-      <thead><tr><th>Product</th><th class="num" style="width:110px">In stock</th><th style="width:110px">Qty</th><th style="width:140px">Rate ₹</th><th class="num" style="width:130px">Amount</th><th style="width:44px"></th></tr></thead>
+      <thead><tr><th>Product</th><th class="num" style="width:110px">In stock</th><th style="width:110px">Qty</th><th style="width:140px">Rate ₹</th><th class="num" style="width:130px">Amount</th><th class="no-sort text-nowrap" style="width:44px">Action</th></tr></thead>
       <tbody></tbody>
       <tfoot><tr class="fw-bold"><td colspan="4" class="text-end">Total credited to customer</td><td class="num fs-5 text-success" id="goodsTotal">0.00</td><td></td></tr></tfoot>
     </table>

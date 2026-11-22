@@ -54,7 +54,7 @@ $bal = supplier_balance($sid);
   </div>
   <input class="form-control form-control-lg mb-2" id="sgSearch" placeholder="<?= e(biz('search_hint')) ?>" autocomplete="off">
   <div class="table-responsive"><table class="table table-sm align-middle line-table" id="sgLines" data-no-sort>
-    <thead><tr><th><?= biz('item') ?></th><th class="num" style="width:100px">In stock</th><th style="width:100px">Qty</th><th style="width:130px">Rate ₹</th><th class="num" style="width:120px">Amount</th><th style="width:40px"></th></tr></thead>
+    <thead><tr><th><?= biz('item') ?></th><th class="num" style="width:100px">In stock</th><th style="width:100px">Qty</th><th style="width:130px">Rate ₹</th><th class="num" style="width:120px">Amount</th><th class="no-sort text-nowrap" style="width:40px">Action</th></tr></thead>
     <tbody></tbody>
     <tfoot><tr class="fw-bold"><td colspan="4" class="text-end">Total — taken off what we owe</td><td class="num fs-5" id="sgTotal">0.00</td><td></td></tr></tfoot>
   </table></div>

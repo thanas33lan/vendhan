@@ -19,7 +19,7 @@ $rows = all("SELECT * FROM quotations WHERE " . implode(' AND ', $w) . " ORDER B
 </div>
 <div class="card"><div class="table-responsive">
   <table class="table table-sm table-hover mb-0">
-    <thead><tr><th>No.</th><th>Date</th><th>Valid Until</th><th>Customer</th><th class="num">Total</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>No.</th><th>Date</th><th>Valid Until</th><th>Customer</th><th class="num">Total</th><th>Status</th><th class="no-sort text-nowrap">Action</th></tr></thead>
     <tbody>
     <?php foreach ($rows as $r): ?>
       <tr>
@@ -29,7 +29,7 @@ $rows = all("SELECT * FROM quotations WHERE " . implode(' AND ', $w) . " ORDER B
         <td><?= e($r['customer_name']) ?></td>
         <td class="num"><?= money($r['total']) ?></td>
         <td><span class="badge bg-<?= ['pending' => 'warning text-dark', 'accepted' => 'info', 'converted' => 'success', 'rejected' => 'secondary'][$r['status']] ?>"><?= $r['status'] ?></span></td>
-        <td class="text-end"><a class="btn btn-sm btn-outline-dark" href="<?= url('admin/quotations/view.php?id=' . $r['id']) ?>"><i class="bi bi-eye"></i></a></td>
+        <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="<?= url('admin/quotations/view.php?id=' . $r['id']) ?>"><i class="bi bi-eye"></i></a></td>
       </tr>
     <?php endforeach; ?>
     <?php if (!$rows): ?><tr><td colspan="7" class="text-center text-muted py-4">No quotations</td></tr><?php endif; ?>

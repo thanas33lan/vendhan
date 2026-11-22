@@ -92,7 +92,7 @@ $badge = fn($s) => ['open' => 'warning', 'closed' => 'success', 'void' => 'secon
 </form></div></div>
 <div class="card"><div class="table-responsive">
   <table class="table table-sm table-hover mb-0">
-    <thead><tr><th>GST Bill No.</th><th>Date</th><th class="num">Receipts</th><th class="num">Taxable</th><th class="num">GST</th><th class="num">Total</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>GST Bill No.</th><th>Date</th><th class="num">Receipts</th><th class="num">Taxable</th><th class="num">GST</th><th class="num">Total</th><th>Status</th><th class="no-sort text-nowrap">Action</th></tr></thead>
     <tbody>
     <?php foreach ($list as $d): ?>
       <tr class="<?= $one && $one['id'] == $d['id'] ? 'table-active' : '' ?>">
@@ -104,7 +104,7 @@ $badge = fn($s) => ['open' => 'warning', 'closed' => 'success', 'void' => 'secon
         <td><span class="badge bg-<?= $badge($d['status']) ?>"><?= e($d['status']) ?></span><?= $d['auto_closed'] ? ' <small class="text-muted">auto</small>' : '' ?></td>
         <td class="text-end text-nowrap">
           <?php if ($d['receipts']): ?><a class="btn btn-sm btn-outline-danger" target="_blank" href="<?= url('admin/invoices/day_bill_pdf.php?id=' . $d['id']) ?>" title="GST bill PDF"><i class="bi bi-file-earmark-pdf"></i></a><?php endif; ?>
-          <a class="btn btn-sm btn-outline-dark" href="<?= url('admin/invoices/day_bills.php?id=' . $d['id']) ?>"><i class="bi bi-eye"></i></a>
+          <a class="btn btn-sm btn-outline-primary" href="<?= url('admin/invoices/day_bills.php?id=' . $d['id']) ?>"><i class="bi bi-eye"></i></a>
         </td>
       </tr>
     <?php endforeach; ?>

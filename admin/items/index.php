@@ -53,7 +53,7 @@ $stockValue = (float) scalar("SELECT COALESCE(SUM(stock_qty * purchase_price),0)
     <table class="table table-sm table-hover mb-0">
       <thead><tr>
         <th><?= biz('code') ?></th><th>Name</th><?php if ($G): ?><th>Pack</th><?php endif; ?><th>Brand</th><th>Category</th><th>HSN</th>
-        <th class="num">Stock</th><?php if ($seeCost): ?><th class="num">Buy</th><?php endif; ?><th class="num">Retail</th><th class="num"><?= biz('dealer') ?></th><th class="num">MRP</th><th>GST</th><th></th>
+        <th class="num">Stock</th><?php if ($seeCost): ?><th class="num">Buy</th><?php endif; ?><th class="num">Retail</th><th class="num"><?= biz('dealer') ?></th><th class="num">MRP</th><th>GST</th><th class="no-sort text-nowrap">Action</th>
       </tr></thead>
       <tbody>
       <?php foreach ($items as $it): ?>
@@ -76,7 +76,7 @@ $stockValue = (float) scalar("SELECT COALESCE(SUM(stock_qty * purchase_price),0)
             <?php if (can('items.adjust')): ?><a class="btn btn-sm btn-outline-secondary" href="<?= url('admin/items/adjust.php?id=' . $it['id']) ?>" title="Adjust stock"><i class="bi bi-sliders"></i></a><?php endif; ?>
             <?php if (can('items.edit')): ?><a class="btn btn-sm btn-outline-primary" href="<?= url('admin/items/edit.php?id=' . $it['id']) ?>" title="Edit"><i class="bi bi-pencil"></i></a><?php endif; ?>
             <?php if (can('items.create')): ?><a class="btn btn-sm btn-outline-secondary" href="<?= url('admin/items/edit.php?clone=' . $it['id']) ?>" title="Clone (copy to a new item)"><i class="bi bi-copy"></i></a><?php endif; ?>
-            <a class="btn btn-sm btn-outline-dark" href="<?= url('admin/items/ledger.php?id=' . $it['id']) ?>"><i class="bi bi-clock-history"></i></a>
+            <a class="btn btn-sm btn-outline-primary" href="<?= url('admin/items/ledger.php?id=' . $it['id']) ?>"><i class="bi bi-clock-history"></i></a>
           </td>
         </tr>
       <?php endforeach; ?>

@@ -43,7 +43,7 @@ $netProfit = $grossProfit - $expenses;
 <div class="d-flex justify-content-between align-items-center mb-3 d-print-none">
   <h4 class="mb-0">Reports</h4>
   <div><a class="btn btn-outline-primary" href="<?= url('admin/reports/gst_month.php') ?>"><i class="bi bi-file-earmark-spreadsheet"></i> GST Monthly (for accountant)</a>
-  <button class="btn btn-outline-dark" onclick="window.print()"><i class="bi bi-printer"></i> Print</button></div>
+  <button class="btn btn-outline-primary" onclick="window.print()"><i class="bi bi-printer"></i> Print</button></div>
 </div>
 
 <div class="d-none d-print-block mb-3">

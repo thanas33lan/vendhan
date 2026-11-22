@@ -70,7 +70,7 @@ $shareMsg = strtr("Hello {name}, please find our quotation {no} dated {date} for
 <div class="d-flex justify-content-between align-items-center mb-3 d-print-none">
   <h4 class="mb-0"><?= e($qn['quote_no']) ?> <span class="badge bg-secondary"><?= $qn['status'] ?></span></h4>
   <div>
-    <button class="btn btn-outline-dark" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>
+    <button class="btn btn-outline-primary" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>
     <?php if ($wa): ?><a class="btn btn-outline-success" target="_blank" href="<?= e(wa_link($wa, $shareMsg)) ?>"><i class="bi bi-whatsapp"></i> Send</a><?php endif; ?>
     <?php if (can('quotes.edit')): ?><a class="btn btn-outline-primary" href="<?= url('admin/quotations/edit.php?id=' . $id) ?>"><i class="bi bi-pencil"></i> Edit</a><?php endif; ?>
   </div>

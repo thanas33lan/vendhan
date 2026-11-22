@@ -94,7 +94,7 @@ foreach ($exItems as $it) $jsRows[] = ['pn' => $it['part_number'], 'desc' => $it
 
   <div class="table-responsive"><table class="table table-sm line-table" id="lines"><thead><tr>
     <th style="width:16%">Part No.</th><th>Description</th><th style="width:8%">HSN</th><th style="width:7%">Qty</th>
-    <th style="width:11%">Rate</th><th style="width:9%">Disc ₹</th><th style="width:6%">GST%</th><th class="num">Amount</th><th></th>
+    <th style="width:11%">Rate</th><th style="width:9%">Disc ₹</th><th style="width:6%">GST%</th><th class="num">Amount</th><th class="no-sort text-nowrap">Action</th>
   </tr></thead><tbody></tbody></table></div>
   <button type="button" class="btn btn-sm btn-outline-primary" onclick="addRow()"><i class="bi bi-plus"></i> Add Row</button>
 

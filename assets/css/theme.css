@@ -847,3 +847,12 @@ html[lang="ta"] .btn { white-space:normal; }
 html[lang="ta"] .table th { white-space:normal; }
 /* Tamil menu labels need the room the shortcut badges take; shortcuts still work and are listed with "?" */
 html[lang="ta"] .sidebar .nav-link .nav-key { display:none; }
+
+/* "dark" buttons vanish on the dark background — in dark mode they take the theme colour (same as btn-outline-primary).
+   Pages use btn-outline-primary for view / ledger / print buttons; this only catches any added later. */
+html.dark .btn-outline-dark { --bs-btn-color:var(--brand-text); --bs-btn-border-color:color-mix(in srgb, var(--brand) 70%, #fff);
+  --bs-btn-hover-color:#fff; --bs-btn-hover-bg:var(--brand); --bs-btn-hover-border-color:var(--brand);
+  --bs-btn-active-color:#fff; --bs-btn-active-bg:var(--brand); --bs-btn-active-border-color:var(--brand);
+  color:var(--bs-btn-color); border-color:var(--bs-btn-border-color); }
+html.dark .btn-outline-dark:hover { color:#fff; background:var(--brand); border-color:var(--brand); }
+html.dark .btn-dark { background:var(--brand); border-color:var(--brand); color:#fff; }

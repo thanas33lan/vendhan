@@ -91,7 +91,7 @@ $usedReasons = array_column(all("SELECT DISTINCT reason FROM stock_issues WHERE 
         <input class="form-control" id="issueSearch" placeholder="<?= e(biz('search_hint')) ?>" autocomplete="off">
       </div>
       <div class="table-responsive"><table class="table table-sm align-middle line-table" id="issueLines" data-no-sort>
-        <thead><tr><th><?= biz('item') ?></th><th class="num" style="width:90px">In stock</th><th style="width:100px">Qty</th><th style="width:40px"></th></tr></thead>
+        <thead><tr><th><?= biz('item') ?></th><th class="num" style="width:90px">In stock</th><th style="width:100px">Qty</th><th class="no-sort text-nowrap" style="width:40px">Action</th></tr></thead>
         <tbody></tbody>
       </table></div>
       <div class="small text-muted mb-2" id="issueEmpty"><i class="bi bi-arrow-up"></i> Search and pick the products.</div>
@@ -126,7 +126,7 @@ $usedReasons = array_column(all("SELECT DISTINCT reason FROM stock_issues WHERE 
     </div>
     <div class="card"><div class="table-responsive">
       <table class="table table-sm table-hover mb-0">
-        <thead><tr><th>Date</th><th>No.</th><th><?= biz('items') ?></th><th>Reason</th><?php if ($kind === 'free'): ?><th>Given to</th><?php endif; ?><?php if ($seeCost): ?><th class="num">Cost</th><?php endif; ?><th class="no-sort"></th></tr></thead>
+        <thead><tr><th>Date</th><th>No.</th><th><?= biz('items') ?></th><th>Reason</th><?php if ($kind === 'free'): ?><th>Given to</th><?php endif; ?><?php if ($seeCost): ?><th class="num">Cost</th><?php endif; ?><th class="no-sort text-nowrap">Action</th></tr></thead>
         <tbody>
         <?php foreach ($rows as $r): ?>
           <tr>

@@ -101,7 +101,7 @@ $todaySale = (float) scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE a
         </div>
         <div class="table-responsive">
           <table class="table table-hover align-middle mb-0">
-            <thead><tr><th style="width:36px">#</th><th>Item</th><th class="text-center" style="width:150px">Qty</th><th class="num" style="width:130px" id="qbRateHead">Rate</th><th class="num" style="width:120px">Amount</th><th style="width:40px"></th></tr></thead>
+            <thead><tr><th style="width:36px">#</th><th>Item</th><th class="text-center" style="width:150px">Qty</th><th class="num" style="width:130px" id="qbRateHead">Rate</th><th class="num" style="width:120px">Amount</th><th class="no-sort text-nowrap" style="width:40px">Action</th></tr></thead>
             <tbody id="qbBody"></tbody>
           </table>
         </div>

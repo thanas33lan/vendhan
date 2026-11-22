@@ -189,7 +189,7 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
 
       <div class="tab-pane fade" id="tabPayments" role="tabpanel">
       <div class="table-responsive"><table class="table table-sm mb-0">
-        <thead><tr><th>Date</th><th>Type</th><th class="num">Amount</th><th>Mode</th><th>Against</th><th>Note</th><?php if (can('payments.delete')): ?><th class="no-sort"></th><?php endif; ?></tr></thead>
+        <thead><tr><th>Date</th><th>Type</th><th class="num">Amount</th><th>Mode</th><th>Against</th><th>Note</th><?php if (can('payments.delete')): ?><th class="no-sort text-nowrap">Action</th><?php endif; ?></tr></thead>
         <tbody>
         <?php foreach ($payments as $p): $out = (float) $p['amount'] < 0;
               // time of day: only for payments entered here (imported credit-book rows have none)
@@ -218,7 +218,7 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
           <a class="btn btn-sm btn-success" href="<?= url('admin/customers/goods.php?customer_id=' . $id) ?>"><i class="bi bi-plus-lg"></i> Add goods</a>
         </div>
         <div class="table-responsive"><table class="table table-sm mb-0">
-          <thead><tr><th>Entry</th><th>Date</th><th>Items</th><th class="num">Amount</th><?php if (can('goods.edit') || can('goods.delete')): ?><th class="no-sort"></th><?php endif; ?></tr></thead>
+          <thead><tr><th>Entry</th><th>Date</th><th>Items</th><th class="num">Amount</th><?php if (can('goods.edit') || can('goods.delete')): ?><th class="no-sort text-nowrap">Action</th><?php endif; ?></tr></thead>
           <tbody>
           <?php foreach ($goods as $g): ?>
             <tr id="g<?= (int) $g['id'] ?>">

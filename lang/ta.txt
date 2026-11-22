@@ -4,6 +4,7 @@
 # Lines starting with # are notes. The shop can add or change phrases in Admin → Settings → Language.
 
 # ---- common words
+Action	செயல்
 Add	சேர்
 Add new	புதிதாகச் சேர்
 Add line	வரி சேர்

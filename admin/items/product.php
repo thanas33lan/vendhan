@@ -150,7 +150,7 @@ $cats = array_values(array_unique(array_merge(array_column(all("SELECT DISTINCT 
   <h4 class="mb-0"><?= $gid ? 'Edit Product' : ($cloneOf ? 'New Product (copy)' : 'New Product') ?></h4>
   <div class="d-flex gap-2">
     <?php if ($gid && can('items.create')): ?><a class="btn btn-outline-secondary" href="<?= url('admin/items/product.php?clone=' . $gid) ?>"><i class="bi bi-copy"></i> Copy as new product</a><?php endif; ?>
-    <?php if ($gid): ?><a class="btn btn-outline-dark" href="<?= url('admin/items/ledger.php?id=' . $id) ?>"><i class="bi bi-clock-history"></i> Stock history</a><?php endif; ?>
+    <?php if ($gid): ?><a class="btn btn-outline-primary" href="<?= url('admin/items/ledger.php?id=' . $id) ?>"><i class="bi bi-clock-history"></i> Stock history</a><?php endif; ?>
   </div>
 </div>
 <?= $gid ? price_alert_html($id) : '' ?>

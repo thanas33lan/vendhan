@@ -38,7 +38,7 @@ $horizon = (int) get('days', 14);
     </select>
   </form>
   <div class="card"><div class="table-responsive"><table class="table table-sm mb-0">
-    <thead><tr><th>Customer</th><th>Vehicle</th><th>Type</th><th>Last Service</th><th>Due</th><th>Message</th><th></th></tr></thead>
+    <thead><tr><th>Customer</th><th>Vehicle</th><th>Type</th><th>Last Service</th><th>Due</th><th>Message</th><th class="no-sort text-nowrap">Action</th></tr></thead>
     <tbody>
     <?php foreach ([['Due now', $rows], ['Upcoming', $upcoming]] as [$label, $set]): ?>
       <?php if ($set): ?><tr class="table-light"><td colspan="7" class="fw-bold small text-uppercase"><?= $label ?></td></tr><?php endif; ?>
@@ -79,7 +79,7 @@ $horizon = (int) get('days', 14);
   usort($list, fn($a, $b) => $b['bal'] <=> $a['bal']);
 ?>
   <div class="card"><div class="table-responsive"><table class="table table-sm mb-0">
-    <thead><tr><th>Customer</th><th>Phone</th><th class="num">Pending</th><th>Message</th><th></th></tr></thead>
+    <thead><tr><th>Customer</th><th>Phone</th><th class="num">Pending</th><th>Message</th><th class="no-sort text-nowrap">Action</th></tr></thead>
     <tbody>
     <?php foreach ($list as $c):
       $ph = $c['whatsapp'] ?: $c['phone'];

@@ -21,7 +21,7 @@ $totalDue = array_sum(array_map(fn($s) => max(0, $s['bal']), $list));
 </form></div></div>
 <div class="card"><div class="table-responsive">
   <table class="table table-sm table-hover mb-0">
-    <thead><tr><th>Name</th><th>Phone</th><th>GSTIN</th><th class="num">Pending Due</th><th></th></tr></thead>
+    <thead><tr><th>Name</th><th>Phone</th><th>GSTIN</th><th class="num">Pending Due</th><th class="no-sort text-nowrap">Action</th></tr></thead>
     <tbody>
     <?php foreach ($list as $s): ?>
       <tr>
@@ -30,7 +30,7 @@ $totalDue = array_sum(array_map(fn($s) => max(0, $s['bal']), $list));
         <td class="num <?= $s['bal'] > 0.5 ? 'text-danger fw-semibold' : '' ?>"><?= money($s['bal']) ?></td>
         <td class="text-end text-nowrap">
           <?php if (can('suppliers.edit')): ?><a class="btn btn-sm btn-outline-primary" href="<?= url('admin/suppliers/edit.php?id=' . $s['id']) ?>"><i class="bi bi-pencil"></i></a><?php endif; ?>
-          <a class="btn btn-sm btn-outline-dark" href="<?= url('admin/suppliers/view.php?id=' . $s['id']) ?>">Ledger</a>
+          <a class="btn btn-sm btn-outline-primary" href="<?= url('admin/suppliers/view.php?id=' . $s['id']) ?>">Ledger</a>
         </td>
       </tr>
     <?php endforeach; ?>

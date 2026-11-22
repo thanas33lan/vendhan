@@ -22,7 +22,7 @@ $bar = fn($v, $max) => '<div class="rep-bar"><span style="width:' . ($max > 0 ? 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <h4 class="mb-0"><i class="bi bi-clipboard-data"></i> Stock Reports</h4>
   <div class="d-flex gap-2 d-print-none">
-    <button class="btn btn-outline-dark" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>
+    <button class="btn btn-outline-primary" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>
   </div>
 </div>
 <ul class="nav nav-tabs mb-0 d-print-none">
@@ -69,13 +69,13 @@ $bar = fn($v, $max) => '<div class="rep-bar"><span style="width:' . ($max > 0 ? 
   </div>
   <div class="row g-3">
     <div class="col-lg-6"><h6>By supplier</h6><div class="table-responsive"><table class="table table-sm">
-      <thead><tr><th>Supplier</th><th class="num">Bills</th><th class="num">Purchased</th><th class="num">Returned</th><th class="num">Net</th><th class="no-sort"></th></tr></thead><tbody>
+      <thead><tr><th>Supplier</th><th class="num">Bills</th><th class="num">Purchased</th><th class="num">Returned</th><th class="num">Net</th><th class="no-sort text-nowrap">Action</th></tr></thead><tbody>
       <?php foreach ($bySup as $r): ?><tr><td><a href="<?= url('admin/suppliers/view.php?id=' . $r['id']) ?>"><?= e($r['name']) ?></a></td><td class="num"><?= (int) $r['bills'] ?></td>
         <td class="num"><?= money($r['total']) ?></td><td class="num"><?= $r['returned'] > 0 ? money($r['returned']) : '' ?></td><td class="num fw-semibold"><?= money($r['total'] - $r['returned']) ?></td><td><?= $bar($r['total'], $maxS) ?></td></tr><?php endforeach; ?>
       <?php if (!$bySup): ?><tr><td colspan="6" class="text-muted text-center">No purchases</td></tr><?php endif; ?>
     </tbody></table></div></div>
     <div class="col-lg-6"><h6>By category</h6><div class="table-responsive"><table class="table table-sm">
-      <thead><tr><th>Category</th><th class="num">Qty</th><th class="num">Spent (incl. GST)</th><th class="no-sort"></th></tr></thead><tbody>
+      <thead><tr><th>Category</th><th class="num">Qty</th><th class="num">Spent (incl. GST)</th><th class="no-sort text-nowrap">Action</th></tr></thead><tbody>
       <?php foreach ($byCat as $r): ?><tr><td><?= e($r['cat']) ?></td><td class="num"><?= qty_fmt($r['qty']) ?></td><td class="num"><?= money($r['total']) ?></td><td><?= $bar($r['total'], $maxC) ?></td></tr><?php endforeach; ?>
       <?php if (!$byCat): ?><tr><td colspan="4" class="text-muted text-center">No purchases</td></tr><?php endif; ?>
     </tbody></table></div>
@@ -175,7 +175,7 @@ $bar = fn($v, $max) => '<div class="rep-bar"><span style="width:' . ($max > 0 ? 
     <div class="col-6 col-md-3 d-flex align-items-center d-print-none"><a class="btn btn-outline-primary" href="<?= url('admin/stock/issues.php?kind=' . $k . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to'])) ?>"><i class="bi bi-list-ul"></i> Every entry</a></div>
   </div>
   <div class="row g-3">
-    <div class="col-lg-5"><h6>Why — by reason</h6><table class="table table-sm"><thead><tr><th>Reason</th><th class="num">Times</th><th class="num">Qty</th><?php if ($seeCost): ?><th class="num">Cost</th><?php endif; ?><th class="no-sort"></th></tr></thead><tbody>
+    <div class="col-lg-5"><h6>Why — by reason</h6><table class="table table-sm"><thead><tr><th>Reason</th><th class="num">Times</th><th class="num">Qty</th><?php if ($seeCost): ?><th class="num">Cost</th><?php endif; ?><th class="no-sort text-nowrap">Action</th></tr></thead><tbody>
       <?php foreach ($byReason as $r): ?><tr><td><a href="<?= url('admin/stock/issues.php?kind=' . $k . '&reason=' . urlencode($r['reason']) . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to'])) ?>"><?= e($r['reason']) ?></a></td>
         <td class="num"><?= (int) $r['n'] ?></td><td class="num"><?= qty_fmt($r['qty']) ?></td><?php if ($seeCost): ?><td class="num"><?= money($r['cost']) ?></td><?php endif; ?><td><?= $bar($seeCost ? $r['cost'] : $r['qty'], $maxR) ?></td></tr><?php endforeach; ?>
       <?php if (!$byReason): ?><tr><td colspan="5" class="text-muted text-center">Nothing in this period</td></tr><?php endif; ?>
@@ -218,7 +218,7 @@ $bar = fn($v, $max) => '<div class="rep-bar"><span style="width:' . ($max > 0 ? 
   </form>
   <p class="small text-muted">From the expiry dates typed on purchase entries. "Probably left" assumes the oldest stock is sold first. Sell these first, return them to the supplier, or record them as wastage.</p>
   <div class="table-responsive"><table class="table table-sm">
-    <thead><tr><th><?= biz('item') ?></th><th>Batch</th><th>Expiry</th><th class="num">Probably left</th><th>Bought from</th><th class="no-sort d-print-none"></th></tr></thead><tbody>
+    <thead><tr><th><?= biz('item') ?></th><th>Batch</th><th>Expiry</th><th class="num">Probably left</th><th>Bought from</th><th class="no-sort d-print-none text-nowrap">Action</th></tr></thead><tbody>
     <?php foreach ($out as $r): $exp = $r['expiry_date'] < $t; $dl = (int) round((strtotime($r['expiry_date']) - strtotime($t)) / 86400); ?>
       <tr class="<?= $exp ? 'table-danger' : ($dl <= 15 ? 'table-warning' : '') ?>">
         <td><a href="<?= url('admin/items/ledger.php?id=' . (int) $r['item_id']) ?>"><?= e($r['item_name']) ?></a></td>

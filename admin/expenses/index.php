@@ -65,7 +65,7 @@ arsort($byCat);
     </form></div></div>
     <div class="card"><div class="table-responsive">
       <table class="table table-sm table-hover mb-0">
-        <thead><tr><th>Date</th><th>Category</th><th>Paid To</th><th>Mode</th><th>Note</th><th class="num">Amount</th><th></th></tr></thead>
+        <thead><tr><th>Date</th><th>Category</th><th>Paid To</th><th>Mode</th><th>Note</th><th class="num">Amount</th><th class="no-sort text-nowrap">Action</th></tr></thead>
         <tbody>
         <?php foreach ($rows as $r): ?>
           <tr>

@@ -414,7 +414,7 @@ $roleName = array_column($roles, 'name', 'slug');
         </form>
       </div></div></div>
       <div class="col-md-7"><div class="card"><div class="table-responsive"><table class="table table-sm mb-0">
-        <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th class="no-sort text-nowrap">Action</th></tr></thead>
         <tbody>
         <?php foreach ($users as $u): ?>
           <tr>
