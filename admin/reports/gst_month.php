@@ -91,11 +91,12 @@ $next = date('Y-m', strtotime($M['from'] . ' +1 month'));
   <a class="btn btn-outline-success" href="<?= $x('hsn_csv') ?>"><i class="bi bi-file-earmark-excel"></i> HSN Excel</a>
   <span class="vr mx-1"></span>
   <?php if ($sales && !$open): ?>
-  <a class="btn btn-danger" href="<?= $x('bills_pdf', true) ?>" onclick="this.classList.add('disabled');this.innerHTML='<span class=\'spinner-border spinner-border-sm\'></span> Making PDF…';setTimeout(()=>{this.classList.remove('disabled');this.innerHTML=this.dataset.html},8000)" data-html="<i class='bi bi-files'></i> All Sales Bills PDF (auditor)"><i class="bi bi-files"></i> All Sales Bills PDF (auditor)</a>
+  <a class="btn btn-danger" id="auditorPdf" href="<?= $x('bills_pdf', true) ?>" data-base="<?= $x('bills_pdf', true) ?>" onclick="return auditorPdf(this)"><i class="bi bi-files"></i> Sales Bills PDF (auditor) · <span class="js-picked"><?= count($sales) ?></span> of <?= count($sales) ?></a>
   <?php else: ?>
-  <button class="btn btn-danger" disabled title="<?= $sales ? 'Close the open day bill first' : 'No GST sales bills this month' ?>"><i class="bi bi-files"></i> All Sales Bills PDF (auditor)</button>
+  <button class="btn btn-danger" disabled title="<?= $sales ? 'Close the open day bill first' : 'No GST sales bills this month' ?>"><i class="bi bi-files"></i> Sales Bills PDF (auditor)</button>
   <?php endif; ?>
-  <div class="small text-muted w-100">The auditor PDF has the sales register first, then all <?= count($sales) ?> GST bills of <?= e($M['label']) ?>. It is made when you click, downloaded to your computer, and is <strong>not kept on the server</strong>.</div>
+  <div class="small text-muted w-100">The auditor PDF has the full sales register of <?= e($M['label']) ?> first (every bill and the month's totals), then the bill copies
+    <strong>ticked in the Sales tab</strong> (all by default). It is made when you click, downloaded to your computer, and is <strong>not kept on the server</strong>.</div>
 </div></div>
 
 <ul class="nav nav-tabs" role="tablist">
@@ -108,12 +109,13 @@ $next = date('Y-m', strtotime($M['from'] . ' +1 month'));
 
   <div class="tab-pane fade show active" id="tSales"><div class="table-responsive">
     <table class="table table-sm table-hover mb-0">
-      <thead><tr><th>GSTIN of buyer</th><th>Trade/Legal name</th><th>Invoice No.</th><th>Date</th><th>Type</th><th class="num">Invoice Value</th><th class="num">Taxable</th><th class="num">Central Tax</th><th class="num">State/UT Tax</th><th class="num">Integrated Tax</th></tr></thead>
+      <thead><tr><th class="no-sort" style="width:1%"><input type="checkbox" class="form-check-input" id="pickAll" checked title="Tick / untick all bills for the auditor PDF"></th><th>GSTIN of buyer</th><th>Trade/Legal name</th><th>Invoice No.</th><th>Date</th><th>Type</th><th class="num">Invoice Value</th><th class="num">Taxable</th><th class="num">Central Tax</th><th class="num">State/UT Tax</th><th class="num">Integrated Tax</th></tr></thead>
       <tbody>
       <?php $lateShown = false; foreach ($sales as $r): if ($r['late'] && !$lateShown): $lateShown = true; ?>
-        <tr class="table-warning"><td colspan="10" class="small fw-semibold"><i class="bi bi-clock-history"></i> Previous-period bills — dated in an earlier month whose return was already filed; reported in <?= e($M['label']) ?></td></tr>
+        <tr class="table-warning"><td colspan="11" class="small fw-semibold"><i class="bi bi-clock-history"></i> Previous-period bills — dated in an earlier month whose return was already filed; reported in <?= e($M['label']) ?></td></tr>
       <?php endif; ?>
-        <tr><td class="small"><?= e($r['gstin'] ?: '—') ?></td>
+        <tr><td><input type="checkbox" class="form-check-input js-pick" value="<?= e(gst_row_key($r)) ?>" checked aria-label="Include <?= e($r['invoice_no']) ?> in the auditor PDF"></td>
+          <td class="small"><?= e($r['gstin'] ?: '—') ?></td>
           <td><?= e($r['name']) ?><?php if ($r['legal_name'] && strcasecmp($r['legal_name'], $r['name'])): ?><div class="small text-muted"><?= e($r['legal_name']) ?></div><?php endif; ?>
             <?= $r['kind'] === 'day_bill' ? '<div class="small text-muted">Day bill · ' . $r['receipts'] . ' receipt' . ($r['receipts'] > 1 ? 's' : '') . '</div>' : '' ?></td>
           <td class="text-nowrap"><a class="fw-semibold" href="<?= $r['kind'] === 'day_bill' ? url('admin/invoices/day_bills.php?id=' . $r['id']) : url('admin/invoices/view.php?id=' . $r['id']) ?>"><?= e($r['invoice_no']) ?></a>
@@ -123,9 +125,14 @@ $next = date('Y-m', strtotime($M['from'] . ' +1 month'));
           <td class="num fw-semibold"><?= money($r['value']) ?></td><td class="num"><?= money($r['taxable']) ?></td>
           <td class="num"><?= money($r['cgst']) ?></td><td class="num"><?= money($r['sgst']) ?></td><td class="num"><?= money($r['igst']) ?></td></tr>
       <?php endforeach; ?>
-      <?php if (!$sales): ?><tr><td colspan="10" class="text-center text-muted py-4">No GST sales bills in <?= e($M['label']) ?></td></tr><?php endif; ?>
+      <?php if (!$sales): ?><tr><td colspan="11" class="text-center text-muted py-4">No GST sales bills in <?= e($M['label']) ?></td></tr><?php endif; ?>
       </tbody>
-      <?php if ($sales): ?><tfoot><tr class="fw-bold"><td colspan="5">Total</td><td class="num"><?= money($st['value']) ?></td><td class="num"><?= money($st['taxable']) ?></td>
+      <?php if ($sales): ?><tfoot>
+        <?php foreach (gst_sales_subtotals($sales, $M['label']) as $lbl => $t): ?>
+        <tr class="text-muted"><td colspan="6">Subtotal — <?= e($lbl) ?></td><td class="num"><?= money($t['value']) ?></td><td class="num"><?= money($t['taxable']) ?></td>
+          <td class="num"><?= money($t['cgst']) ?></td><td class="num"><?= money($t['sgst']) ?></td><td class="num"><?= money($t['igst']) ?></td></tr>
+        <?php endforeach; ?>
+        <tr class="fw-bold"><td colspan="6">Total</td><td class="num"><?= money($st['value']) ?></td><td class="num"><?= money($st['taxable']) ?></td>
         <td class="num"><?= money($st['cgst']) ?></td><td class="num"><?= money($st['sgst']) ?></td><td class="num"><?= money($st['igst']) ?></td></tr></tfoot><?php endif; ?>
     </table>
   </div></div>
@@ -171,4 +178,25 @@ $next = date('Y-m', strtotime($M['from'] . ' +1 month'));
   </div></div>
 
 </div></div>
+<script>
+// auditor PDF: bill copies of the ticked bills (all ticked by default); the register in front always lists every bill
+const picks = [...document.querySelectorAll('.js-pick')], pickAll = document.getElementById('pickAll');
+function pickCount() {
+  const n = picks.filter(c => c.checked).length;
+  document.querySelectorAll('.js-picked').forEach(s => s.textContent = n);
+  if (pickAll) { pickAll.checked = n === picks.length; pickAll.indeterminate = n > 0 && n < picks.length; }
+  document.getElementById('auditorPdf')?.classList.toggle('disabled', n === 0);
+}
+picks.forEach(c => c.addEventListener('change', pickCount));
+pickAll?.addEventListener('change', () => { picks.forEach(c => c.checked = pickAll.checked); pickCount(); });
+function auditorPdf(a) {
+  const skip = picks.filter(c => !c.checked).map(c => c.value);
+  if (skip.length === picks.length) return false;
+  a.href = a.dataset.base + (skip.length ? '&skip=' + encodeURIComponent(skip.join(',')) : '');
+  const html = a.innerHTML;
+  a.classList.add('disabled'); a.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Making PDF…';
+  setTimeout(() => { a.classList.remove('disabled'); a.innerHTML = html; }, 8000);
+  return true;
+}
+</script>
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>

@@ -25,11 +25,14 @@ function gst_period_params(string $from, string $to): array
 }
 require_once APP_ROOT . '/includes/day_bill.php';
 
-/** ['from' => Y-m-01, 'to' => last day, 'ym' => Y-m, 'label' => 'November 2026'] for ?month=YYYY-MM (default: last month until the 10th, else this month). */
+/**
+ * ['from' => Y-m-01, 'to' => last day, 'ym' => Y-m, 'label' => 'November 2026'] for ?month=YYYY-MM.
+ * Default: the previous month — the one sent to the auditor (in December, November's bills).
+ */
 function gst_month(?string $ym = null): array
 {
     if (!$ym || !preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/', $ym)) {
-        $ym = (int) date('j') <= 10 ? date('Y-m', strtotime('first day of last month')) : date('Y-m');
+        $ym = date('Y-m', strtotime('first day of last month'));
     }
     $from = $ym . '-01';
     return ['from' => $from, 'to' => date('Y-m-t', strtotime($from)), 'ym' => $ym, 'label' => date('F Y', strtotime($from))];
@@ -40,6 +43,12 @@ function gst_company_state(): string
     $c = (string) setting('company_state_code', '');
     if ($c === '' && preg_match('/^\d{2}/', (string) setting('company_gstin', ''), $m)) $c = $m[0];
     return $c;
+}
+
+/** Key of a sales register row for picking bills: "invoice:12" / "day_bill:5". */
+function gst_row_key(array $r): string
+{
+    return $r['kind'] . ':' . $r['id'];
 }
 
 /** Natural sort key for bill numbers: VEN2026-27/9 before VEN2026-27/10. */
@@ -159,6 +168,19 @@ function gst_hsn_summary(string $from, string $to): array
                 GROUP BY hsn, ii.gst_rate ORDER BY hsn, ii.gst_rate", gst_period_params($from, $to));
 }
 
+/**
+ * Sales register split for subtotals: [label => totals] — the month's own bills, then previous-period (late) bills.
+ * Empty when the month has no late bills (the grand total alone is enough).
+ */
+function gst_sales_subtotals(array $rows, string $monthLabel): array
+{
+    $late = array_values(array_filter($rows, fn($r) => $r['late']));
+    if (!$late) return [];
+    $own = array_values(array_filter($rows, fn($r) => !$r['late']));
+    return [$monthLabel . ' bills (' . count($own) . ')' => gst_totals($own),
+            'Previous-period bills (' . count($late) . ')' => gst_totals($late)];
+}
+
 /** Column sums of a register. */
 function gst_totals(array $rows): array
 {
@@ -188,14 +210,18 @@ function gst_send_csv(string $filename, array $head, array $rows, ?array $foot =
 }
 
 /**
- * Build one PDF holding every sales GST bill of the month (cover register first), for the auditor.
+ * Build one PDF of the month's sales GST bills for the auditor: the full sales register first (every bill and the
+ * month's totals, always complete), then the bill copies — all of them, or all except the $skip keys (gst_row_key).
  * Built in a private temporary folder and returned as bytes; the folder is always removed, so nothing stays on disk.
  */
-function gst_auditor_pdf(array $M): string
+function gst_auditor_pdf(array $M, array $skip = []): string
 {
     require_once APP_ROOT . '/includes/invoice_pdf.php';
-    $rows = gst_sales_register($M['from'], $M['to']);
-    if (!$rows) throw new RuntimeException('No GST sales bills in ' . $M['label'] . '.');
+    $all = gst_sales_register($M['from'], $M['to']);
+    if (!$all) throw new RuntimeException('No GST sales bills in ' . $M['label'] . '.');
+    $skip = array_flip($skip);
+    $rows = array_values(array_filter($all, fn($r) => !isset($skip[gst_row_key($r)])));
+    if (!$rows) throw new RuntimeException('Tick at least one bill for the PDF.');
     if ($open = array_filter($rows, fn($r) => $r['open'])) {
         throw new RuntimeException('Close the day bill ' . implode(', ', array_column($open, 'invoice_no')) . ' first — its GST bill is not final yet.');
     }
@@ -206,7 +232,8 @@ function gst_auditor_pdf(array $M): string
     if (!@mkdir($dir, 0700)) throw new RuntimeException('Cannot create a temporary folder.');
     try {
         $files = [];
-        $cover = gst_pdf_render(gst_report_html($M, ['sales'], true));
+        $left = array_values(array_filter($all, fn($r) => isset($skip[gst_row_key($r)])));
+        $cover = gst_pdf_render(gst_report_html($M, ['sales'], true, $left ? array_column($left, 'invoice_no') : []));
         file_put_contents($files[] = "$dir/000_register.pdf", $cover->output());
         foreach ($rows as $n => $r) {
             [, $bytes] = $r['kind'] === 'day_bill' ? day_bill_pdf_bytes($r['id']) : invoice_pdf_saved($r['id']);
@@ -243,7 +270,7 @@ function gst_pdf_render(string $html): Dompdf\Dompdf
  * Printable GST report (A4 landscape HTML for dompdf). $parts: any of sales, purchase, summary.
  * $cover = the register page placed in front of the bills in the auditor PDF.
  */
-function gst_report_html(array $M, array $parts = ['summary', 'sales', 'purchase'], bool $cover = false): string
+function gst_report_html(array $M, array $parts = ['summary', 'sales', 'purchase'], bool $cover = false, array $notAttached = []): string
 {
     $sales = gst_sales_register($M['from'], $M['to']);
     $purch = gst_purchase_register($M['from'], $M['to']);
@@ -309,9 +336,16 @@ function gst_report_html(array $M, array $parts = ['summary', 'sales', 'purchase
     <?php endforeach; ?>
     <?php if (!$sales): ?><tr><td colspan="11" class="muted">No GST sales bills</td></tr><?php endif; ?>
     </tbody>
-    <tfoot><tr><td colspan="6">Total</td><td class="n"><?= $m($st['value']) ?></td><td class="n"><?= $m($st['taxable']) ?></td><td class="n"><?= $m($st['cgst']) ?></td><td class="n"><?= $m($st['sgst']) ?></td><td class="n"><?= $m($st['igst']) ?></td></tr></tfoot>
+    <tfoot>
+    <?php foreach (gst_sales_subtotals($sales, $M['label']) as $lbl => $t): ?>
+      <tr><td colspan="6" style="font-weight:normal">Subtotal — <?= e($lbl) ?></td><td class="n"><?= $m($t['value']) ?></td><td class="n"><?= $m($t['taxable']) ?></td><td class="n"><?= $m($t['cgst']) ?></td><td class="n"><?= $m($t['sgst']) ?></td><td class="n"><?= $m($t['igst']) ?></td></tr>
+    <?php endforeach; ?>
+    <tr><td colspan="6">Total</td><td class="n"><?= $m($st['value']) ?></td><td class="n"><?= $m($st['taxable']) ?></td><td class="n"><?= $m($st['cgst']) ?></td><td class="n"><?= $m($st['sgst']) ?></td><td class="n"><?= $m($st['igst']) ?></td></tr>
+    </tfoot>
   </table>
-  <?php if ($cover): ?><p class="muted">The <?= count($sales) ?> GST bills listed above follow, in this order.</p><?php endif; ?>
+  <?php if ($cover): ?><p class="muted"><?= $notAttached
+      ? 'Bill copies attached: ' . (count($sales) - count($notAttached)) . ' of ' . count($sales) . ', in this order. Not attached: ' . e(implode(', ', $notAttached)) . '.'
+      : 'The ' . count($sales) . ' GST bills listed above follow, in this order.' ?></p><?php endif; ?>
 <?php endif; ?>
 
 <?php if (in_array('purchase', $parts, true)): ?>

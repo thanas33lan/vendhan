@@ -22,9 +22,13 @@ if ($what === 'sales_csv') {
     $t = gst_totals($rows);
     gst_send_csv("{$co}_gst_sales_{$tag}.csv",
         ['GSTIN of buyer', 'Trade name', 'Legal name', 'Invoice number', 'Invoice Date', 'Type', 'Place of supply', 'Invoice Value', 'Taxable Value', 'Central Tax', 'State/UT Tax', 'Integrated Tax', 'Note'],
-        array_map(fn($r) => [$r['gstin'], $r['name'], $r['legal_name'] ?? '', $r['invoice_no'], $d($r['date']), $r['b2b'] ? 'B2B' : 'B2C', $r['pos'],
-                             $n($r['value']), $n($r['taxable']), $n($r['cgst']), $n($r['sgst']), $n($r['igst']),
-                             $r['late'] ? 'Previous-period bill (' . date('M Y', strtotime($r['date'])) . ')' : ''], $rows),
+        array_merge(
+            array_map(fn($r) => [$r['gstin'], $r['name'], $r['legal_name'] ?? '', $r['invoice_no'], $d($r['date']), $r['b2b'] ? 'B2B' : 'B2C', $r['pos'],
+                                 $n($r['value']), $n($r['taxable']), $n($r['cgst']), $n($r['sgst']), $n($r['igst']),
+                                 $r['late'] ? 'Previous-period bill (' . date('M Y', strtotime($r['date'])) . ')' : ''], $rows),
+            // months with late bills: subtotal of the month's own bills and of the previous-period bills, before the TOTAL
+            array_map(fn($lbl, $s) => ['', 'SUBTOTAL', '', $lbl, '', '', '', $n($s['value']), $n($s['taxable']), $n($s['cgst']), $n($s['sgst']), $n($s['igst']), ''],
+                      array_keys($sub = gst_sales_subtotals($rows, $M['label'])), $sub)),
         ['', 'TOTAL', '', count($rows) . ' bills', '', '', '', $n($t['value']), $n($t['taxable']), $n($t['cgst']), $n($t['sgst']), $n($t['igst']), '']);
 } elseif ($what === 'purchase_csv') {
     $rows = gst_purchase_register($M['from'], $M['to']);
@@ -42,7 +46,9 @@ if ($what === 'sales_csv') {
     @set_time_limit(0);
     try {
         if ($what === 'bills_pdf') {
-            $bytes = gst_auditor_pdf($M);
+            // bills NOT ticked on the GST Monthly page (?skip=invoice:12,day_bill:5); none = every bill
+            $skip = array_values(array_filter(explode(',', (string) get('skip')), fn($k) => preg_match('/^(invoice|day_bill):\d+$/', $k)));
+            $bytes = gst_auditor_pdf($M, $skip);
             $name = "{$co}_sales_gst_bills_{$tag}.pdf";
         } else {
             $bytes = gst_pdf_render(gst_report_html($M))->output();
