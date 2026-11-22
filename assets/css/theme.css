@@ -900,3 +900,8 @@ html.dark { --sb-thumb: rgba(var(--brand-rgb, 58, 87, 232), .6); --sb-track: rgb
 /* side menu: its scrollbar appears only while the mouse is over the menu (or while scrolling it) */
 .sidebar .scrollbar-track { opacity: 0 !important; transition: opacity .25s ease; }
 .sidebar:hover .scrollbar-track, .sidebar .scrollbar-track.show { opacity: 1 !important; }
+/* side menu height: the menu takes exactly the space under the logo (whatever the logo's height), so on a short
+   screen it scrolls instead of running off the bottom. Hope UI's own max-height assumes a smaller logo area. */
+aside.sidebar { display: flex; flex-direction: column; }
+aside.sidebar > .sidebar-header, aside.sidebar > .sidebar-footer { flex: 0 0 auto; }
+aside.sidebar > .sidebar-body { flex: 1 1 auto; min-height: 0; height: auto !important; max-height: none !important; }
