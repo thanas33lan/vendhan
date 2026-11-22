@@ -689,6 +689,45 @@ test('GST month: day bill counted once (not its receipts), purchase tax split by
     eq(gst_no_key('A/9') < gst_no_key('A/10'), true);
 });
 
+echo "Late bills (GST month already filed)\n";
+test('late bill number follows that date\'s last bill: …/12LT001, LT002; ordinary series untouched', function () {
+    $b = 'LTB2031-32/';
+    foreach ([['10', '2031-10-05'], ['12', '2031-10-12'], ['13', '2031-10-20'], ['14', '2031-11-02']] as [$n, $dt]) {
+        insert('invoices', ['invoice_no' => $b . $n, 'invoice_type' => 'gst', 'customer_name' => 'X', 'invoice_date' => $dt, 'total' => 100]);
+    }
+    insert('invoices', ['invoice_no' => $b . '13A', 'invoice_type' => 'gst', 'customer_name' => 'X', 'invoice_date' => '2031-10-14', 'total' => 1]);   // receipt
+    eq(next_late_invoice_no('LTB', '2031-10-15'), $b . '12LT001', 'last plain number dated on/before 15-Oct is 12');
+    insert('invoices', ['invoice_no' => $b . '12LT001', 'invoice_type' => 'gst', 'customer_name' => 'X', 'invoice_date' => '2031-10-15', 'total' => 1]);
+    eq(next_late_invoice_no('LTB', '2031-10-13'), $b . '12LT002');
+    eq(next_late_invoice_no('LTB', '2031-10-31'), $b . '13LT001');
+    eq(next_invoice_no('LTB', '2031-11-05'), $b . '15', 'ordinary numbering ignores the LT bills');
+    $d = insert('day_bills', ['invoice_no' => $b . '16', 'bill_date' => '2031-11-10', 'status' => 'closed', 'next_seq' => 2]);
+    eq(next_late_invoice_no('LTB', '2031-11-10'), $b . '16LT001', 'a day bill number counts too');
+    eq(next_late_invoice_no('LTB', '2031-04-01'), $b . '0LT001', 'nothing earlier in the year');
+});
+test('filed months: late bill reported in the month it was entered; the filed month stays as filed', function () {
+    save_setting('gst_filed_upto', '2031-10');
+    ok(gst_month_filed('2031-10-31') && gst_month_filed('2031-09-01') && !gst_month_filed('2031-11-01'));
+    save_setting('gst_filed_upto', 'junk'); eq(gst_filed_upto(), '');
+    save_setting('gst_filed_upto', date('Y-m', strtotime('first day of last month')));
+    eq(gst_late_period(), date('Y-m'));
+    $Oct = gst_month('2031-10'); $Dec = gst_month('2031-12');
+    $before = gst_totals(gst_sales_register($Oct['from'], $Oct['to']));
+    $id = insert('invoices', ['invoice_no' => 'LTB2031-32/12LT009', 'invoice_type' => 'gst', 'customer_name' => 'Late', 'invoice_date' => '2031-10-15',
+        'gst_period' => '2031-12', 'subtotal' => 1000, 'taxable_value' => 1000, 'cgst' => 90, 'sgst' => 90, 'total' => 1180]);
+    insert('invoice_items', ['invoice_id' => $id, 'description' => 'Late item', 'hsn_code' => '9999', 'qty' => 1, 'rate' => 1000, 'gst_rate' => 18,
+        'taxable_amount' => 1000, 'cgst' => 90, 'sgst' => 90, 'amount' => 1180]);
+    eq(gst_totals(gst_sales_register($Oct['from'], $Oct['to'])), $before, 'October register unchanged');
+    $dec = gst_sales_register($Dec['from'], $Dec['to']);
+    $late = array_values(array_filter($dec, fn($r) => $r['late']));
+    eq([count($late), $late[0]['invoice_no'], $late[0]['date']], [1, 'LTB2031-32/12LT009', '2031-10-15'], 'listed in December with its real date');
+    eq(end($dec)['late'], true, 'late bills come last');
+    ok(in_array('9999', array_column(gst_hsn_summary($Dec['from'], $Dec['to']), 'hsn'), true), 'HSN summary of December');
+    ok(!in_array('9999', array_column(gst_hsn_summary($Oct['from'], $Oct['to']), 'hsn'), true), 'not in October HSN');
+    eq(array_sum(array_column(gst_rate_summary('sales', $Dec['from'], $Dec['to']), 'cgst')) >= 90, true, 'rate-wise of December');
+    save_setting('gst_filed_upto', '');
+});
+
 /* ---------------------------------------------------------------- cleanup */
 exec('rm -rf ' . escapeshellarg(INVOICE_PDF_DIR));
 array_map('unlink', glob(BILL_STORAGE_DIR . '/*') ?: []);

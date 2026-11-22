@@ -7,8 +7,22 @@ require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/gst_report.php';
 
 close_stale_day_bills(today(), (int) $U['id']);   // past days' day bills are final before they are reported
+// "GST filed up to": bills dated in a filed month become late bills (…/12LT001), reported in the current month instead
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'filed_upto') {
+    $f = (string) post('filed_upto');
+    if ($f === '' || (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $f) && $f < date('Y-m'))) {
+        save_setting('gst_filed_upto', $f);
+        flash($f === '' ? 'No month is marked as GST filed now.' : 'GST marked as filed up to ' . date('F Y', strtotime($f . '-01'))
+              . '. New bills dated in these months become late bills, reported in the month they are entered.');
+    } else {
+        flash('Choose a month before this month.', 'danger');
+    }
+    redirect('admin/reports/gst_month.php?month=' . urlencode((string) get('month')));
+}
 $M = gst_month(get('month'));
+$filedUpto = gst_filed_upto();
 $sales = gst_sales_register($M['from'], $M['to']);
+$lateN = count(array_filter($sales, fn($r) => $r['late']));
 $purch = gst_purchase_register($M['from'], $M['to']);
 $st = gst_totals($sales); $pt = gst_totals($purch);
 $rateS = gst_rate_summary('sales', $M['from'], $M['to']);
@@ -32,6 +46,23 @@ $next = date('Y-m', strtotime($M['from'] . ' +1 month'));
   </form>
 </div>
 
+<div class="card mb-3"><div class="card-body py-2"><form method="post" class="d-flex flex-wrap align-items-center gap-2">
+  <?= csrf_field() ?><input type="hidden" name="action" value="filed_upto">
+  <label class="fw-semibold mb-0" for="filedUpto"><i class="bi bi-lock"></i> GST return filed up to</label>
+  <input type="month" class="form-control form-control-sm" style="width:170px" name="filed_upto" id="filedUpto" value="<?= e($filedUpto) ?>" max="<?= date('Y-m', strtotime('first day of last month')) ?>">
+  <button class="btn btn-sm btn-outline-primary">Save</button>
+  <span class="small text-muted">A bill dated in a filed month gets its own number after that date's last bill (e.g. …/12<b>LT001</b>) and goes in the
+    <b><?= date('F Y', strtotime(gst_late_period() . '-01')) ?></b> report as a previous-period bill. Filed months never change.</span>
+</form></div></div>
+
+<?php if ($filedUpto !== '' && $M['ym'] <= $filedUpto): ?>
+<div class="alert alert-secondary small"><i class="bi bi-lock-fill"></i> <?= e($M['label']) ?> is marked as <b>filed</b>. Bills dated in it from now on are
+  reported in the month they are entered, so these figures stay as filed.</div>
+<?php endif; ?>
+<?php if ($lateN): ?>
+<div class="alert alert-info small"><i class="bi bi-clock-history"></i> <?= $lateN ?> previous-period bill<?= $lateN > 1 ? 's' : '' ?> (late bill<?= $lateN > 1 ? 's' : '' ?> dated in an earlier, filed month)
+  <?= $lateN > 1 ? 'are' : 'is' ?> included in <?= e($M['label']) ?> — listed at the end of the sales register. Report them in this month's GSTR-1 (tax paid with interest, as your accountant advises).</div>
+<?php endif; ?>
 <?php if ($open): ?>
 <div class="alert alert-warning">
   The day bill <?php foreach ($open as $o): ?><a class="fw-semibold" href="<?= url('admin/invoices/day_bills.php?id=' . $o['id']) ?>"><?= e($o['invoice_no']) ?></a> <?php endforeach; ?>
@@ -79,14 +110,16 @@ $next = date('Y-m', strtotime($M['from'] . ' +1 month'));
     <table class="table table-sm table-hover mb-0">
       <thead><tr><th>GSTIN of buyer</th><th>Trade/Legal name</th><th>Invoice No.</th><th>Date</th><th>Type</th><th class="num">Invoice Value</th><th class="num">Taxable</th><th class="num">Central Tax</th><th class="num">State/UT Tax</th><th class="num">Integrated Tax</th></tr></thead>
       <tbody>
-      <?php foreach ($sales as $r): ?>
+      <?php $lateShown = false; foreach ($sales as $r): if ($r['late'] && !$lateShown): $lateShown = true; ?>
+        <tr class="table-warning"><td colspan="10" class="small fw-semibold"><i class="bi bi-clock-history"></i> Previous-period bills — dated in an earlier month whose return was already filed; reported in <?= e($M['label']) ?></td></tr>
+      <?php endif; ?>
         <tr><td class="small"><?= e($r['gstin'] ?: '—') ?></td>
           <td><?= e($r['name']) ?><?php if ($r['legal_name'] && strcasecmp($r['legal_name'], $r['name'])): ?><div class="small text-muted"><?= e($r['legal_name']) ?></div><?php endif; ?>
             <?= $r['kind'] === 'day_bill' ? '<div class="small text-muted">Day bill · ' . $r['receipts'] . ' receipt' . ($r['receipts'] > 1 ? 's' : '') . '</div>' : '' ?></td>
           <td class="text-nowrap"><a class="fw-semibold" href="<?= $r['kind'] === 'day_bill' ? url('admin/invoices/day_bills.php?id=' . $r['id']) : url('admin/invoices/view.php?id=' . $r['id']) ?>"><?= e($r['invoice_no']) ?></a>
             <?= $r['open'] ? '<span class="badge bg-warning">open</span>' : '' ?></td>
           <td class="text-nowrap"><?= $d($r['date']) ?></td>
-          <td><span class="badge bg-<?= $r['b2b'] ? 'primary' : 'light text-dark border' ?>"><?= $r['b2b'] ? 'B2B' : 'B2C' ?></span></td>
+          <td><span class="badge bg-<?= $r['b2b'] ? 'primary' : 'light text-dark border' ?>"><?= $r['b2b'] ? 'B2B' : 'B2C' ?></span><?= $r['late'] ? ' <span class="badge bg-warning text-dark">late</span>' : '' ?></td>
           <td class="num fw-semibold"><?= money($r['value']) ?></td><td class="num"><?= money($r['taxable']) ?></td>
           <td class="num"><?= money($r['cgst']) ?></td><td class="num"><?= money($r['sgst']) ?></td><td class="num"><?= money($r['igst']) ?></td></tr>
       <?php endforeach; ?>

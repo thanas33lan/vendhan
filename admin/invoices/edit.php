@@ -69,6 +69,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $type = post('invoice_type') === 'non_gst' ? 'non_gst' : 'gst';
         if (is_direct_sale($custId, $type)) $isInter = 0;   // day-bill receipts: over-the-counter B2C sale, always CGST + SGST
     }
+    // late bill: GST bill dated in a month already filed (always), or ticked for an earlier month
+    $billDate = !$edit && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) post('invoice_date')) && strtotime(post('invoice_date')) ? post('invoice_date') : today();
+    $late = !$edit && $type === 'gst' && $billDate < date('Y-m-01') && (gst_month_filed($billDate) || post('late_bill'));
+    if ($late && $billDate > today()) $late = false;
+    if ($late && !gst_late_ready()) {
+        $errors[] = 'Late bills need a database update first: run  php tools/migrate.php  on the server (it takes a backup), then save again.';
+    }
     $incl = post('prices_include_gst') && $type === 'gst' ? 1 : 0;   // rates typed including GST (cash bills have no GST)
     $vehicleNo = mb_substr(strtoupper(trim((string) post('vehicle_no'))), 0, 20) ?: null;   // transport details (Tally-style bill)
     $lrNo = mb_substr(trim((string) post('lr_no')), 0, 40) ?: null;
@@ -114,17 +121,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 refresh_invoice_status($invId);
             } else {
                 // DIRECT CUSTOMERS: a receipt (26A, 26B …) of the day bill; everyone else: the next GST bill number
-                $dayBill = is_direct_sale($custId, $type) ? open_day_bill(post('invoice_date') ?: today(), (int) $U['id']) : null;
-                $invNo = $dayBill ? next_receipt_no($dayBill)
+                // late bill: its own number after that date's last bill (…/12LT001); never joins a day bill
+                $dayBill = !$late && is_direct_sale($custId, $type) ? open_day_bill($billDate, (int) $U['id']) : null;
+                $invNo = $late ? next_late_invoice_no(setting('invoice_prefix', 'VEN'), $billDate)
+                    : ($dayBill ? next_receipt_no($dayBill)
                     : ($type === 'gst'
-                        ? next_invoice_no(setting('invoice_prefix', 'VEN'), post('invoice_date') ?: today())
-                        : next_doc_no('invoices', 'invoice_no', setting('invoice_prefix', 'VEN') . '/C'));
+                        ? next_invoice_no(setting('invoice_prefix', 'VEN'), $billDate)
+                        : next_doc_no('invoices', 'invoice_no', setting('invoice_prefix', 'VEN') . '/C')));
                 $paid = min(num(post('paid_amount')), $roundedTotal);
 
                 $invId = insert('invoices', [
                     'invoice_no' => $invNo, 'invoice_type' => $type, 'day_bill_id' => $dayBill['id'] ?? null,
                     'customer_id' => $custId, 'customer_name' => $custName ?: 'Walk-in', 'customer_phone' => $custPhone ?: null,
-                    'invoice_date' => post('invoice_date') ?: today(),
+                    'invoice_date' => $billDate,
                     'order_date'   => $orderDate,
                     'vehicle_no'   => $vehicleNo, 'lr_no' => $lrNo,
                     'is_interstate' => $isInter, 'prices_include_gst' => $incl,
@@ -134,7 +143,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'notes' => trim(post('notes')) ?: null,
                     'customer_note' => $custNote,
                     'created_by' => $U['id'],
-                ]);
+                ] + ($late ? ['gst_period' => gst_late_period()] : []));   // late bill: reported in this month's GST, not the filed month
 
                 foreach ($lines as $l) {
                     insert('invoice_items', bill_line_row($invId, $l, $type));
@@ -198,7 +207,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('Receipt ' . $invNo . ' saved — it joins the day bill ' . $dayBill['invoice_no'] . ' (GST bill for direct customers, made when the day is closed).');
                 redirect('admin/invoices/view.php?id=' . $invId . '&receipt=1');
             }
-            flash('Bill ' . $invNo . ' created.');
+            flash($late ? 'Late bill ' . $invNo . ' created, dated ' . date('d-M-Y', strtotime($billDate)) . ' — it is reported in the '
+                          . date('F Y', strtotime(gst_late_period() . '-01')) . ' GST return (Previous-period bills), not in '
+                          . date('F Y', strtotime($billDate)) . '.' : 'Bill ' . $invNo . ' created.');
             try {
                 require_once __DIR__ . '/../../includes/invoice_pdf.php';
                 save_invoice_pdf((int) $invId);
@@ -239,7 +250,10 @@ if ($edit) [$editRows, $editExtra] = bill_form_lines($edit, all("SELECT * FROM i
     <?php if ($edit): ?>
     <div class="col-md-2"><label class="form-label">Date</label><input type="text" class="form-control" value="<?= date('d-M-Y', strtotime($edit['invoice_date'])) ?>" readonly disabled title="The bill date does not change"></div>
     <?php else: ?>
-    <div class="col-md-2"><label class="form-label">Date</label><input type="date" class="form-control" name="invoice_date" value="<?= today() ?>"></div>
+    <div class="col-md-2"><label class="form-label">Date</label><input type="date" class="form-control" name="invoice_date" id="invDate" value="<?= today() ?>">
+      <div class="form-check mt-1 d-none" id="lateWrap"><input type="checkbox" class="form-check-input" name="late_bill" value="1" id="lateBill">
+        <label class="form-check-label small fw-semibold" for="lateBill">Late bill</label>
+        <div class="form-text mt-0" id="lateHint"></div></div></div>
     <?php endif; ?>
     <div class="col-md-2"><label class="form-label" title="Customer order date">Order Date</label><input type="date" class="form-control" name="order_date" value="<?= e($edit['order_date'] ?? '') ?>" data-optional>
       <div class="form-text">Customer's order · optional</div></div>
@@ -518,18 +532,37 @@ function showDirect() {
   const opt = custSelect.selectedOptions[0];
   const on = document.getElementById('invType').value === 'gst'
     && ((directId && custSelect.value === String(directId)) || (opt && opt.dataset.daybill === '1'));
-  document.getElementById('directNote').classList.toggle('d-none', !on || EDIT);
+  document.getElementById('directNote').classList.toggle('d-none', !on || EDIT || isLate());
   // customer note: for any bill to DIRECT CUSTOMERS (GST receipt or non-GST)
   const isDirect = directId && custSelect.value === String(directId);
   document.getElementById('custNoteWrap').classList.toggle('d-none', !isDirect);
   if (!isDirect && !EDIT) document.getElementById('custNote').value = '';
 }
+// late bill: GST bill for an earlier month — forced when that month's GST return is marked filed
+const LATE = <?= json_encode(['monthStart' => date('Y-m-01'), 'filed' => gst_filed_upto(), 'period' => date('F Y', strtotime(gst_late_period() . '-01'))]) ?>;
+function isLate() { const b = document.getElementById('lateBill'); return !!b && b.checked && !document.getElementById('lateWrap').classList.contains('d-none'); }
+function showLate() {
+  const d = document.getElementById('invDate'); if (!d) return;
+  const wrap = document.getElementById('lateWrap'), box = document.getElementById('lateBill'), hint = document.getElementById('lateHint');
+  const past = document.getElementById('invType').value === 'gst' && d.value && d.value < LATE.monthStart;
+  const filed = past && LATE.filed && d.value.slice(0, 7) <= LATE.filed;
+  wrap.classList.toggle('d-none', !past);
+  if (filed) box.checked = true;
+  box.disabled = filed;   // the server forces it anyway
+  hint.innerHTML = !past ? '' : filed ? `GST for that month is filed — own number (e.g. …/12<b>LT001</b>), reported in <b>${LATE.period}</b> GST.`
+    : box.checked ? `Own number (e.g. …/12<b>LT001</b>), reported in <b>${LATE.period}</b> GST.` : 'Tick if that month\'s GST is already filed.';
+  showDirect();
+}
+document.getElementById('invDate')?.addEventListener('change', showLate);
+document.getElementById('lateBill')?.addEventListener('change', showLate);
+document.getElementById('invType').addEventListener('change', showLate);
 document.getElementById('invType').addEventListener('change', showDirect);
 custSelect.addEventListener('change', showDirect);
 custSelect.addEventListener('change', () => { toggleNewCust(); applyPriceType(); });
 toggleNewCust();
 applyPriceType();
 showDirect();
+showLate();
 <?php if ($edit): ?>
 <?= json_encode($editRows) ?>.forEach(r => addRow(r));
 <?php else: ?>

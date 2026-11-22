@@ -21,10 +21,11 @@ if ($what === 'sales_csv') {
     $rows = gst_sales_register($M['from'], $M['to']);
     $t = gst_totals($rows);
     gst_send_csv("{$co}_gst_sales_{$tag}.csv",
-        ['GSTIN of buyer', 'Trade name', 'Legal name', 'Invoice number', 'Invoice Date', 'Type', 'Place of supply', 'Invoice Value', 'Taxable Value', 'Central Tax', 'State/UT Tax', 'Integrated Tax'],
+        ['GSTIN of buyer', 'Trade name', 'Legal name', 'Invoice number', 'Invoice Date', 'Type', 'Place of supply', 'Invoice Value', 'Taxable Value', 'Central Tax', 'State/UT Tax', 'Integrated Tax', 'Note'],
         array_map(fn($r) => [$r['gstin'], $r['name'], $r['legal_name'] ?? '', $r['invoice_no'], $d($r['date']), $r['b2b'] ? 'B2B' : 'B2C', $r['pos'],
-                             $n($r['value']), $n($r['taxable']), $n($r['cgst']), $n($r['sgst']), $n($r['igst'])], $rows),
-        ['', 'TOTAL', '', count($rows) . ' bills', '', '', '', $n($t['value']), $n($t['taxable']), $n($t['cgst']), $n($t['sgst']), $n($t['igst'])]);
+                             $n($r['value']), $n($r['taxable']), $n($r['cgst']), $n($r['sgst']), $n($r['igst']),
+                             $r['late'] ? 'Previous-period bill (' . date('M Y', strtotime($r['date'])) . ')' : ''], $rows),
+        ['', 'TOTAL', '', count($rows) . ' bills', '', '', '', $n($t['value']), $n($t['taxable']), $n($t['cgst']), $n($t['sgst']), $n($t['igst']), '']);
 } elseif ($what === 'purchase_csv') {
     $rows = gst_purchase_register($M['from'], $M['to']);
     $t = gst_totals($rows);

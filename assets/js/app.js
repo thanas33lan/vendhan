@@ -329,6 +329,7 @@ document.addEventListener('DOMContentLoaded', function () {
       ranges, alwaysShowCalendars: true, showDropdowns: true, autoUpdateInput: false,
       opens: el.getBoundingClientRect().left > window.innerWidth / 2 ? 'left' : 'right',
       linkedCalendars: false, locale: { format: SHOW, firstDay: 1, customRangeLabel: 'Custom Range' },
+      parentEl: el.closest('.modal') || 'body',   // inside a modal: keep the popup in its focus trap
     });
     $el.on('apply.daterangepicker', (ev, p) => {
       if (p.chosenLabel === ALL) { hFrom.value = ''; hTo.value = ''; el.value = 'All dates'; }

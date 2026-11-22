@@ -93,6 +93,63 @@ function next_invoice_no(string $prefix, string $date): string
     return $base . (max($num('invoices'), $num('day_bills')) + 1);
 }
 
+/**
+ * Late bills: GST bills dated in a month whose GST return is already filed (setting gst_filed_upto = 'YYYY-MM'),
+ * or ticked "late bill" for an earlier month. They keep their date but are reported in the GST return of the month
+ * they are entered in, so a filed month's report never changes.
+ */
+function gst_filed_upto(): string
+{
+    $v = (string) setting('gst_filed_upto', '');
+    return preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $v) ? $v : '';
+}
+
+/** Has the database got invoices.gst_period (migration V021)? Until then, late bills can't be saved; ordinary bills work as before. */
+function gst_late_ready(): bool
+{
+    static $ok = null;
+    return $ok ??= (bool) all("SHOW COLUMNS FROM invoices LIKE 'gst_period'");
+}
+
+/** Is a bill dated $date in a month already marked as filed? */
+function gst_month_filed(string $date): bool
+{
+    $f = gst_filed_upto();
+    return $f !== '' && substr($date, 0, 7) <= $f;
+}
+
+/** GST return month a late bill entered today goes into: this month (or the first month after the filed ones). */
+function gst_late_period(): string
+{
+    $p = date('Y-m');
+    $f = gst_filed_upto();
+    return $f !== '' && $f >= $p ? date('Y-m', strtotime($f . '-01 +1 month')) : $p;
+}
+
+/**
+ * Late bill number: the last GST bill number used on or before $date in its financial year, then LT001, LT002 …
+ * e.g. last bill of 12-Oct was VEN2026-27/12 -> VEN2026-27/12LT001. The ordinary series (13, 14 …) is not touched.
+ */
+function next_late_invoice_no(string $prefix, string $date): string
+{
+    $base = $prefix . fin_year_full($date) . '/';
+    $like = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $base) . '%';
+    $n = max(
+        // ordinary bills (plain numbers; not receipts 26A or late bills 12LT001)
+        (int) scalar("SELECT MAX(CAST(SUBSTRING(invoice_no, ?) AS UNSIGNED)) FROM invoices
+                      WHERE invoice_no LIKE ? AND SUBSTRING(invoice_no, ?) REGEXP '^[0-9]+$' AND invoice_date <= ?",
+                     [strlen($base) + 1, $like, strlen($base) + 1, $date]),
+        // day bills (DIRECT CUSTOMERS) of that date or before
+        (int) scalar("SELECT MAX(CAST(SUBSTRING(invoice_no, ?) AS UNSIGNED)) FROM day_bills
+                      WHERE invoice_no LIKE ? AND SUBSTRING(invoice_no, ?) REGEXP '^[0-9]+$' AND bill_date <= ?",
+                     [strlen($base) + 1, $like, strlen($base) + 1, $date]));
+    $stem = $base . $n . 'LT';
+    $likeStem = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $stem) . '%';
+    $seq = (int) scalar("SELECT MAX(CAST(SUBSTRING(invoice_no, ?) AS UNSIGNED)) FROM invoices WHERE invoice_no LIKE ?",
+                        [strlen($stem) + 1, $likeStem]);
+    return $stem . str_pad((string) ($seq + 1), 3, '0', STR_PAD_LEFT);
+}
+
 /** Generate next document number: PREFIX/FY/0001 */
 function next_doc_no(string $table, string $col, string $prefix): string
 {

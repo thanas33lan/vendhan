@@ -174,6 +174,7 @@ CREATE TABLE IF NOT EXISTS invoices (
   customer_phone VARCHAR(20) DEFAULT NULL,
   customer_note VARCHAR(200) NULL DEFAULT NULL,      -- DIRECT CUSTOMERS: who actually bought (printed under the name)
   invoice_date  DATE NOT NULL,
+  gst_period    CHAR(7) NULL DEFAULT NULL,           -- late bill (…/12LT001): GST return month (YYYY-MM) it is reported in; NULL = its own month
   order_date    DATE NULL DEFAULT NULL,             -- customer's order date (optional, printed when set)
   vehicle_no    VARCHAR(20) NULL DEFAULT NULL,       -- motor vehicle no. (transport), printed on the Tally-style bill
   lr_no         VARCHAR(40) NULL DEFAULT NULL,       -- bill of lading / LR-RR no.
@@ -194,7 +195,7 @@ CREATE TABLE IF NOT EXISTS invoices (
   created_by    INT DEFAULT NULL,
   created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at    DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,   -- payments change it; saved PDF (with pay QR) is rebuilt
-  INDEX (customer_id), INDEX (invoice_date), INDEX (status), INDEX (day_bill_id)
+  INDEX (customer_id), INDEX (invoice_date), INDEX (status), INDEX (day_bill_id), INDEX idx_gst_period (gst_period)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS invoice_items (

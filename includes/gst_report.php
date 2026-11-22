@@ -6,7 +6,23 @@
  *
  * Sales documents = GST bills to other customers + DIRECT CUSTOMERS day bills (one GST bill per day that merges
  * that day's receipts 26A, 26B …). The receipts themselves are not separate GST invoices, so they are never listed.
+ *
+ * Late bills (…/12LT001, invoices.gst_period set) are GST bills entered after their month's return was filed: they are
+ * reported in the month of gst_period — listed there as "previous-period bills" with their real date — and never
+ * change the filed month's figures.
  */
+
+/** SQL: bill i (optionally joined to day bill d) belongs to the GST period ?..? — 4 params: from, to, from-month, to-month. */
+function gst_period_sql(string $date = 'i.invoice_date'): string
+{
+    if (!gst_late_ready()) return "($date BETWEEN ? AND ? AND ? <= ?)";   // before migration V021: no late bills yet (same 4 params)
+    return "((i.gst_period IS NULL AND $date BETWEEN ? AND ?) OR i.gst_period BETWEEN ? AND ?)";
+}
+
+function gst_period_params(string $from, string $to): array
+{
+    return [$from, $to, substr($from, 0, 7), substr($to, 0, 7)];
+}
 require_once APP_ROOT . '/includes/day_bill.php';
 
 /** ['from' => Y-m-01, 'to' => last day, 'ym' => Y-m, 'label' => 'November 2026'] for ?month=YYYY-MM (default: last month until the 10th, else this month). */
@@ -43,7 +59,7 @@ function gst_sales_register(string $from, string $to): array
     $rows = [];
     foreach (all("SELECT i.*, c.legal_name, c.gstin, c.state_code
                   FROM invoices i LEFT JOIN customers c ON c.id = i.customer_id
-                  WHERE i.invoice_type = 'gst' AND i.day_bill_id IS NULL AND i.invoice_date BETWEEN ? AND ?", [$from, $to]) as $i) {
+                  WHERE i.invoice_type = 'gst' AND i.day_bill_id IS NULL AND " . gst_period_sql(), gst_period_params($from, $to)) as $i) {
         $gstin = strtoupper(trim((string) $i['gstin']));
         $pos = substr($gstin, 0, 2) ?: ($i['state_code'] ?: $home);
         $rows[] = [
@@ -51,6 +67,7 @@ function gst_sales_register(string $from, string $to): array
             'name' => $i['customer_name'] ?: 'Walk-in', 'legal_name' => $i['legal_name'], 'gstin' => $gstin, 'pos' => $pos,
             'b2b' => $gstin !== '', 'value' => (float) $i['total'], 'taxable' => (float) $i['taxable_value'],
             'cgst' => (float) $i['cgst'], 'sgst' => (float) $i['sgst'], 'igst' => (float) $i['igst'], 'open' => false, 'receipts' => 0,
+            'late' => ($i['gst_period'] ?? null) !== null,
         ];
     }
     $direct = direct_customer_id() ? one("SELECT * FROM customers WHERE id = ?", [direct_customer_id()]) : null;
@@ -62,10 +79,11 @@ function gst_sales_register(string $from, string $to): array
             'name' => $direct['name'] ?? 'DIRECT CUSTOMERS', 'legal_name' => null, 'gstin' => '', 'pos' => $home, 'b2b' => false,
             'value' => round((float) $d['value'], 2), 'taxable' => round((float) $d['taxable'], 2),
             'cgst' => round((float) $d['cgst'], 2), 'sgst' => round((float) $d['sgst'], 2), 'igst' => round((float) $d['igst'], 2),
-            'open' => $d['status'] === 'open', 'receipts' => (int) $d['n'],
+            'open' => $d['status'] === 'open', 'receipts' => (int) $d['n'], 'late' => false,
         ];
     }
-    usort($rows, fn($a, $b) => [$a['date'], gst_no_key($a['invoice_no'])] <=> [$b['date'], gst_no_key($b['invoice_no'])]);
+    // the month's own bills first, then the late (previous-period) bills
+    usort($rows, fn($a, $b) => [$a['late'], $a['date'], gst_no_key($a['invoice_no'])] <=> [$b['late'], $b['date'], gst_no_key($b['invoice_no'])]);
     return $rows;
 }
 
@@ -101,8 +119,8 @@ function gst_rate_summary(string $kind, string $from, string $to): array
         $rows = all("SELECT ii.gst_rate rate, SUM(ii.taxable_amount) taxable, SUM(ii.cgst) cgst, SUM(ii.sgst) sgst, SUM(ii.igst) igst
                      FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
                      LEFT JOIN day_bills d ON d.id = i.day_bill_id
-                     WHERE i.invoice_type = 'gst' AND COALESCE(d.bill_date, i.invoice_date) BETWEEN ? AND ?
-                     GROUP BY ii.gst_rate ORDER BY ii.gst_rate", [$from, $to]);
+                     WHERE i.invoice_type = 'gst' AND " . gst_period_sql('COALESCE(d.bill_date, i.invoice_date)') . "
+                     GROUP BY ii.gst_rate ORDER BY ii.gst_rate", gst_period_params($from, $to));
     } else {
         // each bill's own taxable value and GST (as on the supplier's invoice) spread over its GST rates in the
         // proportion of its lines, so the totals always equal the purchase register
@@ -137,8 +155,8 @@ function gst_hsn_summary(string $from, string $to): array
                        SUM(ii.cgst) cgst, SUM(ii.sgst) sgst, SUM(ii.igst) igst
                 FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
                 LEFT JOIN day_bills d ON d.id = i.day_bill_id LEFT JOIN items it ON it.id = ii.item_id
-                WHERE i.invoice_type = 'gst' AND COALESCE(d.bill_date, i.invoice_date) BETWEEN ? AND ?
-                GROUP BY hsn, ii.gst_rate ORDER BY hsn, ii.gst_rate", [$from, $to]);
+                WHERE i.invoice_type = 'gst' AND " . gst_period_sql('COALESCE(d.bill_date, i.invoice_date)') . "
+                GROUP BY hsn, ii.gst_rate ORDER BY hsn, ii.gst_rate", gst_period_params($from, $to));
 }
 
 /** Column sums of a register. */
@@ -281,10 +299,12 @@ function gst_report_html(array $M, array $parts = ['summary', 'sales', 'purchase
   <table>
     <thead><tr><th>#</th><th>GSTIN of buyer</th><th>Trade/Legal name</th><th>Invoice number</th><th>Invoice Date</th><th>Type</th><th class="n">Invoice Value (₹)</th><th class="n">Taxable Value (₹)</th><th class="n">Central Tax (₹)</th><th class="n">State/UT Tax (₹)</th><th class="n">Integrated Tax (₹)</th></tr></thead>
     <tbody>
-    <?php foreach ($sales as $i => $r): ?>
+    <?php $lateShown = false; foreach ($sales as $i => $r): if ($r['late'] && !$lateShown): $lateShown = true; ?>
+      <tr><td colspan="11" style="background:#fff7e6"><b>Previous-period bills</b> — dated in an earlier month whose return was already filed; reported in <?= e($M['label']) ?></td></tr>
+    <?php endif; ?>
       <tr><td class="n"><?= $i + 1 ?></td><td><?= e($r['gstin'] ?: '—') ?></td>
         <td><?= e($r['name']) ?><?= $r['legal_name'] && strcasecmp($r['legal_name'], $r['name']) ? ' / ' . e($r['legal_name']) : '' ?><?= $r['kind'] === 'day_bill' ? ' <span class="muted">(day bill, ' . $r['receipts'] . ' receipts)</span>' : '' ?><?= $r['open'] ? ' <b class="warn">OPEN</b>' : '' ?></td>
-        <td><?= e($r['invoice_no']) ?></td><td><?= $d($r['date']) ?></td><td><?= $r['b2b'] ? 'B2B' : 'B2C' ?></td>
+        <td><?= e($r['invoice_no']) ?></td><td><?= $d($r['date']) ?></td><td><?= $r['b2b'] ? 'B2B' : 'B2C' ?><?= $r['late'] ? ' · late' : '' ?></td>
         <td class="n"><?= $m($r['value']) ?></td><td class="n"><?= $m($r['taxable']) ?></td><td class="n"><?= $m($r['cgst']) ?></td><td class="n"><?= $m($r['sgst']) ?></td><td class="n"><?= $m($r['igst']) ?></td></tr>
     <?php endforeach; ?>
     <?php if (!$sales): ?><tr><td colspan="11" class="muted">No GST sales bills</td></tr><?php endif; ?>

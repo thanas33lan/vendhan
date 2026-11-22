@@ -15,16 +15,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         need($out ? 'payments.pay' : 'payments.receive');
         if ($amt > 0) {
             $invId = $out ? null : ((int) post('invoice_id') ?: null);
+            $paidOn = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) post('paid_on')) && strtotime(post('paid_on')) ? post('paid_on') : today();
+            $paidAt = preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', (string) post('paid_time')) ? post('paid_time') . ':00' : date('H:i:s');
             insert('customer_payments', [
                 'customer_id' => $id,
                 'invoice_id'  => $invId,
                 'amount'      => $out ? -$amt : $amt,
                 'mode'        => post('mode') ?: 'Cash',
-                'paid_on'     => post('paid_on') ?: today(),
+                'paid_on'     => $paidOn,
                 'note'        => trim(post('note')) ?: null,
                 'created_by'  => $U['id'],
+                'created_at'  => $paidOn . ' ' . $paidAt,   // time of the payment (shown on the payments list and the due reminder image)
             ]);
-            if ($invId) refresh_invoice_status($invId);
+            if ($invId) {
+                refresh_invoice_status($invId);
+                q("UPDATE invoices SET updated_at = NOW() WHERE id = ?", [$invId]);   // a back-dated time must still rebuild the saved bill PDF
+            }
             flash(($out ? 'Payment of ' . inr($amt) . ' to the customer' : 'Payment of ' . inr($amt)) . ' recorded.');
         }
     } elseif (post('action') === 'delete_payment') {
@@ -69,7 +75,7 @@ $rq = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to
 $bal = customer_balance($id);
 $invoices = all("SELECT * FROM invoices WHERE customer_id = ? AND invoice_date BETWEEN ? AND ? ORDER BY invoice_date DESC, id DESC", [$id, $R['sql_from'], $R['sql_to']]);
 $payments = all("SELECT p.*, i.invoice_no FROM customer_payments p LEFT JOIN invoices i ON i.id = p.invoice_id
-                 WHERE p.customer_id = ? AND p.paid_on BETWEEN ? AND ? ORDER BY p.paid_on DESC, p.id DESC", [$id, $R['sql_from'], $R['sql_to']]);
+                 WHERE p.customer_id = ? AND p.paid_on BETWEEN ? AND ? ORDER BY p.paid_on DESC, p.created_at DESC, p.id DESC", [$id, $R['sql_from'], $R['sql_to']]);
 $goods = all("SELECT * FROM customer_goods WHERE customer_id = ? AND entry_date BETWEEN ? AND ? ORDER BY entry_date DESC, id DESC", [$id, $R['sql_from'], $R['sql_to']]);
 $goodsLines = [];
 if ($goods) {
@@ -81,11 +87,10 @@ $reminders = all("SELECT * FROM service_reminders WHERE customer_id = ? ORDER BY
 $openInvoices = all("SELECT * FROM invoices WHERE customer_id = ? AND status <> 'paid' ORDER BY invoice_date DESC, id DESC", [$id]);
 
 $wa = $c['whatsapp'] ?: $c['phone'];
-// WhatsApp due reminder image: day-wise timeline ending on ?rdate (default today), covering ?rdays days (1 / 3 / 7)
-$rDate = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) get('rdate')) && strtotime(get('rdate')) ? get('rdate') : today();
-$rDays = in_array((int) get('rdays'), [1, 3, 7], true) ? (int) get('rdays') : 1;
-$rFrom = date('Y-m-d', strtotime($rDate . ' -' . ($rDays - 1) . ' days'));
-$timeline = customer_timeline($id, $rFrom, $rDate);
+// WhatsApp due reminder image: day-wise timeline for the selected date range (same range as the statement + Statement PDF)
+$rTo = $R['to'] ?: today();
+$timeline = customer_timeline($id, $R['from'], $rTo);
+$timeline['all'] = !$R['from'];   // "All dates": pending = account opening balance
 $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => company_name(), '{amount}' => money(max(0, $bal)), '{phone}' => setting('company_phone', '')]);
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -186,8 +191,11 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
       <div class="table-responsive"><table class="table table-sm mb-0">
         <thead><tr><th>Date</th><th>Type</th><th class="num">Amount</th><th>Mode</th><th>Against</th><th>Note</th><?php if (can('payments.delete')): ?><th class="no-sort"></th><?php endif; ?></tr></thead>
         <tbody>
-        <?php foreach ($payments as $p): $out = (float) $p['amount'] < 0; ?>
-          <tr><td data-sort="<?= e($p['paid_on']) ?>"><?= date('d-M-Y', strtotime($p['paid_on'])) ?></td>
+        <?php foreach ($payments as $p): $out = (float) $p['amount'] < 0;
+              // time of day: only for payments entered here (imported credit-book rows have none)
+              $pt = !$p['account_only'] && substr((string) $p['created_at'], 0, 10) === $p['paid_on'] && substr((string) $p['created_at'], 11) !== '00:00:00'
+                  ? date('h:i A', strtotime($p['created_at'])) : ''; ?>
+          <tr><td data-sort="<?= e($p['paid_on'] . ' ' . substr((string) $p['created_at'], 11)) ?>"><?= date('d-M-Y', strtotime($p['paid_on'])) ?><?php if ($pt): ?> <small class="text-muted text-nowrap"><?= $pt ?></small><?php endif; ?></td>
           <td><?= $out ? '<span class="badge badge-soft-danger"><i class="bi bi-arrow-up-right"></i> Paid to customer</span>' : '<span class="badge badge-soft-success"><i class="bi bi-arrow-down-left"></i> Received</span>' ?></td>
           <td class="num <?= $out ? 'text-danger' : '' ?>"><?= money(abs((float) $p['amount'])) ?></td>
           <td><?= e($p['mode']) ?></td>
@@ -258,9 +266,10 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
           </div>
           <div class="col-6"><label class="form-label">Amount ₹</label><input class="form-control num" name="amount" required></div>
           <div class="col-6"><label class="form-label">Date</label><input type="date" class="form-control" name="paid_on" value="<?= today() ?>"></div>
+          <div class="col-6"><label class="form-label">Time</label><input type="time" class="form-control" name="paid_time" id="payTime" value="<?= date('H:i') ?>"></div>
           <div class="col-6"><label class="form-label">Mode</label><select class="form-select" name="mode">
             <option>Cash</option><option>UPI</option><option>Card</option><option>Bank Transfer</option><option>Cheque</option></select></div>
-          <div class="col-6" id="againstWrap"><label class="form-label">Against Bill</label><select class="form-select js-search" name="invoice_id">
+          <div class="col-12" id="againstWrap"><label class="form-label">Against Bill</label><select class="form-select js-search" name="invoice_id">
             <option value="">General / On account</option>
             <?php foreach ($openInvoices as $i): ?><option value="<?= $i['id'] ?>"><?= e($i['invoice_no']) ?> (<?= money($i['total'] - invoice_paid_total((int) $i['id'])) ?> due)</option><?php endforeach; ?>
           </select></div>
@@ -275,7 +284,12 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
           document.getElementById('againstWrap').classList.toggle('d-none', out);
           document.getElementById('dirOutHint').classList.toggle('d-none', !out);
         }));
-        document.querySelector('#payForm [name=direction]:checked')?.dispatchEvent(new Event('change'));   // only "paid to" allowed -> set up for it
+        document.querySelector('#payForm [name=direction]:checked')?.dispatchEvent(new Event('change'));
+        // time: keeps following the clock until it is changed by hand
+        (() => { const t = document.getElementById('payTime'); let manual = false;
+          t.addEventListener('input', () => manual = true);
+          const now = () => { if (!manual) { const d = new Date(); t.value = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); } };
+          setInterval(now, 30000); document.getElementById('payForm').addEventListener('submit', now); })();   // only "paid to" allowed -> set up for it
         </script>
         <?php else: ?><div class="text-muted small"><i class="bi bi-shield-lock"></i> Your role may not record payments.</div><?php endif; ?>
       </div>
@@ -343,14 +357,9 @@ document.addEventListener('DOMContentLoaded', () => { if (/^#(goods|g\d+)$/.test
     <div class="modal-header py-2"><h6 class="modal-title"><i class="bi bi-whatsapp text-success"></i> Due reminder — <?= e($c['name']) ?></h6>
       <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
     <div class="modal-body">
-      <form class="d-flex align-items-center gap-2 mb-2" method="get" action="#reminder">
+      <form class="row g-2 align-items-end mb-2" method="get" action="<?= url('admin/customers/view.php') ?>#reminder">
         <input type="hidden" name="id" value="<?= $id ?>">
-        <?php foreach (['from', 'to'] as $k): if (get($k) !== null && get($k) !== ''): ?><input type="hidden" name="<?= $k ?>" value="<?= e(get($k)) ?>"><?php endif; endforeach; ?>
-        <label class="form-label mb-0 small text-nowrap" for="rdate">Show</label>
-        <select class="form-select form-select-sm" style="max-width:130px" name="rdays" onchange="this.form.action = location.pathname + '#reminder'; this.form.submit()">
-          <?php foreach ([1 => 'That day', 3 => 'Last 3 days', 7 => 'Last 7 days'] as $k => $lbl): ?><option value="<?= $k ?>" <?= $rDays === $k ? 'selected' : '' ?>><?= $lbl ?></option><?php endforeach; ?>
-        </select>
-        <input type="date" class="form-control form-control-sm" style="max-width:160px" id="rdate" name="rdate" value="<?= e($rDate) ?>" max="<?= today() ?>" onchange="this.form.action = location.pathname + '#reminder'; this.form.submit()">
+        <?= date_range_field($R, 'Period (statement, PDF and image)') ?>
       </form>
       <img id="reminderImg" alt="Due reminder image" class="img-fluid border rounded w-100" style="min-height:120px">
       <label class="form-label small mt-2 mb-1" for="reminderText">Message (sent with the image)</label>
@@ -358,6 +367,7 @@ document.addEventListener('DOMContentLoaded', () => { if (/^#(goods|g\d+)$/.test
       <div class="small text-muted mt-2" id="reminderHint"></div>
     </div>
     <div class="modal-footer py-2">
+      <a class="btn btn-sm btn-outline-danger me-auto" target="_blank" href="<?= url('admin/customers/statement_pdf.php?' . $rq) ?>"><i class="bi bi-file-earmark-pdf"></i> Statement PDF</a>
       <button type="button" class="btn btn-sm btn-outline-secondary" onclick="downloadReminder()"><i class="bi bi-download"></i> Image</button>
       <button type="button" class="btn btn-sm btn-success" onclick="sendReminder()"><i class="bi bi-whatsapp"></i> Send on WhatsApp</button>
     </div>
@@ -368,7 +378,7 @@ const REM = <?= json_encode([
     'tl' => $timeline, 'customer' => $c['name'], 'phone' => $c['whatsapp'] ?: $c['phone'],
     'company' => company_name(), 'companyPhone' => setting('company_phone', ''), 'address' => trim(preg_replace('/\s+/', ' ', (string) setting('company_address', ''))),
     'upi' => trim((string) setting('upi_id', '')), 'logo' => company_logo_url(), 'today' => today(),
-    'wa' => wa_link($wa, ''), 'file' => (strtolower(trim(preg_replace('/[^A-Za-z0-9]+/', '_', $c['name']), '_')) ?: 'customer') . '_due_' . $rDate . '.png',
+    'wa' => wa_link($wa, ''), 'file' => (strtolower(trim(preg_replace('/[^A-Za-z0-9]+/', '_', $c['name']), '_')) ?: 'customer') . '_due_' . ($R['from'] ? $R['from'] . '_to_' : 'upto_') . $rTo . '.png',
 ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
 const remMoney = n => '₹' + Number(n).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const remDate = fmtDate;   // 25-Aug-2026
@@ -379,12 +389,29 @@ const remDayLabel = d => {
   const dt = new Date(d + 'T00:00:00'); return dt.toLocaleDateString('en-IN', { weekday: 'short' }) + ', ' + fmtDate(d);
 };
 let remBlob = null;
+// period of the image / message: one day, from – to, or the whole account ("All dates")
+const remOneDay = t => t.from === t.to;
+const remPeriod = t => !t.from ? 'Up to ' + remDate(t.to) : remOneDay(t) ? (t.to === REM.today ? 'Today' : remDate(t.to)) : `${remDate(t.from)} to ${remDate(t.to)}`;
+const remDays = t => t.from ? Math.round((new Date(t.to) - new Date(t.from)) / 864e5) + 1 : 0;
+// Long periods: the image shows the latest whole days only (a canvas can't be taller than ~32,000 px);
+// the earlier entries are added into the pending amount. The Statement PDF has every entry.
+const REM_MAX_EVENTS = 120;
+function remImageTimeline(t) {
+  if (t.events.length <= REM_MAX_EVENTS) return t;
+  let start = t.events.length - REM_MAX_EVENTS;
+  const firstDay = t.events[start].date;
+  while (start < t.events.length && t.events[start].date === firstDay && start > 0 && t.events[start - 1].date === firstDay) start++;
+  if (start >= t.events.length) start = t.events.length - REM_MAX_EVENTS;   // one huge day: cut inside it
+  const ev = t.events.slice(start), prev = t.events[start - 1];
+  const sum = k => Math.round(ev.filter(e => e.kind === k).reduce((a, e) => a + e.amount, 0) * 100) / 100;
+  return { ...t, from: ev[0].date, all: false, cut: true, opening: prev.due, events: ev, sales: sum('sale'), received: sum('received') };
+}
 
 function remMessage() {
-  const t = REM.tl, one = t.from === t.to, when = one ? (t.to === REM.today ? 'Today' : remDate(t.to)) : `${remDate(t.from)} to ${remDate(t.to)}`;
-  const L = [`Dear ${REM.customer},`, `Account update from ${REM.company} (${when}):`, '',
-    `Pending amount: ${remMoney(t.opening)}`];
-  if (t.sales) L.push(`${one && t.to === REM.today ? "Today's" : 'New'} sales: ${remMoney(t.sales)}`);
+  const t = REM.tl, one = remOneDay(t);
+  const L = [`Dear ${REM.customer},`, `Account update from ${REM.company} (${remPeriod(t)}):`, '',
+    `${t.all ? 'Opening balance' : 'Pending amount'}: ${remMoney(t.opening)}`];
+  if (t.sales) L.push(`${one && t.to === REM.today ? "Today's" : t.all ? 'Total' : 'New'} sales: ${remMoney(t.sales)}`);
   if (t.received) L.push(`Received: ${remMoney(t.received)}`);
   L.push(t.balance > 0.5 ? `*Balance due: ${remMoney(t.balance)}*` : t.balance < -0.5 ? `Advance with us: ${remMoney(-t.balance)}` : 'No balance due. Thank you!');
   if (t.balance > 0.5) { L.push('', 'Kindly pay the balance at the earliest.'); if (REM.upi) L.push(`UPI: ${REM.upi}`); }
@@ -399,11 +426,12 @@ function remLoadImage(src) {
 // Day-wise timeline image: pending -> each day's received (left, green) and sales (right, orange) with the running due
 // -> totals -> balance due. Drawn on a tall scratch canvas, then cropped to the content height.
 async function remDraw() {
-  const t = REM.tl, W = 720, P = 28, SC = 2, FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif';
+  const t = remImageTimeline(REM.tl), W = 720, P = 28, FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif';
   const C = { ink: '#1f2937', mute: '#6b7280', line: '#e5e7eb', brand: '#3a57e8', red: '#dc2626', redBg: '#fdecec',
               green: '#15803d', greenBg: '#e9f7ef', greenBd: '#bfe5cc', orange: '#c2410c', orangeBg: '#fff3ea', orangeBd: '#fbd5b5', bg: '#f4f6fb' };
   const logo = await remLoadImage(REM.logo);
-  const maxH = 1400 + t.events.length * 170;
+  const maxH = 1400 + t.events.length * 150 + new Set(t.events.map(e => e.date)).size * 60;
+  const SC = Math.min(2, 32000 / maxH);   // stay under the browser's canvas height limit
   const cv = document.createElement('canvas'); cv.width = W * SC; cv.height = maxH * SC;
   const g = cv.getContext('2d'); g.scale(SC, SC);
   const font = (w, px) => g.font = `${w} ${px}px ${FONT}`;
@@ -438,12 +466,12 @@ async function remDraw() {
   g.fillStyle = '#fff'; g.fillRect(0, y, W, 70);
   font('700', 21); text(fit(REM.customer, W - 2 * P - 200), P, y + 32);
   font('400', 14); text(REM.phone ? 'Ph: ' + REM.phone : '', P, y + 54, 'left', C.mute);
-  font('600', 15); text(t.from === t.to ? remDate(t.to) : remDate(t.from) + ' – ' + remDate(t.to), W - P, y + 32, 'right', C.mute);
+  font('600', 15); text(!t.from ? 'Up to ' + remDate(t.to) : remOneDay(t) ? remDate(t.to) : remDate(t.from) + ' – ' + remDate(t.to), W - P, y + 32, 'right', C.mute);
   font('400', 13); text('Account update', W - P, y + 54, 'right', C.mute);
   y += 70; g.fillStyle = C.line; g.fillRect(0, y, W, 1);
   // pending (brought forward)
   y += 18; rrect(P, y, W - 2 * P, 58, 10, '#fff', C.line);
-  font('600', 18); text('Pending amount', P + 18, y + 36, 'left', C.ink);
+  font('600', 18); text(t.all ? 'Opening balance' : t.cut ? 'Pending before ' + remDate(t.from) : 'Pending amount', P + 18, y + 36, 'left', C.ink);
   font('800', 22); text(remMoney(t.opening), W - P - 18, y + 37, 'right', t.opening > 0.5 ? C.red : C.green);
   y += 58;
 
@@ -474,7 +502,7 @@ async function remDraw() {
 
   // totals
   y += 24; rrect(P, y, W - 2 * P, 110, 12, '#fff', C.line);
-  const one = t.from === t.to, salesLbl = one && t.to === REM.today ? "Today's sales" : one ? 'Sales' : 'Sales (' + (Math.round((new Date(t.to) - new Date(t.from)) / 864e5) + 1) + ' days)';
+  const one = remOneDay(t), salesLbl = one && t.to === REM.today ? "Today's sales" : one ? 'Sales' : t.all ? 'Total sales' : 'Sales (' + remDays(t) + ' days)';
   font('500', 18); text(salesLbl, P + 18, y + 40, 'left', C.ink); font('700', 19); text('+ ' + remMoney(t.sales), W - P - 18, y + 40, 'right', C.orange);
   g.fillStyle = C.line; g.fillRect(P + 18, y + 56, W - 2 * P - 36, 1);
   font('500', 18); text('Received', P + 18, y + 88, 'left', C.ink); font('700', 19); text('− ' + remMoney(t.received), W - P - 18, y + 88, 'right', C.green);
@@ -499,6 +527,8 @@ async function remDraw() {
 
 async function openReminder() {
   document.getElementById('reminderText').value = remMessage();
+  document.getElementById('reminderHint').innerHTML = REM.tl.events.length > REM_MAX_EVENTS
+    ? '<i class="bi bi-info-circle"></i> Long period: the image shows the latest ' + REM_MAX_EVENTS + ' entries (earlier ones are in the pending amount). Send the Statement PDF for every entry.' : '';
   bootstrap.Modal.getOrCreateInstance(document.getElementById('reminderModal')).show();
   remBlob = await remDraw();
   const img = document.getElementById('reminderImg');
