@@ -269,3 +269,21 @@ body { --sidebar-width: 12.75rem; }
 .qb .qb-cust   { position:relative; z-index:6; }
 .qb .qb-search { position:relative; z-index:5; }
 .qb-cust-search > .qb-drop { left:auto; min-width:min(460px, calc(100vw - 48px)); }   /* wide list even though the box is short */
+
+/* Frozen action column: the last column of a scrolling table (edit / clone / delete / view buttons) stays in view on
+   the right while the rest scrolls sideways. Tables get .sticky-actions from app.js (or by hand); data-no-sticky opts out.
+   The cell keeps its row colour (table-warning, table-light …) layered over the card colour, and hover still shows. */
+.sticky-actions { --sticky-bg: var(--bs-card-bg, #fff); overflow: clip !important; }   /* the theme's overflow:hidden would stop sticky; clip still rounds the corners */
+html.dark .sticky-actions { --sticky-bg: var(--surface); }
+.sticky-actions > :not(caption) > tr > :last-child {
+  position: sticky; right: 0; z-index: 2;
+  background-color: var(--sticky-bg);
+  background-image: linear-gradient(var(--bs-table-bg, transparent), var(--bs-table-bg, transparent));
+}
+.has-hscroll > .sticky-actions > :not(caption) > tr > :last-child::before {   /* soft edge, only while the table scrolls sideways */
+  content: ""; position: absolute; top: 0; bottom: 0; left: -8px; width: 8px; pointer-events: none;
+  background: linear-gradient(to left, rgba(16, 24, 40, .08), transparent);
+}
+html.dark .has-hscroll > .sticky-actions > :not(caption) > tr > :last-child::before { background: linear-gradient(to left, rgba(0, 0, 0, .35), transparent); }
+.sticky-actions > thead > tr > :last-child { z-index: 3; }
+@media print { .sticky-actions > :not(caption) > tr > :last-child { position: static; } .sticky-actions > :not(caption) > tr > :last-child::before { display: none; } }

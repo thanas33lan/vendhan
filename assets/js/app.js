@@ -376,6 +376,34 @@ document.addEventListener('DOMContentLoaded', function () {
   document.querySelectorAll('input[type="date"]:not([data-native])').forEach(singlePicker);
 });
 
+// ---------------------------------------------------------------- frozen action column
+// Every table whose LAST column holds action buttons (edit, clone, delete, view …) keeps that column in view on the
+// right when the table scrolls sideways (CSS .sticky-actions in app.css). Found automatically: the last header is
+// empty or "no-sort"/"Action(s)", or the last body cells hold buttons. Opt out with data-no-sticky on the table.
+function freezeActionColumns(root = document) {
+  root.querySelectorAll('table').forEach(t => {
+    if (t.classList.contains('sticky-actions') || t.matches('[data-no-sticky]') || t.closest('.doc-print, [data-no-sticky]')) return;
+    const head = t.tHead && t.tHead.rows[t.tHead.rows.length - 1];
+    if (head && head.cells.length < 2) return;
+    const last = head && head.cells[head.cells.length - 1];
+    if (last && last.colSpan > 1) return;
+    const headSays = last && (last.textContent.trim() === '' || last.classList.contains('no-sort') || /^actions?$/i.test(last.textContent.trim()));
+    const bodyRows = [...(t.tBodies[0]?.rows || [])].slice(0, 20);
+    const bodySays = bodyRows.some(r => r.cells.length > 1 && r.cells[r.cells.length - 1].querySelector('a.btn, button, .btn, form'));
+    if (head ? headSays && (bodySays || !bodyRows.length || last.textContent.trim() === '') : bodySays) t.classList.add('sticky-actions');
+  });
+}
+// edge shadow only while the table is wider than its scroll box (.table-responsive)
+const hscrollWatch = 'ResizeObserver' in window ? new ResizeObserver(es => es.forEach(e => {
+  const box = e.target.tagName === 'TABLE' ? e.target.parentElement : e.target;
+  box.classList.toggle('has-hscroll', box.scrollWidth > box.clientWidth + 1);
+})) : null;
+document.addEventListener('DOMContentLoaded', () => {
+  freezeActionColumns();
+  // watch the box (window resize) and the table (rows added / removed)
+  if (hscrollWatch) document.querySelectorAll('.sticky-actions').forEach(t => { if (t.parentElement) { hscrollWatch.observe(t.parentElement); hscrollWatch.observe(t); } });
+});
+
 // ---------------------------------------------------------------- sidebar: Ctrl+B to collapse / open, remembered per browser
 document.addEventListener('DOMContentLoaded', () => {
   const sb = document.querySelector('aside.sidebar');

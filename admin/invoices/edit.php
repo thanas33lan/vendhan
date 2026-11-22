@@ -317,7 +317,7 @@ if ($edit) [$editRows, $editExtra] = bill_form_lines($edit, all("SELECT * FROM i
       <tbody></tbody>
     </table>
   </div>
-  <button type="button" class="btn btn-sm btn-outline-primary" onclick="addRow()"><i class="bi bi-plus"></i> Add Row</button>
+  <button type="button" class="btn btn-sm btn-outline-primary" onclick="addRow().querySelector('.pn').focus()"><i class="bi bi-plus"></i> Add Row</button>
 
   <div class="row g-3 mt-2">
     <div class="col-md-5">
@@ -400,6 +400,7 @@ function addRow(data) {
   tr.querySelector('.bill-sp').addEventListener('click', () => { tr.dataset.sp = tr.dataset.sp === '1' ? '' : '1'; calc(); });
   if (data) Object.entries(data).forEach(([k, v]) => { const el = tr.querySelector('.' + k); if (el) el.value = v; });
   calc();
+  return tr;   // "Add Row" puts the cursor in its first box (part no.)
 }
 // "Rates include GST": typed rate / discount are final prices and GST is taken out of them.
 // Same maths as the server (invoices/edit.php POST), which stores the before-GST values.
