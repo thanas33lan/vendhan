@@ -287,3 +287,22 @@ html.dark .sticky-actions { --sticky-bg: var(--surface); }
 html.dark .has-hscroll > .sticky-actions > :not(caption) > tr > :last-child::before { background: linear-gradient(to left, rgba(0, 0, 0, .35), transparent); }
 .sticky-actions > thead > tr > :last-child { z-index: 3; }
 @media print { .sticky-actions > :not(caption) > tr > :last-child { position: static; } .sticky-actions > :not(caption) > tr > :last-child::before { display: none; } }
+
+/* Side menu: an entry with a sub-menu (Reports). The arrow turns when it is open. */
+.sidebar .nav-group > .nav-link .right-icon { margin-left: auto; font-size: .75rem; transition: transform .2s; }
+.sidebar .nav-group > .nav-link[aria-expanded="true"] .right-icon { transform: rotate(90deg); }
+.sidebar .sub-nav { list-style: none; padding-left: 0 !important; margin: 0 !important; }
+.sidebar .sub-nav > .nav-item { margin: 0 !important; padding-left: 0 !important; }
+.sidebar .sub-nav .nav-link { padding: .38rem .4rem .38rem 1.1rem !important; font-size: .88em; margin-left: 0 !important; margin-right: 0 !important; }
+.sidebar .sub-nav .nav-link .icon { margin-right: .45rem; }
+.sidebar .sub-nav .nav-link .item-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sidebar.sidebar-mini .sub-nav { padding-left: 0; }
+
+/* Reports: chart cards and the table toolbar (filter + Excel / PDF / Image) */
+.rk-card .card-header { background: transparent; }
+.rk-chart { min-height: 260px; }
+.rk-form .ts-wrapper { min-width: 200px; }   /* searchable filters (customer, supplier, category) */
+.rk-tools { border-bottom: 1px solid var(--bs-border-color, rgba(0,0,0,.08)); }
+.rk-tools .rk-filter { width: 240px; }
+@media (max-width: 575.98px) { .rk-tools .rk-filter { width: 100%; } }
+@media print { .rk-dl, .rk-tools { display: none !important; } .rk-card { break-inside: avoid; } }

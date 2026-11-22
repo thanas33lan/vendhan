@@ -23,5 +23,6 @@
 <script src="<?= url('assets/hope-ui/vendor/moment.min.js') ?>"></script>
 <script src="<?= url('assets/vendor/daterangepicker/daterangepicker.js') ?>"></script>
 <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
+<?= $FOOT_JS ?? '' /* page scripts that need the libraries above (e.g. report charts: ApexCharts) */ ?>
 </body>
 </html>

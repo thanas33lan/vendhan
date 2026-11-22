@@ -194,6 +194,21 @@ Suppliers	சப்ளையர்கள்
 Reminders	நினைவூட்டல்கள்
 Reports	அறிக்கைகள்
 Stock Reports	இருப்பு அறிக்கைகள்
+Overview	கண்ணோட்டம்
+Business Summary	வணிகச் சுருக்கம்
+Sales Report	விற்பனை அறிக்கை
+Customer Report	வாடிக்கையாளர் அறிக்கை
+Purchase Report	கொள்முதல் அறிக்கை
+Expenses Report	செலவு அறிக்கை
+Filter rows…	வரிசைகளை வடிகட்டு…
+Sales trend	விற்பனைப் போக்கு
+Dues ageing	நிலுவை வயது
+Top 10 dues	முதல் 10 நிலுவைகள்
+Top 10 products	முதல் 10 பொருட்கள்
+Top 10 customers	முதல் 10 வாடிக்கையாளர்கள்
+Top 10 suppliers	முதல் 10 விநியோகஸ்தர்கள்
+Trend by	போக்கு வகை
+Download reports	அறிக்கைகளைப் பதிவிறக்கு
 GST Monthly	GST மாதாந்திரம்
 Website	இணையதளம்
 Settings	அமைப்புகள்

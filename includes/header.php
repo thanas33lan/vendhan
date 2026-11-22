@@ -28,7 +28,12 @@ $links = [
     'suppliers'  => ['admin/suppliers/index.php',    'Suppliers',  'bi-building'],
     'expenses'   => ['admin/expenses/index.php',     'Expenses',   'bi-cash-stack'],
     'reminders'  => ['admin/reminders/index.php',    'Reminders',  'bi-whatsapp'],
-    'reports'    => ['admin/reports/index.php',      'Reports',    'bi-bar-chart'],
+    // Reports menu (one entry with a sub-menu, see $MENU_GROUPS)
+    'reports'    => ['admin/reports/index.php',      'Overview', 'bi-bar-chart'],   // Business Summary (P&L)
+    'rep_sales'  => ['admin/reports/sales.php',      'Sales Report', 'bi-graph-up-arrow'],
+    'rep_cust'   => ['admin/reports/customers.php',  'Customer Report', 'bi-person-lines-fill'],
+    'rep_purch'  => ['admin/reports/purchases.php',  'Purchase Report', 'bi-cart-check'],
+    'rep_exp'    => ['admin/reports/expenses.php',   'Expenses Report', 'bi-wallet2'],
     'stockrep'   => ['admin/stock/report.php',       'Stock Reports', 'bi-clipboard-data'],
     'gstmonth'   => ['admin/reports/gst_month.php',  'GST Monthly', 'bi-file-earmark-spreadsheet'],
     'site'       => ['admin/site/index.php',   'Website',    'bi-globe2'],
@@ -38,7 +43,8 @@ $links = [
 $NAV_PERMS = ['quick' => 'bills.quick', 'dashboard' => 'dashboard.view', 'invoices' => 'bills.view', 'daybills' => 'daybills.view',
               'quotations' => 'quotes.view', 'items' => 'items.view', 'stockctl' => 'stock.free', 'purchases' => 'purchases.view', 'returns' => 'purchases.returns_view', 'stockrep' => 'reports.stock', 'customers' => 'customers.view',
               'suppliers' => 'suppliers.view', 'expenses' => 'expenses.view', 'reminders' => 'reminders.view',
-              'reports' => 'reports.view', 'gstmonth' => 'reports.gst', 'site' => 'site.manage'];
+              'reports' => 'reports.view', 'rep_sales' => 'reports.sales', 'rep_cust' => 'reports.customers', 'rep_purch' => 'reports.purchases',
+              'rep_exp' => 'reports.expenses', 'gstmonth' => 'reports.gst', 'site' => 'site.manage'];
 $links = array_filter($links, fn($k) => can($NAV_PERMS[$k]), ARRAY_FILTER_USE_KEY);
 
 // Keyboard shortcuts: "G then <key>" opens a menu page, "N then <key>" starts something new.
@@ -46,7 +52,12 @@ $links = array_filter($links, fn($k) => can($NAV_PERMS[$k]), ARRAY_FILTER_USE_KE
 $NAV_KEYS = ['quick' => 'Q', 'dashboard' => 'D', 'invoices' => 'B', 'daybills' => 'Y', 'quotations' => 'O', 'items' => 'S',
              'stockctl' => 'F', 'returns' => 'X', 'stockrep' => 'K',
              'purchases' => 'P', 'customers' => 'C', 'suppliers' => 'U', 'expenses' => 'E', 'reminders' => 'R',
-             'reports' => 'T', 'gstmonth' => 'M', 'site' => 'W', 'settings' => 'A', 'logout' => 'L'];
+             'reports' => 'T', 'rep_sales' => 'H', 'rep_cust' => 'J', 'rep_purch' => 'I', 'rep_exp' => 'V',
+             'gstmonth' => 'M', 'site' => 'W', 'settings' => 'A', 'logout' => 'L'];
+// side-menu entries shown as one item with a sub-menu (only the pages this role may open)
+$MENU_GROUPS = ['reports' => ['Reports', 'bi-bar-chart-line', ['reports', 'rep_sales', 'rep_cust', 'rep_purch', 'rep_exp', 'stockrep', 'gstmonth']]];
+$inGroup = [];
+foreach ($MENU_GROUPS as $g => [, , $keys]) foreach ($keys as $k) $inGroup[$k] = $g;
 $finder = [];
 foreach ($links as $k => [$href, $label, $icon]) {
     $finder[] = ['group' => 'Pages', 'label' => $label, 'href' => url($href), 'icon' => $icon, 'keys' => 'G ' . $NAV_KEYS[$k]];
@@ -126,7 +137,33 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
   <div class="sidebar-body pt-0 data-scrollbar">
     <div class="sidebar-list">
       <ul class="navbar-nav iq-main-menu" id="sidebar-menu">
-        <?php foreach ($links as $key => [$href, $label, $icon]): ?>
+        <?php $groupDone = []; foreach ($links as $key => [$href, $label, $icon]):
+          if (isset($inGroup[$key])):
+            $g = $inGroup[$key];
+            if (isset($groupDone[$g])) continue;
+            $groupDone[$g] = true;
+            [$gLabel, $gIcon, $gKeys] = $MENU_GROUPS[$g];
+            $gKeys = array_values(array_filter($gKeys, fn($k) => isset($links[$k])));
+            $gOpen = in_array($NAV, $gKeys, true); ?>
+        <li class="nav-item nav-group">
+          <a class="nav-link <?= $gOpen ? 'active' : '' ?>" data-bs-toggle="collapse" href="#sidebar-<?= $g ?>" role="button" aria-expanded="<?= $gOpen ? 'true' : 'false' ?>" aria-controls="sidebar-<?= $g ?>">
+            <i class="icon"><i class="bi <?= $gIcon ?>"></i></i>
+            <span class="item-name"><?= $gLabel ?></span>
+            <i class="right-icon bi bi-chevron-right"></i>
+          </a>
+          <ul class="sub-nav collapse <?= $gOpen ? 'show' : '' ?>" id="sidebar-<?= $g ?>">
+            <?php foreach ($gKeys as $sk): [$sh, $sl, $si] = $links[$sk]; ?>
+            <li class="nav-item">
+              <a class="nav-link <?= $NAV === $sk ? 'active' : '' ?>" <?= $NAV === $sk ? 'aria-current="page"' : '' ?> href="<?= url($sh) ?>">
+                <i class="icon"><i class="bi <?= $si ?>"></i></i>
+                <span class="item-name"><?= $sl ?></span>
+                <kbd class="nav-key" title="Press G then <?= $NAV_KEYS[$sk] ?>">G <?= $NAV_KEYS[$sk] ?></kbd>
+              </a>
+            </li>
+            <?php endforeach; ?>
+          </ul>
+        </li>
+        <?php continue; endif; ?>
         <li class="nav-item">
           <a class="nav-link <?= $NAV === $key ? 'active' : '' ?>" <?= $NAV === $key ? 'aria-current="page"' : '' ?> href="<?= url($href) ?>">
             <i class="icon"><i class="bi <?= $icon ?>"></i></i>
@@ -246,7 +283,8 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
     <?php
     // Breadcrumb: Home › [parent section] › section › page. The last crumb is filled in from the
     // page's own heading by theme.js (e.g. the customer's name, bill no.), $PAGE_TITLE until then.
-    $CRUMB_PARENT = ['daybills' => 'invoices', 'quick' => 'invoices', 'gstmonth' => 'reports', 'returns' => 'purchases', 'stockctl' => 'items', 'stockrep' => 'reports'];
+    $CRUMB_PARENT = ['daybills' => 'invoices', 'quick' => 'invoices', 'gstmonth' => 'reports', 'returns' => 'purchases', 'stockctl' => 'items', 'stockrep' => 'reports',
+                     'rep_sales' => 'reports', 'rep_cust' => 'reports', 'rep_purch' => 'reports', 'rep_exp' => 'reports'];
     $crumbs = [];
     if ($NAV !== 'dashboard') {
         if (isset($CRUMB_PARENT[$NAV], $links[$CRUMB_PARENT[$NAV]])) { [$h, $l, $i] = $links[$CRUMB_PARENT[$NAV]]; $crumbs[] = [url($h), $l, $i]; }

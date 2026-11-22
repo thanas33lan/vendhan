@@ -1,7 +1,8 @@
 <?php
-$PAGE_TITLE = 'Reports';
+$PAGE_TITLE = 'Business Summary';
 $NAV = 'reports';
 require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/report_kit.php';
 
 $R = date_range('month');
 $P = ['f' => $R['sql_from'], 't' => $R['sql_to']];
@@ -41,7 +42,7 @@ $purchases = (float) scalar("SELECT COALESCE(SUM(total),0) FROM purchases WHERE 
 $netProfit = $grossProfit - $expenses;
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3 d-print-none">
-  <h4 class="mb-0">Reports</h4>
+  <div><h4 class="mb-0"><i class="bi bi-bar-chart"></i> Business Summary</h4><div class="small text-muted">Profit &amp; loss, daily sale, GST and collections</div></div>
   <div><a class="btn btn-outline-primary" href="<?= url('admin/reports/gst_month.php') ?>"><i class="bi bi-file-earmark-spreadsheet"></i> GST Monthly (for accountant)</a>
   <button class="btn btn-outline-primary" onclick="window.print()"><i class="bi bi-printer"></i> Print</button></div>
 </div>
@@ -67,10 +68,19 @@ $netProfit = $grossProfit - $expenses;
   <div class="col-6 col-md-3"><div class="card stat-card"><div class="card-body"><div class="stat-label">Net (after expenses)</div><div class="stat-value <?= $netProfit < 0 ? 'text-danger' : 'text-success' ?>"><?= inr($netProfit) ?></div></div></div></div>
 </div>
 
+<script>window.RK_META = <?= rk_json(['company' => company_name(), 'period' => $R['label'], 'report' => 'Business Summary']) ?>;</script>
+<?php if (!can('reports.export')): ?><style>.rk-dl { display: none !important; }</style><?php endif; ?>
+<div class="row g-3 mb-3">
+  <div class="col-xl-8"><?= rk_chart('chDaily', 'Daily sale', 'sales and amount collected at billing') ?></div>
+  <div class="col-xl-4"><?= rk_chart('chPL', 'Profit & loss') ?></div>
+  <div class="col-xl-6"><?= rk_chart('chModes', 'Collection by mode') ?></div>
+  <div class="col-xl-6"><?= rk_chart('chGst', 'GST output by rate') ?></div>
+</div>
+
 <div class="row g-3">
   <div class="col-lg-7">
     <div class="card mb-3"><div class="card-header">Daily Sale</div><div class="table-responsive">
-      <table class="table table-sm mb-0"><thead><tr><th>Date</th><th class="num">Bills</th><th class="num">Taxable</th><th class="num">GST</th><th class="num">Total</th><th class="num">Collected</th></tr></thead>
+      <table class="table table-sm mb-0" data-export="Daily sale"><thead><tr><th>Date</th><th class="num">Bills</th><th class="num">Taxable</th><th class="num">GST</th><th class="num">Total</th><th class="num">Collected</th></tr></thead>
       <tbody>
       <?php foreach ($daily as $d): ?>
         <tr><td><?= date('d-M-Y', strtotime($d['d'])) ?></td><td class="num"><?= $d['bills'] ?></td>
@@ -88,7 +98,7 @@ $netProfit = $grossProfit - $expenses;
     </div></div>
 
     <div class="card"><div class="card-header">Item-wise Profit (approx.)</div><div class="table-responsive" style="max-height:420px;overflow:auto">
-      <table class="table table-sm mb-0"><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Revenue</th><th class="num">Cost</th><th class="num">Profit</th></tr></thead>
+      <table class="table table-sm mb-0" data-export="Item-wise profit"><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Revenue</th><th class="num">Cost</th><th class="num">Profit</th></tr></thead>
       <tbody>
       <?php foreach (array_slice($profitRows, 0, 100) as $r): $pf = $r['revenue'] - $r['cost']; ?>
         <tr><td><?= e($r['description']) ?></td><td class="num"><?= rtrim(rtrim($r['qty'], '0'), '.') ?></td>
@@ -103,7 +113,7 @@ $netProfit = $grossProfit - $expenses;
 
   <div class="col-lg-5">
     <div class="card mb-3"><div class="card-header">GST Output Summary</div>
-      <table class="table table-sm mb-0"><thead><tr><th>Rate</th><th class="num">Taxable</th><th class="num">CGST</th><th class="num">SGST</th><th class="num">IGST</th></tr></thead>
+      <table class="table table-sm mb-0" data-export="GST output summary"><thead><tr><th>Rate</th><th class="num">Taxable</th><th class="num">CGST</th><th class="num">SGST</th><th class="num">IGST</th></tr></thead>
       <tbody>
       <?php foreach ($gstByRate as $g): ?>
         <tr><td><?= rtrim(rtrim($g['gst_rate'], '0'), '.') ?>%</td><td class="num"><?= money($g['taxable']) ?></td>
@@ -137,4 +147,23 @@ $netProfit = $grossProfit - $expenses;
     </div>
   </div>
 </div>
-<?php require_once __DIR__ . '/../../includes/footer.php'; ?>
+<?php
+$dAsc = array_reverse($daily);
+$FOOT_JS = rk_scripts() . '<script>
+rkChart("chDaily", "Daily sale", { chart: { type: "line", height: 330 }, stroke: { width: [0, 3], curve: "straight" }, markers: { size: [0, 3] },
+  series: [{ name: "Sales", type: "column", data: ' . rk_json(array_map(fn($d) => round((float) $d['total'], 2), $dAsc)) . ' },
+           { name: "Collected", type: "line", data: ' . rk_json(array_map(fn($d) => round((float) $d['paid'], 2), $dAsc)) . ' }],
+  xaxis: { categories: ' . rk_json(array_map(fn($d) => date('d M', strtotime($d['d'])), $dAsc)) . ', labels: { rotate: -45, hideOverlappingLabels: true } },
+  plotOptions: { bar: { columnWidth: "60%", borderRadius: 3 } } });
+rkChart("chPL", "Profit & loss", { chart: { type: "bar", height: 330 }, colors: ["#0ea5e9", "#f59e0b", "#22c55e", "#ef4444", ' . rk_json($netProfit < 0 ? '#ef4444' : '#16a34a') . '],
+  plotOptions: { bar: { distributed: true, borderRadius: 4, columnWidth: "60%" } }, legend: { show: false },
+  series: [{ name: "Amount", data: ' . rk_json([round($revenue, 2), round($cost, 2), round($grossProfit, 2), round($expenses, 2), round($netProfit, 2)]) . ' }],
+  xaxis: { categories: ["Revenue", "Cost of goods", "Gross profit", "Expenses", "Net profit"] } });
+rkChart("chModes", "Collection by mode", { chart: { type: "donut", height: 320 }, valueLabel: "Collected",
+  series: ' . rk_json(array_map(fn($m) => round((float) $m['amt'], 2), $modes)) . ', labels: ' . rk_json(array_map(fn($m) => $m['m'] ?: 'Cash', $modes)) . ' });
+rkChart("chGst", "GST output by rate", { chart: { type: "bar", height: 320, stacked: true }, plotOptions: { bar: { columnWidth: "50%", borderRadius: 2 } },
+  series: [{ name: "CGST", data: ' . rk_json(array_map(fn($g) => round((float) $g['cgst'], 2), $gstByRate)) . ' }, { name: "SGST", data: ' . rk_json(array_map(fn($g) => round((float) $g['sgst'], 2), $gstByRate)) . ' },
+           { name: "IGST", data: ' . rk_json(array_map(fn($g) => round((float) $g['igst'], 2), $gstByRate)) . ' }],
+  xaxis: { categories: ' . rk_json(array_map(fn($g) => rtrim(rtrim($g['gst_rate'], '0'), '.') . '%', $gstByRate)) . ' } });
+</script>';
+require_once __DIR__ . '/../../includes/footer.php'; ?>

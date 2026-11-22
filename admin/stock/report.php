@@ -4,6 +4,7 @@ $PAGE_TITLE = 'Stock Reports';
 $NAV = 'stockrep';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/stock_ops.php';
+require_once __DIR__ . '/../../includes/report_kit.php';
 
 $TABS = ['spend' => ['Spend', 'bi-wallet2'], 'reorder' => ['Reorder', 'bi-cart-plus'], 'free' => ['Free goods', 'bi-gift'],
          'waste' => ['Wastage', 'bi-trash3'], 'expiry' => ['Expiry', 'bi-hourglass-split']];
@@ -30,6 +31,8 @@ $bar = fn($v, $max) => '<div class="rep-bar"><span style="width:' . ($max > 0 ? 
     <li class="nav-item"><a class="nav-link <?= $tab === $k ? 'active' : '' ?>" href="<?= url('admin/stock/report.php?tab=' . $k . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to'])) ?>"><i class="bi <?= $ic ?>"></i> <?= $l ?></a></li>
   <?php endforeach; ?>
 </ul>
+<script>window.RK_META = <?= rk_json(['company' => company_name(), 'period' => in_array($tab, ['spend', 'free', 'waste'], true) ? $R['label'] : date('d-M-Y'), 'report' => 'Stock Reports']) ?>;</script>
+<?php if (!can('reports.export')): ?><style>.rk-dl { display: none !important; }</style><?php endif; ?>
 <div class="card" style="border-top-left-radius:0"><div class="card-body">
 <?php if (in_array($tab, ['spend', 'free', 'waste'], true)): ?>
   <form class="row g-2 align-items-end mb-3 d-print-none"><input type="hidden" name="tab" value="<?= $tab ?>"><?= date_range_field($R, 'Period') ?>
@@ -67,14 +70,32 @@ $bar = fn($v, $max) => '<div class="rep-bar"><span style="width:' . ($max > 0 ? 
         <div class="stat-value fs-5 <?= $v < 0 ? 'text-success' : '' ?>"><?= inr(abs($v)) ?></div><?php if ($h): ?><div class="small text-muted"><?= e($h) ?></div><?php endif; ?></div></div></div>
     <?php endforeach; ?>
   </div>
+  <div class="row g-3 mb-3">
+    <div class="col-xl-6"><?= rk_chart('chSpendMonth', 'Purchases by month') ?></div>
+    <div class="col-xl-3 col-md-6"><?= rk_chart('chSpendSup', 'Spend by supplier') ?></div>
+    <div class="col-xl-3 col-md-6"><?= rk_chart('chSpendCat', 'Spend by category') ?></div>
+  </div>
+  <?php
+    $top8 = fn($rows, $lk, $vk) => count($rows) > 8 ? array_merge(array_slice($rows, 0, 7), [[$lk => 'Others', $vk => array_sum(array_column(array_slice($rows, 7), $vk))]]) : $rows;
+    $sup8 = $top8($bySup, 'name', 'total'); $cat8 = $top8($byCat, 'cat', 'total');
+    $FOOT_JS = rk_scripts() . '<script>
+rkChart("chSpendMonth", "Purchases by month", { chart: { type: "bar", height: 300 }, plotOptions: { bar: { columnWidth: "55%", borderRadius: 3 } },
+  series: [{ name: "Purchases", data: ' . rk_json(array_map(fn($m) => round((float) $m['total'], 2), $byMonth)) . ' }],
+  xaxis: { categories: ' . rk_json(array_map(fn($m) => date('M Y', strtotime($m['m'] . '-01')), $byMonth)) . ' } });
+rkChart("chSpendSup", "Spend by supplier", { chart: { type: "donut", height: 300 }, valueLabel: "Spend",
+  series: ' . rk_json(array_map(fn($r) => round((float) $r['total'], 2), $sup8)) . ', labels: ' . rk_json(array_column($sup8, 'name')) . ' });
+rkChart("chSpendCat", "Spend by category", { chart: { type: "donut", height: 300 }, valueLabel: "Spend",
+  series: ' . rk_json(array_map(fn($r) => round((float) $r['total'], 2), $cat8)) . ', labels: ' . rk_json(array_column($cat8, 'cat')) . ' });
+</script>';
+  ?>
   <div class="row g-3">
-    <div class="col-lg-6"><h6>By supplier</h6><div class="table-responsive"><table class="table table-sm">
+    <div class="col-lg-6"><h6>By supplier</h6><div class="table-responsive"><table class="table table-sm" data-export="Spend by supplier">
       <thead><tr><th>Supplier</th><th class="num">Bills</th><th class="num">Purchased</th><th class="num">Returned</th><th class="num">Net</th><th class="no-sort text-nowrap">Action</th></tr></thead><tbody>
       <?php foreach ($bySup as $r): ?><tr><td><a href="<?= url('admin/suppliers/view.php?id=' . $r['id']) ?>"><?= e($r['name']) ?></a></td><td class="num"><?= (int) $r['bills'] ?></td>
         <td class="num"><?= money($r['total']) ?></td><td class="num"><?= $r['returned'] > 0 ? money($r['returned']) : '' ?></td><td class="num fw-semibold"><?= money($r['total'] - $r['returned']) ?></td><td><?= $bar($r['total'], $maxS) ?></td></tr><?php endforeach; ?>
       <?php if (!$bySup): ?><tr><td colspan="6" class="text-muted text-center">No purchases</td></tr><?php endif; ?>
     </tbody></table></div></div>
-    <div class="col-lg-6"><h6>By category</h6><div class="table-responsive"><table class="table table-sm">
+    <div class="col-lg-6"><h6>By category</h6><div class="table-responsive"><table class="table table-sm" data-export="Spend by category">
       <thead><tr><th>Category</th><th class="num">Qty</th><th class="num">Spent (incl. GST)</th><th class="no-sort text-nowrap">Action</th></tr></thead><tbody>
       <?php foreach ($byCat as $r): ?><tr><td><?= e($r['cat']) ?></td><td class="num"><?= qty_fmt($r['qty']) ?></td><td class="num"><?= money($r['total']) ?></td><td><?= $bar($r['total'], $maxC) ?></td></tr><?php endforeach; ?>
       <?php if (!$byCat): ?><tr><td colspan="4" class="text-muted text-center">No purchases</td></tr><?php endif; ?>
@@ -82,7 +103,7 @@ $bar = fn($v, $max) => '<div class="rep-bar"><span style="width:' . ($max > 0 ? 
     <?php if (count($byMonth) > 1): ?><h6 class="mt-3">By month</h6><table class="table table-sm"><tbody>
       <?php foreach ($byMonth as $r): ?><tr><td><?= date('M Y', strtotime($r['m'] . '-01')) ?></td><td class="num"><?= money($r['total']) ?></td><td style="width:50%"><?= $bar($r['total'], $maxM) ?></td></tr><?php endforeach; ?>
     </tbody></table><?php endif; ?></div>
-    <div class="col-12"><h6>Top <?= strtolower(biz('items')) ?> by spend</h6><div class="table-responsive"><table class="table table-sm">
+    <div class="col-12"><h6>Top <?= strtolower(biz('items')) ?> by spend</h6><div class="table-responsive"><table class="table table-sm" data-export="Top items by spend">
       <thead><tr><th><?= biz('item') ?></th><th class="num">Qty bought</th><th class="num">Free from supplier</th><th class="num">Avg rate</th><th class="num">Spent (incl. GST)</th></tr></thead><tbody>
       <?php foreach ($byItem as $r): ?><tr><td><a href="<?= url('admin/items/ledger.php?id=' . (int) $r['item_id']) ?>"><?= e($r['name']) ?></a></td><td class="num"><?= qty_fmt($r['qty']) ?> <small class="text-muted"><?= e($r['unit']) ?></small></td>
         <td class="num"><?= (float) $r['free'] > 0 ? qty_fmt($r['free']) : '' ?></td><td class="num"><?= money($r['avg_rate']) ?></td><td class="num"><?= money($r['total']) ?></td></tr><?php endforeach; ?>
@@ -132,7 +153,7 @@ $bar = fn($v, $max) => '<div class="rep-bar"><span style="width:' . ($max > 0 ? 
       <?php if ($s && $s['phone']): ?><a class="btn btn-sm btn-success d-print-none" target="_blank" rel="noopener" href="<?= e(wa_link($s['phone'], $msg)) ?>"><i class="bi bi-whatsapp"></i> Send order on WhatsApp</a><?php endif; ?>
       <?php if ($s): ?><a class="btn btn-sm btn-outline-primary d-print-none" href="<?= url('admin/purchases/edit.php?supplier_id=' . $s['id']) ?>"><i class="bi bi-truck"></i> Enter purchase</a><?php endif; ?>
     </div>
-    <div class="table-responsive"><table class="table table-sm">
+    <div class="table-responsive"><table class="table table-sm" data-export="<?= e('Reorder – ' . ($s ? $s['name'] : 'Supplier not set')) ?>">
       <thead><tr><th><?= biz('item') ?></th><th class="num">In stock</th><th class="num">Reorder level</th><th class="num">Sold (<?= $days ?> d)</th><th class="num">Per day</th><th class="num">Suggested order</th><?php if ($seeCost): ?><th class="num">Approx. cost</th><?php endif; ?></tr></thead><tbody>
       <?php foreach ($list as $r): ?><tr class="<?= (float) $r['stock_qty'] <= 0 ? 'table-danger' : 'table-warning' ?>">
         <td><a href="<?= url('admin/items/ledger.php?id=' . $r['id']) ?>"><?= e($r['name']) ?></a> <small class="text-muted"><?= e($r['category']) ?></small></td>
@@ -145,7 +166,7 @@ $bar = fn($v, $max) => '<div class="rep-bar"><span style="width:' . ($max > 0 ? 
   <?php if (!$need): ?><p class="text-success"><i class="bi bi-check-circle"></i> Nothing is at the reorder level.</p><?php endif; ?>
 
   <h6 class="mt-4 text-warning"><i class="bi bi-hourglass-split"></i> Will reach the reorder level within 7 days (<?= count($soon) ?>)</h6>
-  <div class="table-responsive"><table class="table table-sm">
+  <div class="table-responsive"><table class="table table-sm" data-export="Reaching reorder level in 7 days">
     <thead><tr><th><?= biz('item') ?></th><th>Supplier</th><th class="num">In stock</th><th class="num">Reorder level</th><th class="num">Per day</th><th class="num">Days left</th><th class="num">Suggested order</th></tr></thead><tbody>
     <?php foreach ($soon as $r): ?><tr><td><a href="<?= url('admin/items/ledger.php?id=' . $r['id']) ?>"><?= e($r['name']) ?></a></td><td class="small"><?= e($sup[(int) $r['sup_id']]['name'] ?? '—') ?></td>
       <td class="num"><?= qty_fmt($r['stock_qty']) ?></td><td class="num"><?= qty_fmt($r['reorder_level']) ?></td><td class="num"><?= qty_fmt(round($r['per_day'], 2)) ?></td>
@@ -175,19 +196,26 @@ $bar = fn($v, $max) => '<div class="rep-bar"><span style="width:' . ($max > 0 ? 
     <div class="col-6 col-md-3 d-flex align-items-center d-print-none"><a class="btn btn-outline-primary" href="<?= url('admin/stock/issues.php?kind=' . $k . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to'])) ?>"><i class="bi bi-list-ul"></i> Every entry</a></div>
   </div>
   <div class="row g-3">
-    <div class="col-lg-5"><h6>Why — by reason</h6><table class="table table-sm"><thead><tr><th>Reason</th><th class="num">Times</th><th class="num">Qty</th><?php if ($seeCost): ?><th class="num">Cost</th><?php endif; ?><th class="no-sort text-nowrap">Action</th></tr></thead><tbody>
+    <div class="col-12"><?= rk_chart('chReason', ($k === 'free' ? 'Free goods' : 'Wastage') . ' by reason', $seeCost ? 'at cost' : 'quantity') ?></div>
+    <?php $FOOT_JS = rk_scripts() . '<script>
+rkChart("chReason", ' . rk_json(($k === 'free' ? 'Free goods' : 'Wastage') . ' by reason') . ', { chart: { type: "bar", height: 280 }, money: ' . ($seeCost ? 'true' : 'false') . ',
+  colors: [' . rk_json($k === 'free' ? '#a855f7' : '#ef4444') . '], plotOptions: { bar: { horizontal: true, borderRadius: 3, barHeight: "60%" } },
+  series: [{ name: ' . rk_json($seeCost ? 'Cost' : 'Qty') . ', data: ' . rk_json(array_map(fn($r) => round((float) ($seeCost ? $r['cost'] : $r['qty']), 2), $byReason)) . ' }],
+  xaxis: { categories: ' . rk_json(array_map(fn($r) => (string) ($r['reason'] ?: 'Not given'), $byReason)) . ' } });
+</script>'; ?>
+    <div class="col-lg-5"><h6>Why — by reason</h6><table class="table table-sm" data-export="<?= $k === 'free' ? 'Free goods by reason' : 'Wastage by reason' ?>"><thead><tr><th>Reason</th><th class="num">Times</th><th class="num">Qty</th><?php if ($seeCost): ?><th class="num">Cost</th><?php endif; ?><th class="no-sort text-nowrap">Action</th></tr></thead><tbody>
       <?php foreach ($byReason as $r): ?><tr><td><a href="<?= url('admin/stock/issues.php?kind=' . $k . '&reason=' . urlencode($r['reason']) . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to'])) ?>"><?= e($r['reason']) ?></a></td>
         <td class="num"><?= (int) $r['n'] ?></td><td class="num"><?= qty_fmt($r['qty']) ?></td><?php if ($seeCost): ?><td class="num"><?= money($r['cost']) ?></td><?php endif; ?><td><?= $bar($seeCost ? $r['cost'] : $r['qty'], $maxR) ?></td></tr><?php endforeach; ?>
       <?php if (!$byReason): ?><tr><td colspan="5" class="text-muted text-center">Nothing in this period</td></tr><?php endif; ?>
     </tbody></table></div>
     <?php if ($k === 'free'): ?>
-    <div class="col-lg-7"><h6>Which shop got it</h6><table class="table table-sm"><thead><tr><th>Shop / customer</th><th class="num">Times</th><th class="num">Qty</th><?php if ($seeCost): ?><th class="num">Cost</th><?php endif; ?><th>Why</th></tr></thead><tbody>
+    <div class="col-lg-7"><h6>Which shop got it</h6><table class="table table-sm" data-export="Free goods by shop"><thead><tr><th>Shop / customer</th><th class="num">Times</th><th class="num">Qty</th><?php if ($seeCost): ?><th class="num">Cost</th><?php endif; ?><th>Why</th></tr></thead><tbody>
       <?php foreach ($byCust as $r): ?><tr><td><?= $r['customer_id'] ? '<a href="' . url('admin/stock/issues.php?kind=free&customer_id=' . $r['customer_id'] . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to'])) . '">' . e($r['name']) . '</a>' : e($r['name']) ?></td>
         <td class="num"><?= (int) $r['n'] ?></td><td class="num"><?= qty_fmt($r['qty']) ?></td><?php if ($seeCost): ?><td class="num"><?= money($r['cost']) ?></td><?php endif; ?><td class="small"><?= e($r['reasons']) ?></td></tr><?php endforeach; ?>
       <?php if (!$byCust): ?><tr><td colspan="5" class="text-muted text-center">Nothing in this period</td></tr><?php endif; ?>
     </tbody></table></div>
     <?php endif; ?>
-    <div class="<?= $k === 'free' ? 'col-12' : 'col-lg-7' ?>"><h6>By <?= strtolower(biz('item')) ?></h6><table class="table table-sm"><thead><tr><th><?= biz('item') ?></th><th class="num">Qty</th><?php if ($seeCost): ?><th class="num">Cost</th><?php endif; ?><th>Reasons</th></tr></thead><tbody>
+    <div class="<?= $k === 'free' ? 'col-12' : 'col-lg-7' ?>"><h6>By <?= strtolower(biz('item')) ?></h6><table class="table table-sm" data-export="<?= $k === 'free' ? 'Free goods by item' : 'Wastage by item' ?>"><thead><tr><th><?= biz('item') ?></th><th class="num">Qty</th><?php if ($seeCost): ?><th class="num">Cost</th><?php endif; ?><th>Reasons</th></tr></thead><tbody>
       <?php foreach ($byItem as $r): ?><tr><td><a href="<?= url('admin/items/ledger.php?id=' . (int) $r['item_id']) ?>"><?= e($r['name']) ?></a></td><td class="num"><?= qty_fmt($r['qty']) ?> <small class="text-muted"><?= e($r['unit']) ?></small></td>
         <?php if ($seeCost): ?><td class="num"><?= money($r['cost']) ?></td><?php endif; ?><td class="small"><?= e($r['reasons']) ?></td></tr><?php endforeach; ?>
       <?php if (!$byItem): ?><tr><td colspan="4" class="text-muted text-center">Nothing in this period</td></tr><?php endif; ?>
@@ -217,7 +245,7 @@ $bar = fn($v, $max) => '<div class="rep-bar"><span style="width:' . ($max > 0 ? 
       <?php foreach ([15, 30, 60, 90, 180] as $d): ?><option value="<?= $d ?>" <?= $within === $d ? 'selected' : '' ?>><?= $d ?> days</option><?php endforeach; ?></select></div>
   </form>
   <p class="small text-muted">From the expiry dates typed on purchase entries. "Probably left" assumes the oldest stock is sold first. Sell these first, return them to the supplier, or record them as wastage.</p>
-  <div class="table-responsive"><table class="table table-sm">
+  <div class="table-responsive"><table class="table table-sm" data-export="Expiring stock">
     <thead><tr><th><?= biz('item') ?></th><th>Batch</th><th>Expiry</th><th class="num">Probably left</th><th>Bought from</th><th class="no-sort d-print-none text-nowrap">Action</th></tr></thead><tbody>
     <?php foreach ($out as $r): $exp = $r['expiry_date'] < $t; $dl = (int) round((strtotime($r['expiry_date']) - strtotime($t)) / 86400); ?>
       <tr class="<?= $exp ? 'table-danger' : ($dl <= 15 ? 'table-warning' : '') ?>">
@@ -236,4 +264,4 @@ $bar = fn($v, $max) => '<div class="rep-bar"><span style="width:' . ($max > 0 ? 
   </tbody></table></div>
 <?php endif; ?>
 </div></div>
-<?php require_once __DIR__ . '/../../includes/footer.php'; ?>
+<?php $FOOT_JS ??= rk_scripts(); require_once __DIR__ . '/../../includes/footer.php'; ?>
