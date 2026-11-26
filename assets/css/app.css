@@ -323,8 +323,6 @@ html.dark .has-hscroll > .sticky-actions > :not(caption) > tr > :last-child::bef
   background: var(--brand, #3a57e8); box-shadow: 0 0 0 3px var(--bs-body-bg, #fff);
 }
 html.dark .sidebar .sub-nav > .nav-item:has(> .nav-link.active)::after { box-shadow: 0 0 0 3px var(--surface, #131a2d); }
-.sidebar.sidebar-mini:not(:hover) .sub-nav { margin: .1rem 0 .3rem !important; padding: 0 !important; border-left: 0; }
-.sidebar.sidebar-mini:not(:hover) .sub-nav > .nav-item::before, .sidebar.sidebar-mini:not(:hover) .sub-nav > .nav-item::after { display: none; }
 
 /* Reports: chart cards and the table toolbar (filter + Excel / PDF / Image) */
 .rk-card .card-header { background: transparent; }
@@ -335,7 +333,22 @@ html.dark .sidebar .sub-nav > .nav-item:has(> .nav-link.active)::after { box-sha
 @media (max-width: 575.98px) { .rk-tools .rk-filter { width: 100%; } }
 @media print { .rk-dl, .rk-tools { display: none !important; } .rk-card { break-inside: avoid; } }
 /* collapsed (icons-only) menu: an open group shows its pages as smaller centred icons instead of a blank gap */
-.sidebar.sidebar-mini .sub-nav .nav-link .icon { display: inline-flex !important; }
-.sidebar.sidebar-mini:not(:hover) .sub-nav .nav-link { justify-content: center; padding: .34rem 0 !important; }
-.sidebar.sidebar-mini:not(:hover) .sub-nav .nav-link .icon { margin-right: 0; font-size: .85em; opacity: .8; }
-.sidebar.sidebar-mini:not(:hover) .nav-group > .nav-link .right-icon { display: none; }
+/* The collapsed menu does not widen on hover, so these apply always (not only off-hover — that brought the tree
+   indent back under the mouse and pushed the icons out of sight). No tree line or indent: the open group's pages sit
+   in a soft tray as centred icons; the current page is a filled theme-coloured icon. Names show as tooltips. */
+.sidebar.sidebar-mini .sub-nav {
+  margin: .1rem .3rem .35rem !important; padding: .2rem 0 !important; border-left: 0;
+  background: rgba(var(--brand-rgb, 58, 87, 232), .06); border-radius: .65rem;
+}
+.sidebar.sidebar-mini .sub-nav > .nav-item::before, .sidebar.sidebar-mini .sub-nav > .nav-item::after { display: none; }
+.sidebar.sidebar-mini .sub-nav .nav-link {
+  justify-content: center; padding: .4rem 0 !important; margin: 1px .25rem !important; transform: none !important;
+}
+.sidebar.sidebar-mini .sub-nav .nav-link .item-name, .sidebar.sidebar-mini .sub-nav .nav-link .nav-key { display: none !important; }
+.sidebar.sidebar-mini .sub-nav .nav-link .icon {
+  display: inline-flex !important; margin: 0 !important; font-size: .9rem; opacity: .75; border-bottom: 0 !important; padding-bottom: 0 !important;
+}
+.sidebar.sidebar-mini .sub-nav .nav-link:hover .icon { opacity: 1; }
+.sidebar.sidebar-mini .sub-nav .nav-link.active { background: var(--brand, #3a57e8) !important; color: #fff !important; }
+.sidebar.sidebar-mini .sub-nav .nav-link.active .icon { opacity: 1; color: #fff; }
+.sidebar.sidebar-mini .nav-group > .nav-link .right-icon { display: none; }
