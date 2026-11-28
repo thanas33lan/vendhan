@@ -94,24 +94,26 @@ $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to
         </div>
       </form></div>
       <div class="table-responsive"><table class="table table-sm mb-0" data-pager>
-        <thead><tr><th>Date</th><th>Particulars</th><th>Ref.</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead>
+        <thead><tr><th>Date</th><th>Particulars</th><th>Ref.</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th><th class="no-sort no-export text-nowrap">Action</th></tr></thead>
         <tbody>
           <?php foreach (array_reverse($L['rows']) as $r):   /* newest first; the balance column is the balance after each entry */
               $link = ['purchase' => 'admin/purchases/view.php?id=', 'return' => 'admin/purchases/return.php?id='][$r['type']] ?? null; ?>
           <tr>
             <td class="text-nowrap" data-sort="<?= e($r['date']) ?>"><?= date('d-M-Y', strtotime($r['date'])) ?></td>
             <td class="small"><?= e($r['particulars']) ?></td>
-            <td class="small text-nowrap"><?= $link ? '<a href="' . url($link . $r['id']) . '">' . e($r['ref']) . '</a>' : e($r['ref']) ?></td>
+            <td class="small text-nowrap"><?= $link ? '<a href="' . url($link . $r['id']) . '">' . e($r['ref']) . '</a>'
+              : ($r['type'] === 'goods' ? '<a href="' . e(url('admin/suppliers/goods_pdf.php?id=' . $r['id'])) . '" target="_blank" title="Goods note PDF">' . e($r['ref']) . '</a>' : e($r['ref'])) ?></td>
             <td class="num"><?= $r['debit'] ? money($r['debit']) : '' ?></td>
             <td class="num"><?= $r['credit'] ? money($r['credit']) : '' ?></td>
             <td class="num text-nowrap"><?= crdr($r['balance']) ?></td>
+            <td class="text-end text-nowrap"><?= supplier_row_actions($r['type'], (int) $r['id']) ?></td>
           </tr>
           <?php endforeach; ?>
-          <?php if (!$L['rows']): ?><tr><td colspan="6" class="text-center text-muted py-3">No entries in this period</td></tr><?php endif; ?>
+          <?php if (!$L['rows']): ?><tr><td colspan="7" class="text-center text-muted py-3">No entries in this period</td></tr><?php endif; ?>
         </tbody>
         <tfoot>
-          <tr class="table-light"><td colspan="3">Opening balance<?= $L['from'] ? ' · ' . date('d-M-Y', strtotime($L['from'])) : '' ?></td><td></td><td></td><td class="num fw-semibold"><?= crdr($L['opening']) ?></td></tr>
-          <tr class="fw-bold"><td colspan="3">Total / closing balance</td><td class="num"><?= money($L['debit']) ?></td><td class="num"><?= money($L['credit']) ?></td><td class="num"><?= crdr($L['closing']) ?></td></tr>
+          <tr class="table-light"><td colspan="3">Opening balance<?= $L['from'] ? ' · ' . date('d-M-Y', strtotime($L['from'])) : '' ?></td><td></td><td></td><td class="num fw-semibold"><?= crdr($L['opening']) ?></td><td></td></tr>
+          <tr class="fw-bold"><td colspan="3">Total / closing balance</td><td class="num"><?= money($L['debit']) ?></td><td class="num"><?= money($L['credit']) ?></td><td class="num"><?= crdr($L['closing']) ?></td><td></td></tr>
         </tfoot>
       </table></div>
       <div class="card-body py-2 small text-muted">Newest entry first. Credit = purchases (we owe more) · Debit = payments, returns and goods the supplier took (we owe less). <strong>Cr</strong> balance = we owe the supplier, <strong>Dr</strong> = the supplier owes us.</div>

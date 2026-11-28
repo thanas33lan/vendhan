@@ -106,7 +106,7 @@ $canSet = can('payments.receive') && can('suppliers.pay');
         <div class="col-auto"><button class="btn btn-primary">Go</button></div>
       </form></div>
       <div class="table-responsive"><table class="table table-sm mb-0" data-pager>
-        <thead><tr><th>Date</th><th>Particulars</th><th>Ref.</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead>
+        <thead><tr><th>Date</th><th>Particulars</th><th>Ref.</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th><th class="no-sort no-export text-nowrap d-print-none">Action</th></tr></thead>
         <tbody>
           <?php foreach (array_reverse($L['rows']) as $r):   /* newest first; the balance column is the balance after each entry */
             $link = match (true) {
@@ -114,6 +114,7 @@ $canSet = can('payments.receive') && can('suppliers.pay');
                 $r['side'] === 'customer' && $r['type'] === 'goods' => url('admin/customers/view.php?id=' . $cid . '#g' . $r['id']),
                 $r['side'] === 'supplier' && $r['type'] === 'purchase' => url('admin/purchases/view.php?id=' . $r['id']),
                 $r['side'] === 'supplier' && $r['type'] === 'return' => url('admin/purchases/return.php?id=' . $r['id']),
+                $r['side'] === 'supplier' && $r['type'] === 'goods' => url('admin/suppliers/goods_pdf.php?id=' . $r['id']),
                 default => '',
             }; ?>
           <tr>
@@ -123,13 +124,15 @@ $canSet = can('payments.receive') && can('suppliers.pay');
             <td class="num text-danger"><?= $r['debit'] ? money($r['debit']) : '' ?></td>
             <td class="num text-success"><?= $r['credit'] ? money($r['credit']) : '' ?></td>
             <td class="num text-nowrap fw-semibold"><?= $drcr($r['balance']) ?></td>
+            <td class="text-end text-nowrap d-print-none"><?= $r['side'] === 'supplier' ? supplier_row_actions($r['type'], (int) $r['id'])
+                : ($link ? '<a class="btn btn-sm btn-icon btn-outline-secondary" href="' . e($link) . '" title="Open"><i class="bi bi-eye"></i></a>' : '') ?></td>
           </tr>
           <?php endforeach; ?>
-          <?php if (!$L['rows']): ?><tr><td colspan="6" class="text-center text-muted py-3">No entries in this period</td></tr><?php endif; ?>
+          <?php if (!$L['rows']): ?><tr><td colspan="7" class="text-center text-muted py-3">No entries in this period</td></tr><?php endif; ?>
         </tbody>
         <tfoot>
-          <tr class="table-light"><td colspan="3">Opening balance<?= $L['from'] ? ' · ' . date('d-M-Y', strtotime($L['from'])) : '' ?></td><td></td><td></td><td class="num fw-semibold"><?= $drcr($L['opening']) ?></td></tr>
-          <tr class="fw-bold"><td colspan="3">Total / closing balance</td><td class="num"><?= money($L['debit']) ?></td><td class="num"><?= money($L['credit']) ?></td><td class="num"><?= $drcr($L['closing']) ?></td></tr>
+          <tr class="table-light"><td colspan="3">Opening balance<?= $L['from'] ? ' · ' . date('d-M-Y', strtotime($L['from'])) : '' ?></td><td></td><td></td><td class="num fw-semibold"><?= $drcr($L['opening']) ?></td><td class="d-print-none"></td></tr>
+          <tr class="fw-bold"><td colspan="3">Total / closing balance</td><td class="num"><?= money($L['debit']) ?></td><td class="num"><?= money($L['credit']) ?></td><td class="num"><?= $drcr($L['closing']) ?></td><td class="d-print-none"></td></tr>
         </tfoot>
       </table></div>
       <div class="card-body py-2 small text-muted">Debit = they owe us more (our bills, goods given to them, money we paid them). Credit = they owe us less (their payments,

@@ -611,3 +611,19 @@ function supplier_goods_pdf_bytes(array $g): string
     $canvas->page_text($canvas->get_width() - 98, $canvas->get_height() - 24, 'Page {PAGE_NUM} of {PAGE_COUNT}', $font, 6.5, [0.42, 0.45, 0.5]);
     return $pdf->output();
 }
+
+/**
+ * Buttons for the frozen last column of a supplier statement row: goods taken by the supplier → its own goods note PDF
+ * (open / download), purchase → open the bill, return → open the debit note. '' for rows without a document.
+ */
+function supplier_row_actions(string $type, int $id): string
+{
+    $b = fn(string $href, string $icon, string $title, bool $blank = false) => '<a class="btn btn-sm btn-icon btn-outline-secondary" href="' . e(url($href)) . '" title="' . $title . '"'
+        . ($blank ? ' target="_blank"' : '') . '><i class="bi ' . $icon . '"></i></a>';
+    return match ($type) {
+        'goods'    => $b('admin/suppliers/goods_pdf.php?id=' . $id, 'bi-file-earmark-pdf', 'Goods note PDF', true) . ' ' . $b('admin/suppliers/goods_pdf.php?id=' . $id . '&dl=1', 'bi-download', 'Download goods note PDF'),
+        'purchase' => $b('admin/purchases/view.php?id=' . $id, 'bi-eye', 'Open purchase bill'),
+        'return'   => $b('admin/purchases/return.php?id=' . $id, 'bi-eye', 'Open debit note'),
+        default    => '',
+    };
+}
