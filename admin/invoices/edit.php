@@ -312,9 +312,10 @@ if ($edit) [$editRows, $editExtra] = bill_form_lines($edit, all("SELECT * FROM i
   <div class="table-responsive">
     <table class="table table-sm line-table" id="lines">
       <thead><tr>
-        <th style="width:16%"><?= biz('code') ?></th><th>Description</th><th style="width:8%">HSN</th>
-        <th style="width:7%">Qty</th><th style="width:11%" class="ratehead">Rate</th><th style="width:9%">Disc ₹</th>
-        <th style="width:6%" class="gstcol">GST%</th><th class="num">Amount</th><th class="no-sort text-nowrap">Action</th>
+        <th style="width:13%"><?= biz('code') ?></th><th style="min-width:200px">Description</th>
+        <th style="width:7%">Qty</th><th style="width:11%" class="rexhead">Rate <span class="fw-normal">(excl. GST)</span></th>
+        <th style="width:11%" class="gstcol">Net rate <span class="fw-normal">(incl. GST)</span></th><th style="width:9%">Disc ₹</th>
+        <th style="width:6%" class="gstcol">GST%</th><th class="num" style="width:11%">Amount <span class="fw-normal gstcol">(incl. GST)</span></th><th class="no-sort text-nowrap">Action</th>
       </tr></thead>
       <tbody></tbody>
     </table>
@@ -369,15 +370,18 @@ if ($edit) [$editRows, $editExtra] = bill_form_lines($edit, all("SELECT * FROM i
 <template id="rowTpl">
   <tr>
     <td><input class="form-control form-control-sm pn" name="pn[]" autocomplete="off"><input type="hidden" class="iid" name="item_id[]" value=""></td>
-    <td><input class="form-control form-control-sm desc" name="desc[]" required></td>
-    <td><input class="form-control form-control-sm hsn" name="hsn[]"></td>
+    <td><input class="form-control form-control-sm desc" name="desc[]" required>
+      <input type="hidden" class="hsn" name="hsn[]"><!-- HSN: not shown here, still printed on the GST bill --></td>
     <td><input class="form-control form-control-sm qty num" name="qty[]" value="1" oninput="calc()"></td>
-    <td><input class="form-control form-control-sm rate num" name="rate[]" value="0" oninput="calc()">
+    <!-- two rates, kept in step: rate[] (hidden) is the one posted, in the bill's mode (incl. or excl. GST) -->
+    <td><input class="form-control form-control-sm rex num" inputmode="decimal" value="0" oninput="rateTyped(this, false)" title="Rate before GST">
+      <input type="hidden" class="rate" name="rate[]" value="0">
       <input type="hidden" class="sp" name="set_price[]" value="">
       <button type="button" class="bill-sp d-none" title="Save this rate as the product's new price"><i class="bi bi-tag"></i> <span>Save price</span></button></td>
+    <td class="gstcol"><input class="form-control form-control-sm rin num" inputmode="decimal" value="0" oninput="rateTyped(this, true)" title="Net rate per unit including GST"></td>
     <td><input class="form-control form-control-sm disc num" name="disc[]" value="0" oninput="calc()"></td>
     <td class="gstcol"><input class="form-control form-control-sm gst num" name="gst[]" value="<?= qty_fmt(biz_default_gst()) ?>" oninput="calc()"></td>
-    <td class="num amt">0.00</td>
+    <td><input class="form-control form-control-sm amt num fw-semibold" inputmode="decimal" value="0.00" oninput="amountTyped(this)" title="Line amount including GST — type it and the rates are worked out"></td>
     <td><button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove();calc()"><i class="bi bi-x"></i></button></td>
   </tr>
 </template>
@@ -394,6 +398,7 @@ function addRow(data) {
     tr.querySelector('.iid').value = r.id;
     tr.querySelector('.desc').value = r.name;
     tr.querySelector('.hsn').value = r.hsn_code || '';
+    tr.classList.toggle('p-incl', +r.price_includes_gst === 1);   // product priced including GST: its net rate is the one to read
     setAutoRate(tr, r, priceType(), inclOn());
     tr.querySelector('.gst').value = parseFloat(r.gst_rate);
     calc();
@@ -408,15 +413,47 @@ function addRow(data) {
 // Same maths as the server (invoices/edit.php POST), which stores the before-GST values.
 const inclEl = document.getElementById('inclGst');
 const inclOn = () => inclEl.checked && document.getElementById('invType').value === 'gst';
-function calc() {
+// Rate excl. GST / Net rate incl. GST: typing in either one sets the posted rate (in the bill's mode) and the other box.
+function rateTyped(el, typedIncl) {
+  const tr = el.closest('tr'), v = parseFloat(el.value) || 0;
+  const gstOn = document.getElementById('invType').value === 'gst';
+  const f = gstOn ? 1 + (parseFloat(tr.querySelector('.gst').value) || 0) / 100 : 1;
+  const incl = inclOn();
+  const exclVal = typedIncl ? v / f : v;
+  tr.querySelector('.rate').value = incl ? (typedIncl ? v : round2(v * f)) : (typedIncl ? Math.round(exclVal * 10000) / 10000 : v);
+  calc(el);
+}
+// Amount typed (line total incl. GST, after the line discount): work the rate out backwards, then both rate boxes and the totals follow.
+function amountTyped(el) {
+  const tr = el.closest('tr'), A = parseFloat(el.value) || 0;
+  const q = parseFloat(tr.querySelector('.qty').value) || 0, d = parseFloat(tr.querySelector('.disc').value) || 0;
+  if (q <= 0) { calc(el); return; }
+  const gstOn = document.getElementById('invType').value === 'gst';
+  const f = gstOn ? 1 + (parseFloat(tr.querySelector('.gst').value) || 0) / 100 : 1;
+  const r = inclOn() ? (A + d) / q : (A / f + d) / q;   // incl. mode: amount = q×rate − disc · excl. mode: amount = (q×rate − disc) × (1 + GST)
+  tr.querySelector('.rate').value = Math.round(r * 10000) / 10000;
+  calc(el);
+}
+// show both rates from the posted one (the box being typed in is left as typed)
+function showRates(tr, typing) {
+  const gstOn = document.getElementById('invType').value === 'gst';
+  const f = gstOn ? 1 + (parseFloat(tr.querySelector('.gst').value) || 0) / 100 : 1;
+  const r = parseFloat(tr.querySelector('.rate').value) || 0, incl = inclOn();
+  const ex = incl ? r / f : r, inn = incl ? r : r * f;
+  const rex = tr.querySelector('.rex'), rin = tr.querySelector('.rin');
+  if (rex !== typing) rex.value = round2(ex);
+  if (rin !== typing) rin.value = round2(inn);
+}
+function calc(typing) {
   const gstOn = document.getElementById('invType').value === 'gst';
   const inter = document.getElementById('inter').checked;
   const incl = inclOn();
   document.querySelectorAll('.gstcol,.gstrow,.gstopt').forEach(el => el.style.display = gstOn ? '' : 'none');
-  document.querySelectorAll('.ratehead').forEach(el => el.textContent = incl ? 'Rate (incl. GST)' : (gstOn ? 'Rate (+GST)' : 'Rate'));
+  document.querySelectorAll('.rexhead').forEach(el => el.innerHTML = gstOn ? 'Rate <span class="fw-normal">(excl. GST)</span>' : 'Rate');
   document.getElementById('inclHint').textContent = incl ? '— typed rate is the final price' : '— GST is added on top of the rate';
   let sub = 0, ldisc = 0, taxable = 0, tax = 0;
   document.querySelectorAll('#lines tbody tr').forEach(tr => {
+    showRates(tr, typing instanceof Element ? typing : null);
     const q = parseFloat(tr.querySelector('.qty').value) || 0;
     const r = parseFloat(tr.querySelector('.rate').value) || 0;
     // "Save price": rate typed differs from the product's saved price for this customer's price list
@@ -442,7 +479,8 @@ function calc() {
     } else {
       ta = Math.max(0, q * r - d); t = ta * g / 100; dEx = d;
     }
-    tr.querySelector('.amt').textContent = money(ta + t);
+    const amtIn = tr.querySelector('.amt');
+    if (amtIn !== typing) amtIn.value = round2(ta + t).toFixed(2);
     sub += ta + dEx; ldisc += dEx; taxable += ta; tax += t;
   });
   // "Disc %" fills the extra discount: % of the bill before GST (or of the incl.-GST total when rates include GST)

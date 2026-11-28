@@ -1025,3 +1025,7 @@ html.dark .lk-stat{background:#1e2235;border-color:rgba(255,255,255,.08)}
 .pf-del{display:flex;align-items:center;justify-content:center;gap:4px;margin-top:3px;font-size:.72rem;color:#dc2626;cursor:pointer}
 .pf-del input{margin:0}
 .pf-thumb:has(.pf-del input:checked) img{opacity:.35;outline:2px solid #dc2626}
+
+/* Bill form: Rate (excl. GST) and Net rate (incl. GST) side by side; a product priced including GST shows its net rate highlighted */
+#lines tr.p-incl .rin { font-weight:600; border-color:rgba(var(--brand-rgb,58,87,232),.6); background:var(--brand-soft); }
+html.dark #lines tr.p-incl .rin { background:rgba(var(--brand-rgb,58,87,232),.18) !important; }

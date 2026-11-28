@@ -18,7 +18,7 @@ foreach (array_slice(preg_split('/\s+/', $term), 0, 6) as $n => $w) {
     foreach (['a', 'b', 'c', 'd', 'e', 'f'] as $k) $p["w$n$k"] = $like;
 }
 $rows = all(
-    "SELECT id, part_number, mfr_part_no, barcode, name, base_name, pack_size, group_id, brand, category, hsn_code, unit, gst_rate,
+    "SELECT id, part_number, mfr_part_no, barcode, name, base_name, pack_size, group_id, brand, category, hsn_code, unit, gst_rate, price_includes_gst,
             sale_price, dealer_price, mrp, purchase_price, stock_qty
      FROM items
      WHERE active = 1 AND (" . implode(' AND ', $where) . " OR barcode = :bc)
