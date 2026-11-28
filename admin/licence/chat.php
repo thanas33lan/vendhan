@@ -1,11 +1,12 @@
 <?php
 /**
- * Licence server: the provider's side of the chat with customer copies (admin/licence/index.php).
- * Only for the licence manager login (licence_manager_allowed()).
- *   GET  ?action=threads                    → {ok, unread, threads:[{id, unread, last}]}  (badges on the page)
- *   GET  ?action=list&key=<key id>&after=   → {ok, messages, seen}
- *   POST action=send, key, body, file, _csrf → {ok} | {ok:false, error}
- *   GET  ?action=file&id=<message id>       → the photo / PDF
+ * Licence server: the provider's side of the support chat (Support Inbox, admin/licence/messages.php, and the alerts
+ * on every page — assets/js/support.js). Only for the licence manager login (licence_manager_allowed()).
+ *   GET  ?action=threads                       → {ok, unread, latest:{id, thread, company, preview}, threads:[…]}
+ *   GET  ?action=list&thread=<id>&after=<id>   → {ok, messages, seen}
+ *   POST action=send, thread, body, file, _csrf → {ok, reached} | {ok:false, error}   (the copy is told at once)
+ *   GET  ?action=file&id=<message id>          → the photo / PDF
+ * thread may also be given as key=<licence key id> (the chat button on the Licence Keys page).
  */
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/functions.php';
@@ -18,32 +19,66 @@ $out = function (array $r): never {
 };
 $U = current_user();
 if (!$U || !licence_manager_allowed()) { http_response_code(403); $out(['ok' => false, 'error' => 'Only the licence manager can open the messages.']); }
-if (!licence_chat_ready()) $out(['ok' => false, 'error' => 'Messages need a database update first: run php tools/migrate.php on the server.']);
+if (!support_ready()) $out(['ok' => false, 'error' => 'Messages need a database update first: run php tools/migrate.php on the server.']);
 
 $act = $_SERVER['REQUEST_METHOD'] === 'POST' ? (string) post('action') : (string) get('action');
-$keyId = (int) (post('key') ?: get('key'));   // the chat sends it in the address (?key=) — also when posting a message
 
 if ($act === 'file') {
-    $m = one("SELECT key_id FROM licence_messages WHERE id = ?", [(int) get('id')]);
-    licence_message_file_out($m ? (int) $m['key_id'] : 0, (int) get('id'));
+    $m = one("SELECT thread_id FROM licence_messages WHERE id = ?", [(int) get('id')]);
+    licence_message_file_out($m ? (int) $m['thread_id'] : 0, (int) get('id'));
 }
+
 if ($act === 'threads') {
-    $rows = all("SELECT key_id AS id, SUM(sender = 'customer' AND read_at IS NULL) AS unread, MAX(created_at) AS last FROM licence_messages GROUP BY key_id");
-    $out(['ok' => true, 'unread' => array_sum(array_column($rows, 'unread')),
-          'threads' => array_map(fn($r) => ['id' => (int) $r['id'], 'unread' => (int) $r['unread'], 'last' => date('d-M h:i A', strtotime($r['last']))], $rows)]);
+    $rows = all("SELECT t.id, t.company, t.contact, t.phone, t.edition, t.app_url, t.last_seen_at, k.licence_key, k.status AS key_status,
+                        s.n, s.unread, s.last_id, s.last_at, lm.sender AS last_sender, lm.body AS last_body, lm.file_name AS last_file
+                 FROM support_threads t
+                 LEFT JOIN (SELECT thread_id, COUNT(*) n, SUM(sender = 'customer' AND read_at IS NULL) unread, MAX(id) last_id, MAX(created_at) last_at
+                       FROM licence_messages WHERE thread_id IS NOT NULL GROUP BY thread_id) s ON s.thread_id = t.id
+                 LEFT JOIN licence_messages lm ON lm.id = s.last_id
+                 LEFT JOIN licence_keys k ON k.id = t.key_id
+                 WHERE s.thread_id IS NOT NULL OR t.id = ?
+                 ORDER BY s.last_id IS NULL DESC, s.last_id DESC LIMIT 300", [(int) get('include')]);   // include: a conversation just opened, still empty
+    $ago = function (?string $t): array {
+        if (!$t) return ['', false];
+        $m = (int) floor((time() - strtotime($t)) / 60);
+        return [$m < 2 ? 'online' : ($m < 60 ? "$m min ago" : ($m < 1440 ? floor($m / 60) . ' h ago' : date('d-M', strtotime($t)))), $m < 2];
+    };
+    $preview = fn($body, $file) => $body !== null && $body !== '' ? mb_strimwidth(preg_replace('/\s+/', ' ', (string) $body), 0, 90, '…') : ($file ? '📎 ' . $file : '');
+    $threads = [];
+    foreach ($rows as $r) {
+        [$seen, $online] = $ago($r['last_seen_at']);
+        $threads[] = ['id' => (int) $r['id'], 'company' => (string) ($r['company'] ?: 'Unnamed shop'), 'contact' => (string) $r['contact'], 'phone' => (string) $r['phone'],
+                      'edition' => (string) ($r['edition'] ?: 'demo'), 'site' => (string) $r['app_url'], 'key' => (string) $r['licence_key'], 'key_status' => (string) $r['key_status'],
+                      'seen' => $seen, 'online' => $online, 'n' => (int) $r['n'], 'unread' => (int) $r['unread'],
+                      'last' => $r['last_at'] ? date(substr($r['last_at'], 0, 10) === date('Y-m-d') ? 'h:i A' : 'd-M', strtotime($r['last_at'])) : 'new',
+                      'preview' => ($r['last_sender'] === 'admin' ? 'You: ' : '') . $preview($r['last_body'], $r['last_file'])];
+    }
+    $latest = one("SELECT m.id, m.thread_id, m.body, m.file_name, t.company FROM licence_messages m JOIN support_threads t ON t.id = m.thread_id
+                   WHERE m.sender = 'customer' AND m.read_at IS NULL ORDER BY m.id DESC LIMIT 1");
+    $out(['ok' => true, 'unread' => array_sum(array_column($threads, 'unread')), 'threads' => $threads,
+          'latest' => $latest ? ['id' => (int) $latest['id'], 'thread' => (int) $latest['thread_id'], 'company' => (string) ($latest['company'] ?: 'Customer'),
+                                 'preview' => $preview($latest['body'], $latest['file_name'])] : null]);
 }
-if (!$keyId || !scalar("SELECT 1 FROM licence_keys WHERE id = ?", [$keyId])) $out(['ok' => false, 'error' => 'Key not found.']);
+
+// one conversation: by thread id, or by licence key id (Licence Keys page)
+$tid = (int) (post('thread') ?: get('thread'));
+$kid = (int) (post('key') ?: get('key'));
+if (!$tid && $kid) $tid = support_thread_for_key($kid);   // a licensed copy that has not written yet: start it
+$T = $tid ? one("SELECT * FROM support_threads WHERE id = ?", [$tid]) : null;
+if (!$T) $out(['ok' => false, 'error' => 'Conversation not found.']);
 
 if ($act === 'send') {
     check_csrf();
-    [$ok, $res] = licence_message_add($keyId, 'admin', $U['name'], (string) post('body'), $_FILES['file'] ?? null);
-    $out($ok ? ['ok' => true] : ['ok' => false, 'error' => $res]);
+    [$ok, $res] = licence_message_add((int) $T['id'], 'admin', $U['name'], (string) post('body'), $_FILES['file'] ?? null);
+    if (!$ok) $out(['ok' => false, 'error' => $res]);
+    $reached = licence_notify_copy((string) $T['app_url'], (string) $T['install_id'], 4) !== null;   // the shop sees it within seconds
+    $out(['ok' => true, 'reached' => $reached]);
 }
 if ($act === 'list') {
-    $r = licence_messages_list($keyId, 'admin', max(0, (int) get('after')));
+    $r = licence_messages_list((int) $T['id'], 'admin', max(0, (int) get('after')));
     foreach ($r['messages'] as &$m) if ($m['file']) $m['file']['url'] = url('admin/licence/chat.php?action=file&id=' . $m['id']);
     unset($m);
-    $out(['ok' => true] + $r);
+    $out(['ok' => true, 'thread' => (int) $T['id']] + $r);
 }
 http_response_code(400);
 $out(['ok' => false, 'error' => 'Unknown request.']);

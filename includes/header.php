@@ -109,6 +109,9 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
 // Demo: Classic style only, no keyboard shortcuts (EDITION_FEATURES_OFF in includes/licence.php)
 $LOCK_STYLE = !edition_has('themes');
 $LIC_CLIENT = licence_client_auth() !== null;   // licensed customer copy: watch for a cancelled key + messages
+$SUPPORT_CLIENT = support_api_url() !== '';      // every customer copy (all editions): chat button to the software provider
+$SUPPORT_SERVER = licence_manager_allowed() && support_ready();   // the provider: alerts for new customer messages
+if (licence_manager_allowed()) $finder[] = ['group' => 'Pages', 'label' => 'Support Inbox', 'href' => url('admin/licence/messages.php'), 'icon' => 'bi-chat-dots', 'keys' => '', 'kw' => 'messages chat customers support'];
 $NO_KEYS = !edition_has('shortcuts');
 if ($NO_KEYS) foreach ($finder as &$f) $f['keys'] = '';
 unset($f);
@@ -130,15 +133,22 @@ unset($f);
 <link href="<?= url('assets/css/app.css') . '?v=' . filemtime(APP_ROOT . '/assets/css/app.css') ?>" rel="stylesheet">
 <link href="<?= url('assets/css/theme.css') . '?v=' . filemtime(APP_ROOT . '/assets/css/theme.css') ?>" rel="stylesheet">
 <script>window.VENDHAN_FINDER = <?= json_encode($finder, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
-<?php if ($LIC_CLIENT): ?>
+<?php if ($SUPPORT_CLIENT || $SUPPORT_SERVER): ?>
+<script>window.SUPPORT_CFG = <?= json_encode($SUPPORT_SERVER
+    ? ['mode' => 'server', 'threadsUrl' => url('admin/licence/chat.php?action=threads'), 'inboxUrl' => url('admin/licence/messages.php'),
+       'lastId' => (int) scalar("SELECT COALESCE(MAX(id), 0) FROM licence_messages WHERE sender = 'customer'")]
+    : ['mode' => 'client', 'chatUrl' => url('licence_chat.php'), 'csrf' => csrf_token(), 'unread' => (int) setting('licence_chat_unread', '0')], JSON_UNESCAPED_SLASHES) ?>;</script>
+<?php if (!$SUPPORT_SERVER): ?><script src="<?= url('assets/js/licence_chat.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/licence_chat.js') ?>" defer></script><?php endif; ?>
+<script src="<?= url('assets/js/support.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/support.js') ?>" defer></script>
+<?php endif; ?>
+<?php if ($LIC_CLIENT || $SUPPORT_CLIENT): ?>
 <script>
-/* Licensed copy: is the key still good, did the software provider write? (admin/api/licence_ping.php) */
+/* Customer copy: is the key still good, did the software provider write? (admin/api/licence_ping.php) */
 document.addEventListener('DOMContentLoaded', () => {
   const PING = <?= json_encode(url('admin/api/licence_ping.php')) ?>, esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ping = () => fetch(PING, { headers: { Accept: 'application/json' }, credentials: 'same-origin' }).then(r => r.json()).then(r => {
     if (!r.ok) return;
-    const b = document.querySelector('#licMsgNav .lic-msg-badge');
-    if (b) { b.textContent = r.unread; b.classList.toggle('d-none', !r.unread); }
+    if (window.SupportChat) window.SupportChat.setUnread(r.unread);   // chat button badge + notice (assets/js/support.js)
     if (r.revoked && !document.querySelector('.lic-revoked-pop')) {
       document.body.insertAdjacentHTML('beforeend', '<div class="lic-revoked-pop" role="alertdialog" aria-modal="true"><div class="box">' +
         '<i class="bi bi-shield-x"></i><h4 class="mt-2 mb-1">Licence cancelled</h4>' +
@@ -236,6 +246,12 @@ document.addEventListener('DOMContentLoaded', () => {
           <a class="nav-link <?= $NAV === 'licence' ? 'active' : '' ?>" href="<?= url('admin/licence/index.php') ?>">
             <i class="icon"><i class="bi bi-key"></i></i>
             <span class="item-name">Licence Keys</span>
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link <?= $NAV === 'support' ? 'active' : '' ?>" href="<?= url('admin/licence/messages.php') ?>">
+            <i class="icon"><i class="bi bi-chat-dots"></i></i>
+            <span class="item-name">Support Inbox</span>
             <?php $lkUnread = licence_unread('admin'); ?><span class="badge bg-danger rounded-pill ms-auto<?= $lkUnread ? '' : ' d-none' ?>" data-lic-unread-nav title="Unread messages from customers"><?= $lkUnread ?></span>
           </a>
         </li>
@@ -280,9 +296,9 @@ document.addEventListener('DOMContentLoaded', () => {
         </button>
         <div class="collapse navbar-collapse" id="navbarTop">
           <ul class="mb-2 navbar-nav ms-auto align-items-center navbar-list mb-lg-0">
-            <?php if ($LIC_CLIENT && is_admin()): $licUnread = (int) setting('licence_chat_unread', '0'); ?>
+            <?php if ($SUPPORT_CLIENT): $licUnread = (int) setting('licence_chat_unread', '0'); ?>
             <li class="nav-item me-2" id="licMsgNav">
-              <a class="nav-link position-relative" href="<?= url('activate.php#chat') ?>" title="Messages with your software provider">
+              <a class="nav-link position-relative" href="#support" data-support-open title="Chat with your software provider">
                 <i class="bi bi-chat-dots"></i><span class="lic-msg-badge<?= $licUnread ? '' : ' d-none' ?>"><?= $licUnread ?></span>
               </a>
             </li>

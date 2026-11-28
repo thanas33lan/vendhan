@@ -733,7 +733,8 @@ CREATE TABLE IF NOT EXISTS group_quote_qty (
 -- V028 Licence server only: chat between the software provider and a customer copy (see the migration)
 CREATE TABLE IF NOT EXISTS licence_messages (
   id          INT AUTO_INCREMENT PRIMARY KEY,
-  key_id      INT NOT NULL,
+  key_id      INT DEFAULT NULL,
+  thread_id   INT DEFAULT NULL,                     -- V029: the conversation (support_threads)
   sender      ENUM('customer','admin') NOT NULL,
   sender_name VARCHAR(100) DEFAULT NULL,
   body        TEXT DEFAULT NULL,
@@ -744,5 +745,23 @@ CREATE TABLE IF NOT EXISTS licence_messages (
   created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   read_at     DATETIME DEFAULT NULL,
   INDEX (key_id, id),
+  INDEX (thread_id, id),
   CONSTRAINT fk_licence_msg_key FOREIGN KEY (key_id) REFERENCES licence_keys(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- V029 Licence server only: support chat for every copy (also Demo) — one conversation per copy (see the migration)
+CREATE TABLE IF NOT EXISTS support_threads (
+  id           INT AUTO_INCREMENT PRIMARY KEY,
+  install_id   CHAR(32) NOT NULL UNIQUE,
+  secret_hash  CHAR(64) DEFAULT NULL,
+  key_id       INT DEFAULT NULL,
+  company      VARCHAR(150) DEFAULT NULL,
+  contact      VARCHAR(100) DEFAULT NULL,
+  phone        VARCHAR(30) DEFAULT NULL,
+  app_url      VARCHAR(190) DEFAULT NULL,
+  edition      VARCHAR(20) DEFAULT NULL,
+  created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_seen_at DATETIME DEFAULT NULL,
+  last_ip      VARCHAR(45) DEFAULT NULL,
+  INDEX (key_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

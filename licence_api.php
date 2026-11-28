@@ -5,11 +5,12 @@
  *   POST action=activate  key, edition, install_id, company, gstin, phone, host, app_url
  *        → {"ok":true,"edition":…,"token":"<signed licence>"}  or  {"ok":false,"error":"…"}
  *        A new key becomes "used" by that company; a used key only answers again for the copy that used it.
- *   POST action=check      key, install_id → {"ok":true,"status":"active|revoked|unknown","reason":…,"unread":n}
+ *   POST action=check      install_id, secret, [key], company, … → {"ok":true,"status":"active|revoked|unknown","reason":…,"unread":n}
  *        Only the copy that used the key gets its real status; anyone else gets "unknown" (never locks anything).
- *   POST action=chat_list  key, install_id, after → {"ok":true,"messages":[…],"seen":id,"status":…}
- *   POST action=chat_send  key, install_id, name, body, file (photo / PDF, multipart) → {"ok":true,"id":…}
- *   POST action=chat_file  key, install_id, id → the file itself
+ *   Support chat — every copy, also Demo: it proves itself with install_id + secret (or its key):
+ *   POST action=chat_list  …, after → {"ok":true,"messages":[…],"seen":id,"status":…}
+ *   POST action=chat_send  …, name, body, file (photo / PDF, multipart) → {"ok":true,"id":…}  (the first one starts the conversation)
+ *   POST action=chat_file  …, id → the file itself
  *   GET  ?latest=professional|enterprise&t=<link secret>
  *        → the newest unused key of that edition, as plain text (the "latest key" link in the licence manager).
  * Customer copies find this file from the address encoded in each key (or LICENCE_SERVER_URL for keys without one).
@@ -45,9 +46,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['latest'])) {
 $act = $_SERVER['REQUEST_METHOD'] === 'POST' ? (string) ($_POST['action'] ?? '') : '';
 $json = function (array $r): never { echo json_encode($r, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); exit; };
 if ($act === 'chat_file') {
-    $k = licence_server_key_of($_POST);
-    if (!$k) { http_response_code(404); exit('File not found.'); }
-    licence_message_file_out((int) $k['id'], (int) ($_POST['id'] ?? 0));
+    $t = support_thread_of($_POST);
+    if (!$t) { http_response_code(404); exit('File not found.'); }
+    licence_message_file_out((int) $t['id'], (int) ($_POST['id'] ?? 0));
 }
 header('Content-Type: application/json');
 try {
@@ -58,16 +59,16 @@ try {
     }
     if ($act === 'check') $json(licence_server_check($_POST));
     if ($act === 'chat_list' || $act === 'chat_send') {
-        $k = licence_server_key_of($_POST);
-        if (!$k) { usleep(400000); $json(['ok' => false, 'error' => 'The licence server does not know this copy\'s key.']); }
-        if (!licence_chat_ready()) $json(['ok' => false, 'error' => 'Messages are not ready on the licence server yet. Try again later.']);
+        if (!support_ready()) $json(['ok' => false, 'error' => 'Messages are not ready on the software provider\'s server yet. Try again later.']);
+        $chk = licence_server_check($_POST);   // also refreshes the copy's details
+        $t = support_thread_of($_POST, $act === 'chat_send');
         if ($act === 'chat_send') {
-            [$ok, $res] = licence_message_add((int) $k['id'], 'customer', trim((string) ($_POST['name'] ?? '')) ?: null, (string) ($_POST['body'] ?? ''), $_FILES['file'] ?? null);
+            if (!$t) { usleep(400000); $json(['ok' => false, 'error' => 'The software provider\'s server did not accept this copy. Try again later.']); }
+            [$ok, $res] = licence_message_add((int) $t['id'], 'customer', trim((string) ($_POST['name'] ?? '')) ?: null, (string) ($_POST['body'] ?? ''), $_FILES['file'] ?? null);
             $json($ok ? ['ok' => true, 'id' => $res] : ['ok' => false, 'error' => $res]);
         }
-        $chk = licence_server_check($_POST);
-        $json(['ok' => true] + licence_messages_list((int) $k['id'], 'customer', (int) ($_POST['after'] ?? 0))
-              + ['status' => $chk['status'], 'reason' => $chk['reason'], 'revoked_at' => $chk['revoked_at'], 'unread' => 0]);
+        $list = $t ? licence_messages_list((int) $t['id'], 'customer', (int) ($_POST['after'] ?? 0)) : ['messages' => [], 'seen' => 0];   // not written yet
+        $json(['ok' => true] + $list + ['status' => $chk['status'], 'reason' => $chk['reason'], 'revoked_at' => $chk['revoked_at'], 'unread' => 0]);
     }
 } catch (PDOException $e) {
     $json(['ok' => false, 'error' => 'The licence server is not ready (database). Try again later.']);

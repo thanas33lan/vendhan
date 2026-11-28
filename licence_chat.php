@@ -1,7 +1,8 @@
 <?php
 /**
- * Customer copy: chat with the software provider (activate.php), passed on to the licence server (licence_api.php
- * chat_list / chat_send / chat_file) with this copy's key + install id. Only the shop's admin may use it.
+ * Customer copy: support chat with the software provider (the chat button on every page, activate.php), passed on to
+ * the provider's server (licence_api.php chat_list / chat_send / chat_file) with this copy's install id + secret
+ * (and key, when licensed). Every edition, every signed-in user.
  *   GET  ?action=list&after=<id>         → {ok, messages, seen, status, reason, changed}
  *   POST action=send, body, file, _csrf  → {ok} | {ok:false, error}
  *   GET  ?action=file&id=<message id>    → the photo / PDF
@@ -19,15 +20,15 @@ $out = function (array $r): never {
     exit;
 };
 $U = current_user();
-if (!$U || !is_admin()) { http_response_code(403); $out(['ok' => false, 'error' => 'Sign in as the admin to send messages.']); }
+if (!$U) { http_response_code(403); $out(['ok' => false, 'error' => 'Sign in to send messages.']); }
 
 $act = $_SERVER['REQUEST_METHOD'] === 'POST' ? (string) post('action') : (string) get('action');
 
 if ($act === 'file') {
-    $a = licence_client_auth();
+    $u = support_api_url();
     $id = (int) get('id');
-    if (!$a || $id <= 0) licence_file_send(null, '', '');
-    [$raw, $type] = licence_http($a[0], ['action' => 'chat_file', 'key' => $a[1], 'install_id' => $a[2], 'id' => $id], 30);
+    if ($u === '' || $id <= 0) licence_file_send(null, '', '');
+    [$raw, $type] = licence_http($u, ['action' => 'chat_file', 'id' => $id] + support_auth_fields(), 30);
     $type = strtolower(trim(explode(';', (string) $type)[0]));
     licence_file_send($raw === false || $raw === '' ? null : (string) $raw, $type, 'file-' . $id . '.' . (LICENCE_CHAT_TYPES[$type] ?? 'bin'));
 }

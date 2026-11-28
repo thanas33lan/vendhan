@@ -116,11 +116,11 @@ $statusTxt = match ($S['status']) {
   <?php endif; ?>
   </div></div>
 
-  <?php if (licence_client_auth()): /* licensed copy: talk to the software provider (licence_chat.php → licence server) */ ?>
+  <?php if (support_api_url() !== ''): /* every copy, every edition: talk to the software provider (licence_chat.php → its server) */ ?>
   <div class="card setup-card mt-3" id="chat"><div class="card-body p-4">
     <h5 class="mb-1"><i class="bi bi-chat-dots"></i> Message your software provider</h5>
     <p class="text-muted small mb-3">Questions about your licence, payment or the software — they answer here. You can add a photo or PDF (up to 5 MB).</p>
-    <?php if (current_user() && is_admin()): ?>
+    <?php if (current_user()): ?>
       <div id="licChat"></div>
       <script src="<?= url('assets/js/licence_chat.js') . '?v=' . filemtime(__DIR__ . '/assets/js/licence_chat.js') ?>"></script>
       <script>
@@ -132,7 +132,7 @@ $statusTxt = match ($S['status']) {
       if (location.hash === '#chat') document.getElementById('chat').scrollIntoView();
       </script>
     <?php else: ?>
-      <a class="btn btn-primary" href="<?= url('admin/login.php') ?>"><i class="bi bi-box-arrow-in-right"></i> Sign in as the admin to send a message</a>
+      <a class="btn btn-primary" href="<?= url('admin/login.php') ?>"><i class="bi bi-box-arrow-in-right"></i> Sign in to send a message</a>
     <?php endif; ?>
   </div></div>
   <?php endif; ?>

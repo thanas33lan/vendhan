@@ -45,8 +45,10 @@ date_default_timezone_set('Asia/Kolkata');
 
 // LICENCE_SERVER_URL: address of the licence server (its licence_api.php). Customer copies send licence keys
 // there to activate Professional / Enterprise. Not needed on the licence server itself.
+// SUPPORT_SERVER_URL: where every copy (also Demo, without a key) messages the software provider — the licence
+// server's folder. A licensed copy uses the server written in its key instead. '' = no support chat.
 foreach (['ANTHROPIC_API_KEY' => '', 'BILL_STORAGE_DIR' => '/var/lib/vendhan/bills', 'BILL_OCR_MODEL' => 'claude-opus-5-5',
-          'LICENCE_SERVER_URL' => ''] as $k => $def) {
+          'LICENCE_SERVER_URL' => '', 'SUPPORT_SERVER_URL' => 'https://vendhan.codewemedia.com/'] as $k => $def) {
     if (!defined($k)) {
         $env = getenv($k);
         define($k, $env !== false && $env !== '' ? $env : $def);

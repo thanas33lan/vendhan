@@ -30,5 +30,7 @@ defined('ANTHROPIC_API_KEY') || define('ANTHROPIC_API_KEY', '');
 // ---- Licence (Demo / Professional / Enterprise — includes/licence.php)
 // Address of the licence server; licence keys are checked there.
 // defined('LICENCE_SERVER_URL') || define('LICENCE_SERVER_URL', 'https://<licence server>/licence_api.php');
+// Support chat ("Message your software provider", every edition): the licence server's address. Set '' to turn it off.
+// defined('SUPPORT_SERVER_URL') || define('SUPPORT_SERVER_URL', 'https://<licence server>/');
 // ONLY on the licence server itself (never on a customer's copy): the secret that signs licences.
 // defined('LICENCE_SIGN_SECRET') || define('LICENCE_SIGN_SECRET', '<base64 secret key>');

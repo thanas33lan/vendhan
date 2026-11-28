@@ -95,11 +95,11 @@ if ($ready) {
     $rows = all("SELECT k.*, u.name AS maker FROM licence_keys k LEFT JOIN users u ON u.id = k.created_by"
               . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . " ORDER BY k.id DESC LIMIT 1000", $p);
 }
-$threads = [];   // key id => [unread, messages, last message time]
-if ($chatReady) foreach (all("SELECT key_id, SUM(sender = 'customer' AND read_at IS NULL) AS unread, COUNT(*) AS n, MAX(created_at) AS last FROM licence_messages GROUP BY key_id") as $t)
-    $threads[(int) $t['key_id']] = $t;
-$convos = $threads ? all("SELECT k.id, k.licence_key, k.edition, k.status, k.used_company, k.for_name, k.last_seen_at FROM licence_keys k WHERE k.id IN (" . implode(',', array_keys($threads)) . ")") : [];
-usort($convos, fn($a, $b) => [(int) $threads[$b['id']]['unread'] > 0, $threads[$b['id']]['last']] <=> [(int) $threads[$a['id']]['unread'] > 0, $threads[$a['id']]['last']]);
+$supReady = $ready && support_ready();   // V029: conversations with every copy (Support Inbox)
+$keyUnread = [];   // licence key id => unread messages from that shop
+if ($supReady) foreach (all("SELECT t.key_id, COUNT(*) n FROM licence_messages m JOIN support_threads t ON t.id = m.thread_id WHERE t.key_id IS NOT NULL AND m.sender = 'customer' AND m.read_at IS NULL GROUP BY t.key_id") as $t)
+    $keyUnread[(int) $t['key_id']] = (int) $t['n'];
+$inboxUnread = $supReady ? licence_unread('admin') : 0;
 $ago = function (?string $t): string {
     if (!$t) return '';
     $m = (int) floor((time() - strtotime($t)) / 60);
@@ -179,20 +179,13 @@ $stBadge = ['new' => '<span class="badge bg-soft-success text-success">Unused</s
   </div>
 </div></div>
 
-<?php if ($convos): ?>
-<div class="card mb-3"><div class="card-header d-flex justify-content-between align-items-center"><strong><i class="bi bi-chat-dots"></i> Messages from customers</strong>
-  <span class="small text-muted">Newest and unread first</span></div>
-  <div class="list-group list-group-flush">
-  <?php foreach ($convos as $c): $t = $threads[$c['id']]; ?>
-    <button type="button" class="list-group-item list-group-item-action d-flex align-items-center gap-3" data-chat-key="<?= $c['id'] ?>"
-            data-chat-title="<?= e(($c['used_company'] ?: $c['for_name'] ?: 'Customer') . ' · ' . $c['licence_key']) ?>">
-      <span class="flex-grow-1 text-start"><strong><?= e($c['used_company'] ?: $c['for_name'] ?: 'Customer') ?></strong> <?= $stBadge[$c['status']] ?>
-        <br><small class="text-muted"><?= e($c['licence_key']) ?> · <?= (int) $t['n'] ?> message<?= $t['n'] == 1 ? '' : 's' ?> · last <?= date('d-M h:i A', strtotime($t['last'])) ?><?= $c['last_seen_at'] ? ' · ' . e($ago($c['last_seen_at'])) : '' ?></small></span>
-      <span class="badge bg-danger rounded-pill<?= $t['unread'] ? '' : ' d-none' ?>" data-unread="<?= $c['id'] ?>"><?= (int) $t['unread'] ?></span>
-      <i class="bi bi-chevron-right text-muted"></i>
-    </button>
-  <?php endforeach; ?>
-  </div></div>
+<?php if ($supReady): ?>
+<a class="card mb-3 text-decoration-none" href="<?= url('admin/licence/messages.php') ?>"><div class="card-body d-flex align-items-center gap-3 py-3">
+  <span class="inbox-none-ico m-0" style="width:46px;height:46px;font-size:1.3rem;border-radius:14px"><i class="bi bi-chat-dots"></i></span>
+  <span class="flex-grow-1"><strong class="text-body">Support Inbox</strong><br><small class="text-muted">Messages from every shop — Demo, Professional and Enterprise</small></span>
+  <?php if ($inboxUnread): ?><span class="badge bg-danger rounded-pill"><?= $inboxUnread ?> unread</span><?php endif; ?>
+  <i class="bi bi-chevron-right text-muted"></i>
+</div></a>
 <?php endif; ?>
 
 <form class="row g-2 align-items-end mb-2 d-print-none">
@@ -225,10 +218,9 @@ $stBadge = ['new' => '<span class="badge bg-soft-success text-success">Unused</s
       <?php if ($r['last_try_at']): ?><br><small class="text-danger" title="Last refused try"><i class="bi bi-exclamation-triangle"></i> <?= e($r['last_try_company'] ?: 'someone') ?> tried · <?= date('d-M h:i A', strtotime($r['last_try_at'])) ?></small><?php endif; ?></td>
     <td class="text-nowrap small" data-sort="<?= e($r['used_at'] ?? '') ?>"><?= $r['used_at'] ? date('d-M-Y h:i A', strtotime($r['used_at'])) : '' ?></td>
     <td class="text-end text-nowrap">
-      <?php if ($chatReady && $r['used_install_id']): $tu = (int) ($threads[$r['id']]['unread'] ?? 0); ?>
-        <button type="button" class="btn btn-sm btn-outline-primary position-relative" title="Messages" data-chat-key="<?= $r['id'] ?>"
-                data-chat-title="<?= e(($r['used_company'] ?: 'Customer') . ' · ' . $r['licence_key']) ?>"><i class="bi bi-chat-dots"></i>
-          <span class="lic-msg-badge<?= $tu ? '' : ' d-none' ?>" data-unread="<?= $r['id'] ?>"><?= $tu ?></span></button>
+      <?php if ($supReady && $r['used_install_id']): $tu = $keyUnread[(int) $r['id']] ?? 0; ?>
+        <a class="btn btn-sm btn-outline-primary position-relative" title="Messages with this shop" href="<?= url('admin/licence/messages.php?key=' . $r['id']) ?>"><i class="bi bi-chat-dots"></i>
+          <span class="lic-msg-badge<?= $tu ? '' : ' d-none' ?>"><?= $tu ?></span></a>
       <?php endif; ?>
       <?php if ($r['status'] === 'new' || $r['status'] === 'used'): ?>
         <form method="post" class="d-inline" data-revoke="<?= $r['status'] ?>" data-reason="<?= $chatReady ? '1' : '' ?>" data-company="<?= e($r['used_company'] ?? '') ?>"><?= csrf_field() ?><input type="hidden" name="action" value="revoke"><input type="hidden" name="id" value="<?= $r['id'] ?>"><input type="hidden" name="reason" value="">
@@ -248,42 +240,6 @@ $stBadge = ['new' => '<span class="badge bg-soft-success text-success">Unused</s
 </table></div></div>
 <?php endif; ?>
 
-<?php if ($chatReady): ?>
-<div class="modal fade" id="lkChat" tabindex="-1" aria-labelledby="lkChatTitle" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered modal-fullscreen-sm-down"><div class="modal-content">
-  <div class="modal-header py-2"><h5 class="modal-title" id="lkChatTitle"><i class="bi bi-chat-dots"></i> <span></span></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
-  <div class="modal-body p-2"><div id="lkChatBox"></div></div>
-</div></div></div>
-<script src="<?= url('assets/js/licence_chat.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/licence_chat.js') ?>"></script>
-<script>
-(() => {
-  const CHAT = <?= json_encode(url('admin/licence/chat.php')) ?>, CSRF = <?= json_encode(csrf_token()) ?>;
-  const modal = document.getElementById('lkChat');
-  let chat = null;
-  document.addEventListener('click', ev => {
-    const b = ev.target.closest('[data-chat-key]'); if (!b) return;
-    modal.querySelector('.modal-title span').textContent = b.dataset.chatTitle;
-    if (chat) chat.stop();
-    chat = LicenceChat(document.getElementById('lkChatBox'), { url: CHAT + '?key=' + b.dataset.chatKey, csrf: CSRF,
-      emptyText: 'No messages yet. Write to this customer — they see it on their licence page.', placeholder: 'Answer the customer…' });
-    document.querySelectorAll('[data-unread="' + b.dataset.chatKey + '"]').forEach(x => x.classList.add('d-none'));
-    bootstrap.Modal.getOrCreateInstance(modal).show();
-    modal.addEventListener('shown.bs.modal', () => modal.querySelector('textarea')?.focus(), { once: true });
-  });
-  modal.addEventListener('hidden.bs.modal', () => { if (chat) { chat.stop(); chat = null; } });
-  // unread badges stay up to date while the page is open
-  setInterval(() => {
-    if (document.hidden) return;
-    fetch(CHAT + '?action=threads', { headers: { Accept: 'application/json' } }).then(r => r.json()).then(r => {
-      if (!r.ok) return;
-      r.threads.forEach(t => document.querySelectorAll('[data-unread="' + t.id + '"]').forEach(x => { x.textContent = t.unread; x.classList.toggle('d-none', !t.unread); }));
-      const nav = document.querySelector('[data-lic-unread-nav]');
-      if (nav) { nav.textContent = r.unread; nav.classList.toggle('d-none', !r.unread); }
-      if (r.threads.length > document.querySelectorAll('.list-group [data-chat-key]').length && !modal.classList.contains('show')) location.reload();   // a new customer wrote
-    }).catch(() => {});
-  }, 10000);
-})();
-</script>
-<?php endif; ?>
 <script>
 // cancelling a key: ask for the reason (shown to the customer when their key was in use)
 document.querySelectorAll('form[data-revoke]').forEach(f => f.addEventListener('submit', ev => {
