@@ -70,8 +70,7 @@ const EDITION_LIMITS = [
 ];
 /** What each edition card lists in the installer and on the licence page: [text, included?] */
 const EDITION_POINTS = [
-    // the Demo card also lists every page (EDITION_PAGES) as included or not
-    'demo' => [['Works for 1 hour', true], ['Data is cleared every night', true], ['Bills & quotations: first 2 each', true],
+    'demo' => [['Quick Bill, bills, stock, purchases & customers', true], ['Works for 1 hour', true], ['Data is cleared every night', true], ['Bills & quotations: first 2 each', true],
                ['1 login', true], ['Chat with your software provider', true], ['Report downloads', false], ['Modern theme & keyboard shortcuts', false]],
     'professional' => [['Unlimited bills & quotations', true], ['Stock, purchases, day bills, returns', true],
                ['Business summary & Sales report', true], ['WhatsApp reminders, website, downloads', true], ['Up to 3 logins', true], ['Chat with your software provider', true],
@@ -83,25 +82,6 @@ const EDITION_POINTS = [
                ['Group quotations (one price list, many customers)', true], ['Unlimited logins', true],
                ['Chat with your software provider', true]],
 ];
-/** Every page, for the Demo card's "Pages" list: [label, privilege, or 'f:<feature>' for EDITION_FEATURES_OFF]. */
-const EDITION_PAGES = [
-    ['Quick Bill', 'bills.quick'], ['Dashboard', 'dashboard.view'], ['Billing', 'bills.view'], ['Day Bills', 'daybills.view'],
-    ['Quotations', 'quotes.view'], ['Group Quotations', 'f:group_quotes'],
-    ['Stock / products', 'items.view'], ['Import products from CSV', 'items.import'], ['Free & Wastage', 'stock.free'], ['Offers', 'stock.offers'],
-    ['Purchases', 'purchases.view'], ['Purchase from bill photo', 'purchases.scan'], ['Purchase Returns', 'purchases.returns_view'],
-    ['Suppliers', 'suppliers.view'], ['Customers', 'customers.view'], ['WhatsApp reminders', 'reminders.send'], ['Expenses', 'expenses.view'],
-    ['Business summary', 'reports.view'], ['Sales Report', 'reports.sales'], ['Customer Report', 'reports.customers'],
-    ['Purchase Report', 'reports.purchases'], ['Expenses Report', 'reports.expenses'], ['Stock Reports', 'reports.stock'],
-    ['GST Monthly', 'reports.gst'], ['Website', 'site.manage'], ['Settings', 'settings.view'], ['Roles & privileges', 'f:privileges'],
-];
-
-/** Does edition $ed have this page / privilege / 'f:<feature>'? (for any edition, not only this copy's) */
-function edition_offers(string $ed, string $what): bool
-{
-    return str_starts_with($what, 'f:') ? !in_array(substr($what, 2), EDITION_FEATURES_OFF[$ed] ?? [], true)
-                                        : !in_array($what, EDITION_DENY[$ed] ?? [], true);
-}
-
 // ---------------------------------------------------------------- the edition of this copy
 
 /** Is this copy the licence server (holds the secret that matches LICENCE_PUBLIC_KEY)? */
@@ -628,12 +608,6 @@ function edition_cards_html(string $current, string $typedKey = '', ?string $err
           <ul class="ed-points">
             <?php foreach (EDITION_POINTS[$ed] as [$t, $yes]): ?><li class="<?= $yes ? '' : 'no' ?>"><i class="bi <?= $yes ? 'bi-check-circle-fill' : 'bi-dash-circle' ?>"></i><?= e($t) ?></li><?php endforeach; ?>
           </ul>
-          <?php if ($ed === 'demo'): ?>
-          <span class="ed-pages-title">Pages</span>
-          <ul class="ed-points ed-pages">
-            <?php foreach (EDITION_PAGES as [$t, $what]): $yes = edition_offers('demo', $what); ?><li class="<?= $yes ? '' : 'no' ?>"><i class="bi <?= $yes ? 'bi-check-circle-fill' : 'bi-dash-circle' ?>"></i><?= e($t) ?></li><?php endforeach; ?>
-          </ul>
-          <?php endif; ?>
         </label>
       <?php endforeach; ?>
     </div>

@@ -943,8 +943,6 @@ aside.sidebar > .sidebar-body { flex: 1 1 auto; min-height: 0; height: auto !imp
 .ed-points li .bi{color:#16a34a;margin-top:2px}
 .ed-points li.no{color:#9aa3b8;text-decoration:line-through;text-decoration-color:rgba(154,163,184,.6)}
 .ed-points li.no .bi{color:#c0c6d4}
-.ed-pages-title{margin-top:10px;font-size:.7rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#6b7489}
-.ed-pages{padding-top:6px;font-size:.76rem;gap:3px}
 .ed-ribbon{position:absolute;top:12px;right:-30px;transform:rotate(45deg);width:110px;text-align:center;font-size:.66rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
   padding:2px 0;color:#fff;background:var(--ed)}
 .ed-enterprise .ed-check{margin-right:18px}
