@@ -348,7 +348,67 @@ html.dark .sidebar .sub-nav > .nav-item:has(> .nav-link.active)::after { box-sha
 .sidebar.sidebar-mini .sub-nav .nav-link .icon {
   display: inline-flex !important; margin: 0 !important; font-size: .9rem; opacity: .75; border-bottom: 0 !important; padding-bottom: 0 !important;
 }
-.sidebar.sidebar-mini .sub-nav .nav-link:hover .icon { opacity: 1; }
-.sidebar.sidebar-mini .sub-nav .nav-link.active { background: var(--brand, #3a57e8) !important; color: #fff !important; }
-.sidebar.sidebar-mini .sub-nav .nav-link.active .icon { opacity: 1; color: #fff; }
+.sidebar.sidebar-mini .sub-nav .nav-link .icon {
+  width: 1.75rem; height: 1.75rem; align-items: center; justify-content: center; border-radius: 50%;
+  border: 1.5px solid transparent !important; transition: border-color .15s, background-color .15s, color .15s;
+}
+.sidebar.sidebar-mini .sub-nav .nav-link, .sidebar.sidebar-mini .sub-nav .nav-link:hover,
+.sidebar.sidebar-mini .sub-nav .nav-link.active { background: transparent !important; }
+.sidebar.sidebar-mini .sub-nav .nav-link:hover .icon { opacity: 1; color: var(--brand, #3a57e8); background: rgba(var(--brand-rgb, 58, 87, 232), .08); }
+/* current page: theme-coloured icon inside a theme-coloured circle */
+.sidebar.sidebar-mini .sub-nav .nav-link.active .icon {
+  opacity: 1; color: var(--brand, #3a57e8); border-color: var(--brand, #3a57e8) !important;
+  background: rgba(var(--brand-rgb, 58, 87, 232), .12);
+}
 .sidebar.sidebar-mini .nav-group > .nav-link .right-icon { display: none; }
+
+/* Data tables (assets/js/pager.js): one slim toolbar above, info + pages below. Controls are 30px high, same radius,
+   quiet borders; the brand colour marks only what is active. Rows off the page are hidden on screen; print shows all. */
+tr.pg-off, tr.pg-filtered { display: none !important; }
+.pg-col-off { display: none !important; }
+@media print { tr.pg-off { display: table-row !important; } }
+.dt-top, .dt-bottom {
+  --dt-h: 30px; --dt-line: var(--bs-border-color, rgba(0,0,0,.1)); --dt-muted: var(--bs-secondary-color, #6b7280);
+  display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .55rem .75rem; font-size: .8rem;
+}
+.dt-top { border-bottom: 1px solid var(--dt-line); }
+.dt-bottom { border-top: 1px solid var(--dt-line); justify-content: space-between; color: var(--dt-muted); }
+.dt-bottom b { color: var(--bs-body-color); font-weight: 600; }
+.dt-size { display: inline-flex; align-items: center; gap: .4rem; margin: 0; color: var(--dt-muted); white-space: nowrap; }
+.dt-size .form-select { width: auto; height: var(--dt-h); min-height: 0; padding: 0 1.7rem 0 .55rem; font-size: .8rem; background-position: right .45rem center; border-radius: .4rem; }
+.dt-right { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-left: auto; }
+.dt-slot:empty { display: none; }
+.dt-search { position: relative; }
+.dt-search .bi { position: absolute; left: .6rem; top: 50%; transform: translateY(-50%); font-size: .75rem; color: var(--dt-muted); pointer-events: none; }
+.dt-search .form-control { height: var(--dt-h); min-height: 0; width: 210px; padding: 0 .6rem 0 1.75rem; font-size: .8rem; border-radius: .4rem; }
+.dt-btn {
+  display: inline-flex; align-items: center; gap: .35rem; height: var(--dt-h); padding: 0 .65rem; font-size: .78rem; font-weight: 500; line-height: 1;
+  color: var(--bs-body-color); background: transparent; border: 1px solid var(--dt-line); border-radius: .4rem; white-space: nowrap;
+  transition: border-color .15s, color .15s, background-color .15s;
+}
+.dt-btn .bi { font-size: .85rem; color: var(--dt-muted); transition: color .15s; }
+.dt-btn:hover, .dt-btn[aria-expanded="true"], .dt-btn.on { border-color: var(--brand, #3a57e8); color: var(--brand, #3a57e8); }
+.dt-btn:hover .bi, .dt-btn[aria-expanded="true"] .bi, .dt-btn.on .bi { color: var(--brand, #3a57e8); }
+.dt-btn.dropdown-toggle::after { margin-left: .15rem; vertical-align: .12em; border-top-width: .28em; border-left-width: .28em; border-right-width: .28em; }
+.dt-btn-primary { border-color: rgba(var(--brand-rgb, 58, 87, 232), .45); color: var(--brand, #3a57e8); }
+.dt-btn-primary .bi { color: var(--brand, #3a57e8); }
+.dt-cols { min-width: 13rem; max-height: 320px; overflow-y: auto; font-size: .8rem; padding: .3rem 0; }
+.dt-cols .dropdown-item { display: flex; align-items: center; gap: .5rem; padding: .3rem .85rem; cursor: pointer; }
+.dt-cols .form-check-input { margin: 0; flex: 0 0 auto; }
+.dt-top .dropdown-menu { font-size: .8rem; }
+.dt-bottom .pagination { gap: 3px; }
+.dt-bottom .page-link {
+  min-width: 28px; height: 28px; padding: 0 .45rem; display: inline-flex; align-items: center; justify-content: center;
+  font-size: .78rem; border-radius: .35rem !important; border: 1px solid var(--dt-line); color: var(--bs-body-color); background: transparent;
+}
+.dt-bottom .page-link:hover { border-color: var(--brand, #3a57e8); color: var(--brand, #3a57e8); background: transparent; }
+.dt-bottom .page-item.active .page-link { background: var(--brand, #3a57e8); border-color: var(--brand, #3a57e8); color: #fff; }
+.dt-bottom .page-item.disabled .page-link { opacity: .45; background: transparent; }
+.dt-table.dt-compact > :not(caption) > * > * { padding-top: .22rem !important; padding-bottom: .22rem !important; }
+.dt-table.dt-compact { font-size: .92em; }
+@media (max-width: 575.98px) {
+  .dt-right { width: 100%; margin-left: 0; }
+  .dt-search { flex: 1 1 100%; } .dt-search .form-control { width: 100%; }
+  .dt-btn span { display: none; }                  /* icons only on phones; the title says what each does */
+  .dt-bottom { justify-content: center; }
+}

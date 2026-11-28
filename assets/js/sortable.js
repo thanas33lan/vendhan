@@ -78,6 +78,7 @@
         if (th.classList.contains('sortable')) th.setAttribute('aria-sort', i === col ? (dir === 'asc' ? 'ascending' : 'descending') : 'none');
       });
       if (save) store.set(skey, { col, dir });
+      table.dispatchEvent(new CustomEvent('rows:changed'));   // pager.js shows the right page again
     }
 
     heads.forEach((th, i) => {

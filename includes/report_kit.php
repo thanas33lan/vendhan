@@ -7,13 +7,14 @@
  */
 
 /** Start a report page: title, subtitle, print button, and the export meta for file names. */
+// The heading gets the page's menu icon (gradient + motion) from theme.js, like every other page; $icon is kept for callers.
 function rk_head(string $title, string $icon, string $sub, array $R): void
 {
     $canExport = can('reports.export'); ?>
 <script>window.RK_META = <?= json_encode(['company' => company_name(), 'period' => $R['label'], 'report' => $title], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
 <?php if (!$canExport): ?><style>.rk-dl { display: none !important; }</style><?php endif; ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <div><h4 class="mb-0"><i class="bi <?= e($icon) ?>"></i> <?= e($title) ?></h4><div class="small text-muted"><?= e($sub) ?> · <strong><?= e($R['label']) ?></strong></div></div>
+  <div><h4 class="mb-0"><?= e($title) ?></h4><div class="small text-muted"><?= e($sub) ?> · <strong><?= e($R['label']) ?></strong></div></div>
   <div class="d-flex gap-2 d-print-none"><button class="btn btn-outline-primary" onclick="window.print()"><i class="bi bi-printer"></i> Print</button></div>
 </div>
 <div class="d-none d-print-block mb-2"><strong><?= e(company_name()) ?></strong> — <?= e($title) ?> · <?= e($R['label']) ?></div>

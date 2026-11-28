@@ -122,6 +122,7 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
 <script>window.VENDHAN_FINDER = <?= json_encode($finder, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
 <script src="<?= url('assets/js/shortcuts.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/shortcuts.js') ?>" defer></script>
 <script src="<?= url('assets/js/sortable.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/sortable.js') ?>" defer></script>
+<script src="<?= url('assets/js/pager.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/pager.js') ?>" defer></script>
 <script src="<?= url('assets/js/theme.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/theme.js') ?>"></script>
 <script>window.BIZ = <?= json_encode(['dealer' => biz('dealer'), 'retail' => biz('retail'), 'code' => biz('code'), 'item' => biz('item'), 'mfr_code' => biz('mfr_code'),
   'unit' => is_grocery() ? 'Pkt' : 'Nos', 'gst' => biz_default_gst(), 'example_item' => is_grocery() ? 'e.g. 50 GM TURMERIC POWDER' : 'e.g. BRAKE SHOE SPLENDOR', 'grocery' => is_grocery()]) ?>;</script>

@@ -192,7 +192,7 @@
   function tableData(t, forExcel) {
     const headRow = t.tHead ? t.tHead.rows[t.tHead.rows.length - 1] : t.rows[0];
     const cells = [...headRow.cells];
-    const keep = cells.map((c, i) => !(c.classList.contains('no-export') || /^actions?$/i.test(c.textContent.trim()) || (i === cells.length - 1 && t.classList.contains('sticky-actions') && c.textContent.trim() === '')));
+    const keep = cells.map((c, i) => !(c.classList.contains('no-export') || c.classList.contains('pg-col-off') || /^actions?$/i.test(c.textContent.trim()) || (i === cells.length - 1 && t.classList.contains('sticky-actions') && c.textContent.trim() === '')));
     const isNum = cells.map(c => c.classList.contains('num') || c.classList.contains('text-end'));
     const txt = c => (c.innerText || c.textContent).replace(/\s+/g, ' ').trim();
     const val = (c, i) => {
@@ -203,7 +203,7 @@
     };
     const pick = row => [...row.cells].filter((_, i) => keep[i] !== false).map((c, j) => val(c, [...row.cells].indexOf(c)));
     const head = cells.filter((_, i) => keep[i]).map(txt);
-    const body = [...t.tBodies].flatMap(b => [...b.rows]).filter(r => r.style.display !== 'none' && !r.classList.contains('rk-empty') && r.cells.length > 1)
+    const body = [...t.tBodies].flatMap(b => [...b.rows]).filter(r => !r.dataset.rkHide && !r.classList.contains('rk-empty') && r.cells.length > 1)
       .map(r => r.cells.length === cells.length ? pick(r) : [txt(r.cells[0])]);
     const foot = t.tFoot ? [...t.tFoot.rows].map(r => {
       // footer cells can span columns: spread them out so the totals sit under their columns
@@ -277,6 +277,19 @@
   function tableTools(t) {
     if (t.dataset.rkTools) return; t.dataset.rkTools = '1';
     const anchor = t.closest('.table-responsive') || t;
+    const dtTop = t.dataset.pagerReady && anchor.previousElementSibling && anchor.previousElementSibling.classList.contains('dt-top') ? anchor.previousElementSibling : null;
+    if (dtTop) {   // paged table (pager.js): its toolbar already has search; add only the Download menu to it
+      const dl = document.createElement('div');
+      dl.className = 'dropdown rk-dl';
+      dl.innerHTML = `<button type="button" class="dt-btn dt-btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-download"></i><span>Download</span></button>
+        <ul class="dropdown-menu dropdown-menu-end">
+          <li><button type="button" class="dropdown-item" data-k="excel"><i class="bi bi-file-earmark-excel text-success me-2"></i>Excel (.xlsx)</button></li>
+          <li><button type="button" class="dropdown-item" data-k="pdf"><i class="bi bi-file-earmark-pdf text-danger me-2"></i>PDF</button></li>
+          <li><button type="button" class="dropdown-item" data-k="image"><i class="bi bi-image text-primary me-2"></i>Image (PNG)</button></li></ul>`;
+      dtTop.querySelector('.dt-slot').appendChild(dl);
+      dl.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', () => busy(b, () => tableExport(t, b.dataset.k))));
+      return;
+    }
     const bar = document.createElement('div');
     bar.className = 'rk-tools d-flex flex-wrap align-items-center gap-2 px-2 py-2 d-print-none';
     bar.innerHTML = `<div class="input-group input-group-sm rk-filter"><span class="input-group-text"><i class="bi bi-funnel"></i></span>
@@ -290,10 +303,13 @@
     anchor.parentNode.insertBefore(bar, anchor);
     const rows = () => [...t.tBodies].flatMap(b => [...b.rows]).filter(r => r.cells.length > 1);
     const count = bar.querySelector('.rk-count');
-    const upd = () => { const all = rows(), vis = all.filter(r => r.style.display !== 'none'); count.textContent = all.length ? (vis.length === all.length ? `${all.length} rows` : `${vis.length} of ${all.length} rows`) : ''; };
+    const upd = () => { const all = rows(), vis = all.filter(r => !r.dataset.rkHide); count.textContent = all.length ? (vis.length === all.length ? `${all.length} rows` : `${vis.length} of ${all.length} rows`) : ''; };
     bar.querySelector('input').addEventListener('input', e => {
       const q = e.target.value.trim().toLowerCase();
-      rows().forEach(r => { r.style.display = !q || r.textContent.toLowerCase().includes(q) ? '' : 'none'; });
+      // rows that do not match are marked; pager.js hides them and pages the rest (Excel / PDF take every match)
+      rows().forEach(r => { if (!q || r.textContent.toLowerCase().includes(q)) delete r.dataset.rkHide; else r.dataset.rkHide = '1'; });
+      if (!t.dataset.pagerReady) rows().forEach(r => { r.style.display = r.dataset.rkHide ? 'none' : ''; });
+      t.dispatchEvent(new CustomEvent('rows:changed', { detail: { reset: true } }));
       upd();
     });
     bar.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', () => busy(b, () => tableExport(t, b.dataset.k))));

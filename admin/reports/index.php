@@ -42,7 +42,7 @@ $purchases = (float) scalar("SELECT COALESCE(SUM(total),0) FROM purchases WHERE 
 $netProfit = $grossProfit - $expenses;
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3 d-print-none">
-  <div><h4 class="mb-0"><i class="bi bi-bar-chart"></i> Business Summary</h4><div class="small text-muted">Profit &amp; loss, daily sale, GST and collections</div></div>
+  <div><h4 class="mb-0">Business Summary</h4><div class="small text-muted">Profit &amp; loss, daily sale, GST and collections</div></div>
   <div><a class="btn btn-outline-primary" href="<?= url('admin/reports/gst_month.php') ?>"><i class="bi bi-file-earmark-spreadsheet"></i> GST Monthly (for accountant)</a>
   <button class="btn btn-outline-primary" onclick="window.print()"><i class="bi bi-printer"></i> Print</button></div>
 </div>

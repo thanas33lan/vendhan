@@ -473,6 +473,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         history.replaceState(null, '', url);
         if (window.vendhanSortInit) window.vendhanSortInit();
+        if (window.vendhanPagerInit) window.vendhanPagerInit();
         const term = q.value.trim();
         if (term.length > 1) markLive(document.querySelector('[data-live="list"]'), term);
       } catch (e) {

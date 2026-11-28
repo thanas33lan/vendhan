@@ -1,14 +1,14 @@
 <?php
-// Stock reports: how much we spent, what needs re-ordering, free goods given (which shop, why), wastage (why), expiry.
+// Stock reports: stock status (out of stock, at reorder level, not selling, old MRP), how much we spent, what needs re-ordering, free goods given (which shop, why), wastage (why), expiry.
 $PAGE_TITLE = 'Stock Reports';
 $NAV = 'stockrep';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/stock_ops.php';
 require_once __DIR__ . '/../../includes/report_kit.php';
 
-$TABS = ['spend' => ['Spend', 'bi-wallet2'], 'reorder' => ['Reorder', 'bi-cart-plus'], 'free' => ['Free goods', 'bi-gift'],
+$TABS = ['status' => ['Stock status', 'bi-clipboard-check'], 'spend' => ['Spend', 'bi-wallet2'], 'reorder' => ['Reorder', 'bi-cart-plus'], 'free' => ['Free goods', 'bi-gift'],
          'waste' => ['Wastage', 'bi-trash3'], 'expiry' => ['Expiry', 'bi-hourglass-split']];
-$tab = isset($TABS[get('tab')]) ? get('tab') : 'spend';
+$tab = isset($TABS[get('tab')]) ? get('tab') : 'status';
 $R = date_range('month');
 $P = [$R['sql_from'], $R['sql_to']];
 $seeCost = can('items.cost');
@@ -21,7 +21,7 @@ $bar = fn($v, $max) => '<div class="rep-bar"><span style="width:' . ($max > 0 ? 
   .rep-bar span { display: block; height: 100%; border-radius: 3px; background: var(--brand, #3a57e8); }
 </style>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <h4 class="mb-0"><i class="bi bi-clipboard-data"></i> Stock Reports</h4>
+  <h4 class="mb-0">Stock Reports</h4>
   <div class="d-flex gap-2 d-print-none">
     <button class="btn btn-outline-primary" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>
   </div>
@@ -40,7 +40,106 @@ $bar = fn($v, $max) => '<div class="rep-bar"><span style="width:' . ($max > 0 ? 
   <div class="d-none d-print-block mb-2"><strong><?= e(company_name()) ?></strong> — <?= $TABS[$tab][0] ?> · <?= e($R['label']) ?></div>
 <?php endif; ?>
 
-<?php if ($tab === 'spend'):
+<?php if ($tab === 'status'):
+    // One row per active product with what it needs to be put in a status:
+    //   out      no stock left
+    //   reorder  some stock, but at or below its reorder level
+    //   idle     has stock, last sold before the "not sold for" cut-off
+    //   never    has stock, no bill on record has ever sold it
+    //   oldmrp   MRP changed, and stock bought before the change is probably still on the shelf (oldest sold first)
+    $IDLE = [180 => '6 months', 365 => '1 year', 730 => '2 years', 1095 => '3 years'];
+    $idleDays = isset($IDLE[(int) get('idle')]) ? (int) get('idle') : 365;
+    $cut = date('Y-m-d', strtotime("-$idleDays days"));
+    $ST = ['out' => ['Out of stock', 'bi-x-octagon', 'danger', 'nothing left to sell'],
+           'reorder' => ['Reorder level reached', 'bi-cart-plus', 'warning', 'some left, at or below the reorder level'],
+           'idle' => ['Not sold for ' . $IDLE[$idleDays], 'bi-hourglass-bottom', 'secondary', 'in stock, last sale before ' . date('d-M-Y', strtotime($cut))],
+           'never' => ['Never sold', 'bi-moon-stars', 'secondary', 'in stock, no bill has sold it yet'],
+           'oldmrp' => ['Old MRP stock', 'bi-tag', 'info', 'bought before the MRP changed, probably still on the shelf']];
+    $st = isset($ST[get('status')]) ? get('status') : '';
+    $cat = trim((string) get('category')); $sid = (int) get('supplier_id'); $qx = trim((string) get('q'));
+    $rows = all("SELECT i.id, i.name, i.part_number, i.brand, i.category, i.unit, i.stock_qty, i.reorder_level, i.purchase_price, i.gst_rate, i.mrp,
+                        COALESCE(i.supplier_id, (SELECT p.supplier_id FROM purchase_items pi JOIN purchases p ON p.id = pi.purchase_id WHERE pi.item_id = i.id ORDER BY p.bill_date DESC, p.id DESC LIMIT 1)) AS sup_id,
+                        (SELECT MAX(v.invoice_date) FROM invoice_items ii JOIN invoices v ON v.id = ii.invoice_id WHERE ii.item_id = i.id AND v.account_only = 0) AS last_sold,
+                        (SELECT MAX(p.bill_date) FROM purchase_items pi JOIN purchases p ON p.id = pi.purchase_id WHERE pi.item_id = i.id) AS last_bought,
+                        c.old_value AS mrp_old, c.created_at AS mrp_changed,
+                        IF(c.id IS NULL, 0, (SELECT COALESCE(SUM(pi.qty + pi.free_qty), 0) FROM purchase_items pi JOIN purchases p ON p.id = pi.purchase_id
+                                             WHERE pi.item_id = i.id AND (p.created_at > c.created_at OR (c.source = 'purchase' AND p.id = c.ref_id)))) AS mrp_new_qty
+                 FROM items i
+                 LEFT JOIN item_price_changes c ON c.id = (SELECT MAX(x.id) FROM item_price_changes x WHERE x.item_id = i.id AND x.field = 'mrp' AND x.old_value > 0)
+                 WHERE i.active = 1");
+    $sup = array_column(all("SELECT id, name FROM suppliers ORDER BY name"), 'name', 'id');
+    $cats = [];
+    $count = array_fill_keys(array_keys($ST), 0); $worth = array_fill_keys(array_keys($ST), 0.0); $list = [];
+    foreach ($rows as $r) {
+        if ($r['category'] !== null && $r['category'] !== '') $cats[$r['category']] = $r['category'];
+        if ($cat !== '' && $r['category'] !== $cat) continue;
+        if ($sid && (int) $r['sup_id'] !== $sid) continue;
+        if ($qx !== '' && stripos($r['name'] . ' ' . $r['part_number'] . ' ' . $r['brand'], $qx) === false) continue;
+        $stock = (float) $r['stock_qty']; $rl = (float) $r['reorder_level'];
+        $r['old_left'] = $r['mrp_changed'] ? max(0, $stock - (float) $r['mrp_new_qty']) : 0;
+        $r['tags'] = [];
+        if ($stock <= 0) $r['tags'][] = 'out';
+        elseif ($rl > 0 && $stock <= $rl) $r['tags'][] = 'reorder';
+        if ($stock > 0 && $r['last_sold'] && $r['last_sold'] < $cut) $r['tags'][] = 'idle';
+        if ($stock > 0 && !$r['last_sold']) $r['tags'][] = 'never';
+        if ($r['old_left'] > 0.0005) $r['tags'][] = 'oldmrp';
+        if (!$r['tags']) continue;
+        $cost = max(0, $stock) * (float) $r['purchase_price'];
+        foreach ($r['tags'] as $t) { $count[$t]++; $worth[$t] += $t === 'oldmrp' ? $r['old_left'] * (float) $r['purchase_price'] : $cost; }
+        if ($st === '' || in_array($st, $r['tags'], true)) $list[] = $r;
+    }
+    ksort($cats, SORT_NATURAL | SORT_FLAG_CASE);
+    usort($list, fn($a, $b) => [array_search($a['tags'][0], array_keys($ST)), $a['name']] <=> [array_search($b['tags'][0], array_keys($ST)), $b['name']]);
+    $shown = count($list); $list = array_slice($list, 0, 1000);
+    $link = fn(string $s) => url('admin/stock/report.php?' . http_build_query(array_filter(['tab' => 'status', 'status' => $s, 'idle' => $idleDays, 'category' => $cat, 'supplier_id' => $sid ?: '', 'q' => $qx], fn($v) => $v !== '' && $v !== null)));
+    ?>
+  <style>
+    .st-card { display: block; text-decoration: none; color: inherit; border: 1px solid var(--bs-border-color, rgba(0,0,0,.1)); border-radius: .75rem; padding: .65rem .8rem; height: 100%; transition: border-color .15s, box-shadow .15s, transform .15s; }
+    .st-card:hover { transform: translateY(-2px); border-color: rgba(var(--brand-rgb, 58, 87, 232), .5); color: inherit; }
+    .st-card.on { border-color: var(--brand, #3a57e8); box-shadow: 0 0 0 2px rgba(var(--brand-rgb, 58, 87, 232), .25); }
+    .st-card .st-n { font-size: 1.45rem; font-weight: 700; line-height: 1.2; }
+    .st-card .st-l { font-size: .8rem; font-weight: 600; }
+    .st-card .st-h { font-size: .72rem; }
+  </style>
+  <form class="row g-2 align-items-end mb-3 d-print-none">
+    <input type="hidden" name="tab" value="status"><?php if ($st): ?><input type="hidden" name="status" value="<?= e($st) ?>"><?php endif; ?>
+    <?= rk_select('category', 'Category', $cats, 'All categories', true, '180px') ?>
+    <?= rk_select('supplier_id', 'Supplier', $sup, 'All suppliers', true, '200px') ?>
+    <div class="col-auto"><label class="form-label">"Not sold" means not sold for</label><select class="form-select" name="idle">
+      <?php foreach ($IDLE as $d => $l): ?><option value="<?= $d ?>" <?= $idleDays === $d ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select></div>
+    <?= rk_text('q', biz('item') . ' / part no. / brand', 'Search…', '200px') ?>
+    <div class="col-auto"><button class="btn btn-primary"><i class="bi bi-funnel"></i> Apply</button>
+      <?php if ($cat !== '' || $sid || $qx !== '' || $st): ?><a class="btn btn-outline-secondary" href="<?= url('admin/stock/report.php?tab=status&idle=' . $idleDays) ?>" title="Clear filters"><i class="bi bi-x-lg"></i></a><?php endif; ?></div>
+  </form>
+  <div class="row g-2 mb-3">
+    <?php foreach ($ST as $k => [$l, $ic, $tone, $hint]): ?>
+      <div class="col-6 col-md-4 col-xl"><a class="st-card <?= $st === $k ? 'on' : '' ?>" href="<?= $link($st === $k ? '' : $k) ?>" title="<?= $st === $k ? 'Show all again' : 'Show only these' ?>">
+        <div class="st-l text-<?= $tone ?>"><i class="bi <?= $ic ?>"></i> <?= e($l) ?></div>
+        <div class="st-n"><?= number_format($count[$k]) ?></div>
+        <div class="st-h text-muted"><?= e($hint) ?><?php if ($seeCost && $k !== 'out' && $worth[$k] > 0): ?> · <?= inr($worth[$k]) ?> at cost<?php endif; ?></div>
+      </a></div>
+    <?php endforeach; ?>
+  </div>
+  <div class="d-none d-print-block mb-2"><strong><?= e(company_name()) ?></strong> — Stock status<?= $st ? ': ' . e($ST[$st][0]) : '' ?> · <?= date('d-M-Y') ?></div>
+  <p class="small text-muted mb-2"><?= $st ? 'Showing <strong>' . e($ST[$st][0]) . '</strong> — tap the card again to see all.' : 'Tap a card to see only those.' ?>
+    <?= number_format($shown) ?> <?= strtolower(biz('items')) ?><?= $shown > 1000 ? ' (first 1,000 shown — narrow the filters)' : '' ?>. "Old MRP" assumes the oldest stock is sold first.</p>
+  <div class="table-responsive"><table class="table table-sm" data-export="<?= e('Stock status' . ($st ? ' – ' . $ST[$st][0] : '')) ?>">
+    <thead><tr><th><?= biz('item') ?></th><th>Status</th><th class="num">In stock</th><th class="num">Reorder level</th><th>Last sold</th><th>Last bought</th><th class="num">MRP</th><th>Supplier</th><?php if ($seeCost): ?><th class="num">Stock at cost</th><?php endif; ?></tr></thead><tbody>
+    <?php foreach ($list as $r): ?><tr>
+      <td><a href="<?= url('admin/items/ledger.php?id=' . $r['id']) ?>"><?= e($r['name']) ?></a><?php if ($r['part_number']): ?> <small class="text-muted"><?= e($r['part_number']) ?></small><?php endif; ?><?php if ($r['category']): ?><br><small class="text-muted"><?= e($r['category']) ?></small><?php endif; ?></td>
+      <td><?php foreach ($r['tags'] as $t): ?><span class="badge bg-soft-<?= $ST[$t][2] ?> text-<?= $ST[$t][2] ?> me-1"><?= e($t === 'idle' ? 'Not sold ' . $IDLE[$idleDays] : $ST[$t][0]) ?></span><?php endforeach; ?></td>
+      <td class="num fw-semibold <?= (float) $r['stock_qty'] <= 0 ? 'text-danger' : '' ?>"><?= qty_fmt($r['stock_qty']) ?> <small class="text-muted"><?= e($r['unit']) ?></small></td>
+      <td class="num"><?= (float) $r['reorder_level'] > 0 ? qty_fmt($r['reorder_level']) : '' ?></td>
+      <td class="text-nowrap" data-sort="<?= e($r['last_sold'] ?? '') ?>"><?= $r['last_sold'] ? date('d-M-Y', strtotime($r['last_sold'])) : '<span class="text-muted">never</span>' ?></td>
+      <td class="text-nowrap" data-sort="<?= e($r['last_bought'] ?? '') ?>"><?= $r['last_bought'] ? date('d-M-Y', strtotime($r['last_bought'])) : '' ?></td>
+      <td class="num text-nowrap"><?php if (in_array('oldmrp', $r['tags'], true)): ?><s class="text-muted"><?= money($r['mrp_old']) ?></s> → <?= money($r['mrp']) ?><br><small class="text-muted"><?= qty_fmt($r['old_left']) ?> at old MRP · changed <?= date('d-M-Y', strtotime($r['mrp_changed'])) ?></small><?php else: ?><?= (float) $r['mrp'] > 0 ? money($r['mrp']) : '' ?><?php endif; ?></td>
+      <td class="small"><?= e($sup[(int) $r['sup_id']] ?? '') ?></td>
+      <?php if ($seeCost): ?><td class="num"><?= (float) $r['stock_qty'] > 0 ? money($r['stock_qty'] * $r['purchase_price']) : '' ?></td><?php endif; ?>
+    </tr><?php endforeach; ?>
+    <?php if (!$list): ?><tr><td colspan="9" class="text-center text-muted py-3">Nothing here<?= $st ? ' — ' . e(strtolower($ST[$st][0])) : '' ?>.</td></tr><?php endif; ?>
+  </tbody></table></div>
+
+<?php elseif ($tab === 'spend'):
     $pur = (float) scalar("SELECT COALESCE(SUM(total),0) FROM purchases WHERE bill_date BETWEEN ? AND ?", $P);
     $gst = (float) scalar("SELECT COALESCE(SUM(gst_amount),0) FROM purchases WHERE bill_date BETWEEN ? AND ?", $P);
     $ret = (float) scalar("SELECT COALESCE(SUM(total),0) FROM purchase_returns WHERE return_date BETWEEN ? AND ?", $P);

@@ -346,6 +346,11 @@ html.dark .page-icon { filter:drop-shadow(0 0 8px rgba(var(--brand-rgb),.6)); }
 .page-icon[data-anim=expenses]        { --icon-anim:icWiggle; }
 .page-icon[data-anim=reminders]       { --icon-anim:icRing; }
 .page-icon[data-anim=reports]         { --icon-anim:icGrow; transform-origin:50% 100%; }
+.page-icon[data-anim=rep_sales]       { --icon-anim:icRise; }
+.page-icon[data-anim=rep_cust]        { --icon-anim:icPulse; }
+.page-icon[data-anim=rep_purch]       { --icon-anim:icDrive; }
+.page-icon[data-anim=rep_exp]         { --icon-anim:icWiggle; }
+.page-icon[data-anim=stockrep]        { --icon-anim:icBounce; }
 .page-icon[data-anim=gstmonth]        { --icon-anim:icFlip; }
 .page-icon[data-anim=settings]        { --icon-anim:icSpin; transform-origin:50% 50%; }
 @keyframes icSwing  { 0%,16%,100% { transform:none; } 4% { transform:rotate(-14deg); } 9% { transform:rotate(12deg); } 13% { transform:rotate(-4deg); } }
