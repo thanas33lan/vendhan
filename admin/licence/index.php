@@ -38,11 +38,12 @@ if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
         flash(count($made) . ' ' . edition_label($ed) . ' key' . (count($made) > 1 ? 's' : '') . ' made. Copy and send ' . (count($made) > 1 ? 'them' : 'it') . ' to the customer.');
     } elseif ($act === 'revoke') {
         $k = one("SELECT * FROM licence_keys WHERE id = ?", [(int) post('id')]);
-        if ($k && $k['status'] !== 'revoked' && ($chatReady || $k['status'] === 'new')) {
+        if ($k && $k['status'] !== 'revoked') {
             if ($chatReady) q("UPDATE licence_keys SET status = 'revoked', revoked_at = NOW(), revoked_reason = ? WHERE id = ?", [mb_substr(trim((string) post('reason')), 0, 255) ?: null, $k['id']]);
             else q("UPDATE licence_keys SET status = 'revoked' WHERE id = ?", [$k['id']]);
             flash($k['status'] === 'used'
-                ? 'Key cancelled. ' . e($k['used_company'] ?: 'The customer') . '\'s copy closes within about a minute while it is open (or on its next page) and shows its licence page, where they can message you.'
+                ? 'Key cancelled. ' . e($k['used_company'] ?: 'The customer') . '\'s copy closes within about a minute while it is open (or on its next page) and shows its licence page'
+                  . ($chatReady ? ', where they can message you.' : '. (The reason and messages need the database update — run php tools/migrate.php.)')
                 : 'Key cancelled — it can no longer be activated.', 'warning');
         }
     } elseif ($act === 'restore') {
@@ -108,7 +109,7 @@ $stBadge = ['new' => '<span class="badge bg-soft-success text-success">Unused</s
 </div>
 
 <?php if ($ready && !$chatReady): ?>
-  <div class="alert alert-info"><i class="bi bi-database-exclamation"></i> Cancelling keys that are in use and messages with customers need a database update: run <code>php tools/migrate.php</code> on this server.</div>
+  <div class="alert alert-info"><i class="bi bi-database-exclamation"></i> A reason when cancelling a key and messages with customers need a database update: run <code>php tools/migrate.php</code> on this server.</div>
 <?php endif; ?>
 <?php if (!$ready): ?>
   <div class="alert alert-warning"><i class="bi bi-database-exclamation"></i> The licence keys table is not up to date yet. Run <code>php tools/migrate.php</code> on the server (it takes a backup first), then open this page again.</div>
@@ -223,8 +224,8 @@ $stBadge = ['new' => '<span class="badge bg-soft-success text-success">Unused</s
                 data-chat-title="<?= e(($r['used_company'] ?: 'Customer') . ' · ' . $r['licence_key']) ?>"><i class="bi bi-chat-dots"></i>
           <span class="lic-msg-badge<?= $tu ? '' : ' d-none' ?>" data-unread="<?= $r['id'] ?>"><?= $tu ?></span></button>
       <?php endif; ?>
-      <?php if ($r['status'] === 'new' || ($r['status'] === 'used' && $chatReady)): ?>
-        <form method="post" class="d-inline" data-revoke="<?= $r['status'] ?>" data-company="<?= e($r['used_company'] ?? '') ?>"><?= csrf_field() ?><input type="hidden" name="action" value="revoke"><input type="hidden" name="id" value="<?= $r['id'] ?>"><input type="hidden" name="reason" value="">
+      <?php if ($r['status'] === 'new' || $r['status'] === 'used'): ?>
+        <form method="post" class="d-inline" data-revoke="<?= $r['status'] ?>" data-reason="<?= $chatReady ? '1' : '' ?>" data-company="<?= e($r['used_company'] ?? '') ?>"><?= csrf_field() ?><input type="hidden" name="action" value="revoke"><input type="hidden" name="id" value="<?= $r['id'] ?>"><input type="hidden" name="reason" value="">
           <button class="btn btn-sm btn-outline-warning" title="Cancel key"><i class="bi bi-slash-circle"></i></button></form>
       <?php elseif ($r['status'] === 'revoked'): ?>
         <form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="action" value="restore"><input type="hidden" name="id" value="<?= $r['id'] ?>">
@@ -281,6 +282,7 @@ $stBadge = ['new' => '<span class="badge bg-soft-success text-success">Unused</s
 // cancelling a key: ask for the reason (shown to the customer when their key was in use)
 document.querySelectorAll('form[data-revoke]').forEach(f => f.addEventListener('submit', ev => {
   if (f.dataset.revoke !== 'used') { if (!confirm('Cancel this key? It can no longer be activated.')) ev.preventDefault(); return; }
+  if (!f.dataset.reason) { if (!confirm('Cancel the licence of ' + (f.dataset.company || 'this customer') + '?\nTheir copy closes within about a minute and shows its licence page.')) ev.preventDefault(); return; }
   const r = prompt('Cancel the licence of ' + (f.dataset.company || 'this customer') + '?\nTheir copy closes and shows its licence page, where they can message you.\n\nReason (the customer sees it — optional):', '');
   if (r === null) { ev.preventDefault(); return; }
   f.querySelector('[name=reason]').value = r;
