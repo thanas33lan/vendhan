@@ -285,7 +285,7 @@ $roleName = array_column($roles, 'name', 'slug');
           <div class="form-text">Take a screenshot of the QR in GPay (Profile → your QR code), choose it here and crop to just the square code.
             When a QR image is uploaded, bills print <strong>this</strong> QR and the amount due next to it (the customer types the amount).</div>
         </div>
-        <div class="col-md-5"><label class="form-label">UPI ID</label><input class="form-control" name="upi_id" id="upiId" value="<?= $s('upi_id') ?>" placeholder="e.g. vendhanautospares@okaxis" autocomplete="off">
+        <div class="col-md-5"><label class="form-label">UPI ID</label><input class="form-control" name="upi_id" id="upiId" value="<?= $s('upi_id') ?>" placeholder="e.g. shopname@okaxis" autocomplete="off">
           <div class="form-text">Printed under the QR. Without a QR image, a QR is made from this ID with the amount filled in.</div></div>
         <div class="col-md-4"><label class="form-label">Payee Name <span class="fw-normal text-muted">(optional)</span></label><input class="form-control" name="upi_name" value="<?= $s('upi_name') ?>" placeholder="<?= e(company_name()) ?>">
           <div class="form-text">Name shown in the customer's UPI app.</div></div>

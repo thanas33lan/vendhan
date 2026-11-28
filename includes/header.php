@@ -256,6 +256,13 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
                 <i class="bi bi-sun-fill" id="themeIcon"></i>
               </a>
               <div class="dropdown-menu dropdown-menu-end theme-menu" aria-labelledby="navThemeDrop">
+                <div class="theme-label">Style</div>
+                <div class="theme-modes theme-styles mb-3">
+                  <button type="button" data-style-set="modern"><i class="bi bi-stars"></i> Modern</button>
+                  <button type="button" data-style-set="classic"><i class="bi bi-journal-bookmark"></i> Classic</button>
+                </div>
+                <div class="theme-classic-note">Classic: a plain, old-style business look — always light, no animations or effects.</div>
+                <div class="theme-modern-only">
                 <div class="theme-label">Mode</div>
                 <div class="theme-modes mb-3">
                   <button type="button" data-theme-set="light"><i class="bi bi-sun"></i> Light</button>
@@ -272,6 +279,7 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
                   <input class="form-check-input" type="checkbox" role="switch" id="animToggle" data-anim-toggle checked>
                   <label class="form-check-label" for="animToggle">Animations &amp; lighting</label>
                 </div>
+                </div><!-- /modern only -->
                 <div class="form-check form-switch theme-anim theme-anim-next mb-0">
                   <input class="form-check-input" type="checkbox" role="switch" id="navKeysToggle" data-navkeys-toggle checked>
                   <label class="form-check-label" for="navKeysToggle">Show shortcut keys in menu</label>

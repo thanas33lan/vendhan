@@ -1,5 +1,5 @@
 <?php
-// Vendhan Spare Parts Billing - configuration
+// Billing software - configuration
 
 // Database login, secrets and machine-specific paths live in config/local.php (NOT in git — copy
 // config/local.sample.php). Any value can also come from an environment variable of the same name.
@@ -7,7 +7,7 @@ if (is_file(__DIR__ . '/local.php')) {
     require_once __DIR__ . '/local.php';
 }
 foreach ([
-    'DB_HOST' => 'localhost', 'DB_PORT' => 3306, 'DB_NAME' => 'vendhan',   // tests define DB_NAME first
+    'DB_HOST' => 'localhost', 'DB_PORT' => 3306, 'DB_NAME' => 'billing',   // tests define DB_NAME first; the installer writes the real one to config/local.php
     'DB_USER' => 'root', 'DB_PASS' => '',
     'BACKUP_DIR' => (getenv('HOME') ?: '/var/backups') . '/vendhan-backups',   // daily DB dumps (tools/backup.php)
     'BACKUP_KEEP_DAYS' => 30, 'BACKUP_KEEP_MONTHS' => 12,
@@ -39,11 +39,11 @@ if (defined('VENDHAN_BASE_URL')) {
     }
 }
 
-define('APP_NAME', 'Vendhan Auto Spares');
+define('APP_NAME', 'Billing');   // only until the shop name is set (installer / Settings) — no brand name on a new site
 
 date_default_timezone_set('Asia/Kolkata');
 
-// LICENCE_SERVER_URL: address of Vendhan's licence server (its licence_api.php). Customer copies send licence keys
+// LICENCE_SERVER_URL: address of the licence server (its licence_api.php). Customer copies send licence keys
 // there to activate Professional / Enterprise. Not needed on the licence server itself.
 foreach (['ANTHROPIC_API_KEY' => '', 'BILL_STORAGE_DIR' => '/var/lib/vendhan/bills', 'BILL_OCR_MODEL' => 'claude-opus-5-5',
           'LICENCE_SERVER_URL' => ''] as $k => $def) {

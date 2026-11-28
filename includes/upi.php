@@ -1,7 +1,7 @@
 <?php
 /**
  * UPI "scan & pay" QR for bills (GPay, PhonePe, Paytm, BHIM … all read the same upi://pay link).
- * Settings: upi_id (e.g. vendhan@okaxis), upi_name (payee name shown in the app; defaults to the company name).
+ * Settings: upi_id (e.g. shopname@okaxis), upi_name (payee name shown in the app; defaults to the company name).
  * The QR carries the amount and bill number, so the customer only taps Pay.
  */
 

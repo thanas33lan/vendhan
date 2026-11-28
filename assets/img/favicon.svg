@@ -1,8 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Vendhan Auto Spares">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Billing">
   <rect width="64" height="64" rx="15" fill="#3a57e8"/>
   <g fill="none" stroke="#fff" stroke-linecap="round">
     <circle cx="32" cy="32" r="18" stroke-width="3"/>
     <path stroke-width="3" d="M32 12.5v4M32 47.5v4M12.5 32h4M47.5 32h4M18.1 18.1l2.8 2.8M43.1 43.1l2.8 2.8M45.9 18.1l-2.8 2.8M20.9 43.1l-2.8 2.8"/>
   </g>
-  <path d="M20 22h7.6L32 34.6 36.4 22H44L35 45h-6z" fill="#fff"/>
+  <!-- three rising bars on a baseline: a neutral "business" mark (no shop or brand name) -->
+  <g fill="#fff">
+    <rect x="23" y="33" width="4.6" height="8" rx="1.2"/>
+    <rect x="29.7" y="28" width="4.6" height="13" rx="1.2"/>
+    <rect x="36.4" y="23" width="4.6" height="18" rx="1.2"/>
+  </g>
+  <path d="M21.5 43.2h21" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>
 </svg>

@@ -197,7 +197,7 @@ function edition_upgrade_html(string $what, ?string $perm = null): string
          . '<div class="na-ico lic-ico"><i class="bi bi-gem"></i></div>'
          . '<h4 class="mt-3 mb-1">Not in the ' . e(edition_label()) . ' edition</h4>'
          . '<p class="text-muted mb-1"><strong>' . e($what) . '</strong> comes with the ' . $need . ' edition.</p>'
-         . '<p class="text-muted small mb-4">Get a licence key from Vendhan and enter it to unlock it at once — your data stays as it is.</p>'
+         . '<p class="text-muted small mb-4">Get a licence key from your software provider and enter it to unlock it at once — your data stays as it is.</p>'
          . '<a class="btn btn-primary" href="' . e(url('activate.php')) . '"><i class="bi bi-key"></i> Enter licence key</a> '
          . '<a class="btn btn-light" href="' . e(url(home_path())) . '">Go back</a>'
          . '</div></div>';
@@ -416,7 +416,7 @@ function licence_server_url(?array $parsedKey = null): string
 /** POST to the licence server at $u; returns its JSON answer or ['ok' => false, 'error' => …]. */
 function licence_server_call(string $u, array $req): array
 {
-    if ($u === '') return ['ok' => false, 'error' => 'This key has no licence server address in it. Ask Vendhan for a new key.'];
+    if ($u === '') return ['ok' => false, 'error' => 'This key has no licence server address in it. Ask your software provider for a new key.'];
     $body = http_build_query($req);
     if (function_exists('curl_init')) {
         $ch = curl_init($u);
@@ -454,7 +454,7 @@ function licence_activate(string $typedKey, string $edition): array
     $r = licence_server_call(licence_server_url($parsed), $req);
     if (empty($r['ok'])) return [false, (string) ($r['error'] ?? 'The key was not accepted.')];
     $p = licence_verify_token((string) ($r['token'] ?? ''), install_id());
-    if (!$p || $p['e'] !== $edition || $p['k'] !== $key) return [false, 'The licence server answered, but its licence does not check out. Ask Vendhan.'];
+    if (!$p || $p['e'] !== $edition || $p['k'] !== $key) return [false, 'The licence server answered, but its licence does not check out. Ask your software provider.'];
     save_setting('licence_token', (string) $r['token']);
     save_setting('licence_key', licence_key_full($key, $parsed['server']));
     save_setting('licence_edition', $edition);
@@ -516,8 +516,8 @@ function licence_server_activate(array $req): array
         $pdo->beginTransaction();
         $k = one("SELECT * FROM licence_keys WHERE licence_key = ? FOR UPDATE", [$key]);
         $fail = match (true) {
-            !$k => 'This licence key is not valid. Check it, or ask Vendhan.',
-            $k['status'] === 'revoked' => 'This licence key has been cancelled. Ask Vendhan for a new one.',
+            !$k => 'This licence key is not valid. Check it, or ask your software provider.',
+            $k['status'] === 'revoked' => 'This licence key has been cancelled. Ask your software provider for a new one.',
             $k['edition'] !== $edition => 'This key is for the ' . edition_label($k['edition']) . ' edition, not ' . edition_label(isset(EDITIONS[$edition]) ? $edition : 'demo') . '.',
             $k['status'] === 'used' && $k['used_install_id'] !== $iid => 'This licence key was already used by ' . ($k['used_company'] ?: 'another company') . '. Each key works for one company only.',
             default => null,
@@ -535,7 +535,7 @@ function licence_server_activate(array $req): array
         $pdo->commit();
     } catch (PDOException $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
-        return ['ok' => false, 'error' => 'The licence server is not ready (database). Ask Vendhan.'];
+        return ['ok' => false, 'error' => 'The licence server is not ready (database). Ask your software provider.'];
     }
     return ['ok' => true, 'edition' => $edition,
             'token' => licence_sign(['k' => $key, 'e' => $edition, 'c' => $company, 'i' => $iid, 't' => time()])];
@@ -565,7 +565,7 @@ function edition_cards_html(string $current, string $typedKey = '', ?string $err
       <input class="form-control form-control-lg font-monospace text-uppercase ed-key-input<?= $error ? ' is-invalid' : '' ?>" id="licKey" name="licence_key"
              value="<?= e($typedKey) ?>" placeholder="<?= EDITIONS[$current === 'demo' ? 'professional' : $current][3] ?>-XXXXX-XXXXX-… (paste the whole key)" autocomplete="off" spellcheck="false" maxlength="160">
       <?php if ($error): ?><div class="invalid-feedback d-block"><?= e($error) ?></div><?php endif; ?>
-      <div class="form-text">Paste the whole key — it also tells this copy where Vendhan's licence server is. Each key works for one company only and only for its edition.</div>
+      <div class="form-text">Paste the whole key — it also tells this copy where the licence server is. Each key works for one company only and only for its edition.</div>
     </div>
     <script>
     (() => {

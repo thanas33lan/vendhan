@@ -1119,3 +1119,70 @@ html.dark[data-accent="gold"] .rem-ticker-label:not(.rem-ticker-demo),
 html.dark[data-accent="gold"] .rem-ticker-label:not(.rem-ticker-demo) .bi,
 html.dark[data-accent="gold"] .nav-lang a.on { color:#1c1503 !important; }
 html.dark[data-accent="gold"] .rem-ticker-label .badge { background:#1c1503; color:#f0d572; }
+
+/* =====================================================================
+   CLASSIC style (theme menu → Style → Classic; assets/js/theme.js sets html[data-style="classic"] + .no-anim)
+   A plain, old-style business-software look: always light, flat panels, square corners, no animations, no glows,
+   gradients, background patterns or shadows. Muted navy + maroon on a soft paper-white page.
+   ===================================================================== */
+html[data-style="classic"] {
+  --brand:#1f3a5f; --brand-rgb:31,58,95; --brand-dark:#142840; --brand-2:#7a2e2e; --brand-soft:#e6ebf1;
+  --cl-page:#f2efe8; --cl-panel:#fffefb; --cl-head:#e7e2d6; --cl-line:#c8c1b2; --cl-ink:#23262b; --cl-muted:#5f646c;
+  --bs-body-bg:var(--cl-panel); --bs-border-color:var(--cl-line);
+}
+html[data-style="classic"] body {
+  background:var(--cl-page) !important; background-image:none !important; color:var(--cl-ink);
+  font-family:"Segoe UI", Tahoma, Verdana, Arial, sans-serif;
+}
+html[data-style="classic"] h1, html[data-style="classic"] h2, html[data-style="classic"] h3,
+html[data-style="classic"] h4, html[data-style="classic"] h5 { font-family:Georgia, "Times New Roman", serif; font-weight:600; letter-spacing:0; color:#1b2a3d; }
+/* no motion, no effects anywhere */
+html[data-style="classic"] *, html[data-style="classic"] *::before, html[data-style="classic"] *::after {
+  animation:none !important; transition:none !important; text-shadow:none !important; box-shadow:none !important; }
+html[data-style="classic"] .page-icon, html[data-style="classic"] .brand-halo,
+html[data-style="classic"] .iq-navbar.navbar::before, html[data-style="classic"] .iq-navbar.navbar::after,
+html[data-style="classic"] .btn-primary::before, html[data-style="classic"] .btn-success::before { display:none !important; }
+html[data-style="classic"] img, html[data-style="classic"] .bi { filter:none !important; }
+html[data-style="classic"] [class*="gradient"], html[data-style="classic"] .setup-logo { background-image:none !important; }
+html[data-style="classic"] .stat-card:hover, html[data-style="classic"] .card:hover, html[data-style="classic"] .btn:hover { transform:none !important; }
+/* square, flat panels */
+html[data-style="classic"] .card, html[data-style="classic"] .modal-content, html[data-style="classic"] .dropdown-menu,
+html[data-style="classic"] .alert, html[data-style="classic"] .list-group-item, html[data-style="classic"] .item-search-results,
+html[data-style="classic"] .qb-drop, html[data-style="classic"] .finder-card {
+  border-radius:2px !important; background:var(--cl-panel) !important; border:1px solid var(--cl-line) !important; }
+html[data-style="classic"] .card-header { background:var(--cl-head) !important; border-bottom:1px solid var(--cl-line) !important; border-radius:0 !important; font-weight:600; color:var(--cl-ink); }
+html[data-style="classic"] .btn, html[data-style="classic"] .form-control, html[data-style="classic"] .form-select,
+html[data-style="classic"] .input-group-text, html[data-style="classic"] .page-link, html[data-style="classic"] .badge,
+html[data-style="classic"] .nav-link, html[data-style="classic"] .rem-ticker, html[data-style="classic"] .rem-ticker-label,
+html[data-style="classic"] .ts-control, html[data-style="classic"] .dt-btn, html[data-style="classic"] .theme-modes,
+html[data-style="classic"] .theme-modes button, html[data-style="classic"] .crumb-pill, html[data-style="classic"] .nav-finder,
+html[data-style="classic"] .nav-theme, html[data-style="classic"] .nav-account, html[data-style="classic"] .stat-card { border-radius:2px !important; }
+html[data-style="classic"] .btn { background-image:none !important; font-weight:500; }
+html[data-style="classic"] .btn-primary { --bs-btn-bg:#1f3a5f; --bs-btn-border-color:#142840; --bs-btn-hover-bg:#142840; --bs-btn-hover-border-color:#0d1c2e; }
+html[data-style="classic"] .btn-light { background:#ece8de !important; border:1px solid var(--cl-line) !important; color:var(--cl-ink) !important; }
+html[data-style="classic"] .form-control, html[data-style="classic"] .form-select { border-color:#b8b0a0; background-color:#fff; }
+/* tables: ruled, like a ledger */
+html[data-style="classic"] .table { --bs-table-bg:transparent; }
+html[data-style="classic"] .table > thead > tr > th { background:var(--cl-head) !important; color:#2b2f35 !important; border:1px solid var(--cl-line) !important;
+  text-transform:none; letter-spacing:0; font-weight:600; }
+html[data-style="classic"] .table > tbody > tr > td, html[data-style="classic"] .table > tfoot > tr > td { border-color:#ddd6c8 !important; }
+html[data-style="classic"] .table-hover > tbody > tr:hover > * { --bs-table-bg-state:#f4efe2; }
+html[data-style="classic"] .dt-top, html[data-style="classic"] .dt-bottom { background:#f7f4ec; }
+/* side menu and top bar: plain */
+html[data-style="classic"] .sidebar, html[data-style="classic"] .sidebar .sidebar-header { background:#e9e4d8 !important; border-color:var(--cl-line) !important; backdrop-filter:none !important; }
+html[data-style="classic"] .sidebar .nav-link { color:#2b2f35 !important; }
+html[data-style="classic"] .sidebar .nav-link.active, html[data-style="classic"] .sidebar.sidebar-default .nav-link:not(.static-item).active {
+  background:#1f3a5f !important; color:#fff !important; }
+html[data-style="classic"] .sidebar .nav-link.active .icon, html[data-style="classic"] .sidebar .nav-link.active .item-name { color:#fff !important; }
+html[data-style="classic"] .sidebar .nav-link:hover { background:#ddd6c6 !important; }
+html[data-style="classic"] .sidebar .sub-nav::before, html[data-style="classic"] .sidebar .sub-nav > .nav-item::before,
+html[data-style="classic"] .sidebar .sub-nav > .nav-item::after { border-color:#b8b0a0 !important; background:transparent !important; }
+html[data-style="classic"] .iq-navbar.navbar { background:var(--cl-panel) !important; border:1px solid var(--cl-line) !important; backdrop-filter:none !important; }
+html[data-style="classic"] .rem-ticker-label { background:#1f3a5f !important; }
+html[data-style="classic"] .rem-ticker-label.rem-ticker-demo { background:#7a2e2e !important; }
+/* the theme menu: in Classic the mode / colour choices do not apply */
+.theme-styles { grid-template-columns:repeat(2,1fr) !important; }
+.theme-classic-note { display:none; font-size:.72rem; color:#5f646c; margin:-.4rem 0 .6rem; }
+html[data-style="classic"] .theme-classic-note { display:block; }
+html[data-style="classic"] .theme-modern-only { opacity:.4; pointer-events:none; }
+@media print { html[data-style="classic"] body { background:#fff !important; } }

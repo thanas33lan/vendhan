@@ -68,7 +68,7 @@ if ($dbStep && $_SERVER['REQUEST_METHOD'] === 'POST' && post('step') === '0') {
     $c = ['host' => trim((string) post('db_host')) ?: 'localhost', 'port' => (int) post('db_port') ?: 3306,
           'name' => trim((string) post('db_name')), 'user' => trim((string) post('db_user')), 'pass' => (string) post('db_pass')];
     if ($c['pass'] === '' && $hasConfig && !post('db_pass_none')) $c['pass'] = (string) DB_PASS;   // empty = keep the saved password
-    if (!preg_match('/^[A-Za-z0-9_]{1,64}$/', $c['name'])) $errors['db_name'] = 'Use letters, numbers and _ only, e.g. vendhan.';
+    if (!preg_match('/^[A-Za-z0-9_]{1,64}$/', $c['name'])) $errors['db_name'] = 'Use letters, numbers and _ only, e.g. billing.';
     if ($c['user'] === '') $errors['db_user'] = 'Enter the MySQL username.';
     if (!preg_match('/^[A-Za-z0-9.\-_:\[\]]{1,255}$/', $c['host'])) $errors['db_host'] = 'Enter a host name, e.g. localhost.';
     if ($setUp && !$adminSignedIn) {
@@ -317,7 +317,7 @@ $dbBar = $hasConfig && !$connErr && !$reqFail && $step > 0
       <?= csrf_field() ?><input type="hidden" name="step" value="0">
       <div class="row g-3">
         <div class="col-md-6"><label class="form-label">Database name <span class="text-danger">*</span></label>
-          <input class="form-control form-control-lg<?= $bad('db_name') ?>" name="db_name" value="<?= $val('db_name', $hasConfig ? (string) DB_NAME : 'vendhan') ?>" required autofocus><?= $msg('db_name') ?>
+          <input class="form-control form-control-lg<?= $bad('db_name') ?>" name="db_name" value="<?= $val('db_name', $hasConfig ? (string) DB_NAME : 'billing') ?>" required autofocus><?= $msg('db_name') ?>
           <div class="form-text">New name = a new, empty database is made.</div></div>
         <div class="col-md-4"><label class="form-label">Server (host)</label>
           <input class="form-control form-control-lg<?= $bad('db_host') ?>" name="db_host" value="<?= $val('db_host', $hasConfig ? (string) DB_HOST : 'localhost') ?>"><?= $msg('db_host') ?></div>
@@ -389,7 +389,7 @@ $dbBar = $hasConfig && !$connErr && !$reqFail && $step > 0
 
   <?php elseif ($step === 2): $curEd = $_SERVER['REQUEST_METHOD'] === 'POST' ? $edPick : (setting('licence_token', '') !== '' ? edition() : 'demo'); ?>
     <h4 class="mb-1">Choose your edition</h4>
-    <p class="text-muted mb-4">Start with the free <strong>Demo</strong>, or enter the licence key you got from Vendhan for
+    <p class="text-muted mb-4">Start with the free <strong>Demo</strong>, or enter the licence key you got from your software provider for
       <strong>Professional</strong> or <strong>Enterprise</strong>. You can upgrade any time later.</p>
     <form method="post" novalidate autocomplete="off">
       <?= csrf_field() ?><input type="hidden" name="step" value="2">

@@ -6,7 +6,7 @@
 // ---- Database (required)
 defined('DB_HOST') || define('DB_HOST', 'localhost');
 defined('DB_PORT') || define('DB_PORT', 3306);
-defined('DB_NAME') || define('DB_NAME', 'vendhan');   // keep "defined() ||": the tests use their own database
+defined('DB_NAME') || define('DB_NAME', 'billing');   // keep "defined() ||": the tests use their own database
 defined('DB_USER') || define('DB_USER', 'root');
 defined('DB_PASS') || define('DB_PASS', '');
 
@@ -28,7 +28,7 @@ defined('ANTHROPIC_API_KEY') || define('ANTHROPIC_API_KEY', '');
 // defined('BILL_OCR_MODEL') || define('BILL_OCR_MODEL', 'claude-opus-5-5');
 
 // ---- Licence (Demo / Professional / Enterprise — includes/licence.php)
-// Address of Vendhan's licence server; licence keys are checked there.
+// Address of the licence server; licence keys are checked there.
 // defined('LICENCE_SERVER_URL') || define('LICENCE_SERVER_URL', 'https://<licence server>/licence_api.php');
 // ONLY on the licence server itself (never on a customer's copy): the secret that signs licences.
 // defined('LICENCE_SIGN_SECRET') || define('LICENCE_SIGN_SECRET', '<base64 secret key>');

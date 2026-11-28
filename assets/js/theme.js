@@ -1,8 +1,9 @@
-/* Theme (light / dark / auto) + accent colour, remembered per browser.
+/* Theme style (modern / classic), mode (light / dark / auto) + accent colour, remembered per browser.
+ * Classic = plain business-software look: always light, no animations, no glows / gradients / patterns (theme.css "CLASSIC").
  * Loaded in <head> without defer so the right theme is set before the page is painted (no white flash).
  * Markup: any [data-theme-set="light|dark|auto"] and [data-accent-set="blue|…"] buttons work as pickers. */
 (function () {
-  var KEY_MODE = 'vendhan.theme', KEY_ACCENT = 'vendhan.accent', KEY_ANIM = 'vendhan.anim', KEY_NAVKEYS = 'vendhan.navKeys';
+  var KEY_STYLE = 'vendhan.style', KEY_MODE = 'vendhan.theme', KEY_ACCENT = 'vendhan.accent', KEY_ANIM = 'vendhan.anim', KEY_NAVKEYS = 'vendhan.navKeys';
   var ACCENTS = ['blue', 'violet', 'teal', 'green', 'orange', 'rose', 'gold'];
   var root = document.documentElement;
   var media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
@@ -15,18 +16,25 @@
     var def = root.getAttribute('data-default-accent') || 'blue';   // green for a grocery shop (includes/header.php)
     var accent = read(KEY_ACCENT, def);
     if (ACCENTS.indexOf(accent) < 0) accent = def;
-    var dark = mode === 'dark' || (mode === 'auto' && media && media.matches);
+    var style = read(KEY_STYLE, 'modern') === 'classic' ? 'classic' : 'modern';
+    var classic = style === 'classic';
+    var dark = !classic && (mode === 'dark' || (mode === 'auto' && media && media.matches));   // classic is always light
+    root.setAttribute('data-style', style);
     root.classList.toggle('dark', dark);          // Hope UI dark.css styles ".dark …"
     root.setAttribute('data-theme', dark ? 'dark' : 'light');
     root.setAttribute('data-theme-mode', mode);
     root.setAttribute('data-accent', accent);
     root.style.colorScheme = dark ? 'dark' : 'light';
-    root.classList.toggle('no-anim', read(KEY_ANIM, 'on') === 'off');
+    root.classList.toggle('no-anim', classic || read(KEY_ANIM, 'on') === 'off');
     root.classList.toggle('hide-nav-keys', read(KEY_NAVKEYS, 'on') === 'off');
-    if (document.body) markActive(mode, accent);
+    if (document.body) markActive(mode, accent, style);
   }
 
-  function markActive(mode, accent) {
+  function markActive(mode, accent, style) {
+    document.querySelectorAll('[data-style-set]').forEach(function (b) {
+      var on = b.getAttribute('data-style-set') === style;
+      b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
     document.querySelectorAll('[data-theme-set]').forEach(function (b) {
       var on = b.getAttribute('data-theme-set') === mode;
       b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -40,7 +48,7 @@
     var nk = document.getElementById('navKeysToggle');
     if (nk) nk.checked = !root.classList.contains('hide-nav-keys');
     var icon = document.getElementById('themeIcon');
-    if (icon) icon.className = 'bi ' + (mode === 'dark' ? 'bi-moon-stars-fill' : mode === 'auto' ? 'bi-circle-half' : 'bi-sun-fill');
+    if (icon) icon.className = 'bi ' + (style === 'classic' ? 'bi-journal-bookmark-fill' : mode === 'dark' ? 'bi-moon-stars-fill' : mode === 'auto' ? 'bi-circle-half' : 'bi-sun-fill');
   }
 
   /* Page heading gets the page's menu icon (animated per page by theme.css: .page-icon[data-anim=…]) */
@@ -89,11 +97,12 @@
       apply();
     });
     document.addEventListener('click', function (ev) {
-      var m = ev.target.closest('[data-theme-set]'), a = ev.target.closest('[data-accent-set]');
-      if (!m && !a) return;
+      var m = ev.target.closest('[data-theme-set]'), a = ev.target.closest('[data-accent-set]'), st = ev.target.closest('[data-style-set]');
+      if (!m && !a && !st) return;
       ev.preventDefault(); ev.stopPropagation();   // keep the dropdown open while choosing
       if (m) write(KEY_MODE, m.getAttribute('data-theme-set'));
       if (a) write(KEY_ACCENT, a.getAttribute('data-accent-set'));
+      if (st) write(KEY_STYLE, st.getAttribute('data-style-set'));
       root.classList.add('theme-switching');
       apply();
       setTimeout(function () { root.classList.remove('theme-switching'); }, 350);
