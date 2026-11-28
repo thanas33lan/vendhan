@@ -3,7 +3,7 @@
  * Markup: any [data-theme-set="light|dark|auto"] and [data-accent-set="blue|…"] buttons work as pickers. */
 (function () {
   var KEY_MODE = 'vendhan.theme', KEY_ACCENT = 'vendhan.accent', KEY_ANIM = 'vendhan.anim', KEY_NAVKEYS = 'vendhan.navKeys';
-  var ACCENTS = ['blue', 'violet', 'teal', 'green', 'orange', 'rose'];
+  var ACCENTS = ['blue', 'violet', 'teal', 'green', 'orange', 'rose', 'gold'];
   var root = document.documentElement;
   var media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 

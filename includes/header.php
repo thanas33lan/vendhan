@@ -20,6 +20,7 @@ $links = [
     'invoices'   => ['admin/invoices/index.php',     'Billing',    'bi-receipt'],
     'daybills'   => ['admin/invoices/day_bills.php', 'Day Bills',  'bi-calendar-check'],
     'quotations' => ['admin/quotations/index.php',   'Quotations', 'bi-file-earmark-text'],
+    'gquotes'    => ['admin/quotations/groups.php',  'Group Quotations', 'bi-grid-3x3-gap'],   // one price list, several customers
     'items'      => ['admin/items/index.php',        biz('stock_menu'), is_grocery() ? 'bi-basket2' : 'bi-box-seam'],
     'stockctl'   => ['admin/stock/issues.php',       'Free & Wastage', 'bi-gift'],
     'purchases'  => ['admin/purchases/index.php',    'Purchases',  'bi-truck'],
@@ -41,7 +42,7 @@ $links = [
 
 // menu pages the role may open
 $NAV_PERMS = ['quick' => 'bills.quick', 'dashboard' => 'dashboard.view', 'invoices' => 'bills.view', 'daybills' => 'daybills.view',
-              'quotations' => 'quotes.view', 'items' => 'items.view', 'stockctl' => 'stock.free', 'purchases' => 'purchases.view', 'returns' => 'purchases.returns_view', 'stockrep' => 'reports.stock', 'customers' => 'customers.view',
+              'quotations' => 'quotes.view', 'gquotes' => 'quotes.view', 'items' => 'items.view', 'stockctl' => 'stock.free', 'purchases' => 'purchases.view', 'returns' => 'purchases.returns_view', 'stockrep' => 'reports.stock', 'customers' => 'customers.view',
               'suppliers' => 'suppliers.view', 'expenses' => 'expenses.view', 'reminders' => 'reminders.view',
               'reports' => 'reports.view', 'rep_sales' => 'reports.sales', 'rep_cust' => 'reports.customers', 'rep_purch' => 'reports.purchases',
               'rep_exp' => 'reports.expenses', 'gstmonth' => 'reports.gst', 'site' => 'site.manage'];
@@ -49,7 +50,7 @@ $links = array_filter($links, fn($k) => can($NAV_PERMS[$k]), ARRAY_FILTER_USE_KE
 
 // Keyboard shortcuts: "G then <key>" opens a menu page, "N then <key>" starts something new.
 // Shown as badges in the side menu and listed in the Ctrl+K page finder (assets/js/shortcuts.js).
-$NAV_KEYS = ['quick' => 'Q', 'dashboard' => 'D', 'invoices' => 'B', 'daybills' => 'Y', 'quotations' => 'O', 'items' => 'S',
+$NAV_KEYS = ['quick' => 'Q', 'dashboard' => 'D', 'invoices' => 'B', 'daybills' => 'Y', 'quotations' => 'O', 'gquotes' => 'Z', 'items' => 'S',
              'stockctl' => 'F', 'returns' => 'X', 'stockrep' => 'K',
              'purchases' => 'P', 'customers' => 'C', 'suppliers' => 'U', 'expenses' => 'E', 'reminders' => 'R',
              'reports' => 'T', 'rep_sales' => 'H', 'rep_cust' => 'J', 'rep_purch' => 'I', 'rep_exp' => 'V',
@@ -57,7 +58,7 @@ $NAV_KEYS = ['quick' => 'Q', 'dashboard' => 'D', 'invoices' => 'B', 'daybills' =
 // side-menu entries shown as one item with a sub-menu (only the pages this role may open)
 // A group shows where its first page would be; with only one page allowed for the role it is a plain link.
 $MENU_GROUPS = [
-    'sales'     => ['Sales',     'bi-receipt-cutoff',  ['invoices', 'daybills', 'quotations']],
+    'sales'     => ['Sales',     'bi-receipt-cutoff',  ['invoices', 'daybills', 'quotations', 'gquotes']],
     'stock'     => [biz('stock_menu'), is_grocery() ? 'bi-basket2' : 'bi-box-seam', ['items', 'stockctl']],
     'purchase'  => ['Purchases', 'bi-truck',           ['purchases', 'returns', 'suppliers']],
     'people'    => ['Customers', 'bi-people',          ['customers', 'reminders']],
@@ -65,7 +66,7 @@ $MENU_GROUPS = [
 ];
 // shorter names inside a group (the group already says "Reports" / "Purchases"); the full name stays in titles,
 // breadcrumbs, the Ctrl+K finder and the item's tooltip
-$SUB_LABELS = ['rep_sales' => 'Sales', 'rep_cust' => 'Customers', 'rep_purch' => 'Purchases', 'rep_exp' => 'Expenses',
+$SUB_LABELS = ['gquotes' => 'Group Quotes', 'rep_sales' => 'Sales', 'rep_cust' => 'Customers', 'rep_purch' => 'Purchases', 'rep_exp' => 'Expenses',
                'stockrep' => 'Stock', 'returns' => 'Returns'];
 $inGroup = [];
 foreach ($MENU_GROUPS as $g => [, , $keys]) foreach ($keys as $k) $inGroup[$k] = $g;
@@ -263,7 +264,7 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
                 </div>
                 <div class="theme-label">Colour</div>
                 <div class="theme-swatches">
-                  <?php foreach (['blue' => 'Blue', 'violet' => 'Violet', 'teal' => 'Teal', 'green' => 'Green', 'orange' => 'Orange', 'rose' => 'Rose'] as $k => $lbl): ?>
+                  <?php foreach (['blue' => 'Blue', 'violet' => 'Violet', 'teal' => 'Teal', 'green' => 'Green', 'orange' => 'Orange', 'rose' => 'Rose', 'gold' => 'Gold'] as $k => $lbl): ?>
                   <button type="button" data-accent-set="<?= $k ?>" title="<?= $lbl ?>" aria-label="<?= $lbl ?>"></button>
                   <?php endforeach; ?>
                 </div>

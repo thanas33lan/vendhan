@@ -1,6 +1,6 @@
 /* =====================================================================
    Vendhan theme: accent colours, dark mode, page background, shine effects.
-   Set by assets/js/theme.js on <html>: class "dark", data-accent="blue|violet|teal|green|orange|rose".
+   Set by assets/js/theme.js on <html>: class "dark", data-accent="blue|violet|teal|green|orange|rose|gold".
    Loaded after app.css.
    ===================================================================== */
 
@@ -16,6 +16,9 @@ html[data-accent="teal"]   { --brand:#0d9488; --brand-rgb:13,148,136;  --brand-d
 html[data-accent="green"]  { --brand:#16a34a; --brand-rgb:22,163,74;   --brand-dark:#11823b; --brand-2:#0d9488; --brand-soft:#e6f6ec; }
 html[data-accent="orange"] { --brand:#ea580c; --brand-rgb:234,88,12;   --brand-dark:#c2460a; --brand-2:#e11d48; --brand-soft:#fff0e6; }
 html[data-accent="rose"]   { --brand:#e11d48; --brand-rgb:225,29,72;   --brand-dark:#be123c; --brand-2:#9333ea; --brand-soft:#ffe8ee; }
+/* gold: deep gold on light (white text stays readable); bright metallic gold on dark, with dark text on it (rules near the end) */
+html[data-accent="gold"]   { --brand:#a87c0c; --brand-rgb:168,124,12;  --brand-dark:#856108; --brand-2:#d97706; --brand-soft:#fbf3dc; }
+html.dark[data-accent="gold"] { --brand:#d4af37; --brand-rgb:212,175,55; --brand-dark:#b8941f; --brand-2:#b45309; --brand-soft:#2a2310; }
 
 html[data-accent] .btn-primary {
   --bs-btn-bg:var(--brand); --bs-btn-border-color:var(--brand);
@@ -247,7 +250,7 @@ html.dark .nav-theme:hover, html.dark .nav-theme[aria-expanded="true"] { backgro
 .theme-modes { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; background:rgba(127,127,127,.12); padding:3px; border-radius:.5rem; }
 .theme-modes button { border:0; background:transparent; border-radius:.375rem; padding:.3rem 0; font-size:.75rem; font-weight:600; color:inherit; }
 .theme-modes button.active { background:var(--brand); color:#fff; box-shadow:0 2px 8px rgba(var(--brand-rgb),.4); }
-.theme-swatches { display:grid; grid-template-columns:repeat(6,1fr); gap:8px; }
+.theme-swatches { display:grid; grid-template-columns:repeat(7,1fr); gap:7px; }
 .theme-swatches button { width:100%; aspect-ratio:1; border-radius:50%; border:2px solid transparent; padding:0; cursor:pointer;
   box-shadow:inset 0 0 0 2px rgba(255,255,255,.5); transition:transform .15s; }
 .theme-swatches button:hover { transform:scale(1.12); }
@@ -258,6 +261,7 @@ html.dark .nav-theme:hover, html.dark .nav-theme[aria-expanded="true"] { backgro
 .theme-swatches [data-accent-set=green]  { background:linear-gradient(135deg,#16a34a,#0d9488); }
 .theme-swatches [data-accent-set=orange] { background:linear-gradient(135deg,#ea580c,#e11d48); }
 .theme-swatches [data-accent-set=rose]   { background:linear-gradient(135deg,#e11d48,#9333ea); }
+.theme-swatches [data-accent-set=gold]   { background:linear-gradient(135deg,#f7e08a,#d4af37 45%,#8a6510); }
 
 /* ---------- printing is always light ---------- */
 @media print {
@@ -1036,3 +1040,82 @@ html.dark #lines tr.p-incl .rin { background:rgba(var(--brand-rgb,58,87,232),.18
 /* entry forms where the HSN is typed (purchase): a small field under the description */
 .hsn-line { display:flex; align-items:center; gap:4px; margin-top:3px; font-size:.7rem; color:var(--bs-secondary-color,#6c757d); }
 .hsn-line .form-control { width:96px; height:22px; min-height:0; padding:0 .35rem; font-size:.72rem; }
+
+/* ---- Group quotations (admin/quotations/group*.php) ---- */
+.gq-party { display:flex; align-items:center; gap:6px; padding:6px 8px; border:1px solid rgba(15,23,42,.1); border-radius:12px; background:var(--bs-body-bg,#fff); }
+.gq-party .gq-sw { width:14px; height:14px; border-radius:4px; flex:0 0 auto; border:1px solid rgba(0,0,0,.15); }
+.gq-party .gq-cust { width:190px; } .gq-party .ts-wrapper { width:190px; }
+.gq-party .gq-pname { width:110px; font-weight:600; }
+.gq-grid .gq-qh { text-align:center; color:#1f2937; min-width:70px; }
+.gq-grid .gq-q { padding:3px 4px; } .gq-grid .gq-q input { text-align:center; font-weight:600; background:rgba(255,255,255,.75); }
+.gq-grid tfoot .gq-tot td { background:#e8f3e1; color:#1f2937; }
+html.dark .gq-grid tfoot .gq-tot td { background:rgba(106,168,79,.18); color:inherit; }
+.gq-sheet th, .gq-sheet td { text-align:center; vertical-align:middle; white-space:nowrap; }
+.gq-sheet thead tr:first-child th { background:#93c47d; color:#1f2937; }
+.gq-sheet .gq-tot td { background:#93c47d; color:#1f2937; font-weight:700; }
+.gq-sheet td.gq-rate { background:#6aa84f; color:#0b2a05; } .gq-sheet td.gq-units { background:#b6d7a8; color:#1f2937; font-weight:600; }
+.gq-sheet td[style*="background"], .gq-sheet th[style*="background"] { color:#1f2937; }
+/* customer colours: --gq pastel (light mode, print), --gqd deep tone of the same hue (dark mode) */
+.gq-c { background:var(--gq) !important; color:#1f2937; }
+.gq-party .gq-sw { background:var(--gq); }
+.gq-card { box-shadow:inset 0 4px 0 var(--gq); }
+html.dark .gq-c { background:var(--gqd, #1a2238) !important; color:#f1f5f9 !important; }
+html.dark .gq-party .gq-sw { background:var(--gqd); border-color:var(--gq); }
+html.dark .gq-card { box-shadow:inset 0 4px 0 var(--gq); }
+html.dark .gq-party { background:#1a2238; border-color:#2b3450; }
+/* the entry grid */
+html.dark .gq-grid .gq-qh { color:#fff; }
+html.dark .gq-grid .gq-q input { background:rgba(10,14,28,.45) !important; color:#fff !important; border-color:rgba(255,255,255,.18) !important; }
+html.dark .gq-grid tfoot .gq-tot td:not(.gq-c) { background:#1c2b1a; color:#e3f1dc; }
+/* the order sheet: deep greens instead of the bright spreadsheet greens */
+html.dark .gq-sheet, html.dark .gq-sheet td, html.dark .gq-sheet th { border-color:#2b3450 !important; }
+html.dark .gq-sheet tbody td:not(.gq-c):not(.gq-rate):not(.gq-units) { background:#141b2e; color:#dbe2f0; }
+html.dark .gq-sheet thead tr:first-child th:not(.gq-c) { background:#1f3a1a !important; color:#dff2d6 !important; }
+html.dark .gq-sheet .gq-tot td:not(.gq-c) { background:#264a1f !important; color:#eaf7e3 !important; }
+html.dark .gq-sheet .gq-tot td.gq-c { font-weight:700; filter:brightness(1.15); }
+html.dark .gq-sheet td.gq-rate { background:#2d5a22 !important; color:#eefae8 !important; font-weight:600; }
+html.dark .gq-sheet td.gq-units { background:#1f3a1a !important; color:#dff2d6 !important; }
+
+/* =====================================================================
+   GOLD on dark: bright metallic gold needs DARK text on it (white on gold is hard to read)
+   ===================================================================== */
+html.dark[data-accent="gold"] { --on-brand:#1c1503; --brand-text:#e8c95a; --brand-text-hover:#f3dc8a; }
+html.dark[data-accent="gold"] .btn-primary {
+  --bs-btn-color:#1c1503; --bs-btn-hover-color:#1c1503; --bs-btn-active-color:#1c1503; --bs-btn-disabled-color:#1c1503;
+  background-image:linear-gradient(135deg,#f0d572,#d4af37 50%,#b8941f); border-color:#c9a530; font-weight:600; }
+html.dark[data-accent="gold"] .btn-primary:hover { background-image:linear-gradient(135deg,#f7e08a,#dcb840 50%,#c29d27); }
+html.dark[data-accent="gold"] .btn-outline-primary { --bs-btn-hover-color:#1c1503; --bs-btn-active-color:#1c1503; }
+html.dark[data-accent="gold"] .btn-check:checked + .btn,
+html.dark[data-accent="gold"] .btn-check:checked + .btn:hover,
+html.dark[data-accent="gold"] .btn.active,
+html.dark[data-accent="gold"] .btn:first-child:active,
+html.dark[data-accent="gold"] .nav-pills .nav-link.active,
+html.dark[data-accent="gold"] .nav-tabs .nav-link.active,
+html.dark[data-accent="gold"] .cust-tabs .card-header-tabs .nav-link.active,
+html.dark[data-accent="gold"] .list-group-item.active,
+html.dark[data-accent="gold"] .dropdown-item.active,
+html.dark[data-accent="gold"] .page-item.active .page-link,
+html.dark[data-accent="gold"] .dt-bottom .page-item.active .page-link,
+html.dark[data-accent="gold"] .qb-modes button.active,
+html.dark[data-accent="gold"] .qb-ptype button.active,
+html.dark[data-accent="gold"] .theme-modes button.active,
+html.dark[data-accent="gold"] .finder-item.active,
+html.dark[data-accent="gold"] .item-search-results .qa-add-btn.active,
+html.dark[data-accent="gold"] .item-search-results .qa-add-btn:hover,
+html.dark[data-accent="gold"] .badge.bg-primary,
+html.dark[data-accent="gold"] .text-bg-primary { color:#1c1503 !important; }
+html.dark[data-accent="gold"] .btn-check:checked + .btn *, html.dark[data-accent="gold"] .btn.active *,
+html.dark[data-accent="gold"] .nav-pills .nav-link.active *, html.dark[data-accent="gold"] .nav-tabs .nav-link.active *:not(.badge),
+html.dark[data-accent="gold"] .list-group-item.active *, html.dark[data-accent="gold"] .finder-item.active *,
+html.dark[data-accent="gold"] .qb-modes button.active *, html.dark[data-accent="gold"] .qb-ptype button.active *,
+html.dark[data-accent="gold"] .theme-modes button.active * { color:#1c1503 !important; }
+html.dark[data-accent="gold"] .nav-tabs .nav-link.active .badge { background:rgba(28,21,3,.18) !important; color:#1c1503 !important; }
+html.dark[data-accent="gold"] .form-check-input:checked { background-color:#d4af37; border-color:#d4af37; }
+/* a little shine: the logo ring, headings and the active menu item glow gold */
+html.dark[data-accent="gold"] .sidebar .navbar-brand img, html.dark[data-accent="gold"] .setup-logo { filter:drop-shadow(0 0 10px rgba(212,175,55,.45)); }
+html.dark[data-accent="gold"] .sidebar.sidebar-default .nav-link:not(.static-item).active { color:#f0d572 !important; text-shadow:0 0 14px rgba(212,175,55,.35); }
+html.dark[data-accent="gold"] .card { border-color:rgba(212,175,55,.12); }
+html.dark[data-accent="gold"] .rem-ticker-label:not(.rem-ticker-demo),
+html.dark[data-accent="gold"] .rem-ticker-label:not(.rem-ticker-demo) .bi,
+html.dark[data-accent="gold"] .nav-lang a.on { color:#1c1503 !important; }
+html.dark[data-accent="gold"] .rem-ticker-label .badge { background:#1c1503; color:#f0d572; }
