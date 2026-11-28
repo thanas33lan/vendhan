@@ -26,3 +26,9 @@ defined('ANTHROPIC_API_KEY') || define('ANTHROPIC_API_KEY', '');
 
 // Optional: model used to read bills.
 // defined('BILL_OCR_MODEL') || define('BILL_OCR_MODEL', 'claude-opus-5-5');
+
+// ---- Licence (Demo / Professional / Enterprise — includes/licence.php)
+// Address of Vendhan's licence server; licence keys are checked there.
+// defined('LICENCE_SERVER_URL') || define('LICENCE_SERVER_URL', 'https://<licence server>/licence_api.php');
+// ONLY on the licence server itself (never on a customer's copy): the secret that signs licences.
+// defined('LICENCE_SIGN_SECRET') || define('LICENCE_SIGN_SECRET', '<base64 secret key>');

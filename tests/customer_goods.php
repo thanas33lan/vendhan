@@ -19,8 +19,8 @@ $root->exec('USE vendhan_test');
 $root->exec(file_get_contents(__DIR__ . '/../config/schema.sql'));
 $root = null;
 
-require __DIR__ . '/../includes/auth.php';
-require __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/functions.php';
 require __DIR__ . '/../includes/customer_ledger.php';
 require __DIR__ . '/../includes/purchase.php';
 

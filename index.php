@@ -6,6 +6,8 @@
  */
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/site.php';
+require_once __DIR__ . '/includes/licence.php';
+licence_guard();   // demo time over / licence invalid: "Site under construction"
 lang_start();   // Tamil / English (includes/lang.php)
 
 // brand-new install (no database / no login yet): run the setup wizard first

@@ -7,6 +7,7 @@
 $PAGE_TITLE = 'Roles & Privileges';
 $NAV = 'settings';
 require_once __DIR__ . '/../../includes/header.php';
+need_feature('privileges', 'Roles & privileges');   // Enterprise only
 
 $perms = all("SELECT * FROM permissions ORDER BY sort");
 $permKeys = array_column($perms, 'perm');

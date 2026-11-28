@@ -43,7 +43,10 @@ define('APP_NAME', 'Vendhan Auto Spares');
 
 date_default_timezone_set('Asia/Kolkata');
 
-foreach (['ANTHROPIC_API_KEY' => '', 'BILL_STORAGE_DIR' => '/var/lib/vendhan/bills', 'BILL_OCR_MODEL' => 'claude-opus-5-5'] as $k => $def) {
+// LICENCE_SERVER_URL: address of Vendhan's licence server (its licence_api.php). Customer copies send licence keys
+// there to activate Professional / Enterprise. Not needed on the licence server itself.
+foreach (['ANTHROPIC_API_KEY' => '', 'BILL_STORAGE_DIR' => '/var/lib/vendhan/bills', 'BILL_OCR_MODEL' => 'claude-opus-5-5',
+          'LICENCE_SERVER_URL' => ''] as $k => $def) {
     if (!defined($k)) {
         $env = getenv($k);
         define($k, $env !== false && $env !== '' ? $env : $def);

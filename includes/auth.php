@@ -9,6 +9,10 @@ if (session_status() === PHP_SESSION_NONE && PHP_SAPI !== 'cli') {
     session_start();
 }
 
+// Edition (Demo / Professional / Enterprise) and the licence lock — every page that loads this file is guarded.
+require_once __DIR__ . '/licence.php';
+licence_guard();
+
 /** Which database a login belongs to: a session made on one database is not valid after switching to another. */
 function session_db_key(): string
 {
@@ -78,7 +82,7 @@ function role_denied(string $roleSlug, bool $fresh = false): array
 function can(string $perm): bool
 {
     $u = current_user();
-    return $u !== null && !isset(role_denied((string) $u['role'])[$perm]);
+    return $u !== null && !edition_denies($perm) && !isset(role_denied((string) $u['role'])[$perm]);
 }
 
 /** Label of a privilege for messages ("Cancel / delete bills"). */
@@ -103,9 +107,10 @@ function need(string $perm): void
     $accept = $_SERVER['HTTP_ACCEPT'] ?? '';
     if (str_contains($accept, 'application/json') || str_contains($_SERVER['SCRIPT_NAME'] ?? '', '/api/')) {
         header('Content-Type: application/json');
-        exit(json_encode(['ok' => false, 'error' => 'You are not allowed to: ' . perm_label($perm) . '. Ask the admin.']));
+        exit(json_encode(['ok' => false, 'error' => edition_denies($perm) ? perm_label($perm) . ' is not in the ' . edition_label() . ' edition.'
+                                                                           : 'You are not allowed to: ' . perm_label($perm) . '. Ask the admin.']));
     }
-    exit('Not allowed: ' . perm_label($perm) . '. Ask the admin to allow it for your role.');
+    exit(edition_denies($perm) ? perm_label($perm) . ' is not in the ' . edition_label() . ' edition.' : 'Not allowed: ' . perm_label($perm) . '. Ask the admin to allow it for your role.');
 }
 
 /** The privilege that opens this PHP page (permissions.pages), or null when the page has no page-level privilege. */
@@ -144,6 +149,7 @@ function home_path(): string
 
 function no_access_html(string $perm): string
 {
+    if (edition_denies($perm)) return edition_upgrade_html(perm_label($perm), $perm);   // the edition, not the role, lacks it
     return '<div class="no-access card mx-auto my-4"><div class="card-body text-center p-4 p-md-5">'
          . '<div class="na-ico"><i class="bi bi-shield-lock"></i></div>'
          . '<h4 class="mt-3 mb-1">You don\'t have access to this</h4>'

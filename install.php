@@ -7,12 +7,15 @@
  *                   password, database missing, server not answering …) so it can be corrected here, and on request
  *                   ("Change" link). Changing the database of a shop that is already set up needs that shop's admin login.
  *   1. Your shop   — company name, phone, address, state, GSTIN, invoice prefix (saved to settings)
- *   2. Your login  — the owner's (admin) account: role "admin" = every privilege
- *   3. Done        — go to Sign In (username filled in); after signing in the app opens Quick Bill.
+ *   2. Edition     — Demo (no key: 1 hour, limited, data cleared every night), Professional or Enterprise (licence
+ *                    key, checked with the licence server — includes/licence.php). The licence server skips it.
+ *   3. Your login  — the owner's (admin) account: role "admin" = every privilege
+ *   4. Done        — go to Sign In (username filled in); after signing in the app opens Quick Bill.
  * While no user exists every load creates any missing tables from config/schema.sql (empty, plus the built-in roles
  * and privileges) and marks all migrations as applied. Once a user exists the wizard is closed: it only says
  * "already set up", shows which database it uses, and changes nothing.
  */
+define('LICENCE_NO_GUARD', true);   // the wizard stays open whatever the licence says
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
 
@@ -115,7 +118,7 @@ if ($dbStep && $_SERVER['REQUEST_METHOD'] === 'POST' && post('step') === '0') {
     $errors[$connErr[0]] = $connErr[1];   // show what is wrong with the saved login next to its field
 }
 
-$shopDone = false;
+$shopDone = false; $edDone = false; $edPick = 'demo'; $edKey = '';
 if ($reqFail || $dbStep) {
     $step = 0;
 } else try {
@@ -147,11 +150,13 @@ if ($reqFail || $dbStep) {
         $dbNote = count($pending) . ' database update(s) pending — run: php tools/migrate.php';
     }
     $shopDone = setting('setup_shop_done') === '1';
+    if (licence_is_server() && $shopDone && setting('setup_edition_done') !== '1') save_setting('setup_edition_done', '1');   // always Enterprise
+    $edDone = setting('setup_edition_done') === '1';
 } catch (Throwable $ex) {
     $err = $ex->getMessage();
 }
 
-if (!isset($step)) $step = $setUp ? 3 : ($shopDone && get('step') !== '1' ? 2 : 1);
+if (!isset($step)) $step = $setUp ? 4 : (!$shopDone || get('step') === '1' ? 1 : (!$edDone || get('step') === '2' ? 2 : 3));
 
 if ($step > 0 && !$err && !$setUp && $_SERVER['REQUEST_METHOD'] === 'POST') {
     check_csrf();
@@ -183,6 +188,23 @@ if ($step > 0 && !$err && !$setUp && $_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $step = 1;
     } elseif (post('step') === '2' && $shopDone) {
+        // edition: Demo needs nothing; Professional / Enterprise activate their key with the licence server now
+        $edPick = isset(EDITIONS[post('edition')]) ? post('edition') : 'demo';
+        $edKey = trim((string) post('licence_key'));
+        if ($edPick === 'demo') {
+            if (setting('licence_token', '') === '') {
+                save_setting('demo_wipe', '1');                      // a Demo is cleared every night
+                save_setting('demo_started_at', date('Y-m-d H:i:s'));
+                save_setting('demo_wiped_on', today());              // first clean-up tonight, not now
+            }
+            save_setting('setup_edition_done', '1');
+            redirect('install.php?step=3');
+        }
+        [$good, $m] = licence_activate($edKey, $edPick);
+        if ($good) { save_setting('setup_edition_done', '1'); redirect('install.php?step=3'); }
+        $errors['licence_key'] = $m;
+        $step = 2;
+    } elseif (post('step') === '3' && $shopDone && $edDone) {
         $name = trim((string) post('name')); $un = trim((string) post('username'));
         $pw = (string) post('password'); $pw2 = (string) post('password2');
         if ($name === '') $errors['name'] = 'Enter your name.';
@@ -195,7 +217,7 @@ if ($step > 0 && !$err && !$setUp && $_SERVER['REQUEST_METHOD'] === 'POST') {
             unset($_SESSION['uid']);
             redirect('install.php?done=' . urlencode($un));
         }
-        $step = 2;
+        $step = 3;
     }
 }
 
@@ -208,7 +230,7 @@ $val = fn(string $k, string $d = '') => e($_SERVER['REQUEST_METHOD'] === 'POST' 
 $bad = fn(string $k) => isset($errors[$k]) ? ' is-invalid' : '';
 $msg = fn(string $k) => isset($errors[$k]) ? '<div class="invalid-feedback">' . e($errors[$k]) . '</div>' : '';
 $HU = url('assets/hope-ui/');
-$steps = [0 => ['Database', 'bi-database'], 1 => ['Your shop', 'bi-shop'], 2 => ['Your login', 'bi-person-lock'], 3 => ['Start billing', 'bi-receipt']];
+$steps = [0 => ['Database', 'bi-database'], 1 => ['Your shop', 'bi-shop'], 2 => ['Edition', 'bi-gem'], 3 => ['Your login', 'bi-person-lock'], 4 => ['Start billing', 'bi-receipt']];
 // "Database: vendhan on localhost · Change" — shown under the steps so a wrong database is easy to spot
 $dbBar = $hasConfig && !$connErr && !$reqFail && $step > 0
     ? '<div class="setup-dbbar"><i class="bi bi-database-check"></i> Database <strong>' . e(DB_NAME) . '</strong> on ' . e(DB_HOST)
@@ -230,7 +252,7 @@ $dbBar = $hasConfig && !$connErr && !$reqFail && $step > 0
 <script src="<?= url('assets/js/theme.js') ?>"></script>
 </head>
 <body class="setup-body">
-<main class="setup-wrap">
+<main class="setup-wrap<?= $step === 2 ? ' setup-wide' : '' ?>">
   <div class="setup-brand"><span class="setup-logo"><i class="bi bi-gear-wide-connected"></i></span>
     <div><div class="fw-bold fs-5">Welcome! Let's set up your billing</div><div class="text-muted small">A few short steps — about two minutes.</div></div></div>
 
@@ -362,14 +384,27 @@ $dbBar = $hasConfig && !$connErr && !$reqFail && $step > 0
           <input class="form-control text-uppercase<?= $bad('invoice_prefix') ?>" name="invoice_prefix" id="cPrefix" maxlength="8" value="<?= $val('invoice_prefix', $shopDone ? (string) setting('invoice_prefix') : '') ?>" placeholder="INV"><?= $msg('invoice_prefix') ?>
           <div class="form-text">Your first bill will be <strong id="cPrefixEx"></strong></div></div>
       </div>
-      <div class="d-flex justify-content-end mt-4"><button class="btn btn-primary btn-lg px-4">Next: your login <i class="bi bi-arrow-right"></i></button></div>
+      <div class="d-flex justify-content-end mt-4"><button class="btn btn-primary btn-lg px-4">Next: choose edition <i class="bi bi-arrow-right"></i></button></div>
     </form>
 
-  <?php elseif ($step === 2): ?>
+  <?php elseif ($step === 2): $curEd = $_SERVER['REQUEST_METHOD'] === 'POST' ? $edPick : (setting('licence_token', '') !== '' ? edition() : 'demo'); ?>
+    <h4 class="mb-1">Choose your edition</h4>
+    <p class="text-muted mb-4">Start with the free <strong>Demo</strong>, or enter the licence key you got from Vendhan for
+      <strong>Professional</strong> or <strong>Enterprise</strong>. You can upgrade any time later.</p>
+    <form method="post" novalidate autocomplete="off">
+      <?= csrf_field() ?><input type="hidden" name="step" value="2">
+      <?= edition_cards_html($curEd, $edKey, $errors['licence_key'] ?? null) ?>
+      <div class="d-flex justify-content-between mt-4">
+        <a class="btn btn-light btn-lg" href="<?= url('install.php?step=1') ?>"><i class="bi bi-arrow-left"></i> Shop details</a>
+        <button class="btn btn-primary btn-lg px-4" data-ed-submit data-demo="Start the demo <i class='bi bi-arrow-right'></i>" data-key="Activate &amp; continue <i class='bi bi-key'></i>">Continue <i class="bi bi-arrow-right"></i></button>
+      </div>
+    </form>
+
+  <?php elseif ($step === 3): ?>
     <h4 class="mb-1">Create your login</h4>
     <p class="text-muted mb-4">You'll be the owner (admin) of <strong><?= e(company_name()) ?></strong>. Staff logins can be added later in Settings → Users.</p>
     <form method="post" novalidate autocomplete="off">
-      <?= csrf_field() ?><input type="hidden" name="step" value="2">
+      <?= csrf_field() ?><input type="hidden" name="step" value="3">
       <div class="row g-3">
         <div class="col-md-6"><label class="form-label">Your name <span class="text-danger">*</span></label>
           <input class="form-control form-control-lg<?= $bad('name') ?>" name="name" value="<?= $val('name') ?>" placeholder="e.g. Ravi Kumar" required autofocus><?= $msg('name') ?></div>
@@ -385,7 +420,7 @@ $dbBar = $hasConfig && !$connErr && !$reqFail && $step > 0
           <div class="form-text" id="pw2Hint"></div></div>
       </div>
       <div class="d-flex justify-content-between mt-4">
-        <a class="btn btn-light btn-lg" href="<?= url('install.php?step=1') ?>"><i class="bi bi-arrow-left"></i> Shop details</a>
+        <a class="btn btn-light btn-lg" href="<?= url('install.php?step=2') ?>"><i class="bi bi-arrow-left"></i> Edition</a>
         <button class="btn btn-primary btn-lg px-4">Create login <i class="bi bi-check-lg"></i></button>
       </div>
     </form>
@@ -394,6 +429,7 @@ $dbBar = $hasConfig && !$connErr && !$reqFail && $step > 0
     <div class="text-center py-3">
       <div class="setup-done-ico"><i class="bi bi-check-lg"></i></div>
       <h4 class="mt-3 mb-1"><?= $u !== '' ? 'All set!' : 'Already set up' ?></h4>
+      <div class="mb-3"><a class="badge rounded-pill text-bg-light border text-decoration-none px-3 py-2" href="<?= url('activate.php') ?>"><i class="bi <?= EDITIONS[edition()][2] ?>"></i> <?= e(edition_label()) ?> edition<?= is_demo() ? ' · ' . DEMO_MINUTES . ' minutes, data cleared every night' : '' ?></a></div>
       <?php if ($u !== ''): ?>
         <p class="text-muted mb-4">Sign in and you go straight to <strong>Quick Bill</strong>. No products yet? Just type a product name while billing — we ask its price and stock and save it for next time.</p>
       <?php else: $bills = (int) scalar("SELECT COUNT(*) FROM invoices"); ?>

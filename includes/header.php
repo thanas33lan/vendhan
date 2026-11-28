@@ -100,6 +100,8 @@ foreach ([
     if (!can('reminders.view')) break;
     $finder[] = ['group' => 'More', 'label' => $label, 'href' => url($href), 'icon' => $icon, 'keys' => '', 'kw' => $kw];
 }
+if (licence_manager_allowed()) $finder[] = ['group' => 'Pages', 'label' => 'Licence Keys', 'href' => url('admin/licence/index.php'), 'icon' => 'bi-key', 'keys' => '', 'kw' => 'licence license key activate edition'];
+if (is_admin()) $finder[] = ['group' => 'More', 'label' => 'Licence & edition', 'href' => url('activate.php'), 'icon' => 'bi-gem', 'keys' => '', 'kw' => 'licence license key upgrade demo professional enterprise'];
 $finder[] = ['group' => 'More', 'label' => 'Open the public website', 'href' => url(''), 'icon' => 'bi-box-arrow-up-right', 'keys' => '', 'kw' => 'site home page view'];
 $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logout.php'), 'icon' => 'bi-box-arrow-right', 'keys' => 'G L', 'kw' => 'sign out exit logout'];
 ?>
@@ -132,7 +134,7 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
 <?= lang_head() ?>
 <script src="<?= url('assets/js/lines.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/lines.js') ?>"></script>
 </head>
-<?php $pageIcon = $NAV === 'settings' ? 'bi-gear' : ($links[$NAV][2] ?? ''); ?>
+<?php $pageIcon = $NAV === 'settings' ? 'bi-gear' : ($NAV === 'licence' ? 'bi-key' : ($links[$NAV][2] ?? '')); ?>
 <body data-nav="<?= e($NAV) ?>" data-page-icon="<?= e($pageIcon) ?>" data-biz="<?= business_type() ?>">
 
 <aside class="sidebar sidebar-default sidebar-white sidebar-base navs-rounded-all d-print-none">
@@ -194,6 +196,14 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
           </a>
         </li>
         <?php endif; ?>
+        <?php if (licence_manager_allowed()): /* licence server, vendhan login only */ ?>
+        <li class="nav-item">
+          <a class="nav-link <?= $NAV === 'licence' ? 'active' : '' ?>" href="<?= url('admin/licence/index.php') ?>">
+            <i class="icon"><i class="bi bi-key"></i></i>
+            <span class="item-name">Licence Keys</span>
+          </a>
+        </li>
+        <?php endif; ?>
         <li class="nav-item">
           <a class="nav-link" href="<?= url('admin/logout.php') ?>">
             <i class="icon"><i class="bi bi-box-arrow-right"></i></i>
@@ -224,7 +234,7 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
             <svg width="20px" class="icon-20" viewBox="0 0 24 24"><path fill="currentColor" d="M4,11V13H16L10.5,18.5L11.92,19.92L19.84,12L11.92,4.08L10.5,5.5L16,11H4Z"/></svg>
           </i>
         </div>
-        <?= is_grocery() ? '' : reminder_ticker_html() ?>
+        <?= !is_grocery() ? reminder_ticker_html() : (is_demo() ? '<a class="rem-ticker-label rem-ticker-demo demo-pill d-none d-md-inline-flex" href="' . url('activate.php') . '"><i class="bi bi-rocket-takeoff-fill"></i> ' . e(demo_badge_text()) . '</a>' : '') ?>
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarTop" aria-controls="navbarTop" aria-expanded="false" aria-label="Toggle navigation">
           <span class="navbar-toggler-icon">
             <span class="mt-2 navbar-toggler-bar bar1"></span>

@@ -630,3 +630,27 @@ SELECT r.id, n.perm, 0 FROM roles r JOIN (
   UNION ALL SELECT 'reports.purchases', 'purchases.view' UNION ALL SELECT 'reports.expenses', 'expenses.view'
   UNION ALL SELECT 'reports.export', 'reports.view') n
 WHERE EXISTS (SELECT 1 FROM role_permissions d WHERE d.role_id = r.id AND d.allowed = 0 AND d.perm IN ('reports.view', n.area));
+
+-- V023 Licence keys (licence server only; see config/migrations/V023__licence_keys.sql)
+CREATE TABLE IF NOT EXISTS licence_keys (
+  id               INT AUTO_INCREMENT PRIMARY KEY,
+  licence_key      VARCHAR(40) NOT NULL UNIQUE,                 -- VPRO-XXXXX-XXXXX-XXXXX-XXXXX / VENT-…
+  edition          ENUM('professional','enterprise') NOT NULL,
+  server_addr      VARCHAR(190) DEFAULT NULL,                   -- V024: licence server address encoded in the key
+  status           ENUM('new','used','revoked') NOT NULL DEFAULT 'new',
+  for_name         VARCHAR(150) DEFAULT NULL,                   -- who it was made for (note)
+  for_phone        VARCHAR(30) DEFAULT NULL,
+  note             VARCHAR(255) DEFAULT NULL,
+  created_by       INT DEFAULT NULL,
+  created_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  used_at          DATETIME DEFAULT NULL,
+  used_company     VARCHAR(150) DEFAULT NULL,
+  used_gstin       VARCHAR(20) DEFAULT NULL,
+  used_phone       VARCHAR(30) DEFAULT NULL,
+  used_install_id  CHAR(32) DEFAULT NULL,
+  used_host        VARCHAR(190) DEFAULT NULL,
+  used_ip          VARCHAR(45) DEFAULT NULL,
+  last_try_at      DATETIME DEFAULT NULL,                       -- last refused try (wrong edition, already used …)
+  last_try_company VARCHAR(150) DEFAULT NULL,
+  INDEX (edition, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

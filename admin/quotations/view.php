@@ -18,6 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($act === 'convert' && $qn['status'] !== 'converted') {
         need('quotes.convert');
+        if ($lim = edition_limit_msg('invoices')) { flash($lim, 'danger'); redirect('admin/quotations/view.php?id=' . $id); }   // Demo: only the first 2 bills
         $pdo = db(); $pdo->beginTransaction();
         try {
             $sub = $disc = $taxable = $cgst = $sgst = $igst = 0;

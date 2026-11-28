@@ -194,7 +194,7 @@ $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to
       <?= $s['gstin'] ? 'GSTIN: ' . e($s['gstin']) . '<br>' : '' ?>
       Opening balance: <?= inr($s['opening_balance']) ?>
       <?php $prods = (int) scalar("SELECT COUNT(*) FROM items WHERE supplier_id = ?", [$id]);
-      if ($prods): ?><br><a href="<?= url('admin/stock/report.php?tab=reorder&supplier_id=' . $id) ?>"><?= $prods ?> <?= strtolower(biz('items')) ?> from this supplier — reorder list</a><?php endif; ?>
+      if ($prods && can('reports.stock')): ?><br><a href="<?= url('admin/stock/report.php?tab=reorder&supplier_id=' . $id) ?>"><?= $prods ?> <?= strtolower(biz('items')) ?> from this supplier — reorder list</a><?php endif; ?>
     </div></div>
   </div>
 </div>

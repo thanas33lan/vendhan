@@ -25,7 +25,11 @@ function reminder_ticker_html(): string
     $total = $items ? (int) scalar("SELECT COUNT(*) FROM service_reminders WHERE status = 'pending' AND due_date <= ?", [today()]) : 0;
     ob_start(); ?>
     <div class="rem-ticker d-none d-md-flex" role="region" aria-label="Today's reminders">
+      <?php if (is_demo()): /* Demo copies: the label says so (and how long is left) instead of "Today" */ ?>
+      <a class="rem-ticker-label rem-ticker-demo" href="<?= url('activate.php') ?>" title="Demo version — enter a licence key for the full version"><i class="bi bi-rocket-takeoff-fill"></i> <?= e(demo_badge_text()) ?><?= $total ? ' <span class="badge">' . $total . '</span>' : '' ?></a>
+      <?php else: ?>
       <a class="rem-ticker-label" href="<?= url('admin/reminders/index.php') ?>"><i class="bi bi-bell-fill"></i> Today<?= $total ? ' <span class="badge">' . $total . '</span>' : '' ?></a>
+      <?php endif; ?>
       <div class="rem-ticker-viewport">
         <?php if (!$items): ?>
           <span class="rem-ticker-empty"><i class="bi bi-check2-circle"></i> No service reminders due today</span>

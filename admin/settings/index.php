@@ -147,6 +147,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('Category removed.');
     } elseif ($act === 'user_add') {
         $un = trim(post('username'));
+        if ($lim = edition_limit_msg('users')) { flash($lim, 'danger'); redirect('admin/settings/index.php#tu'); }   // edition's number of logins
         if (strlen($un) >= 3 && strlen(post('password')) >= 4 && !one("SELECT id FROM users WHERE username = ?", [$un])) {
             $role = scalar("SELECT slug FROM roles WHERE slug = ?", [post('role')]) ?: 'staff';
             insert('users', ['name' => trim(post('name')) ?: $un, 'username' => $un,
@@ -180,6 +181,18 @@ $roles = all("SELECT r.*, (SELECT COUNT(*) FROM users u WHERE u.role = r.slug) A
 $roleName = array_column($roles, 'name', 'slug');
 ?>
 <h4 class="mb-3">Settings</h4>
+<?php if (is_admin()): $LS = licence_state(); /* edition + licence of this copy */ ?>
+<a class="lic-strip lic-<?= e($LS['edition']) ?> mb-3" href="<?= url('activate.php') ?>">
+  <span class="lic-strip-ico"><i class="bi <?= EDITIONS[$LS['edition']][2] ?>"></i></span>
+  <span class="flex-grow-1"><span class="fw-semibold d-block"><?= e(edition_label()) ?> edition<?= $LS['status'] === 'server' ? ' · licence server' : '' ?></span>
+    <span class="small text-muted"><?= match ($LS['status']) {
+        'server' => 'This copy makes the licence keys for every other copy.',
+        'active' => 'Licence ' . e(substr($LS['key'], 0, 5) . '…' . substr($LS['key'], -5)) . ($LS['since'] ? ' · since ' . date('d-M-Y', strtotime($LS['since'])) : ''),
+        default  => e(demo_badge_text()) . ' — enter a licence key for Professional or Enterprise.',
+    } ?></span></span>
+  <span class="btn btn-sm <?= $LS['status'] === 'demo' ? 'btn-primary' : 'btn-light' ?>"><i class="bi bi-key"></i> <?= $LS['edition'] === 'enterprise' ? 'Licence' : 'Upgrade' ?></span>
+</a>
+<?php endif; ?>
 <?php $first = array_key_first($tabs); $tabLbl = ['tc' => 'Company &amp; Invoice', 'tm' => 'WhatsApp Messages', 'tcat' => 'Expense Categories', 'tl' => 'Language', 'tu' => 'Users &amp; Roles']; ?>
 <ul class="nav nav-tabs mb-3" role="tablist">
   <?php foreach ($tabs as $t => $_): ?>
@@ -395,6 +408,7 @@ $roleName = array_column($roles, 'name', 'slug');
 <?php endif; ?>
 <?php if (isset($tabs['tu'])): ?>
   <div class="tab-pane fade<?= $first === 'tu' ? ' show active' : '' ?>" id="tu">
+    <?php if (edition_has('privileges')): ?>
     <a class="roles-banner mb-3" href="<?= url('admin/settings/roles.php') ?>">
       <span class="rb-ico"><i class="bi bi-shield-lock"></i></span>
       <span class="flex-grow-1"><span class="fw-semibold d-block">Roles &amp; privileges</span>
@@ -402,6 +416,15 @@ $roleName = array_column($roles, 'name', 'slug');
           <?= count($roles) ?> role<?= count($roles) === 1 ? '' : 's' ?>: <?= e(implode(', ', array_column($roles, 'name'))) ?></span></span>
       <span class="btn btn-primary btn-sm">Open <i class="bi bi-arrow-right"></i></span>
     </a>
+    <?php else: ?>
+    <a class="roles-banner roles-banner-locked mb-3" href="<?= url('activate.php') ?>">
+      <span class="rb-ico"><i class="bi bi-gem"></i></span>
+      <span class="flex-grow-1"><span class="fw-semibold d-block">Roles &amp; privileges — Enterprise edition</span>
+        <span class="small">The <?= e(edition_label()) ?> edition uses the built-in Admin and Staff roles<?= ($ul = edition_limit('users')) ? ' and up to ' . $ul . ' login' . ($ul === 1 ? '' : 's') : '' ?>.
+          Upgrade to choose what each role may open and do.</span></span>
+      <span class="btn btn-outline-primary btn-sm"><i class="bi bi-key"></i> Upgrade</span>
+    </a>
+    <?php endif; ?>
     <div class="row g-3">
       <div class="col-md-5"><div class="card"><div class="card-header">Add User</div><div class="card-body">
         <form method="post" class="row g-2"><?= csrf_field() ?><input type="hidden" name="action" value="user_add">

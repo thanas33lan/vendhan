@@ -63,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <h4 class="mb-0">New Purchase Entry</h4>
-  <a href="<?= url('admin/purchases/scan.php' . ($preSup ? '?supplier_id=' . $preSup : '')) ?>" class="btn btn-outline-primary"><i class="bi bi-camera"></i> Upload bill photo</a>
+  <?php if (can('purchases.scan')): ?><a href="<?= url('admin/purchases/scan.php' . ($preSup ? '?supplier_id=' . $preSup : '')) ?>" class="btn btn-outline-primary"><i class="bi bi-camera"></i> Upload bill photo</a><?php endif; ?>
 </div>
 <form method="post" class="card"><div class="card-body">
   <?= csrf_field() ?>

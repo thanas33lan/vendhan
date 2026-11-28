@@ -76,6 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($late && !gst_late_ready()) {
         $errors[] = 'Late bills need a database update first: run  php tools/migrate.php  on the server (it takes a backup), then save again.';
     }
+    if (!$edit && ($lim = edition_limit_msg('invoices'))) $errors[] = $lim;   // Demo: only the first 2 bills
     $incl = post('prices_include_gst') && $type === 'gst' ? 1 : 0;   // rates typed including GST (cash bills have no GST)
     $vehicleNo = mb_substr(strtoupper(trim((string) post('vehicle_no'))), 0, 20) ?: null;   // transport details (Tally-style bill)
     $lrNo = mb_substr(trim((string) post('lr_no')), 0, 40) ?: null;

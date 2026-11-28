@@ -23,6 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ];
     }
     if (!$lines) { flash('Add at least one line.', 'danger'); }
+    elseif (!$id && ($lim = edition_limit_msg('quotations'))) { flash($lim, 'danger'); }   // Demo: only the first 2 quotations
     else {
         $custId = (int) post('customer_id') ?: null;
         $custName = trim(post('customer_name'));
