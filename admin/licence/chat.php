@@ -21,7 +21,7 @@ if (!$U || !licence_manager_allowed()) { http_response_code(403); $out(['ok' => 
 if (!licence_chat_ready()) $out(['ok' => false, 'error' => 'Messages need a database update first: run php tools/migrate.php on the server.']);
 
 $act = $_SERVER['REQUEST_METHOD'] === 'POST' ? (string) post('action') : (string) get('action');
-$keyId = (int) ($_SERVER['REQUEST_METHOD'] === 'POST' ? post('key') : get('key'));
+$keyId = (int) (post('key') ?: get('key'));   // the chat sends it in the address (?key=) — also when posting a message
 
 if ($act === 'file') {
     $m = one("SELECT key_id FROM licence_messages WHERE id = ?", [(int) get('id')]);
