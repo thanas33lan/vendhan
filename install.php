@@ -30,6 +30,8 @@ $reqs = [
     ['PHP mbstring', extension_loaded('mbstring'), 'sudo apt install php-mbstring'],
     ['PHP GD (images)', extension_loaded('gd'), 'sudo apt install php-gd'],
     ['Libraries (vendor folder)', is_file(__DIR__ . '/vendor/autoload.php'), 'Run: composer install --no-dev'],
+    ['PHP sodium (licence check)', function_exists('sodium_crypto_sign_verify_detached'), 'Turn on the "sodium" extension in the PHP settings of your hosting panel'],
+    ['PHP zlib', function_exists('gzopen'), 'Turn on the "zlib" extension in the PHP settings of your hosting panel'],
 ];
 $reqFail = array_filter($reqs, fn($r) => !$r[1]);
 if (!$reqFail) require_once __DIR__ . '/includes/invoice_pdf.php';   // GST_STATES
@@ -39,7 +41,13 @@ require_once __DIR__ . '/includes/migrate.php';                      // sql_stat
 function db_error(PDOException $e, string $name, string $host, int $port): array
 {
     $code = (int) ($e->errorInfo[1] ?? 0) ?: (int) $e->getCode();
-    if ($code === 1045) return ['db_pass', 'MySQL refused this username / password.'];
+    if ($code === 1045) {
+        // MySQL's own words say which login was refused and from where — show them, plus the usual fix on shared hosting
+        $why = preg_replace('/^SQLSTATE\[[^\]]*\]\s*\[\d+\]\s*/', '', $e->getMessage());
+        $tip = $host !== 'localhost' && $host !== '127.0.0.1' ? ' On shared hosting (Hostinger …) the server must be "localhost".'
+             : ' Check the user name and password in your hosting panel (copy them exactly, no spaces).';
+        return ['db_pass', 'The database server refused this login: ' . $why . '.' . $tip];
+    }
     if ($code === 1049) return ['db_name', "Database \"$name\" does not exist yet. Press Save — it is created for you."];
     if ($code === 1044 || $code === 1142) return ['db_name', "This MySQL user may not create or use \"$name\". Create the database in your hosting panel (and give this user access), then try again."];
     if (in_array($code, [2002, 2005, 2006], true) || str_contains($e->getMessage(), 'getaddrinfo')) return ['db_host', "No MySQL server answers at $host:$port."];
@@ -79,8 +87,16 @@ if ($dbStep && $_SERVER['REQUEST_METHOD'] === 'POST' && post('step') === '0') {
     }
     if (!$errors) {
         try {
-            $pdo = new PDO(sprintf('mysql:host=%s;port=%d;charset=utf8mb4', $c['host'], $c['port']), $c['user'], $c['pass'],
-                           [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_TIMEOUT => 5]);
+            $connect = fn(string $h) => new PDO(sprintf('mysql:host=%s;port=%d;charset=utf8mb4', $h, $c['port']), $c['user'], $c['pass'],
+                                                [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_TIMEOUT => 5]);
+            try {
+                $pdo = $connect($c['host']);
+            } catch (PDOException $first) {
+                // shared hosting (Hostinger …) gives an outside address like srv1672.hstgr.io, but the site itself must use
+                // localhost: try that before giving up, and keep it when it works
+                if (in_array(strtolower($c['host']), ['localhost', '127.0.0.1'], true)) throw $first;
+                try { $pdo = $connect('localhost'); $c['host'] = 'localhost'; } catch (PDOException $second) { throw $first; }
+            }
             $exists = (bool) $pdo->query("SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = " . $pdo->quote($c['name']))->fetchColumn();
             if (!$exists) {
                 $pdo->exec("CREATE DATABASE `{$c['name']}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
