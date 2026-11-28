@@ -173,8 +173,7 @@ function quickAddItem(term, onCreated, opts = {}) {
 </form></div>`;
     document.body.appendChild(el);
     const f = el.querySelector('form');
-    try { f.incl.checked = localStorage.getItem('vendhan.qaIncl') !== '0'; } catch (e) { f.incl.checked = true; }
-    f.incl.addEventListener('change', () => { try { localStorage.setItem('vendhan.qaIncl', f.incl.checked ? '1' : '0'); } catch (e) {} });
+    f.incl.checked = true;   // a new product always starts with prices including GST (switch off for this one if needed)
     el.addEventListener('shown.bs.modal', () => { const t = f.elements.name.value ? f.sale_price : f.elements.name; t.focus(); t.select(); });
     f.querySelector('.qa-more-btn').onclick = () => f.classList.toggle('show-more');
     const haveHint = () => {
@@ -221,7 +220,7 @@ function quickAddItem(term, onCreated, opts = {}) {
   f.classList.toggle('bill-mode', !!opts.forBill); f.classList.remove('show-more');
   f.bill_qty.value = (opts.forBill && opts.forBill.qty) || 1; f.have_qty.value = '';
   el.querySelector('.qa-save').innerHTML = opts.forBill ? '<i class="bi bi-cart-plus"></i> Save &amp; add to bill' : '<i class="bi bi-check-lg"></i> Save &amp; add';
-  try { f.incl.checked = localStorage.getItem('vendhan.qaIncl') !== '0'; } catch (e) { f.incl.checked = true; }
+  f.incl.checked = true;   // a new product always starts with prices including GST (switch off for this one if needed)
   f.querySelectorAll('.is-invalid').forEach(i => i.classList.remove('is-invalid'));
   f.querySelector('.qa-err').classList.add('d-none');
   const t = String(term || '').trim();
@@ -247,6 +246,11 @@ function priceFor(r, type, incl = false) {
   const excl = type === 'dealer' && d > 0 ? d : s;
   if (excl > 0) return round2(incl ? excl * g : excl);
   return round2(incl ? m : m / g);
+}
+// HSN code as small text under a line's description (bill / quotation forms keep it in a hidden .hsn input)
+function hsnNote(tr) {
+  const h = tr.querySelector('.hsn'), n = tr.querySelector('.hsn-note');
+  if (h && n) n.textContent = h.value.trim() ? 'HSN ' + h.value.trim() : '';
 }
 // Put an auto price on a line and remember the item, so a later customer / GST-mode change can re-price it.
 function setAutoRate(tr, r, type, incl = false) {
@@ -417,10 +421,23 @@ const hscrollWatch = 'ResizeObserver' in window ? new ResizeObserver(es => es.fo
   const box = e.target.tagName === 'TABLE' ? e.target.parentElement : e.target;
   box.classList.toggle('has-hscroll', box.scrollWidth > box.clientWidth + 1);
 })) : null;
-document.addEventListener('DOMContentLoaded', () => {
+function freezeInit() {
   freezeActionColumns();
   // watch the box (window resize) and the table (rows added / removed)
-  if (hscrollWatch) document.querySelectorAll('.sticky-actions').forEach(t => { if (t.parentElement) { hscrollWatch.observe(t.parentElement); hscrollWatch.observe(t); } });
+  if (hscrollWatch) document.querySelectorAll('.sticky-actions').forEach(t => {
+    if (t.dataset.freezeWatched || !t.parentElement) return;
+    t.dataset.freezeWatched = '1'; hscrollWatch.observe(t.parentElement); hscrollWatch.observe(t);
+  });
+}
+window.vendhanFreezeInit = freezeInit;
+document.addEventListener('DOMContentLoaded', () => {
+  freezeInit();
+  // tables put on the page later (live search, tabs filled by script, reports) are frozen too
+  let pending = null;
+  new MutationObserver(ms => {
+    if (pending || !ms.some(m => [...m.addedNodes].some(n => n.nodeType === 1 && (n.tagName === 'TABLE' || n.querySelector?.('table'))))) return;
+    pending = requestAnimationFrame(() => { pending = null; freezeInit(); });
+  }).observe(document.body, { childList: true, subtree: true });
 });
 
 // ---------------------------------------------------------------- sidebar: Ctrl+B to collapse / open, remembered per browser
@@ -474,6 +491,7 @@ document.addEventListener('DOMContentLoaded', () => {
         history.replaceState(null, '', url);
         if (window.vendhanSortInit) window.vendhanSortInit();
         if (window.vendhanPagerInit) window.vendhanPagerInit();
+        if (window.vendhanFreezeInit) window.vendhanFreezeInit();   // the new table keeps its frozen action column
         const term = q.value.trim();
         if (term.length > 1) markLive(document.querySelector('[data-live="list"]'), term);
       } catch (e) {

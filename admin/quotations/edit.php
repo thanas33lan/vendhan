@@ -94,7 +94,7 @@ foreach ($exItems as $it) $jsRows[] = ['pn' => $it['part_number'], 'desc' => $it
   </div>
 
   <div class="table-responsive"><table class="table table-sm line-table" id="lines"><thead><tr>
-    <th style="width:16%">Part No.</th><th>Description</th><th style="width:8%">HSN</th><th style="width:7%">Qty</th>
+    <th style="width:16%">Part No.</th><th style="min-width:200px">Description</th><th style="width:7%">Qty</th>
     <th style="width:11%">Rate</th><th style="width:9%">Disc ₹</th><th style="width:6%">GST%</th><th class="num">Amount</th><th class="no-sort text-nowrap">Action</th>
   </tr></thead><tbody></tbody></table></div>
   <button type="button" class="btn btn-sm btn-outline-primary" onclick="addRow()"><i class="bi bi-plus"></i> Add Row</button>
@@ -115,8 +115,8 @@ foreach ($exItems as $it) $jsRows[] = ['pn' => $it['part_number'], 'desc' => $it
 
 <template id="rowTpl"><tr>
   <td><input class="form-control form-control-sm pn" name="pn[]" autocomplete="off"><input type="hidden" class="iid" name="item_id[]"></td>
-  <td><input class="form-control form-control-sm desc" name="desc[]"></td>
-  <td><input class="form-control form-control-sm hsn" name="hsn[]"></td>
+  <td><input class="form-control form-control-sm desc" name="desc[]">
+    <input type="hidden" class="hsn" name="hsn[]"><small class="hsn-note text-muted"></small></td>
   <td><input class="form-control form-control-sm qty num" name="qty[]" value="1" oninput="calc()"></td>
   <td><input class="form-control form-control-sm rate num" name="rate[]" value="0" oninput="calc()"></td>
   <td><input class="form-control form-control-sm disc num" name="disc[]" value="0" oninput="calc()"></td>
@@ -147,6 +147,7 @@ function calc() {
     const d = parseFloat(tr.querySelector('.disc').value) || 0, g = parseFloat(tr.querySelector('.gst').value) || 0;
     const ta = Math.max(0, q * r - d), t = ta * g / 100;
     tr.querySelector('.amt').textContent = money(ta + t);
+    hsnNote(tr);
     sub += q * r; disc += d; gst += t;
   });
   const extra = parseFloat(document.querySelector('[name=extra_discount]').value) || 0;

@@ -351,7 +351,7 @@ function invoice_pdf_html_layout(array $data, int $fillerH = 0, bool $noGst = fa
   <!-- items -->
   <table class="items">
     <thead><tr>
-      <th class="c" style="width:16pt">#</th><th>Item Description</th><th>HSN</th>
+      <th class="c" style="width:16pt">#</th><th>Item Description</th>
       <th class="r">Qty</th><th>UOM</th><th class="r">Rate</th>
       <?php if ($showDisc): ?><th class="r">Disc</th><?php endif; ?>
       <?php if ($gstOn): ?><th class="r">Taxable</th><th class="r">GST%</th><th class="r">GST Amt</th><?php endif; ?>
@@ -361,8 +361,7 @@ function invoice_pdf_html_layout(array $data, int $fillerH = 0, bool $noGst = fa
     <?php foreach ($items as $k => $it): ?>
       <tr class="<?= $k % 2 ? 'alt' : '' ?>">
         <td class="c"><?= $k + 1 ?></td>
-        <td class="desc"><?= pdf_text(strtoupper($it['description']), 7.8, true, '#111827', 190) ?><?php if ($it['part_number'] && strtoupper($it['part_number']) !== strtoupper($it['description']) && !ctype_digit((string) $it['part_number'])): ?><br><span class="pn"><?= biz('code') ?>: <?= e($it['part_number']) ?></span><?php endif; ?></td>
-        <td><?= e($it['hsn_code']) ?></td>
+        <td class="desc"><?= pdf_text(strtoupper($it['description']), 7.8, true, '#111827', 190) ?><?php if ($it['part_number'] && strtoupper($it['part_number']) !== strtoupper($it['description']) && !ctype_digit((string) $it['part_number'])): ?><br><span class="pn"><?= biz('code') ?>: <?= e($it['part_number']) ?></span><?php endif; ?><?php if (trim((string) $it['hsn_code']) !== ''): ?><br><span class="pn">HSN <?= e($it['hsn_code']) ?></span><?php endif; ?></td>
         <td class="r"><?= qty_fmt($it['qty']) ?></td>
         <td><?= e(strtoupper($it['unit'] ?: 'PCS')) ?></td>
         <td class="r"><?= $m2($it['rate']) ?></td>
@@ -381,14 +380,14 @@ function invoice_pdf_html_layout(array $data, int $fillerH = 0, bool $noGst = fa
       <tr>
         <td class="c">+</td>
         <td class="desc"><?= pdf_text(strtoupper($fl['description']), 7.8, true, '#111827', 160) ?> <b>(FREE)</b><br><span class="pn"><?= e($fl['offer_name'] ?: $fl['reason']) ?></span></td>
-        <td></td><td class="r"><?= qty_fmt($fl['qty']) ?></td><td></td><td class="r">0.00</td>
+        <td class="r"><?= qty_fmt($fl['qty']) ?></td><td></td><td class="r">0.00</td>
         <?php if ($showDisc): ?><td></td><?php endif; ?><?php if ($gstOn): ?><td></td><td></td><td></td><?php endif; ?>
         <td class="r b">0.00</td>
       </tr>
     <?php endforeach; } ?>
     </tbody>
     <tfoot><tr>
-      <td></td><td>Total</td><td></td>
+      <td></td><td>Total</td>
       <td class="r"><?= qty_fmt($qtyTotal) ?></td><td></td><td></td>
       <?php if ($showDisc): ?><td class="r"><?= $m2($lineDisc) ?></td><?php endif; ?>
       <?php if ($gstOn): ?><td class="r"><?= $m2($taxable) ?></td><td></td><td class="r"><?= $m2($taxTotal) ?></td><?php endif; ?>

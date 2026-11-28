@@ -371,7 +371,7 @@ if ($edit) [$editRows, $editExtra] = bill_form_lines($edit, all("SELECT * FROM i
   <tr>
     <td><input class="form-control form-control-sm pn" name="pn[]" autocomplete="off"><input type="hidden" class="iid" name="item_id[]" value=""></td>
     <td><input class="form-control form-control-sm desc" name="desc[]" required>
-      <input type="hidden" class="hsn" name="hsn[]"><!-- HSN: not shown here, still printed on the GST bill --></td>
+      <input type="hidden" class="hsn" name="hsn[]"><small class="hsn-note text-muted"></small><!-- HSN: small text under the goods, never its own column --></td>
     <td><input class="form-control form-control-sm qty num" name="qty[]" value="1" oninput="calc()"></td>
     <!-- two rates, kept in step: rate[] (hidden) is the one posted, in the bill's mode (incl. or excl. GST) -->
     <td><input class="form-control form-control-sm rex num" inputmode="decimal" value="0" oninput="rateTyped(this, false)" title="Rate before GST">
@@ -454,6 +454,7 @@ function calc(typing) {
   let sub = 0, ldisc = 0, taxable = 0, tax = 0;
   document.querySelectorAll('#lines tbody tr').forEach(tr => {
     showRates(tr, typing instanceof Element ? typing : null);
+    hsnNote(tr);
     const q = parseFloat(tr.querySelector('.qty').value) || 0;
     const r = parseFloat(tr.querySelector('.rate').value) || 0;
     // "Save price": rate typed differs from the product's saved price for this customer's price list

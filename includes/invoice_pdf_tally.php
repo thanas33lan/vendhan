@@ -1,7 +1,8 @@
 <?php
 /**
  * GST invoice in the classic Tally layout (the grocery default; Settings → Company → Bill design):
- * seller + invoice details, buyer, transport; one ruled items table with Sl No, Description of Goods, HSN/SAC, GST Rate,
+ * seller + invoice details, buyer, transport; one ruled items table with Sl No, Description of Goods (HSN/SAC as small text
+ * under each item — never its own column), GST Rate,
  * Quantity, Rate (Incl. of Tax), Rate, per, Amount; discount / CGST / SGST / round off inside the table; amount in words;
  * HSN-wise tax summary; declaration, bank details, customer's seal and authorised signatory.
  * Same data as the modern layout (invoice_pdf_data() or a merged day bill); $fillerH stretches the items table so the
@@ -116,7 +117,7 @@ function invoice_pdf_tally_html(array $data, int $fillerH = 0, bool $noGst = fal
     $termsTxt = trim((string) setting('invoice_terms', ''));
 
     // columns: [header, width pt, css class]
-    $cols = [['Sl<br>No.', 20, 'c'], ['Description of Goods', 0, ''], ['HSN/SAC', 48, 'c']];
+    $cols = [['Sl<br>No.', 20, 'c'], ['Description of Goods', 0, '']];   // HSN goes under the description
     if ($gstOn) $cols[] = ['GST<br>Rate', 30, 'c'];
     $cols[] = ['Quantity', 58, 'r'];
     if ($gstOn) $cols[] = ['Rate<br><span class="sm">(Incl. of Tax)</span>', 50, 'r'];
@@ -240,8 +241,9 @@ function invoice_pdf_tally_html(array $data, int $fillerH = 0, bool $noGst = fal
     <tbody>
     <?php foreach ($items as $k => $it):
         $set = [0 => $k + 1, $D => pdf_text(strtoupper($it['description']), 7.8, true, '#111111', 200)
-                  . ($it['part_number'] && !is_grocery() ? '<br><span class="pn">' . e(biz('code')) . ': ' . e($it['part_number']) . '</span>' : ''),
-                $ix['HSN/SAC'] => e($it['hsn_code']), $Q => '<b>' . e($qty($it['qty'], $it['_unit'])) . '</b>',
+                  . ($it['part_number'] && !is_grocery() ? '<br><span class="pn">' . e(biz('code')) . ': ' . e($it['part_number']) . '</span>' : '')
+                  . (trim((string) $it['hsn_code']) !== '' ? '<br><span class="pn">HSN/SAC ' . e($it['hsn_code']) . '</span>' : ''),
+                $Q => '<b>' . e($qty($it['qty'], $it['_unit'])) . '</b>',
                 $RT => $m($fold ? $it['_rate_incl'] : $it['rate']), $P => e(tally_unit($it['_unit'])), $A => '<b>' . $m($it['_amt']) . '</b>'];
         if ($gstOn) { $set[$ix['GST']] = pdf_num($it['gst_rate']) . ' %'; $set[$ix['Rate'] - 1] = $m($it['_rate_incl']); }
         if ($showDisc) $set[$ix['Disc.']] = (float) $it['discount'] > 0 ? $m($fold ? $it['discount'] * (1 + $it['gst_rate'] / 100) : $it['discount']) : '';

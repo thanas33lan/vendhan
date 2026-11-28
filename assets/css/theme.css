@@ -1029,3 +1029,10 @@ html.dark .lk-stat{background:#1e2235;border-color:rgba(255,255,255,.08)}
 /* Bill form: Rate (excl. GST) and Net rate (incl. GST) side by side; a product priced including GST shows its net rate highlighted */
 #lines tr.p-incl .rin { font-weight:600; border-color:rgba(var(--brand-rgb,58,87,232),.6); background:var(--brand-soft); }
 html.dark #lines tr.p-incl .rin { background:rgba(var(--brand-rgb,58,87,232),.18) !important; }
+
+/* HSN as small text under the goods (never its own column) */
+.hsn-note { display:block; font-size:.72rem; line-height:1.2; margin-top:2px; }
+.hsn-note:empty { display:none; }
+/* entry forms where the HSN is typed (purchase): a small field under the description */
+.hsn-line { display:flex; align-items:center; gap:4px; margin-top:3px; font-size:.7rem; color:var(--bs-secondary-color,#6c757d); }
+.hsn-line .form-control { width:96px; height:22px; min-height:0; padding:0 .35rem; font-size:.72rem; }

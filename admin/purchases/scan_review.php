@@ -222,7 +222,7 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
     <div class="table-responsive">
     <table class="table table-sm line-table" id="lines">
       <thead><tr>
-        <th style="min-width:230px">Stock item</th><th style="min-width:120px">Part No.</th><th style="min-width:160px">Description</th><th>HSN</th>
+        <th style="min-width:230px">Stock item</th><th style="min-width:120px">Part No.</th><th style="min-width:180px">Description</th>
         <th style="width:70px">Qty</th><th style="width:90px">Rate</th><th style="width:65px">GST%</th>
         <th style="width:85px">Sell ₹</th><th style="width:85px">MRP ₹</th><th class="num">Amount</th><th class="no-sort text-nowrap">Action</th>
       </tr></thead>
@@ -251,8 +251,8 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
             <input type="hidden" name="flags[]" value="<?= e(implode('|', $l['flags'])) ?>"><input type="hidden" name="lnote[]" value="<?= e($l['note']) ?>">
           </td>
           <td><input class="form-control form-control-sm pn <?= $l['pn'] === '' ? 'field-missing' : '' ?>" name="pn[]" value="<?= e($l['pn']) ?>"></td>
-          <td><input class="form-control form-control-sm nm" name="name[]" value="<?= e($l['name']) ?>"></td>
-          <td><input class="form-control form-control-sm hsn" name="hsn[]" value="<?= e($l['hsn']) ?>" style="width:80px"></td>
+          <td><input class="form-control form-control-sm nm" name="name[]" value="<?= e($l['name']) ?>">
+            <div class="hsn-line"><span>HSN</span><input class="form-control form-control-sm hsn" name="hsn[]" value="<?= e($l['hsn']) ?>" placeholder="—" maxlength="10"></div></td>
           <td><input class="form-control form-control-sm qty num <?= $l['qty'] <= 0 ? 'field-missing' : ($l['flags'] ? 'field-check' : '') ?>" name="qty[]" value="<?= e(rtrim(rtrim(number_format((float) $l['qty'], 2, '.', ''), '0'), '.')) ?>"></td>
           <td><input class="form-control form-control-sm rate num <?= $l['flags'] ? 'field-check' : '' ?>" name="rate[]" value="<?= e(number_format((float) $l['rate'], 2, '.', '')) ?>"></td>
           <td><input class="form-control form-control-sm gst num <?= in_array('GST % missing', $l['flags'], true) ? 'field-missing' : '' ?>" name="gst[]" value="<?= e((float) $l['gst']) ?>"></td>
@@ -316,8 +316,8 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
       <input type="hidden" name="flags[]" value=""><input type="hidden" name="lnote[]" value="">
     </td>
     <td><input class="form-control form-control-sm pn" name="pn[]"></td>
-    <td><input class="form-control form-control-sm nm" name="name[]"></td>
-    <td><input class="form-control form-control-sm hsn" name="hsn[]" style="width:80px"></td>
+    <td><input class="form-control form-control-sm nm" name="name[]">
+      <div class="hsn-line"><span>HSN</span><input class="form-control form-control-sm hsn" name="hsn[]" placeholder="—" maxlength="10"></div></td>
     <td><input class="form-control form-control-sm qty num" name="qty[]" value="1"></td>
     <td><input class="form-control form-control-sm rate num" name="rate[]" value="0"></td>
     <td><input class="form-control form-control-sm gst num" name="gst[]" value="18"></td>

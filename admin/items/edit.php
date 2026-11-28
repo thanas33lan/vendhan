@@ -156,7 +156,7 @@ $suppliers = all("SELECT id, name, phone FROM suppliers WHERE active = 1 OR id =
       <input class="form-control num" name="reorder_level" value="<?= $v('reorder_level', '0') ?>"></div>
 
     <?php
-      $pIncl = (int) ($item['price_includes_gst'] ?? 0) === 1;
+      $pIncl = $item ? (int) ($item['price_includes_gst'] ?? 0) === 1 : true;   // a new product starts with prices including GST
       $gstNow = (float) ($item['gst_rate'] ?? 18);
       // shown in the item's own mode: including GST, or the stored before-GST value (up to 4 decimals, no trailing zeros)
       $pv = function (string $k) use ($item, $pIncl, $gstNow) {
