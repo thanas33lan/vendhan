@@ -119,6 +119,14 @@ function party_ledger(int $customerId, int $supplierId, string $from, string $to
         if ($r['type'] === 'payment' && ($r['mode'] ?? '') !== 'Set off') $r['particulars'] = preg_replace(['/^Received from supplier/', '/^Payment made/'], ['Received from them', 'Paid to them'], $r['particulars']);
         $rows[] = ['side' => 'supplier', 'k' => 10 + ($r['k'] ?? 0), 'invoice_id' => null] + $r;
     }
+    foreach ($rows as &$r) {   // set-off pairs: say what they are, once per side
+        if (($r['mode'] ?? '') !== 'Set off') continue;
+        $extra = preg_replace('/^Set off against (supplier|customer) account( – )?/', '', (string) ($r['note'] ?? ''));
+        if ($r['side'] === 'supplier') $extra = preg_replace('/^.*Set off against customer account( – )?/', '', (string) $r['particulars']);
+        $r['particulars'] = ($r['side'] === 'customer' ? 'Set off – settled against what we owe them' : 'Set off – settled against what they owe us')
+                          . ($extra !== '' && $r['side'] === 'customer' ? ' (' . $extra . ')' : '');
+    }
+    unset($r);
     usort($rows, fn($a, $b) => [$a['date'], $a['k'], $a['id']] <=> [$b['date'], $b['k'], $b['id']]);
     $opening = round($C['opening'] - $S['opening'], 2);
     $bal = $opening; $dr = $cr = 0.0;
@@ -207,4 +215,133 @@ function party_card_html(string $side, int $id): string
       <?php endif; ?>
     </div></div>
     <?php return (string) ob_get_clean();
+}
+
+/** Totals of a party statement for the PDF summary. Set-off pairs are left out of received / paid (they cancel out). */
+function party_ledger_totals(array $L): array
+{
+    $t = ['sales' => 0.0, 'goods_given' => 0.0, 'purchases' => 0.0, 'goods_got' => 0.0, 'received' => 0.0, 'paid' => 0.0, 'setoff' => 0.0];
+    foreach ($L['rows'] as $r) {
+        $setoff = ($r['mode'] ?? '') === 'Set off';
+        if ($setoff) { $t['setoff'] += $r['side'] === 'customer' ? $r['credit'] : 0; continue; }
+        match (true) {
+            $r['side'] === 'customer' && $r['type'] === 'bill'     => $t['sales'] += $r['debit'] - $r['credit'],
+            $r['side'] === 'customer' && $r['type'] === 'goods'    => $t['goods_got'] += $r['credit'],
+            $r['side'] === 'supplier' && $r['type'] === 'goods'    => $t['goods_given'] += $r['debit'],
+            $r['side'] === 'supplier' && $r['type'] === 'purchase' => $t['purchases'] += $r['credit'],
+            $r['side'] === 'supplier' && $r['type'] === 'return'   => $t['purchases'] -= $r['debit'],
+            default => [$t['received'] += $r['credit'], $t['paid'] += $r['debit']],
+        };
+    }
+    return array_map(fn($v) => round($v, 2), $t);
+}
+
+function party_statement_pdf_name(array $L): string
+{
+    require_once APP_ROOT . '/includes/invoice_pdf.php';
+    $d = fn($x) => strtolower(date('d_M_Y', strtotime($x)));
+    $span = $L['from'] ? $d($L['from']) . '_to_' . $d($L['to'] ?: today()) : 'upto_' . $d($L['to'] ?: today());
+    return pdf_slug($L['supplier']['name']) . '_account_statement_' . $span . '.pdf';
+}
+
+/** Account statement PDF of a party (both sides in one statement, one balance). Same look as the supplier statement. */
+function party_statement_pdf_bytes(array $L): string
+{
+    require_once APP_ROOT . '/includes/invoice_pdf.php';
+    $s = $L['supplier']; $c = $L['customer'];
+    $logo = pdf_image_uri(APP_ROOT . '/' . ltrim((string) setting('company_logo', ''), '/'), 300);
+    $addr = trim(preg_replace('/\s*\n\s*/', ', ', (string) setting('company_address', '')));
+    $d = fn($x) => date('d-M-Y', strtotime($x));
+    $drcr = fn($n) => money(abs($n)) . (abs($n) < 0.005 ? '' : ($n > 0 ? ' Dr' : ' Cr'));
+    $period = !$L['from'] && !$L['to'] ? 'All transactions up to ' . $d(today()) : ($L['from'] ? $d($L['from']) : 'Start') . '  to  ' . $d($L['to'] ?: today());
+    $T = party_ledger_totals($L);
+    $phone = $c['phone'] ?: ($c['whatsapp'] ?: $s['phone']);
+    $gstin = $c['gstin'] ?: $s['gstin'];
+    $address = trim((string) ($c['address'] ?: $s['address']));
+    ob_start(); ?>
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  @page { size: A4; margin: 26pt 26pt 38pt 26pt; }
+  body { font-family: "DejaVu Sans", sans-serif; font-size: 8pt; color: #1f2937; margin: 0; line-height: 1.35; }
+  table { border-collapse: collapse; width: 100%; } td, th { padding: 0; vertical-align: top; }
+  .r { text-align: right; } .b { font-weight: bold; } .muted { color: #6b7280; }
+  .co { font-size: 16pt; font-weight: bold; color: #312e81; }
+  .doc-title { background: #312e81; color: #fff; font-size: 11pt; font-weight: bold; letter-spacing: 1.2pt; text-align: center; padding: 6pt 0; }
+  .accent { height: 3pt; background: #4f46e5; margin: 8pt 0; }
+  .box { border: 0.75pt solid #cbd5e1; padding: 6pt 8pt; }
+  .lbl { font-size: 6.8pt; letter-spacing: .6pt; text-transform: uppercase; color: #6b7280; font-weight: bold; }
+  .sum td { border: 0.75pt solid #cbd5e1; padding: 5pt 6pt; width: 16.6%; } .sum .v { font-size: 9pt; font-weight: bold; margin-top: 2pt; }
+  .led { margin-top: 10pt; } .led thead { display: table-header-group; }
+  .led th { background: #312e81; color: #fff; font-size: 7pt; padding: 5pt 4pt; text-align: left; } .led th.r { text-align: right; }
+  .led td { padding: 4pt 4pt; border-bottom: 0.5pt solid #e5e7eb; font-size: 7.8pt; }
+  .led tr.alt td { background: #f7f7fd; }
+  .led tr.ob td, .led tfoot td { background: #eef0fb; font-weight: bold; }
+  .led tfoot td { border-top: 1pt solid #312e81; border-bottom: 1pt solid #312e81; padding: 5pt 4pt; }
+  .side { font-size: 6pt; font-weight: bold; padding: 0.5pt 3pt; border-radius: 2pt; }
+  .s-customer { background: #ffedd5; color: #c2410c; } .s-supplier { background: #e0e7ff; color: #3730a3; }
+  .owe { color: #b91c1c; } .ok { color: #15803d; } .we { color: #3730a3; }
+</style></head>
+<body>
+  <table><tr>
+    <td style="width:62pt; vertical-align:middle"><?php if ($logo): ?><img src="<?= $logo ?>" style="width:56pt"><?php endif; ?></td>
+    <td style="padding-left:6pt; vertical-align:middle">
+      <div class="co"><?= e(strtoupper(company_name())) ?></div>
+      <div style="font-size:7.6pt; color:#374151"><?= e($addr) ?><br><?= e(setting('company_phone', '')) ?>
+        <?php if (setting('company_gstin')): ?><br><b>GSTIN: <?= e(setting('company_gstin')) ?></b><?php endif; ?></div>
+    </td>
+    <td style="width:170pt; vertical-align:middle">
+      <div class="doc-title">ACCOUNT STATEMENT</div>
+      <div style="text-align:center; font-size:7.4pt; padding-top:4pt"><?= e($period) ?></div>
+    </td>
+  </tr></table>
+  <div class="accent"></div>
+  <table><tr>
+    <td style="width:55%; padding-right:6pt"><div class="box">
+      <div class="lbl">Party · customer &amp; supplier</div>
+      <div class="b" style="font-size:9.5pt; margin-top:2pt"><?= e(strtoupper($c['legal_name'] ?: $c['name'])) ?></div>
+      <?php if ($address !== ''): ?><div><?= nl2br(e($address)) ?></div><?php endif; ?>
+      <?php if ($phone): ?><div>Ph: <?= e($phone) ?></div><?php endif; ?>
+      <?php if ($gstin): ?><div>GSTIN: <b><?= e($gstin) ?></b></div><?php endif; ?>
+    </div></td>
+    <td><div class="box">
+      <div class="lbl">Statement Date</div><div class="b" style="margin-top:2pt"><?= $d(today()) ?></div>
+      <div class="lbl" style="margin-top:5pt">Net balance as on <?= $d($L['to'] && $L['to'] < today() ? $L['to'] : today()) ?></div>
+      <div class="b <?= $L['closing'] > 0.005 ? 'owe' : ($L['closing'] < -0.005 ? 'we' : 'ok') ?>" style="font-size:12pt; margin-top:2pt">Rs. <?= $drcr($L['closing']) ?></div>
+      <div class="muted" style="font-size:6.8pt"><?= $L['closing'] > 0.005 ? 'receivable — payable by the party to us' : ($L['closing'] < -0.005 ? 'payable — we owe the party' : 'settled') ?></div>
+    </div></td>
+  </tr></table>
+  <table class="sum" style="margin-top:8pt"><tr>
+    <td><div class="lbl">Opening</div><div class="v"><?= $drcr($L['opening']) ?></div></td>
+    <td><div class="lbl">Sales + goods given</div><div class="v"><?= money($T['sales'] + $T['goods_given']) ?></div></td>
+    <td><div class="lbl">Purchases + goods got</div><div class="v"><?= money($T['purchases'] + $T['goods_got']) ?></div></td>
+    <td><div class="lbl">Received</div><div class="v"><?= money($T['received']) ?></div></td>
+    <td><div class="lbl">Paid</div><div class="v"><?= money($T['paid']) ?></div></td>
+    <td><div class="lbl">Closing</div><div class="v"><?= $drcr($L['closing']) ?></div></td>
+  </tr></table>
+  <table class="led">
+    <thead><tr><th style="width:56pt">Date</th><th>Particulars</th><th style="width:66pt">Ref.</th>
+      <th class="r" style="width:58pt">Debit</th><th class="r" style="width:58pt">Credit</th><th class="r" style="width:72pt">Balance</th></tr></thead>
+    <tbody>
+      <tr class="ob"><td><?= $L['from'] ? $d($L['from']) : '' ?></td><td colspan="4">Opening Balance</td><td class="r"><?= $drcr($L['opening']) ?></td></tr>
+      <?php foreach ($L['rows'] as $n => $r): ?>
+      <tr class="<?= $n % 2 ? 'alt' : '' ?>"><td style="white-space:nowrap"><?= $d($r['date']) ?></td>
+        <td><span class="side s-<?= $r['side'] ?>"><?= $r['side'] === 'customer' ? 'SALES' : 'PURCHASE' ?></span> <?= e($r['particulars']) ?></td><td><?= e($r['ref']) ?></td>
+        <td class="r"><?= $r['debit'] ? money($r['debit']) : '' ?></td><td class="r"><?= $r['credit'] ? money($r['credit']) : '' ?></td><td class="r"><?= $drcr($r['balance']) ?></td></tr>
+      <?php endforeach; ?>
+      <?php if (!$L['rows']): ?><tr><td colspan="6" class="muted" style="text-align:center; padding:10pt">No transactions in this period</td></tr><?php endif; ?>
+    </tbody>
+    <tfoot><tr><td colspan="3">Total &nbsp;/&nbsp; Closing Balance</td><td class="r"><?= money($L['debit']) ?></td><td class="r"><?= money($L['credit']) ?></td><td class="r"><?= $drcr($L['closing']) ?></td></tr></tfoot>
+  </table>
+  <div style="margin-top:10pt; font-size:6.8pt; color:#6b7280">One account for <?= e($c['name']) ?> as our customer and our supplier.
+    Dr = the party owes us · Cr = we owe the party. Debit = our bills, goods given to the party, money we paid · Credit = our purchases,
+    goods we got from the party, money the party paid.<?= $T['setoff'] > 0.005 ? ' Set off ' . money($T['setoff']) . ' (both sides settled against each other, no cash) is shown on both sides and cancels out.' : '' ?>
+    Computer generated statement.</div>
+</body></html>
+<?php
+    $pdf = invoice_pdf_render(ob_get_clean());
+    $canvas = $pdf->getCanvas();
+    $font = $pdf->getFontMetrics()->getFont('DejaVu Sans');
+    $canvas->page_text($canvas->get_width() - 98, $canvas->get_height() - 24, 'Page {PAGE_NUM} of {PAGE_COUNT}', $font, 6.5, [0.42, 0.45, 0.5]);
+    return $pdf->output();
 }

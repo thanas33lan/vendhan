@@ -94,5 +94,15 @@ test('cards render (customer and supplier side)', function () use ($cid, $sid) {
     $lone = insert('suppliers', ['name' => 'Lone']); ok(str_contains(party_card_html('supplier', $lone), 'Make a customer too'));
 });
 
+test('statement PDF: builds, totals add up to the closing balance, set off cancels out', function () use ($cid, $sid) {
+    $L = party_ledger($cid, $sid, '', '');
+    $T = party_ledger_totals($L);
+    eq($T['sales'], 1500.0); eq($T['purchases'], 5000.0); eq($T['goods_given'], 300.0); eq($T['received'], 500.0); eq($T['paid'], 2000.0); eq($T['setoff'], 1000.0);
+    eq(round($L['opening'] + $T['sales'] + $T['goods_given'] - $T['purchases'] - $T['goods_got'] - $T['received'] + $T['paid'], 2), $L['closing'], 'summary adds up');
+    $pdf = party_statement_pdf_bytes($L); ok(str_starts_with($pdf, '%PDF'), 'is a PDF'); ok(strlen($pdf) > 5000);
+    file_put_contents(sys_get_temp_dir() . '/party_statement_test.pdf', $pdf);
+    ok(str_ends_with(party_statement_pdf_name($L), '_account_statement_upto_' . strtolower(date('d_M_Y')) . '.pdf'), party_statement_pdf_name($L));
+});
+
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

@@ -79,6 +79,9 @@ $canSet = can('payments.receive') && can('suppliers.pay');
     <?php if (can('bills.create')): ?><a class="btn btn-outline-primary" href="<?= url('admin/invoices/edit.php?customer_id=' . $cid) ?>"><i class="bi bi-receipt"></i> Bill to them</a><?php endif; ?>
     <?php if (can('suppliers.goods')): ?><a class="btn btn-outline-success" href="<?= url('admin/suppliers/goods.php?supplier_id=' . $sid) ?>"><i class="bi bi-box-arrow-right"></i> Give goods</a><?php endif; ?>
     <?php if (can('purchases.create')): ?><a class="btn btn-outline-primary" href="<?= url('admin/purchases/edit.php?supplier_id=' . $sid) ?>"><i class="bi bi-truck"></i> Purchase</a><?php endif; ?>
+    <?php $pdfQs = 'supplier_id=' . $sid . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to']); ?>
+    <a class="btn btn-outline-danger" target="_blank" href="<?= url('admin/party/statement_pdf.php?' . $pdfQs) ?>"><i class="bi bi-file-earmark-pdf"></i> Statement PDF</a>
+    <a class="btn btn-outline-secondary" href="<?= url('admin/party/statement_pdf.php?' . $pdfQs . '&dl=1') ?>" title="Download PDF"><i class="bi bi-download"></i></a>
     <button class="btn btn-outline-secondary" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>
   </div>
 </div>
