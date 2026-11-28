@@ -30,8 +30,11 @@ const LICENCE_ADMIN_USER = 'vendhan';
 const DEMO_MINUTES = 60;
 /** A licensed copy asks the licence server whether its key is still good at most this often (seconds) — on page loads. */
 const LICENCE_CHECK_EVERY = 600;
-/** … and open pages ask every minute (admin/api/licence_ping.php), so a cancelled key shows up within about a minute. */
+/** … and open pages every minute (admin/api/licence_ping.php) — the fallback when the server cannot reach this copy. */
 const LICENCE_PING_EVERY = 60;
+/** Open pages look at this copy's own licence state this often (seconds; cheap — no call to the licence server). When the
+ *  provider cancels / restores a key the server tells the copy at once (licence_notify.php), so pages react within seconds. */
+const LICENCE_PAGE_PING = 5;
 /** Chat uploads: photos and PDFs up to 5 MB. */
 const LICENCE_CHAT_TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif', 'application/pdf' => 'pdf'];
 const LICENCE_CHAT_MAX = 5 * 1024 * 1024;
@@ -516,7 +519,7 @@ function licence_activate(string $typedKey, string $edition): array
     if ($kEd !== $edition) return [false, 'This key is for the ' . edition_label($kEd) . ' edition, not ' . edition_label($edition) . '. Choose ' . edition_label($kEd) . ' or use a ' . edition_label($edition) . ' key.'];
     $req = ['action' => 'activate', 'key' => $key, 'edition' => $edition, 'install_id' => install_id(), 'company' => company_name(),
             'gstin' => (string) setting('company_gstin', ''), 'phone' => (string) setting('company_phone', ''),
-            'host' => (string) ($_SERVER['HTTP_HOST'] ?? gethostname()), 'app_url' => (string) ($_SERVER['HTTP_HOST'] ?? '') . BASE_URL];
+            'host' => (string) ($_SERVER['HTTP_HOST'] ?? gethostname()), 'app_url' => licence_self_url()];
     $r = licence_server_call(licence_server_url($parsed), $req);
     if (empty($r['ok'])) return [false, (string) ($r['error'] ?? 'The key was not accepted.')];
     $p = licence_verify_token((string) ($r['token'] ?? ''), install_id());
@@ -716,7 +719,9 @@ function licence_remote_check(int $maxAge = LICENCE_CHECK_EVERY): bool
         if ($maxAge > 0 && time() - (int) setting('licence_checked_at', '0') < $maxAge) return false;
         save_setting('licence_checked_at', (string) time());   // also when there is no answer: try again later, not on every page
         [$u, $key, $iid] = $a;
-        return licence_apply_status(licence_server_call($u, ['action' => 'check', 'key' => $key, 'install_id' => $iid, 'company' => company_name()], 6));
+        $req = ['action' => 'check', 'key' => $key, 'install_id' => $iid, 'company' => company_name()];
+        if (!empty($_SERVER['HTTP_HOST'])) $req['app_url'] = licence_self_url();   // lets the server tell this copy at once next time
+        return licence_apply_status(licence_server_call($u, $req, 6));
     } catch (Throwable $e) {
         return false;   // never stop the shop because of the check
     }
@@ -765,6 +770,8 @@ function licence_server_check(array $req): array
     $k = licence_server_key_of($req);
     if (!$k) return ['ok' => true, 'status' => 'unknown'];
     if (licence_chat_ready()) q("UPDATE licence_keys SET last_seen_at = NOW() WHERE id = ?", [$k['id']]);
+    $app = mb_substr(trim((string) ($req['app_url'] ?? '')), 0, 190);   // where the copy runs now (it may have moved)
+    if (preg_match('#^https?://[^\s/]+/#', $app) && $app !== (string) $k['used_host']) q("UPDATE licence_keys SET used_host = ? WHERE id = ?", [$app, $k['id']]);
     return ['ok' => true, 'status' => $k['status'] === 'revoked' ? 'revoked' : 'active', 'reason' => (string) ($k['revoked_reason'] ?? ''),
             'revoked_at' => (string) ($k['revoked_at'] ?? ''), 'unread' => licence_unread('customer', (int) $k['id'])];
 }
@@ -842,5 +849,31 @@ function licence_file_send(?string $data, string $type, string $name): never
     header('Content-Disposition: inline; filename="' . str_replace(['"', "\r", "\n"], '', $name) . '"');
     echo $data;
     exit;
+}
+
+/** This copy's own address, e.g. https://shop.example.com/billing/ (sent to the licence server). */
+function licence_self_url(): string
+{
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+    return ($https ? 'https' : 'http') . '://' . (string) ($_SERVER['HTTP_HOST'] ?? 'localhost') . BASE_URL;
+}
+
+/**
+ * Server: tell the copy that uses key $k to check its licence now (after Cancel / Restore). The copy does not trust
+ * this call — it asks this server again (licence_notify.php → action=check). Returns the copy's state after that
+ * ('revoked' / 'active'), or null when the copy could not be reached (it then notices within about a minute).
+ */
+function licence_notify_client(array $k): ?string
+{
+    $host = trim((string) ($k['used_host'] ?? ''));
+    if ($host === '' || empty($k['used_install_id'])) return null;
+    $bases = preg_match('#^https?://#', $host) ? [$host] : ['https://' . $host, 'http://' . $host];
+    foreach ($bases as $b) {
+        if (!str_ends_with($b, '/')) $b .= '/';
+        [$raw] = licence_http($b . 'licence_notify.php', ['install_id' => (string) $k['used_install_id']], 5);
+        $j = is_string($raw) ? json_decode($raw, true) : null;
+        if (is_array($j) && !empty($j['ok'])) return (string) ($j['status'] ?? '') ?: null;
+    }
+    return null;
 }
 

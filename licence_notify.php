@@ -1,0 +1,26 @@
+<?php
+/**
+ * Customer copy: the licence server calls this right after the provider cancels or restores this copy's key, so the
+ * copy closes (or opens again) within seconds instead of at its next scheduled check.
+ * Nothing in the call is trusted: it only makes this copy ask the licence server now (licence_remote_check), at most
+ * once every few seconds. install_id must match, so a stray call does not even do that.
+ *   POST install_id → {"ok":true,"status":"revoked|active"}
+ */
+define('LICENCE_NO_GUARD', true);
+require_once __DIR__ . '/includes/licence.php';
+
+header('Content-Type: application/json');
+header('Cache-Control: no-store');
+header('X-Robots-Tag: noindex');
+$fail = function (int $code): never { http_response_code($code); echo json_encode(['ok' => false]); exit; };
+try {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !licence_client_auth()) $fail(404);
+    if (!hash_equals(install_id(), (string) ($_POST['install_id'] ?? ''))) $fail(403);
+    if (time() - (int) setting('licence_notify_at', '0') < 1) $fail(429);   // a burst of calls → one check
+    save_setting('licence_notify_at', (string) time());
+    licence_remote_check(0);
+    $s = licence_state(true);
+    echo json_encode(['ok' => true, 'status' => $s['status'] === 'revoked' ? 'revoked' : 'active']);
+} catch (Throwable $e) {
+    $fail(500);
+}

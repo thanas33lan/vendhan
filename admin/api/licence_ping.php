@@ -1,7 +1,8 @@
 <?php
 /**
- * Open pages of a licensed customer copy ask this every minute (includes/header.php): is the key still good,
- * any new message from the software provider? Asks the licence server at most every LICENCE_PING_EVERY seconds.
+ * Open pages of a licensed customer copy ask this every LICENCE_PAGE_PING seconds (includes/header.php): is the key
+ * still good, any new message from the software provider? Mostly answered from this copy's own settings (the licence
+ * server pushes a cancel / restore through licence_notify.php); the server itself is asked at most every LICENCE_PING_EVERY s.
  *   → {ok, revoked, reason, unread, url}
  */
 define('LICENCE_NO_GUARD', true);   // answers also when the key has just been cancelled

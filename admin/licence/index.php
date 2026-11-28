@@ -41,15 +41,21 @@ if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($k && $k['status'] !== 'revoked') {
             if ($chatReady) q("UPDATE licence_keys SET status = 'revoked', revoked_at = NOW(), revoked_reason = ? WHERE id = ?", [mb_substr(trim((string) post('reason')), 0, 255) ?: null, $k['id']]);
             else q("UPDATE licence_keys SET status = 'revoked' WHERE id = ?", [$k['id']]);
+            $who = e($k['used_company'] ?: 'The customer');
+            $now = $k['status'] === 'used' ? licence_notify_client($k) : null;   // tell their copy at once
             flash($k['status'] === 'used'
-                ? 'Key cancelled. ' . e($k['used_company'] ?: 'The customer') . '\'s copy closes within about a minute while it is open (or on its next page) and shows its licence page'
+                ? 'Key cancelled. ' . ($now === 'revoked' ? '<strong>' . $who . '\'s copy is closed now</strong> — it shows its licence page'
+                                                          : $who . '\'s copy could not be reached just now; it closes within about a minute while it is open (or on its next page) and shows its licence page')
                   . ($chatReady ? ', where they can message you.' : '. (The reason and messages need the database update — run php tools/migrate.php.)')
                 : 'Key cancelled — it can no longer be activated.', 'warning');
         }
     } elseif ($act === 'restore') {
         q("UPDATE licence_keys SET status = IF(used_install_id IS NULL, 'new', 'used') WHERE id = ? AND status = 'revoked'", [(int) post('id')]);
         if ($chatReady) q("UPDATE licence_keys SET revoked_at = NULL, revoked_reason = NULL WHERE id = ? AND status <> 'revoked'", [(int) post('id')]);
-        flash('Key restored. A copy that uses it opens again within about a minute.');
+        $k = one("SELECT * FROM licence_keys WHERE id = ?", [(int) post('id')]);
+        $now = $k && $k['status'] === 'used' ? licence_notify_client($k) : null;
+        flash($now === 'active' ? 'Key restored — <strong>' . e($k['used_company'] ?: 'the customer') . '\'s copy is open again now</strong>.'
+                                : 'Key restored. A copy that uses it opens again within about a minute.');
     } elseif ($act === 'delete') {
         q("DELETE FROM licence_keys WHERE id = ? AND status <> 'used'", [(int) post('id')]);
         flash('Key deleted.');

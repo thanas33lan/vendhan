@@ -132,7 +132,7 @@ unset($f);
 <script>window.VENDHAN_FINDER = <?= json_encode($finder, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
 <?php if ($LIC_CLIENT): ?>
 <script>
-/* Licensed copy: every minute ask whether the key is still good and whether the software provider wrote (admin/api/licence_ping.php) */
+/* Licensed copy: is the key still good, did the software provider write? (admin/api/licence_ping.php) */
 document.addEventListener('DOMContentLoaded', () => {
   const PING = <?= json_encode(url('admin/api/licence_ping.php')) ?>, esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ping = () => fetch(PING, { headers: { Accept: 'application/json' }, credentials: 'same-origin' }).then(r => r.json()).then(r => {
@@ -146,11 +146,14 @@ document.addEventListener('DOMContentLoaded', () => {
         (r.reason ? '<p class="mb-1"><strong>Reason:</strong> ' + esc(r.reason) + '</p>' : '') +
         '<p class="small text-muted mb-3">Opening the licence page — you can message your software provider there.</p>' +
         '<a class="btn btn-primary" href="' + esc(r.url) + '"><i class="bi bi-chat-dots"></i> Open the licence page</a></div></div>');
-      setTimeout(() => { location.href = r.url; }, 8000);
+      setTimeout(() => { location.href = r.url; }, 4000);
     }
   }).catch(() => {});
-  setTimeout(ping, 3000);
-  setInterval(() => { if (!document.hidden) ping(); }, <?= LICENCE_PING_EVERY * 1000 ?>);
+  // every few seconds: cheap (this copy's own state); the licence server itself is asked at most once a minute, and it
+  // tells this copy at once when the key is cancelled / restored (licence_notify.php)
+  setTimeout(ping, 1500);
+  setInterval(() => { if (!document.hidden) ping(); }, <?= LICENCE_PAGE_PING * 1000 ?>);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
 });
 </script>
 <?php endif; ?>
