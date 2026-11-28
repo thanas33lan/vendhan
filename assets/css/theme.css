@@ -992,3 +992,12 @@ html.dark .lk-stat{background:#1e2235;border-color:rgba(255,255,255,.08)}
 .lk-new-keys .lk-key{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:12px;background:rgba(22,163,74,.08);border:1px dashed rgba(22,163,74,.4)}
 .lk-url{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.78rem}
 .lk-new-keys .lk-key span{white-space:normal;word-break:break-all}
+
+/* ---- One account: supplier who is also a customer (includes/party.php, admin/party/account.php) ---- */
+.party-card{border:1px solid rgba(var(--brand-rgb,58,87,232),.25);background:linear-gradient(135deg,rgba(var(--brand-rgb,58,87,232),.06),transparent 70%)}
+.party-ico{width:32px;height:32px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;color:#fff;background:linear-gradient(135deg,var(--brand,#3a57e8),var(--brand-2,#7b61ff))}
+.party-net{font-size:1.25rem;font-weight:700;color:#16a34a}
+.party-net.owe-us{color:#dc2626}.party-net.we-owe{color:var(--brand,#3a57e8)}
+.party-side{font-weight:600;font-size:.68rem;vertical-align:1px}
+.party-side.party-customer{background:rgba(234,88,12,.12);color:#c2410c}
+.party-side.party-supplier{background:rgba(var(--brand-rgb,58,87,232),.12);color:var(--brand,#3a57e8)}

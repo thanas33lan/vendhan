@@ -80,9 +80,10 @@ CREATE TABLE IF NOT EXISTS suppliers (
   state_code      VARCHAR(2)  DEFAULT NULL,
   address         VARCHAR(400) DEFAULT NULL,
   opening_balance DECIMAL(12,2) NOT NULL DEFAULT 0,   -- +ve = we owe them
+  customer_id     INT NULL DEFAULT NULL,              -- V025: the same party as this customer (one account)
   active          TINYINT(1) NOT NULL DEFAULT 1,
   created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  INDEX (name)
+  INDEX (name), UNIQUE KEY uq_supplier_customer (customer_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS customers (

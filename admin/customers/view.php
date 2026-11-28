@@ -3,6 +3,7 @@ $PAGE_TITLE = 'Customer Ledger';
 $NAV = 'customers';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/customer_ledger.php';
+require_once __DIR__ . '/../../includes/party.php';   // also a supplier: one account
 
 $id = (int) get('id');
 $c  = one("SELECT * FROM customers WHERE id = ?", [$id]);
@@ -249,6 +250,7 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
   </div>
 
   <div class="col-xl-4 col-lg-5">
+    <?= party_card_html('customer', $id) ?>
     <div class="card mb-3">
       <div class="card-header">Payment</div>
       <div class="card-body">

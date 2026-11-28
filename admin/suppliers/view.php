@@ -3,6 +3,7 @@ $PAGE_TITLE = 'Supplier Ledger';
 $NAV = 'suppliers';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/stock_ops.php';
+require_once __DIR__ . '/../../includes/party.php';   // also a customer: one account
 
 $id = (int) get('id');
 $s  = one("SELECT * FROM suppliers WHERE id = ?", [$id]);
@@ -187,6 +188,7 @@ $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to
       <p class="small text-muted mt-2 mb-0"><em>Received from supplier</em> = the supplier paid you (refund, or for goods they took).</p>
     </div></div>
     <?php endif; ?>
+    <div class="mt-3"><?= party_card_html('supplier', $id) ?></div>
     <div class="card mt-3"><div class="card-body small">
       <div class="fw-semibold mb-1">Supplier details</div>
       <?= $s['address'] ? nl2br(e($s['address'])) . '<br>' : '' ?>

@@ -1,0 +1,98 @@
+<?php
+/**
+ * Tests for "one party, one account" (includes/party.php): a supplier who is also a customer.
+ * Throwaway database `vendhan_test_party`, re-created each run.   php tests/party.php
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+define('DB_NAME', 'vendhan_test_party');
+$_SERVER['DOCUMENT_ROOT'] = '/var/www';
+require __DIR__ . '/../config/config.php';
+$root = new PDO(sprintf('mysql:host=%s;port=%d;charset=utf8mb4', DB_HOST, DB_PORT), DB_USER, DB_PASS, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$root->exec('DROP DATABASE IF EXISTS vendhan_test_party');
+$root->exec('CREATE DATABASE vendhan_test_party CHARACTER SET utf8mb4');
+$root->exec('USE vendhan_test_party');
+$root->exec(file_get_contents(__DIR__ . '/../config/schema.sql'));
+$root = null;
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/party.php';
+
+$pass = 0; $fail = 0;
+function test(string $name, callable $fn): void
+{
+    global $pass, $fail;
+    try { $fn(); echo "  ok   $name\n"; $pass++; }
+    catch (Throwable $e) { echo "  FAIL $name\n       " . get_class($e) . ': ' . $e->getMessage() . ' @' . basename($e->getFile()) . ':' . $e->getLine() . "\n"; $fail++; }
+}
+function eq($a, $b, string $m = ''): void { if ($a != $b) throw new Exception(($m ? "$m: " : '') . 'expected ' . var_export($b, true) . ', got ' . var_export($a, true)); }
+function ok($c, string $m = 'assertion failed'): void { if (!$c) throw new Exception($m); }
+
+$sid = insert('suppliers', ['name' => 'Ayyanar Traders', 'phone' => '9876500001', 'gstin' => '33ABCDE1234F1Z5', 'state_code' => '33', 'opening_balance' => 1000]);
+$other = insert('customers', ['name' => 'Someone Else', 'opening_balance' => 0]);
+
+test('db is ready for linking', fn() => ok(party_link_ready()));
+test('not linked yet', function () use ($sid) { eq(supplier_customer_id($sid), null); });
+test('make a customer from the supplier: same details, linked', function () use ($sid) {
+    $cid = party_make_customer($sid);
+    $c = one("SELECT * FROM customers WHERE id = ?", [$cid]);
+    eq($c['name'], 'Ayyanar Traders'); eq($c['gstin'], '33ABCDE1234F1Z5'); eq($c['customer_type'], 'dealer'); eq($c['legal_name'], 'Ayyanar Traders');
+    eq(supplier_customer_id($sid), $cid); eq(customer_supplier_id($cid), $sid);
+    eq(party_make_customer($sid), $cid, 'asking again gives the same customer');
+});
+$cid = supplier_customer_id($sid);
+test('a customer cannot be linked to two suppliers', function () use ($cid) {
+    $s2 = insert('suppliers', ['name' => 'Other Supplier']);
+    try { party_link($s2, $cid); throw new Exception('no error'); } catch (RuntimeException $e) { ok(str_contains($e->getMessage(), 'already linked'), $e->getMessage()); }
+});
+
+// we owe them: opening 1000 + purchase 5000 − paid 2000 − goods given 300 = 3700
+// they owe us: bill 1500 − paid at bill 0 − their payment 500 = 1000
+$pur = insert('purchases', ['supplier_id' => $sid, 'bill_no' => 'AT/77', 'bill_date' => '2026-11-02', 'total' => 5000]);
+insert('supplier_payments', ['supplier_id' => $sid, 'amount' => 2000, 'mode' => 'UPI', 'paid_on' => '2026-11-05']);
+insert('supplier_goods', ['supplier_id' => $sid, 'entry_no' => 'SG/1', 'entry_date' => '2026-11-06', 'total' => 300]);
+insert('invoices', ['invoice_no' => 'T/1', 'customer_id' => $cid, 'customer_name' => 'Ayyanar Traders', 'invoice_date' => '2026-11-03', 'total' => 1500, 'paid_amount' => 0]);
+insert('customer_payments', ['customer_id' => $cid, 'amount' => 500, 'mode' => 'Cash', 'paid_on' => '2026-11-07']);
+
+test('balances: each side and the net', function () use ($cid, $sid) {
+    $b = party_balances($cid, $sid);
+    eq($b['cust'], 1000.0); eq($b['supp'], 3700.0); eq($b['net'], -2700.0);
+    eq(party_net_text($b['net']), '₹2,700.00 we owe them');
+});
+test('one statement: both sides, running balance ends at the net', function () use ($cid, $sid) {
+    $L = party_ledger($cid, $sid, '', '');
+    eq($L['opening'], -1000.0, 'supplier opening = we owe them');
+    eq(count($L['rows']), 5); eq($L['closing'], -2700.0);
+    eq(array_column($L['rows'], 'side'), ['supplier', 'customer', 'supplier', 'supplier', 'customer'], 'date order');
+    $pur = $L['rows'][0]; eq($pur['credit'], 5000.0, 'our purchase = they owe us less');
+    eq($L['rows'][2]['debit'], 2000.0, 'our payment = debit'); ok(str_contains($L['rows'][2]['particulars'], 'Paid to them'));
+    ok(str_contains($L['rows'][3]['particulars'], 'Goods given to them')); eq($L['rows'][3]['debit'], 300.0);
+});
+test('statement for a period: opening carries everything before it', function () use ($cid, $sid) {
+    $L = party_ledger($cid, $sid, '2026-11-05', '2026-11-30');
+    eq($L['opening'], -1000.0 - 5000 + 1500, 'opening + purchase − bill'); eq($L['closing'], -2700.0);
+});
+test('set off: at most the smaller side; both sides drop, net unchanged', function () use ($cid, $sid) {
+    eq(party_setoff_max($cid, $sid), 1000.0);
+    try { party_setoff($cid, $sid, 1200, '2026-11-08', '', 1); throw new Exception('no error'); } catch (RuntimeException $e) { ok(str_contains($e->getMessage(), 'At most'), $e->getMessage()); }
+    [$cp, $sp] = party_setoff($cid, $sid, 1000, '2026-11-08', 'Nov', 1);
+    $b = party_balances($cid, $sid); eq($b['cust'], 0.0); eq($b['supp'], 2700.0); eq($b['net'], -2700.0);
+    $c = one("SELECT * FROM customer_payments WHERE id = ?", [$cp]); eq($c['mode'], 'Set off'); eq($c['account_only'], 1, 'not cash collected');
+    eq(one("SELECT mode FROM supplier_payments WHERE id = ?", [$sp])['mode'], 'Set off');
+    eq(party_setoff_max($cid, $sid), 0.0);
+});
+test('unlink keeps every entry, balances separate again', function () use ($cid, $sid) {
+    party_unlink($sid); eq(supplier_customer_id($sid), null);
+    eq(customer_balance($cid), 0.0); eq(supplier_balance($sid), 2700.0);
+    party_link($sid, $cid); eq(supplier_customer_id($sid), $cid);
+});
+test('make a supplier from a customer', function () use ($other) {
+    $s = party_make_supplier($other); eq(customer_supplier_id($other), $s); eq(one("SELECT name FROM suppliers WHERE id = ?", [$s])['name'], 'Someone Else');
+});
+test('cards render (customer and supplier side)', function () use ($cid, $sid) {
+    $_SESSION = ['uid' => insert('users', ['name' => 'A', 'username' => 'a', 'password_hash' => 'x', 'role' => 'admin']), 'db' => session_db_key()];
+    ok(str_contains(party_card_html('supplier', $sid), 'Also a customer'));
+    ok(str_contains(party_card_html('customer', $cid), 'we owe them'));
+    $lone = insert('suppliers', ['name' => 'Lone']); ok(str_contains(party_card_html('supplier', $lone), 'Make a customer too'));
+});
+
+echo "\n$pass passed, $fail failed\n";
+exit($fail ? 1 : 0);
