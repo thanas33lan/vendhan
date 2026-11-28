@@ -4,6 +4,7 @@ $PAGE_TITLE = 'Group Quotations';
 $NAV = 'gquotes';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/group_quote.php';
+need_feature('group_quotes', 'Group Quotations');   // Enterprise only
 need('quotes.view');
 $ready = gq_ready();
 $rows = $ready ? all("SELECT g.*, (SELECT GROUP_CONCAT(name ORDER BY sort SEPARATOR ', ') FROM group_quote_parties p WHERE p.gq_id = g.id) AS who,

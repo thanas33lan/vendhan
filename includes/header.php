@@ -47,6 +47,7 @@ $NAV_PERMS = ['quick' => 'bills.quick', 'dashboard' => 'dashboard.view', 'invoic
               'reports' => 'reports.view', 'rep_sales' => 'reports.sales', 'rep_cust' => 'reports.customers', 'rep_purch' => 'reports.purchases',
               'rep_exp' => 'reports.expenses', 'gstmonth' => 'reports.gst', 'site' => 'site.manage'];
 $links = array_filter($links, fn($k) => can($NAV_PERMS[$k]), ARRAY_FILTER_USE_KEY);
+if (!edition_has('group_quotes')) unset($links['gquotes']);   // Enterprise only
 
 // Keyboard shortcuts: "G then <key>" opens a menu page, "N then <key>" starts something new.
 // Shown as badges in the side menu and listed in the Ctrl+K page finder (assets/js/shortcuts.js).
@@ -105,9 +106,15 @@ if (licence_manager_allowed()) $finder[] = ['group' => 'Pages', 'label' => 'Lice
 if (is_admin()) $finder[] = ['group' => 'More', 'label' => 'Licence & edition', 'href' => url('activate.php'), 'icon' => 'bi-gem', 'keys' => '', 'kw' => 'licence license key upgrade demo professional enterprise'];
 $finder[] = ['group' => 'More', 'label' => 'Open the public website', 'href' => url(''), 'icon' => 'bi-box-arrow-up-right', 'keys' => '', 'kw' => 'site home page view'];
 $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logout.php'), 'icon' => 'bi-box-arrow-right', 'keys' => 'G L', 'kw' => 'sign out exit logout'];
+// Demo: Classic style only, no keyboard shortcuts (EDITION_FEATURES_OFF in includes/licence.php)
+$LOCK_STYLE = !edition_has('themes');
+$LIC_CLIENT = licence_client_auth() !== null;   // licensed customer copy: watch for a cancelled key + messages
+$NO_KEYS = !edition_has('shortcuts');
+if ($NO_KEYS) foreach ($finder as &$f) $f['keys'] = '';
+unset($f);
 ?>
 <!doctype html>
-<html lang="en" dir="ltr" data-default-accent="<?= default_accent() ?>">
+<html lang="en" dir="ltr" data-default-accent="<?= default_accent() ?>"<?= $LOCK_STYLE ? ' data-lock-style="classic"' : '' ?><?= $NO_KEYS ? ' data-no-shortcuts' : '' ?>>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
@@ -123,6 +130,30 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
 <link href="<?= url('assets/css/app.css') . '?v=' . filemtime(APP_ROOT . '/assets/css/app.css') ?>" rel="stylesheet">
 <link href="<?= url('assets/css/theme.css') . '?v=' . filemtime(APP_ROOT . '/assets/css/theme.css') ?>" rel="stylesheet">
 <script>window.VENDHAN_FINDER = <?= json_encode($finder, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
+<?php if ($LIC_CLIENT): ?>
+<script>
+/* Licensed copy: every minute ask whether the key is still good and whether the software provider wrote (admin/api/licence_ping.php) */
+document.addEventListener('DOMContentLoaded', () => {
+  const PING = <?= json_encode(url('admin/api/licence_ping.php')) ?>, esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ping = () => fetch(PING, { headers: { Accept: 'application/json' }, credentials: 'same-origin' }).then(r => r.json()).then(r => {
+    if (!r.ok) return;
+    const b = document.querySelector('#licMsgNav .lic-msg-badge');
+    if (b) { b.textContent = r.unread; b.classList.toggle('d-none', !r.unread); }
+    if (r.revoked && !document.querySelector('.lic-revoked-pop')) {
+      document.body.insertAdjacentHTML('beforeend', '<div class="lic-revoked-pop" role="alertdialog" aria-modal="true"><div class="box">' +
+        '<i class="bi bi-shield-x"></i><h4 class="mt-2 mb-1">Licence cancelled</h4>' +
+        '<p class="text-muted mb-1">Your software provider has cancelled the licence of this copy.</p>' +
+        (r.reason ? '<p class="mb-1"><strong>Reason:</strong> ' + esc(r.reason) + '</p>' : '') +
+        '<p class="small text-muted mb-3">Opening the licence page — you can message your software provider there.</p>' +
+        '<a class="btn btn-primary" href="' + esc(r.url) + '"><i class="bi bi-chat-dots"></i> Open the licence page</a></div></div>');
+      setTimeout(() => { location.href = r.url; }, 8000);
+    }
+  }).catch(() => {});
+  setTimeout(ping, 3000);
+  setInterval(() => { if (!document.hidden) ping(); }, <?= LICENCE_PING_EVERY * 1000 ?>);
+});
+</script>
+<?php endif; ?>
 <script src="<?= url('assets/js/shortcuts.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/shortcuts.js') ?>" defer></script>
 <script src="<?= url('assets/js/sortable.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/sortable.js') ?>" defer></script>
 <script src="<?= url('assets/js/pager.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/pager.js') ?>" defer></script>
@@ -173,7 +204,7 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
               <a class="nav-link <?= $NAV === $sk ? 'active' : '' ?>" <?= $NAV === $sk ? 'aria-current="page"' : '' ?> href="<?= url($sh) ?>" title="<?= e(strip_tags($full)) ?>">
                 <i class="icon"><i class="bi <?= $si ?>"></i></i>
                 <span class="item-name"><?= $sl ?></span>
-                <kbd class="nav-key" title="Press G then <?= $NAV_KEYS[$sk] ?>">G <?= $NAV_KEYS[$sk] ?></kbd>
+                <?php if (!$NO_KEYS): ?><kbd class="nav-key" title="Press G then <?= $NAV_KEYS[$sk] ?>">G <?= $NAV_KEYS[$sk] ?></kbd><?php endif; ?>
               </a>
             </li>
             <?php endforeach; ?>
@@ -184,7 +215,7 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
           <a class="nav-link <?= $NAV === $key ? 'active' : '' ?>" <?= $NAV === $key ? 'aria-current="page"' : '' ?> href="<?= url($href) ?>">
             <i class="icon"><i class="bi <?= $icon ?>"></i></i>
             <span class="item-name"><?= $label ?></span>
-            <kbd class="nav-key" title="Press G then <?= $NAV_KEYS[$key] ?>">G <?= $NAV_KEYS[$key] ?></kbd>
+            <?php if (!$NO_KEYS): ?><kbd class="nav-key" title="Press G then <?= $NAV_KEYS[$key] ?>">G <?= $NAV_KEYS[$key] ?></kbd><?php endif; ?>
           </a>
         </li>
         <?php endforeach; ?>
@@ -193,7 +224,7 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
           <a class="nav-link <?= $NAV === 'settings' ? 'active' : '' ?>" href="<?= url('admin/settings/index.php') ?>">
             <i class="icon"><i class="bi bi-sliders"></i></i>
             <span class="item-name">Settings</span>
-            <kbd class="nav-key" title="Press G then A">G A</kbd>
+            <?php if (!$NO_KEYS): ?><kbd class="nav-key" title="Press G then A">G A</kbd><?php endif; ?>
           </a>
         </li>
         <?php endif; ?>
@@ -202,6 +233,7 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
           <a class="nav-link <?= $NAV === 'licence' ? 'active' : '' ?>" href="<?= url('admin/licence/index.php') ?>">
             <i class="icon"><i class="bi bi-key"></i></i>
             <span class="item-name">Licence Keys</span>
+            <?php $lkUnread = licence_unread('admin'); ?><span class="badge bg-danger rounded-pill ms-auto<?= $lkUnread ? '' : ' d-none' ?>" data-lic-unread-nav title="Unread messages from customers"><?= $lkUnread ?></span>
           </a>
         </li>
         <?php endif; ?>
@@ -209,7 +241,7 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
           <a class="nav-link" href="<?= url('admin/logout.php') ?>">
             <i class="icon"><i class="bi bi-box-arrow-right"></i></i>
             <span class="item-name">Log out</span>
-            <kbd class="nav-key" title="Press G then L">G L</kbd>
+            <?php if (!$NO_KEYS): ?><kbd class="nav-key" title="Press G then L">G L</kbd><?php endif; ?>
           </a>
         </li>
       </ul>
@@ -245,10 +277,17 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
         </button>
         <div class="collapse navbar-collapse" id="navbarTop">
           <ul class="mb-2 navbar-nav ms-auto align-items-center navbar-list mb-lg-0">
+            <?php if ($LIC_CLIENT && is_admin()): $licUnread = (int) setting('licence_chat_unread', '0'); ?>
+            <li class="nav-item me-2" id="licMsgNav">
+              <a class="nav-link position-relative" href="<?= url('activate.php#chat') ?>" title="Messages with your software provider">
+                <i class="bi bi-chat-dots"></i><span class="lic-msg-badge<?= $licUnread ? '' : ' d-none' ?>"><?= $licUnread ?></span>
+              </a>
+            </li>
+            <?php endif; ?>
             <li class="nav-item me-2"><?= lang_switch_html('nav-lang') ?></li>
             <li class="nav-item me-2">
-              <a class="nav-link nav-finder" href="#" data-finder-open title="Find any page (Ctrl+K)">
-                <i class="bi bi-search"></i><span class="d-none d-xl-inline">Go to…</span><kbd>Ctrl K</kbd>
+              <a class="nav-link nav-finder" href="#" data-finder-open title="Find any page<?= $NO_KEYS ? '' : ' (Ctrl+K)' ?>">
+                <i class="bi bi-search"></i><span class="d-none d-xl-inline">Go to…</span><?= $NO_KEYS ? '' : '<kbd>Ctrl K</kbd>' ?>
               </a>
             </li>
             <li class="nav-item dropdown me-2">
@@ -258,10 +297,18 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
               <div class="dropdown-menu dropdown-menu-end theme-menu" aria-labelledby="navThemeDrop">
                 <div class="theme-label">Style</div>
                 <div class="theme-modes theme-styles mb-3">
+                  <?php if ($LOCK_STYLE): ?>
+                  <button type="button" disabled title="Not in the Demo"><i class="bi bi-lock-fill"></i> Modern</button>
+                  <?php else: ?>
                   <button type="button" data-style-set="modern"><i class="bi bi-stars"></i> Modern</button>
+                  <?php endif; ?>
                   <button type="button" data-style-set="classic"><i class="bi bi-journal-bookmark"></i> Classic</button>
                 </div>
+                <?php if ($LOCK_STYLE): ?>
+                <div class="theme-classic-note">The Demo uses the Classic style. Modern (dark mode, colours, animations) and keyboard shortcuts come with <a href="<?= url('activate.php') ?>">Professional or Enterprise</a>.</div>
+                <?php else: ?>
                 <div class="theme-classic-note">Classic (default): a plain, old-style business look — always light, no animations or effects. Pick Modern for dark mode, colours and animations.</div>
+                <?php endif; ?>
                 <div class="theme-modern-only">
                 <div class="theme-label">Mode</div>
                 <div class="theme-modes mb-3">
@@ -280,10 +327,12 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
                   <label class="form-check-label" for="animToggle">Animations &amp; lighting</label>
                 </div>
                 </div><!-- /modern only -->
+                <?php if (!$NO_KEYS): ?>
                 <div class="form-check form-switch theme-anim theme-anim-next mb-0">
                   <input class="form-check-input" type="checkbox" role="switch" id="navKeysToggle" data-navkeys-toggle checked>
                   <label class="form-check-label" for="navKeysToggle">Show shortcut keys in menu</label>
                 </div>
+                <?php endif; ?>
               </div>
             </li>
             <li class="nav-item dropdown">

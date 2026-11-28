@@ -19,6 +19,7 @@ if (!licence_manager_allowed()) {
 
 $ready = true;   // tables V023 (licence_keys) + V024 (server_addr: the address encoded in each key)
 try { scalar("SELECT server_addr FROM licence_keys LIMIT 1"); } catch (PDOException $e) { $ready = false; }
+$chatReady = $ready && licence_chat_ready();   // V028: cancel used keys with a reason, chat with customers
 
 if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $act = post('action');
@@ -36,11 +37,18 @@ if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $_SESSION['lk_made'] = $made;
         flash(count($made) . ' ' . edition_label($ed) . ' key' . (count($made) > 1 ? 's' : '') . ' made. Copy and send ' . (count($made) > 1 ? 'them' : 'it') . ' to the customer.');
     } elseif ($act === 'revoke') {
-        q("UPDATE licence_keys SET status = 'revoked' WHERE id = ? AND status = 'new'", [(int) post('id')]);
-        flash('Key cancelled — it can no longer be activated.', 'warning');
+        $k = one("SELECT * FROM licence_keys WHERE id = ?", [(int) post('id')]);
+        if ($k && $k['status'] !== 'revoked' && ($chatReady || $k['status'] === 'new')) {
+            if ($chatReady) q("UPDATE licence_keys SET status = 'revoked', revoked_at = NOW(), revoked_reason = ? WHERE id = ?", [mb_substr(trim((string) post('reason')), 0, 255) ?: null, $k['id']]);
+            else q("UPDATE licence_keys SET status = 'revoked' WHERE id = ?", [$k['id']]);
+            flash($k['status'] === 'used'
+                ? 'Key cancelled. ' . e($k['used_company'] ?: 'The customer') . '\'s copy closes within about a minute while it is open (or on its next page) and shows its licence page, where they can message you.'
+                : 'Key cancelled — it can no longer be activated.', 'warning');
+        }
     } elseif ($act === 'restore') {
         q("UPDATE licence_keys SET status = IF(used_install_id IS NULL, 'new', 'used') WHERE id = ? AND status = 'revoked'", [(int) post('id')]);
-        flash('Key restored.');
+        if ($chatReady) q("UPDATE licence_keys SET revoked_at = NULL, revoked_reason = NULL WHERE id = ? AND status <> 'revoked'", [(int) post('id')]);
+        flash('Key restored. A copy that uses it opens again within about a minute.');
     } elseif ($act === 'delete') {
         q("DELETE FROM licence_keys WHERE id = ? AND status <> 'used'", [(int) post('id')]);
         flash('Key deleted.');
@@ -80,6 +88,16 @@ if ($ready) {
     $rows = all("SELECT k.*, u.name AS maker FROM licence_keys k LEFT JOIN users u ON u.id = k.created_by"
               . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . " ORDER BY k.id DESC LIMIT 1000", $p);
 }
+$threads = [];   // key id => [unread, messages, last message time]
+if ($chatReady) foreach (all("SELECT key_id, SUM(sender = 'customer' AND read_at IS NULL) AS unread, COUNT(*) AS n, MAX(created_at) AS last FROM licence_messages GROUP BY key_id") as $t)
+    $threads[(int) $t['key_id']] = $t;
+$convos = $threads ? all("SELECT k.id, k.licence_key, k.edition, k.status, k.used_company, k.for_name, k.last_seen_at FROM licence_keys k WHERE k.id IN (" . implode(',', array_keys($threads)) . ")") : [];
+usort($convos, fn($a, $b) => [(int) $threads[$b['id']]['unread'] > 0, $threads[$b['id']]['last']] <=> [(int) $threads[$a['id']]['unread'] > 0, $threads[$a['id']]['last']]);
+$ago = function (?string $t): string {
+    if (!$t) return '';
+    $m = (int) floor((time() - strtotime($t)) / 60);
+    return $m < 2 ? 'online now' : ($m < 60 ? "seen $m min ago" : ($m < 1440 ? 'seen ' . floor($m / 60) . ' h ago' : 'seen ' . date('d-M', strtotime($t))));
+};
 $edBadge = fn(string $ed) => '<span class="badge ' . ($ed === 'enterprise' ? 'bg-soft-primary text-primary' : 'bg-soft-info text-info') . '"><i class="bi ' . EDITIONS[$ed][2] . '"></i> ' . e(edition_label($ed)) . '</span>';
 $stBadge = ['new' => '<span class="badge bg-soft-success text-success">Unused</span>', 'used' => '<span class="badge bg-soft-secondary text-secondary">Used</span>',
             'revoked' => '<span class="badge bg-soft-danger text-danger">Cancelled</span>'];
@@ -89,6 +107,9 @@ $stBadge = ['new' => '<span class="badge bg-soft-success text-success">Unused</s
   <button class="btn btn-primary" data-bs-toggle="collapse" data-bs-target="#lkMake" aria-expanded="<?= $ready ? 'true' : 'false' ?>"><i class="bi bi-plus-lg"></i> New key</button>
 </div>
 
+<?php if ($ready && !$chatReady): ?>
+  <div class="alert alert-info"><i class="bi bi-database-exclamation"></i> Cancelling keys that are in use and messages with customers need a database update: run <code>php tools/migrate.php</code> on this server.</div>
+<?php endif; ?>
 <?php if (!$ready): ?>
   <div class="alert alert-warning"><i class="bi bi-database-exclamation"></i> The licence keys table is not up to date yet. Run <code>php tools/migrate.php</code> on the server (it takes a backup first), then open this page again.</div>
 <?php else: ?>
@@ -151,6 +172,22 @@ $stBadge = ['new' => '<span class="badge bg-soft-success text-success">Unused</s
   </div>
 </div></div>
 
+<?php if ($convos): ?>
+<div class="card mb-3"><div class="card-header d-flex justify-content-between align-items-center"><strong><i class="bi bi-chat-dots"></i> Messages from customers</strong>
+  <span class="small text-muted">Newest and unread first</span></div>
+  <div class="list-group list-group-flush">
+  <?php foreach ($convos as $c): $t = $threads[$c['id']]; ?>
+    <button type="button" class="list-group-item list-group-item-action d-flex align-items-center gap-3" data-chat-key="<?= $c['id'] ?>"
+            data-chat-title="<?= e(($c['used_company'] ?: $c['for_name'] ?: 'Customer') . ' · ' . $c['licence_key']) ?>">
+      <span class="flex-grow-1 text-start"><strong><?= e($c['used_company'] ?: $c['for_name'] ?: 'Customer') ?></strong> <?= $stBadge[$c['status']] ?>
+        <br><small class="text-muted"><?= e($c['licence_key']) ?> · <?= (int) $t['n'] ?> message<?= $t['n'] == 1 ? '' : 's' ?> · last <?= date('d-M h:i A', strtotime($t['last'])) ?><?= $c['last_seen_at'] ? ' · ' . e($ago($c['last_seen_at'])) : '' ?></small></span>
+      <span class="badge bg-danger rounded-pill<?= $t['unread'] ? '' : ' d-none' ?>" data-unread="<?= $c['id'] ?>"><?= (int) $t['unread'] ?></span>
+      <i class="bi bi-chevron-right text-muted"></i>
+    </button>
+  <?php endforeach; ?>
+  </div></div>
+<?php endif; ?>
+
 <form class="row g-2 align-items-end mb-2 d-print-none">
   <div class="col-auto"><label class="form-label">Edition</label><select class="form-select" name="ed"><option value="">All</option>
     <?php foreach (['professional', 'enterprise'] as $ed): ?><option value="<?= $ed ?>" <?= $fEd === $ed ? 'selected' : '' ?>><?= e(edition_label($ed)) ?></option><?php endforeach; ?></select></div>
@@ -175,12 +212,19 @@ $stBadge = ['new' => '<span class="badge bg-soft-success text-success">Unused</s
     <td><?php if ($r['used_company'] || $r['used_install_id']): ?><strong><?= e($r['used_company'] ?: '—') ?></strong>
         <?php if ($r['used_gstin']): ?><br><small class="text-muted"><?= e($r['used_gstin']) ?></small><?php endif; ?>
         <?php if ($r['used_host']): ?><br><small class="text-muted"><?= e($r['used_host']) ?></small><?php endif; ?>
+        <?php if (!empty($r['last_seen_at'])): ?><br><small class="<?= $ago($r['last_seen_at']) === 'online now' ? 'text-success' : 'text-muted' ?>"><i class="bi bi-broadcast"></i> <?= e($ago($r['last_seen_at'])) ?></small><?php endif; ?>
+        <?php if ($r['status'] === 'revoked' && !empty($r['revoked_reason'])): ?><br><small class="text-danger"><i class="bi bi-slash-circle"></i> <?= e($r['revoked_reason']) ?></small><?php endif; ?>
       <?php endif; ?>
       <?php if ($r['last_try_at']): ?><br><small class="text-danger" title="Last refused try"><i class="bi bi-exclamation-triangle"></i> <?= e($r['last_try_company'] ?: 'someone') ?> tried · <?= date('d-M h:i A', strtotime($r['last_try_at'])) ?></small><?php endif; ?></td>
     <td class="text-nowrap small" data-sort="<?= e($r['used_at'] ?? '') ?>"><?= $r['used_at'] ? date('d-M-Y h:i A', strtotime($r['used_at'])) : '' ?></td>
     <td class="text-end text-nowrap">
-      <?php if ($r['status'] === 'new'): ?>
-        <form method="post" class="d-inline" onsubmit="return confirm('Cancel this key? It can no longer be activated.')"><?= csrf_field() ?><input type="hidden" name="action" value="revoke"><input type="hidden" name="id" value="<?= $r['id'] ?>">
+      <?php if ($chatReady && $r['used_install_id']): $tu = (int) ($threads[$r['id']]['unread'] ?? 0); ?>
+        <button type="button" class="btn btn-sm btn-outline-primary position-relative" title="Messages" data-chat-key="<?= $r['id'] ?>"
+                data-chat-title="<?= e(($r['used_company'] ?: 'Customer') . ' · ' . $r['licence_key']) ?>"><i class="bi bi-chat-dots"></i>
+          <span class="lic-msg-badge<?= $tu ? '' : ' d-none' ?>" data-unread="<?= $r['id'] ?>"><?= $tu ?></span></button>
+      <?php endif; ?>
+      <?php if ($r['status'] === 'new' || ($r['status'] === 'used' && $chatReady)): ?>
+        <form method="post" class="d-inline" data-revoke="<?= $r['status'] ?>" data-company="<?= e($r['used_company'] ?? '') ?>"><?= csrf_field() ?><input type="hidden" name="action" value="revoke"><input type="hidden" name="id" value="<?= $r['id'] ?>"><input type="hidden" name="reason" value="">
           <button class="btn btn-sm btn-outline-warning" title="Cancel key"><i class="bi bi-slash-circle"></i></button></form>
       <?php elseif ($r['status'] === 'revoked'): ?>
         <form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="action" value="restore"><input type="hidden" name="id" value="<?= $r['id'] ?>">
@@ -197,7 +241,50 @@ $stBadge = ['new' => '<span class="badge bg-soft-success text-success">Unused</s
 </table></div></div>
 <?php endif; ?>
 
+<?php if ($chatReady): ?>
+<div class="modal fade" id="lkChat" tabindex="-1" aria-labelledby="lkChatTitle" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered modal-fullscreen-sm-down"><div class="modal-content">
+  <div class="modal-header py-2"><h5 class="modal-title" id="lkChatTitle"><i class="bi bi-chat-dots"></i> <span></span></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+  <div class="modal-body p-2"><div id="lkChatBox"></div></div>
+</div></div></div>
+<script src="<?= url('assets/js/licence_chat.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/licence_chat.js') ?>"></script>
 <script>
+(() => {
+  const CHAT = <?= json_encode(url('admin/licence/chat.php')) ?>, CSRF = <?= json_encode(csrf_token()) ?>;
+  const modal = document.getElementById('lkChat');
+  let chat = null;
+  document.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-chat-key]'); if (!b) return;
+    modal.querySelector('.modal-title span').textContent = b.dataset.chatTitle;
+    if (chat) chat.stop();
+    chat = LicenceChat(document.getElementById('lkChatBox'), { url: CHAT + '?key=' + b.dataset.chatKey, csrf: CSRF,
+      emptyText: 'No messages yet. Write to this customer — they see it on their licence page.', placeholder: 'Answer the customer…' });
+    document.querySelectorAll('[data-unread="' + b.dataset.chatKey + '"]').forEach(x => x.classList.add('d-none'));
+    bootstrap.Modal.getOrCreateInstance(modal).show();
+    modal.addEventListener('shown.bs.modal', () => modal.querySelector('textarea')?.focus(), { once: true });
+  });
+  modal.addEventListener('hidden.bs.modal', () => { if (chat) { chat.stop(); chat = null; } });
+  // unread badges stay up to date while the page is open
+  setInterval(() => {
+    if (document.hidden) return;
+    fetch(CHAT + '?action=threads', { headers: { Accept: 'application/json' } }).then(r => r.json()).then(r => {
+      if (!r.ok) return;
+      r.threads.forEach(t => document.querySelectorAll('[data-unread="' + t.id + '"]').forEach(x => { x.textContent = t.unread; x.classList.toggle('d-none', !t.unread); }));
+      const nav = document.querySelector('[data-lic-unread-nav]');
+      if (nav) { nav.textContent = r.unread; nav.classList.toggle('d-none', !r.unread); }
+      if (r.threads.length > document.querySelectorAll('.list-group [data-chat-key]').length && !modal.classList.contains('show')) location.reload();   // a new customer wrote
+    }).catch(() => {});
+  }, 10000);
+})();
+</script>
+<?php endif; ?>
+<script>
+// cancelling a key: ask for the reason (shown to the customer when their key was in use)
+document.querySelectorAll('form[data-revoke]').forEach(f => f.addEventListener('submit', ev => {
+  if (f.dataset.revoke !== 'used') { if (!confirm('Cancel this key? It can no longer be activated.')) ev.preventDefault(); return; }
+  const r = prompt('Cancel the licence of ' + (f.dataset.company || 'this customer') + '?\nTheir copy closes and shows its licence page, where they can message you.\n\nReason (the customer sees it — optional):', '');
+  if (r === null) { ev.preventDefault(); return; }
+  f.querySelector('[name=reason]').value = r;
+}));
 document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', () => {
   const done = () => { const h = b.innerHTML; b.innerHTML = '<i class="bi bi-check2"></i>'; setTimeout(() => b.innerHTML = h, 1200); };
   if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(b.dataset.copy).then(done);

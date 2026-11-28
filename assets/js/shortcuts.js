@@ -25,8 +25,10 @@
   }
   function clearSeq() { pending = null; clearTimeout(pendingTimer); seqBadge.classList.remove('show'); }
 
+  const off = document.documentElement.hasAttribute('data-no-shortcuts');   // Demo edition: no keyboard shortcuts
+
   document.addEventListener('keydown', ev => {
-    if (ev.defaultPrevented) return;
+    if (off || ev.defaultPrevented) return;
     // Ctrl/Cmd+K opens the finder everywhere, even inside a text box
     if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey && (ev.key === 'k' || ev.key === 'K')) {
       ev.preventDefault(); clearSeq(); openFinder(''); return;
@@ -65,7 +67,7 @@
           '<kbd>Esc</kbd></div>' +
         '<div class="finder-list" role="listbox"></div>' +
         '<div class="finder-foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span>' +
-          '<span><kbd>G</kbd>+letter go to page</span><span><kbd>N</kbd>+letter new</span><span><kbd>Ctrl</kbd>+<kbd>B</kbd> menu</span></div>' +
+          (off ? '' : '<span><kbd>G</kbd>+letter go to page</span><span><kbd>N</kbd>+letter new</span><span><kbd>Ctrl</kbd>+<kbd>B</kbd> menu</span>') + '</div>' +
       '</div>';
     document.body.appendChild(finder);
     input = finder.querySelector('input'); list = finder.querySelector('.finder-list');

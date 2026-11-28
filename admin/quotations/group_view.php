@@ -4,6 +4,7 @@ $PAGE_TITLE = 'Group Quotation';
 $NAV = 'gquotes';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/group_quote.php';
+need_feature('group_quotes', 'Group Quotations');   // Enterprise only
 need('quotes.view');
 
 $id = (int) get('id');

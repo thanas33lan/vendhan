@@ -4,6 +4,7 @@ require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/functions.php';
 require_once __DIR__ . '/../../includes/group_quote.php';
 require_login();
+need_feature('group_quotes', 'Group Quotations');   // Enterprise only
 need('quotes.view');
 
 $G = gq_ready() ? gq_load((int) get('id')) : null;

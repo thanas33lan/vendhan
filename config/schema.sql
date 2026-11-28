@@ -653,6 +653,9 @@ CREATE TABLE IF NOT EXISTS licence_keys (
   used_ip          VARCHAR(45) DEFAULT NULL,
   last_try_at      DATETIME DEFAULT NULL,                       -- last refused try (wrong edition, already used …)
   last_try_company VARCHAR(150) DEFAULT NULL,
+  revoked_at       DATETIME DEFAULT NULL,                       -- V028: cancelled at any time, with a reason
+  revoked_reason   VARCHAR(255) DEFAULT NULL,
+  last_seen_at     DATETIME DEFAULT NULL,                       -- V028: last check from the copy that uses the key
   INDEX (edition, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -725,4 +728,21 @@ CREATE TABLE IF NOT EXISTS group_quote_qty (
   party_id    INT NOT NULL,
   qty         DECIMAL(10,3) NOT NULL DEFAULT 0,
   PRIMARY KEY (line_id, party_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- V028 Licence server only: chat between the software provider and a customer copy (see the migration)
+CREATE TABLE IF NOT EXISTS licence_messages (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  key_id      INT NOT NULL,
+  sender      ENUM('customer','admin') NOT NULL,
+  sender_name VARCHAR(100) DEFAULT NULL,
+  body        TEXT DEFAULT NULL,
+  file_name   VARCHAR(190) DEFAULT NULL,
+  file_type   VARCHAR(100) DEFAULT NULL,
+  file_size   INT DEFAULT NULL,
+  file_data   MEDIUMBLOB DEFAULT NULL,
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  read_at     DATETIME DEFAULT NULL,
+  INDEX (key_id, id),
+  CONSTRAINT fk_licence_msg_key FOREIGN KEY (key_id) REFERENCES licence_keys(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

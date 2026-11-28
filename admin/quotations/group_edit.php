@@ -6,6 +6,7 @@ $PAGE_TITLE = $id ? 'Edit Group Quotation' : 'New Group Quotation';
 $NAV = 'gquotes';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/group_quote.php';
+need_feature('group_quotes', 'Group Quotations');   // Enterprise only
 need($id ? 'quotes.edit' : 'quotes.create');
 
 if (!gq_ready()) {

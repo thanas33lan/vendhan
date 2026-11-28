@@ -449,7 +449,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const mini = sb.classList.contains('sidebar-mini');
     if (btn) {
       btn.dataset.hint = mini ? 'Open menu' : 'Collapse menu';
-      btn.setAttribute('aria-label', btn.dataset.hint + ' (Ctrl+B)');
+      btn.setAttribute('aria-label', btn.dataset.hint + (document.documentElement.hasAttribute('data-no-shortcuts') ? '' : ' (Ctrl+B)'));
     }
     // remember only the user's choice, not Hope UI's automatic collapse on small screens
     if (!sb.classList.contains('on-resize')) { try { localStorage.setItem('vendhan.sidebarMini', mini ? '1' : '0'); } catch (e) {} }
@@ -457,6 +457,7 @@ document.addEventListener('DOMContentLoaded', () => {
   new MutationObserver(sync).observe(sb, { attributes: true, attributeFilter: ['class'] });
   sync();
   document.addEventListener('keydown', ev => {
+    if (document.documentElement.hasAttribute('data-no-shortcuts')) return;   // Demo edition
     if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey && (ev.key === 'b' || ev.key === 'B')) {
       ev.preventDefault();
       sb.classList.remove('on-resize');

@@ -17,7 +17,8 @@
     var def = root.getAttribute('data-default-accent') || 'blue';   // green for a grocery shop (includes/header.php)
     var accent = read(KEY_ACCENT, def);
     if (ACCENTS.indexOf(accent) < 0) accent = def;
-    var style = read(KEY_STYLE, 'classic') === 'modern' ? 'modern' : 'classic';   // Classic is the default; Modern when picked
+    var locked = root.getAttribute('data-lock-style');   // Demo edition: Classic only (includes/header.php)
+    var style = locked ? locked : read(KEY_STYLE, 'classic') === 'modern' ? 'modern' : 'classic';   // Classic is the default; Modern when picked
     var classic = style === 'classic';
     var dark = !classic && (mode === 'dark' || (mode === 'auto' && media && media.matches));   // classic is always light
     root.setAttribute('data-style', style);
@@ -27,7 +28,7 @@
     root.setAttribute('data-accent', accent);
     root.style.colorScheme = dark ? 'dark' : 'light';
     root.classList.toggle('no-anim', classic || read(KEY_ANIM, 'on') === 'off');
-    root.classList.toggle('hide-nav-keys', read(KEY_NAVKEYS, 'on') === 'off');
+    root.classList.toggle('hide-nav-keys', root.hasAttribute('data-no-shortcuts') || read(KEY_NAVKEYS, 'on') === 'off');
     if (document.body) markActive(mode, accent, style);
   }
 
@@ -103,7 +104,7 @@
       ev.preventDefault(); ev.stopPropagation();   // keep the dropdown open while choosing
       if (m) write(KEY_MODE, m.getAttribute('data-theme-set'));
       if (a) write(KEY_ACCENT, a.getAttribute('data-accent-set'));
-      if (st) write(KEY_STYLE, st.getAttribute('data-style-set'));
+      if (st && !root.getAttribute('data-lock-style')) write(KEY_STYLE, st.getAttribute('data-style-set'));
       root.classList.add('theme-switching');
       apply();
       setTimeout(function () { root.classList.remove('theme-switching'); }, 350);

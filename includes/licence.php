@@ -28,6 +28,13 @@ const LICENCE_PUBLIC_KEY = '1NZQZqpoUYHD6gjd/MxUpeYYWAX+B7/A56m7C5mOb0w=';
 const LICENCE_ADMIN_USER = 'vendhan';
 /** How long a Demo works before it locks. */
 const DEMO_MINUTES = 60;
+/** A licensed copy asks the licence server whether its key is still good at most this often (seconds) — on page loads. */
+const LICENCE_CHECK_EVERY = 600;
+/** … and open pages ask every minute (admin/api/licence_ping.php), so a cancelled key shows up within about a minute. */
+const LICENCE_PING_EVERY = 60;
+/** Chat uploads: photos and PDFs up to 5 MB. */
+const LICENCE_CHAT_TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif', 'application/pdf' => 'pdf'];
+const LICENCE_CHAT_MAX = 5 * 1024 * 1024;
 
 /** [label, one line, icon, key prefix] */
 const EDITIONS = [
@@ -44,10 +51,15 @@ const EDITION_DENY = [
                        'purchases.scan', 'stock.offers',
                        'reports.sales', 'reports.export', 'items.import', 'site.manage', 'daybills.view', 'daybills.close',
                        'purchases.return', 'purchases.returns_view', 'suppliers.goods', 'stock.free', 'stock.waste',
-                       'reminders.send', 'settings.messages', 'settings.language'],
+                       'reminders.send', 'settings.messages', 'settings.language',
+                       'expenses.view', 'expenses.add', 'expenses.delete'],
 ];
-/** Features that are not a privilege. 'privileges' = Settings → Roles & privileges (custom roles, switches). */
-const EDITION_FEATURES_OFF = ['professional' => ['privileges'], 'demo' => ['privileges']];
+/** Features that are not a privilege. 'privileges' = Settings → Roles & privileges (custom roles, switches);
+ *  'themes' = the Modern style (dark mode, colours, animations) — Demo stays Classic;
+ *  'shortcuts' = keyboard shortcuts (G / N + letter, Ctrl+K, /, ?, Ctrl+B) and their hints;
+ *  'group_quotes' = Group Quotations (one price list for several customers) — Enterprise only. */
+const EDITION_FEATURES_OFF = ['professional' => ['privileges', 'group_quotes'],
+                              'demo'         => ['privileges', 'themes', 'shortcuts', 'group_quotes']];
 /** Counted limits: how many rows a table may have (bills, quotations) and how many logins. Missing = no limit. */
 const EDITION_LIMITS = [
     'professional' => ['users' => 3],
@@ -55,16 +67,36 @@ const EDITION_LIMITS = [
 ];
 /** What each edition card lists in the installer and on the licence page: [text, included?] */
 const EDITION_POINTS = [
-    'demo' => [['Quick Bill, bills & quotations (first 2 each)', true], ['Stock, purchases, customers, suppliers', true],
-               ['Business summary report', true], ['Works for 1 hour', true], ['Data is cleared every night', true],
-               ['Reports downloads, Sales report, website', false], ['Day bills, returns, free & wastage', false]],
+    // the Demo card also lists every page (EDITION_PAGES) as included or not
+    'demo' => [['Works for 1 hour', true], ['Data is cleared every night', true], ['Bills & quotations: first 2 each', true],
+               ['1 login', true], ['Report downloads', false], ['Modern theme & keyboard shortcuts', false]],
     'professional' => [['Unlimited bills & quotations', true], ['Stock, purchases, day bills, returns', true],
                ['Business summary & Sales report', true], ['WhatsApp reminders, website, downloads', true], ['Up to 3 logins', true],
-               ['Roles & privileges', false], ['GST Monthly, Stock, Purchase, Expense & Customer reports', false], ['Bill-photo purchase entry, offers', false]],
+               ['Roles & privileges', false], ['GST Monthly, Stock, Purchase, Expense & Customer reports', false], ['Bill-photo purchase entry, offers', false],
+               ['Group quotations', false]],
     'enterprise' => [['Everything in Professional', true], ['Roles & privileges for your staff', true],
                ['GST Monthly for the accountant', true], ['Stock, Purchase, Expense & Customer reports', true],
-               ['Purchase entry from a bill photo', true], ['Offers (buy N get M free)', true], ['Unlimited logins', true]],
+               ['Purchase entry from a bill photo', true], ['Offers (buy N get M free)', true],
+               ['Group quotations (one price list, many customers)', true], ['Unlimited logins', true]],
 ];
+/** Every page, for the Demo card's "Pages" list: [label, privilege, or 'f:<feature>' for EDITION_FEATURES_OFF]. */
+const EDITION_PAGES = [
+    ['Quick Bill', 'bills.quick'], ['Dashboard', 'dashboard.view'], ['Billing', 'bills.view'], ['Day Bills', 'daybills.view'],
+    ['Quotations', 'quotes.view'], ['Group Quotations', 'f:group_quotes'],
+    ['Stock / products', 'items.view'], ['Import products from CSV', 'items.import'], ['Free & Wastage', 'stock.free'], ['Offers', 'stock.offers'],
+    ['Purchases', 'purchases.view'], ['Purchase from bill photo', 'purchases.scan'], ['Purchase Returns', 'purchases.returns_view'],
+    ['Suppliers', 'suppliers.view'], ['Customers', 'customers.view'], ['WhatsApp reminders', 'reminders.send'], ['Expenses', 'expenses.view'],
+    ['Business summary', 'reports.view'], ['Sales Report', 'reports.sales'], ['Customer Report', 'reports.customers'],
+    ['Purchase Report', 'reports.purchases'], ['Expenses Report', 'reports.expenses'], ['Stock Reports', 'reports.stock'],
+    ['GST Monthly', 'reports.gst'], ['Website', 'site.manage'], ['Settings', 'settings.view'], ['Roles & privileges', 'f:privileges'],
+];
+
+/** Does edition $ed have this page / privilege / 'f:<feature>'? (for any edition, not only this copy's) */
+function edition_offers(string $ed, string $what): bool
+{
+    return str_starts_with($what, 'f:') ? !in_array(substr($what, 2), EDITION_FEATURES_OFF[$ed] ?? [], true)
+                                        : !in_array($what, EDITION_DENY[$ed] ?? [], true);
+}
 
 // ---------------------------------------------------------------- the edition of this copy
 
@@ -120,7 +152,8 @@ function licence_verify_token(string $token, string $installId, string $publicKe
  * Where this copy stands:
  *   edition   demo | professional | enterprise
  *   status    server (the licence server) | active (valid licence) | demo (demo running) | expired (demo time over)
- *             | invalid (a licence is saved but does not check out) | setup (no database / no login yet)
+ *             | invalid (a licence is saved but does not check out) | revoked (the provider cancelled the key: reason)
+ *             | setup (no database / no login yet)
  *   locked    true = every page shows "Site under construction — licence invalid"
  *   left      demo minutes left; key, company, since — of an active licence
  */
@@ -135,8 +168,14 @@ function licence_state(bool $fresh = false): array
         $token = (string) setting('licence_token', '');
         if ($token !== '') {
             $p = licence_verify_token($token, install_id());
-            if ($p) return $st = ['edition' => $p['e'], 'status' => 'active', 'locked' => false, 'left' => null,
-                                  'key' => (string) $p['k'], 'company' => (string) ($p['c'] ?? ''), 'since' => (string) setting('licence_activated_at', '')];
+            if ($p) {
+                $st = ['edition' => $p['e'], 'status' => 'active', 'locked' => false, 'left' => null,
+                       'key' => (string) $p['k'], 'company' => (string) ($p['c'] ?? ''), 'since' => (string) setting('licence_activated_at', '')];
+                // cancelled by the software provider (licence_remote_check): locked until they restore it or a new key is entered
+                $rv = json_decode((string) setting('licence_revoked', ''), true);
+                if (is_array($rv)) $st = ['status' => 'revoked', 'locked' => true, 'reason' => (string) ($rv['reason'] ?? ''), 'revoked_at' => (string) ($rv['at'] ?? '')] + $st;
+                return $st;
+            }
             return $st = ['status' => 'invalid', 'locked' => true, 'left' => 0, 'key' => (string) setting('licence_key', '')] + $st;
         }
         $start = strtotime((string) setting('demo_started_at', ''));
@@ -235,11 +274,22 @@ function licence_guard(): void
     $s = licence_state();
     if ($s['status'] === 'setup') return;
     if ($s['edition'] === 'demo') demo_wipe_if_due();
+    elseif (licence_remote_check(LICENCE_CHECK_EVERY)) $s = licence_state(true);   // the key may have been cancelled / restored
+    if ($s['status'] === 'revoked') {
+        // the shop's admin signs in and talks to the provider on the licence page; every other page goes there
+        $script = (string) ($_SERVER['SCRIPT_NAME'] ?? '');
+        if (str_ends_with($script, '/admin/login.php') || str_ends_with($script, '/admin/logout.php')) return;
+        // signed-in staff go to the licence page; visitors of the public site just see "under construction"
+        if (function_exists('current_user') && current_user() && !str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json') && !str_contains($script, '/api/')) {
+            header('Location: ' . url('activate.php'), true, 302);
+            exit;
+        }
+    }
     if ($s['locked']) licence_lock_page($s);
 }
 
 /** Tables kept by the nightly Demo clean-up (logins, settings, roles); every other table is emptied. */
-const DEMO_KEEP_TABLES = ['schema_migrations', 'users', 'settings', 'permissions', 'roles', 'role_permissions', 'expense_categories', 'licence_keys'];
+const DEMO_KEEP_TABLES = ['schema_migrations', 'users', 'settings', 'permissions', 'roles', 'role_permissions', 'expense_categories', 'licence_keys', 'licence_messages'];
 
 /**
  * A Demo copy (chosen in the installer: setting demo_wipe = 1) is emptied once a day: every bill, product, customer …
@@ -278,7 +328,11 @@ function licence_lock_page(array $s): never
         header('Content-Type: application/json');
         exit(json_encode(['ok' => false, 'error' => 'Licence invalid — enter a licence key at ' . url('activate.php')]));
     }
-    $why = $s['status'] === 'expired' ? 'The demo period of ' . DEMO_MINUTES . ' minutes is over.' : 'The licence of this copy is not valid.';
+    $why = match ($s['status']) {
+        'expired' => 'The demo period of ' . DEMO_MINUTES . ' minutes is over.',
+        'revoked' => 'The licence of this copy has been cancelled.',
+        default   => 'The licence of this copy is not valid.',
+    };
     $shop = company_name();
     ?><!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -413,24 +467,36 @@ function licence_server_url(?array $parsedKey = null): string
     return defined('LICENCE_SERVER_URL') ? trim((string) LICENCE_SERVER_URL) : '';
 }
 
-/** POST to the licence server at $u; returns its JSON answer or ['ok' => false, 'error' => …]. */
-function licence_server_call(string $u, array $req): array
+/**
+ * POST to $u. $req may hold a CURLFile (an upload, sent as multipart — needs curl). Returns [body|false, content type, error].
+ */
+function licence_http(string $u, array $req, int $timeout = 20): array
 {
-    if ($u === '') return ['ok' => false, 'error' => 'This key has no licence server address in it. Ask your software provider for a new key.'];
-    $body = http_build_query($req);
+    $multipart = (bool) array_filter($req, fn($v) => $v instanceof CURLFile);
     if (function_exists('curl_init')) {
         $ch = curl_init($u);
-        curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20,
-                                CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_HTTPHEADER => ['Accept: application/json'], CURLOPT_FOLLOWLOCATION => true]);
+        curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $multipart ? $req : http_build_query($req), CURLOPT_RETURNTRANSFER => true,
+                                CURLOPT_TIMEOUT => $timeout, CURLOPT_CONNECTTIMEOUT => min(8, $timeout), CURLOPT_FOLLOWLOCATION => true]);
         $raw = curl_exec($ch);
+        $type = (string) curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
         $err = curl_error($ch);
         curl_close($ch);
-    } else {
-        $raw = @file_get_contents($u, false, stream_context_create(['http' => ['method' => 'POST', 'timeout' => 20, 'ignore_errors' => true,
-            'header' => "Content-Type: application/x-www-form-urlencoded\r\nAccept: application/json\r\n", 'content' => $body]]));
-        $err = $raw === false ? 'no answer' : '';
+        return [$raw, $type, $err];
     }
-    if ($raw === false || $raw === '') return ['ok' => false, 'error' => 'Could not reach the licence server (' . ($err ?: 'no answer') . '). Check the internet connection and try again.'];
+    if ($multipart) return [false, '', 'sending files needs the PHP curl extension'];
+    $raw = @file_get_contents($u, false, stream_context_create(['http' => ['method' => 'POST', 'timeout' => $timeout, 'ignore_errors' => true,
+        'header' => "Content-Type: application/x-www-form-urlencoded\r\n", 'content' => http_build_query($req)]]));
+    $type = '';
+    foreach ($http_response_header ?? [] as $h) if (stripos($h, 'Content-Type:') === 0) $type = trim(substr($h, 13));
+    return [$raw, $type, $raw === false ? 'no answer' : ''];
+}
+
+/** POST to the licence server at $u; returns its JSON answer or ['ok' => false, 'error' => …]. */
+function licence_server_call(string $u, array $req, int $timeout = 20): array
+{
+    if ($u === '') return ['ok' => false, 'error' => 'This key has no licence server address in it. Ask your software provider for a new key.'];
+    [$raw, , $err] = licence_http($u, $req, $timeout);
+    if ($raw === false || $raw === '') return ['ok' => false, 'offline' => true, 'error' => 'Could not reach the licence server (' . ($err ?: 'no answer') . '). Check the internet connection and try again.'];
     $j = json_decode((string) $raw, true);
     return is_array($j) ? $j : ['ok' => false, 'error' => 'The licence server gave an answer this copy does not understand.'];
 }
@@ -460,6 +526,7 @@ function licence_activate(string $typedKey, string $edition): array
     save_setting('licence_edition', $edition);
     save_setting('licence_activated_at', date('Y-m-d H:i:s'));
     save_setting('demo_wipe', '0');   // a copy that was licensed once is never cleared at night
+    save_setting('licence_revoked', '');   // a new key ends a cancellation
     licence_state(true);
     return [true, edition_label($edition) . ' edition is on. Thank you!'];
 }
@@ -557,13 +624,22 @@ function edition_cards_html(string $current, string $typedKey = '', ?string $err
           <ul class="ed-points">
             <?php foreach (EDITION_POINTS[$ed] as [$t, $yes]): ?><li class="<?= $yes ? '' : 'no' ?>"><i class="bi <?= $yes ? 'bi-check-circle-fill' : 'bi-dash-circle' ?>"></i><?= e($t) ?></li><?php endforeach; ?>
           </ul>
+          <?php if ($ed === 'demo'): ?>
+          <span class="ed-pages-title">Pages</span>
+          <ul class="ed-points ed-pages">
+            <?php foreach (EDITION_PAGES as [$t, $what]): $yes = edition_offers('demo', $what); ?><li class="<?= $yes ? '' : 'no' ?>"><i class="bi <?= $yes ? 'bi-check-circle-fill' : 'bi-dash-circle' ?>"></i><?= e($t) ?></li><?php endforeach; ?>
+          </ul>
+          <?php endif; ?>
         </label>
       <?php endforeach; ?>
     </div>
     <div class="ed-key<?= $current === 'demo' ? ' d-none' : '' ?>" data-ed-key>
       <label class="form-label fw-semibold" for="licKey"><i class="bi bi-key"></i> Licence key for <span data-ed-name><?= e(edition_label($current === 'demo' ? 'professional' : $current)) ?></span></label>
-      <input class="form-control form-control-lg font-monospace text-uppercase ed-key-input<?= $error ? ' is-invalid' : '' ?>" id="licKey" name="licence_key"
-             value="<?= e($typedKey) ?>" placeholder="<?= EDITIONS[$current === 'demo' ? 'professional' : $current][3] ?>-XXXXX-XXXXX-… (paste the whole key)" autocomplete="off" spellcheck="false" maxlength="160">
+      <div class="input-group input-group-lg">
+        <input class="form-control font-monospace text-uppercase ed-key-input<?= $error ? ' is-invalid' : '' ?>" id="licKey" name="licence_key"
+               value="<?= e($typedKey) ?>" placeholder="<?= EDITIONS[$current === 'demo' ? 'professional' : $current][3] ?>-XXXXX-XXXXX-… (paste the whole key)" autocomplete="off" spellcheck="false" maxlength="160">
+        <button type="button" class="btn btn-outline-primary" data-key-paste title="Paste the key you copied" aria-label="Paste licence key"><i class="bi bi-clipboard"></i> Paste</button>
+      </div>
       <?php if ($error): ?><div class="invalid-feedback d-block"><?= e($error) ?></div><?php endif; ?>
       <div class="form-text">Paste the whole key — it also tells this copy where the licence server is. Each key works for one company only and only for its edition.</div>
     </div>
@@ -581,8 +657,190 @@ function edition_cards_html(string $current, string $typedKey = '', ?string $err
         const g = raw.slice(4).match(/.{1,5}/g) || []; inp.value = raw.slice(0, 4) + (g.length ? '-' + g.join('-') : '');
         const p = raw.slice(0, 4), ed = Object.keys(PFX).find(k => PFX[k] === p); if (ed && !box.querySelector('#ed_' + ed).checked) { box.querySelector('#ed_' + ed).checked = true; sync(); }
       });
+      // Paste button: reads the clipboard (works on https:// and localhost; elsewhere the browser does not allow it → Ctrl+V hint)
+      const pb = document.querySelector('[data-key-paste]');
+      if (pb) pb.addEventListener('click', async () => {
+        const hint = () => { inp.focus(); inp.select(); pb.innerHTML = '<i class="bi bi-keyboard"></i> Press Ctrl+V'; setTimeout(() => { pb.innerHTML = '<i class="bi bi-clipboard"></i> Paste'; }, 2500); };
+        if (!navigator.clipboard || !navigator.clipboard.readText) return hint();
+        try {
+          const txt = (await navigator.clipboard.readText()).trim();
+          if (!txt) return hint();
+          inp.value = txt; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.focus();
+          pb.innerHTML = '<i class="bi bi-clipboard-check"></i> Pasted'; setTimeout(() => { pb.innerHTML = '<i class="bi bi-clipboard"></i> Paste'; }, 1500);
+        } catch (e) { hint(); }
+      });
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sync); else sync();   // the submit button comes after this script
     })();
     </script>
     <?php return (string) ob_get_clean();
 }
+
+// ---------------------------------------------------------------- cancelled keys + chat with the software provider
+// Customer copy: licence_remote_check() asks the server (action=check) whether its key is still good — on page loads
+// every LICENCE_CHECK_EVERY seconds, from open pages every LICENCE_PING_EVERY (admin/api/licence_ping.php). Only an
+// explicit "revoked" for this very copy locks it: no internet, a slow server or a key the server does not know
+// changes nothing. The shop's admin then signs in, lands on activate.php and can chat (licence_chat.php → the server).
+// Licence server: messages in licence_messages (V028), files in the database; the manager answers in admin/licence/.
+
+/** This copy's own licence, for talking to the licence server: [api url, core key, install id], or null. */
+function licence_client_auth(): ?array
+{
+    if (licence_is_server() || (string) setting('licence_token', '') === '') return null;
+    $p = licence_key_parse((string) setting('licence_key', ''));
+    $u = $p ? licence_server_url($p) : '';
+    return $u !== '' ? [$u, $p['core'], install_id()] : null;
+}
+
+/** Apply a server answer (check / chat_list) to this copy: cancelled or not, unread messages. True when that changed. */
+function licence_apply_status(array $r): bool
+{
+    if (empty($r['ok']) || !isset($r['status'])) return false;
+    if (isset($r['unread'])) save_setting('licence_chat_unread', (string) max(0, (int) $r['unread']));
+    $before = (string) setting('licence_revoked', '');
+    $after = match ($r['status']) {
+        'revoked' => (string) json_encode(['reason' => mb_substr((string) ($r['reason'] ?? ''), 0, 255), 'at' => (string) ($r['revoked_at'] ?? '')], JSON_UNESCAPED_UNICODE),
+        'active'  => '',
+        default   => $before,   // 'unknown': the server does not know this copy — leave it as it is
+    };
+    if ($after === $before) return false;
+    save_setting('licence_revoked', $after);
+    return true;
+}
+
+/** Ask the licence server about this copy's key, at most every $maxAge seconds. True when the copy's state changed. */
+function licence_remote_check(int $maxAge = LICENCE_CHECK_EVERY): bool
+{
+    $a = licence_client_auth();
+    if (!$a) return false;
+    try {
+        if ($maxAge > 0 && time() - (int) setting('licence_checked_at', '0') < $maxAge) return false;
+        save_setting('licence_checked_at', (string) time());   // also when there is no answer: try again later, not on every page
+        [$u, $key, $iid] = $a;
+        return licence_apply_status(licence_server_call($u, ['action' => 'check', 'key' => $key, 'install_id' => $iid, 'company' => company_name()], 6));
+    } catch (Throwable $e) {
+        return false;   // never stop the shop because of the check
+    }
+}
+
+/** Chat call from this copy to the licence server (chat_list / chat_send). */
+function licence_client_chat(string $action, array $fields = [], int $timeout = 15): array
+{
+    $a = licence_client_auth();
+    if (!$a) return ['ok' => false, 'error' => 'This copy has no licence key yet, so it cannot send messages.'];
+    [$u, $key, $iid] = $a;
+    $r = licence_server_call($u, ['action' => $action, 'key' => $key, 'install_id' => $iid] + $fields, $timeout);
+    if ($action === 'chat_list' && licence_apply_status($r)) { $r['changed'] = true; licence_state(true); }
+    return $r;
+}
+
+/** Is the chat table there (V028)? */
+function licence_chat_ready(): bool
+{
+    static $ok = null;
+    if ($ok === null) { try { scalar("SELECT 1 FROM licence_messages LIMIT 1"); $ok = true; } catch (PDOException $e) { $ok = false; } }
+    return $ok;
+}
+
+/** Server: the key a customer copy speaks for — it must be used by that very copy (key + install id). */
+function licence_server_key_of(array $req): ?array
+{
+    $key = licence_key_normalise((string) ($req['key'] ?? ''));
+    $iid = (string) ($req['install_id'] ?? '');
+    if ($key === '' || !preg_match('/^[a-f0-9]{32}$/', $iid)) return null;
+    $k = one("SELECT * FROM licence_keys WHERE licence_key = ?", [$key]);
+    return $k && !empty($k['used_install_id']) && hash_equals((string) $k['used_install_id'], $iid) ? $k : null;
+}
+
+/** Server: unread messages for the given side ('admin' = sent by the customer, waiting for the provider). */
+function licence_unread(string $forSide, ?int $keyId = null): int
+{
+    if (!licence_chat_ready()) return 0;
+    $from = $forSide === 'admin' ? 'customer' : 'admin';
+    return (int) scalar("SELECT COUNT(*) FROM licence_messages WHERE sender = ? AND read_at IS NULL" . ($keyId ? " AND key_id = " . (int) $keyId : ''), [$from]);
+}
+
+/** Server answer to action=check. */
+function licence_server_check(array $req): array
+{
+    $k = licence_server_key_of($req);
+    if (!$k) return ['ok' => true, 'status' => 'unknown'];
+    if (licence_chat_ready()) q("UPDATE licence_keys SET last_seen_at = NOW() WHERE id = ?", [$k['id']]);
+    return ['ok' => true, 'status' => $k['status'] === 'revoked' ? 'revoked' : 'active', 'reason' => (string) ($k['revoked_reason'] ?? ''),
+            'revoked_at' => (string) ($k['revoked_at'] ?? ''), 'unread' => licence_unread('customer', (int) $k['id'])];
+}
+
+/**
+ * Messages of one key after id $after, as seen by $viewer ('customer' | 'admin'); the other side's messages become read.
+ * 'seen' = the newest of the viewer's own messages the other side has read.
+ */
+function licence_messages_list(int $keyId, string $viewer, int $after): array
+{
+    q("UPDATE licence_messages SET read_at = NOW() WHERE key_id = ? AND sender <> ? AND read_at IS NULL", [$keyId, $viewer]);
+    $out = [];
+    foreach (all("SELECT id, sender, sender_name, body, file_name, file_type, file_size, created_at FROM licence_messages
+                  WHERE key_id = ? AND id > ? ORDER BY id LIMIT 500", [$keyId, $after]) as $m) {
+        $out[] = ['id' => (int) $m['id'], 'mine' => $m['sender'] === $viewer, 'from' => $m['sender'],
+                  'who' => $m['sender'] === 'admin' ? 'Software provider' : ((string) $m['sender_name'] ?: 'Shop'),
+                  'body' => (string) ($m['body'] ?? ''), 'time' => date('d-M h:i A', strtotime($m['created_at'])), 'day' => substr($m['created_at'], 0, 10),
+                  'file' => $m['file_name'] !== null ? ['name' => $m['file_name'], 'type' => $m['file_type'], 'size' => (int) $m['file_size']] : null];
+    }
+    $seen = (int) scalar("SELECT COALESCE(MAX(id), 0) FROM licence_messages WHERE key_id = ? AND sender = ? AND read_at IS NOT NULL", [$keyId, $viewer]);
+    return ['messages' => $out, 'seen' => $seen];
+}
+
+/** Check an uploaded chat file ($_FILES entry). Returns [mime, error]. */
+function licence_chat_file_check(?array $f): array
+{
+    if (!$f || ($f['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) return [null, null];
+    if ($f['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name']) && !is_file($f['tmp_name'])) return [null, 'The file did not upload — try again.'];
+    if ($f['size'] > LICENCE_CHAT_MAX) return [null, 'The file is too big — up to ' . (LICENCE_CHAT_MAX >> 20) . ' MB.'];
+    $mime = (string) (new finfo(FILEINFO_MIME_TYPE))->file($f['tmp_name']);
+    if (!isset(LICENCE_CHAT_TYPES[$mime])) return [null, 'Send a photo (JPG, PNG, WEBP, GIF) or a PDF.'];
+    return [$mime, null];
+}
+
+/** Save a chat message (server). $file: a $_FILES entry or null. Returns [ok, error or new id]. */
+function licence_message_add(int $keyId, string $sender, ?string $name, string $body, ?array $file): array
+{
+    if (!licence_chat_ready()) return [false, 'Messages are not ready on the licence server yet (database update).'];
+    $body = trim(mb_substr(str_replace("\r\n", "\n", $body), 0, 4000));
+    [$mime, $err] = licence_chat_file_check($file);
+    if ($err) return [false, $err];
+    if ($body === '' && !$mime) return [false, 'Type a message or add a photo.'];
+    if ($sender === 'customer' && (int) scalar("SELECT COUNT(*) FROM licence_messages WHERE key_id = ? AND sender = 'customer' AND created_at > NOW() - INTERVAL 1 MINUTE", [$keyId]) >= 20)
+        return [false, 'Too many messages in a minute — wait a moment.'];
+    $fname = null;
+    if ($mime) {
+        $fname = preg_replace('/[^\w.\- ()]+/u', '_', basename((string) $file['name'])) ?: 'file';
+        $fname = mb_substr(pathinfo($fname, PATHINFO_FILENAME), 0, 150) . '.' . LICENCE_CHAT_TYPES[$mime];
+    }
+    $st = db()->prepare("INSERT INTO licence_messages (key_id, sender, sender_name, body, file_name, file_type, file_size, file_data) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+    $st->bindValue(1, $keyId, PDO::PARAM_INT); $st->bindValue(2, $sender); $st->bindValue(3, $name !== null ? mb_substr($name, 0, 100) : null);
+    $st->bindValue(4, $body !== '' ? $body : null); $st->bindValue(5, $fname); $st->bindValue(6, $mime); $st->bindValue(7, $mime ? (int) $file['size'] : null, $mime ? PDO::PARAM_INT : PDO::PARAM_NULL);
+    $st->bindValue(8, $mime ? file_get_contents($file['tmp_name']) : null, $mime ? PDO::PARAM_LOB : PDO::PARAM_NULL);
+    $st->execute();
+    return [true, (int) db()->lastInsertId()];
+}
+
+/** Send a stored chat file to the browser (server side; the caller has checked who may see it). */
+function licence_message_file_out(int $keyId, int $id): never
+{
+    $m = licence_chat_ready() ? one("SELECT file_name, file_type, file_data FROM licence_messages WHERE id = ? AND key_id = ? AND file_name IS NOT NULL", [$id, $keyId]) : null;
+    licence_file_send($m ? (string) $m['file_data'] : null, $m['file_type'] ?? '', $m['file_name'] ?? '');
+}
+
+/** Output a chat file safely: only the allowed types, never sniffed, PDFs and photos open in the browser. */
+function licence_file_send(?string $data, string $type, string $name): never
+{
+    if ($data === null || !isset(LICENCE_CHAT_TYPES[$type])) { http_response_code(404); header('Content-Type: text/plain'); exit('File not found.'); }
+    while (ob_get_level()) ob_end_clean();
+    header('Content-Type: ' . $type);
+    header('Content-Length: ' . strlen($data));
+    header('X-Content-Type-Options: nosniff');
+    if (str_starts_with($type, 'image/')) header("Content-Security-Policy: default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'");
+    header('Cache-Control: private, max-age=86400');
+    header('Content-Disposition: inline; filename="' . str_replace(['"', "\r", "\n"], '', $name) . '"');
+    echo $data;
+    exit;
+}
+

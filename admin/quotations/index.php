@@ -10,7 +10,7 @@ $rows = all("SELECT * FROM quotations WHERE " . implode(' AND ', $w) . " ORDER B
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h4 class="mb-0">Quotations</h4>
-  <div class="d-flex gap-2"><a href="<?= url('admin/quotations/groups.php') ?>" class="btn btn-outline-primary" title="One price list for several customers"><i class="bi bi-grid-3x3-gap"></i> Group Quotations</a>
+  <div class="d-flex gap-2"><?php if (edition_has('group_quotes')): ?><a href="<?= url('admin/quotations/groups.php') ?>" class="btn btn-outline-primary" title="One price list for several customers"><i class="bi bi-grid-3x3-gap"></i> Group Quotations</a><?php endif; ?>
   <?php if (can('quotes.create')): ?><a href="<?= url('admin/quotations/edit.php') ?>" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New Quotation</a><?php endif; ?></div>
 </div>
 <div class="mb-3">

@@ -40,12 +40,14 @@ $statusTxt = match ($S['status']) {
     'server'  => ['Licence server', 'This copy makes and checks the licence keys of every other copy. It is always Enterprise.', 'success', 'bi-hdd-network'],
     'active'  => [edition_label() . ' — licensed', 'Licence ' . $S['key'] . ($S['company'] ? ' · ' . $S['company'] : '') . ($S['since'] ? ' · since ' . date('d-M-Y', strtotime($S['since'])) : ''), 'success', 'bi-patch-check-fill'],
     'demo'    => ['Demo version', $S['left'] . ' minute' . ($S['left'] === 1 ? '' : 's') . ' left. Enter a licence key to keep working without limits.', 'warning', 'bi-hourglass-split'],
+    'revoked' => ['Licence cancelled', 'Your software provider has cancelled the licence of this copy' . (!empty($S['revoked_at']) ? ' on ' . date('d-M-Y h:i A', strtotime($S['revoked_at'])) : '')
+                   . '. Every page is closed until they restore it or you enter a new key. Message them below.', 'danger', 'bi-shield-x'],
     'expired' => ['Demo is over', 'The ' . DEMO_MINUTES . '-minute demo has ended, so the site shows "under construction". Enter a licence key to open it again.', 'danger', 'bi-hourglass-bottom'],
     default   => ['Licence invalid', 'The saved licence does not belong to this copy. Enter your licence key again.', 'danger', 'bi-shield-exclamation'],
 };
 ?>
 <!doctype html>
-<html lang="en" dir="ltr">
+<html lang="en" dir="ltr"<?= edition_has('themes') ? '' : ' data-lock-style="classic"' ?>>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -64,18 +66,26 @@ $statusTxt = match ($S['status']) {
 <main class="setup-wrap setup-wide">
   <div class="setup-brand"><span class="setup-logo"><i class="bi bi-key"></i></span>
     <div><div class="fw-bold fs-5">Licence &amp; edition</div><div class="text-muted small"><?= e(company_name()) ?></div></div>
-    <?php if (current_user()): ?><a class="btn btn-light btn-sm ms-auto" href="<?= url(home_path()) ?>"><i class="bi bi-arrow-left"></i> Back to billing</a><?php endif; ?>
+    <?php if (current_user() && $S['status'] !== 'revoked'): ?><a class="btn btn-light btn-sm ms-auto" href="<?= url(home_path()) ?>"><i class="bi bi-arrow-left"></i> Back to billing</a><?php endif; ?>
   </div>
 
   <?php foreach ($flash as $f): ?><div class="alert alert-<?= e($f['type']) ?>"><?= $f['msg'] ?></div><?php endforeach; ?>
 
   <div class="lic-status lic-status-<?= $statusTxt[2] ?> mb-3">
     <span class="lic-status-ico"><i class="bi <?= $statusTxt[3] ?>"></i></span>
-    <div class="flex-grow-1"><div class="fw-bold"><?= e($statusTxt[0]) ?></div><div class="small"><?= e($statusTxt[1]) ?></div></div>
+    <div class="flex-grow-1"><div class="fw-bold"><?= e($statusTxt[0]) ?></div><div class="small"><?= e($statusTxt[1]) ?></div>
+      <?php if ($S['status'] === 'revoked' && ($S['reason'] ?? '') !== '' && current_user()): /* the reason is for the shop's staff, not visitors */ ?><div class="small mt-1"><strong>Reason:</strong> <?= e($S['reason']) ?></div><?php endif; ?></div>
     <?php if ($S['status'] === 'demo'): $pct = max(3, (int) round(100 * $S['left'] / DEMO_MINUTES)); ?>
       <div class="lic-timer" style="--p:<?= $pct ?>"><span><?= (int) $S['left'] ?><small>min</small></span></div>
     <?php endif; ?>
   </div>
+
+  <?php if ($error): /* also shown under the key box — this one is seen without scrolling down */ ?>
+  <div class="alert alert-danger d-flex align-items-start gap-2 mb-3" role="alert">
+    <i class="bi bi-exclamation-octagon-fill fs-5"></i>
+    <div><div class="fw-bold">Licence key not accepted</div><div class="small"><?= e($error) ?></div></div>
+  </div>
+  <?php endif; ?>
 
   <div class="card setup-card"><div class="card-body p-4">
   <?php if ($S['status'] === 'server'): ?>
@@ -93,7 +103,7 @@ $statusTxt = match ($S['status']) {
       <a class="btn btn-primary btn-lg px-5" href="<?= url(current_user() ? home_path() : 'admin/login.php') ?>">Continue <i class="bi bi-arrow-right"></i></a>
     </div>
   <?php else: ?>
-    <h4 class="mb-1"><?= $S['status'] === 'active' ? 'Change edition' : 'Choose your edition' ?></h4>
+    <h4 class="mb-1"><?= $S['status'] === 'active' ? 'Change edition' : ($S['status'] === 'revoked' ? 'Enter a new licence key' : 'Choose your edition') ?></h4>
     <p class="text-muted mb-4">Pick the edition your licence key is for, type the key and press <strong>Activate</strong>.</p>
     <form method="post" novalidate autocomplete="off">
       <?= csrf_field() ?>
@@ -105,6 +115,27 @@ $statusTxt = match ($S['status']) {
     </form>
   <?php endif; ?>
   </div></div>
+
+  <?php if (licence_client_auth()): /* licensed copy: talk to the software provider (licence_chat.php → licence server) */ ?>
+  <div class="card setup-card mt-3" id="chat"><div class="card-body p-4">
+    <h5 class="mb-1"><i class="bi bi-chat-dots"></i> Message your software provider</h5>
+    <p class="text-muted small mb-3">Questions about your licence, payment or the software — they answer here. You can add a photo or PDF (up to 5 MB).</p>
+    <?php if (current_user() && is_admin()): ?>
+      <div id="licChat"></div>
+      <script src="<?= url('assets/js/licence_chat.js') . '?v=' . filemtime(__DIR__ . '/assets/js/licence_chat.js') ?>"></script>
+      <script>
+      LicenceChat(document.getElementById('licChat'), {
+        url: <?= json_encode(url('licence_chat.php')) ?>, csrf: <?= json_encode(csrf_token()) ?>,
+        emptyText: 'No messages yet. Write to your software provider — the answer shows up here.',
+        onData: r => { if (r.changed) location.reload(); }   // the key was cancelled or restored meanwhile
+      });
+      if (location.hash === '#chat') document.getElementById('chat').scrollIntoView();
+      </script>
+    <?php else: ?>
+      <a class="btn btn-primary" href="<?= url('admin/login.php') ?>"><i class="bi bi-box-arrow-in-right"></i> Sign in as the admin to send a message</a>
+    <?php endif; ?>
+  </div></div>
+  <?php endif; ?>
 </main>
 </body>
 </html>
