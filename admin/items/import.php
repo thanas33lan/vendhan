@@ -136,7 +136,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_FILES['csv']['tmp_name']))
       Format the <code>hsn_code</code> and <code>barcode</code> columns as <b>Text</b> before typing, so Excel keeps leading zeros and long numbers.</span>
   </div>
   <p class="small text-muted mb-1">Columns (first row = these names, any order; only <code>name</code> is required):</p>
-  <div class="table-responsive"><table class="table table-sm small mb-2">
+  <div class="table-responsive"><table class="table table-sm small mb-2" data-no-pager data-no-sort>
     <thead><tr><th>Column</th><th>What to type</th><th>Example</th></tr></thead>
     <tbody>
     <?php foreach ($IMPORT_COLS as [$col, $what, $ex]): ?>

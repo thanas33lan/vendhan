@@ -261,7 +261,7 @@ $finder[] = ['group' => 'More', 'label' => 'Log out', 'href' => url('admin/logou
                   <button type="button" data-style-set="modern"><i class="bi bi-stars"></i> Modern</button>
                   <button type="button" data-style-set="classic"><i class="bi bi-journal-bookmark"></i> Classic</button>
                 </div>
-                <div class="theme-classic-note">Classic: a plain, old-style business look — always light, no animations or effects.</div>
+                <div class="theme-classic-note">Classic (default): a plain, old-style business look — always light, no animations or effects. Pick Modern for dark mode, colours and animations.</div>
                 <div class="theme-modern-only">
                 <div class="theme-label">Mode</div>
                 <div class="theme-modes mb-3">

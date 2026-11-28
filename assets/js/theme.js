@@ -1,5 +1,6 @@
 /* Theme style (modern / classic), mode (light / dark / auto) + accent colour, remembered per browser.
- * Classic = plain business-software look: always light, no animations, no glows / gradients / patterns (theme.css "CLASSIC").
+ * Classic (the default) = plain business-software look: always light, no animations, no glows / gradients / patterns
+ * (theme.css "CLASSIC"). Modern = light / dark / auto, accent colours, animations — once picked in the theme menu.
  * Loaded in <head> without defer so the right theme is set before the page is painted (no white flash).
  * Markup: any [data-theme-set="light|dark|auto"] and [data-accent-set="blue|…"] buttons work as pickers. */
 (function () {
@@ -16,7 +17,7 @@
     var def = root.getAttribute('data-default-accent') || 'blue';   // green for a grocery shop (includes/header.php)
     var accent = read(KEY_ACCENT, def);
     if (ACCENTS.indexOf(accent) < 0) accent = def;
-    var style = read(KEY_STYLE, 'modern') === 'classic' ? 'classic' : 'modern';
+    var style = read(KEY_STYLE, 'classic') === 'modern' ? 'modern' : 'classic';   // Classic is the default; Modern when picked
     var classic = style === 'classic';
     var dark = !classic && (mode === 'dark' || (mode === 'auto' && media && media.matches));   // classic is always light
     root.setAttribute('data-style', style);
