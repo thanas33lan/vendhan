@@ -244,7 +244,8 @@ function customer_statement_pdf_bytes(array $L): string
         <?php if (trim((string) $c['address']) !== ''): ?><div><?= nl2br(e(trim($c['address']))) ?></div><?php endif; ?>
         <?php if ($c['phone']): ?><div>Ph: <?= e($c['phone']) ?></div><?php endif; ?>
         <?php if ($c['gstin']): ?><div>GSTIN: <b class="navy"><?= e($c['gstin']) ?></b></div><?php endif; ?>
-        <?php if ($c['vehicle_no']): ?><div>Vehicle: <?= e($c['vehicle_no']) ?></div><?php endif; ?>
+        <?php require_once __DIR__ . '/vehicles.php'; $vs = array_column(customer_vehicles((int) $c['id']), 'vehicle_no'); ?>
+        <?php if ($vs): ?><div>Vehicle<?= count($vs) > 1 ? 's' : '' ?>: <?= e(implode(', ', $vs)) ?></div><?php endif; ?>
       </div></td>
       <td><div class="box">
         <div class="lbl">Statement Date</div><div class="b" style="margin-top:2pt"><?= $d(today()) ?></div>

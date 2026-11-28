@@ -2,6 +2,7 @@
 $PAGE_TITLE = 'Supplier';
 $NAV = 'suppliers';
 require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/party_files.php';   // photos of old records (opening balance)
 
 $id = (int) get('id');
 need($id ? 'suppliers.edit' : 'suppliers.create');
@@ -22,6 +23,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     else {
         if ($id) { update('suppliers', $data, 'id = :id', ['id' => $id]); flash('Supplier updated.'); }
         else { $id = insert('suppliers', $data); flash('Supplier added.'); }
+        $gone = party_files_delete('supplier', $id, (array) post('remove_file', []));
+        [$added, $bad] = party_files_save_upload('supplier', $id, 'opening_files', (int) $U['id']);
+        if ($added || $gone) flash(($added ? $added . ' photo' . ($added > 1 ? 's' : '') . ' of old records added. ' : '') . ($gone ? $gone . ' removed.' : ''), 'info');
+        foreach ($bad as $m) flash(e($m), 'warning');
         redirect('admin/suppliers/view.php?id=' . $id);
     }
     $s = $data + ['id' => $id];
@@ -29,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $v = fn($k, $d = '') => e($s[$k] ?? $d);
 ?>
 <h4 class="mb-3"><?= $id ? 'Edit Supplier' : 'New Supplier' ?></h4>
-<form method="post" class="card" style="max-width:720px"><div class="card-body">
+<form method="post" class="card" style="max-width:720px" enctype="multipart/form-data"><div class="card-body">
   <?= csrf_field() ?>
   <div class="row g-3">
     <div class="col-md-6"><label class="form-label required">Name</label><input class="form-control" name="name" value="<?= $v('name') ?>" required autofocus></div>
@@ -38,6 +43,8 @@ $v = fn($k, $d = '') => e($s[$k] ?? $d);
     <div class="col-md-2"><label class="form-label">State Code</label><input class="form-control" name="state_code" value="<?= $v('state_code') ?>"></div>
     <div class="col-md-4"><label class="form-label">Opening Balance (₹)</label><input class="form-control num" name="opening_balance" value="<?= $v('opening_balance', '0') ?>">
       <small class="text-muted">+ve = you owe them</small></div>
+    <div class="col-md-6"><label class="form-label">Old records <span class="fw-normal text-muted">(photos behind the opening balance)</span></label>
+      <?= party_files_input_html('supplier', (int) $id) ?></div>
     <div class="col-12"><label class="form-label">Address</label><textarea class="form-control" name="address" rows="2"><?= $v('address') ?></textarea></div>
   </div>
   <hr><button class="btn btn-primary">Save</button>

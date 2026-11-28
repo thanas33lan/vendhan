@@ -4,6 +4,8 @@ $NAV = 'customers';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/customer_ledger.php';
 require_once __DIR__ . '/../../includes/party.php';   // also a supplier: one account
+require_once __DIR__ . '/../../includes/vehicles.php';
+require_once __DIR__ . '/../../includes/party_files.php';
 
 $id = (int) get('id');
 $c  = one("SELECT * FROM customers WHERE id = ?", [$id]);
@@ -95,7 +97,9 @@ $timeline['all'] = !$R['from'];   // "All dates": pending = account opening bala
 $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => company_name(), '{amount}' => money(max(0, $bal)), '{phone}' => setting('company_phone', '')]);
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
-  <div><h4 class="mb-0"><?= e($c['name']) ?> <?= customer_type_badge($c['customer_type']) ?><?php if (!empty($c['day_bill'])): ?> <span class="badge badge-soft-warning fs-6" title="GST bills go as receipts of the DIRECT CUSTOMERS day bill">Day bill</span><?php endif; ?> <span class="text-muted fs-6"><?= e($c['phone']) ?> <?= e($c['vehicle_no']) ?></span></h4>
+  <div><h4 class="mb-0"><?= e($c['name']) ?> <?= customer_type_badge($c['customer_type']) ?><?php if (!empty($c['day_bill'])): ?> <span class="badge badge-soft-warning fs-6" title="GST bills go as receipts of the DIRECT CUSTOMERS day bill">Day bill</span><?php endif; ?> <span class="text-muted fs-6"><?= e($c['phone']) ?></span></h4>
+    <?php $vehicles = customer_vehicles($id); if ($vehicles): ?><div class="veh-chips"><?php foreach ($vehicles as $vh): ?><span class="veh-chip" title="<?= e($vh['model']) ?>"><i class="bi bi-<?= is_grocery() ? 'truck' : 'bus-front' ?>"></i> <?= e($vh['vehicle_no']) ?><?= $vh['model'] ? ' <small>' . e($vh['model']) . '</small>' : '' ?></span><?php endforeach; ?>
+      <?php if (count($vehicles) > 1): ?><span class="small text-muted"><?= count($vehicles) ?> vehicles</span><?php endif; ?></div><?php endif; ?>
     <?php if (trim((string) $c['legal_name']) !== ''): ?><div class="small text-muted">Legal name: <strong><?= e($c['legal_name']) ?></strong></div>
     <?php elseif ($c['customer_type'] === 'dealer'): ?><div class="small text-danger"><i class="bi bi-exclamation-circle"></i> Legal name missing — <a href="<?= url('admin/customers/edit.php?id=' . $c['id']) ?>">add it</a> for GST bills.</div><?php endif; ?></div>
   <div>
@@ -297,6 +301,12 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
       </div>
     </div>
 
+    <?php $oldRecs = party_files('customer', $id); if ($oldRecs || (float) $c['opening_balance'] != 0): ?>
+    <div class="card mb-3"><div class="card-header d-flex justify-content-between align-items-center"><span><i class="bi bi-images"></i> Old records</span>
+      <?php if (can('customers.edit')): ?><a class="small" href="<?= url('admin/customers/edit.php?id=' . $id) ?>"><?= $oldRecs ? 'Add / remove' : 'Add photos' ?></a><?php endif; ?></div>
+      <div class="card-body py-2"><div class="small text-muted mb-1">Opening balance <?= inr($c['opening_balance']) ?><?= $oldRecs ? ' · ' . count($oldRecs) . ' photo' . (count($oldRecs) > 1 ? 's' : '') : ' · no photos yet' ?></div>
+        <?= party_files_thumbs_html($oldRecs) ?></div></div>
+    <?php endif; ?>
     <div class="card">
       <div class="card-header d-flex justify-content-between"><span>Service Reminders</span></div>
       <div class="table-responsive"><table class="table table-sm mb-0">
@@ -325,7 +335,8 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
           <div class="col-6"><label class="form-label">Type</label><select class="form-select" name="service_type">
             <option value="oil">Engine Oil</option><option value="battery">Battery</option><option value="tyre">Tyre</option><option value="general">General Service</option></select></div>
           <div class="col-6"><label class="form-label">Due Date</label><input type="date" class="form-control" name="due_date" value="<?= date('Y-m-d', strtotime('+3 months')) ?>" required></div>
-          <div class="col-6"><label class="form-label">Vehicle</label><input class="form-control" name="vehicle_no" value="<?= e($c['vehicle_no']) ?>"></div>
+          <div class="col-6"><label class="form-label">Vehicle</label><input class="form-control text-uppercase" name="vehicle_no" value="<?= e($c['vehicle_no']) ?>" list="custVehicles">
+            <datalist id="custVehicles"><?php foreach ($vehicles as $vh): ?><option value="<?= e($vh['vehicle_no']) ?>"><?= e($vh['model']) ?></option><?php endforeach; ?></datalist></div>
           <div class="col-6"><label class="form-label">Last Service</label><input type="date" class="form-control" name="last_service_date"></div>
           <div class="col-12"><button class="btn btn-outline-primary w-100"><i class="bi bi-plus"></i> Add Reminder</button></div>
         </form><?php endif; ?>

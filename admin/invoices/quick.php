@@ -294,7 +294,8 @@ function renderDues() {
       <div class="qb-due-amt ${bal > 0.5 ? 'is-due' : 'is-clear'}"><span>${bal > 0.5 ? 'Pending dues' : (bal < -0.5 ? 'Advance' : 'No dues')}</span><strong>${rupee(Math.abs(bal))}</strong></div>
       <div class="qb-dues-facts small">`;
   if (c.phone || c.whatsapp) html += `<div><i class="bi bi-telephone"></i> ${escHtml(c.whatsapp || c.phone)}</div>`;
-  if (c.vehicle_no) html += `<div><i class="bi bi-car-front"></i> ${escHtml(c.vehicle_no)}</div>`;
+  const vehs = (c.vehicles && c.vehicles.length ? c.vehicles : [c.vehicle_no]).filter(Boolean);
+  if (vehs.length) html += `<div><i class="bi bi-car-front"></i> ${escHtml(vehs.slice(0, 6).join(', '))}${vehs.length > 6 ? ` <span class="text-muted">+${vehs.length - 6} more</span>` : ''}</div>`;
   if (c.gstin) html += `<div><i class="bi bi-building"></i> ${escHtml(c.gstin)}</div>`;
   if (c.last_payment) html += `<div><i class="bi bi-cash-coin"></i> Last paid ${rupee(c.last_payment.amount)} on ${fmtD(c.last_payment.paid_on)}</div>`;
   if (c.last_bill_row) html += `<div><i class="bi bi-receipt"></i> Last bill ${fmtD(c.last_bill_row.invoice_date)} · ${rupee(c.last_bill_row.total)} · ${c.bill_count} bills</div>`;

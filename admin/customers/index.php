@@ -9,9 +9,11 @@ $ctype = get('type');
 $sort = get('sort') === 'name' ? 'name' : 'new';   // default: last added first
 $where = ['1=1']; $params = [];
 if (in_array($ctype, ['retail', 'dealer'], true)) { $where[] = 'customer_type = :ct'; $params['ct'] = $ctype; }
-if ($search !== '') { $where[] = '(name LIKE :s1 OR phone LIKE :s2 OR whatsapp LIKE :s3 OR vehicle_no LIKE :s4 OR legal_name LIKE :s5)'; $params['s1'] = $params['s2'] = $params['s3'] = $params['s4'] = $params['s5'] = "%$search%"; }
+require_once APP_ROOT . '/includes/vehicles.php';
+if ($search !== '') { $where[] = '(name LIKE :s1 OR phone LIKE :s2 OR whatsapp LIKE :s3 OR vehicle_no LIKE :s4 OR legal_name LIKE :s5' . vehicle_search_sql('customers', ':s6') . ')'; $params['s1'] = $params['s2'] = $params['s3'] = $params['s4'] = $params['s5'] = "%$search%"; if (vehicles_ready()) $params['s6'] = "%$search%"; }
 
 $rows = all("SELECT * FROM customers WHERE " . implode(' AND ', $where) . " ORDER BY " . ($sort === 'name' ? 'name, id' : 'created_at DESC, id DESC') . " LIMIT 500", $params);
+$vehMap = customer_vehicles_map(array_column($rows, 'id'));   // customers with more than one vehicle
 $list = [];
 foreach ($rows as $c) {
     $bal = customer_balance((int) $c['id']);
@@ -48,7 +50,8 @@ $totalPending = array_sum(array_map(fn($c) => max(0, $c['bal']), $list));
       <tr>
         <td><a href="<?= url('admin/customers/view.php?id=' . $c['id']) ?>" class="fw-semibold"><?= e($c['name']) ?></a> <?= customer_type_badge($c['customer_type']) ?><?php if (trim((string) $c['legal_name']) !== '' && strcasecmp(trim($c['legal_name']), $c['name']) !== 0): ?><br><small class="text-muted"><?= e($c['legal_name']) ?></small><?php endif; ?></td>
         <td><?= e($c['phone']) ?></td>
-        <td><?= e($c['vehicle_no']) ?> <span class="text-muted small"><?= e($c['vehicle_model']) ?></span></td>
+        <?php $vs = $vehMap[(int) $c['id']] ?? []; ?>
+        <td><?= e($c['vehicle_no']) ?> <span class="text-muted small"><?= e($c['vehicle_model']) ?></span><?php if (count($vs) > 1): ?> <span class="badge bg-soft-primary text-primary" title="<?= e(implode(', ', $vs)) ?>">+<?= count($vs) - 1 ?> more</span><?php endif; ?></td>
         <td><?= e($c['gstin']) ?></td>
         <td class="text-nowrap small"><?php $ts = strtotime($c['created_at']); ?><?= date('d-M-Y', $ts) ?><?php if (date('H:i:s', $ts) !== '00:00:00'): ?> <span class="text-muted"><?= date('h:i A', $ts) ?></span><?php endif; ?></td>
         <td class="num <?= $c['bal'] > 0.5 ? 'text-danger fw-semibold' : ($c['bal'] < -0.5 ? 'text-success' : '') ?>"><?= money($c['bal']) ?></td>

@@ -2,13 +2,17 @@
 $PAGE_TITLE = 'Customer';
 $NAV = 'customers';
 require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/vehicles.php';      // many vehicles per customer
+require_once __DIR__ . '/../../includes/party_files.php';   // photos of old records (opening balance)
 
 $id = (int) get('id');
 need($id ? 'customers.edit' : 'customers.create');
 $c  = $id ? one("SELECT * FROM customers WHERE id = ?", [$id]) : null;
 if ($id && !$c) { flash('Customer not found', 'danger'); redirect('admin/customers/index.php'); }
 
+$vehicles = $id ? customer_vehicles($id) : [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $vehicles = vehicles_from_post((array) post('vehicle_no', []), (array) post('vehicle_model', []));
     $data = [
         'name'          => trim(post('name')),
         'legal_name'    => trim(post('legal_name')) ?: null,
@@ -19,8 +23,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'gstin'         => trim(post('gstin')) ?: null,
         'state_code'    => trim(post('state_code')) ?: null,
         'address'       => trim(post('address')) ?: null,
-        'vehicle_no'    => strtoupper(trim(post('vehicle_no'))) ?: null,
-        'vehicle_model' => trim(post('vehicle_model')) ?: null,
+        'vehicle_no'    => $vehicles[0]['vehicle_no'] ?? null,   // the first vehicle; all of them go to customer_vehicles
+        'vehicle_model' => $vehicles[0]['model'] ?? null,
         'opening_balance' => num(post('opening_balance')),
         'active'        => 1,
     ];
@@ -37,6 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             db()->beginTransaction();
             try {
                 update('customers', $data, 'id = :id', ['id' => $id]);
+                save_customer_vehicles($id, $vehicles);
                 $synced = sync_customer_to_bills($id, $c, $data);
                 db()->commit();
             } catch (Throwable $ex) {
@@ -47,7 +52,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                   $synced['quotes'] ? $synced['quotes'] . ' quotation' . ($synced['quotes'] > 1 ? 's' : '') : '']);
             flash('Customer updated.' . ($more ? ' Name / phone also updated on ' . implode(' and ', $more) . '.' : ''));
         }
-        else { $id = insert('customers', $data); flash('Customer added.'); }
+        else { $id = insert('customers', $data); save_customer_vehicles($id, $vehicles); flash('Customer added.'); }
+        // photos of old records behind the opening balance
+        $gone = party_files_delete('customer', $id, (array) post('remove_file', []));
+        [$added, $bad] = party_files_save_upload('customer', $id, 'opening_files', (int) $U['id']);
+        if ($added || $gone) flash(($added ? $added . ' photo' . ($added > 1 ? 's' : '') . ' of old records added. ' : '') . ($gone ? $gone . ' removed.' : ''), 'info');
+        foreach ($bad as $m) flash(e($m), 'warning');
         redirect('admin/customers/view.php?id=' . $id);
     }
     $c = $data + ['id' => $id];
@@ -55,7 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $v = fn($k, $d = '') => e($c[$k] ?? $d);
 ?>
 <h4 class="mb-3"><?= $id ? 'Edit Customer' : 'New Customer' ?></h4>
-<form method="post" class="card" style="max-width:820px"><div class="card-body">
+<form method="post" class="card" style="max-width:820px" enctype="multipart/form-data"><div class="card-body">
   <?= csrf_field() ?>
   <div class="row g-3">
     <div class="col-12"><label class="form-label d-block">Customer Type</label>
@@ -78,11 +88,15 @@ $v = fn($k, $d = '') => e($c[$k] ?? $d);
     <div class="col-md-3"><label class="form-label">WhatsApp</label><input class="form-control" name="whatsapp" value="<?= $v('whatsapp') ?>" placeholder="if different"></div>
     <div class="col-md-4"><label class="form-label">GSTIN</label><input class="form-control" name="gstin" value="<?= $v('gstin') ?>"></div>
     <div class="col-md-2"><label class="form-label">State Code</label><input class="form-control" name="state_code" value="<?= $v('state_code') ?>" placeholder="33"></div>
-    <div class="col-md-3"><label class="form-label">Vehicle No.</label><input class="form-control text-uppercase" name="vehicle_no" value="<?= $v('vehicle_no') ?>"></div>
-    <?php if (!is_grocery()): ?><div class="col-md-3"><label class="form-label">Vehicle Model</label><input class="form-control" name="vehicle_model" value="<?= $v('vehicle_model') ?>"></div><?php else: ?><input type="hidden" name="vehicle_model" value="<?= $v('vehicle_model') ?>"><?php endif; ?>
+    <?php if (!is_grocery()): ?>
+    <div class="col-12"><label class="form-label">Vehicles <span class="fw-normal text-muted">(a school or transport customer can have many — press + to add)</span></label>
+      <?= vehicles_input_html($vehicles) ?></div>
+    <?php else: foreach ($vehicles as $vh): ?><input type="hidden" name="vehicle_no[]" value="<?= e($vh['vehicle_no']) ?>"><input type="hidden" name="vehicle_model[]" value="<?= e($vh['model']) ?>"><?php endforeach; endif; ?>
     <div class="col-12"><label class="form-label">Address</label><textarea class="form-control" name="address" rows="2"><?= $v('address') ?></textarea></div>
     <div class="col-md-3"><label class="form-label">Opening Balance (₹)</label><input class="form-control num" name="opening_balance" value="<?= $v('opening_balance', '0') ?>">
       <small class="text-muted">+ve = customer owes you</small></div>
+    <div class="col-md-9"><label class="form-label">Old records <span class="fw-normal text-muted">(photos behind the opening balance)</span></label>
+      <?= party_files_input_html('customer', (int) $id) ?></div>
   </div>
   <hr>
   <button class="btn btn-primary">Save</button>

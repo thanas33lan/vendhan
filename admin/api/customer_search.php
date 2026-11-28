@@ -5,6 +5,7 @@
 //   ?id=<customer id>            -> one customer with the dues summary: unpaid bills, last payment, last bill
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../../includes/vehicles.php';
 require_login();
 header('Content-Type: application/json');
 
@@ -37,6 +38,7 @@ if ($id) {
          ) x ORDER BY paid_on DESC, created_at DESC LIMIT 1", ['a' => $id, 'b' => $id]);
     $c['last_bill_row'] = one("SELECT id, invoice_no, invoice_date, total FROM invoices WHERE customer_id = ? ORDER BY invoice_date DESC, id DESC LIMIT 1", [$id]);
     $c['bill_count'] = (int) scalar("SELECT COUNT(*) FROM invoices WHERE customer_id = ?", [$id]);
+    $c['vehicles'] = array_column(customer_vehicles($id), 'vehicle_no');
     echo json_encode($c);
     exit;
 }
@@ -47,8 +49,14 @@ if ($term === '') {
     $rows = all(CUST_SQL . " WHERE c.active = 1 AND c.id <> ? HAVING balance > 0.5 ORDER BY balance DESC LIMIT 8", [(int) get('skip')]);
 } else {
     $like = '%' . $term . '%';
-    $rows = all(CUST_SQL . " WHERE c.active = 1 AND (c.name LIKE :a OR c.legal_name LIKE :b OR c.phone LIKE :c OR c.whatsapp LIKE :d OR c.vehicle_no LIKE :e)
+    $rows = all(CUST_SQL . " WHERE c.active = 1 AND (c.name LIKE :a OR c.legal_name LIKE :b OR c.phone LIKE :c OR c.whatsapp LIKE :d OR c.vehicle_no LIKE :e" . vehicle_search_sql('c', ':f') . ")
         ORDER BY (c.name LIKE :starts) DESC, c.name LIMIT 12",
-        ['a' => $like, 'b' => $like, 'c' => $like, 'd' => $like, 'e' => $like, 'starts' => $term . '%']);
+        ['a' => $like, 'b' => $like, 'c' => $like, 'd' => $like, 'e' => $like, 'starts' => $term . '%'] + (vehicles_ready() ? ['f' => $like] : []));
+    $vm = customer_vehicles_map(array_column($rows, 'id'));
+    foreach ($rows as &$r) {   // a school with many buses: show the vehicle that matched
+        $r['vehicles'] = $vm[(int) $r['id']] ?? [];
+        foreach ($r['vehicles'] as $vno) if (stripos($vno, $term) !== false) { $r['vehicle_no'] = $vno; break; }
+    }
+    unset($r);
 }
 echo json_encode($rows);

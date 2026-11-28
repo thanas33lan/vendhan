@@ -15,7 +15,8 @@ $F = [$R['sql_from'], $R['sql_to']];
 $W = ['1 = 1']; $P = [];
 if ($cid = (int) get('customer')) { $W[] = 'c.id = ?'; $P[] = $cid; }
 if (in_array(get('type'), ['retail', 'dealer'], true)) { $W[] = 'c.customer_type = ?'; $P[] = get('type'); }
-if (($q = trim((string) get('q'))) !== '') { $W[] = '(c.name LIKE ? OR c.phone LIKE ? OR c.whatsapp LIKE ? OR c.vehicle_no LIKE ?)'; array_push($P, "%$q%", "%$q%", "%$q%", "%$q%"); }
+require_once APP_ROOT . '/includes/vehicles.php';
+if (($q = trim((string) get('q'))) !== '') { $W[] = '(c.name LIKE ? OR c.phone LIKE ? OR c.whatsapp LIKE ? OR c.vehicle_no LIKE ?' . vehicle_search_sql('c') . ')'; array_push($P, "%$q%", "%$q%", "%$q%", "%$q%"); if (vehicles_ready()) $P[] = "%$q%"; }
 $show = in_array(get('show'), ['dues', 'active', 'advance'], true) ? get('show') : '';
 
 $rows = all("SELECT c.id, c.name, c.phone, c.customer_type, c.created_at, c.opening_balance,

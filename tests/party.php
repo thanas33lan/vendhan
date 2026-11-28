@@ -104,5 +104,14 @@ test('statement PDF: builds, totals add up to the closing balance, set off cance
     ok(str_ends_with(party_statement_pdf_name($L), '_account_statement_upto_' . strtolower(date('d_M_Y')) . '.pdf'), party_statement_pdf_name($L));
 });
 
+test('WhatsApp message: totals, net balance line, phone', function () use ($cid, $sid) {
+    $L = party_ledger($cid, $sid, '', '');
+    $m = party_whatsapp_text($L);
+    foreach (['Dear Ayyanar Traders,', 'Our sales & goods to you: Rs.1,800.00', 'Our purchases & goods from you: Rs.5,000.00', 'Received from you: Rs.500.00',
+              'Paid to you: Rs.2,000.00', 'Set off (sales against purchases): Rs.1,000.00', '*Balance payable to you: Rs.2,700.00*', 'statement PDF is attached'] as $want)
+        ok(str_contains($m, $want), "message lacks: $want\n$m");
+    eq(party_whatsapp_phone($L), '9876500001', 'customer phone (copied from the supplier)');
+});
+
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

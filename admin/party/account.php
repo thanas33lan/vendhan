@@ -80,6 +80,7 @@ $canSet = can('payments.receive') && can('suppliers.pay');
     <?php if (can('suppliers.goods')): ?><a class="btn btn-outline-success" href="<?= url('admin/suppliers/goods.php?supplier_id=' . $sid) ?>"><i class="bi bi-box-arrow-right"></i> Give goods</a><?php endif; ?>
     <?php if (can('purchases.create')): ?><a class="btn btn-outline-primary" href="<?= url('admin/purchases/edit.php?supplier_id=' . $sid) ?>"><i class="bi bi-truck"></i> Purchase</a><?php endif; ?>
     <?php $pdfQs = 'supplier_id=' . $sid . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to']); ?>
+    <?php if (can('reminders.send')): ?><button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#waModal"><i class="bi bi-whatsapp"></i> WhatsApp</button><?php endif; ?>
     <a class="btn btn-outline-danger" target="_blank" href="<?= url('admin/party/statement_pdf.php?' . $pdfQs) ?>"><i class="bi bi-file-earmark-pdf"></i> Statement PDF</a>
     <a class="btn btn-outline-secondary" href="<?= url('admin/party/statement_pdf.php?' . $pdfQs . '&dl=1') ?>" title="Download PDF"><i class="bi bi-download"></i></a>
     <button class="btn btn-outline-secondary" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>
@@ -166,4 +167,62 @@ $canSet = can('payments.receive') && can('suppliers.pay');
     <?php endif; ?>
   </div>
 </div>
+<?php if (can('reminders.send')):
+  $waPhone = party_whatsapp_phone($L);
+  $waBase = $waPhone !== '' && wa_link($waPhone, '') !== '#' ? wa_link($waPhone, '') : 'https://wa.me/?text=';
+  $pdfName = party_statement_pdf_name($L); ?>
+<!-- WhatsApp: the account statement PDF + a summary message -->
+<div class="modal fade" id="waModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+    <div class="modal-header py-2"><h6 class="modal-title"><i class="bi bi-whatsapp text-success"></i> Send account statement — <?= e($L['customer']['name']) ?></h6>
+      <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-body">
+      <div class="d-flex align-items-center gap-2 p-2 mb-2 rounded border bg-light-subtle">
+        <i class="bi bi-file-earmark-pdf-fill text-danger fs-3"></i>
+        <div class="flex-grow-1 small"><div class="fw-semibold text-break"><?= e($pdfName) ?></div><div class="text-muted"><?= e($R['label']) ?> · net <?= e(party_net_text($L['closing'])) ?></div></div>
+        <a class="btn btn-sm btn-outline-secondary" target="_blank" href="<?= url('admin/party/statement_pdf.php?' . $pdfQs) ?>" title="Open the PDF"><i class="bi bi-eye"></i></a>
+      </div>
+      <div class="small mb-2"><?= $waPhone !== '' ? 'To <strong>' . e($waPhone) . '</strong>' : '<span class="text-warning"><i class="bi bi-exclamation-triangle"></i> No phone number saved — you choose the chat in WhatsApp.</span>' ?></div>
+      <label class="form-label small mb-1" for="waText">Message (sent with the PDF)</label>
+      <textarea class="form-control form-control-sm" id="waText" rows="11"><?= e(party_whatsapp_text($L)) ?></textarea>
+      <div class="small text-muted mt-2" id="waHint"></div>
+    </div>
+    <div class="modal-footer py-2">
+      <a class="btn btn-sm btn-outline-secondary me-auto" href="<?= url('admin/party/statement_pdf.php?' . $pdfQs . '&dl=1') ?>"><i class="bi bi-download"></i> PDF</a>
+      <button type="button" class="btn btn-sm btn-success" id="waSend"><i class="bi bi-whatsapp"></i> Send on WhatsApp</button>
+    </div>
+  </div></div>
+</div>
+<script>
+// Phones: share the PDF + message straight to WhatsApp. Computers: the PDF is downloaded and the chat opens with the
+// message — attach the PDF there (📎 → Document).
+(() => {
+  const PDF = <?= json_encode(url('admin/party/statement_pdf.php?' . $pdfQs)) ?>, NAME = <?= json_encode($pdfName) ?>, WA = <?= json_encode($waBase) ?>;
+  const btn = document.getElementById('waSend'), hint = document.getElementById('waHint');
+  let blob = null;
+  const getPdf = async () => {
+    if (blob) return blob;
+    const r = await fetch(PDF, { credentials: 'same-origin' });
+    if (!r.ok || !(r.headers.get('content-type') || '').includes('pdf')) throw new Error('The statement PDF could not be made.');
+    return blob = await r.blob();
+  };
+  btn.addEventListener('click', async () => {
+    const msg = document.getElementById('waText').value, label = btn.innerHTML;
+    btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Preparing…';
+    try {
+      const file = new File([await getPdf()], NAME, { type: 'application/pdf' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], text: msg }); return; } catch (e) { if (e.name === 'AbortError') return; }
+      }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = NAME;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      window.open(WA + encodeURIComponent(msg), '_blank');
+      hint.innerHTML = '<i class="bi bi-paperclip"></i> PDF saved to Downloads — in the WhatsApp chat attach it (📎 → Document), then send.';
+    } catch (e) {
+      hint.innerHTML = '<span class="text-danger"><i class="bi bi-exclamation-triangle"></i> ' + e.message + '</span>';
+    } finally { btn.disabled = false; btn.innerHTML = label; }
+  });
+})();
+</script>
+<?php endif; ?>
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>

@@ -345,3 +345,33 @@ function party_statement_pdf_bytes(array $L): string
     $canvas->page_text($canvas->get_width() - 98, $canvas->get_height() - 24, 'Page {PAGE_NUM} of {PAGE_COUNT}', $font, 6.5, [0.42, 0.45, 0.5]);
     return $pdf->output();
 }
+
+/** WhatsApp number of a party: the customer's WhatsApp / phone, else the supplier's phone ('' when none). */
+function party_whatsapp_phone(array $L): string
+{
+    return (string) ($L['customer']['whatsapp'] ?: ($L['customer']['phone'] ?: ($L['supplier']['phone'] ?? '')));
+}
+
+/** Message sent with the account statement PDF on WhatsApp (editable before sending). */
+function party_whatsapp_text(array $L): string
+{
+    $T = party_ledger_totals($L);
+    $d = fn($x) => date('d-M-Y', strtotime($x));
+    $rs = fn($n) => 'Rs.' . money(abs($n));
+    $period = $L['from'] ? $d($L['from']) . ' to ' . $d($L['to'] ?: today()) : 'up to ' . $d($L['to'] ?: today());
+    $net = $L['closing'];
+    $lines = ['Dear ' . $L['customer']['name'] . ',', 'Account statement from ' . company_name() . ' (' . $period . '):', ''];
+    if (abs($L['opening']) > 0.005) $lines[] = 'Opening balance: ' . $rs($L['opening']) . ($L['opening'] > 0 ? ' (payable by you)' : ' (payable to you)');
+    if ($T['sales'] + $T['goods_given'] > 0.005) $lines[] = 'Our sales & goods to you: ' . $rs($T['sales'] + $T['goods_given']);
+    if ($T['purchases'] + $T['goods_got'] > 0.005) $lines[] = 'Our purchases & goods from you: ' . $rs($T['purchases'] + $T['goods_got']);
+    if ($T['received'] > 0.005) $lines[] = 'Received from you: ' . $rs($T['received']);
+    if ($T['paid'] > 0.005) $lines[] = 'Paid to you: ' . $rs($T['paid']);
+    if ($T['setoff'] > 0.005) $lines[] = 'Set off (sales against purchases): ' . $rs($T['setoff']);
+    $lines[] = abs($net) < 0.5 ? '*Account settled — no balance.*'
+             : ($net > 0 ? '*Balance payable by you: ' . $rs($net) . '*' : '*Balance payable to you: ' . $rs($net) . '*');
+    if ($net > 0.5 && ($upi = trim((string) setting('upi_id', ''))) !== '') $lines[] = 'UPI: ' . $upi;
+    $lines[] = '';
+    $lines[] = 'The full statement PDF is attached.';
+    $lines[] = '— ' . company_name() . (($ph = trim((string) setting('company_phone', ''))) !== '' ? ', ' . $ph : '');
+    return implode("\n", $lines);
+}

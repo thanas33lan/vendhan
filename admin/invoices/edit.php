@@ -277,8 +277,9 @@ if ($edit) [$editRows, $editExtra] = bill_form_lines($edit, all("SELECT * FROM i
         <?php else: ?>
         <option value="">Walk-in / New</option>
         <?php endif; ?>
+        <?php require_once APP_ROOT . '/includes/vehicles.php'; $vehMap = customer_vehicles_map(array_column($customers, 'id')); ?>
         <?php foreach ($customers as $c): ?>
-          <option value="<?= $c['id'] ?>" data-phone="<?= e($c['whatsapp'] ?: $c['phone']) ?>" data-state="<?= e($c['state_code']) ?>" data-vehicle="<?= e($c['vehicle_no']) ?>" data-type="<?= e($c['customer_type']) ?>" data-daybill="<?= $c['day_bill'] && trim((string) $c['gstin']) === '' ? 1 : 0 ?>" <?= $preCust === (int) $c['id'] ? 'selected' : '' ?>>
+          <option value="<?= $c['id'] ?>" data-vehicles="<?= e(implode('|', $vehMap[(int) $c['id']] ?? [])) ?>" data-phone="<?= e($c['whatsapp'] ?: $c['phone']) ?>" data-state="<?= e($c['state_code']) ?>" data-vehicle="<?= e($c['vehicle_no']) ?>" data-type="<?= e($c['customer_type']) ?>" data-daybill="<?= $c['day_bill'] && trim((string) $c['gstin']) === '' ? 1 : 0 ?>" <?= $preCust === (int) $c['id'] ? 'selected' : '' ?>>
             <?= e($c['name']) ?><?= $c['customer_type'] === 'dealer' ? ' [' . biz('dealer') . ']' : '' ?><?= $c['phone'] ? ' · ' . e($c['phone']) : '' ?>
           </option>
         <?php endforeach; ?>
@@ -298,7 +299,7 @@ if ($edit) [$editRows, $editExtra] = bill_form_lines($edit, all("SELECT * FROM i
     <div class="col-md-3 newcust"><label class="form-label">Name</label><input class="form-control" name="customer_name" id="custName"></div>
     <div class="col-md-2 newcust"><label class="form-label">Phone</label><input class="form-control" name="customer_phone" id="custPhone"></div>
     <div class="col-md-3 newcust"><label class="form-label">GSTIN</label><input class="form-control" name="customer_gstin"></div>
-    <div class="col-md-2"><label class="form-label">Vehicle No.</label><input class="form-control text-uppercase" name="vehicle_no" id="vehNo" maxlength="20" value="<?= e($edit['vehicle_no'] ?? '') ?>"></div>
+    <div class="col-md-2"><label class="form-label">Vehicle No.</label><input class="form-control text-uppercase" name="vehicle_no" id="vehNo" maxlength="20" value="<?= e($edit['vehicle_no'] ?? '') ?>" list="vehList" autocomplete="off"><datalist id="vehList"></datalist></div>
     <div class="col-md-2"><label class="form-label">LR / RR No.</label><input class="form-control" name="lr_no" maxlength="40" value="<?= e($edit['lr_no'] ?? '') ?>" placeholder="optional" title="Bill of lading / LR-RR no. (transport)"></div>
     <div class="col-md-3 newcust"><div class="form-check"><input type="checkbox" class="form-check-input" name="save_customer" id="saveCust" checked>
       <label class="form-check-label" for="saveCust">Save as customer</label></div>
@@ -526,6 +527,8 @@ function toggleNewCust() {
   const opt = custSelect.selectedOptions[0];
   if (!isNew && opt && !EDIT) {
     document.getElementById('vehNo').value = opt.dataset.vehicle || '';
+    // all the customer's vehicles (a school's buses …) as suggestions
+    document.getElementById('vehList').innerHTML = (opt.dataset.vehicles || '').split('|').filter(Boolean).map(v => `<option value="${v.replace(/"/g, '&quot;')}">`).join('');
     if (opt.dataset.state && companyState) document.getElementById('inter').checked = (opt.dataset.state !== companyState), calc();
   }
 }
