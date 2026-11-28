@@ -105,11 +105,10 @@ $canSet = can('payments.receive') && can('suppliers.pay');
         <?= date_range_field($R, 'Period') ?>
         <div class="col-auto"><button class="btn btn-primary">Go</button></div>
       </form></div>
-      <div class="table-responsive"><table class="table table-sm mb-0" data-no-sort data-no-pager>
+      <div class="table-responsive"><table class="table table-sm mb-0" data-pager>
         <thead><tr><th>Date</th><th>Particulars</th><th>Ref.</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead>
         <tbody>
-          <tr class="table-light fw-semibold"><td><?= $L['from'] ? date('d-M-Y', strtotime($L['from'])) : '' ?></td><td colspan="4">Opening balance</td><td class="num"><?= $drcr($L['opening']) ?></td></tr>
-          <?php foreach ($L['rows'] as $r):
+          <?php foreach (array_reverse($L['rows']) as $r):   /* newest first; the balance column is the balance after each entry */
             $link = match (true) {
                 $r['side'] === 'customer' && !empty($r['invoice_id']) => url('admin/invoices/view.php?id=' . $r['invoice_id']),
                 $r['side'] === 'customer' && $r['type'] === 'goods' => url('admin/customers/view.php?id=' . $cid . '#g' . $r['id']),
@@ -118,7 +117,7 @@ $canSet = can('payments.receive') && can('suppliers.pay');
                 default => '',
             }; ?>
           <tr>
-            <td class="text-nowrap"><?= date('d-M-Y', strtotime($r['date'])) ?></td>
+            <td class="text-nowrap" data-sort="<?= e($r['date']) ?>"><?= date('d-M-Y', strtotime($r['date'])) ?></td>
             <td class="small"><span class="badge party-side party-<?= $r['side'] ?>"><?= $r['side'] === 'customer' ? 'Sales' : 'Purchase' ?></span> <?= e($r['particulars']) ?></td>
             <td class="small text-nowrap"><?= $link ? '<a href="' . e($link) . '">' . e($r['ref']) . '</a>' : e($r['ref']) ?></td>
             <td class="num text-danger"><?= $r['debit'] ? money($r['debit']) : '' ?></td>
@@ -128,7 +127,10 @@ $canSet = can('payments.receive') && can('suppliers.pay');
           <?php endforeach; ?>
           <?php if (!$L['rows']): ?><tr><td colspan="6" class="text-center text-muted py-3">No entries in this period</td></tr><?php endif; ?>
         </tbody>
-        <tfoot><tr class="fw-bold"><td colspan="3">Total / closing balance</td><td class="num"><?= money($L['debit']) ?></td><td class="num"><?= money($L['credit']) ?></td><td class="num"><?= $drcr($L['closing']) ?></td></tr></tfoot>
+        <tfoot>
+          <tr class="table-light"><td colspan="3">Opening balance<?= $L['from'] ? ' · ' . date('d-M-Y', strtotime($L['from'])) : '' ?></td><td></td><td></td><td class="num fw-semibold"><?= $drcr($L['opening']) ?></td></tr>
+          <tr class="fw-bold"><td colspan="3">Total / closing balance</td><td class="num"><?= money($L['debit']) ?></td><td class="num"><?= money($L['credit']) ?></td><td class="num"><?= $drcr($L['closing']) ?></td></tr>
+        </tfoot>
       </table></div>
       <div class="card-body py-2 small text-muted">Debit = they owe us more (our bills, goods given to them, money we paid them). Credit = they owe us less (their payments,
         goods we got from them, our purchases from them). <strong>Dr</strong> balance = they owe us, <strong>Cr</strong> = we owe them.</div>

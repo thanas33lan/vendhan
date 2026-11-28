@@ -4,7 +4,7 @@
    10 rows a page by default; rows-per-page and density are remembered per browser, hidden columns per page + table.
    - Tables: same as click-to-sort. Skipped: entry forms (inputs in the rows), .line-table, [data-no-pager], printed
      documents, modals, Quick Bill, several <tbody>, grouped tables (a row with a merged cell), and small tables
-     (10 rows or fewer) that are not report tables.
+     (10 rows or fewer) that are not report tables — unless the table asks for it with data-pager (same look on every tab).
    - The quick search is left out when the page has a live search box of its own (Stock list, Customers).
    - Sorting (sortable.js) fires "rows:changed"; filtered-out rows carry data-rk-hide so Excel / PDF (reports.js)
      export every match across all pages. Hidden columns are left out of the export too.
@@ -25,7 +25,7 @@
     if (body.querySelector('input:not([type=hidden]), select, textarea, td[rowspan], th[rowspan], tr.collapse')) return false;
     if (body.rows.length > 1 && [...body.rows].some(r => [...r.cells].some(c => c.colSpan > 1))) return false;
     if (t.tHead.rows.length > 1) return false;
-    return body.rows.length > SIZES[0] || t.hasAttribute('data-export');
+    return body.rows.length > SIZES[0] || t.hasAttribute('data-export') || t.hasAttribute('data-pager');   // data-pager: always, even small
   }
 
   function setup(t, n) {

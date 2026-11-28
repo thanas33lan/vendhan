@@ -30,7 +30,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'paid_on' => post('entry_date') ?: today(), 'note' => 'Paid for goods ' . $g['entry_no'], 'created_by' => $U['id']]);
         }
         flash('Entry <strong>' . e($g['entry_no']) . '</strong> saved — ' . inr($g['total']) . ' taken off what we owe ' . e($s['name'])
-            . ($paid > 0 ? ', and ' . inr(min($paid, (float) $g['total'])) . ' received from them' : '') . '. Goods taken out of stock.');
+            . ($paid > 0 ? ', and ' . inr(min($paid, (float) $g['total'])) . ' received from them' : '') . '. Goods taken out of stock. '
+            . '<a href="' . e(url('admin/suppliers/goods_pdf.php?id=' . $gid)) . '" target="_blank"><i class="bi bi-file-earmark-pdf"></i> Goods note PDF</a>');
         redirect('admin/suppliers/view.php?id=' . $sid . '&tab=goods');
     } catch (Throwable $e) {
         flash(e($e->getMessage()), 'danger');

@@ -60,7 +60,11 @@ a { text-decoration:none; }
 
 /* Item search results (bill / quotation / purchase lines): fixed to the viewport so the
    scrolling .table-responsive can't clip it; above sticky headers, below Bootstrap modals (1055). */
-.item-search-results { position: fixed; z-index: 1050; min-width: 380px; max-width: min(640px, calc(100vw - 8px)); overflow-y: auto; }
+.item-search-results { position: fixed; z-index: 1050; min-width: 380px; max-width: min(640px, calc(100vw - 8px)); overflow-y: auto;
+  /* solid card of its own: the highlighted / hovered row is a tint, so without this the page behind showed through it */
+  background: var(--bs-body-bg, #fff); border: 1px solid rgba(15, 23, 42, .12); border-radius: .5rem; isolation: isolate; }
+.item-search-results > .list-group-item { background-clip: padding-box; }
+html.dark .item-search-results { background: var(--surface-2, #1a2238); border-color: var(--line, #262e46); }
 .item-search-results .list-group-item { font-size: .875rem; }
 .item-search-results .list-group-item.active { background: var(--brand-soft); color: inherit; border-color: rgba(0,0,0,.125); }
 

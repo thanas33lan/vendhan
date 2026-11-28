@@ -489,3 +489,125 @@ function supplier_statement_pdf_bytes(array $L): string
     $canvas->page_text($canvas->get_width() - 98, $canvas->get_height() - 24, 'Page {PAGE_NUM} of {PAGE_COUNT}', $font, 6.5, [0.42, 0.45, 0.5]);
     return $pdf->output();
 }
+
+/* ================================================================ goods taken by supplier: PDF (goods note) */
+
+function supplier_goods_pdf_name(array $g): string
+{
+    require_once APP_ROOT . '/includes/invoice_pdf.php';
+    return pdf_slug($g['supplier_name'] . '_' . $g['entry_no']) . '_goods_note.pdf';
+}
+
+/** Entry + supplier + lines + money received for it, for the PDF. */
+function supplier_goods_doc(int $id): ?array
+{
+    $g = one("SELECT g.*, s.name AS supplier_name, s.phone, s.gstin, s.address, s.state_code, u.name AS made_by
+              FROM supplier_goods g JOIN suppliers s ON s.id = g.supplier_id LEFT JOIN users u ON u.id = g.created_by WHERE g.id = ?", [$id]);
+    if (!$g) return null;
+    $g['lines'] = all("SELECT * FROM supplier_goods_items WHERE goods_id = ? ORDER BY id", [$id]);
+    // "Received now" on the goods form is saved as money received from the supplier with this note
+    $g['received'] = -(float) scalar("SELECT COALESCE(SUM(amount),0) FROM supplier_payments WHERE supplier_id = ? AND amount < 0 AND note = ?",
+                                     [$g['supplier_id'], 'Paid for goods ' . $g['entry_no']]);
+    return $g;
+}
+
+/** Goods note PDF: what the supplier took from our stock, at what rate, and how it was settled. */
+function supplier_goods_pdf_bytes(array $g): string
+{
+    require_once APP_ROOT . '/includes/invoice_pdf.php';
+    $logo = pdf_image_uri(APP_ROOT . '/' . ltrim((string) setting('company_logo', ''), '/'), 300);
+    $addr = trim(preg_replace('/\s*\n\s*/', ', ', (string) setting('company_address', '')));
+    $d = fn($x) => date('d-M-Y', strtotime($x));
+    $qty = fn($q) => rtrim(rtrim(number_format((float) $q, 3, '.', ''), '0'), '.');
+    $total = (float) $g['total'];
+    $rest = round($total - $g['received'], 2);
+    ob_start(); ?>
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  @page { size: A4; margin: 26pt 26pt 38pt 26pt; }
+  body { font-family: "DejaVu Sans", sans-serif; font-size: 8.4pt; color: #1f2937; margin: 0; line-height: 1.4; }
+  table { border-collapse: collapse; width: 100%; } td, th { padding: 0; vertical-align: top; }
+  .r { text-align: right; } .c { text-align: center; } .b { font-weight: bold; } .muted { color: #6b7280; }
+  .co { font-size: 16pt; font-weight: bold; color: #14532d; }
+  .doc-title { background: #14532d; color: #fff; font-size: 11pt; font-weight: bold; letter-spacing: 1.2pt; text-align: center; padding: 6pt 0; }
+  .accent { height: 3pt; background: #16a34a; margin: 8pt 0; }
+  .box { border: 0.75pt solid #cbd5e1; padding: 6pt 8pt; }
+  .lbl { font-size: 6.8pt; letter-spacing: .6pt; text-transform: uppercase; color: #6b7280; font-weight: bold; }
+  .lines { margin-top: 10pt; } .lines thead { display: table-header-group; }
+  .lines th { background: #14532d; color: #fff; font-size: 7.2pt; padding: 5pt 5pt; text-align: left; } .lines th.r { text-align: right; } .lines th.c { text-align: center; }
+  .lines td { padding: 5pt 5pt; border-bottom: 0.5pt solid #e5e7eb; }
+  .lines tr.alt td { background: #f7faf8; }
+  .tot td { padding: 4pt 6pt; } .tot .big td { background: #ecf6ef; font-weight: bold; font-size: 10pt; border-top: 1pt solid #14532d; border-bottom: 1pt solid #14532d; }
+  .sign { margin-top: 46pt; } .sign td { width: 50%; padding: 0 10pt; text-align: center; } .sign .ln { border-top: 0.75pt solid #6b7280; padding-top: 4pt; font-size: 7.4pt; color: #374151; }
+</style></head>
+<body>
+  <table><tr>
+    <td style="width:62pt; vertical-align:middle"><?php if ($logo): ?><img src="<?= $logo ?>" style="width:56pt"><?php endif; ?></td>
+    <td style="padding-left:6pt; vertical-align:middle">
+      <div class="co"><?= e(strtoupper(company_name())) ?></div>
+      <div style="font-size:7.6pt; color:#374151"><?= e($addr) ?><br><?= e(setting('company_phone', '')) ?>
+        <?php if (setting('company_gstin')): ?><br><b>GSTIN: <?= e(setting('company_gstin')) ?></b><?php endif; ?></div>
+    </td>
+    <td style="width:170pt; vertical-align:middle">
+      <div class="doc-title">GOODS NOTE</div>
+      <div style="text-align:center; font-size:7.4pt; padding-top:4pt">Goods taken by supplier</div>
+    </td>
+  </tr></table>
+  <div class="accent"></div>
+  <table><tr>
+    <td style="width:58%; padding-right:6pt"><div class="box">
+      <div class="lbl">Taken by (supplier)</div>
+      <div class="b" style="font-size:9.5pt; margin-top:2pt"><?= e(strtoupper($g['supplier_name'])) ?></div>
+      <?php if (trim((string) $g['address']) !== ''): ?><div><?= nl2br(e(trim($g['address']))) ?></div><?php endif; ?>
+      <?php if ($g['phone']): ?><div>Ph: <?= e($g['phone']) ?></div><?php endif; ?>
+      <?php if ($g['gstin']): ?><div>GSTIN: <b><?= e($g['gstin']) ?></b></div><?php endif; ?>
+    </div></td>
+    <td><div class="box">
+      <table><tr><td><div class="lbl">Entry No.</div><div class="b" style="font-size:10pt; margin-top:2pt"><?= e($g['entry_no']) ?></div></td>
+        <td class="r"><div class="lbl">Date</div><div class="b" style="margin-top:2pt"><?= $d($g['entry_date']) ?></div></td></tr></table>
+      <?php if ($g['note']): ?><div class="lbl" style="margin-top:6pt">Note</div><div><?= e($g['note']) ?></div><?php endif; ?>
+    </div></td>
+  </tr></table>
+
+  <table class="lines">
+    <thead><tr><th style="width:22pt" class="c">#</th><th style="width:80pt">Part No.</th><th>Description</th>
+      <th class="r" style="width:50pt">Qty</th><th class="r" style="width:66pt">Rate</th><th class="r" style="width:74pt">Amount</th></tr></thead>
+    <tbody>
+    <?php foreach ($g['lines'] as $n => $l): ?>
+      <tr class="<?= $n % 2 ? 'alt' : '' ?>"><td class="c"><?= $n + 1 ?></td><td><?= e($l['part_number']) ?></td><td><?= e($l['description']) ?></td>
+        <td class="r"><?= $qty($l['qty']) ?></td><td class="r"><?= money($l['rate']) ?></td><td class="r"><?= money($l['amount']) ?></td></tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table>
+
+  <table style="margin-top:8pt"><tr>
+    <td style="width:55%; padding-right:10pt">
+      <div class="lbl">Amount in words</div>
+      <div style="margin-top:2pt"><?= e(amount_words($total)) ?></div>
+      <div class="muted" style="margin-top:8pt; font-size:7pt">Rates are the agreed final prices. The goods left our stock on <?= $d($g['entry_date']) ?>;
+        the amount is taken off what we owe the supplier and shows in the supplier statement.</div>
+    </td>
+    <td><table class="tot">
+      <tr><td>Items</td><td class="r"><?= count($g['lines']) ?> · qty <?= $qty(array_sum(array_column($g['lines'], 'qty'))) ?></td></tr>
+      <tr class="big"><td>Total</td><td class="r">Rs. <?= money($total) ?></td></tr>
+      <?php if ($g['received'] > 0.005): ?>
+      <tr><td>Received now</td><td class="r">Rs. <?= money($g['received']) ?></td></tr>
+      <?php endif; ?>
+      <tr><td><?= $g['received'] > 0.005 ? 'Balance — set against our dues' : 'Set against our dues' ?></td><td class="r b">Rs. <?= money(max(0, $rest)) ?></td></tr>
+    </table></td>
+  </tr></table>
+
+  <table class="sign"><tr>
+    <td><div class="ln">Received the above goods — <?= e($g['supplier_name']) ?></div></td>
+    <td><div class="ln">For <?= e(company_name()) ?> — authorised signatory</div></td>
+  </tr></table>
+  <div style="margin-top:18pt; font-size:6.8pt; color:#6b7280">Computer generated goods note<?= $g['made_by'] ? ' · entered by ' . e($g['made_by']) : '' ?> · printed <?= $d(today()) ?>.</div>
+</body></html>
+<?php
+    $pdf = invoice_pdf_render(ob_get_clean());
+    $canvas = $pdf->getCanvas();
+    $font = $pdf->getFontMetrics()->getFont('DejaVu Sans');
+    $canvas->page_text($canvas->get_width() - 98, $canvas->get_height() - 24, 'Page {PAGE_NUM} of {PAGE_COUNT}', $font, 6.5, [0.42, 0.45, 0.5]);
+    return $pdf->output();
+}

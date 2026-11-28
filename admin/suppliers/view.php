@@ -93,14 +93,13 @@ $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to
           <?php endif; ?>
         </div>
       </form></div>
-      <div class="table-responsive"><table class="table table-sm mb-0" data-no-sort>
+      <div class="table-responsive"><table class="table table-sm mb-0" data-pager>
         <thead><tr><th>Date</th><th>Particulars</th><th>Ref.</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead>
         <tbody>
-          <tr class="table-light fw-semibold"><td><?= $L['from'] ? date('d-M-Y', strtotime($L['from'])) : '' ?></td><td colspan="4">Opening balance</td><td class="num"><?= crdr($L['opening']) ?></td></tr>
-          <?php foreach ($L['rows'] as $r):
+          <?php foreach (array_reverse($L['rows']) as $r):   /* newest first; the balance column is the balance after each entry */
               $link = ['purchase' => 'admin/purchases/view.php?id=', 'return' => 'admin/purchases/return.php?id='][$r['type']] ?? null; ?>
           <tr>
-            <td class="text-nowrap"><?= date('d-M-Y', strtotime($r['date'])) ?></td>
+            <td class="text-nowrap" data-sort="<?= e($r['date']) ?>"><?= date('d-M-Y', strtotime($r['date'])) ?></td>
             <td class="small"><?= e($r['particulars']) ?></td>
             <td class="small text-nowrap"><?= $link ? '<a href="' . url($link . $r['id']) . '">' . e($r['ref']) . '</a>' : e($r['ref']) ?></td>
             <td class="num"><?= $r['debit'] ? money($r['debit']) : '' ?></td>
@@ -110,12 +109,15 @@ $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to
           <?php endforeach; ?>
           <?php if (!$L['rows']): ?><tr><td colspan="6" class="text-center text-muted py-3">No entries in this period</td></tr><?php endif; ?>
         </tbody>
-        <tfoot><tr class="fw-bold"><td colspan="3">Total / closing balance</td><td class="num"><?= money($L['debit']) ?></td><td class="num"><?= money($L['credit']) ?></td><td class="num"><?= crdr($L['closing']) ?></td></tr></tfoot>
+        <tfoot>
+          <tr class="table-light"><td colspan="3">Opening balance<?= $L['from'] ? ' · ' . date('d-M-Y', strtotime($L['from'])) : '' ?></td><td></td><td></td><td class="num fw-semibold"><?= crdr($L['opening']) ?></td></tr>
+          <tr class="fw-bold"><td colspan="3">Total / closing balance</td><td class="num"><?= money($L['debit']) ?></td><td class="num"><?= money($L['credit']) ?></td><td class="num"><?= crdr($L['closing']) ?></td></tr>
+        </tfoot>
       </table></div>
-      <div class="card-body py-2 small text-muted">Credit = purchases (we owe more) · Debit = payments, returns and goods the supplier took (we owe less). <strong>Cr</strong> balance = we owe the supplier, <strong>Dr</strong> = the supplier owes us.</div>
+      <div class="card-body py-2 small text-muted">Newest entry first. Credit = purchases (we owe more) · Debit = payments, returns and goods the supplier took (we owe less). <strong>Cr</strong> balance = we owe the supplier, <strong>Dr</strong> = the supplier owes us.</div>
 
     <?php elseif ($tab === 'purchases'): ?>
-      <div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Bill</th><th>Date</th><th class="num">Total</th><th class="num">Returned</th><th class="num">Paid</th><th class="num">Due</th><th class="no-sort text-nowrap">Action</th></tr></thead><tbody>
+      <div class="table-responsive"><table class="table table-sm mb-0" data-pager><thead><tr><th>Bill</th><th>Date</th><th class="num">Total</th><th class="num">Returned</th><th class="num">Paid</th><th class="num">Due</th><th class="no-sort text-nowrap">Action</th></tr></thead><tbody>
       <?php foreach ($purchases as $p): $due = $p['total'] - $p['paid_amount'] - $p['returned']; ?>
         <tr><td><a href="<?= url('admin/purchases/view.php?id=' . $p['id']) ?>"><?= e($p['bill_no'] ?: '#' . $p['id']) ?></a></td>
         <td data-sort="<?= e($p['bill_date']) ?>"><?= date('d-M-Y', strtotime($p['bill_date'])) ?></td>
@@ -127,7 +129,7 @@ $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to
       </tbody></table></div>
 
     <?php elseif ($tab === 'returns'): ?>
-      <div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Date</th><th>Return No.</th><th>Bill</th><th><?= biz('items') ?></th><th>Reason</th><th class="num">Amount</th></tr></thead><tbody>
+      <div class="table-responsive"><table class="table table-sm mb-0" data-pager><thead><tr><th>Date</th><th>Return No.</th><th>Bill</th><th><?= biz('items') ?></th><th>Reason</th><th class="num">Amount</th></tr></thead><tbody>
       <?php foreach ($returns as $r): ?>
         <tr><td data-sort="<?= e($r['return_date']) ?>"><?= date('d-M-Y', strtotime($r['return_date'])) ?></td>
         <td><a href="<?= url('admin/purchases/return.php?id=' . $r['id']) ?>"><?= e($r['return_no']) ?></a></td>
@@ -139,13 +141,16 @@ $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to
       </tbody></table></div>
 
     <?php elseif ($tab === 'goods'): ?>
-      <div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Date</th><th>Entry</th><th><?= biz('items') ?> taken</th><th class="num">Amount</th><th class="no-sort text-nowrap">Action</th></tr></thead><tbody>
+      <div class="table-responsive"><table class="table table-sm mb-0" data-pager><thead><tr><th>Date</th><th>Entry</th><th><?= biz('items') ?> taken</th><th class="num">Amount</th><th class="no-sort text-nowrap">Action</th></tr></thead><tbody>
       <?php foreach ($goods as $g): $gl = all("SELECT description, qty, rate FROM supplier_goods_items WHERE goods_id = ? ORDER BY id", [$g['id']]); ?>
         <tr><td data-sort="<?= e($g['entry_date']) ?>"><?= date('d-M-Y', strtotime($g['entry_date'])) ?></td><td><?= e($g['entry_no']) ?></td>
         <td class="small"><?php foreach ($gl as $l): ?><div><?= e($l['description']) ?> <strong>× <?= qty_fmt($l['qty']) ?></strong> <span class="text-muted">@ <?= money($l['rate']) ?></span></div><?php endforeach; ?>
           <?= $g['note'] ? '<div class="text-muted">' . e($g['note']) . '</div>' : '' ?></td>
         <td class="num"><?= money($g['total']) ?></td>
-        <td class="text-end"><?php if (can('suppliers.goods')): ?><form method="post" action="<?= url('admin/suppliers/goods.php') ?>" onsubmit="return confirm('Delete <?= e($g['entry_no']) ?>? The goods come back into stock.')">
+        <td class="text-end text-nowrap">
+          <a class="btn btn-sm btn-icon btn-outline-secondary" target="_blank" href="<?= url('admin/suppliers/goods_pdf.php?id=' . $g['id']) ?>" title="Goods note PDF"><i class="bi bi-file-earmark-pdf"></i></a>
+          <a class="btn btn-sm btn-icon btn-outline-secondary" href="<?= url('admin/suppliers/goods_pdf.php?id=' . $g['id'] . '&dl=1') ?>" title="Download PDF"><i class="bi bi-download"></i></a>
+          <?php if (can('suppliers.goods')): ?><form method="post" class="d-inline" action="<?= url('admin/suppliers/goods.php') ?>" onsubmit="return confirm('Delete <?= e($g['entry_no']) ?>? The goods come back into stock.')">
           <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= $g['id'] ?>">
           <button class="btn btn-sm btn-icon btn-outline-danger" title="Delete"><i class="bi bi-trash"></i></button></form><?php endif; ?></td></tr>
       <?php endforeach; ?>
@@ -153,7 +158,7 @@ $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to
       </tbody></table></div>
 
     <?php else: ?>
-      <div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Date</th><th class="num">Amount</th><th>Mode</th><th>Against</th><th>Note</th><th class="no-sort text-nowrap">Action</th></tr></thead><tbody>
+      <div class="table-responsive"><table class="table table-sm mb-0" data-pager><thead><tr><th>Date</th><th class="num">Amount</th><th>Mode</th><th>Against</th><th>Note</th><th class="no-sort text-nowrap">Action</th></tr></thead><tbody>
       <?php foreach ($payments as $p): ?>
         <tr><td data-sort="<?= e($p['paid_on']) ?>"><?= date('d-M-Y', strtotime($p['paid_on'])) ?></td>
         <td class="num <?= $p['amount'] < 0 ? 'text-success' : '' ?>"><?= $p['amount'] < 0 ? 'Received ' . money(-$p['amount']) : money($p['amount']) ?></td>

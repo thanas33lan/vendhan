@@ -113,5 +113,19 @@ test('WhatsApp message: totals, net balance line, phone', function () use ($cid,
     eq(party_whatsapp_phone($L), '9876500001', 'customer phone (copied from the supplier)');
 });
 
+test('goods note PDF for goods taken by the supplier', function () use ($sid) {
+    $i1 = insert('items', ['part_number' => 'BR1', 'name' => 'BRAKE SHOE SPLENDOR', 'stock_qty' => 10, 'purchase_price' => 100, 'gst_rate' => 18]);
+    $i2 = insert('items', ['part_number' => 'OL2', 'name' => 'ENGINE OIL 1L', 'stock_qty' => 5, 'purchase_price' => 300, 'gst_rate' => 18]);
+    $gid = create_supplier_goods($sid, '2026-11-20', [['item_id' => $i1, 'qty' => 2, 'rate' => 150], ['item_id' => $i2, 'qty' => 1.5, 'rate' => 400]], 'salesman took for Madurai shop', 1);
+    $g = one("SELECT * FROM supplier_goods WHERE id = ?", [$gid]);
+    insert('supplier_payments', ['supplier_id' => $sid, 'amount' => -500, 'mode' => 'Cash', 'paid_on' => '2026-11-20', 'note' => 'Paid for goods ' . $g['entry_no']]);
+    $doc = supplier_goods_doc($gid);
+    eq(count($doc['lines']), 2); eq((float) $doc['total'], 900.0); eq($doc['received'], 500.0); eq($doc['supplier_name'], 'Ayyanar Traders');
+    $pdf = supplier_goods_pdf_bytes($doc); ok(str_starts_with($pdf, '%PDF'));
+    file_put_contents(sys_get_temp_dir() . '/goods_note_test.pdf', $pdf);
+    ok(str_ends_with(supplier_goods_pdf_name($doc), '_goods_note.pdf'), supplier_goods_pdf_name($doc));
+    eq(supplier_goods_doc(999999), null);
+});
+
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);
