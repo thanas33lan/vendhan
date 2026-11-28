@@ -1,5 +1,6 @@
 /* Chat between a shop and its software provider (licence page of a customer copy, Licence Keys page of the server).
- *   const chat = LicenceChat(box, { url, csrf, onData, emptyText, placeholder });   chat.stop() ends the polling.
+ *   const chat = LicenceChat(box, { url, csrf, onData, emptyText, placeholder });   chat.stop() ends the polling,
+ *   chat.reset() empties the box and loads again from the start.
  * The endpoint answers  GET  url + '&action=list&after=<id>' → {ok, messages:[{id, mine, who, body, time, day, file:{name,type,size,url}}], seen}
  *                       POST action=send, body, file, _csrf   → {ok} | {ok:false, error}
  * New messages are fetched every 4 s while the page is visible (every 20 s in a background tab). Photos show in the
@@ -115,6 +116,12 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) load().finally(schedule); });
 
     load().finally(schedule);
-    return { stop() { stopped = true; clearTimeout(timer); }, reload: load };
+    // start over from nothing (after the shop cleared its history)
+    function reset() {
+      last = 0; seen = 0; lastDay = '';
+      list.innerHTML = '<div class="lchat-empty">' + esc(opt.emptyText || 'No messages yet.') + '</div>';
+      return load();
+    }
+    return { stop() { stopped = true; clearTimeout(timer); }, reload: load, reset };
   };
 })();

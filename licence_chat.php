@@ -6,6 +6,7 @@
  *   GET  ?action=list&after=<id>         → {ok, messages, seen, status, reason, changed}
  *   POST action=send, body, file, _csrf  → {ok} | {ok:false, error}
  *   GET  ?action=file&id=<message id>    → the photo / PDF
+ *   POST action=clear, _csrf             → {ok}  hide the history on this shop's side
  * Stays open while the licence is cancelled (LICENCE_NO_GUARD) — that is when it is needed most.
  */
 define('LICENCE_NO_GUARD', true);
@@ -42,6 +43,13 @@ if ($act === 'send') {
     if ($mime) $fields['file'] = new CURLFile($f['tmp_name'], $mime, basename((string) $f['name']) ?: 'photo.' . LICENCE_CHAT_TYPES[$mime]);
     $r = licence_client_chat('chat_send', $fields, 60);
     $out(!empty($r['ok']) ? ['ok' => true] : ['ok' => false, 'error' => (string) ($r['error'] ?? 'The message was not sent.')]);
+}
+
+if ($act === 'clear') {   // clear this shop's chat history (the provider still keeps it)
+    check_csrf();
+    $r = licence_client_chat('chat_clear');
+    save_setting('licence_chat_unread', '0');
+    $out(!empty($r['ok']) ? ['ok' => true] : ['ok' => false, 'error' => (string) ($r['error'] ?? 'Could not clear the chat.')]);
 }
 
 if ($act === 'list') {

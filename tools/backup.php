@@ -8,6 +8,8 @@
  *
  * Cron (crontab -e), every night at 11 PM:
  *   0 23 * * * /usr/bin/php /var/www/vendhan/tools/backup.php >> /home/<user>/vendhan-backups/backup.log 2>&1
+ * Shared hosting (Hostinger …): add the same command in the control panel (hPanel → Advanced → Cron Jobs). There
+ * PHP may not run mysqldump (exec() switched off) — the backup is then made through PHP, same .sql.gz file.
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require __DIR__ . '/../includes/backup.php';

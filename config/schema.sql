@@ -763,5 +763,7 @@ CREATE TABLE IF NOT EXISTS support_threads (
   created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   last_seen_at DATETIME DEFAULT NULL,
   last_ip      VARCHAR(45) DEFAULT NULL,
+  client_cleared_id INT NOT NULL DEFAULT 0,          -- V030: the shop cleared its view up to this message
+  client_cleared_at DATETIME DEFAULT NULL,
   INDEX (key_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -790,6 +790,29 @@ function support_ready(): bool
     return $ok;
 }
 
+/** Can a shop clear its own chat history (V030)? */
+function support_clear_ready(): bool
+{
+    static $ok = null;
+    if ($ok === null) { try { scalar("SELECT client_cleared_id FROM support_threads LIMIT 1"); $ok = true; } catch (PDOException $e) { $ok = false; } }
+    return $ok;
+}
+
+/** Server: the shop clears its chat history — hidden on its side from now on; the provider still sees it all. */
+function support_client_clear(array $t): void
+{
+    q("UPDATE support_threads SET client_cleared_id = (SELECT COALESCE(MAX(id), 0) FROM licence_messages WHERE thread_id = ?), client_cleared_at = NOW() WHERE id = ?",
+      [$t['id'], $t['id']]);
+    q("UPDATE licence_messages SET read_at = COALESCE(read_at, NOW()) WHERE thread_id = ? AND sender = 'admin'", [$t['id']]);   // nothing left unread for the shop
+}
+
+/** Server: the provider deletes a whole conversation — every message and file, for both sides. */
+function support_thread_delete(int $threadId): void
+{
+    q("DELETE FROM licence_messages WHERE thread_id = ?", [$threadId]);
+    q("DELETE FROM support_threads WHERE id = ?", [$threadId]);
+}
+
 /** Server: the key a customer copy speaks for — it must be used by that very copy (key + install id). */
 function licence_server_key_of(array $req): ?array
 {
@@ -881,6 +904,8 @@ function licence_server_check(array $req): array
 function licence_messages_list(int $threadId, string $viewer, int $after): array
 {
     q("UPDATE licence_messages SET read_at = NOW() WHERE thread_id = ? AND sender <> ? AND read_at IS NULL", [$threadId, $viewer]);
+    if ($viewer === 'customer' && support_clear_ready())   // the shop cleared its history: start after that
+        $after = max($after, (int) scalar("SELECT client_cleared_id FROM support_threads WHERE id = ?", [$threadId]));
     $out = [];
     foreach (all("SELECT id, sender, sender_name, body, file_name, file_type, file_size, created_at FROM licence_messages
                   WHERE thread_id = ? AND id > ? ORDER BY id LIMIT 500", [$threadId, $after]) as $m) {

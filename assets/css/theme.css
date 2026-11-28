@@ -1253,7 +1253,8 @@ html.dark .lic-revoked-pop .box { background:#1e2235; color:#d8deea; }
 .sup-avatar { width:40px; height:40px; border-radius:50%; display:grid; place-items:center; background:rgba(255,255,255,.2); font-size:1.2rem; flex:none; }
 .sup-title { flex:1; min-width:0; line-height:1.2; } .sup-title strong { display:block; font-size:1rem; } .sup-title small { opacity:.85; font-size:.72rem; }
 .sup-close { border:0; background:rgba(255,255,255,.16); color:#fff; width:32px; height:32px; border-radius:50%; display:grid; place-items:center; }
-.sup-close:hover { background:rgba(255,255,255,.28); }
+.sup-close:hover, .sup-clear:hover { background:rgba(255,255,255,.28); }
+.sup-clear { border:0; background:rgba(255,255,255,.12); color:#fff; width:32px; height:32px; border-radius:50%; display:grid; place-items:center; font-size:.85rem; }
 .sup-body { flex:1; min-height:0; display:flex; }
 .sup-body .lchat { flex:1; border:0; border-radius:0; }
 .sup-body .lchat-list { height:auto; flex:1; }

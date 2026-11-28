@@ -6,6 +6,7 @@
  *   GET  ?action=list&thread=<id>&after=<id>   → {ok, messages, seen}
  *   POST action=send, thread, body, file, _csrf → {ok, reached} | {ok:false, error}   (the copy is told at once)
  *   GET  ?action=file&id=<message id>          → the photo / PDF
+ *   POST action=delete, thread, _csrf          → {ok}  the whole conversation, every message and file, for both sides
  * thread may also be given as key=<licence key id> (the chat button on the Licence Keys page).
  */
 require_once __DIR__ . '/../../includes/auth.php';
@@ -29,7 +30,8 @@ if ($act === 'file') {
 }
 
 if ($act === 'threads') {
-    $rows = all("SELECT t.id, t.company, t.contact, t.phone, t.edition, t.app_url, t.last_seen_at, k.licence_key, k.status AS key_status,
+    $cl = support_clear_ready() ? 't.client_cleared_at' : 'NULL';
+    $rows = all("SELECT t.id, $cl AS cleared_at, t.company, t.contact, t.phone, t.edition, t.app_url, t.last_seen_at, k.licence_key, k.status AS key_status,
                         s.n, s.unread, s.last_id, s.last_at, lm.sender AS last_sender, lm.body AS last_body, lm.file_name AS last_file
                  FROM support_threads t
                  LEFT JOIN (SELECT thread_id, COUNT(*) n, SUM(sender = 'customer' AND read_at IS NULL) unread, MAX(id) last_id, MAX(created_at) last_at
@@ -49,6 +51,7 @@ if ($act === 'threads') {
         [$seen, $online] = $ago($r['last_seen_at']);
         $threads[] = ['id' => (int) $r['id'], 'company' => (string) ($r['company'] ?: 'Unnamed shop'), 'contact' => (string) $r['contact'], 'phone' => (string) $r['phone'],
                       'edition' => (string) ($r['edition'] ?: 'demo'), 'site' => (string) $r['app_url'], 'key' => (string) $r['licence_key'], 'key_status' => (string) $r['key_status'],
+                      'cleared' => $r['cleared_at'] ? date('d-M-Y h:i A', strtotime($r['cleared_at'])) : '',
                       'seen' => $seen, 'online' => $online, 'n' => (int) $r['n'], 'unread' => (int) $r['unread'],
                       'last' => $r['last_at'] ? date(substr($r['last_at'], 0, 10) === date('Y-m-d') ? 'h:i A' : 'd-M', strtotime($r['last_at'])) : 'new',
                       'preview' => ($r['last_sender'] === 'admin' ? 'You: ' : '') . $preview($r['last_body'], $r['last_file'])];
@@ -67,6 +70,11 @@ if (!$tid && $kid) $tid = support_thread_for_key($kid);   // a licensed copy tha
 $T = $tid ? one("SELECT * FROM support_threads WHERE id = ?", [$tid]) : null;
 if (!$T) $out(['ok' => false, 'error' => 'Conversation not found.']);
 
+if ($act === 'delete') {
+    check_csrf();
+    support_thread_delete((int) $T['id']);
+    $out(['ok' => true]);
+}
 if ($act === 'send') {
     check_csrf();
     [$ok, $res] = licence_message_add((int) $T['id'], 'admin', $U['name'], (string) post('body'), $_FILES['file'] ?? null);

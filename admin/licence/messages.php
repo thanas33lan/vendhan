@@ -91,11 +91,13 @@ $open = (int) get('thread') ?: (get('key') ? support_thread_for_key((int) get('k
     if (t.contact) meta.push('<i class="bi bi-person"></i> ' + esc(t.contact.split(' · ').pop()));
     if (t.phone) meta.push('<a href="tel:' + esc(t.phone.replace(/\s+/g, '')) + '"><i class="bi bi-telephone"></i> ' + esc(t.phone) + '</a>');
     meta.push(t.online ? '<span class="text-success"><i class="bi bi-circle-fill" style="font-size:.5rem"></i> online now</span>' : (t.seen ? '<span><i class="bi bi-clock"></i> seen ' + esc(t.seen) + '</span>' : ''));
+    if (t.cleared) meta.push('<span class="text-warning" title="They no longer see the messages before this; you still do"><i class="bi bi-eraser"></i> shop cleared its chat ' + esc(t.cleared) + '</span>');
     document.getElementById('convMeta').innerHTML = meta.filter(Boolean).join('<span class="sep">·</span>');
     const acts = [];
     if (t.site) acts.push('<a class="btn btn-light btn-sm" href="' + esc(t.site) + '" target="_blank" rel="noopener" title="Open their site"><i class="bi bi-box-arrow-up-right"></i><span class="d-none d-lg-inline"> Site</span></a>');
     if (t.key) acts.push('<a class="btn btn-light btn-sm" href="' + KEYS + '?q=' + encodeURIComponent(t.key) + '" title="Licence key ' + esc(t.key) + '"><i class="bi bi-key"></i><span class="d-none d-lg-inline"> Key</span></a>');
     if (t.phone) acts.push('<a class="btn btn-light btn-sm" href="https://wa.me/' + esc(t.phone.replace(/\D/g, '').replace(/^(\d{10})$/, '91$1')) + '" target="_blank" rel="noopener" title="WhatsApp"><i class="bi bi-whatsapp"></i></a>');
+    acts.push('<button type="button" class="btn btn-light btn-sm text-danger" data-del-thread title="Delete this conversation for good"><i class="bi bi-trash3"></i></button>');
     document.getElementById('convActs').innerHTML = acts.join('');
   }
   function openThread(id, push = true) {
@@ -126,6 +128,18 @@ $open = (int) get('thread') ?: (get('key') ? support_thread_for_key((int) get('k
     if (current) openThread(current, false);
   });
 
+  // delete the whole conversation (every message and photo, for both sides)
+  document.getElementById('convActs').addEventListener('click', ev => {
+    if (!ev.target.closest('[data-del-thread]') || !current) return;
+    const t = threads.find(x => x.id === current);
+    if (!confirm('Delete the whole conversation with ' + (t ? t.company : 'this shop') + '?\n\nEvery message, photo and file is removed for good — for you and for the shop. This cannot be undone.')) return;
+    const fd = new FormData(); fd.append('action', 'delete'); fd.append('thread', current); fd.append('_csrf', CSRF);
+    fetch(CHAT, { method: 'POST', body: fd, headers: { Accept: 'application/json' } }).then(r => r.json()).then(r => {
+      if (!r.ok) { alert(r.error || 'Could not delete.'); return; }
+      threads = threads.filter(x => x.id !== current);
+      document.getElementById('inboxBack').click();
+    });
+  });
   list.addEventListener('click', ev => { const b = ev.target.closest('.inbox-item'); if (b) openThread(+b.dataset.id); });
   q.addEventListener('input', renderList);
   document.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => {

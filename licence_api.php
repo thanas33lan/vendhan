@@ -11,6 +11,7 @@
  *   POST action=chat_list  …, after → {"ok":true,"messages":[…],"seen":id,"status":…}
  *   POST action=chat_send  …, name, body, file (photo / PDF, multipart) → {"ok":true,"id":…}  (the first one starts the conversation)
  *   POST action=chat_file  …, id → the file itself
+ *   POST action=chat_clear …     → {"ok":true}  the shop no longer sees the history (the provider still does)
  *   GET  ?latest=professional|enterprise&t=<link secret>
  *        → the newest unused key of that edition, as plain text (the "latest key" link in the licence manager).
  * Customer copies find this file from the address encoded in each key (or LICENCE_SERVER_URL for keys without one).
@@ -58,6 +59,12 @@ try {
         $json($r);
     }
     if ($act === 'check') $json(licence_server_check($_POST));
+    if ($act === 'chat_clear') {   // the shop clears its own history (the provider keeps it)
+        $t = support_thread_of($_POST);
+        if (!support_clear_ready()) $json(['ok' => false, 'error' => 'Clearing the chat is not ready on the software provider\'s server yet. Try again later.']);
+        if ($t) support_client_clear($t);
+        $json(['ok' => true]);
+    }
     if ($act === 'chat_list' || $act === 'chat_send') {
         if (!support_ready()) $json(['ok' => false, 'error' => 'Messages are not ready on the software provider\'s server yet. Try again later.']);
         $chk = licence_server_check($_POST);   // also refreshes the copy's details

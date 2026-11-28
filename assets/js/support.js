@@ -46,6 +46,7 @@
       '<div class="sup-panel" role="dialog" aria-label="Chat with your software provider" hidden>' +
         '<div class="sup-head"><span class="sup-avatar"><i class="bi bi-headset"></i></span>' +
           '<span class="sup-title"><strong>Support</strong><small>Your software provider · usually answers within the day</small></span>' +
+          '<button type="button" class="sup-clear" aria-label="Clear chat" title="Clear chat history"><i class="bi bi-trash3"></i></button>' +
           '<button type="button" class="sup-close" aria-label="Close"><i class="bi bi-chevron-down"></i></button></div>' +
         '<div class="sup-body"></div>' +
       '</div>' +
@@ -77,6 +78,15 @@
     function close() { panel.hidden = true; fab.classList.remove('open'); }
     btn.addEventListener('click', () => (panel.hidden ? open() : close()));
     fab.querySelector('.sup-close').addEventListener('click', close);
+    fab.querySelector('.sup-clear').addEventListener('click', () => {
+      if (!confirm('Clear your chat history?\n\nThe messages disappear from this screen. Your software provider still has them.')) return;
+      const fd = new FormData(); fd.append('action', 'clear'); fd.append('_csrf', cfg.csrf);
+      fetch(cfg.chatUrl, { method: 'POST', body: fd, headers: { Accept: 'application/json' }, credentials: 'same-origin' }).then(r => r.json()).then(r => {
+        if (!r.ok) { alert(r.error || 'Could not clear the chat.'); return; }
+        setUnread(0);
+        if (chat) chat.reset();
+      }).catch(() => alert('Could not clear the chat — check the connection.'));
+    });
     document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !panel.hidden) close(); });
     document.querySelectorAll('[data-support-open]').forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); open(); }));
     if (location.hash === '#support') open();
