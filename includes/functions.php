@@ -642,10 +642,13 @@ function find_item_by_pn(string $pn): ?array
 
 /**
  * PDF -> one PNG (all pages stacked top to bottom, white background), for "download as image".
- * Uses poppler's pdftoppm (ImageMagick's PDF reading is disabled by policy on this server).
+ * Uses poppler's pdftoppm where PHP may run programs (this laptop: ImageMagick's PDF reading is disabled by policy
+ * there); otherwise Imagick + Ghostscript (Hostinger: exec() is switched off and there is no pdftoppm).
  */
 function pdf_to_png_bytes(string $pdf, int $dpi = 200): string
 {
+    $canExec = function_exists('exec') && !in_array('exec', array_map('trim', explode(',', (string) ini_get('disable_functions'))), true);
+    if (!$canExec) return pdf_to_png_imagick($pdf, $dpi);
     $dir = sys_get_temp_dir() . '/vendhan_img_' . bin2hex(random_bytes(6));
     if (!mkdir($dir, 0700)) throw new RuntimeException('Could not make a temp folder.');
     try {
@@ -654,6 +657,7 @@ function pdf_to_png_bytes(string $pdf, int $dpi = 200): string
         $pages = glob("$dir/p*.png");
         natsort($pages);
         $pages = array_values($pages);
+        if (($rc !== 0 || !$pages) && extension_loaded('imagick')) return pdf_to_png_imagick($pdf, $dpi);   // no pdftoppm here
         if ($rc !== 0 || !$pages) throw new RuntimeException('Could not make the image: ' . implode(' ', $out));
         if (count($pages) === 1) return (string) file_get_contents($pages[0]);
         $imgs = array_map('imagecreatefrompng', $pages);
@@ -669,5 +673,45 @@ function pdf_to_png_bytes(string $pdf, int $dpi = 200): string
     } finally {
         array_map('unlink', glob("$dir/*") ?: []);
         @rmdir($dir);
+    }
+}
+
+/**
+ * pdf_to_png_bytes() through Imagick (Ghostscript reads the PDF): pages stacked with a small gap, on white.
+ * Each page is read by its number (file.pdf[n]) — on Hostinger a plain read returns only the first page.
+ */
+function pdf_to_png_imagick(string $pdf, int $dpi): string
+{
+    if (!extension_loaded('imagick')) throw new RuntimeException('Could not make the image: no pdftoppm and no Imagick on this server.');
+    $file = tempnam(sys_get_temp_dir(), 'vimg');
+    try {
+        file_put_contents($file, $pdf);
+        $count = max(1, preg_match_all('#/Type\s*/Page(?!s)#', $pdf));
+        $gap = (int) round($dpi / 10);
+        $pages = [];
+        for ($n = 0; $n < $count; $n++) {
+            $page = new Imagick();
+            $page->setResolution($dpi, $dpi);
+            $page->readImage($file . '[' . $n . ']');
+            $flat = new Imagick();   // on white: a PDF page is see-through
+            $flat->newImage($page->getImageWidth(), $page->getImageHeight(), 'white');
+            $flat->compositeImage($page, Imagick::COMPOSITE_OVER, 0, 0);
+            $page->clear();
+            $pages[] = $flat;
+        }
+        $w = max(array_map(fn($p) => $p->getImageWidth(), $pages));
+        $h = array_sum(array_map(fn($p) => $p->getImageHeight(), $pages)) + $gap * (count($pages) - 1);
+        $all = new Imagick();
+        $all->newImage($w, $h, 'white');
+        $y = 0;
+        foreach ($pages as $p) { $all->compositeImage($p, Imagick::COMPOSITE_OVER, 0, $y); $y += $p->getImageHeight() + $gap; $p->clear(); }
+        $all->setImageFormat('png');
+        $all->setImageUnits(Imagick::RESOLUTION_PIXELSPERINCH);
+        $all->setImageResolution($dpi, $dpi);
+        $png = $all->getImageBlob();
+        $all->clear();
+        return $png;
+    } finally {
+        @unlink($file);
     }
 }
