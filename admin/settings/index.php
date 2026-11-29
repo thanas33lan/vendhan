@@ -55,6 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         save_setting('invoice_layout', post('invoice_layout') === 'tally' ? 'tally' : 'modern');   // bill design
         save_setting('invoice_declaration', trim(post('invoice_declaration')));
         save_setting('bill_lang', post('bill_lang') === 'ta' ? 'ta' : 'en');   // PDF bills in Tamil (includes/pdf_lang.php)
+        if (serials_ready()) save_setting('serials_all_lines', post('serials_all_lines') ? '1' : '0');   // serial box on every product line
         save_setting('pdf_settings_ts', (string) time());   // invoice PDFs get rebuilt with the new details
         $newBiz = post('business_type');
         if (isset(BUSINESS_TYPES[$newBiz]) && $newBiz !== business_type()) {   // kind of shop changed: words, units, colours follow
@@ -266,6 +267,11 @@ $roleName = array_column($roles, 'name', 'slug');
             <option value="ta" <?= bill_lang() === 'ta' ? 'selected' : '' ?> translate="no">தமிழ் (Tamil)</option>
           </select>
           <div class="form-text">Labels, totals and amount in words in Tamil. Customer and product names print as typed. Your own Declaration / Terms print as typed — type them in Tamil if you want.</div></div>
+        <?php if (serials_ready()): ?>
+        <div class="col-12"><div class="form-check form-switch"><input type="checkbox" class="form-check-input" role="switch" name="serials_all_lines" id="snAll" <?= serials_all_lines() ? 'checked' : '' ?>>
+          <label class="form-check-label fw-semibold" for="snAll"><i class="bi bi-upc-scan"></i> Serial number box on every product line</label>
+          <div class="form-text">Purchases, bill photos, bills, Quick Bill and purchase returns show the S/N box under every product (optional to fill). Off: only products with "Has serial numbers".</div></div></div>
+        <?php endif; ?>
         <div class="col-12"><label class="form-label">Declaration <span class="fw-normal text-muted">(Classic design)</span></label>
           <input class="form-control" name="invoice_declaration" value="<?= $s('invoice_declaration') ?>" placeholder="We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct."></div>
         <div class="col-12"><label class="form-label">Invoice Terms &amp; Conditions</label><textarea class="form-control" name="invoice_terms" rows="2"><?= $s('invoice_terms') ?></textarea></div>

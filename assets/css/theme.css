@@ -1387,3 +1387,12 @@ html[data-style="classic"] .sup-news.ping { animation:none; }
 html.dark .sn-chip { background:#2c3d78; color:#dbe4ff; } html.dark .sn-chip.warn { background:#4a3a14; color:#fde68a; }
 html.dark .sn-drop { background:#1e2235; border-color:rgba(255,255,255,.1); }
 html[data-style="classic"] .sn-box, html[data-style="classic"] .sn-chip, html[data-style="classic"] .sn-drop { border-radius:3px; }
+
+/* ledgers: opening balance row — a soft tint of the theme colour with an accent edge (no Bootstrap white) */
+.table tr.ledger-open > td { background:rgba(var(--brand-rgb,58,87,232),.08) !important; color:inherit; font-weight:600;
+  border-top:1px dashed rgba(var(--brand-rgb,58,87,232),.35); }
+.table tr.ledger-open > td:first-child { box-shadow:inset 3px 0 0 var(--brand,#3a57e8); }
+.table tr.ledger-open .bi { color:var(--brand,#3a57e8); margin-right:4px; }
+html.dark .table tr.ledger-open > td { background:rgba(var(--brand-rgb,58,87,232),.16) !important; }
+html[data-style="classic"] .table tr.ledger-open > td { background:#efe8d6 !important; border-top-color:#c9bfa6; }
+html[data-style="classic"] .table tr.ledger-open > td:first-child { box-shadow:inset 3px 0 0 #1f3a5f; }

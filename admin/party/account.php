@@ -131,7 +131,7 @@ $canSet = can('payments.receive') && can('suppliers.pay');
           <?php if (!$L['rows']): ?><tr><td colspan="7" class="text-center text-muted py-3">No entries in this period</td></tr><?php endif; ?>
         </tbody>
         <tfoot>
-          <tr class="table-light"><td colspan="3">Opening balance<?= $L['from'] ? ' · ' . date('d-M-Y', strtotime($L['from'])) : '' ?></td><td></td><td></td><td class="num fw-semibold"><?= $drcr($L['opening']) ?></td><td class="d-print-none"></td></tr>
+          <tr class="ledger-open"><td colspan="3"><i class="bi bi-flag"></i> Opening balance<?= $L['from'] ? ' · ' . date('d-M-Y', strtotime($L['from'])) : '' ?></td><td></td><td></td><td class="num fw-semibold"><?= $drcr($L['opening']) ?></td><td class="d-print-none"></td></tr>
           <tr class="fw-bold"><td colspan="3">Total / closing balance</td><td class="num"><?= money($L['debit']) ?></td><td class="num"><?= money($L['credit']) ?></td><td class="num"><?= $drcr($L['closing']) ?></td><td class="d-print-none"></td></tr>
         </tfoot>
       </table></div>

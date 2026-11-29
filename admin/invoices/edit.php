@@ -241,7 +241,7 @@ if ($edit && serials_ready()) {   // serial numbers of the saved lines (products
     $snItems = array_column(all("SELECT id FROM items WHERE has_serial = 1"), 'id', 'id');
     $snLines = all("SELECT item_id, serials FROM invoice_items WHERE invoice_id = ? ORDER BY id", [$id]);
     foreach ($editRows as $k => &$er) {
-        $er['has_sn'] = isset($snItems[(int) ($er['iid'] ?: 0)]) || (string) ($snLines[$k]['serials'] ?? '') !== '';
+        $er['has_sn'] = isset($snItems[(int) ($er['iid'] ?: 0)]) || (serials_all_lines() && $er['iid']) || (string) ($snLines[$k]['serials'] ?? '') !== '';
         $er['sn'] = (string) ($snLines[$k]['serials'] ?? '');
     }
     unset($er);
@@ -417,7 +417,7 @@ function addRow(data) {
   const tr = document.querySelector('#lines tbody tr:last-child');
   const pn = tr.querySelector('.pn');
   attachItemSearch(pn, r => {
-    serialBox(tr, r.id, +r.has_serial === 1, r.scan_serial || '');   // scanned serial number: already on the line
+    serialBox(tr, r.id, +r.has_serial === 1 || window.SN_ALL, r.scan_serial || '');   // scanned serial number: already on the line
     pn.value = r.part_number;
     tr.querySelector('.iid').value = r.id;
     tr.querySelector('.desc').value = r.name;

@@ -579,7 +579,7 @@ function render(flash = -1) {
   renderTotals();
   saveDraft();
 }
-const hasSerial = l => !!(l.item && +l.item.has_serial === 1) || !!l.serials;
+const hasSerial = l => !!(l.item && (+l.item.has_serial === 1 || window.SN_ALL)) || !!l.serials;
 let snBoxes = [];
 function renderTotals() {
   const t = totals(), n = S.lines.length, units = S.lines.reduce((a, l) => a + l.qty, 0);

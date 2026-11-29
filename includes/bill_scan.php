@@ -560,6 +560,7 @@ function bill_review_form_from_post(array $P): array
             'match' => (string) ($P['match'][$i] ?? ''),
             'flags' => array_values(array_filter(explode('|', (string) ($P['flags'][$i] ?? '')))),
             'note'  => (string) ($P['lnote'][$i] ?? ''),
+            'serials' => (string) ($P['serials'][$i] ?? ''),   // battery … serial numbers (products with "Has serial numbers")
         ];
     }
     $optNum = fn($k) => (isset($P[$k]) && trim((string) $P[$k]) !== '') ? num($P[$k]) : null;
@@ -626,7 +627,8 @@ function bill_review_check(array $f, array $draft): array
         if ($l['rate'] > 9999999 || $l['sell'] > 9999999 || $l['mrp'] > 9999999) $errors[] = "Line $n: an amount is too large — please check it.";
         if ($l['gst'] < 0 || $l['gst'] > 28) $errors[] = "Line $n: GST % must be between 0 and 28.";
         $line = ['pn' => $l['pn'], 'name' => $l['name'] !== '' ? $l['name'] : $l['pn'], 'hsn' => $l['hsn'],
-            'qty' => $l['qty'], 'rate' => $l['rate'], 'gst' => $l['gst'], 'sell' => $l['sell'], 'mrp' => $l['mrp']];
+            'qty' => $l['qty'], 'rate' => $l['rate'], 'gst' => $l['gst'], 'sell' => $l['sell'], 'mrp' => $l['mrp'],
+            'serials' => (string) ($l['serials'] ?? '')];
         if ($l['match'] === 'new') {
             if ($l['pn'] !== '' && find_item_by_pn($l['pn'])) {
                 $errors[] = "Line $n: part number {$l['pn']} already exists in stock — choose that item instead of creating a new one.";

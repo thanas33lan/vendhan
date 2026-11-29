@@ -70,7 +70,7 @@ if ($pc): $unseen = count(array_filter($pc, fn($c) => !$c['seen_at'])); ?>
   <table class="table table-sm"><thead><tr><th>Date</th><th>Return No.</th><th><?= biz('items') ?></th><th>Reason</th><th class="num">Amount</th></tr></thead><tbody>
   <?php foreach ($returns as $r): $rl = all("SELECT description, qty FROM purchase_return_items WHERE return_id = ?", [$r['id']]); ?>
     <tr><td><?= date('d-M-Y', strtotime($r['return_date'])) ?></td><td><a href="<?= url('admin/purchases/return.php?id=' . $r['id']) ?>"><?= e($r['return_no']) ?></a></td>
-      <td class="small"><?= e(lines_summary($rl, 20)) ?></td><td class="small"><?= e($r['reason']) ?></td><td class="num"><?= money($r['total']) ?></td></tr>
+      <td class="small" title="<?= e(lines_summary($rl, 200)) ?>"><?= e(lines_summary($rl)) ?></td><td class="small"><?= e($r['reason']) ?></td><td class="num"><?= money($r['total']) ?></td></tr>
   <?php endforeach; ?>
   </tbody></table>
   <?php endif; ?>

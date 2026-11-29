@@ -167,7 +167,7 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
           <?php if (!$L['rows']): ?><tr><td colspan="6" class="text-muted text-center py-3">No transactions in this period</td></tr><?php endif; ?>
           </tbody>
           <tfoot>
-            <tr class="table-light"><td colspan="3">Opening balance<?= $R['from'] ? ' · ' . date('d-M-Y', strtotime($R['from'])) : '' ?></td><td></td><td></td><td class="num fw-semibold"><?= drcr($L['opening']) ?></td></tr>
+            <tr class="ledger-open"><td colspan="3"><i class="bi bi-flag"></i> Opening balance<?= $R['from'] ? ' · ' . date('d-M-Y', strtotime($R['from'])) : '' ?></td><td></td><td></td><td class="num fw-semibold"><?= drcr($L['opening']) ?></td></tr>
             <tr class="fw-bold"><td colspan="3">Total &nbsp;/&nbsp; Closing balance</td><td class="num text-danger"><?= money($L['debit']) ?></td><td class="num text-success"><?= money($L['credit']) ?></td><td class="num"><?= drcr($L['closing']) ?></td></tr>
           </tfoot>
         </table></div>

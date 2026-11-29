@@ -141,7 +141,7 @@ $snItems = serials_returns_ready() ? array_column(all("SELECT id FROM items WHER
         <tr>
           <td><input type="hidden" name="item_id[]" value="<?= (int) $l['item_id'] ?>"><input type="hidden" name="pi[]" value="<?= (int) $l['id'] ?>"><input type="hidden" name="gst[]" class="gst" value="<?= (float) $l['gst_rate'] ?>">
             <div class="fw-semibold"><?= e($l['description']) ?></div><div class="small text-muted"><?= e($l['part_number']) ?><?= $l['expiry_date'] ? ' · exp ' . date('d-M-Y', strtotime($l['expiry_date'])) : '' ?></div>
-            <input type="hidden" class="sn" name="serials[]"><?php if (isset($snItems[(int) $l['item_id']]) && $l['can_return'] > 0): ?><div class="sn-host" data-item="<?= (int) $l['item_id'] ?>"></div><?php endif; ?></td>
+            <input type="hidden" class="sn" name="serials[]"><?php if ((isset($snItems[(int) $l['item_id']]) || serials_all_lines()) && $l['can_return'] > 0): ?><div class="sn-host" data-item="<?= (int) $l['item_id'] ?>"></div><?php endif; ?></td>
           <td class="num"><?= qty_fmt($l['qty']) ?><?= (float) $l['free_qty'] > 0 ? ' <span class="small text-success">+' . qty_fmt($l['free_qty']) . ' free</span>' : '' ?></td>
           <td class="num"><?= qty_fmt($l['returned']) ?></td>
           <td class="num fw-semibold"><?= qty_fmt($l['can_return']) ?></td>

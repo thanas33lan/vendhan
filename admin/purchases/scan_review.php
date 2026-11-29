@@ -69,6 +69,7 @@ $conf = $data['confidence'] ?? ['supplier' => 'low', 'bill_no' => 'low', 'bill_d
 $supMatch = match_supplier($data['supplier'] ?? ['name' => null, 'gstin' => null, 'phone' => null]);
 $supIds = array_column($supMatch['candidates'], 'id');
 $suppliers = all("SELECT id, name, gstin FROM suppliers WHERE active = 1 ORDER BY name");
+$snItems = serials_ready() ? array_map('intval', array_column(all("SELECT id FROM items WHERE has_serial = 1"), 'id')) : [];   // battery …: ask the serial numbers
 
 // Field state: '' fine, 'check' uncertain, 'missing' empty
 $state = function (string $key) use ($f, $conf, $data): string {
@@ -252,7 +253,8 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
           </td>
           <td><input class="form-control form-control-sm pn <?= $l['pn'] === '' ? 'field-missing' : '' ?>" name="pn[]" value="<?= e($l['pn']) ?>"></td>
           <td><input class="form-control form-control-sm nm" name="name[]" value="<?= e($l['name']) ?>">
-            <div class="hsn-line"><span>HSN</span><input class="form-control form-control-sm hsn" name="hsn[]" value="<?= e($l['hsn']) ?>" placeholder="—" maxlength="10"></div></td>
+            <div class="hsn-line"><span>HSN</span><input class="form-control form-control-sm hsn" name="hsn[]" value="<?= e($l['hsn']) ?>" placeholder="—" maxlength="10"></div>
+            <input type="hidden" class="sn" name="serials[]" value="<?= e($l['serials'] ?? '') ?>"><div class="sn-host"></div></td>
           <td><input class="form-control form-control-sm qty num <?= $l['qty'] <= 0 ? 'field-missing' : ($l['flags'] ? 'field-check' : '') ?>" name="qty[]" value="<?= e(rtrim(rtrim(number_format((float) $l['qty'], 2, '.', ''), '0'), '.')) ?>"></td>
           <td><input class="form-control form-control-sm rate num <?= $l['flags'] ? 'field-check' : '' ?>" name="rate[]" value="<?= e(number_format((float) $l['rate'], 2, '.', '')) ?>"></td>
           <td><input class="form-control form-control-sm gst num <?= in_array('GST % missing', $l['flags'], true) ? 'field-missing' : '' ?>" name="gst[]" value="<?= e((float) $l['gst']) ?>"></td>
@@ -317,7 +319,8 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
     </td>
     <td><input class="form-control form-control-sm pn" name="pn[]"></td>
     <td><input class="form-control form-control-sm nm" name="name[]">
-      <div class="hsn-line"><span>HSN</span><input class="form-control form-control-sm hsn" name="hsn[]" placeholder="—" maxlength="10"></div></td>
+      <div class="hsn-line"><span>HSN</span><input class="form-control form-control-sm hsn" name="hsn[]" placeholder="—" maxlength="10"></div>
+      <input type="hidden" class="sn" name="serials[]"><div class="sn-host"></div></td>
     <td><input class="form-control form-control-sm qty num" name="qty[]" value="1"></td>
     <td><input class="form-control form-control-sm rate num" name="rate[]" value="0"></td>
     <td><input class="form-control form-control-sm gst num" name="gst[]" value="18"></td>
@@ -334,13 +337,29 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
   const tbody = document.querySelector('#lines tbody');
   const val = el => parseFloat(String(el.value).replace(/,/g, '')) || 0;
 
+  // serial numbers (battery …): a box under the line once it is matched to a product with "Has serial numbers"
+  const SN_ITEMS = new Set(<?= json_encode($snItems) ?>);
+  function serials(tr) {
+    const id = +tr.querySelector('.match').value || 0, host = tr.querySelector('.sn-host'), sn = tr.querySelector('.sn');
+    const sel = t => t.querySelector('.match').value;
+    const on = SN_ITEMS.has(id) || (window.SN_ALL && sel(tr) !== '');   // every line (Settings), or products with "Has serial numbers"
+    if (!window.SerialBox || !on) { host.innerHTML = ''; tr._sn = null; if (!on) sn.value = ''; return; }
+    const k = id || sel(tr);
+    if (tr._snItem === k && tr._sn) return;
+    tr._snItem = k;
+    tr._sn = SerialBox(host, { mode: 'purchase', value: sn.value, qty: () => val(tr.querySelector('.qty')), onChange: t => { sn.value = t; } });
+  }
   function wire(tr) {
     const sel = tr.querySelector('.match');
     sel.addEventListener('change', () => {
       sel.classList.toggle('field-missing', sel.value === '');
       tr.classList.toggle('unmatched', sel.value === '');
+      serials(tr);
     });
+    tr.querySelector('.qty').addEventListener('input', () => tr._sn && tr._sn.refresh());
+    if (window.SerialBox) serials(tr); else document.addEventListener('DOMContentLoaded', () => serials(tr));
     attachItemSearch(tr.querySelector('.find'), r => {
+      if (+r.has_serial === 1) SN_ITEMS.add(+r.id);
       let opt = [...sel.options].find(o => o.value === String(r.id));
       if (!opt) { opt = new Option(r.part_number + ' — ' + r.name + ' (chosen)', r.id); sel.insertBefore(opt, sel.querySelector('option[value=new]')); }
       sel.value = String(r.id); sel.dispatchEvent(new Event('change'));

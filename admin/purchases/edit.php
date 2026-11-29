@@ -138,8 +138,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 function serialBox(tr, on) {
   const host = tr.querySelector('.sn-host'), sn = tr.querySelector('.sn');
   if (!on || !window.SerialBox) { host.innerHTML = ''; sn.value = ''; tr._sn = null; return; }
+  if (tr._sn) return;   // already there: keep what was typed
   const qty = () => (parseFloat(tr.querySelector('.qty').value) || 0) + (parseFloat(tr.querySelector('.free').value) || 0);   // free units have serials too
-  tr._sn = SerialBox(host, { mode: 'purchase', value: '', qty, onChange: t => { sn.value = t; } });
+  tr._sn = SerialBox(host, { mode: 'purchase', value: sn.value, qty, onChange: t => { sn.value = t; } });
 }
 function addRow(data) {
   const tpl = document.getElementById('rowTpl').content.cloneNode(true);
@@ -155,12 +156,13 @@ function addRow(data) {
     tr.querySelector('.rate').value = parseFloat(r.purchase_price) || 0;
     tr.querySelector('.sell').value = parseFloat(r.sale_price) || 0;
     tr.querySelector('.mrp').value = parseFloat(r.mrp) || 0;
-    serialBox(tr, +r.has_serial === 1);
+    serialBox(tr, +r.has_serial === 1 || window.SN_ALL);
     calc();
   }, { quickAdd: false, pickOnLeave: () => !tr.querySelector('.iid').value });
-  pn.addEventListener('input', () => { tr.querySelector('.iid').value = ''; serialBox(tr, false); });
+  pn.addEventListener('input', () => { tr.querySelector('.iid').value = ''; if (!window.SN_ALL) serialBox(tr, false); });
   tr.querySelector('.free').addEventListener('input', () => tr._sn && tr._sn.refresh());   // typed something else: not the picked product any more   // unknown part numbers become new items when the purchase is saved
   if (data) Object.entries(data).forEach(([k, v]) => { const el = tr.querySelector('.' + k); if (el) el.value = v; });
+  if (window.SN_ALL) { const go = () => serialBox(tr, true); window.SerialBox ? go() : document.addEventListener('DOMContentLoaded', go); }   // every line (Settings)
   calc();
 }
 function calc() {

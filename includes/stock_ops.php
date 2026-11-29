@@ -22,7 +22,7 @@ function in_tx(callable $fn)
 }
 
 /** "TURMERIC 50 GM ×10, CHILLI ×2" for a list of [description, qty] rows. */
-function lines_summary(array $rows, int $max = 6): string
+function lines_summary(array $rows, int $max = 2): string
 {
     $parts = [];
     foreach (array_slice($rows, 0, $max) as $l) {
@@ -354,7 +354,7 @@ function supplier_ledger(int $supplierId, string $from, string $to): array
     foreach (all("SELECT * FROM purchases WHERE supplier_id = ? AND bill_date BETWEEN ? AND ?", $P) as $p) {
         $lines = all("SELECT description, qty FROM purchase_items WHERE purchase_id = ? ORDER BY id", [$p['id']]);
         $rows[] = ['date' => $p['bill_date'], 'k' => 0, 'id' => (int) $p['id'], 'type' => 'purchase', 'ref' => $p['bill_no'] ?: '#' . $p['id'],
-                   'particulars' => 'Purchase – ' . lines_summary($lines, 4), 'debit' => 0.0, 'credit' => (float) $p['total']];
+                   'particulars' => 'Purchase – ' . lines_summary($lines), 'full' => lines_summary($lines, 200), 'debit' => 0.0, 'credit' => (float) $p['total']];
     }
     foreach (all("SELECT sp.*, p.bill_no FROM supplier_payments sp LEFT JOIN purchases p ON p.id = sp.purchase_id
                   WHERE sp.supplier_id = ? AND sp.paid_on BETWEEN ? AND ?", $P) as $p) {
@@ -368,13 +368,13 @@ function supplier_ledger(int $supplierId, string $from, string $to): array
                   WHERE r.supplier_id = ? AND r.return_date BETWEEN ? AND ?", $P) as $r) {
         $lines = all("SELECT description, qty FROM purchase_return_items WHERE return_id = ? ORDER BY id", [$r['id']]);
         $rows[] = ['date' => $r['return_date'], 'k' => 2, 'id' => (int) $r['id'], 'type' => 'return', 'ref' => $r['return_no'],
-                   'particulars' => 'Goods returned' . ($r['bill_no'] ? ' (bill ' . $r['bill_no'] . ')' : '') . ' – ' . lines_summary($lines, 4)
+                   'full' => lines_summary($lines, 200), 'particulars' => 'Goods returned' . ($r['bill_no'] ? ' (bill ' . $r['bill_no'] . ')' : '') . ' – ' . lines_summary($lines)
                                   . ($r['reason'] ? ' – ' . $r['reason'] : ''), 'debit' => (float) $r['total'], 'credit' => 0.0];
     }
     foreach (all("SELECT * FROM supplier_goods WHERE supplier_id = ? AND entry_date BETWEEN ? AND ?", $P) as $g) {
         $lines = all("SELECT description, qty FROM supplier_goods_items WHERE goods_id = ? ORDER BY id", [$g['id']]);
         $rows[] = ['date' => $g['entry_date'], 'k' => 3, 'id' => (int) $g['id'], 'type' => 'goods', 'ref' => $g['entry_no'],
-                   'particulars' => 'Goods taken by supplier – ' . lines_summary($lines, 4) . ($g['note'] ? ' (' . $g['note'] . ')' : ''),
+                   'full' => lines_summary($lines, 200), 'particulars' => 'Goods taken by supplier – ' . lines_summary($lines) . ($g['note'] ? ' (' . $g['note'] . ')' : ''),
                    'debit' => (float) $g['total'], 'credit' => 0.0];
     }
     usort($rows, fn($a, $b) => [$a['date'], $a['k'], $a['id']] <=> [$b['date'], $b['k'], $b['id']]);

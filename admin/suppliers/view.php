@@ -100,7 +100,7 @@ $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to
               $link = ['purchase' => 'admin/purchases/view.php?id=', 'return' => 'admin/purchases/return.php?id='][$r['type']] ?? null; ?>
           <tr>
             <td class="text-nowrap" data-sort="<?= e($r['date']) ?>"><?= date('d-M-Y', strtotime($r['date'])) ?></td>
-            <td class="small"><?= e($r['particulars']) ?></td>
+            <td class="small"<?= !empty($r['full']) && str_contains($r['particulars'], ' more') ? ' title="' . e($r['full']) . '"' : '' ?>><?= e($r['particulars']) ?></td>
             <td class="small text-nowrap"><?= $link ? '<a href="' . url($link . $r['id']) . '">' . e($r['ref']) . '</a>'
               : ($r['type'] === 'goods' ? '<a href="' . e(url('admin/suppliers/goods_pdf.php?id=' . $r['id'])) . '" target="_blank" title="Goods note PDF">' . e($r['ref']) . '</a>' : e($r['ref'])) ?></td>
             <td class="num"><?= $r['debit'] ? money($r['debit']) : '' ?></td>
@@ -112,7 +112,7 @@ $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to
           <?php if (!$L['rows']): ?><tr><td colspan="7" class="text-center text-muted py-3">No entries in this period</td></tr><?php endif; ?>
         </tbody>
         <tfoot>
-          <tr class="table-light"><td colspan="3">Opening balance<?= $L['from'] ? ' · ' . date('d-M-Y', strtotime($L['from'])) : '' ?></td><td></td><td></td><td class="num fw-semibold"><?= crdr($L['opening']) ?></td><td></td></tr>
+          <tr class="ledger-open"><td colspan="3"><i class="bi bi-flag"></i> Opening balance<?= $L['from'] ? ' · ' . date('d-M-Y', strtotime($L['from'])) : '' ?></td><td></td><td></td><td class="num fw-semibold"><?= crdr($L['opening']) ?></td><td></td></tr>
           <tr class="fw-bold"><td colspan="3">Total / closing balance</td><td class="num"><?= money($L['debit']) ?></td><td class="num"><?= money($L['credit']) ?></td><td class="num"><?= crdr($L['closing']) ?></td><td></td></tr>
         </tfoot>
       </table></div>
@@ -136,7 +136,7 @@ $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to
         <tr><td data-sort="<?= e($r['return_date']) ?>"><?= date('d-M-Y', strtotime($r['return_date'])) ?></td>
         <td><a href="<?= url('admin/purchases/return.php?id=' . $r['id']) ?>"><?= e($r['return_no']) ?></a></td>
         <td><?= $r['purchase_id'] ? '<a href="' . url('admin/purchases/view.php?id=' . $r['purchase_id']) . '">' . e($r['bill_no'] ?: '#' . $r['purchase_id']) . '</a>' : '—' ?></td>
-        <td class="small"><?= e(lines_summary(all("SELECT description, qty FROM purchase_return_items WHERE return_id = ?", [$r['id']]), 10)) ?></td>
+        <?php $rl = all("SELECT description, qty FROM purchase_return_items WHERE return_id = ?", [$r['id']]); ?><td class="small" title="<?= e(lines_summary($rl, 200)) ?>"><?= e(lines_summary($rl)) ?></td>
         <td class="small"><?= e($r['reason']) ?></td><td class="num"><?= money($r['total']) ?></td></tr>
       <?php endforeach; ?>
       <?php if (!$returns): ?><tr><td colspan="6" class="text-muted text-center py-3">Nothing returned to this supplier</td></tr><?php endif; ?>

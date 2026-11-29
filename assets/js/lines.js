@@ -49,7 +49,7 @@ function lineTable(o) {
     tr.querySelector('button').onclick = () => { tr.remove(); calc(); search && search.focus(); };
     tr.querySelectorAll('input.num').forEach(i => i.addEventListener('input', calc));
     tbody.appendChild(tr);
-    if (o.serials && +r.has_serial === 1 && window.SerialBox) {   // battery …: which units (serial numbers)
+    if (o.serials && (+r.has_serial === 1 || window.SN_ALL) && window.SerialBox) {   // battery …: which units (serial numbers)
       const sn = tr.querySelector('.sn'), q = tr.querySelector('.qty');
       const box = SerialBox(tr.querySelector('.sn-host'), { mode: o.serials, itemId: r.id, value: '', qty: () => q.value, onChange: t => { sn.value = t; } });
       q.addEventListener('input', () => box.refresh());

@@ -18,6 +18,15 @@ function serials_ready(): bool
     return $ok;
 }
 
+/**
+ * Serial-number box on EVERY product line (purchase, bill photo, bill, Quick Bill, returns), not only on products
+ * with "Has serial numbers" — Settings → Company & Invoice (serials_all_lines). Default: on, off for grocery shops.
+ */
+function serials_all_lines(): bool
+{
+    return serials_ready() && setting('serials_all_lines', function_exists('is_grocery') && is_grocery() ? '0' : '1') === '1';
+}
+
 /** Serials as typed / scanned → clean unique list (one per line, comma or semicolon also separate; at most 80 characters each). */
 function serials_parse(?string $text): array
 {
