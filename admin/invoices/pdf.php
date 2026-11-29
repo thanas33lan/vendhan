@@ -3,11 +3,13 @@
 // ?id=<invoice id>   &dl=1 to download instead of opening in the browser.
 // &fmt=receipt for the 80 mm thermal receipt instead of the A4 GST invoice.
 // &img=1 downloads the same bill as a PNG image (A4 or receipt).
+// &noqr=1 leaves out the UPI pay QR (the bill page's "QR" switch; built on the fly, never saved).
 // &nogst=1 shows a GST bill without GST (built on the fly, never saved — the saved file stays the GST bill).
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/functions.php';
 require_once __DIR__ . '/../../includes/invoice_pdf.php';
 require_once __DIR__ . '/../../includes/receipt_pdf.php';
+require_once __DIR__ . '/../../includes/upi.php';
 require_login();
 need_page();   // role privilege for this page (permissions.pages)
 
@@ -22,13 +24,15 @@ $receipt = get('fmt') === 'receipt';
 // receipt of a DIRECT CUSTOMERS day bill: A4 copy titled RECEIPT, built on the fly (the day bill is the GST invoice)
 $dayBillNo = $inv['day_bill_id'] ? scalar("SELECT invoice_no FROM day_bills WHERE id = ?", [$inv['day_bill_id']]) : null;
 $noGst = get('nogst') && $inv['invoice_type'] === 'gst';
+$noQr  = (bool) get('noqr');
+if ($noQr) upi_qr_hidden(true);
 
 if ($dayBillNo && !$receipt && !$noGst) {
     $data = invoice_pdf_data($id);
     $data[0]['_receipt_of'] = $dayBillNo;
     $path = invoice_pdf_path($inv);
     $bytes = invoice_pdf_bytes_for($data);
-} elseif ($noGst) {
+} elseif ($noGst || $noQr) {   // a one-off copy: the saved file stays the full bill
     $path = $receipt ? receipt_pdf_path($inv) : invoice_pdf_path($inv);
     $bytes = $receipt ? receipt_pdf_bytes($id, true) : invoice_pdf_bytes($id, true);
 } elseif ($receipt) {

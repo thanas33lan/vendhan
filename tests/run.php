@@ -475,6 +475,14 @@ test('bill QR = upi link with amount due + bill no., decodes back; none when pai
     $read = (new chillerlan\QRCode\QRCode(new chillerlan\QRCode\QROptions(['readerUseImagickIfAvailable' => false])))->readFromFile($png)->data;
     unlink($png);
     eq($read, $q['uri'], 'QR decodes to the pay link');
+    // the bill page's "QR" switch off (pdf.php?noqr=1): no QR on that print, the bill and receipt PDFs are built without it
+    upi_qr_hidden(true);
+    eq(invoice_upi_qr(one("SELECT * FROM invoices WHERE id = ?", [$inv])), null, 'QR switched off: none');
+    require_once APP_ROOT . '/includes/receipt_pdf.php';
+    $rc = receipt_pdf_html($inv);
+    ok(!str_contains($rc, 'Scan &amp; Pay'), 'receipt without the QR');
+    upi_qr_hidden(false);
+    ok(str_contains(receipt_pdf_html($inv), 'Scan &amp; Pay'), 'receipt with the QR');
     q("UPDATE invoices SET paid_amount = 1650 WHERE id = ?", [$inv]);
     eq(invoice_upi_qr(one("SELECT * FROM invoices WHERE id = ?", [$inv])), null, 'fully paid: no QR');
     save_setting('upi_id', '');

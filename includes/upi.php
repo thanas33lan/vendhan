@@ -88,6 +88,17 @@ function qr_png_data_uri(string $data, int $scale = 8): string
 }
 
 /**
+ * Print this bill / receipt without the pay QR — the "QR" switch on the bill page (pdf.php?noqr=1). Pass true / false
+ * to set it for the rest of the request; no argument just reads it.
+ */
+function upi_qr_hidden(?bool $set = null): bool
+{
+    static $hidden = false;
+    if ($set !== null) $hidden = $set;
+    return $hidden;
+}
+
+/**
  * Everything a bill needs to print its pay QR, or null when there is no QR to show or nothing is due.
  * An uploaded QR image (Settings) is used first — the customer then types the amount. Otherwise, with a UPI ID set,
  * a QR is generated with the amount due and bill number filled in.
@@ -95,6 +106,7 @@ function qr_png_data_uri(string $data, int $scale = 8): string
  */
 function invoice_upi_qr(array $inv): ?array
 {
+    if (upi_qr_hidden()) return null;
     $img = payqr_abs();
     if (!$img && upi_id() === '') return null;
     $due = round((float) $inv['total'] - invoice_paid_total((int) $inv['id']), 2);

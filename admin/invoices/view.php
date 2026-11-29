@@ -75,6 +75,12 @@ if ($pay && $pay['upi'] !== '') $shareMsg .= ' Pay by UPI: ' . $pay['upi'] . ' (
       <label class="form-check-label" for="noGst">Without GST</label>
     </div>
     <?php endif; ?>
+    <?php if ($pay): ?>
+    <div class="form-check form-switch d-inline-flex align-items-center gap-1 me-2 mb-0 align-middle" title="Show or hide the UPI scan &amp; pay QR on the printed bill / receipt">
+      <input class="form-check-input" type="checkbox" id="showQr" checked>
+      <label class="form-check-label" for="showQr"><i class="bi bi-qr-code"></i> QR</label>
+    </div>
+    <?php endif; ?>
     <div class="form-check form-switch d-inline-flex align-items-center gap-1 me-2 mb-0 align-middle" title="Use the small 80 mm receipt instead of the A4 GST invoice">
       <input class="form-check-input" type="checkbox" id="asReceipt">
       <label class="form-check-label" for="asReceipt"><i class="bi bi-receipt"></i> Receipt</label>
@@ -247,8 +253,9 @@ const PDF_URL = <?= json_encode(url('admin/invoices/pdf.php?id=' . $id)) ?>;
 const WA_LINK = <?= json_encode($waPhone ? wa_link($waPhone, $shareMsg) : 'https://wa.me/?text=' . rawurlencode($shareMsg)) ?>;
 const asReceipt = document.getElementById('asReceipt');
 const noGst = document.getElementById('noGst');
+const showQr = document.getElementById('showQr');   // only there when the bill has a pay QR (balance due + UPI set)
 const isReceipt = () => asReceipt.checked;
-const withFmt = u => u + (isReceipt() ? '&fmt=receipt' : '') + (noGst && noGst.checked ? '&nogst=1' : '');
+const withFmt = u => u + (isReceipt() ? '&fmt=receipt' : '') + (noGst && noGst.checked ? '&nogst=1' : '') + (showQr && !showQr.checked ? '&noqr=1' : '');
 function syncPdfLinks() {
   document.querySelectorAll('.js-pdf').forEach(a => a.href = withFmt(a.dataset.base));
 }
@@ -261,6 +268,11 @@ asReceipt.addEventListener('change', () => {
   <?php if (!$dayBill): ?>try { localStorage.setItem('billAsReceipt', isReceipt() ? '1' : '0'); } catch (e) {}<?php endif; ?>
 });
 if (noGst) noGst.addEventListener('change', syncPdfLinks);
+// "QR" switch: print / PDF / send with or without the UPI pay QR — remembered on this computer (Quick Bill uses it too)
+if (showQr) {
+  try { showQr.checked = localStorage.getItem('billShowQr') !== '0'; } catch (e) {}
+  showQr.addEventListener('change', () => { syncPdfLinks(); try { localStorage.setItem('billShowQr', showQr.checked ? '1' : '0'); } catch (e) {} });
+}
 
 // Hidden option: three quick clicks on the paid/unpaid badge shows the "Without GST" switch;
 // three more hide it again (and switch it off). Never remembered — it is hidden on every page load.

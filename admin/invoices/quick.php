@@ -53,8 +53,8 @@ $todaySale = (float) scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE a
       <?php $due = (float) $saved['total'] - (float) $saved['paid_amount']; ?>
       <?= $due > 0.5 ? '<span class="badge badge-soft-danger ms-1">' . inr($due) . ' on credit</span>' : '<span class="badge badge-soft-success ms-1">Paid · ' . e($saved['payment_mode']) . '</span>' ?></div>
     <button type="button" class="btn btn-sm btn-success" id="qbPrint"><i class="bi bi-printer"></i> Print <span id="qbPrintFmt" class="small opacity-75"></span></button>
-    <a class="btn btn-sm btn-outline-success" target="_blank" href="<?= url('admin/invoices/pdf.php?id=' . $saved['id'] . '&fmt=receipt') ?>"><i class="bi bi-receipt"></i> Receipt</a>
-    <a class="btn btn-sm btn-outline-success" target="_blank" href="<?= url('admin/invoices/pdf.php?id=' . $saved['id']) ?>"><i class="bi bi-file-earmark-pdf"></i> A4</a>
+    <a class="btn btn-sm btn-outline-success js-qr" target="_blank" href="<?= url('admin/invoices/pdf.php?id=' . $saved['id'] . '&fmt=receipt') ?>"><i class="bi bi-receipt"></i> Receipt</a>
+    <a class="btn btn-sm btn-outline-success js-qr" target="_blank" href="<?= url('admin/invoices/pdf.php?id=' . $saved['id']) ?>"><i class="bi bi-file-earmark-pdf"></i> A4</a>
     <a class="btn btn-sm btn-outline-success" href="<?= url('admin/invoices/view.php?id=' . $saved['id']) ?>">Open bill</a>
     <button type="button" class="btn-close ms-1" aria-label="Close" onclick="this.parentElement.remove()"></button>
   </div>
@@ -684,11 +684,12 @@ $('qbSave').onclick = saveBill;
 
 // ------------------------------------------------------------------ print the bill just saved
 // Same format choice as the bill page: day-bill receipts on the 80 mm receipt, other bills as last chosen there
-// (its "Receipt" switch, localStorage billAsReceipt), else the A4 GST invoice.
+// (its "Receipt" switch, localStorage billAsReceipt), else the A4 GST invoice. Its "QR" switch (billShowQr) too.
+const noQr = () => { try { return localStorage.getItem('billShowQr') === '0' ? '&noqr=1' : ''; } catch (e) { return ''; } };
 function printSaved() {
   let receipt = SAVED_DAYBILL;
   if (!receipt) { try { receipt = localStorage.getItem('billAsReceipt') === '1'; } catch (e) {} }
-  const src = SAVED_PDF + (receipt ? '&fmt=receipt' : '');
+  const src = SAVED_PDF + (receipt ? '&fmt=receipt' : '') + noQr();
   let f = $('qbPrintFrame');
   if (f && f.dataset.src === src) { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { window.open(src, '_blank'); } return; }
   if (f) f.remove();
@@ -707,6 +708,7 @@ if (SAVED_PDF) {
   if (!receipt) { try { receipt = localStorage.getItem('billAsReceipt') === '1'; } catch (e) {} }
   $('qbPrintFmt').textContent = receipt ? '(receipt)' : '(A4)';
   $('qbPrint').onclick = printSaved;
+  document.querySelectorAll('.js-qr').forEach(a => { a.href += noQr(); });
   // print dialog opens by itself once — a page refresh must not print the bill again
   const key = 'vendhan.qbPrinted';
   let done = false;
