@@ -708,6 +708,8 @@ function licence_apply_status(array $r): bool
 {
     if (empty($r['ok']) || !isset($r['status'])) return false;
     if (isset($r['unread'])) save_setting('licence_chat_unread', (string) max(0, (int) $r['unread']));
+    if (array_key_exists('provider_ago', $r))   // when the provider was last online (kept as this copy's own clock time)
+        save_setting('provider_seen_at', $r['provider_ago'] === null ? '0' : (string) (time() - max(0, (int) $r['provider_ago'])));
     if (licence_client_auth() === null) return false;   // no licence: nothing to cancel / restore
     $before = (string) setting('licence_revoked', '');
     $after = match ($r['status']) {
@@ -762,6 +764,35 @@ function support_ready(): bool
     static $ok = null;
     if ($ok === null) { try { scalar("SELECT 1 FROM support_threads LIMIT 1"); scalar("SELECT thread_id FROM licence_messages LIMIT 1"); $ok = true; } catch (PDOException $e) { $ok = false; } }
     return $ok;
+}
+
+/** Server: the provider is here (a page of the licence server is open) — kept at most every 30 s. */
+function support_provider_touch(): void
+{
+    if (time() - (int) setting('support_provider_seen', '0') >= 30) save_setting('support_provider_seen', (string) time());
+}
+
+/** Server: seconds since the provider was last here, or null (never). Sent to shops with every check / chat answer. */
+function support_provider_ago(): ?int
+{
+    $t = (int) setting('support_provider_seen', '0');
+    return $t ? max(0, time() - $t) : null;
+}
+
+/** "Online" / "seen 5 min ago" … from seconds ago (null = unknown). [online?, label] */
+function presence_label(?int $ago): array
+{
+    if ($ago === null) return [false, ''];
+    $m = intdiv($ago, 60);
+    if ($m < 2) return [true, 'Online now'];
+    return [false, 'Last seen ' . ($m < 60 ? "$m min ago" : ($m < 1440 ? intdiv($m, 60) . ' h ago' : date('d-M h:i A', time() - $ago)))];
+}
+
+/** Customer copy: is the software provider online? From the last server answer (provider_seen_at). [online?, label] */
+function support_provider_status(): array
+{
+    $at = (int) setting('provider_seen_at', '0');
+    return presence_label($at ? max(0, time() - $at) : null);
 }
 
 /** Can a shop clear its own chat history (V030)? */
@@ -868,7 +899,8 @@ function licence_server_check(array $req): array
     }
     $t = support_thread_of($req);
     return ['ok' => true, 'status' => !$k ? 'unknown' : ($k['status'] === 'revoked' ? 'revoked' : 'active'), 'reason' => (string) ($k['revoked_reason'] ?? ''),
-            'revoked_at' => (string) ($k['revoked_at'] ?? ''), 'unread' => $t ? licence_unread('customer', (int) $t['id']) : 0];
+            'revoked_at' => (string) ($k['revoked_at'] ?? ''), 'unread' => $t ? licence_unread('customer', (int) $t['id']) : 0,
+            'provider_ago' => support_provider_ago()];
 }
 
 /**

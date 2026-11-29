@@ -45,7 +45,7 @@
     fab.innerHTML =
       '<div class="sup-panel" role="dialog" aria-label="Chat with your software provider" hidden>' +
         '<div class="sup-head"><span class="sup-avatar"><i class="bi bi-headset"></i></span>' +
-          '<span class="sup-title"><strong>Support</strong><small>Your software provider · usually answers within the day</small></span>' +
+          '<span class="sup-title"><strong>Support</strong><small class="sup-status"><i></i><span>Your software provider</span></small></span>' +
           '<button type="button" class="sup-clear" aria-label="Clear chat" title="Clear chat history"><i class="bi bi-trash3"></i></button>' +
           '<button type="button" class="sup-close" aria-label="Close"><i class="bi bi-chevron-down"></i></button></div>' +
         '<div class="sup-body"></div>' +
@@ -70,12 +70,20 @@
       panel.hidden = false; fab.classList.add('open');
       if (!chat) chat = LicenceChat(fab.querySelector('.sup-body'), { url: cfg.chatUrl, csrf: cfg.csrf,
         emptyText: 'Hi! 👋 Ask anything about the software, your licence or payments. You can add a photo, paste a screenshot (Ctrl+V) or attach a PDF.',
-        placeholder: 'Write a message…', onData: r => { if (r.changed) location.reload(); } });
+        placeholder: 'Write a message…', onData: r => { if (r.changed) location.reload(); if (r.provider) setProvider(r.provider); } });
       else chat.reload();
       setUnread(0); unread = 0; flashTitle(0);
       setTimeout(() => panel.querySelector('textarea')?.focus(), 50);
     }
     function close() { panel.hidden = true; fab.classList.remove('open'); }
+    // is the software provider online? [online, label] from the server (ping every few seconds, chat every 4 s)
+    function setProvider(p) {
+      const [on, label] = Array.isArray(p) ? p : [false, ''];
+      const st = fab.querySelector('.sup-status');
+      st.classList.toggle('on', !!on);
+      st.querySelector('span').textContent = on ? 'Online now' : (label ? 'Away · ' + label.replace(/^Last seen/, 'last seen') : 'Usually answers within the day');
+      btn.classList.toggle('provider-on', !!on);
+    }
     btn.addEventListener('click', () => (panel.hidden ? open() : close()));
     fab.querySelector('.sup-close').addEventListener('click', close);
     fab.querySelector('.sup-clear').addEventListener('click', () => {
@@ -90,8 +98,8 @@
     document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !panel.hidden) close(); });
     document.querySelectorAll('[data-support-open]').forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); open(); }));
     if (location.hash === '#support') open();
-    unread = +cfg.unread || 0; setUnread(unread);
-    window.SupportChat = { setUnread, open };
+    unread = +cfg.unread || 0; setUnread(unread); setProvider(cfg.provider);
+    window.SupportChat = { setUnread, open, setProvider };
     return;
   }
 

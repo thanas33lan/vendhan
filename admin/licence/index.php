@@ -212,7 +212,9 @@ $stBadge = ['new' => '<span class="badge bg-soft-success text-success">Unused</s
     <td><?php if ($r['used_company'] || $r['used_install_id']): ?><strong><?= e($r['used_company'] ?: '—') ?></strong>
         <?php if ($r['used_gstin']): ?><br><small class="text-muted"><?= e($r['used_gstin']) ?></small><?php endif; ?>
         <?php if ($r['used_host']): ?><br><small class="text-muted"><?= e($r['used_host']) ?></small><?php endif; ?>
-        <?php if (!empty($r['last_seen_at'])): ?><br><small class="<?= $ago($r['last_seen_at']) === 'online now' ? 'text-success' : 'text-muted' ?>"><i class="bi bi-broadcast"></i> <?= e($ago($r['last_seen_at'])) ?></small><?php endif; ?>
+        <?php if ($r['used_install_id']): [$on, $pl] = presence_label(!empty($r['last_seen_at']) ? max(0, time() - strtotime($r['last_seen_at'])) : null); ?>
+          <br><span class="presence <?= $on ? 'on' : '' ?>" data-presence-key="<?= $r['id'] ?>"><i></i><span><?= e($on ? 'Online' : ($pl !== '' ? 'Offline · ' . lcfirst($pl) : 'Offline')) ?></span></span>
+        <?php endif; ?>
         <?php if ($r['status'] === 'revoked' && !empty($r['revoked_reason'])): ?><br><small class="text-danger"><i class="bi bi-slash-circle"></i> <?= e($r['revoked_reason']) ?></small><?php endif; ?>
       <?php endif; ?>
       <?php if ($r['last_try_at']): ?><br><small class="text-danger" title="Last refused try"><i class="bi bi-exclamation-triangle"></i> <?= e($r['last_try_company'] ?: 'someone') ?> tried · <?= date('d-M h:i A', strtotime($r['last_try_at'])) ?></small><?php endif; ?></td>
@@ -240,6 +242,21 @@ $stBadge = ['new' => '<span class="badge bg-soft-success text-success">Unused</s
 </table></div></div>
 <?php endif; ?>
 
+<?php if ($supReady): ?>
+<script>
+// who is online right now — refreshed every 30 s without reloading the page
+setInterval(() => {
+  if (document.hidden) return;
+  fetch(<?= json_encode(url('admin/licence/chat.php?action=presence')) ?>, { headers: { Accept: 'application/json' } }).then(r => r.json()).then(r => {
+    if (!r.ok) return;
+    document.querySelectorAll('[data-presence-key]').forEach(el => {
+      const p = r.keys[el.dataset.presenceKey]; if (!p) return;
+      el.classList.toggle('on', p.online); el.querySelector('span').textContent = p.label;
+    });
+  }).catch(() => {});
+}, 30000);
+</script>
+<?php endif; ?>
 <script>
 // cancelling a key: ask for the reason (shown to the customer when their key was in use)
 document.querySelectorAll('form[data-revoke]').forEach(f => f.addEventListener('submit', ev => {

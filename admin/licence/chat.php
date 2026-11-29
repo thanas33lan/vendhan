@@ -6,6 +6,7 @@
  *   GET  ?action=list&thread=<id>&after=<id>   → {ok, messages, seen}
  *   POST action=send, thread, body, file, _csrf → {ok, reached} | {ok:false, error}   (the copy is told at once)
  *   GET  ?action=file&id=<message id>          → the photo / PDF
+ *   GET  ?action=presence                      → {ok, keys:{<key id>:{online, label}}}  (Licence Keys page)
  *   POST action=delete, thread, _csrf          → {ok}  the whole conversation, every message and file, for both sides
  * thread may also be given as key=<licence key id> (the chat button on the Licence Keys page).
  */
@@ -23,6 +24,16 @@ if (!$U || !licence_manager_allowed()) { http_response_code(403); $out(['ok' => 
 if (!support_ready()) $out(['ok' => false, 'error' => 'Messages need a database update first: run php tools/migrate.php on the server.']);
 
 $act = $_SERVER['REQUEST_METHOD'] === 'POST' ? (string) post('action') : (string) get('action');
+support_provider_touch();   // the provider has the inbox / a page open (polled every few seconds)
+
+if ($act === 'presence') {   // Licence Keys page: which shops are online now — by licence key id
+    $keys = [];
+    foreach (all("SELECT id, last_seen_at FROM licence_keys WHERE used_install_id IS NOT NULL") as $k) {
+        [$on, $label] = presence_label($k['last_seen_at'] ? max(0, time() - strtotime($k['last_seen_at'])) : null);
+        $keys[$k['id']] = ['online' => $on, 'label' => $on ? 'Online' : ($label !== '' ? 'Offline · ' . lcfirst($label) : 'Offline')];
+    }
+    $out(['ok' => true, 'keys' => $keys]);
+}
 
 if ($act === 'file') {
     $m = one("SELECT thread_id FROM licence_messages WHERE id = ?", [(int) get('id')]);

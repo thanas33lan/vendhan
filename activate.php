@@ -118,7 +118,11 @@ $statusTxt = match ($S['status']) {
 
   <?php if (support_api_url() !== ''): /* every copy, every edition: talk to the software provider (licence_chat.php → its server) */ ?>
   <div class="card setup-card mt-3" id="chat"><div class="card-body p-4">
-    <h5 class="mb-1"><i class="bi bi-chat-dots"></i> Message your software provider</h5>
+    <?php [$provOn, $provLabel] = support_provider_status(); ?>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+      <h5 class="mb-0"><i class="bi bi-chat-dots"></i> Message your software provider</h5>
+      <span class="presence<?= $provOn ? ' on' : '' ?>" id="provPresence"><i></i><span><?= e($provOn ? 'Online now' : ($provLabel !== '' ? 'Away · ' . lcfirst($provLabel) : 'Usually answers within the day')) ?></span></span>
+    </div>
     <p class="text-muted small mb-3">Questions about your licence, payment or the software — they answer here. You can add a photo or PDF (up to 5 MB).</p>
     <?php if (current_user()): ?>
       <div id="licChat"></div>
@@ -127,7 +131,12 @@ $statusTxt = match ($S['status']) {
       LicenceChat(document.getElementById('licChat'), {
         url: <?= json_encode(url('licence_chat.php')) ?>, csrf: <?= json_encode(csrf_token()) ?>,
         emptyText: 'No messages yet. Write to your software provider — the answer shows up here.',
-        onData: r => { if (r.changed) location.reload(); }   // the key was cancelled or restored meanwhile
+        onData: r => {
+          if (r.changed) location.reload();   // the key was cancelled or restored meanwhile
+          const p = document.getElementById('provPresence');
+          if (p && Array.isArray(r.provider)) { p.classList.toggle('on', !!r.provider[0]);
+            p.querySelector('span').textContent = r.provider[0] ? 'Online now' : (r.provider[1] ? 'Away · ' + r.provider[1].replace(/^Last seen/, 'last seen') : 'Usually answers within the day'); }
+        }
       });
       if (location.hash === '#chat') document.getElementById('chat').scrollIntoView();
       </script>

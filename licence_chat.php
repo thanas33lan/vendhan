@@ -62,7 +62,7 @@ if ($act === 'list') {
         $msgs[] = $m;
     }
     $out(['ok' => true, 'messages' => $msgs, 'seen' => (int) ($r['seen'] ?? 0), 'status' => (string) ($r['status'] ?? ''),
-          'reason' => (string) ($r['reason'] ?? ''), 'changed' => !empty($r['changed'])]);
+          'reason' => (string) ($r['reason'] ?? ''), 'changed' => !empty($r['changed']), 'provider' => support_provider_status()]);
 }
 
 http_response_code(400);

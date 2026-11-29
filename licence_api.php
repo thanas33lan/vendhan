@@ -75,7 +75,8 @@ try {
             $json($ok ? ['ok' => true, 'id' => $res] : ['ok' => false, 'error' => $res]);
         }
         $list = $t ? licence_messages_list((int) $t['id'], 'customer', (int) ($_POST['after'] ?? 0)) : ['messages' => [], 'seen' => 0];   // not written yet
-        $json(['ok' => true] + $list + ['status' => $chk['status'], 'reason' => $chk['reason'], 'revoked_at' => $chk['revoked_at'], 'unread' => 0]);
+        $json(['ok' => true] + $list + ['status' => $chk['status'], 'reason' => $chk['reason'], 'revoked_at' => $chk['revoked_at'], 'unread' => 0,
+                                        'provider_ago' => $chk['provider_ago']]);
     }
 } catch (PDOException $e) {
     $json(['ok' => false, 'error' => 'The licence server is not ready (database). Try again later.']);

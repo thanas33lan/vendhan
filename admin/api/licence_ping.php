@@ -15,4 +15,4 @@ if (!current_user()) { http_response_code(401); exit(json_encode(['ok' => false]
 licence_remote_check(LICENCE_PING_EVERY);
 $s = licence_state(true);
 echo json_encode(['ok' => true, 'revoked' => $s['status'] === 'revoked', 'reason' => (string) ($s['reason'] ?? ''),
-                  'unread' => (int) setting('licence_chat_unread', '0'), 'url' => url('activate.php')], JSON_UNESCAPED_UNICODE);
+                  'unread' => (int) setting('licence_chat_unread', '0'), 'provider' => support_provider_status(), 'url' => url('activate.php')], JSON_UNESCAPED_UNICODE);

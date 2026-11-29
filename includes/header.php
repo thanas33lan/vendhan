@@ -111,6 +111,7 @@ $LOCK_STYLE = !edition_has('themes');
 $LIC_CLIENT = licence_client_auth() !== null;   // licensed customer copy: watch for a cancelled key + messages
 $SUPPORT_CLIENT = support_api_url() !== '';      // every customer copy (all editions): chat button to the software provider
 $SUPPORT_SERVER = licence_manager_allowed() && support_ready();   // the provider: alerts for new customer messages
+if (licence_manager_allowed()) support_provider_touch();   // shops see the provider "Online now" while a page is open
 if (licence_manager_allowed()) $finder[] = ['group' => 'Pages', 'label' => 'Support Inbox', 'href' => url('admin/licence/messages.php'), 'icon' => 'bi-chat-dots', 'keys' => '', 'kw' => 'messages chat customers support'];
 $NO_KEYS = !edition_has('shortcuts');
 if ($NO_KEYS) foreach ($finder as &$f) $f['keys'] = '';
@@ -137,7 +138,8 @@ unset($f);
 <script>window.SUPPORT_CFG = <?= json_encode($SUPPORT_SERVER
     ? ['mode' => 'server', 'threadsUrl' => url('admin/licence/chat.php?action=threads'), 'inboxUrl' => url('admin/licence/messages.php'),
        'lastId' => (int) scalar("SELECT COALESCE(MAX(id), 0) FROM licence_messages WHERE sender = 'customer'")]
-    : ['mode' => 'client', 'chatUrl' => url('licence_chat.php'), 'csrf' => csrf_token(), 'unread' => (int) setting('licence_chat_unread', '0')], JSON_UNESCAPED_SLASHES) ?>;</script>
+    : ['mode' => 'client', 'chatUrl' => url('licence_chat.php'), 'csrf' => csrf_token(), 'unread' => (int) setting('licence_chat_unread', '0'),
+       'provider' => support_provider_status()], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;</script>
 <?php if (!$SUPPORT_SERVER): ?><script src="<?= url('assets/js/licence_chat.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/licence_chat.js') ?>" defer></script><?php endif; ?>
 <script src="<?= url('assets/js/support.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/support.js') ?>" defer></script>
 <?php endif; ?>
@@ -148,7 +150,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const PING = <?= json_encode(url('admin/api/licence_ping.php')) ?>, esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ping = () => fetch(PING, { headers: { Accept: 'application/json' }, credentials: 'same-origin' }).then(r => r.json()).then(r => {
     if (!r.ok) return;
-    if (window.SupportChat) window.SupportChat.setUnread(r.unread);   // chat button badge + notice (assets/js/support.js)
+    if (window.SupportChat) { window.SupportChat.setUnread(r.unread); if (r.provider) window.SupportChat.setProvider(r.provider); }   // assets/js/support.js
     if (r.revoked && !document.querySelector('.lic-revoked-pop')) {
       document.body.insertAdjacentHTML('beforeend', '<div class="lic-revoked-pop" role="alertdialog" aria-modal="true"><div class="box">' +
         '<i class="bi bi-shield-x"></i><h4 class="mt-2 mb-1">Licence cancelled</h4>' +
