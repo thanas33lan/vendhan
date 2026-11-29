@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../../includes/serials.php';
 require_login();
 header('Content-Type: application/json');
 
@@ -17,13 +18,17 @@ foreach (array_slice(preg_split('/\s+/', $term), 0, 6) as $n => $w) {
     $where[] = "(name LIKE :w{$n}a OR part_number LIKE :w{$n}b OR brand LIKE :w{$n}c OR mfr_part_no LIKE :w{$n}d OR category LIKE :w{$n}e OR barcode LIKE :w{$n}f)";
     foreach (['a', 'b', 'c', 'd', 'e', 'f'] as $k) $p["w$n$k"] = $like;
 }
+// a scanned / typed serial number of a unit in stock (battery …) finds its product, with that serial ready to bill
+$sn = serials_ready() && mb_strlen($term) >= 3 ? one("SELECT item_id, serial FROM item_serials WHERE serial = ? AND status = 'in_stock' ORDER BY id LIMIT 1", [$term]) : null;
 $rows = all(
     "SELECT id, part_number, mfr_part_no, barcode, name, base_name, pack_size, group_id, brand, category, hsn_code, unit, gst_rate, price_includes_gst,
-            sale_price, dealer_price, mrp, purchase_price, stock_qty
+            sale_price, dealer_price, mrp, purchase_price, stock_qty, " . (serials_ready() ? 'has_serial' : '0 AS has_serial') . "
      FROM items
-     WHERE active = 1 AND (" . implode(' AND ', $where) . " OR barcode = :bc)
-     ORDER BY (part_number = :x1 OR mfr_part_no = :x2 OR barcode = :x3) DESC, COALESCE(base_name, name), group_id, id
+     WHERE active = 1 AND (" . implode(' AND ', $where) . " OR barcode = :bc OR id = :sn1)
+     ORDER BY id = :sn2 DESC, (part_number = :x1 OR mfr_part_no = :x2 OR barcode = :x3) DESC, COALESCE(base_name, name), group_id, id
      LIMIT 25",
-    $p + ['bc' => $term, 'x1' => $term, 'x2' => $term, 'x3' => $term]
+    $p + ['bc' => $term, 'x1' => $term, 'x2' => $term, 'x3' => $term, 'sn1' => (int) ($sn['item_id'] ?? 0), 'sn2' => (int) ($sn['item_id'] ?? 0)]
 );
+if ($sn) foreach ($rows as &$r) if ((int) $r['id'] === (int) $sn['item_id']) { $r['scan_serial'] = $sn['serial']; break; }
+unset($r);
 echo json_encode($rows);

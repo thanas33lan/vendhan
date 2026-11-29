@@ -2,6 +2,7 @@
 $PAGE_TITLE = 'Item';
 $NAV = 'items';
 require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/serials.php';
 
 $id   = (int) get('id');
 // grocery shop: products have pack sizes — one form for the product and all its sizes
@@ -34,7 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'rack_location'  => trim(post('rack_location')) ?: null,
         'active'         => post('active') ? 1 : 0,
         'price_includes_gst' => post('price_includes_gst') ? 1 : 0,
-    ];
+    ] + (serials_ready() ? ['has_serial' => post('has_serial') ? 1 : 0] : []);   // V031: battery … each unit has its own serial number
     // Prices are stored before GST. When entered including GST, take GST out (MRP always includes GST — stored as typed).
     if ($data['price_includes_gst']) {
         foreach (['purchase_price', 'sale_price', 'dealer_price'] as $k) $data[$k] = without_gst($data[$k], $data['gst_rate']);
@@ -190,6 +191,13 @@ $suppliers = all("SELECT id, name, phone FROM suppliers WHERE active = 1 OR id =
       <small class="text-muted">Use <a href="<?= url('admin/items/adjust.php?id=' . $id) ?>">Adjust</a> to change</small></div>
     <?php endif; ?>
 
+    <?php if (serials_ready()): ?>
+    <div class="col-12">
+      <div class="form-check form-switch"><input type="checkbox" class="form-check-input" role="switch" name="has_serial" id="hasSerial" <?= !empty($item['has_serial']) ? 'checked' : '' ?>>
+        <label class="form-check-label fw-semibold" for="hasSerial"><i class="bi bi-upc-scan"></i> Has serial numbers</label>
+        <small class="text-muted">— each unit has its own number (battery, inverter…). Purchases and bills then ask for the serial numbers (optional) and print them under the product.</small></div>
+    </div>
+    <?php endif; ?>
     <div class="col-12">
       <div class="form-check"><input type="checkbox" class="form-check-input" name="active" id="active" <?= ($item['active'] ?? 1) ? 'checked' : '' ?>>
         <label class="form-check-label" for="active">Active (available for billing)</label></div>

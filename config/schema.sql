@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS items (
   active         TINYINT(1) NOT NULL DEFAULT 1,
   created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  has_serial     TINYINT(1) NOT NULL DEFAULT 0,             -- V031: every unit has its own serial number (battery …)
   INDEX (name), INDEX (brand), INDEX (category), INDEX (mfr_part_no), INDEX (supplier_id), INDEX (group_id), INDEX (barcode)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -134,6 +135,7 @@ CREATE TABLE IF NOT EXISTS purchase_items (
   amount      DECIMAL(12,2) NOT NULL DEFAULT 0,
   batch_no    VARCHAR(40) DEFAULT NULL,
   expiry_date DATE DEFAULT NULL,
+  serials     TEXT DEFAULT NULL,                         -- V031: serial numbers of the units (one per line)
   INDEX (purchase_id), INDEX (item_id), INDEX (expiry_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -215,6 +217,7 @@ CREATE TABLE IF NOT EXISTS invoice_items (
   sgst           DECIMAL(12,2) NOT NULL DEFAULT 0,
   igst           DECIMAL(12,2) NOT NULL DEFAULT 0,
   amount         DECIMAL(12,2) NOT NULL DEFAULT 0,
+  serials     TEXT DEFAULT NULL,                         -- V031: serial numbers of the units (one per line)
   INDEX (invoice_id), INDEX (item_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -766,4 +769,18 @@ CREATE TABLE IF NOT EXISTS support_threads (
   client_cleared_id INT NOT NULL DEFAULT 0,          -- V030: the shop cleared its view up to this message
   client_cleared_at DATETIME DEFAULT NULL,
   INDEX (key_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- V031 Serial numbers (batteries …): the register of every unit — in stock or sold, from which purchase, on which bill
+CREATE TABLE IF NOT EXISTS item_serials (
+  id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+  item_id     INT NOT NULL,
+  serial      VARCHAR(80) NOT NULL,
+  status      ENUM('in_stock','sold') NOT NULL DEFAULT 'in_stock',
+  purchase_id BIGINT DEFAULT NULL,
+  invoice_id  BIGINT DEFAULT NULL,
+  sold_on     DATE DEFAULT NULL,
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_item_serial (item_id, serial),
+  INDEX (serial), INDEX (invoice_id), INDEX (purchase_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

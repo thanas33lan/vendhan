@@ -29,6 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'sell' => num(post('sell')[$i] ?? 0),
             'mrp'  => num(post('mrp')[$i] ?? 0),
             'hsn'  => trim(post('hsn')[$i] ?? ''),
+            'serials' => (string) (post('serials')[$i] ?? ''),   // battery … serial numbers, one per line
         ];
     }
     $errors = [];
@@ -117,7 +118,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <tr>
     <td><input type="hidden" class="iid" name="item_id[]"><input class="form-control form-control-sm pn" name="pn[]" autocomplete="off" placeholder="<?= is_grocery() ? 'search…' : '' ?>"></td>
     <td><input class="form-control form-control-sm nm" name="name[]">
-      <div class="hsn-line"><span>HSN</span><input class="form-control form-control-sm hsn" name="hsn[]" placeholder="—" maxlength="10"></div></td>
+      <div class="hsn-line"><span>HSN</span><input class="form-control form-control-sm hsn" name="hsn[]" placeholder="—" maxlength="10"></div>
+      <input type="hidden" class="sn" name="serials[]"><div class="sn-host"></div><!-- serial numbers: products with "Has serial numbers" --></td>
     <td><input class="form-control form-control-sm qty num" name="qty[]" value="1" oninput="calc()"></td>
     <td><input class="form-control form-control-sm free num" name="free[]" value="0"></td>
     <?php if (is_grocery()): ?><td><input class="form-control form-control-sm batch" name="batch[]"></td>
@@ -132,6 +134,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 </template>
 
 <script>
+// serial numbers under the line: only for products with "Has serial numbers" (assets/js/serials.js)
+function serialBox(tr, on) {
+  const host = tr.querySelector('.sn-host'), sn = tr.querySelector('.sn');
+  if (!on || !window.SerialBox) { host.innerHTML = ''; sn.value = ''; tr._sn = null; return; }
+  const qty = () => (parseFloat(tr.querySelector('.qty').value) || 0) + (parseFloat(tr.querySelector('.free').value) || 0);   // free units have serials too
+  tr._sn = SerialBox(host, { mode: 'purchase', value: '', qty, onChange: t => { sn.value = t; } });
+}
 function addRow(data) {
   const tpl = document.getElementById('rowTpl').content.cloneNode(true);
   document.querySelector('#lines tbody').appendChild(tpl);
@@ -146,15 +155,18 @@ function addRow(data) {
     tr.querySelector('.rate').value = parseFloat(r.purchase_price) || 0;
     tr.querySelector('.sell').value = parseFloat(r.sale_price) || 0;
     tr.querySelector('.mrp').value = parseFloat(r.mrp) || 0;
+    serialBox(tr, +r.has_serial === 1);
     calc();
   }, { quickAdd: false });
-  pn.addEventListener('input', () => { tr.querySelector('.iid').value = ''; });   // typed something else: not the picked product any more   // unknown part numbers become new items when the purchase is saved
+  pn.addEventListener('input', () => { tr.querySelector('.iid').value = ''; serialBox(tr, false); });
+  tr.querySelector('.free').addEventListener('input', () => tr._sn && tr._sn.refresh());   // typed something else: not the picked product any more   // unknown part numbers become new items when the purchase is saved
   if (data) Object.entries(data).forEach(([k, v]) => { const el = tr.querySelector('.' + k); if (el) el.value = v; });
   calc();
 }
 function calc() {
   let sub = 0, gst = 0;
   document.querySelectorAll('#lines tbody tr').forEach(tr => {
+    if (tr._sn) tr._sn.refresh();
     const q = parseFloat(tr.querySelector('.qty').value) || 0;
     const r = parseFloat(tr.querySelector('.rate').value) || 0;
     const g = parseFloat(tr.querySelector('.gst').value) || 0;

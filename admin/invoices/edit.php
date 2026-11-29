@@ -4,6 +4,7 @@ $PAGE_TITLE = $id ? 'Edit Bill' : 'New Bill';
 $NAV = 'invoices';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/invoice_calc.php';
+require_once __DIR__ . '/../../includes/serials.php';
 need($id ? 'bills.edit' : 'bills.create');
 
 $customers = all("SELECT id, name, customer_type, day_bill, phone, whatsapp, gstin, state_code, vehicle_no FROM customers WHERE active = 1 ORDER BY name");
@@ -37,6 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'gst'  => num(post('gst')[$i] ?? 0),
             // "Save as new price": '' / 'retail' / 'dealer' — the typed rate becomes the product's price
             'set_price' => in_array(post('set_price')[$i] ?? '', ['retail', 'dealer'], true) ? post('set_price')[$i] : '',
+            'serials' => (string) (post('serials')[$i] ?? ''),   // battery … serial numbers (includes/serials.php)
         ];
     }
     $errors = [];
@@ -114,11 +116,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     move_stock($iid, $back, $back > 0 ? 'sale_return' : 'sale', 'invoice', $invId, 'Bill ' . $invNo . ' edited');
                 }
                 q("DELETE FROM invoice_items WHERE invoice_id = ?", [$invId]);
+                serials_release_invoice($invId);   // its serials back to stock; the lines below take theirs again
                 q("UPDATE invoices SET " . implode(', ', array_map(fn($k) => "$k = ?", array_keys($tot))) .
                   ", is_interstate = ?, prices_include_gst = ?, order_date = ?, vehicle_no = ?, lr_no = ?, paid_amount = ?, payment_mode = ?, notes = ?, customer_note = ?, updated_at = NOW() WHERE id = ?",
                   [...array_values($tot), $isInter, $incl, $orderDate, $vehicleNo, $lrNo, $paid, post('payment_mode') ?: $edit['payment_mode'] ?: 'Cash',
                    trim(post('notes')) ?: null, $custNote, $invId]);
                 foreach ($lines as $l) insert('invoice_items', bill_line_row($invId, $l, $type));
+                $snWarn = serials_sell_invoice($invId, $edit['invoice_date']);
                 refresh_invoice_status($invId);
             } else {
                 // DIRECT CUSTOMERS: a receipt (26A, 26B …) of the day bill; everyone else: the next GST bill number
@@ -152,6 +156,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         move_stock((int) $l['item_id'], -$l['qty'], 'sale', 'invoice', $invId, 'Bill ' . $invNo);
                     }
                 }
+                $snWarn = serials_sell_invoice((int) $invId, $billDate);
 
                 // optional service reminder
                 if (post('rem_type') && $custId) {
@@ -180,6 +185,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $pdo->commit();
+            if (!empty($snWarn)) flash('<i class="bi bi-upc-scan"></i> Serial numbers: ' . e(implode(' · ', $snWarn)) . '.', 'warning');
             if ($freeGiven) {
                 flash('<i class="bi bi-gift-fill"></i> Offer — given free: ' . implode(', ', array_map(fn($f) => '<strong>' . e($f[0]) . '</strong> × ' . qty_fmt($f[1]), $freeGiven))
                     . '. Hand these over with the bill.', 'info');
@@ -231,6 +237,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 if ($edit) [$editRows, $editExtra] = bill_form_lines($edit, all("SELECT * FROM invoice_items WHERE invoice_id = ? ORDER BY id", [$id]));
+if ($edit && serials_ready()) {   // serial numbers of the saved lines (products with "Has serial numbers")
+    $snItems = array_column(all("SELECT id FROM items WHERE has_serial = 1"), 'id', 'id');
+    $snLines = all("SELECT item_id, serials FROM invoice_items WHERE invoice_id = ? ORDER BY id", [$id]);
+    foreach ($editRows as $k => &$er) {
+        $er['has_sn'] = isset($snItems[(int) ($er['iid'] ?: 0)]) || (string) ($snLines[$k]['serials'] ?? '') !== '';
+        $er['sn'] = (string) ($snLines[$k]['serials'] ?? '');
+    }
+    unset($er);
+}
 ?>
 <?php if ($edit): ?>
 <h4 class="mb-1">Edit Bill <?= e($edit['invoice_no']) ?></h4>
@@ -371,7 +386,8 @@ if ($edit) [$editRows, $editExtra] = bill_form_lines($edit, all("SELECT * FROM i
   <tr>
     <td><input class="form-control form-control-sm pn" name="pn[]" autocomplete="off"><input type="hidden" class="iid" name="item_id[]" value=""></td>
     <td><input class="form-control form-control-sm desc" name="desc[]" required>
-      <input type="hidden" class="hsn" name="hsn[]"><small class="hsn-note text-muted"></small><!-- HSN: small text under the goods, never its own column --></td>
+      <input type="hidden" class="hsn" name="hsn[]"><small class="hsn-note text-muted"></small><!-- HSN: small text under the goods, never its own column -->
+      <input type="hidden" class="sn" name="serials[]"><div class="sn-host"></div><!-- serial numbers: products with "Has serial numbers" (assets/js/serials.js) --></td>
     <td><input class="form-control form-control-sm qty num" name="qty[]" value="1" oninput="calc()"></td>
     <!-- two rates, kept in step: rate[] (hidden) is the one posted, in the bill's mode (incl. or excl. GST) -->
     <td><input class="form-control form-control-sm rex num" inputmode="decimal" value="0" oninput="rateTyped(this, false)" title="Rate before GST">
@@ -389,11 +405,19 @@ if ($edit) [$editRows, $editExtra] = bill_form_lines($edit, all("SELECT * FROM i
 <script>
 const companyState = <?= json_encode($companyStateCode) ?>;
 const EDIT = <?= json_encode((bool) $edit) ?>;   // editing a saved bill: customer, type and date are fixed
+// serial numbers under the line: only for products with "Has serial numbers"
+function serialBox(tr, itemId, on, value) {
+  const host = tr.querySelector('.sn-host'), sn = tr.querySelector('.sn');
+  if (!on || !window.SerialBox) { host.innerHTML = ''; sn.value = ''; tr._sn = null; return; }
+  sn.value = value || '';
+  tr._sn = SerialBox(host, { mode: 'sale', itemId, value: sn.value, qty: () => tr.querySelector('.qty').value, onChange: t => { sn.value = t; } });
+}
 function addRow(data) {
   document.querySelector('#lines tbody').appendChild(document.getElementById('rowTpl').content.cloneNode(true));
   const tr = document.querySelector('#lines tbody tr:last-child');
   const pn = tr.querySelector('.pn');
   attachItemSearch(pn, r => {
+    serialBox(tr, r.id, +r.has_serial === 1, r.scan_serial || '');   // scanned serial number: already on the line
     pn.value = r.part_number;
     tr.querySelector('.iid').value = r.id;
     tr.querySelector('.desc').value = r.name;
@@ -403,9 +427,10 @@ function addRow(data) {
     tr.querySelector('.gst').value = parseFloat(r.gst_rate);
     calc();
   });
-  pn.addEventListener('input', () => { tr.querySelector('.iid').value = ''; tr._item = null; tr.dataset.sp = ''; calc(); });
+  pn.addEventListener('input', () => { tr.querySelector('.iid').value = ''; tr._item = null; tr.dataset.sp = ''; serialBox(tr, 0, false); calc(); });
   tr.querySelector('.bill-sp').addEventListener('click', () => { tr.dataset.sp = tr.dataset.sp === '1' ? '' : '1'; calc(); });
   if (data) Object.entries(data).forEach(([k, v]) => { const el = tr.querySelector('.' + k); if (el) el.value = v; });
+  if (data && data.has_sn) { const go = () => serialBox(tr, data.iid, true, data.sn || ''); window.SerialBox ? go() : document.addEventListener('DOMContentLoaded', go); }
   calc();
   return tr;   // "Add Row" puts the cursor in its first box (part no.)
 }
@@ -453,6 +478,7 @@ function calc(typing) {
   document.getElementById('inclHint').textContent = incl ? '— typed rate is the final price' : '— GST is added on top of the rate';
   let sub = 0, ldisc = 0, taxable = 0, tax = 0;
   document.querySelectorAll('#lines tbody tr').forEach(tr => {
+    if (tr._sn) tr._sn.refresh();   // serial counter "2 / 4" follows the quantity
     showRates(tr, typing instanceof Element ? typing : null);
     hsnNote(tr);
     const q = parseFloat(tr.querySelector('.qty').value) || 0;

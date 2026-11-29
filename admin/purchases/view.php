@@ -51,7 +51,7 @@ if ($pc): $unseen = count(array_filter($pc, fn($c) => !$c['seen_at'])); ?>
     <thead><tr><th><?= biz('code') ?></th><th>Description</th><?php if ($hasExp): ?><th>Batch</th><th>Expiry</th><?php endif; ?><th class="num">Qty</th><th class="num">Rate</th><th class="num">GST%</th><th class="num">Amount</th></tr></thead>
     <tbody>
     <?php foreach ($items as $it): ?>
-      <tr><td><?= e($it['part_number']) ?></td><td><?= e($it['description']) ?></td>
+      <tr><td><?= e($it['part_number']) ?></td><td><?= e($it['description']) ?><?php if (($sn = serials_note($it['serials'] ?? null)) !== ''): ?><br><small class="text-muted"><i class="bi bi-upc-scan"></i> <?= e($sn) ?></small><?php endif; ?></td>
       <?php if ($hasExp): $ex = $it['expiry_date']; ?><td class="small"><?= e($it['batch_no']) ?></td>
         <td class="small <?= $ex && $ex < today() ? 'text-danger fw-semibold' : ($ex && $ex <= date('Y-m-d', strtotime('+30 days')) ? 'text-warning' : '') ?>"><?= $ex ? date('d-M-Y', strtotime($ex)) : '' ?></td><?php endif; ?>
       <td class="num"><?= qty_fmt($it['qty']) ?><?= (float) $it['free_qty'] > 0 ? '<br><span class="small text-success">+' . qty_fmt($it['free_qty']) . ' free</span>' : '' ?></td><td class="num"><?= money($it['rate']) ?></td>

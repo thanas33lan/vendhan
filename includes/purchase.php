@@ -4,6 +4,7 @@
  * bill entry (purchases/scan_review.php).
  */
 require_once __DIR__ . '/functions.php';
+require_once __DIR__ . '/serials.php';
 
 /** Totals the way the purchase screen computes them: GST is added on top of qty × rate. */
 function purchase_totals(array $lines, float $other): array
@@ -27,7 +28,8 @@ function purchase_totals(array $lines, float $other): array
  * MUST be called inside a transaction; the caller commits or rolls back.
  *
  * $p keys: supplier_id, bill_no, bill_date, other_charges, paid_amount, pay_mode, notes,
- *          lines => [[pn, name, hsn, qty, rate, gst, sell, mrp, item_id?, new_item?], ...]
+ *          lines => [[pn, name, hsn, qty, rate, gst, sell, mrp, item_id?, new_item?, serials?], ...]
+ *          serials: the units' serial numbers as typed (one per line) — into the serial register (includes/serials.php)
  * $autoCreateItems: true = old manual behaviour (unknown part number => new item).
  *   false = each line must carry item_id or new_item=true (photo flow: no silent creation).
  */
@@ -90,13 +92,15 @@ function create_purchase(array $p, int $userId, bool $autoCreateItems = true): i
         $partNo = (string) scalar("SELECT part_number FROM items WHERE id = ?", [$itemId]);
         $free = max(0, round((float) ($l['free'] ?? 0), 3));   // free from the supplier (10 + 1): into stock, not charged
         $exp = (string) ($l['expiry'] ?? '');
-        insert('purchase_items', [
+        $sn = serials_ready() ? serials_parse($l['serials'] ?? '') : [];
+        insert('purchase_items', ($sn ? ['serials' => serials_text($sn)] : []) + [
             'purchase_id' => $purchaseId, 'item_id' => $itemId, 'part_number' => $partNo,
             'description' => $l['name'], 'qty' => $l['qty'], 'free_qty' => $free, 'rate' => $l['rate'],
             'gst_rate' => $l['gst'], 'amount' => round($l['qty'] * $l['rate'], 2),
             'batch_no' => trim((string) ($l['batch'] ?? '')) ?: null,
             'expiry_date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $exp) && strtotime($exp) ? $exp : null,
         ]);
+        serials_purchased($itemId, $sn, $purchaseId);
         move_stock($itemId, (float) $l['qty'] + $free, 'purchase', 'purchase', $purchaseId,
             'Purchase ' . ($billNo !== '' ? $billNo : '#' . $purchaseId) . ($free > 0 ? ' (incl. ' . qty_fmt($free) . ' free)' : ''));
     }

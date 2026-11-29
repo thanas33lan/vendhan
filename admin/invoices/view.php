@@ -36,6 +36,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         require_once __DIR__ . '/../../includes/stock_ops.php';
         remove_invoice_free($id);   // free goods given with the bill come back too
+        require_once __DIR__ . '/../../includes/serials.php';
+        serials_release_invoice($id);   // battery … serials back in stock
         q("DELETE FROM invoice_items WHERE invoice_id = ?", [$id]);
         q("DELETE FROM customer_payments WHERE invoice_id = ?", [$id]);
         q("DELETE FROM invoices WHERE id = ?", [$id]);
@@ -128,7 +130,7 @@ if ($pay && $pay['upi'] !== '') $shareMsg .= ' Pay by UPI: ' . $pay['upi'] . ' (
         <tbody>
         <?php foreach ($items as $k => $it): ?>
           <tr>
-            <td><?= $k + 1 ?></td><td><?= e($it['part_number']) ?></td><td><?= e($it['description']) ?><?php if (trim((string) $it['hsn_code']) !== ''): ?><br><small class="text-muted">HSN <?= e($it['hsn_code']) ?></small><?php endif; ?></td>
+            <td><?= $k + 1 ?></td><td><?= e($it['part_number']) ?></td><td><?= e($it['description']) ?><?php if (trim((string) $it['hsn_code']) !== ''): ?><br><small class="text-muted">HSN <?= e($it['hsn_code']) ?></small><?php endif; ?><?php if (($sn = serials_note($it['serials'] ?? null)) !== ''): ?><br><small class="text-muted"><i class="bi bi-upc-scan"></i> <?= e($sn) ?></small><?php endif; ?></td>
             <td class="num"><?= qty_fmt($it['qty']) ?></td>
             <td class="num"><?= money($it['rate']) ?></td>
             <td class="num"><?= money($it['discount']) ?></td>

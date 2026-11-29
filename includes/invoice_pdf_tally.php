@@ -242,7 +242,8 @@ function invoice_pdf_tally_html(array $data, int $fillerH = 0, bool $noGst = fal
     <?php foreach ($items as $k => $it):
         $set = [0 => $k + 1, $D => pdf_text(strtoupper($it['description']), 7.8, true, '#111111', 200)
                   . ($it['part_number'] && !is_grocery() ? '<br><span class="pn">' . e(biz('code')) . ': ' . e($it['part_number']) . '</span>' : '')
-                  . (trim((string) $it['hsn_code']) !== '' ? '<br><span class="pn">HSN/SAC ' . e($it['hsn_code']) . '</span>' : ''),
+                  . (trim((string) $it['hsn_code']) !== '' ? '<br><span class="pn">HSN/SAC ' . e($it['hsn_code']) . '</span>' : '')
+                  . (($sn = serials_note($it['serials'] ?? null)) !== '' ? '<br><span class="pn">' . e($sn) . '</span>' : ''),
                 $Q => '<b>' . e($qty($it['qty'], $it['_unit'])) . '</b>',
                 $RT => $m($fold ? $it['_rate_incl'] : $it['rate']), $P => e(tally_unit($it['_unit'])), $A => '<b>' . $m($it['_amt']) . '</b>'];
         if ($gstOn) { $set[$ix['GST']] = pdf_num($it['gst_rate']) . ' %'; $set[$ix['Rate'] - 1] = $m($it['_rate_incl']); }

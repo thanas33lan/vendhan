@@ -361,7 +361,7 @@ function invoice_pdf_html_layout(array $data, int $fillerH = 0, bool $noGst = fa
     <?php foreach ($items as $k => $it): ?>
       <tr class="<?= $k % 2 ? 'alt' : '' ?>">
         <td class="c"><?= $k + 1 ?></td>
-        <td class="desc"><?= pdf_text(strtoupper($it['description']), 7.8, true, '#111827', 190) ?><?php if ($it['part_number'] && strtoupper($it['part_number']) !== strtoupper($it['description']) && !ctype_digit((string) $it['part_number'])): ?><br><span class="pn"><?= biz('code') ?>: <?= e($it['part_number']) ?></span><?php endif; ?><?php if (trim((string) $it['hsn_code']) !== ''): ?><br><span class="pn">HSN <?= e($it['hsn_code']) ?></span><?php endif; ?></td>
+        <td class="desc"><?= pdf_text(strtoupper($it['description']), 7.8, true, '#111827', 190) ?><?php if ($it['part_number'] && strtoupper($it['part_number']) !== strtoupper($it['description']) && !ctype_digit((string) $it['part_number'])): ?><br><span class="pn"><?= biz('code') ?>: <?= e($it['part_number']) ?></span><?php endif; ?><?php if (trim((string) $it['hsn_code']) !== ''): ?><br><span class="pn">HSN <?= e($it['hsn_code']) ?></span><?php endif; ?><?php if (($sn = serials_note($it['serials'] ?? null)) !== ''): ?><br><span class="pn"><?= e($sn) ?></span><?php endif; ?></td>
         <td class="r"><?= qty_fmt($it['qty']) ?></td>
         <td><?= e(strtoupper($it['unit'] ?: 'PCS')) ?></td>
         <td class="r"><?= $m2($it['rate']) ?></td>

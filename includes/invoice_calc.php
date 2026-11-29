@@ -69,7 +69,7 @@ function bill_line_row(int $invId, array $l, string $type): array
         'taxable_amount' => round($l['_taxable'], 2),
         'cgst' => round($l['_cgst'], 2), 'sgst' => round($l['_sgst'], 2), 'igst' => round($l['_igst'], 2),
         'amount' => round($l['_amount'], 2),
-    ];
+    ] + (function_exists('serials_ready') && serials_ready() && ($sn = serials_parse($l['serials'] ?? '')) ? ['serials' => serials_text($sn)] : []);
 }
 
 /**

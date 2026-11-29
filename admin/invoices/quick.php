@@ -481,8 +481,12 @@ function addFromPop() {
   const auto = !pop.rateTouched;
   const setPrice = !$('qbSetPriceWrap').classList.contains('d-none') && $('qbSetPrice').checked;
   const same = S.lines.find(l => l.item_id == r.id && l.ptype === pop.ptype && Math.abs(l.rate - rate) < 0.005);
-  if (same) { same.qty = round2(same.qty + q); if (setPrice) same.setPrice = true; }
-  else S.lines.push({ item_id: r.id, pn: r.part_number, name: r.name, hsn: r.hsn_code || '', gst: num(r.gst_rate), stock: num(r.stock_qty), unit: r.unit || '', item: r, qty: q, rate, ptype: pop.ptype, auto, setPrice });
+  const scanned = r.scan_serial || '';   // a battery's serial number was scanned: it goes onto the line
+  if (same) {
+    same.qty = round2(same.qty + q); if (setPrice) same.setPrice = true;
+    if (scanned && !(same.serials || '').split('\n').some(x => x.toUpperCase() === scanned.toUpperCase())) same.serials = (same.serials ? same.serials + '\n' : '') + scanned;
+  }
+  else S.lines.push({ item_id: r.id, pn: r.part_number, name: r.name, hsn: r.hsn_code || '', gst: num(r.gst_rate), stock: num(r.stock_qty), unit: r.unit || '', item: r, qty: q, rate, ptype: pop.ptype, auto, setPrice, serials: scanned });
   if (pop.ptype !== custType()) S.ptype = pop.ptype;   // keep the picked price list for the next product on this bill
   const sv = $('qbSaved'); if (sv) sv.remove();
   $('qbQ').value = ''; itemRows = []; closePop();   // clear first: closePop() focuses the search box, which re-runs the search
@@ -557,7 +561,8 @@ function render(flash = -1) {
     return `<tr data-i="${i}" class="${i === flash ? 'qb-flash' : ''}">
       <td class="text-muted">${i + 1}</td>
       <td><div class="fw-semibold">${escHtml(l.name)}</div>
-        <div class="small text-muted">${escHtml(l.pn)} · <span class="badge ${l.ptype === 'dealer' ? 'badge-soft-dealer' : 'badge-soft-secondary'}">${l.ptype === 'dealer' ? BIZ.dealer : 'Retail'}</span>${l.qty > l.stock ? ' <span class="text-danger"><i class="bi bi-exclamation-triangle"></i> stock ' + (+l.stock) + '</span>' : ''}${sp}${offerBadge(l)}</div></td>
+        <div class="small text-muted">${escHtml(l.pn)} · <span class="badge ${l.ptype === 'dealer' ? 'badge-soft-dealer' : 'badge-soft-secondary'}">${l.ptype === 'dealer' ? BIZ.dealer : 'Retail'}</span>${l.qty > l.stock ? ' <span class="text-danger"><i class="bi bi-exclamation-triangle"></i> stock ' + (+l.stock) + '</span>' : ''}${sp}${offerBadge(l)}</div>
+        ${hasSerial(l) ? `<div class="sn-slot" data-sn="${i}"></div>` : ''}</td>
       <td><div class="input-group input-group-sm qb-lqty"><button class="btn btn-outline-secondary" type="button" data-q="-1">−</button>
         <input class="form-control text-center" value="${+l.qty}" data-f="qty" inputmode="decimal"><button class="btn btn-outline-secondary" type="button" data-q="1">+</button></div></td>
       <td><input class="form-control form-control-sm num" value="${l.rate}" data-f="rate" inputmode="decimal"></td>
@@ -565,9 +570,17 @@ function render(flash = -1) {
       <td><button type="button" class="btn btn-sm btn-link text-danger p-0" data-del title="Remove"><i class="bi bi-trash"></i></button></td></tr>`;
   }).join('');
   $('qbEmpty').classList.toggle('d-none', S.lines.length > 0);
+  // serial numbers (battery …): a box under each such line, kept in the line itself (redrawn with the rows)
+  snBoxes = [];
+  if (window.SerialBox) body.querySelectorAll('[data-sn]').forEach(slot => {
+    const i = +slot.dataset.sn, l = S.lines[i];
+    snBoxes[i] = SerialBox(slot, { mode: 'sale', itemId: l.item_id, value: l.serials || '', qty: () => l.qty, onChange: t => { l.serials = t; saveDraft(); } });
+  });
   renderTotals();
   saveDraft();
 }
+const hasSerial = l => !!(l.item && +l.item.has_serial === 1) || !!l.serials;
+let snBoxes = [];
 function renderTotals() {
   const t = totals(), n = S.lines.length, units = S.lines.reduce((a, l) => a + l.qty, 0);
   $('qbCount').textContent = n;
@@ -606,9 +619,11 @@ $('qbBody').addEventListener('input', ev => {
   l[f] = num(ev.target.value);
   if (f === 'rate') l.auto = false;
   tr.querySelector('[data-amt]').textContent = money(lineCalc(l).amt);
+  if (f === 'qty' && snBoxes[+tr.dataset.i]) snBoxes[+tr.dataset.i].refresh();   // serial counter "2 / 4"
   renderTotals(); saveDraft();
 });
 $('qbBody').addEventListener('click', ev => {
+  if (ev.target.closest('.sn-box')) return;   // the serial box handles its own clicks
   const tr = ev.target.closest('tr'); if (!tr) return;
   const i = +tr.dataset.i, b = ev.target.closest('button'); if (!b) return;
   if (b.hasAttribute('data-del')) S.lines.splice(i, 1);
@@ -656,6 +671,7 @@ function saveBill() {
     add('item_id[]', l.item_id); add('pn[]', l.pn); add('desc[]', l.name); add('hsn[]', l.hsn);
     add('qty[]', l.qty); add('rate[]', l.rate); add('disc[]', 0); add('gst[]', l.gst);
     add('set_price[]', l.setPrice ? l.ptype : '');
+    add('serials[]', l.serials || '');
   });
   add('extra_discount', num(S.extra));
   add('paid_amount', paid);
@@ -728,6 +744,7 @@ $('qbExtra').value = S.extra;
 document.querySelector(`[name=qbType][value="${S.type}"]`).checked = true;
 renderCustomer();
 render();
+if (!window.SerialBox) document.addEventListener('DOMContentLoaded', () => render());   // serial boxes (assets/js/serials.js loads deferred)
 loadDues();   // restored draft: refresh the customer's dues
 $('qbQ').focus();
 })();
