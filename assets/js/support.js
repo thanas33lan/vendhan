@@ -11,12 +11,29 @@
   const store = { get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} } };
 
   // ---------------------------------------------------------------- notice (toast) + sound
-  function beep() {
+  // Browsers only play sound after the person has clicked / typed on the page: one audio context, unlocked by the
+  // first click or key press (any page), then reused for every new-message tone.
+  let actx = null;
+  function unlockAudio() {
     try {
-      const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
-      o.type = 'sine'; o.frequency.setValueAtTime(880, a.currentTime); o.frequency.setValueAtTime(1320, a.currentTime + .12);
-      g.gain.setValueAtTime(.0001, a.currentTime); g.gain.exponentialRampToValueAtTime(.18, a.currentTime + .02); g.gain.exponentialRampToValueAtTime(.0001, a.currentTime + .35);
-      o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + .36);
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === 'suspended') actx.resume();
+    } catch (e) {}
+  }
+  ['pointerdown', 'keydown', 'touchstart'].forEach(t => document.addEventListener(t, unlockAudio, { capture: true, passive: true }));
+  function beep() {
+    unlockAudio();
+    if (!actx || actx.state !== 'running') return;   // not allowed yet (no click on this page so far) — the notice still shows
+    try {
+      const t = actx.currentTime, g = actx.createGain();
+      g.connect(actx.destination);
+      g.gain.setValueAtTime(.0001, t);
+      [[880, 0], [1320, .16]].forEach(([f, d]) => {   // two short notes: "ding-dong"
+        const o = actx.createOscillator();
+        o.type = 'sine'; o.frequency.setValueAtTime(f, t + d); o.connect(g); o.start(t + d); o.stop(t + d + .22);
+      });
+      g.gain.exponentialRampToValueAtTime(.35, t + .02); g.gain.exponentialRampToValueAtTime(.12, t + .15);
+      g.gain.exponentialRampToValueAtTime(.35, t + .18); g.gain.exponentialRampToValueAtTime(.0001, t + .45);
     } catch (e) {}
   }
   function toast(title, text, onClick) {
@@ -54,7 +71,7 @@
         '<i class="bi bi-chat-dots-fill"></i><span class="sup-badge d-none">0</span></button>';
     document.body.appendChild(fab);
     const panel = fab.querySelector('.sup-panel'), btn = fab.querySelector('.sup-btn'), badge = fab.querySelector('.sup-badge');
-    let chat = null, unread = 0;
+    let chat = null, unread = 0, loaded = false;
 
     const setUnread = n => {
       n = +n || 0;
@@ -70,7 +87,12 @@
       panel.hidden = false; fab.classList.add('open');
       if (!chat) chat = LicenceChat(fab.querySelector('.sup-body'), { url: cfg.chatUrl, csrf: cfg.csrf,
         emptyText: 'Hi! 👋 Ask anything about the software, your licence or payments. You can add a photo, paste a screenshot (Ctrl+V) or attach a PDF.',
-        placeholder: 'Write a message…', onData: r => { if (r.changed) location.reload(); if (r.provider) setProvider(r.provider); } });
+        placeholder: 'Write a message…', onData: r => {
+          if (r.changed) location.reload();
+          if (r.provider) setProvider(r.provider);
+          if (loaded && (r.messages || []).some(m => !m.mine)) beep();   // a reply while the chat is open
+          loaded = true;
+        } });
       else chat.reload();
       setUnread(0); unread = 0; flashTitle(0);
       setTimeout(() => panel.querySelector('textarea')?.focus(), 50);
@@ -107,27 +129,37 @@
   if (cfg.mode === 'server') {
     let lastId = +(store.get('sup.lastId') || cfg.lastId || 0);
     const badges = () => document.querySelectorAll('[data-lic-unread-nav]');
-    // "Today" ticker in the top bar: new messages from shops scroll first, each opens its conversation
-    let tickKey = null;
-    function ticker(items) {
-      const key = JSON.stringify(items);
-      if (key === tickKey) return;
-      const first = tickKey === null; tickKey = key;
-      const spots = document.querySelectorAll('[data-sup-ticker]');
-      if (!spots.length || (first && spots[0].children.length === items.length)) return;   // page already shows these
-      spots.forEach((sp, copy) => {
-        sp.innerHTML = items.map(m => '<a class="rem-item sup-tick-item" href="' + esc(cfg.inboxUrl + '?thread=' + m.thread) + '"' + (copy ? ' tabindex="-1"' : '') + '>' +
-          '<span class="rem-type"><i class="bi bi-chat-dots-fill"></i> New message' + (m.n > 1 ? ' (' + m.n + ')' : '') + '</span> <strong>' + esc(m.company) + '</strong>: ' + esc(m.preview) + '</a>').join('');
-      });
-      const track = document.querySelector('.rem-ticker-track'), empty = document.querySelector('.rem-ticker-empty');
-      if (!track) return;
-      const hasRem = !!track.querySelector('.rem-ticker-run > .rem-item:not(.sup-tick-item)');
-      track.classList.toggle('d-none', !items.length && !hasRem);
-      track.closest('.rem-ticker')?.classList.toggle('has-news', !!items.length);   // scrolls as a marquee even in Classic
-      if (empty) empty.classList.toggle('d-none', !!items.length);
-      const run = track.querySelector('.rem-ticker-run');   // same speed as before: about 60px per second
-      if (run) track.style.animationDuration = Math.max(20, run.scrollWidth / 60) + 's';
+    // "Today" bar: one notice for new messages from shops — one shop at a time (fades to the next every 5 s),
+    // the shop's unread count, a click opens its conversation. Hidden when everything is read.
+    const news = document.querySelector('[data-sup-news]');
+    let newsItems = [], newsAt = 0, newsTimer = null;
+    function showNews(i) {
+      if (!news || !newsItems.length) return;
+      const m = newsItems[i % newsItems.length];
+      news.classList.add('swap');
+      setTimeout(() => {
+        news.href = cfg.inboxUrl + '?thread=' + m.thread;
+        news.querySelector('[data-n]').textContent = m.n;
+        news.querySelector('[data-co]').textContent = m.company;
+        news.querySelector('[data-pv]').textContent = m.preview;
+        const more = news.querySelector('[data-more]');
+        more.textContent = newsItems.length > 1 ? (i % newsItems.length + 1) + '/' + newsItems.length : '';
+        more.classList.toggle('d-none', newsItems.length < 2);
+        news.classList.remove('swap');
+      }, newsItems.length > 1 ? 180 : 0);
     }
+    function ticker(items) {
+      if (!news) return;
+      const changed = JSON.stringify(items) !== JSON.stringify(newsItems);
+      newsItems = items;
+      news.classList.toggle('d-none', !items.length);
+      const empty = document.querySelector('.rem-ticker-empty');
+      if (empty) empty.classList.toggle('d-none', !!items.length);
+      if (changed) { newsAt = 0; showNews(0); if (items.length) { news.classList.remove('ping'); void news.offsetWidth; news.classList.add('ping'); } }
+      clearInterval(newsTimer);
+      if (items.length > 1) newsTimer = setInterval(() => { if (!news.matches(':hover')) showNews(++newsAt); }, 5000);
+    }
+    if (news) { try { ticker(JSON.parse(news.dataset.items || '[]')); } catch (e) {} }
     function poll() {
       fetch(cfg.threadsUrl, { headers: { Accept: 'application/json' }, credentials: 'same-origin' }).then(r => r.json()).then(r => {
         if (!r.ok) return;
