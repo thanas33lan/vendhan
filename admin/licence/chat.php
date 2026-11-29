@@ -69,7 +69,7 @@ if ($act === 'threads') {
     }
     $latest = one("SELECT m.id, m.thread_id, m.body, m.file_name, t.company FROM licence_messages m JOIN support_threads t ON t.id = m.thread_id
                    WHERE m.sender = 'customer' AND m.read_at IS NULL ORDER BY m.id DESC LIMIT 1");
-    $out(['ok' => true, 'unread' => array_sum(array_column($threads, 'unread')), 'threads' => $threads,
+    $out(['ok' => true, 'unread' => array_sum(array_column($threads, 'unread')), 'threads' => $threads, 'ticker' => support_ticker_items(),
           'latest' => $latest ? ['id' => (int) $latest['id'], 'thread' => (int) $latest['thread_id'], 'company' => (string) ($latest['company'] ?: 'Customer'),
                                  'preview' => $preview($latest['body'], $latest['file_name'])] : null]);
 }

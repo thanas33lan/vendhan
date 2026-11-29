@@ -107,6 +107,27 @@
   if (cfg.mode === 'server') {
     let lastId = +(store.get('sup.lastId') || cfg.lastId || 0);
     const badges = () => document.querySelectorAll('[data-lic-unread-nav]');
+    // "Today" ticker in the top bar: new messages from shops scroll first, each opens its conversation
+    let tickKey = null;
+    function ticker(items) {
+      const key = JSON.stringify(items);
+      if (key === tickKey) return;
+      const first = tickKey === null; tickKey = key;
+      const spots = document.querySelectorAll('[data-sup-ticker]');
+      if (!spots.length || (first && spots[0].children.length === items.length)) return;   // page already shows these
+      spots.forEach((sp, copy) => {
+        sp.innerHTML = items.map(m => '<a class="rem-item sup-tick-item" href="' + esc(cfg.inboxUrl + '?thread=' + m.thread) + '"' + (copy ? ' tabindex="-1"' : '') + '>' +
+          '<span class="rem-type"><i class="bi bi-chat-dots-fill"></i> New message' + (m.n > 1 ? ' (' + m.n + ')' : '') + '</span> <strong>' + esc(m.company) + '</strong>: ' + esc(m.preview) + '</a>').join('');
+      });
+      const track = document.querySelector('.rem-ticker-track'), empty = document.querySelector('.rem-ticker-empty');
+      if (!track) return;
+      const hasRem = !!track.querySelector('.rem-ticker-run > .rem-item:not(.sup-tick-item)');
+      track.classList.toggle('d-none', !items.length && !hasRem);
+      track.closest('.rem-ticker')?.classList.toggle('has-news', !!items.length);   // scrolls as a marquee even in Classic
+      if (empty) empty.classList.toggle('d-none', !!items.length);
+      const run = track.querySelector('.rem-ticker-run');   // same speed as before: about 60px per second
+      if (run) track.style.animationDuration = Math.max(20, run.scrollWidth / 60) + 's';
+    }
     function poll() {
       fetch(cfg.threadsUrl, { headers: { Accept: 'application/json' }, credentials: 'same-origin' }).then(r => r.json()).then(r => {
         if (!r.ok) return;
@@ -123,6 +144,7 @@
           }
           lastId = m.id; store.set('sup.lastId', String(lastId));
         }
+        if (r.ticker) ticker(r.ticker);
         if (window.onSupportThreads) window.onSupportThreads(r);
       }).catch(() => {});
     }

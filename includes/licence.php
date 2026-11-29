@@ -766,6 +766,20 @@ function support_ready(): bool
     return $ok;
 }
 
+/** Server: conversations with unread customer messages, for the "Today" ticker — [thread, company, preview, n]. */
+function support_ticker_items(int $limit = 15): array
+{
+    if (!support_ready()) return [];
+    $out = [];
+    foreach (all("SELECT t.id, t.company, COUNT(*) n, MAX(m.id) last_id FROM licence_messages m JOIN support_threads t ON t.id = m.thread_id
+                  WHERE m.sender = 'customer' AND m.read_at IS NULL GROUP BY t.id, t.company ORDER BY last_id DESC LIMIT " . (int) $limit) as $r) {
+        $m = one("SELECT body, file_name FROM licence_messages WHERE id = ?", [$r['last_id']]);
+        $pv = ($m['body'] ?? '') !== '' ? mb_strimwidth(preg_replace('/\s+/', ' ', (string) $m['body']), 0, 70, '…') : '📎 ' . ($m['file_name'] ?? 'file');
+        $out[] = ['thread' => (int) $r['id'], 'company' => (string) ($r['company'] ?: 'Customer'), 'preview' => $pv, 'n' => (int) $r['n']];
+    }
+    return $out;
+}
+
 /** Server: the provider is here (a page of the licence server is open) — kept at most every 30 s. */
 function support_provider_touch(): void
 {
