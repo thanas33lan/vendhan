@@ -51,9 +51,10 @@ function purchase_returnable(int $purchaseId): array
 
 /**
  * Save a purchase return. $r: supplier_id, purchase_id (or null), return_date, reason, note,
- * lines => [[item_id, purchase_item_id?, qty, rate (before GST), gst], …]. Returns the new id.
+ * lines => [[item_id, purchase_item_id?, qty, rate (before GST), gst, serials?], …]. Returns the new id.
+ * $warn receives serial-number notes (a serial that was not in stock — saved anyway).
  */
-function create_purchase_return(array $r, int $userId): int
+function create_purchase_return(array $r, int $userId, array &$warn = []): int
 {
     $sid = (int) ($r['supplier_id'] ?? 0);
     $pid = (int) ($r['purchase_id'] ?? 0) ?: null;
@@ -68,11 +69,12 @@ function create_purchase_return(array $r, int $userId): int
         $qty = round((float) ($l['qty'] ?? 0), 3);
         if ((int) ($l['item_id'] ?? 0) <= 0 || $qty <= 0) continue;
         $lines[] = ['item_id' => (int) $l['item_id'], 'pi' => (int) ($l['purchase_item_id'] ?? 0) ?: null, 'qty' => $qty,
-                    'rate' => max(0, round((float) ($l['rate'] ?? 0), 2)), 'gst' => max(0, (float) ($l['gst'] ?? 0))];
+                    'rate' => max(0, round((float) ($l['rate'] ?? 0), 2)), 'gst' => max(0, (float) ($l['gst'] ?? 0)),
+                    'serials' => serials_returns_ready() ? serials_parse($l['serials'] ?? '') : []];   // battery … units sent back
     }
     if (!$lines) throw new RuntimeException('Enter the quantity going back for at least one product.');
 
-    return in_tx(function () use ($r, $sid, $pid, $lines, $userId) {
+    return in_tx(function () use ($r, $sid, $pid, $lines, $userId, &$warn) {
         $left = $pid ? array_column(purchase_returnable($pid), null, 'id') : [];
         $no = next_return_no();
         $rid = insert('purchase_returns', [
@@ -100,7 +102,8 @@ function create_purchase_return(array $r, int $userId): int
             insert('purchase_return_items', [
                 'return_id' => $rid, 'purchase_item_id' => $l['pi'], 'item_id' => $item['id'], 'part_number' => $item['part_number'],
                 'description' => $desc, 'qty' => $l['qty'], 'rate' => $l['rate'], 'gst_rate' => $l['gst'], 'amount' => $amt,
-            ]);
+            ] + ($l['serials'] ? ['serials' => serials_text($l['serials'])] : []));
+            $warn = array_merge($warn, serials_returned((int) $item['id'], $l['serials'], $rid));
             move_stock((int) $item['id'], -$l['qty'], 'purchase_return', 'purchase_return', $rid, 'Returned to supplier ' . $no);
         }
         q("UPDATE purchase_returns SET subtotal = ?, gst_amount = ?, total = ? WHERE id = ?",
@@ -118,6 +121,7 @@ function delete_purchase_return(int $id): array
         foreach (all("SELECT item_id, qty FROM purchase_return_items WHERE return_id = ?", [$id]) as $l) {
             move_stock((int) $l['item_id'], (float) $l['qty'], 'adjustment', 'purchase_return', $id, 'Return ' . $r['return_no'] . ' deleted');
         }
+        serials_release_return($id);   // battery … serials back in stock
         q("DELETE FROM purchase_return_items WHERE return_id = ?", [$id]);
         q("DELETE FROM purchase_returns WHERE id = ?", [$id]);
     });

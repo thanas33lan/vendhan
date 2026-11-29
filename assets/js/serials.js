@@ -1,5 +1,6 @@
 /* Serial-number box under a product line (purchase, bill, Quick Bill) — for products with "Has serial numbers".
- *   const box = SerialBox(host, { mode: 'sale' | 'purchase', itemId, value: 'A1\nA2', qty: () => 4, onChange: text => … });
+ *   const box = SerialBox(host, { mode: 'sale' | 'return' | 'purchase', itemId, purchaseId?, value: 'A1\nA2', qty: () => 4, onChange: text => … });
+ *   (sale / return: the serials in stock are offered — return: only those from purchaseId when given)
  *   box.refresh()  — after the quantity changed (the counter "2 / 4")
  * Type or scan a serial and press Enter (barcode scanners send Enter); a comma also separates; pasting a list adds
  * them all. On a bill the serials of this product in stock are offered (admin/api/item_serials.php); one that is
@@ -9,9 +10,10 @@
   const stockCache = {};   // item id → Promise of serials in stock
 
   window.SerialBox = function (host, opt) {
+    const picks = opt.mode === 'sale' || opt.mode === 'return';   // offer the serials in stock
     host.innerHTML =
       '<div class="sn-box"><span class="sn-tag" title="Serial numbers of these units">S/N</span><span class="sn-chips"></span>' +
-      '<input class="sn-in" autocomplete="off" spellcheck="false" placeholder="' + (opt.mode === 'sale' ? 'Scan / type or pick serial no.' : 'Scan / type serial no., Enter') + '">' +
+      '<input class="sn-in" autocomplete="off" spellcheck="false" placeholder="' + (picks ? 'Scan / type or pick serial no.' : 'Scan / type serial no., Enter') + '">' +
       '<span class="sn-count"></span><div class="sn-drop d-none"></div></div>';
     const box = host.querySelector('.sn-box'), chipsEl = box.querySelector('.sn-chips'), inp = box.querySelector('.sn-in');
     const countEl = box.querySelector('.sn-count'), drop = box.querySelector('.sn-drop');
@@ -22,7 +24,7 @@
     const emit = () => opt.onChange && opt.onChange(list.join('\n'));
     function paint() {
       chipsEl.innerHTML = list.map((s, i) => {
-        const warn = opt.mode === 'sale' && stock && !stock.some(x => key(x) === key(s));
+        const warn = picks && stock && !stock.some(x => key(x) === key(s));
         return '<span class="sn-chip' + (warn ? ' warn' : '') + '"' + (warn ? ' title="Not in stock — never entered on a purchase, or already sold"' : '') + '>' +
           (warn ? '<i class="bi bi-exclamation-triangle-fill"></i> ' : '') + esc(s) + '<button type="button" data-i="' + i + '" aria-label="Remove ' + esc(s) + '">×</button></span>';
       }).join('');
@@ -43,16 +45,18 @@
       inp.value = ''; showDrop();
     }
     function loadStock() {
-      if (opt.mode !== 'sale' || !opt.itemId) return Promise.resolve([]);
-      stockCache[opt.itemId] ??= fetch(BASE_URL + 'admin/api/item_serials.php?item_id=' + encodeURIComponent(opt.itemId), { headers: { Accept: 'application/json' } })
+      if (!picks || !opt.itemId) return Promise.resolve([]);
+      const ck = opt.itemId + ':' + (opt.purchaseId || 0);
+      stockCache[ck] ??= fetch(BASE_URL + 'admin/api/item_serials.php?item_id=' + encodeURIComponent(opt.itemId) + (opt.purchaseId ? '&purchase_id=' + encodeURIComponent(opt.purchaseId) : ''),
+                               { headers: { Accept: 'application/json' } })
         .then(r => r.json()).then(r => (r && r.serials) || []).catch(() => []);
-      return stockCache[opt.itemId].then(s => { stock = s; return s; });
+      return stockCache[ck].then(s => { stock = s; return s; });
     }
     function showDrop() {
-      if (opt.mode !== 'sale' || !stock || document.activeElement !== inp) { drop.classList.add('d-none'); return; }
+      if (!picks || !stock || document.activeElement !== inp) { drop.classList.add('d-none'); return; }
       const q = key(inp.value.trim());
       const rows = stock.filter(s => !list.some(x => key(x) === key(s)) && (!q || key(s).includes(q))).slice(0, 8);
-      drop.innerHTML = rows.length ? '<div class="sn-drop-h">In stock</div>' + rows.map(s => '<button type="button" class="sn-opt">' + esc(s) + '</button>').join('')
+      drop.innerHTML = rows.length ? '<div class="sn-drop-h">In stock' + (opt.purchaseId ? ' — from this bill' : '') + '</div>' + rows.map(s => '<button type="button" class="sn-opt">' + esc(s) + '</button>').join('')
         : (stock.length ? '' : '<div class="sn-drop-h">No serials in stock for this product — type the serial</div>');
       drop.classList.toggle('d-none', !drop.innerHTML);
       if (drop.innerHTML) {   // float above the bill table (its scroll box would cut the list off)
@@ -81,7 +85,7 @@
     box.addEventListener('click', ev => { if (ev.target === box || ev.target === chipsEl) inp.focus(); });
 
     paint();
-    if (opt.mode === 'sale' && list.length) loadStock().then(paint);   // saved bill: mark serials that are not in stock
+    if (picks && list.length) loadStock().then(paint);   // saved bill: mark serials that are not in stock
     return { refresh, get: () => list.join('\n') };
   };
 })();

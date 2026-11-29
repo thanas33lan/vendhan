@@ -19,16 +19,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $lines = [];
     foreach ((array) ($_POST['item_id'] ?? []) as $n => $iid) {
         $lines[] = ['item_id' => (int) $iid, 'purchase_item_id' => (int) ($_POST['pi'][$n] ?? 0), 'qty' => num($_POST['qty'][$n] ?? 0),
-                    'rate' => num($_POST['rate'][$n] ?? 0), 'gst' => num($_POST['gst'][$n] ?? 0)];
+                    'rate' => num($_POST['rate'][$n] ?? 0), 'gst' => num($_POST['gst'][$n] ?? 0), 'serials' => (string) ($_POST['serials'][$n] ?? '')];
     }
     $reason = post('reason') === 'Other' && trim(post('reason_other')) !== '' ? trim(post('reason_other')) : post('reason');
     try {
+        $snWarn = [];
         $rid = create_purchase_return([
             'supplier_id' => (int) post('supplier_id'), 'purchase_id' => (int) post('purchase_id'),
             'return_date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) post('return_date')) ? post('return_date') : today(),
             'reason' => $reason, 'note' => post('note'), 'lines' => $lines,
-        ], (int) $U['id']);
+        ], (int) $U['id'], $snWarn);
         $r = one("SELECT return_no, total FROM purchase_returns WHERE id = ?", [$rid]);
+        if ($snWarn) flash('<i class="bi bi-upc-scan"></i> Serial numbers: ' . e(implode(' · ', $snWarn)) . '.', 'warning');
         flash('Return <strong>' . e($r['return_no']) . '</strong> saved — ' . inr($r['total']) . ' taken off the supplier due and the goods out of stock.');
         redirect('admin/purchases/return.php?id=' . $rid);
     } catch (Throwable $e) {
@@ -73,7 +75,7 @@ if ($id = (int) get('id')) {
     <thead><tr><th>#</th><th>Description</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">GST%</th><th class="num">Amount</th></tr></thead>
     <tbody>
     <?php foreach ($lines as $k => $l): ?>
-      <tr><td><?= $k + 1 ?></td><td><?= e($l['description']) ?></td><td class="num"><?= qty_fmt($l['qty']) ?></td><td class="num"><?= money($l['rate']) ?></td>
+      <tr><td><?= $k + 1 ?></td><td><?= e($l['description']) ?><?php if (($sn = serials_note($l['serials'] ?? null)) !== ''): ?><br><small class="text-muted"><?= e($sn) ?></small><?php endif; ?></td><td class="num"><?= qty_fmt($l['qty']) ?></td><td class="num"><?= money($l['rate']) ?></td>
         <td class="num"><?= qty_fmt($l['gst_rate']) ?></td><td class="num"><?= money($l['amount']) ?></td></tr>
     <?php endforeach; ?>
     </tbody>
@@ -101,6 +103,7 @@ $sid = $p ? (int) $p['supplier_id'] : (int) get('supplier_id');
 $suppliers = all("SELECT id, name FROM suppliers WHERE active = 1 OR id = ? ORDER BY name", [$sid]);
 $bills = $sid ? all("SELECT id, bill_no, bill_date, total FROM purchases WHERE supplier_id = ? ORDER BY bill_date DESC, id DESC LIMIT 60", [$sid]) : [];
 $left = $p ? purchase_returnable($pid) : [];
+$snItems = serials_returns_ready() ? array_column(all("SELECT id FROM items WHERE has_serial = 1"), 'id', 'id') : [];   // battery …: pick the serials going back
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <h4 class="mb-0"><i class="bi bi-arrow-return-left"></i> Return goods to supplier <span class="text-muted fs-6">· <?= e(next_return_no()) ?></span></h4>
@@ -137,7 +140,8 @@ $left = $p ? purchase_returnable($pid) : [];
       <?php foreach ($left as $l): ?>
         <tr>
           <td><input type="hidden" name="item_id[]" value="<?= (int) $l['item_id'] ?>"><input type="hidden" name="pi[]" value="<?= (int) $l['id'] ?>"><input type="hidden" name="gst[]" class="gst" value="<?= (float) $l['gst_rate'] ?>">
-            <div class="fw-semibold"><?= e($l['description']) ?></div><div class="small text-muted"><?= e($l['part_number']) ?><?= $l['expiry_date'] ? ' · exp ' . date('d-M-Y', strtotime($l['expiry_date'])) : '' ?></div></td>
+            <div class="fw-semibold"><?= e($l['description']) ?></div><div class="small text-muted"><?= e($l['part_number']) ?><?= $l['expiry_date'] ? ' · exp ' . date('d-M-Y', strtotime($l['expiry_date'])) : '' ?></div>
+            <input type="hidden" class="sn" name="serials[]"><?php if (isset($snItems[(int) $l['item_id']]) && $l['can_return'] > 0): ?><div class="sn-host" data-item="<?= (int) $l['item_id'] ?>"></div><?php endif; ?></td>
           <td class="num"><?= qty_fmt($l['qty']) ?><?= (float) $l['free_qty'] > 0 ? ' <span class="small text-success">+' . qty_fmt($l['free_qty']) . ' free</span>' : '' ?></td>
           <td class="num"><?= qty_fmt($l['returned']) ?></td>
           <td class="num fw-semibold"><?= qty_fmt($l['can_return']) ?></td>
@@ -175,9 +179,15 @@ $left = $p ? purchase_returnable($pid) : [];
       tr.querySelector('.amt').textContent = fmt(a); t += a; });
     document.getElementById('retTotal').textContent = fmt(t); };
   document.querySelectorAll('#retLines input').forEach(i => i.addEventListener('input', calc)); calc();
+  // battery …: which units go back — the serials from this bill that are still in stock are offered
+  document.addEventListener('DOMContentLoaded', () => document.querySelectorAll('#retLines .sn-host').forEach(h => {
+    const tr = h.closest('tr'), q = tr.querySelector('.qty'), sn = tr.querySelector('.sn');
+    const box = SerialBox(h, { mode: 'return', itemId: +h.dataset.item, purchaseId: <?= (int) $pid ?>, value: '', qty: () => q.value, onChange: t => { sn.value = t; } });
+    q.addEventListener('input', () => box.refresh());
+  }));
 })();
 <?php elseif ($sid): ?>
-lineTable({ table: '#retLines', search: '#retSearch', rate: r => parseFloat(r.purchase_price) || 0, gst: true, total: '#retTotal', save: '#retSave', empty: '#retEmpty' });
+lineTable({ table: '#retLines', search: '#retSearch', rate: r => parseFloat(r.purchase_price) || 0, gst: true, serials: <?= serials_returns_ready() ? "'return'" : 'false' ?>, total: '#retTotal', save: '#retSave', empty: '#retEmpty' });
 <?php endif; ?>
 (() => { const s = document.getElementById('reasonSel'), o = document.getElementById('reasonOther');
   if (s) s.addEventListener('change', () => { o.classList.toggle('d-none', s.value !== 'Other'); if (s.value === 'Other') o.focus(); }); })();
