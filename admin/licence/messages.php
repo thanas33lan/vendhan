@@ -59,7 +59,7 @@ $open = (int) get('thread') ?: (get('key') ? support_thread_for_key((int) get('k
 <script>
 (() => {
   const CHAT = <?= json_encode(url('admin/licence/chat.php')) ?>, CSRF = <?= json_encode(csrf_token()) ?>, KEYS = <?= json_encode(url('admin/licence/index.php')) ?>;
-  const ED = { demo: ['Demo', 'ed-b-demo'], professional: ['Professional', 'ed-b-pro'], enterprise: ['Enterprise', 'ed-b-ent'] };
+  const ED = { demo: ['Demo', 'ed-b-demo'], professional: ['Professional', 'ed-b-pro'], enterprise: ['Enterprise', 'ed-b-ent'], premium: ['Premium', 'ed-b-prm'] };
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const initials = s => (String(s).match(/\b\w/g) || ['?']).slice(0, 2).join('').toUpperCase();
   const hue = s => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);

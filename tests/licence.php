@@ -42,8 +42,11 @@ function eq($a, $b, string $m = ''): void { if ($a !== $b) throw new Exception((
 if ($asServer) {
     $iid = $argv[2] ?? str_repeat('a', 32);
     $out = ['token' => null];
-    test('this machine is the licence server', fn() => ok(licence_is_server()) || eq(edition(), 'enterprise'));
-    test('server is always Enterprise, never locked', function () { $s = licence_state(true); eq($s['edition'], 'enterprise'); eq($s['status'], 'server'); eq($s['locked'], false); });
+    test('this machine is the licence server', fn() => ok(licence_is_server()) || eq(edition(), 'premium'));
+    test('server is always the top edition (Premium: vendhan login has everything), never locked', function () {
+        $s = licence_state(true); eq($s['edition'], 'premium'); eq($s['status'], 'server'); eq($s['locked'], false);
+        ok(edition_has('voice') && edition_has('ai') && edition_has('privileges') && edition_has('group_quotes'), 'every feature on the server');
+    });
     $pro = licence_key_new('professional'); $ent = licence_key_new('enterprise'); $rev = licence_key_new('professional');
     foreach ([[$pro, 'professional'], [$ent, 'enterprise'], [$rev, 'professional']] as [$k, $ed]) insert('licence_keys', ['licence_key' => $k, 'edition' => $ed]);
     q("UPDATE licence_keys SET status = 'revoked' WHERE licence_key = ?", [$rev]);
@@ -51,6 +54,8 @@ if ($asServer) {
 
     test('key format: VPRO-XXXXX-XXXXX-XXXXX-XXXXX, edition from prefix', function () use ($pro, $ent) {
         ok(preg_match('/^VPRO(-[0-9A-HJKMNP-TV-Z]{5}){4}$/', $pro) === 1, $pro); eq(licence_key_edition($pro), 'professional'); eq(licence_key_edition($ent), 'enterprise');
+        $prm = licence_key_new('premium'); ok(str_starts_with($prm, 'VPRM-'), $prm); eq(licence_key_edition($prm), 'premium');
+        eq(licence_key_parse(licence_key_full($prm, 'https://x.example.com/'))['edition'], 'premium');
         eq(licence_key_normalise(strtolower(str_replace('-', ' ', $pro))), $pro, 'typed in lower case with spaces');
     });
     test('wrong edition is refused and the key stays unused', function () use ($req, $ent, $iid) {
@@ -95,7 +100,7 @@ test('no licence = Demo, clock starts, not locked', function () {
 test('Demo: edition privileges off for the admin too, the rest on', function () {
     foreach (['reports.gst', 'reports.stock', 'reports.sales', 'purchases.scan', 'site.manage', 'reports.export'] as $p) eq(can($p), false, $p);
     foreach (['bills.create', 'quotes.create', 'items.view', 'reports.view', 'settings.users'] as $p) eq(can($p), true, $p);
-    eq(edition_has('privileges'), false);
+    eq(edition_has('privileges'), false); eq(edition_has('voice'), false, 'no voice in Demo');
     ok(str_contains(no_access_html('reports.gst'), 'Not in the Demo edition'), 'upgrade card, not "ask the admin"');
 });
 test('Demo: only 2 bills and 2 quotations, 1 login', function () {
@@ -181,7 +186,7 @@ if (!str_contains($secretFile, 'LICENCE_SIGN_SECRET')) {
         save_setting('licence_token', $got['token']); save_setting('licence_key', $got['key']);
         $s = licence_state(true); eq($s['status'], 'active'); eq($s['edition'], 'professional'); eq($s['locked'], false); eq($s['key'], $got['key']);
         eq(can('reports.sales'), true); eq(can('site.manage'), true); eq(can('reports.gst'), false); eq(can('reports.stock'), false);
-        eq(edition_limit('invoices'), null); eq(edition_limit('users'), 3); eq(edition_has('privileges'), false);
+        eq(edition_limit('invoices'), null); eq(edition_limit('users'), 3); eq(edition_has('privileges'), false); eq(edition_has('voice'), false, 'voice is Premium only');
         eq(demo_wipe_if_due(true), 0, 'licensed copy never cleared');
     });
     test('the same licence copied to another copy (other install id) is invalid', function () {

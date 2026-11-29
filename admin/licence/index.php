@@ -24,7 +24,7 @@ $chatReady = $ready && licence_chat_ready();   // V028: cancel used keys with a 
 if ($ready && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $act = post('action');
     if ($act === 'make') {
-        $ed = in_array(post('edition'), ['professional', 'enterprise'], true) ? post('edition') : 'professional';
+        $ed = in_array(post('edition'), PAID_EDITIONS, true) ? post('edition') : 'professional';
         $n = max(1, min(50, (int) post('count')));
         $made = [];
         for ($i = 0; $i < $n; $i++) {
@@ -77,10 +77,10 @@ $srvLocal = (bool) preg_match('#^https?://(localhost|127\.|10\.|192\.168\.|\[?::
 $latest = fn(string $ed) => $srvAddr . 'licence_api.php?latest=' . $ed . '&t=' . setting('licence_latest_secret');
 
 $made = $_SESSION['lk_made'] ?? []; unset($_SESSION['lk_made']);
-$fEd = in_array(get('ed'), ['professional', 'enterprise'], true) ? get('ed') : '';
+$fEd = in_array(get('ed'), PAID_EDITIONS, true) ? get('ed') : '';
 $fSt = in_array(get('st'), ['new', 'used', 'revoked'], true) ? get('st') : '';
 $fQ = trim((string) get('q'));
-$rows = []; $stat = ['all' => 0, 'new_professional' => 0, 'new_enterprise' => 0, 'used' => 0, 'revoked' => 0];
+$rows = []; $stat = ['all' => 0, 'new_professional' => 0, 'new_enterprise' => 0, 'new_premium' => 0, 'used' => 0, 'revoked' => 0];
 if ($ready) {
     foreach (all("SELECT edition, status, COUNT(*) n FROM licence_keys GROUP BY edition, status") as $r) {
         $stat['all'] += $r['n'];
@@ -105,7 +105,7 @@ $ago = function (?string $t): string {
     $m = (int) floor((time() - strtotime($t)) / 60);
     return $m < 2 ? 'online now' : ($m < 60 ? "seen $m min ago" : ($m < 1440 ? 'seen ' . floor($m / 60) . ' h ago' : 'seen ' . date('d-M', strtotime($t))));
 };
-$edBadge = fn(string $ed) => '<span class="badge ' . ($ed === 'enterprise' ? 'bg-soft-primary text-primary' : 'bg-soft-info text-info') . '"><i class="bi ' . EDITIONS[$ed][2] . '"></i> ' . e(edition_label($ed)) . '</span>';
+$edBadge = fn(string $ed) => '<span class="badge ' . ($ed === 'premium' ? 'bg-soft-warning text-warning' : ($ed === 'enterprise' ? 'bg-soft-primary text-primary' : 'bg-soft-info text-info')) . '"><i class="bi ' . EDITIONS[$ed][2] . '"></i> ' . e(edition_label($ed)) . '</span>';
 $stBadge = ['new' => '<span class="badge bg-soft-success text-success">Unused</span>', 'used' => '<span class="badge bg-soft-secondary text-secondary">Used</span>',
             'revoked' => '<span class="badge bg-soft-danger text-danger">Cancelled</span>'];
 ?>
@@ -135,7 +135,7 @@ $stBadge = ['new' => '<span class="badge bg-soft-success text-success">Unused</s
     <form method="post" class="row g-3 align-items-end"><?= csrf_field() ?><input type="hidden" name="action" value="make">
       <div class="col-12"><label class="form-label">Edition</label>
         <div class="d-flex flex-wrap gap-2">
-          <?php foreach (['professional', 'enterprise'] as $i => $ed): ?>
+          <?php foreach (PAID_EDITIONS as $i => $ed): ?>
             <input type="radio" class="btn-check" name="edition" id="mk_<?= $ed ?>" value="<?= $ed ?>" <?= $i ? '' : 'checked' ?>>
             <label class="btn btn-outline-primary" for="mk_<?= $ed ?>"><i class="bi <?= EDITIONS[$ed][2] ?>"></i> <?= e(edition_label($ed)) ?> <small class="opacity-75">(<?= EDITIONS[$ed][3] ?>-…)</small></label>
           <?php endforeach; ?>
@@ -153,6 +153,7 @@ $stBadge = ['new' => '<span class="badge bg-soft-success text-success">Unused</s
   <div class="lk-stat"><div class="n"><?= $stat['all'] ?></div><div class="l">keys made</div></div>
   <div class="lk-stat"><div class="n text-info"><?= $stat['new_professional'] ?></div><div class="l">unused Professional</div></div>
   <div class="lk-stat"><div class="n text-primary"><?= $stat['new_enterprise'] ?></div><div class="l">unused Enterprise</div></div>
+  <div class="lk-stat"><div class="n" style="color:#c2410c"><?= $stat['new_premium'] ?></div><div class="l">unused Premium</div></div>
   <div class="lk-stat"><div class="n"><?= $stat['used'] ?></div><div class="l">used by a company</div></div>
   <div class="lk-stat"><div class="n text-danger"><?= $stat['revoked'] ?></div><div class="l">cancelled</div></div>
 </div>
@@ -169,7 +170,7 @@ $stBadge = ['new' => '<span class="badge bg-soft-success text-success">Unused</s
       <div class="small text-muted mt-1">Checked at <span class="lk-url"><?= e($srvAddr) ?>licence_api.php</span></div></div>
     <div class="col-lg-6"><div class="fw-semibold mb-1"><i class="bi bi-link-45deg"></i> Latest key links</div>
       <div class="small text-muted mb-1">Opens the newest unused key of an edition. Private — anyone with the link sees the key.</div>
-      <?php foreach (['professional', 'enterprise'] as $ed): ?>
+      <?php foreach (PAID_EDITIONS as $ed): ?>
         <div class="input-group input-group-sm mb-1"><span class="input-group-text" style="min-width:104px"><?= e(edition_label($ed)) ?></span><input class="form-control lk-url" value="<?= e($latest($ed)) ?>" readonly>
           <button class="btn btn-outline-secondary" type="button" data-copy="<?= e($latest($ed)) ?>" title="Copy"><i class="bi bi-clipboard"></i></button>
           <a class="btn btn-outline-secondary" href="<?= e($latest($ed)) ?>" target="_blank" title="Open"><i class="bi bi-box-arrow-up-right"></i></a></div>
@@ -190,7 +191,7 @@ $stBadge = ['new' => '<span class="badge bg-soft-success text-success">Unused</s
 
 <form class="row g-2 align-items-end mb-2 d-print-none">
   <div class="col-auto"><label class="form-label">Edition</label><select class="form-select" name="ed"><option value="">All</option>
-    <?php foreach (['professional', 'enterprise'] as $ed): ?><option value="<?= $ed ?>" <?= $fEd === $ed ? 'selected' : '' ?>><?= e(edition_label($ed)) ?></option><?php endforeach; ?></select></div>
+    <?php foreach (PAID_EDITIONS as $ed): ?><option value="<?= $ed ?>" <?= $fEd === $ed ? 'selected' : '' ?>><?= e(edition_label($ed)) ?></option><?php endforeach; ?></select></div>
   <div class="col-auto"><label class="form-label">Status</label><select class="form-select" name="st"><option value="">All</option>
     <?php foreach (['new' => 'Unused', 'used' => 'Used', 'revoked' => 'Cancelled'] as $k => $l): ?><option value="<?= $k ?>" <?= $fSt === $k ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select></div>
   <div class="col-auto"><label class="form-label">Search</label><input class="form-control" name="q" value="<?= e($fQ) ?>" placeholder="key, company, GSTIN, address…" style="width:240px"></div>

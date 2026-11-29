@@ -740,6 +740,42 @@ document.addEventListener('keydown', ev => {
   else if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') { ev.preventDefault(); saveBill(); }
 });
 
+// ------------------------------------------------------------------ voice control (Premium, assets/js/voice.js)
+// A spoken bill: customer, lines, payment, discount — filled in like typing them; saved only when "save" was said.
+window.QB_voice = async (r) => {
+  if (r.customer && r.customer.id && !(S.cust && S.cust.id === r.customer.id)) {
+    try { await setCustomer(await (await fetch(BASE_URL + 'admin/api/customer_search.php?id=' + r.customer.id)).json()); } catch (e) {}
+  }
+  let last = -1;
+  (r.lines || []).forEach(v => {
+    const it = v.item, ptype = defaultPtype(), rate = v.rate != null ? +v.rate : priceFor(it, ptype, incl());
+    const same = S.lines.find(l => l.item_id == it.id && l.ptype === ptype && Math.abs(l.rate - rate) < 0.005);
+    const sn = v.serial ? String(v.serial).trim() : '';
+    if (same) {
+      same.qty = round2(same.qty + +v.qty);
+      if (sn) same.serials = (same.serials ? same.serials + '\n' : '') + sn;
+      last = S.lines.indexOf(same);
+    } else {
+      S.lines.push({ item_id: it.id, pn: it.part_number, name: it.name, hsn: it.hsn_code || '', gst: num(it.gst_rate), stock: num(it.stock_qty), unit: it.unit || '',
+                     item: it, qty: +v.qty, rate, ptype, auto: v.rate == null, setPrice: false, serials: sn });
+      last = S.lines.length - 1;
+    }
+  });
+  if (r.payment) { S.mode = r.payment; S.paid = null; }
+  if (r.discount != null && r.discount !== '') { S.extra = num(r.discount); $('qbExtra').value = S.extra; }
+  const sv = $('qbSaved'); if (sv && (r.lines || []).length) sv.remove();
+  render(last);
+  if (r.save) {
+    if (!S.lines.length) { alert('There is nothing on the bill to save yet.'); return; }
+    saveBill();
+  }
+};
+// a spoken bill started on another page: fill it in now
+try {
+  const vb = sessionStorage.getItem('vendhan.voiceBill');
+  if (vb) { sessionStorage.removeItem('vendhan.voiceBill'); setTimeout(() => window.QB_voice(JSON.parse(vb)), 300); }
+} catch (e) {}
+
 $('qbExtra').value = S.extra;
 document.querySelector(`[name=qbType][value="${S.type}"]`).checked = true;
 renderCustomer();

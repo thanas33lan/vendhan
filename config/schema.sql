@@ -640,7 +640,7 @@ WHERE EXISTS (SELECT 1 FROM role_permissions d WHERE d.role_id = r.id AND d.allo
 CREATE TABLE IF NOT EXISTS licence_keys (
   id               INT AUTO_INCREMENT PRIMARY KEY,
   licence_key      VARCHAR(40) NOT NULL UNIQUE,                 -- VPRO-XXXXX-XXXXX-XXXXX-XXXXX / VENT-…
-  edition          ENUM('professional','enterprise') NOT NULL,
+  edition          ENUM('professional','enterprise','premium') NOT NULL,   -- V033: premium (VPRM-…)
   server_addr      VARCHAR(190) DEFAULT NULL,                   -- V024: licence server address encoded in the key
   status           ENUM('new','used','revoked') NOT NULL DEFAULT 'new',
   for_name         VARCHAR(150) DEFAULT NULL,                   -- who it was made for (note)
@@ -785,4 +785,12 @@ CREATE TABLE IF NOT EXISTS item_serials (
   created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_item_serial (item_id, serial),
   INDEX (serial), INDEX (invoice_id), INDEX (purchase_id), INDEX (return_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- V033 Premium edition: daily count of AI calls per licence through the provider's server (licence server only)
+CREATE TABLE IF NOT EXISTS ai_usage (
+  key_id  INT NOT NULL DEFAULT 0,
+  day     DATE NOT NULL,
+  calls   INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (key_id, day)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

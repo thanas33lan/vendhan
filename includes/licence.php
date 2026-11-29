@@ -11,7 +11,7 @@
  *   Enterprise    needs an Enterprise licence key. Everything.
  *
  * Keys are made on the licence server (the copy whose config/local.php holds LICENCE_SIGN_SECRET; the
- * "vendhan" login opens admin/licence/). A key is for one edition (VPRO-… / VENT-…) and works for ONE company:
+ * "vendhan" login opens admin/licence/). A key is for one edition (VPRO-… / VENT-… / VPRM-…) and works for ONE company:
  * the first copy that activates it uses it up. Activating asks the server (licence_api.php), which answers with a
  * licence token signed by its secret key; every copy checks that signature with LICENCE_PUBLIC_KEY, so editing the
  * database cannot turn a copy into Enterprise. The licence server itself is always Enterprise.
@@ -44,7 +44,10 @@ const EDITIONS = [
     'demo'         => ['Demo',         'Try every everyday screen for an hour — no key needed', 'bi-rocket-takeoff', ''],
     'professional' => ['Professional', 'Everything a single shop needs to bill and keep stock', 'bi-briefcase',      'VPRO'],
     'enterprise'   => ['Enterprise',   'Every feature: privileges, GST & stock reports, more',  'bi-gem',            'VENT'],
+    'premium'      => ['Premium',      'Enterprise + voice control: speak a bill, ask your stock', 'bi-mic', 'VPRM'],
 ];
+/** Editions sold with a licence key (Demo needs none), lowest first. The licence server itself runs the top one. */
+const PAID_EDITIONS = ['professional', 'enterprise', 'premium'];
 
 /** Privileges an edition does not have (off for every role, whatever Settings → Roles says). Enterprise: none. */
 const EDITION_DENY = [
@@ -60,9 +63,11 @@ const EDITION_DENY = [
 /** Features that are not a privilege. 'privileges' = Settings → Roles & privileges (custom roles, switches);
  *  'themes' = the Modern style (dark mode, colours, animations) — Demo stays Classic;
  *  'shortcuts' = keyboard shortcuts (G / N + letter, Ctrl+K, /, ?, Ctrl+B) and their hints;
- *  'group_quotes' = Group Quotations (one price list for several customers) — Enterprise only. */
-const EDITION_FEATURES_OFF = ['professional' => ['privileges', 'group_quotes'],
-                              'demo'         => ['privileges', 'themes', 'shortcuts', 'group_quotes']];
+ *  'group_quotes' = Group Quotations (one price list for several customers) — Enterprise and Premium;
+ *  'voice' = voice control (speak commands, bills, questions) and 'ai' = the AI model behind it — Premium only. */
+const EDITION_FEATURES_OFF = ['enterprise'   => ['voice', 'ai'],
+                              'professional' => ['privileges', 'group_quotes', 'voice', 'ai'],
+                              'demo'         => ['privileges', 'themes', 'shortcuts', 'group_quotes', 'voice', 'ai']];
 /** Counted limits: how many rows a table may have (bills, quotations) and how many logins. Missing = no limit. */
 const EDITION_LIMITS = [
     'professional' => ['users' => 3],
@@ -80,7 +85,10 @@ const EDITION_POINTS = [
                ['GST Monthly for the accountant', true], ['Stock, Purchase, Expense & Customer reports', true],
                ['Purchase entry from a bill photo', true], ['Offers (buy N get M free)', true],
                ['Group quotations (one price list, many customers)', true], ['Unlimited logins', true],
-               ['Chat with your software provider', true]],
+               ['Chat with your software provider', true], ['Voice control & AI', false]],
+    'premium' => [['Everything in Enterprise', true], ['Voice control on every page (Tamil & English)', true],
+               ['Speak a whole bill: "2 Amaron 35Ah for Ravi, UPI"', true], ['Ask by voice: stock, price, dues, today\'s sales', true],
+               ['Spoken answers', true], ['No running cost — no AI subscription needed', true]],
 ];
 // ---------------------------------------------------------------- the edition of this copy
 
@@ -128,7 +136,7 @@ function licence_verify_token(string $token, string $installId, string $publicKe
     if ($body === false || $sig === false || $pub === false || strlen($sig) !== SODIUM_CRYPTO_SIGN_BYTES) return null;
     try { if (!sodium_crypto_sign_verify_detached($sig, $body, $pub)) return null; } catch (Throwable $e) { return null; }
     $p = json_decode($body, true);
-    if (!is_array($p) || ($p['i'] ?? '') !== $installId || !in_array($p['e'] ?? '', ['professional', 'enterprise'], true)) return null;
+    if (!is_array($p) || ($p['i'] ?? '') !== $installId || !in_array($p['e'] ?? '', PAID_EDITIONS, true)) return null;
     return $p;
 }
 
@@ -145,7 +153,8 @@ function licence_state(bool $fresh = false): array
 {
     static $st = null;
     if ($st !== null && !$fresh) return $st;
-    if (licence_is_server()) return $st = ['edition' => 'enterprise', 'status' => 'server', 'locked' => false, 'left' => null, 'key' => '', 'company' => company_name(), 'since' => ''];
+    // the licence server (the software provider's own copy, "vendhan" login) has everything: the top edition
+    if (licence_is_server()) return $st = ['edition' => 'premium', 'status' => 'server', 'locked' => false, 'left' => null, 'key' => '', 'company' => company_name(), 'since' => ''];
     $st = ['edition' => 'demo', 'status' => 'setup', 'locked' => false, 'left' => DEMO_MINUTES, 'key' => '', 'company' => '', 'since' => ''];
     try {
         if ((int) scalar("SELECT COUNT(*) FROM users") === 0) return $st;   // setup wizard still running
@@ -214,8 +223,9 @@ function edition_limit_msg(string $what): ?string
 /** Upgrade card shown instead of a page the edition does not have. */
 function edition_upgrade_html(string $what, ?string $perm = null): string
 {
-    // the cheapest edition that has it: Professional lacks it too (or it is a feature like privileges) → Enterprise
-    $need = edition() === 'professional' || $perm === null || in_array($perm, EDITION_DENY['professional'], true) ? 'Enterprise' : 'Professional or Enterprise';
+    // the cheapest edition that has it
+    $need = in_array($what, ['Voice control', 'AI'], true) ? 'Premium'
+        : (edition() === 'professional' || $perm === null || in_array($perm, EDITION_DENY['professional'], true) ? 'Enterprise or Premium' : 'Professional, Enterprise or Premium');
     return '<div class="no-access card mx-auto my-4"><div class="card-body text-center p-4 p-md-5">'
          . '<div class="na-ico lic-ico"><i class="bi bi-gem"></i></div>'
          . '<h4 class="mt-3 mb-1">Not in the ' . e(edition_label()) . ' edition</h4>'
@@ -422,9 +432,9 @@ function licence_key_parse(string $typed): ?array
 {
     $k = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $typed));
     $k = substr($k, 0, 4) . strtr(substr($k, 4), ['O' => '0', 'I' => '1', 'L' => '1', 'U' => 'V']);   // letters easily misread
-    if (!preg_match('/^(VPRO|VENT)([0-9A-HJKMNP-TV-Z]{20})([0-9A-HJKMNP-TV-Z]*)$/', $k, $m)) return null;
+    if (!preg_match('/^(VPRO|VENT|VPRM)([0-9A-HJKMNP-TV-Z]{20})([0-9A-HJKMNP-TV-Z]*)$/', $k, $m)) return null;
     $core = $m[1] . '-' . implode('-', str_split($m[2], 5));
-    $edition = $m[1] === 'VPRO' ? 'professional' : 'enterprise';
+    $edition = ['VPRO' => 'professional', 'VENT' => 'enterprise', 'VPRM' => 'premium'][$m[1]];
     if ($m[3] === '') return ['core' => $core, 'edition' => $edition, 'server' => null];
     if (strlen($m[3]) < 3 || licence_key_check_char($m[1] . $m[2] . substr($m[3], 0, -1)) !== substr($m[3], -1)) return null;
     $server = licence_addr_unpack((string) crock32_dec(substr($m[3], 0, -1)));
@@ -492,7 +502,7 @@ function licence_server_call(string $u, array $req, int $timeout = 20): array
 function licence_activate(string $typedKey, string $edition): array
 {
     if (licence_is_server()) return [false, 'This copy is the licence server — it is always Enterprise.'];
-    if (!in_array($edition, ['professional', 'enterprise'], true)) return [false, 'Choose Professional or Enterprise.'];
+    if (!in_array($edition, PAID_EDITIONS, true)) return [false, 'Choose Professional, Enterprise or Premium.'];
     $parsed = licence_key_parse($typedKey);
     if (!$parsed) return [false, 'This is not a valid licence key — check it for a typo. A key starts with ' . EDITIONS[$edition][3] . '- (copy and paste it if you can).'];
     $key = $parsed['core'];
@@ -600,7 +610,7 @@ function edition_cards_html(string $current, string $typedKey = '', ?string $err
       <?php foreach (EDITIONS as $ed => [$label, $line, $icon, $prefix]): ?>
         <input type="radio" class="btn-check" name="edition" id="ed_<?= $ed ?>" value="<?= $ed ?>" <?= $current === $ed ? 'checked' : '' ?>>
         <label class="ed-card ed-<?= $ed ?>" for="ed_<?= $ed ?>">
-          <?php if ($ed === 'enterprise'): ?><span class="ed-ribbon">Best</span><?php endif; ?>
+          <?php if ($ed === 'premium'): ?><span class="ed-ribbon">Best</span><?php elseif ($ed === 'enterprise'): ?><span class="ed-ribbon ed-ribbon-pop">Popular</span><?php endif; ?>
           <span class="ed-head"><span class="ed-ico"><i class="bi <?= $icon ?>"></i></span><span class="ed-check"><i class="bi bi-check-lg"></i></span></span>
           <strong class="ed-name"><?= e($label) ?></strong>
           <small class="ed-line"><?= e($line) ?></small>

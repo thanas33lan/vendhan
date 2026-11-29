@@ -189,9 +189,9 @@ $roleName = array_column($roles, 'name', 'slug');
     <span class="small text-muted"><?= match ($LS['status']) {
         'server' => 'This copy makes the licence keys for every other copy.',
         'active' => 'Licence ' . e(substr($LS['key'], 0, 5) . '…' . substr($LS['key'], -5)) . ($LS['since'] ? ' · since ' . date('d-M-Y', strtotime($LS['since'])) : ''),
-        default  => e(demo_badge_text()) . ' — enter a licence key for Professional or Enterprise.',
+        default  => e(demo_badge_text()) . ' — enter a licence key for Professional, Enterprise or Premium.',
     } ?></span></span>
-  <span class="btn btn-sm <?= $LS['status'] === 'demo' ? 'btn-primary' : 'btn-light' ?>"><i class="bi bi-key"></i> <?= $LS['edition'] === 'enterprise' ? 'Licence' : 'Upgrade' ?></span>
+  <span class="btn btn-sm <?= $LS['status'] === 'demo' ? 'btn-primary' : 'btn-light' ?>"><i class="bi bi-key"></i> <?= $LS['edition'] === 'premium' ? 'Licence' : 'Upgrade' ?></span>
 </a>
 <?php endif; ?>
 <?php $first = array_key_first($tabs); $tabLbl = ['tc' => 'Company &amp; Invoice', 'tm' => 'WhatsApp Messages', 'tcat' => 'Expense Categories', 'tl' => 'Language', 'tu' => 'Users &amp; Roles']; ?>

@@ -179,6 +179,12 @@ document.addEventListener('DOMContentLoaded', () => {
   CAN = <?= json_encode(array_combine($jsPerms = ['items.create', 'bills.price_save', 'items.cost', 'bills.create'], array_map('can', $jsPerms))) ?>;   // privileges the page scripts need</script>
 <script src="<?= url('assets/js/app.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/app.js') ?>"></script>
 <script>window.SN_ALL = <?= serials_all_lines() ? 'true' : 'false' ?>;   // serial box on every product line (Settings)</script>
+<?php if (edition_has('voice')): require_once APP_ROOT . '/includes/voice.php'; ?>
+<script>window.VOICE_CFG = <?= json_encode(['url' => url('admin/api/voice.php'), 'csrf' => csrf_token(), 'page' => $NAV, 'quickUrl' => url('admin/invoices/quick.php'),
+    'lang' => is_tamil() ? 'ta-IN' : 'en-IN',
+    'pages' => array_map(fn($p) => [url($p[0]), $p[1]], VOICE_PAGES)], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;</script>
+<script src="<?= url('assets/js/voice.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/voice.js') ?>" defer></script>
+<?php endif; ?>
 <script src="<?= url('assets/js/serials.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/serials.js') ?>" defer></script>
 <?= lang_head() ?>
 <script src="<?= url('assets/js/lines.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/lines.js') ?>"></script>
@@ -306,6 +312,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 <i class="bi bi-chat-dots"></i><span class="lic-msg-badge<?= $licUnread ? '' : ' d-none' ?>"><?= $licUnread ?></span>
               </a>
             </li>
+            <?php endif; ?>
+            <?php if (edition_has('voice')): ?>
+            <li class="nav-item me-2"><a class="nav-link nav-voice" href="#" id="voiceBtn" title="Voice control (Alt+V)" aria-label="Voice control"><i class="bi bi-mic-fill"></i></a></li>
             <?php endif; ?>
             <li class="nav-item me-2"><?= lang_switch_html('nav-lang') ?></li>
             <li class="nav-item me-2">

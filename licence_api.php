@@ -11,6 +11,7 @@
  *   POST action=chat_list  …, after → {"ok":true,"messages":[…],"seen":id,"status":…}
  *   POST action=chat_send  …, name, body, file (photo / PDF, multipart) → {"ok":true,"id":…}  (the first one starts the conversation)
  *   POST action=chat_file  …, id → the file itself
+ *   POST action=ai_voice   …, text, lang, page → {"ok":true,"command":{…}}  Premium licences only (includes/voice.php)
  *   POST action=chat_clear …     → {"ok":true}  the shop no longer sees the history (the provider still does)
  *   GET  ?latest=professional|enterprise&t=<link secret>
  *        → the newest unused key of that edition, as plain text (the "latest key" link in the licence manager).
@@ -32,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['latest'])) {
     header('Content-Type: text/plain; charset=utf-8');
     $secret = (string) setting('licence_latest_secret', '');
     $ed = (string) $_GET['latest'];
-    if ($secret === '' || !hash_equals($secret, (string) ($_GET['t'] ?? '')) || !in_array($ed, ['professional', 'enterprise'], true)) {
+    if ($secret === '' || !hash_equals($secret, (string) ($_GET['t'] ?? '')) || !in_array($ed, PAID_EDITIONS, true)) {
         http_response_code(403);
         exit('Not allowed.');
     }
@@ -59,6 +60,10 @@ try {
         $json($r);
     }
     if ($act === 'check') $json(licence_server_check($_POST));
+    if ($act === 'ai_voice') {   // Premium voice control: the sentence → a command, with the provider's AI key
+        require_once __DIR__ . '/includes/voice.php';
+        $json(voice_server_answer($_POST));
+    }
     if ($act === 'chat_clear') {   // the shop clears its own history (the provider keeps it)
         $t = support_thread_of($_POST);
         if (!support_clear_ready()) $json(['ok' => false, 'error' => 'Clearing the chat is not ready on the software provider\'s server yet. Try again later.']);

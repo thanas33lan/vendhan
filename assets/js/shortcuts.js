@@ -83,6 +83,7 @@
     list.addEventListener('mousemove', ev => { const r = ev.target.closest('[data-i]'); if (r && +r.dataset.i !== active) { active = +r.dataset.i; paint(); } });
   }
 
+  window.VENDHAN_OPEN_FINDER = q => openFinder(q);   // voice control: "find …"
   function openFinder(q, keysOnly) {
     if (!finder) build();
     finder.classList.add('show');
