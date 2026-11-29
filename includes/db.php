@@ -11,6 +11,10 @@ function db(): PDO
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES   => false,
         ]);
+        // The database clock (NOW(), CURDATE(), DEFAULT CURRENT_TIMESTAMP) must be the app's clock (Asia/Kolkata,
+        // config.php). Hosts such as Hostinger run MySQL in UTC: without this, times were 5½ h behind — "last seen
+        // 5 h ago" for a shop that is online, chat times, and "today" changing at 5:30 AM.
+        $pdo->exec("SET time_zone = " . $pdo->quote(date('P')));
     }
     return $pdo;
 }
