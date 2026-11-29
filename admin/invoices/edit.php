@@ -426,7 +426,7 @@ function addRow(data) {
     setAutoRate(tr, r, priceType(), inclOn());
     tr.querySelector('.gst').value = parseFloat(r.gst_rate);
     calc();
-  });
+  }, { pickOnLeave: () => !tr.querySelector('.iid').value });
   pn.addEventListener('input', () => { tr.querySelector('.iid').value = ''; tr._item = null; tr.dataset.sp = ''; serialBox(tr, 0, false); calc(); });
   tr.querySelector('.bill-sp').addEventListener('click', () => { tr.dataset.sp = tr.dataset.sp === '1' ? '' : '1'; calc(); });
   if (data) Object.entries(data).forEach(([k, v]) => { const el = tr.querySelector('.' + k); if (el) el.value = v; });

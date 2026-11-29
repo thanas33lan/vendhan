@@ -157,7 +157,7 @@ function addRow(data) {
     tr.querySelector('.mrp').value = parseFloat(r.mrp) || 0;
     serialBox(tr, +r.has_serial === 1);
     calc();
-  }, { quickAdd: false });
+  }, { quickAdd: false, pickOnLeave: () => !tr.querySelector('.iid').value });
   pn.addEventListener('input', () => { tr.querySelector('.iid').value = ''; serialBox(tr, false); });
   tr.querySelector('.free').addEventListener('input', () => tr._sn && tr._sn.refresh());   // typed something else: not the picked product any more   // unknown part numbers become new items when the purchase is saved
   if (data) Object.entries(data).forEach(([k, v]) => { const el = tr.querySelector('.' + k); if (el) el.value = v; });

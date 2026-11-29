@@ -94,6 +94,18 @@ function attachItemSearch(input, onPick, opts = {}) {
     else if (ev.key === 'Escape') { close(); }
   });
   input.addEventListener('blur', () => setTimeout(close, 150));
+  // opts.pickOnLeave(): true while the line has no product yet — a code typed / scanned and left with Tab or a click
+  // (without picking from the list) is picked when it matches exactly one product's part no. / mfr part no. / barcode
+  if (opts.pickOnLeave) input.addEventListener('change', async () => {
+    const term = input.value.trim();
+    if (term.length < 2 || !opts.pickOnLeave()) return;
+    let rows;
+    try { rows = await (await fetch(BASE_URL + 'admin/api/item_search.php?q=' + encodeURIComponent(term))).json(); } catch { return; }
+    if (input.value.trim() !== term || !opts.pickOnLeave()) return;   // typed on meanwhile, or picked from the list
+    const T = term.toUpperCase();
+    const exact = rows.filter(r => [r.part_number, r.mfr_part_no, r.barcode].some(c => c && String(c).toUpperCase() === T));
+    if (exact.length === 1) { onPick(exact[0]); close(); }
+  });
   window.addEventListener('resize', place);
   document.addEventListener('scroll', place, true);   // capture: also catches the table's own horizontal scroll
 }
