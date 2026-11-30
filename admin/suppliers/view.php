@@ -53,7 +53,7 @@ $paidIn = -array_sum(array_filter(array_column($payments, 'amount'), fn($a) => $
 $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to']);
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <h4 class="mb-0"><?= e($s['name']) ?> <span class="text-muted fs-6"><?= e($s['phone']) ?><?= $s['gstin'] ? ' · ' . e($s['gstin']) : '' ?></span></h4>
+  <h4 class="mb-0"><?= e($s['name']) ?> <span class="text-muted fs-6"><?= e(supplier_phones($s)) ?><?= $s['gstin'] ? ' · ' . e($s['gstin']) : '' ?></span></h4>
   <div class="d-flex flex-wrap gap-2">
     <?php if (can('suppliers.edit')): ?><a class="btn btn-outline-primary" href="<?= url('admin/suppliers/edit.php?id=' . $id) ?>"><i class="bi bi-pencil"></i> Edit</a><?php endif; ?>
     <?php if (can('purchases.return')): ?><a class="btn btn-outline-danger" href="<?= url('admin/purchases/return.php?supplier_id=' . $id) ?>"><i class="bi bi-arrow-return-left"></i> Return goods</a><?php endif; ?>
@@ -200,7 +200,7 @@ $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to
     <div class="card mt-3"><div class="card-body small">
       <div class="fw-semibold mb-1">Supplier details</div>
       <?= $s['address'] ? nl2br(e($s['address'])) . '<br>' : '' ?>
-      <?= $s['phone'] ? 'Ph: ' . e($s['phone']) . '<br>' : '' ?>
+      <?= supplier_phones($s) !== '' ? 'Ph: ' . e(supplier_phones($s)) . '<br>' : '' ?>
       <?= $s['gstin'] ? 'GSTIN: ' . e($s['gstin']) . '<br>' : '' ?>
       Opening balance: <?= inr($s['opening_balance']) ?>
       <?php $oldRecs = party_files('supplier', $id); if ($oldRecs): ?><div class="mt-2"><div class="text-muted mb-1"><i class="bi bi-images"></i> Old records · <?= count($oldRecs) ?> photo<?= count($oldRecs) > 1 ? 's' : '' ?></div><?= party_files_thumbs_html($oldRecs) ?></div>

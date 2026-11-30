@@ -83,17 +83,18 @@ $maxMb = round(bill_effective_max_bytes() / 1048576, 1);
 <form method="post" enctype="multipart/form-data" class="card" id="scanForm"><div class="card-body">
   <?= csrf_field() ?>
   <input type="hidden" name="supplier_id" value="<?= $preSup ?: '' ?>">
-  <input type="file" name="bill_photo" id="billPhoto" accept="image/jpeg,image/png,image/webp" class="d-none">
+  <input type="file" name="bill_photo" id="billPhoto" accept="image/jpeg,image/png,image/webp,application/pdf,.pdf" class="d-none">
   <input type="file" id="billCamera" accept="image/*" capture="environment" class="d-none">
 
   <div class="d-flex flex-wrap gap-2 mb-3">
     <button type="button" class="btn btn-primary btn-lg" onclick="document.getElementById('billCamera').click()"><i class="bi bi-camera"></i> Take photo</button>
-    <button type="button" class="btn btn-outline-primary btn-lg" onclick="document.getElementById('billPhoto').click()"><i class="bi bi-image"></i> Choose image</button>
+    <button type="button" class="btn btn-outline-primary btn-lg" onclick="document.getElementById('billPhoto').click()"><i class="bi bi-image"></i> Choose image or PDF</button>
   </div>
-  <div class="text-muted small mb-3">JPG, PNG or WEBP. Lay the bill flat, fill the frame, and avoid shadows and glare. One page per photo.</div>
+  <div class="text-muted small mb-3">JPG, PNG or WEBP photo, or the supplier's PDF bill (up to <?= BILL_PDF_MAX_PAGES ?> pages, all pages read). Photos: lay the bill flat, fill the frame, and avoid shadows and glare. One page per photo.</div>
 
   <div id="preview" class="mb-3 d-none">
     <img id="previewImg" alt="Bill photo preview" class="img-fluid border rounded" style="max-height:420px">
+    <div id="previewPdf" class="d-none border rounded p-3 d-inline-flex align-items-center gap-2"><i class="bi bi-file-earmark-pdf fs-2 text-danger"></i><span id="previewPdfName"></span></div>
     <div class="small text-muted mt-1" id="previewInfo"></div>
   </div>
   <div id="scanError" class="alert alert-danger d-none"></div>
@@ -128,9 +129,11 @@ $maxMb = round(bill_effective_max_bytes() / 1048576, 1);
   const btn = document.getElementById('scanSubmit'), err = document.getElementById('scanError');
   const MAX_BYTES = <?= (int) bill_effective_max_bytes() ?>, MAX_SIDE = 2000;
   const showErr = m => { err.textContent = m; err.classList.toggle('d-none', !m); };
+  const isPdf = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '');
 
   // Shrink large photos in the browser so they fit the server's upload limit.
   async function shrink(file) {
+    if (isPdf(file)) return file;   // the server turns a PDF into a picture itself
     try {
       const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
       const scale = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
@@ -146,9 +149,12 @@ $maxMb = round(bill_effective_max_bytes() / 1048576, 1);
     showErr('');
     if (!file) return;
     const f = await shrink(file);
-    if (f.size > MAX_BYTES) { showErr('This photo is too large (' + (f.size / 1048576).toFixed(1) + ' MB, limit <?= $maxMb ?> MB). Retake it at a lower resolution.'); btn.disabled = true; return; }
+    if (f.size > MAX_BYTES) { showErr(isPdf(f) ? 'This PDF is too large (' + (f.size / 1048576).toFixed(1) + ' MB, limit <?= $maxMb ?> MB).' : 'This photo is too large (' + (f.size / 1048576).toFixed(1) + ' MB, limit <?= $maxMb ?> MB). Retake it at a lower resolution.'); btn.disabled = true; return; }
     const dt = new DataTransfer(); dt.items.add(f); real.files = dt.files;
-    document.getElementById('previewImg').src = URL.createObjectURL(f);
+    const pdf = isPdf(f), img = document.getElementById('previewImg'), pbox = document.getElementById('previewPdf');
+    img.classList.toggle('d-none', pdf); pbox.classList.toggle('d-none', !pdf);
+    if (pdf) document.getElementById('previewPdfName').textContent = f.name || 'bill.pdf';
+    else img.src = URL.createObjectURL(f);
     document.getElementById('previewInfo').textContent = (f.size / 1024).toFixed(0) + ' KB';
     document.getElementById('preview').classList.remove('d-none');
     btn.disabled = false;

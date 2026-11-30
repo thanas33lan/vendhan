@@ -77,6 +77,7 @@ CREATE TABLE IF NOT EXISTS suppliers (
   id              INT AUTO_INCREMENT PRIMARY KEY,
   name            VARCHAR(150) NOT NULL,
   phone           VARCHAR(20) DEFAULT NULL,
+  phone2          VARCHAR(20) DEFAULT NULL,           -- V034: second phone
   gstin           VARCHAR(20) DEFAULT NULL,
   state_code      VARCHAR(2)  DEFAULT NULL,
   address         VARCHAR(400) DEFAULT NULL,

@@ -5,7 +5,11 @@ require_once __DIR__ . '/../../includes/header.php';
 
 $search = trim(get('q'));
 $where = ['1=1']; $params = [];
-if ($search !== '') { $where[] = '(name LIKE :s1 OR phone LIKE :s2 OR gstin LIKE :s3)'; $params['s1'] = $params['s2'] = $params['s3'] = "%$search%"; }
+if ($search !== '') {
+    $where[] = '(name LIKE :s1 OR phone LIKE :s2 OR gstin LIKE :s3' . (supplier_phone2_ready() ? ' OR phone2 LIKE :s4' : '') . ')';
+    $params['s1'] = $params['s2'] = $params['s3'] = "%$search%";
+    if (supplier_phone2_ready()) $params['s4'] = "%$search%";
+}
 $rows = all("SELECT * FROM suppliers WHERE " . implode(' AND ', $where) . " ORDER BY id DESC LIMIT 500", $params);   // newest first (click a column header to sort)
 $list = [];
 foreach ($rows as $s) $list[] = $s + ['bal' => supplier_balance((int) $s['id'])];
@@ -26,7 +30,7 @@ $totalDue = array_sum(array_map(fn($s) => max(0, $s['bal']), $list));
     <?php foreach ($list as $s): ?>
       <tr>
         <td><a href="<?= url('admin/suppliers/view.php?id=' . $s['id']) ?>" class="fw-semibold"><?= e($s['name']) ?></a></td>
-        <td><?= e($s['phone']) ?></td><td><?= e($s['gstin']) ?></td>
+        <td><?= e($s['phone']) ?><?= !empty($s['phone2']) ? '<br><span class="small text-muted">' . e($s['phone2']) . '</span>' : '' ?></td><td><?= e($s['gstin']) ?></td>
         <td class="num <?= $s['bal'] > 0.5 ? 'text-danger fw-semibold' : '' ?>"><?= money($s['bal']) ?></td>
         <td class="text-end text-nowrap">
           <?php if (can('suppliers.edit')): ?><a class="btn btn-sm btn-outline-primary" href="<?= url('admin/suppliers/edit.php?id=' . $s['id']) ?>"><i class="bi bi-pencil"></i></a><?php endif; ?>

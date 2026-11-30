@@ -11,12 +11,15 @@ $items = all("SELECT * FROM purchase_items WHERE purchase_id = ?", [$id]);
 $returns = all("SELECT * FROM purchase_returns WHERE purchase_id = ? ORDER BY return_date DESC, id DESC", [$id]);   // newest first
 $retTotal = array_sum(array_column($returns, 'total'));
 $hasExp = (bool) array_filter($items, fn($i) => $i['expiry_date'] || $i['batch_no']);
-$billPhotoId = scalar("SELECT id FROM purchase_bill_drafts WHERE purchase_id = ? AND status = 'saved' ORDER BY id DESC LIMIT 1", [$id]);
+$billPhoto = one("SELECT id, image_file FROM purchase_bill_drafts WHERE purchase_id = ? AND status = 'saved' ORDER BY id DESC LIMIT 1", [$id]);
+$billPhotoId = $billPhoto['id'] ?? null;
+if ($billPhoto) require_once __DIR__ . '/../../includes/bill_scan.php';
+$billIsPdf = $billPhoto && bill_pdf_path($billPhoto['image_file']);
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h4 class="mb-0">Purchase <?= e($p['bill_no'] ?: '#' . $p['id']) ?> <span class="text-muted fs-6">· <?= e($p['sup']) ?></span></h4>
   <div class="d-flex gap-2">
-    <?php if ($billPhotoId): ?><a href="<?= url('admin/purchases/bill_image.php?id=' . $billPhotoId) ?>" target="_blank" rel="noopener" class="btn btn-outline-secondary"><i class="bi bi-image"></i> Bill photo</a><?php endif; ?>
+    <?php if ($billPhotoId): ?><a href="<?= url('admin/purchases/bill_image.php?' . ($billIsPdf ? 'pdf=1&' : '') . 'id=' . $billPhotoId) ?>" target="_blank" rel="noopener" class="btn btn-outline-secondary"><i class="bi bi-<?= $billIsPdf ? 'file-earmark-pdf' : 'image' ?>"></i> Bill <?= $billIsPdf ? 'PDF' : 'photo' ?></a><?php endif; ?>
     <?php if (can('purchases.return')): ?><a href="<?= url('admin/purchases/return.php?purchase_id=' . $id) ?>" class="btn btn-outline-danger"><i class="bi bi-arrow-return-left"></i> Return goods</a><?php endif; ?>
     <a href="<?= url('admin/suppliers/view.php?id=' . $p['supplier_id']) ?>" class="btn btn-light">Supplier Ledger →</a>
   </div>

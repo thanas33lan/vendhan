@@ -10,6 +10,7 @@ require_once __DIR__ . '/purchase.php';
 const BILL_MAX_BYTES  = 8 * 1024 * 1024;   // our own cap; PHP's upload_max_filesize may be lower
 const BILL_MAX_SIDE   = 2400;              // px; larger photos are scaled down on save
 const BILL_IMAGE_MIME = ['image/jpeg' => IMAGETYPE_JPEG, 'image/png' => IMAGETYPE_PNG, 'image/webp' => IMAGETYPE_WEBP];
+const BILL_PDF_MAX_PAGES = 10;            // a PDF bill (e.g. e-mailed e-invoice) is read whole; longer files are refused
 const BILL_TOTAL_TOLERANCE = 1.00;         // ₹ difference allowed before a mismatch must be confirmed
 
 class BillUploadError extends RuntimeException {}
@@ -58,9 +59,11 @@ function bill_effective_max_bytes(): int
 }
 
 /**
- * Validate an uploaded bill photo and store a re-encoded JPEG copy under a random name.
+ * Validate an uploaded bill photo (or PDF) and store a re-encoded JPEG copy under a random name.
  * Never trusts the client file name or MIME type: content is sniffed and decoded.
- * Returns ['file' => name, 'sha256' => hash].
+ * A PDF is kept as uploaded next to the JPEG (same name, .pdf): the JPEG (all pages stacked) is shown on screen,
+ * the PDF itself is what the bill reader gets. The hash is of the PDF then, so the same file twice is still caught.
+ * Returns ['file' => name, 'sha256' => hash, 'pdf' => bool].
  */
 function bill_store_upload(?array $up, bool $requireUploadedFile = true): array
 {
@@ -83,9 +86,10 @@ function bill_store_upload(?array $up, bool $requireUploadedFile = true): array
     if ($size > BILL_MAX_BYTES) throw new BillUploadError('The photo is larger than ' . (BILL_MAX_BYTES >> 20) . ' MB.');
 
     $mime = (new finfo(FILEINFO_MIME_TYPE))->file($tmp) ?: '';
+    if ($mime === 'application/pdf') return bill_store_pdf($tmp);
     $info = @getimagesize($tmp);
     if (!isset(BILL_IMAGE_MIME[$mime]) || !$info || $info[2] !== BILL_IMAGE_MIME[$mime]) {
-        throw new BillUploadError('That file is not a JPG, PNG or WEBP photo. (iPhone HEIC photos: take the photo from this page, or set the camera to "Most Compatible".)');
+        throw new BillUploadError('That file is not a JPG, PNG or WEBP photo or a PDF. (iPhone HEIC photos: take the photo from this page, or set the camera to "Most Compatible".)');
     }
     [$w, $h] = $info;
     if ($w < 300 || $h < 300) throw new BillUploadError('The photo is too small to read (' . $w . '×' . $h . ' px). Take it closer, in good light.');
@@ -118,7 +122,62 @@ function bill_store_upload(?array $up, bool $requireUploadedFile = true): array
     imagedestroy($img);
     if (!$ok) throw new BillUploadError('The photo could not be saved on the server.');
     @chmod($dest, 0640);
-    return ['file' => $name, 'sha256' => hash_file('sha256', $dest)];
+    return ['file' => $name, 'sha256' => hash_file('sha256', $dest), 'pdf' => false];
+}
+
+/** Store an uploaded PDF bill: the PDF as it is, plus a JPEG of its pages (stacked) for the screen. */
+function bill_store_pdf(string $tmp): array
+{
+    $pdf = (string) file_get_contents($tmp);
+    if (!str_starts_with(ltrim(substr($pdf, 0, 1024)), '%PDF-')) throw new BillUploadError('That PDF could not be opened. It may be damaged.');
+    $pages = max(1, preg_match_all('#/Type\s*/Page(?!s)#', $pdf));
+    if ($pages > BILL_PDF_MAX_PAGES) throw new BillUploadError('That PDF has ' . $pages . ' pages; up to ' . BILL_PDF_MAX_PAGES . ' can be read. Upload only the bill pages.');
+    try {
+        $png = pdf_to_png_bytes($pdf, 150);
+    } catch (Throwable $e) {
+        error_log('bill_scan: PDF render failed: ' . $e->getMessage());
+        throw new BillUploadError('That PDF could not be turned into a picture on this server (it may be password-protected or damaged). Take a photo or screenshot of the bill instead.');
+    }
+    $img = @imagecreatefromstring($png);
+    if (!$img) throw new BillUploadError('That PDF could not be turned into a picture. Take a photo or screenshot of the bill instead.');
+    // keep pages readable on screen: limit the width, allow a tall stack of pages
+    $w = imagesx($img); $h = imagesy($img);
+    $scale = min(1, 1700 / $w, 16000 / $h);
+    if ($scale < 1) {
+        $r = imagescale($img, (int) round($w * $scale), (int) round($h * $scale), IMG_BICUBIC);
+        if ($r) { imagedestroy($img); $img = $r; }
+    }
+    $dir = bill_storage_dir();
+    if (!is_dir($dir) || !is_writable($dir)) {
+        imagedestroy($img);
+        throw new BillUploadError('Bill photos cannot be stored yet: the private folder is not set up. Ask the administrator.');
+    }
+    $stem = 'bill_' . date('Ymd') . '_' . bin2hex(random_bytes(16));
+    $ok = imagejpeg($img, "$dir/$stem.jpg", 85);
+    imagedestroy($img);
+    if (!$ok || file_put_contents("$dir/$stem.pdf", $pdf) === false) {
+        @unlink("$dir/$stem.jpg");
+        throw new BillUploadError('The PDF could not be saved on the server.');
+    }
+    @chmod("$dir/$stem.jpg", 0640);
+    @chmod("$dir/$stem.pdf", 0640);
+    return ['file' => "$stem.jpg", 'sha256' => hash('sha256', $pdf), 'pdf' => true];
+}
+
+/** The original PDF kept beside a stored bill image (uploaded as a PDF), or null. */
+function bill_pdf_path(string $file): ?string
+{
+    $jpg = bill_image_path($file);
+    if (!$jpg) return null;
+    $p = substr($jpg, 0, -4) . '.pdf';
+    return is_file($p) ? $p : null;
+}
+
+/** Delete a stored bill image and its PDF (if any). */
+function bill_delete_files(string $file): void
+{
+    if ($p = bill_pdf_path($file)) @unlink($p);
+    if ($p = bill_image_path($file)) @unlink($p);
 }
 
 /** Absolute path of a stored bill image, refusing anything that is not one of our names. */
@@ -189,7 +248,7 @@ function bill_extraction_schema(): array
 }
 
 const BILL_EXTRACT_PROMPT = <<<TXT
-This is a photo of a supplier's purchase bill (tax invoice) for an Indian auto spare-parts shop. Read it and fill in the schema.
+This is a photo (or PDF) of a supplier's purchase bill (tax invoice) for an Indian auto spare-parts shop. Read it and fill in the schema.
 
 - Copy values exactly as printed. Never guess: if a value is missing, cut off or unreadable, use null and set the related confidence to "low".
 - Part numbers: copy character for character (keep dashes/spaces). Do not invent one from the description.
@@ -201,18 +260,21 @@ This is a photo of a supplier's purchase bill (tax invoice) for an Indian auto s
 TXT;
 
 /**
- * Send the stored image to Claude and return the normalised extraction.
- * $caller lets tests replace the API call: fn(string $jpegBytes): array (raw decoded JSON).
+ * Send the stored image to Claude and return the normalised extraction. A bill uploaded as a PDF is sent as
+ * that PDF (every page, and its text when it has one) instead of the picture made from it.
+ * $caller lets tests replace the API call: fn(string $bytes, string $mediaType): array (raw decoded JSON).
  */
 function bill_extract(string $absPath, ?callable $caller = null): array
 {
+    $pdf = substr($absPath, 0, -4) . '.pdf';
+    [$absPath, $type] = str_ends_with($absPath, '.jpg') && is_file($pdf) ? [$pdf, 'application/pdf'] : [$absPath, 'image/jpeg'];
     $bytes = @file_get_contents($absPath);
     if ($bytes === false) throw new BillExtractError('The stored bill photo could not be read.');
-    $raw = $caller ? $caller($bytes) : bill_call_claude($bytes);
+    $raw = $caller ? $caller($bytes, $type) : bill_call_claude($bytes, $type);
     return bill_normalize($raw);
 }
 
-function bill_call_claude(string $jpeg): array
+function bill_call_claude(string $bytes, string $mediaType = 'image/jpeg'): array
 {
     if (!bill_ocr_configured()) {
         throw new BillExtractError('Bill reading is not set up (no Anthropic API key). You can still enter the bill by hand beside the photo.');
@@ -236,7 +298,9 @@ function bill_call_claude(string $jpeg): array
             messages: [[
                 'role' => 'user',
                 'content' => [
-                    ['type' => 'image', 'source' => ['type' => 'base64', 'mediaType' => 'image/jpeg', 'data' => base64_encode($jpeg)]],
+                    $mediaType === 'application/pdf'
+                        ? ['type' => 'document', 'source' => ['type' => 'base64', 'mediaType' => 'application/pdf', 'data' => base64_encode($bytes)]]
+                        : ['type' => 'image', 'source' => ['type' => 'base64', 'mediaType' => 'image/jpeg', 'data' => base64_encode($bytes)]],
                     ['type' => 'text', 'text' => BILL_EXTRACT_PROMPT],
                 ],
             ]],

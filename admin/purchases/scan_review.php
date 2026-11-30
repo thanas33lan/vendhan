@@ -39,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('admin/purchases/scan_review.php?id=' . $id);
     } elseif ($act === 'discard') {
         update('purchase_bill_drafts', ['status' => 'discarded'], 'id = :id AND status <> :s', ['id' => $id, 's' => 'saved']);
-        if ($p = bill_image_path($draft['image_file'])) @unlink($p);
+        bill_delete_files($draft['image_file']);
         flash('Bill photo discarded. Nothing was saved.');
         redirect('admin/purchases/scan.php');
     } elseif ($act === 'save') {
@@ -154,7 +154,8 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
       <a href="<?= url('admin/purchases/bill_image.php?id=' . $id) ?>" target="_blank" rel="noopener" title="Open full size">
         <img src="<?= url('admin/purchases/bill_image.php?id=' . $id) ?>" alt="Supplier bill photo" class="img-fluid border rounded">
       </a>
-      <div class="small text-muted mt-1">Tap the photo to open it full size.</div>
+      <div class="small text-muted mt-1">Tap the photo to open it full size.<?php if (bill_pdf_path($draft['image_file'])): ?>
+        · <a href="<?= url('admin/purchases/bill_image.php?pdf=1&id=' . $id) ?>" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf"></i> Open the PDF</a><?php endif; ?></div>
     </div></div>
   </div>
 

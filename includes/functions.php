@@ -112,6 +112,19 @@ function gst_late_ready(): bool
     return $ok ??= (bool) all("SHOW COLUMNS FROM invoices LIKE 'gst_period'");
 }
 
+/** Has the database got suppliers.phone2 (migration V034)? Until then the second-phone box is hidden. */
+function supplier_phone2_ready(): bool
+{
+    static $ok = null;
+    return $ok ??= (bool) all("SHOW COLUMNS FROM suppliers LIKE 'phone2'");
+}
+
+/** A supplier's phone numbers, "phone / phone2" (either may be empty). */
+function supplier_phones(array $s): string
+{
+    return implode(' / ', array_filter([trim((string) ($s['phone'] ?? '')), trim((string) ($s['phone2'] ?? ''))], 'strlen'));
+}
+
 /** Is a bill dated $date in a month already marked as filed? */
 function gst_month_filed(string $date): bool
 {

@@ -19,6 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'opening_balance' => num(post('opening_balance')),
         'active'  => 1,
     ];
+    if (supplier_phone2_ready()) $data['phone2'] = trim(post('phone2')) ?: null;
     if ($data['name'] === '') flash('Name is required.', 'danger');
     else {
         if ($id) { update('suppliers', $data, 'id = :id', ['id' => $id]); flash('Supplier updated.'); }
@@ -38,8 +39,11 @@ $v = fn($k, $d = '') => e($s[$k] ?? $d);
   <?= csrf_field() ?>
   <div class="row g-3">
     <div class="col-md-6"><label class="form-label required">Name</label><input class="form-control" name="name" value="<?= $v('name') ?>" required autofocus></div>
-    <div class="col-md-3"><label class="form-label">Phone</label><input class="form-control" name="phone" value="<?= $v('phone') ?>"></div>
+    <div class="col-md-3"><label class="form-label">Phone</label><input class="form-control" name="phone" value="<?= $v('phone') ?>" maxlength="20"></div>
     <div class="col-md-3"><label class="form-label">GSTIN</label><input class="form-control" name="gstin" value="<?= $v('gstin') ?>"></div>
+    <?php if (supplier_phone2_ready()): ?>
+    <div class="col-md-3"><label class="form-label">Second Phone</label><input class="form-control" name="phone2" value="<?= $v('phone2') ?>" maxlength="20"></div>
+    <?php endif; ?>
     <div class="col-md-2"><label class="form-label">State Code</label><input class="form-control" name="state_code" value="<?= $v('state_code') ?>"></div>
     <div class="col-md-4"><label class="form-label">Opening Balance (₹)</label><input class="form-control num" name="opening_balance" value="<?= $v('opening_balance', '0') ?>">
       <small class="text-muted">+ve = you owe them</small></div>

@@ -122,6 +122,39 @@ test('stores valid PNG as re-encoded JPEG with random name, outside web root', f
     eq(hash_file('sha256', $p), $r['sha256']);
     eq(substr(sprintf('%o', fileperms($p)), -4), '0640', 'perms');
 });
+function pdf_bill_bytes(int $pages): string
+{
+    require_once APP_ROOT . '/vendor/autoload.php';
+    $html = implode('<div style="page-break-after:always"></div>', array_map(fn($n) => "<h1>TAX INVOICE page $n</h1><p>" . bin2hex(random_bytes(8)) . '</p>', range(1, $pages)));
+    $d = new \Dompdf\Dompdf(); $d->loadHtml($html); $d->setPaper('A4'); $d->render();
+    return $d->output();
+}
+test('stores a PDF bill: the PDF kept, plus a JPEG of all its pages', function () {
+    $pdf = pdf_bill_bytes(2);
+    $r = bill_store_upload(tmp_file($pdf), false);
+    ok($r['pdf'], 'flagged as pdf');
+    $p = bill_image_path($r['file']);
+    eq((new finfo(FILEINFO_MIME_TYPE))->file($p), 'image/jpeg', 'screen copy is a JPEG');
+    [$w, $h] = getimagesize($p);
+    ok($h > $w * 2, 'two pages stacked');
+    eq(file_get_contents(bill_pdf_path($r['file'])), $pdf, 'original PDF kept as uploaded');
+    eq($r['sha256'], hash('sha256', $pdf), 'hash is of the PDF');
+    $sent = null;
+    bill_extract($p, function ($bytes, $type) use (&$sent) { $sent = [$bytes, $type]; return ['readable' => true, 'lines' => []]; });
+    eq($sent, [$pdf, 'application/pdf'], 'the PDF itself goes to the reader');
+    bill_delete_files($r['file']);
+    ok(!is_file($p) && bill_pdf_path($r['file']) === null, 'discard removes both files');
+});
+test('a photo is still sent as a JPEG', function () {
+    $d = new_draft(); $t = null;
+    bill_extract(bill_image_path($d['image_file']), function ($b, $type) use (&$t) { $t = $type; return ['readable' => true, 'lines' => []]; });
+    eq($t, 'image/jpeg');
+    eq(bill_pdf_path($d['image_file']), null);
+});
+test('rejects a PDF with too many pages', fn() => throws(BillUploadError::class,
+    fn() => bill_store_upload(tmp_file("%PDF-1.4\n" . str_repeat("<< /Type /Page >>\n", BILL_PDF_MAX_PAGES + 1) . "%%EOF"), false), 'pages'));
+test('rejects a broken PDF with a clear message', fn() => throws(BillUploadError::class,
+    fn() => bill_store_upload(tmp_file("%PDF-1.4\n<< /Type /Page >> garbage %%EOF"), false), 'PDF'));
 test('image path rejects traversal / foreign names', function () {
     ok(bill_image_path('../../etc/passwd') === null);
     ok(bill_image_path('logo.png') === null);
