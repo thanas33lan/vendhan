@@ -93,6 +93,15 @@ if ($f['supplier_choice'] === '') {
 $unmatched = 0;
 foreach ($f['lines'] as $l) if ($l['match'] === '' && ($l['pn'] !== '' || $l['name'] !== '')) $unmatched++;
 if ($unmatched) $questions[] = $unmatched . ' line(s) need you to choose the stock item, or confirm creating a new item.';
+$ctx = ['supplier_name' => (string) ($data['supplier']['name'] ?? '')];
+$lineMatch = []; $warnLines = 0;
+foreach ($f['lines'] as $i => $l) {
+    $lineMatch[$i] = ($l['pn'] !== '' || $l['name'] !== '') ? match_item($l, null, $ctx) : ['candidates' => [], 'selected' => null];
+    $chosen = ctype_digit((string) $l['match']) ? one("SELECT purchase_price, sale_price, mrp, hsn_code FROM items WHERE id = ?", [(int) $l['match']]) : null;
+    if (bill_line_warnings($l, $chosen)) $warnLines++;
+}
+if ($warnLines) $questions[] = $warnLines . ' line(s) have a price or HSN warning (shown under the item). Check them before saving.';
+$gstinWarn = bill_gstin_warnings($data, ctype_digit((string) $f['supplier_choice']) ? (int) $f['supplier_choice'] : null);
 $flagged = count(array_filter($f['lines'], fn($l) => !empty($l['flags'])));
 if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlighted). Check them against the photo.';
 ?>
@@ -106,6 +115,7 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
 .line-table tr.flagged > td:first-child { border-left: 3px solid #f0ad4e; }
 .line-table tr.unmatched > td:first-child { border-left: 3px solid #dc3545; }
 .match-why { font-size: .75rem; }
+.line-warn { font-size: .75rem; }
 </style>
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -132,6 +142,10 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
   </div>
 </div>
 <?php endif; ?>
+
+<?php foreach ($gstinWarn as $gw): ?>
+<div class="alert alert-danger py-2"><i class="bi bi-exclamation-octagon"></i> <?= e($gw) ?></div>
+<?php endforeach; ?>
 
 <?php if ($check['errors']): ?>
 <div class="alert alert-danger"><strong>Not saved yet.</strong> Please fix:
@@ -229,11 +243,15 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
         <th style="width:85px">Sell ₹</th><th style="width:85px">MRP ₹</th><th class="num">Amount</th><th class="no-sort text-nowrap">Action</th>
       </tr></thead>
       <tbody>
-      <?php foreach ($f['lines'] as $l):
-          $m = ($l['pn'] !== '' || $l['name'] !== '') ? match_item($l) : ['candidates' => [], 'selected' => null];
+      <?php
+      // product facts the price / HSN warnings need (also set by the item search)
+      $dataAttrs = fn(array $c) => ' data-pp="' . e((float) ($c['purchase_price'] ?? 0)) . '" data-sale="' . e((float) ($c['sale_price'] ?? 0))
+          . '" data-mrp="' . e((float) ($c['mrp'] ?? 0)) . '" data-hsn="' . e((string) ($c['hsn_code'] ?? '')) . '"';
+      foreach ($f['lines'] as $li => $l):
+          $m = $lineMatch[$li];
           $candIds = array_column($m['candidates'], 'id');
           $extra = ($l['match'] !== '' && $l['match'] !== 'new' && !in_array((int) $l['match'], $candIds, true))
-              ? one("SELECT id, part_number, name FROM items WHERE id = ?", [(int) $l['match']]) : null;
+              ? one("SELECT id, part_number, name, purchase_price, sale_price, mrp, hsn_code FROM items WHERE id = ?", [(int) $l['match']]) : null;
           $rowCls = ($l['match'] === '' ? 'unmatched' : '') . (!empty($l['flags']) ? ' flagged' : '');
       ?>
         <tr class="<?= $rowCls ?>">
@@ -241,18 +259,19 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
             <select class="form-select form-select-sm match <?= $l['match'] === '' ? 'field-missing' : '' ?>" name="match[]">
               <option value="">— choose item —</option>
               <?php foreach ($m['candidates'] as $c): ?>
-                <option value="<?= $c['id'] ?>" <?= $l['match'] === (string) $c['id'] ? 'selected' : '' ?>><?= e($c['part_number']) ?> — <?= e(mb_strimwidth($c['name'], 0, 40, '…')) ?> (<?= e($c['why']) ?>)</option>
+                <option value="<?= $c['id'] ?>"<?= $dataAttrs($c) ?> <?= $l['match'] === (string) $c['id'] ? 'selected' : '' ?>><?= e($c['part_number']) ?> — <?= e(mb_strimwidth($c['name'], 0, 40, '…')) ?> (<?= e($c['why']) ?>)</option>
               <?php endforeach; ?>
-              <?php if ($extra): ?><option value="<?= $extra['id'] ?>" selected><?= e($extra['part_number']) ?> — <?= e($extra['name']) ?></option><?php endif; ?>
+              <?php if ($extra): ?><option value="<?= $extra['id'] ?>"<?= $dataAttrs($extra) ?> selected><?= e($extra['part_number']) ?> — <?= e($extra['name']) ?></option><?php endif; ?>
               <option value="new" <?= $l['match'] === 'new' ? 'selected' : '' ?>>+ Create new item</option>
             </select>
             <input class="form-control form-control-sm mt-1 find" placeholder="Search other stock item…" autocomplete="off">
             <?php if ($m['selected'] && $l['match'] === (string) $m['selected']): ?><div class="match-why text-success"><i class="bi bi-check-circle"></i> matched automatically</div><?php endif; ?>
             <?php if ($l['flags']): ?><div class="match-why text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i> <?= e(implode('; ', $l['flags'])) ?></div><?php endif; ?>
             <?php if ($l['note'] !== ''): ?><div class="match-why text-muted"><?= e($l['note']) ?></div><?php endif; ?>
+            <div class="line-warn text-danger"></div>
             <input type="hidden" name="flags[]" value="<?= e(implode('|', $l['flags'])) ?>"><input type="hidden" name="lnote[]" value="<?= e($l['note']) ?>">
           </td>
-          <td><input class="form-control form-control-sm pn <?= $l['pn'] === '' ? 'field-missing' : '' ?>" name="pn[]" value="<?= e($l['pn']) ?>"></td>
+          <td><input class="form-control form-control-sm pn" name="pn[]" value="<?= e($l['pn']) ?>" placeholder="auto" title="Empty = the product's own code (new products get one automatically)"></td>
           <td><input class="form-control form-control-sm nm" name="name[]" value="<?= e($l['name']) ?>">
             <div class="hsn-line"><span>HSN</span><input class="form-control form-control-sm hsn" name="hsn[]" value="<?= e($l['hsn']) ?>" placeholder="—" maxlength="10"></div>
             <input type="hidden" class="sn" name="serials[]" value="<?= e($l['serials'] ?? '') ?>"><div class="sn-host"></div></td>
@@ -316,9 +335,10 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
     <td>
       <select class="form-select form-select-sm match field-missing" name="match[]"><option value="">— choose item —</option><option value="new">+ Create new item</option></select>
       <input class="form-control form-control-sm mt-1 find" placeholder="Search stock item…" autocomplete="off">
+      <div class="line-warn text-danger"></div>
       <input type="hidden" name="flags[]" value=""><input type="hidden" name="lnote[]" value="">
     </td>
-    <td><input class="form-control form-control-sm pn" name="pn[]"></td>
+    <td><input class="form-control form-control-sm pn" name="pn[]" placeholder="auto"></td>
     <td><input class="form-control form-control-sm nm" name="name[]">
       <div class="hsn-line"><span>HSN</span><input class="form-control form-control-sm hsn" name="hsn[]" placeholder="—" maxlength="10"></div>
       <input type="hidden" class="sn" name="serials[]"><div class="sn-host"></div></td>
@@ -350,19 +370,44 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
     tr._snItem = k;
     tr._sn = SerialBox(host, { mode: 'purchase', value: sn.value, qty: () => val(tr.querySelector('.qty')), onChange: t => { sn.value = t; } });
   }
+  // price / HSN warnings against the chosen product (same rules as bill_line_warnings() in includes/bill_scan.php)
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function warn(tr) {
+    const box = tr.querySelector('.line-warn'), o = tr.querySelector('.match').selectedOptions[0];
+    const w = [];
+    if (o && /^\d+$/.test(o.value) && o.dataset.pp !== undefined) {
+      const rate = val(tr.querySelector('.rate')), gst = val(tr.querySelector('.gst'));
+      const last = +o.dataset.pp || 0, mrp = +o.dataset.mrp || 0, sale = +o.dataset.sale || 0;
+      if (rate > 0 && last > 0) {
+        const ch = (rate - last) / last * 100;
+        if (Math.abs(ch) >= 10) w.push('Price ' + (ch > 0 ? 'up' : 'down') + ' ' + Math.round(Math.abs(ch)) + '%: last cost ₹' + money(last) + ' → now ₹' + money(rate));
+      }
+      const cost = rate * (1 + gst / 100);
+      if (rate > 0 && mrp > 0 && cost >= mrp * 0.95) w.push('Cost with GST ₹' + money(cost) + ' is ' + (cost > mrp ? 'above' : 'close to') + ' the MRP ₹' + money(mrp) + ' — check the selling price');
+      else if (rate > 0 && sale > 0 && rate >= sale) w.push('Cost ₹' + money(rate) + ' is ' + (rate > sale ? 'above' : 'equal to') + ' your selling price ₹' + money(sale) + ' (both before GST)');
+      const bh = tr.querySelector('.hsn').value.replace(/\D/g, ''), ih = (o.dataset.hsn || '').replace(/\D/g, '');
+      if (bh && ih && !bh.startsWith(ih) && !ih.startsWith(bh)) w.push('HSN on the bill ' + bh + ', product has ' + ih + ' — saving will change the product\'s HSN to ' + bh);
+      else if (!bh && ih && ![4, 6, 8].includes(ih.length)) w.push('The product\'s HSN ' + ih + ' looks wrong (' + ih.length + ' digits) — please check it');
+    }
+    box.innerHTML = w.map(x => '<div><i class="bi bi-exclamation-triangle"></i> ' + esc(x) + '</div>').join('');
+  }
   function wire(tr) {
     const sel = tr.querySelector('.match');
     sel.addEventListener('change', () => {
       sel.classList.toggle('field-missing', sel.value === '');
       tr.classList.toggle('unmatched', sel.value === '');
       serials(tr);
+      warn(tr);
     });
+    ['.rate', '.gst', '.hsn'].forEach(c => tr.querySelector(c).addEventListener('input', () => warn(tr)));
+    warn(tr);
     tr.querySelector('.qty').addEventListener('input', () => tr._sn && tr._sn.refresh());
     if (window.SerialBox) serials(tr); else document.addEventListener('DOMContentLoaded', () => serials(tr));
     attachItemSearch(tr.querySelector('.find'), r => {
       if (+r.has_serial === 1) SN_ITEMS.add(+r.id);
       let opt = [...sel.options].find(o => o.value === String(r.id));
       if (!opt) { opt = new Option(r.part_number + ' — ' + r.name + ' (chosen)', r.id); sel.insertBefore(opt, sel.querySelector('option[value=new]')); }
+      Object.assign(opt.dataset, { pp: parseFloat(r.purchase_price) || 0, sale: parseFloat(r.sale_price) || 0, mrp: parseFloat(r.mrp) || 0, hsn: r.hsn_code || '' });
       sel.value = String(r.id); sel.dispatchEvent(new Event('change'));
       tr.querySelector('.find').value = '';
       if (!tr.querySelector('.hsn').value) tr.querySelector('.hsn').value = r.hsn_code || '';

@@ -406,7 +406,6 @@ function bill_normalize(array $raw): array
         elseif ($unit !== null) $rate = round($unit * (1 - $disc / 100), 2);
 
         $flags = [];
-        if (!bill_str($l['part_number'] ?? null)) $flags[] = 'part number missing';
         if (!$qty || $qty <= 0) $flags[] = 'quantity missing';
         if ($rate === null) $flags[] = 'rate missing';
         if ($gst === null) $flags[] = 'GST % missing';
@@ -486,7 +485,9 @@ function phone_digits(?string $s): string
 function match_supplier(array $ext, ?array $suppliers = null): array
 {
     $suppliers ??= all("SELECT id, name, phone, gstin, address FROM suppliers WHERE active = 1");
+    $own = own_gstin();
     $gst = norm_key($ext['gstin'] ?? '');
+    if ($own !== '' && $gst === $own) $gst = '';   // the buyer's (our own) GSTIN, read by mistake
     $phones = [];
     foreach (preg_split('/[,\/;]| or /', (string) ($ext['phone'] ?? '')) as $ph) {
         if ($p = phone_digits($ph)) $phones[] = $p;
@@ -496,6 +497,7 @@ function match_supplier(array $ext, ?array $suppliers = null): array
     foreach ($suppliers as $s) {
         $why = []; $score = 0.0;
         $sg = norm_key($s['gstin']);
+        if ($own !== '' && $sg === $own) $sg = '';   // a supplier wrongly saved with our own GSTIN
         if ($gst !== '' && $sg !== '' && $sg === $gst) { $score = 1.0; $why[] = 'GSTIN matches'; }
         if ($phones && ($sp = phone_digits($s['phone'])) && in_array($sp, $phones, true)) { $score = max($score, 0.95); $why[] = 'phone matches'; }
         $sim = name_similarity($nm, norm_company($s['name']));
@@ -514,17 +516,82 @@ function match_supplier(array $ext, ?array $suppliers = null): array
     return ['candidates' => $cands, 'selected' => $selected];
 }
 
+/** The shop's own GSTIN (normalised), '' when not set. A supplier must never carry it. */
+function own_gstin(): string
+{
+    return norm_key((string) setting('company_gstin', ''));
+}
+
 /**
- * Item candidates for one bill line, best first. Auto-selects only on an exact
- * part-number match, or a unique match that differs only in spacing/punctuation/case.
+ * Pack size in a product name, as ['ml', n] or ['g', n] — the LAST size given, so a case line
+ * "(20X1 L)" / "(16X500 GM)" / "[4x(4.5L+0.5L Free)]" gives the unit pack (1 L, 500 g, 4.5 L). Null when none.
  */
-function match_item(array $line, ?array $items = null): array
+function pack_size(string $name): ?array
+{
+    $s = strtoupper($name);
+    $s = preg_replace('/\+\s*[\d.]+\s*(?:L|LTR|ML|KG|GMS?|G)\b\s*FREE/', ' ', $s);   // "+0.5L free" is not the pack
+    if (!preg_match_all('/(\d+(?:\.\d+)?)\s*(LITRES?|LTRS?|LT|L|ML|KGS?|KG|GMS?|GRAMS?|GM|G)\b/', $s, $m, PREG_SET_ORDER)) return null;
+    [$n, $u] = [(float) end($m)[1], end($m)[2]];
+    if ($n <= 0) return null;
+    return match (true) {
+        str_starts_with($u, 'ML') => ['ml', $n],
+        str_starts_with($u, 'L') => ['ml', $n * 1000],
+        str_starts_with($u, 'K') => ['g', $n * 1000],
+        default => ['g', $n],
+    };
+}
+
+/** Words of a product name for matching: upper case, hyphen/slash joined words split, sizes and case counts dropped. */
+function name_tokens(string $name): array
+{
+    $s = strtoupper($name);
+    $s = preg_replace('/\b\d+\s*X\s*[\d.]+(\s*X\s*[\d.]+)*\s*(LITRES?|LTRS?|LT|L|ML|KGS?|GMS?|GM|G|EA)?\b/', ' ', $s);   // 20X1 L, 12x8x125ml
+    $s = preg_replace('/\b\d+(?:\.\d+)?\s*(LITRES?|LTRS?|LT|L|ML|KGS?|KG|GMS?|GRAMS?|GM|G)\b/', ' ', $s);                  // 500 GM, 1LTR
+    $t = array_filter(preg_split('/[^A-Z0-9]+/', $s), fn($w) => $w !== '' && !in_array($w, ['FREE', 'EA', 'NOS', 'PCS', 'PKT', 'THE', 'AND', 'WITH', 'FOR', 'T'], true));
+    return array_values(array_unique($t));
+}
+
+/**
+ * How well a bill line's words fit a product's words, 0..1. Words also match when the other side writes them
+ * joined or split ("TAKE-OFF" / "TAKEOFF" / "TAKE OFF"). Brand words are added from the item's brand.
+ */
+function token_score(array $line, array $item): float
+{
+    if (!$line || !$item) return 0.0;
+    $join = function (array $t): array { $o = $t; for ($i = 0; $i + 1 < count($t); $i++) $o[] = $t[$i] . $t[$i + 1]; return $o; };
+    $li = $join($line); $it = $join($item);
+    $hitL = count(array_filter($line, fn($w) => in_array($w, $it, true)));
+    $hitI = count(array_filter($item, fn($w) => in_array($w, $li, true)));
+    $p = $hitL / count($line); $r = $hitI / count($item);
+    return $p + $r > 0 ? round(2 * $p * $r / ($p + $r), 3) : 0.0;
+}
+
+/** Known brands named in a text (a bill line, or the supplier's name such as "S.G.J. Distributors - Veedol Division"). */
+function brands_in(string $text): array
+{
+    $brands = array_column(all("SELECT DISTINCT brand FROM items WHERE active = 1 AND brand IS NOT NULL AND brand <> ''"), 'brand');
+    $words = name_tokens($text);
+    $out = [];
+    foreach ($brands as $b) {
+        $bt = name_tokens($b);
+        if ($bt && strlen($bt[0]) >= 3 && in_array($bt[0], $words, true)) $out[] = $b;   // first word of the brand ("VEEDOL", "CASTROL")
+    }
+    return $out;
+}
+
+/**
+ * Item candidates for one bill line, best first. Auto-selects on an exact part-number match, a unique match that
+ * differs only in spacing/punctuation/case, or — for bills without part numbers — a clear name match of the same
+ * brand and pack size. $context['supplier_name'] (as printed on the bill) helps find the brand.
+ */
+function match_item(array $line, ?array $items = null, array $context = []): array
 {
     $pn = (string) ($line['pn'] ?? '');
     $key = norm_key($pn);
+    $lname = (string) ($line['name'] ?? '');
+    $brands = array_unique(array_merge(brands_in($lname), $lname !== '' || $pn !== '' ? brands_in((string) ($context['supplier_name'] ?? '')) : []));
     if ($items === null) {
         $items = [];
-        $words = array_filter(preg_split('/\s+/', strtolower((string) ($line['name'] ?? ''))), fn($w) => strlen($w) >= 3);
         $sql = []; $params = [];
         foreach (['part_number', 'mfr_part_no'] as $col) {   // our VEN code, or the supplier's / maker's part no.
             if ($pn !== '') { $sql[] = "$col = ?"; $params[] = $pn; }
@@ -533,38 +600,108 @@ function match_item(array $line, ?array $items = null): array
                 if (strlen($key) >= 4) { $sql[] = "$col LIKE ?"; $params[] = '%' . substr($pn, 0, 4) . '%'; }
             }
         }
-        foreach (array_slice(array_values($words), 0, 4) as $w) { $sql[] = 'name LIKE ?'; $params[] = '%' . $w . '%'; }
+        $words = array_filter(name_tokens($lname), fn($w) => strlen($w) >= 3 && !ctype_digit($w));
+        foreach (array_slice(array_values($words), 0, 5) as $w) { $sql[] = 'name LIKE ?'; $params[] = '%' . $w . '%'; }
+        foreach ($brands as $b) { $sql[] = 'brand = ?'; $params[] = $b; }
         if ($sql) {
             $items = all("SELECT id, part_number, mfr_part_no, name, brand, hsn_code, gst_rate, purchase_price, sale_price, mrp, stock_qty
-                          FROM items WHERE active = 1 AND (" . implode(' OR ', $sql) . ") LIMIT 60", $params);
+                          FROM items WHERE active = 1 AND (" . implode(' OR ', $sql) . ") LIMIT 300", $params);
         }
     }
-    $nm = strtolower(trim((string) ($line['name'] ?? '')));
+    $nm = strtolower(trim($lname));
+    $lt = name_tokens($lname);
+    $lsize = pack_size($lname);
     $cands = [];
     foreach ($items as $it) {
-        $why = ''; $score = 0.0;
+        $why = ''; $score = 0.0; $byName = false;
         $pns = array_values(array_filter([(string) $it['part_number'], (string) ($it['mfr_part_no'] ?? '')], 'strlen'));
         $exact = $pn !== '' && array_filter($pns, fn($x) => strcasecmp($x, $pn) === 0);
         $loose = $key !== '' && array_filter($pns, fn($x) => norm_key($x) === $key);
         if ($exact) { $score = 1.0; $why = 'part number matches'; }
         elseif ($loose) { $score = 0.95; $why = 'part number matches (ignoring spaces/dashes)'; }
         else {
-            $sim = name_similarity($nm, strtolower($it['name']));
-            if ($sim >= 0.5) { $score = $sim * 0.7; $why = 'similar description (' . round($sim * 100) . '%)'; }
-            if ($key !== '' && strlen($key) >= 4 && array_filter($pns, fn($x) => str_contains(norm_key($x), $key))) { $score = max($score, 0.6); $why = 'part number contains ' . $pn; }
+            $brandHit = ($it['brand'] ?? '') !== '' && in_array($it['brand'], $brands, true);
+            $itTokens = array_values(array_diff(name_tokens($it['name']), $brandHit ? name_tokens($it['brand']) : []));
+            $sim = max(name_similarity($nm, strtolower($it['name'])), token_score(array_values(array_diff($lt, $brandHit ? name_tokens($it['brand']) : [])), $itTokens));
+            $isize = pack_size($it['name']);
+            $sizeSame = $lsize && $isize && $lsize[0] === $isize[0] && abs($lsize[1] - $isize[1]) < 0.001;
+            $sizeDiff = $lsize && $isize && !$sizeSame;
+            if ($sim >= 0.4) {
+                $byName = true;
+                $score = $sim * 0.7 + ($brandHit ? 0.1 : 0) + ($sizeSame ? 0.15 : 0) - ($sizeDiff ? 0.3 : 0);
+                $bits = ['name ' . round($sim * 100) . '%'];
+                if ($brandHit) $bits[] = 'brand ' . $it['brand'];
+                if ($sizeSame) $bits[] = 'same pack size';
+                if ($sizeDiff) $bits[] = 'different pack size';
+                $why = implode(', ', $bits);
+            }
+            if ($key !== '' && strlen($key) >= 4 && array_filter($pns, fn($x) => str_contains(norm_key($x), $key))) { $score = max($score, 0.6); $why = 'part number contains ' . $pn; $byName = false; }
+            $score = max(0.0, min(0.94, $score));
+            // name + brand + pack size all agree (or neither has a pack size and the name is nearly the same)
+            $it['_sure'] = $byName && $brandHit && $sim >= 0.6 && ($sizeSame || (!$lsize && !$isize && $sim >= 0.9));
         }
-        if ($score > 0) $cands[] = ['id' => (int) $it['id'], 'part_number' => $it['part_number'], 'name' => $it['name'],
+        if ($score > 0.05) $cands[] = ['id' => (int) $it['id'], 'part_number' => $it['part_number'], 'name' => $it['name'],
             'brand' => $it['brand'] ?? null, 'stock_qty' => $it['stock_qty'] ?? null,
-            'sale_price' => $it['sale_price'] ?? 0, 'mrp' => $it['mrp'] ?? 0, 'hsn_code' => $it['hsn_code'] ?? null,
-            'score' => round($score, 3), 'why' => $why];
+            'purchase_price' => $it['purchase_price'] ?? 0, 'sale_price' => $it['sale_price'] ?? 0, 'mrp' => $it['mrp'] ?? 0,
+            'hsn_code' => $it['hsn_code'] ?? null, 'gst_rate' => $it['gst_rate'] ?? null,
+            'score' => round($score, 3), 'why' => $why, 'sure' => !empty($it['_sure'])];
     }
     usort($cands, fn($a, $b) => $b['score'] <=> $a['score']);
-    $cands = array_slice($cands, 0, 5);
+    $cands = array_slice($cands, 0, 6);
     $selected = null;
     if ($cands && $cands[0]['score'] >= 0.95 && (count($cands) === 1 || $cands[1]['score'] < 0.95)) {
         $selected = $cands[0]['id'];
+    } elseif ($cands && $cands[0]['sure'] && (count($cands) === 1 || !$cands[1]['sure'] || $cands[0]['score'] - $cands[1]['score'] >= 0.1)) {
+        $selected = $cands[0]['id'];
     }
     return ['candidates' => $cands, 'selected' => $selected];
+}
+
+/**
+ * Warnings for one bill line against the product it is matched to (never blocking):
+ * price up/down against the last purchase price, cost with GST at or above the MRP / selling price,
+ * and an HSN that differs from the product's (saving would change the product's HSN).
+ */
+function bill_line_warnings(array $line, ?array $item): array
+{
+    if (!$item) return [];
+    $w = [];
+    $rate = (float) ($line['rate'] ?? 0);
+    $gst = (float) ($line['gst'] ?? 0);
+    $last = (float) ($item['purchase_price'] ?? 0);
+    if ($rate > 0 && $last > 0) {
+        $ch = ($rate - $last) / $last * 100;
+        if (abs($ch) >= 10) $w[] = sprintf('Price %s %d%%: last cost ₹%s → now ₹%s', $ch > 0 ? 'up' : 'down', round(abs($ch)), money($last), money($rate));
+    }
+    $cost = $rate * (1 + $gst / 100);
+    $mrp = (float) ($item['mrp'] ?? 0); $sale = (float) ($item['sale_price'] ?? 0);
+    if ($rate > 0 && $mrp > 0 && $cost >= $mrp * 0.95) $w[] = sprintf('Cost with GST ₹%s is %s the MRP ₹%s — check the selling price', money($cost), $cost > $mrp ? 'above' : 'close to', money($mrp));
+    elseif ($rate > 0 && $sale > 0 && $rate >= $sale) $w[] = sprintf('Cost ₹%s is %s your selling price ₹%s (both before GST)', money($rate), $rate > $sale ? 'above' : 'equal to', money($sale));   // sale_price is stored before GST
+    $bh = preg_replace('/\D/', '', (string) ($line['hsn'] ?? '')); $ih = preg_replace('/\D/', '', (string) ($item['hsn_code'] ?? ''));
+    if ($bh !== '' && $ih !== '' && !str_starts_with($bh, $ih) && !str_starts_with($ih, $bh)) {
+        $w[] = "HSN on the bill $bh, product has $ih — saving will change the product's HSN to $bh";
+    } elseif ($bh === '' && $ih !== '' && !in_array(strlen($ih), [4, 6, 8], true)) {
+        $w[] = "The product's HSN $ih looks wrong (" . strlen($ih) . ' digits) — please check it';
+    }
+    return $w;
+}
+
+/**
+ * GSTIN problems for the review screen: the bill reader picked up the shop's own GSTIN (the buyer's) as the
+ * supplier's, or the chosen supplier has the shop's own GSTIN saved.
+ */
+function bill_gstin_warnings(?array $data, ?int $supplierId): array
+{
+    $own = own_gstin();
+    if ($own === '') return [];
+    $w = [];
+    if ($data && norm_key($data['supplier']['gstin'] ?? '') === $own) {
+        $w[] = 'The GSTIN read as the supplier\'s (' . $own . ') is YOUR shop\'s GSTIN — that is the buyer\'s GSTIN on the bill. It was ignored when finding the supplier; check the supplier below.';
+    }
+    if ($supplierId && ($s = one("SELECT name, gstin FROM suppliers WHERE id = ?", [$supplierId])) && norm_key($s['gstin']) === $own) {
+        $w[] = 'Supplier "' . $s['name'] . '" has your shop\'s own GSTIN saved. Edit the supplier and put their real GSTIN (or clear it).';
+    }
+    return $w;
 }
 
 /* ------------------------------------------------------------------ total checks */
@@ -663,6 +800,7 @@ function bill_review_check(array $f, array $draft): array
         if ($ns['name'] === '') $errors[] = 'Enter the new supplier\'s name.';
         if ($ns['gstin'] !== '') {
             if (!preg_match('/^\d{2}[A-Z0-9]{13}$/', $ns['gstin'])) $errors[] = 'The new supplier\'s GSTIN should be 15 characters starting with the 2-digit state code.';
+            elseif (own_gstin() !== '' && norm_key($ns['gstin']) === own_gstin()) $errors[] = 'GSTIN ' . $ns['gstin'] . ' is your own shop\'s GSTIN (the buyer on the bill), not the supplier\'s. Enter the supplier\'s GSTIN or leave it empty.';
             elseif ($ex = one("SELECT id, name FROM suppliers WHERE REPLACE(UPPER(gstin),' ','') = ?", [$ns['gstin']])) {
                 $errors[] = 'A supplier with GSTIN ' . $ns['gstin'] . ' already exists (' . $ex['name'] . '). Choose it instead of creating a new one.';
             }
@@ -680,11 +818,10 @@ function bill_review_check(array $f, array $draft): array
         $errors[] = 'Check the other charges / paid amount.';
     }
     $lines = [];
-    $newPns = [];
+    $newPns = []; $newNames = [];
     foreach ($f['lines'] as $i => $l) {
         $n = $i + 1;
         if ($l['pn'] === '' && $l['name'] === '' && $l['qty'] <= 0) continue;   // blank row
-        if ($l['pn'] === '') $errors[] = "Line $n: enter the part number.";
         if ($l['qty'] <= 0) $errors[] = "Line $n: enter a quantity above zero.";
         if ($l['qty'] > 99999) $errors[] = "Line $n: quantity {$l['qty']} looks wrong.";
         if ($l['rate'] < 0) $errors[] = "Line $n: rate cannot be negative.";
@@ -693,17 +830,22 @@ function bill_review_check(array $f, array $draft): array
         $line = ['pn' => $l['pn'], 'name' => $l['name'] !== '' ? $l['name'] : $l['pn'], 'hsn' => $l['hsn'],
             'qty' => $l['qty'], 'rate' => $l['rate'], 'gst' => $l['gst'], 'sell' => $l['sell'], 'mrp' => $l['mrp'],
             'serials' => (string) ($l['serials'] ?? '')];
+        $label = $l['pn'] !== '' ? $l['pn'] : mb_strimwidth($line['name'], 0, 40, '…');
         if ($l['match'] === 'new') {
+            // bills without part numbers: the new product gets its own code; the supplier's part no. (if any) is kept too
+            if ($line['name'] === '') $errors[] = "Line $n: enter the description for the new item.";
             if ($l['pn'] !== '' && find_item_by_pn($l['pn'])) {
                 $errors[] = "Line $n: part number {$l['pn']} already exists in stock — choose that item instead of creating a new one.";
             }
-            if (isset($newPns[strtoupper($l['pn'])])) $errors[] = "Line $n: part number {$l['pn']} is set to be created twice — use one line, or match the second to the first.";
-            $newPns[strtoupper($l['pn'])] = true;
+            if ($l['pn'] !== '' && isset($newPns[strtoupper($l['pn'])])) $errors[] = "Line $n: part number {$l['pn']} is set to be created twice — use one line, or match the second to the first.";
+            if ($l['pn'] === '' && isset($newNames[mb_strtoupper($line['name'])])) $errors[] = "Line $n: \"{$line['name']}\" is set to be created twice — use one line, or match the second to the first.";
+            if ($l['pn'] !== '') $newPns[strtoupper($l['pn'])] = true; else $newNames[mb_strtoupper($line['name'])] = true;
             $line['new_item'] = true;
-        } elseif (ctype_digit($l['match']) && one("SELECT id FROM items WHERE id = ?", [(int) $l['match']])) {
+        } elseif (ctype_digit($l['match']) && ($it = one("SELECT id, part_number FROM items WHERE id = ?", [(int) $l['match']]))) {
             $line['item_id'] = (int) $l['match'];
+            if ($line['pn'] === '') $line['pn'] = $it['part_number'];   // bill had no part number: the product's own code
         } else {
-            $errors[] = "Line $n ({$l['pn']}): choose which stock item this is, or choose \"Create new item\".";
+            $errors[] = "Line $n ($label): choose which stock item this is, or choose \"Create new item\".";
         }
         $lines[] = $line;
     }
@@ -783,7 +925,7 @@ function bill_review_form_from_draft(array $draft, int $preSupplier = 0): array
     $sm = $d ? match_supplier($sup) : ['selected' => null];
     $lines = [];
     foreach ($d['lines'] ?? [] as $l) {
-        $m = match_item($l);
+        $m = match_item($l, null, ['supplier_name' => (string) ($sup['name'] ?? '')]);
         $lines[] = ['pn' => $l['pn'], 'name' => $l['name'], 'hsn' => $l['hsn'], 'qty' => $l['qty'], 'rate' => $l['rate'],
             'gst' => $l['gst'], 'sell' => 0, 'mrp' => 0, 'match' => $m['selected'] ? (string) $m['selected'] : '',
             'flags' => $l['flags'], 'note' => (string) ($l['note'] ?? '')];

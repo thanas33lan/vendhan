@@ -278,6 +278,93 @@ test('opening the review (building the form + checks) writes nothing', function 
     eq(counts(), $before);
 });
 
+echo "Bills without part numbers (distributor bills: brand + pack size)\n";
+$vTake = insert('items', ['part_number' => 'VENVEEVEE001', 'name' => 'VEEDOL TAKE OFF 4T PRO 20W-50 SN 1LTR', 'brand' => 'VEEDOL', 'hsn_code' => '27101972', 'gst_rate' => 18, 'purchase_price' => 298.31, 'mrp' => 469, 'sale_price' => 440]);
+$vTake9 = insert('items', ['part_number' => 'VENVEEVEE002', 'name' => 'VEEDOL TAKE OFF 4T 20W-40 SL 900ML', 'brand' => 'VEEDOL', 'hsn_code' => '27101972', 'gst_rate' => 18, 'purchase_price' => 194.07, 'mrp' => 335]);
+$vLL500 = insert('items', ['part_number' => 'VENVEEVEE003', 'name' => 'VEEDOL LONG LIFE 500gm', 'brand' => 'VEEDOL', 'hsn_code' => '34039900', 'gst_rate' => 18, 'purchase_price' => 190.68, 'mrp' => 309]);
+$vLL1 = insert('items', ['part_number' => 'VENVEEVEE004', 'name' => 'VEEDOL LONG LIFE 1KG', 'brand' => 'VEEDOL', 'hsn_code' => '2710980', 'gst_rate' => 18, 'purchase_price' => 374.58, 'mrp' => 606]);
+$vLL2 = insert('items', ['part_number' => 'VENVEEVEE005', 'name' => 'VEEDOL LONG LIFE 2KG', 'brand' => 'VEEDOL', 'hsn_code' => '34039900', 'gst_rate' => 18, 'purchase_price' => 741.53, 'mrp' => 1200]);
+insert('items', ['part_number' => 'VENGULGUL006', 'name' => 'GULF PRIDE 4T 20W-50 1LTR', 'brand' => 'GULF', 'gst_rate' => 18]);
+$sgjCtx = ['supplier_name' => 'S.G.J.Distributors (P) Ltd - Veedol Division'];
+test('pack size: the unit pack of a case line', function () {
+    eq(pack_size('TAKE-OFF 4T PRO 20W-50 SN/MA2 (20X1 L)'), ['ml', 1000.0]);
+    eq(pack_size('LONG LIFE PRO GREASE (16X500 GM)'), ['g', 500.0]);
+    eq(pack_size('POWERTRON 5W30 SN [4x(4.5L+0.5L Free)]'), ['ml', 4500.0]);
+    eq(pack_size('LW Veedol Chain Lube (12x8x125ml) T'), ['ml', 125.0]);
+    eq(pack_size('VEEDOL LONG LIFE 1KG'), ['g', 1000.0]);
+    eq(pack_size('VEEDOL TAKE OFF 4T 20W-40 SL 900ML'), ['ml', 900.0]);
+    eq(pack_size('GUNK VEEDOL ULTRA SPONGE (10 x 10 EA) T'), null);
+});
+test('TAKE-OFF … (20X1 L) finds the 1 L product by brand from the supplier name and pack size, not the 900 ML one', function () use ($vTake, $vTake9, $sgjCtx) {
+    $m = match_item(['pn' => '', 'name' => 'TAKE-OFF 4T PRO 20W-50 SN/MA2 (20X1 L)'], null, $sgjCtx);
+    eq($m['selected'], $vTake, 'auto-selected: ' . json_encode(array_map(fn($c) => [$c['name'], $c['score'], $c['why']], $m['candidates'])));
+    $ids = array_column($m['candidates'], 'id');
+    ok(array_search($vTake, $ids) < array_search($vTake9, $ids), '1 L ranked above 900 ML');
+});
+test('grease lines pick the right pack: 500 GM and 1 KG (not 2 KG)', function () use ($vLL500, $vLL1, $sgjCtx) {
+    eq(match_item(['pn' => '', 'name' => 'LONG LIFE PRO GREASE (16X500 GM)'], null, $sgjCtx)['selected'], $vLL500);
+    eq(match_item(['pn' => '', 'name' => 'LONG LIFE PRO GREASE (12X1 KG)'], null, $sgjCtx)['selected'], $vLL1);
+});
+test('a product we do not stock is not auto-matched', function () use ($sgjCtx) {
+    eq(match_item(['pn' => '', 'name' => 'POWERTRON 5W30 SN (4X3.5 L)'], null, $sgjCtx)['selected'], null);
+
+});
+test('without the brand (no supplier hint) a name match is only suggested, not auto-selected', function () use ($vLL500) {
+    $m = match_item(['pn' => '', 'name' => 'LONG LIFE GREASE 500 GM'], null, []);
+    eq($m['selected'], null); eq($m['candidates'][0]['id'] ?? null, $vLL500, 'still the top suggestion');
+});
+test('warnings: price rise, cost with GST near MRP, HSN differs / looks wrong', function () use ($vTake, $vLL1) {
+    $take = one("SELECT * FROM items WHERE id = ?", [$vTake]);
+    $w = implode(' | ', bill_line_warnings(['rate' => 393.22, 'gst' => 18, 'hsn' => '27101972'], $take));
+    ok(str_contains($w, 'Price up 32%'), $w); ok(str_contains($w, 'close to the MRP'), $w); ok(!str_contains($w, 'HSN'), $w);
+    $ll = one("SELECT * FROM items WHERE id = ?", [$vLL1]);
+    $w2 = implode(' | ', bill_line_warnings(['rate' => 460.17, 'gst' => 18, 'hsn' => '27101990'], $ll));
+    ok(str_contains($w2, 'Price up 23%'), $w2); ok(str_contains($w2, 'HSN on the bill 27101990, product has 2710980'), $w2);
+    ok(str_contains(implode(' ', bill_line_warnings(['rate' => 374.58, 'gst' => 18, 'hsn' => ''], $ll)), 'looks wrong (7 digits)'));
+    eq(bill_line_warnings(['rate' => 300, 'gst' => 18, 'hsn' => '2710'], $take), [], 'small change, HSN prefix: no warning');
+    eq(bill_line_warnings(['rate' => 300, 'gst' => 18], null), [], 'new item: nothing to compare');
+    ok(str_contains(implode(' ', bill_line_warnings(['rate' => 450, 'gst' => 18], ['purchase_price' => 440, 'sale_price' => 440, 'mrp' => 0])), 'above your selling price ₹440.00 (both before GST)'));
+    eq(bill_line_warnings(['rate' => 300, 'gst' => 18], ['purchase_price' => 300, 'sale_price' => 340, 'mrp' => 0]), [], 'cost with GST above the before-GST sale price is fine');
+});
+test('our own GSTIN (the buyer on the bill) never matches a supplier, and is flagged', function () use ($supA) {
+    save_setting('company_gstin', '33BLWPT0944E1ZS');
+    $wrong = insert('suppliers', ['name' => 'Battery Shop', 'gstin' => '33BLWPT0944E1ZS']);
+    $m = match_supplier(['name' => 'Some Distributor', 'gstin' => '33BLWPT0944E1ZS', 'phone' => null]);
+    ok(!in_array($wrong, array_column($m['candidates'], 'id'), true), 'not matched on our GSTIN'); eq($m['selected'], null);
+    $w = bill_gstin_warnings(['supplier' => ['gstin' => '33 BLWPT0944E1ZS']], $wrong);
+    eq(count($w), 2, implode(' | ', $w));
+    eq(bill_gstin_warnings(['supplier' => ['gstin' => '33ABCDE1234F1Z5']], $supA), []);
+    q("DELETE FROM suppliers WHERE id = ?", [$wrong]);
+});
+test('blocked: new supplier with our own GSTIN', function () use ($itOil) {
+    $d = new_draft(); $before = counts();
+    $f = form(['supplier_choice' => 'new', 'new_supplier' => ['name' => 'X', 'gstin' => '33BLWPT0944E1ZS', 'phone' => '', 'address' => ''], 'bill_no' => 'OWN-1', 'bill_total' => 118.0,
+        'lines' => [line(['pn' => 'OF-1001', 'match' => (string) $itOil])]]);
+    $e = throws(BillReviewError::class, fn() => bill_review_save($d['id'], $f, 1));
+    ok(str_contains(implode(' ', $e->errors), 'your own shop'), implode(' | ', $e->errors));
+    eq(counts(), $before);
+    save_setting('company_gstin', '');
+});
+test('a bill with no part numbers saves: matched lines use the product code, new lines get a new code', function () use ($supA, $vTake) {
+    $d = new_draft();
+    $f = form(['supplier_choice' => (string) $supA, 'bill_no' => 'NOPN-1', 'bill_total' => 590.0,
+        'lines' => [line(['pn' => '', 'name' => 'TAKE-OFF 4T PRO 20W-50 SN/MA2 (20X1 L)', 'qty' => 1.0, 'rate' => 300.0, 'match' => (string) $vTake]),
+                    line(['pn' => '', 'name' => 'VEEDOL GUNK ULTRA SPONGE', 'qty' => 10.0, 'rate' => 20.0, 'match' => 'new'])]]);
+    $pid = bill_review_save($d['id'], $f, 1);
+    $rows = all("SELECT part_number, description, item_id FROM purchase_items WHERE purchase_id = ? ORDER BY id", [$pid]);
+    eq($rows[0]['part_number'], 'VENVEEVEE001'); eq((int) $rows[0]['item_id'], $vTake);
+    $new = one("SELECT * FROM items WHERE id = ?", [$rows[1]['item_id']]);
+    eq($new['name'], 'VEEDOL GUNK ULTRA SPONGE'); eq($new['mfr_part_no'], null); ok(str_starts_with($new['part_number'], 'VEN'), $new['part_number']);
+});
+test('blocked: the same new product (no part number) twice', function () use ($supA) {
+    $d = new_draft();
+    $f = form(['supplier_choice' => (string) $supA, 'bill_no' => 'NOPN-2', 'bill_total' => 47.2,
+        'lines' => [line(['pn' => '', 'name' => 'NEW CHAIN LUBE', 'qty' => 1.0, 'rate' => 20.0, 'match' => 'new']),
+                    line(['pn' => '', 'name' => 'New Chain Lube', 'qty' => 1.0, 'rate' => 20.0, 'match' => 'new'])]]);
+    $e = throws(BillReviewError::class, fn() => bill_review_save($d['id'], $f, 1));
+    ok(str_contains(implode(' ', $e->errors), 'created twice'), implode(' | ', $e->errors));
+});
+
 echo "Confirmed save\n";
 test('confirmed save creates purchase, new supplier, new item, payment and stock in one go', function () use ($itOil, $stockOil) {
     $d = new_draft(); $before = counts(); $oil0 = $stockOil();

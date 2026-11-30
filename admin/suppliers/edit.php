@@ -20,7 +20,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'active'  => 1,
     ];
     if (supplier_phone2_ready()) $data['phone2'] = trim(post('phone2')) ?: null;
+    $own = norm_key_gstin((string) setting('company_gstin', ''));
     if ($data['name'] === '') flash('Name is required.', 'danger');
+    elseif ($data['gstin'] && $own !== '' && norm_key_gstin($data['gstin']) === $own) flash('GSTIN ' . e($data['gstin']) . ' is your own shop\'s GSTIN, not the supplier\'s. Enter the supplier\'s GSTIN or leave it empty.', 'danger');
     else {
         if ($id) { update('suppliers', $data, 'id = :id', ['id' => $id]); flash('Supplier updated.'); }
         else { $id = insert('suppliers', $data); flash('Supplier added.'); }

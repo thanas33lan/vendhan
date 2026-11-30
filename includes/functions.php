@@ -119,6 +119,12 @@ function supplier_phone2_ready(): bool
     return $ok ??= (bool) all("SHOW COLUMNS FROM suppliers LIKE 'phone2'");
 }
 
+/** GSTIN without spaces / punctuation, upper case — for comparing two GSTINs. */
+function norm_key_gstin(string $g): string
+{
+    return strtoupper(preg_replace('/[^A-Za-z0-9]+/', '', $g));
+}
+
 /** A supplier's phone numbers, "phone / phone2" (either may be empty). */
 function supplier_phones(array $s): string
 {
