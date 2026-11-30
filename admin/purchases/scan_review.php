@@ -116,6 +116,10 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
 .line-table tr.unmatched > td:first-child { border-left: 3px solid #dc3545; }
 .match-why { font-size: .75rem; }
 .line-warn { font-size: .75rem; }
+/* totals always fit their column: fixed columns, inputs may shrink (a bare input is ~20 characters wide) */
+#totals { table-layout: fixed; width: 100%; }
+#totals td, #totals th { white-space: normal; overflow-wrap: anywhere; }
+#totals .form-control { min-width: 0; width: 100%; }
 </style>
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -290,7 +294,7 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
     <button type="button" class="btn btn-sm btn-outline-primary" id="addLine"><i class="bi bi-plus"></i> Add line</button>
 
     <div class="row g-3 mt-2">
-      <div class="col-md-5">
+      <div class="col-xxl-5">
         <label class="form-label">Notes</label><textarea class="form-control" name="notes" rows="2"><?= e($f['notes']) ?></textarea>
         <div class="mt-3">
           <table class="table table-sm mb-0">
@@ -301,14 +305,15 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
           </table>
         </div>
       </div>
-      <div class="col-md-7">
+      <div class="col-xxl-7">
         <table class="table table-sm" id="totals">
+          <colgroup><col><col style="width:28%"><col style="width:36%"></colgroup>
           <thead><tr><th></th><th class="num">Calculated</th><th class="num">On the bill</th></tr></thead>
           <tr data-k="sub"><td>Taxable subtotal</td><td class="num calc">0.00</td>
             <td><input class="form-control form-control-sm num billv <?= $cls($state('bill_subtotal')) ?>" name="bill_subtotal" value="<?= e($f['bill_subtotal'] ?? '') ?>"></td></tr>
           <tr data-k="gst"><td>GST</td><td class="num calc">0.00</td>
             <td><input class="form-control form-control-sm num billv <?= $cls($state('bill_gst')) ?>" name="bill_gst" value="<?= e($f['bill_gst'] ?? '') ?>"></td></tr>
-          <tr><td>Other charges / round-off ₹</td><td colspan="2"><input class="form-control form-control-sm num" name="other_charges" id="other" value="<?= e((float) $f['other_charges']) ?>"></td></tr>
+          <tr><td>Other / round-off ₹</td><td colspan="2"><input class="form-control form-control-sm num" name="other_charges" id="other" value="<?= e((float) $f['other_charges']) ?>"></td></tr>
           <tr data-k="total" class="fw-bold"><td>Total</td><td class="num calc">0.00</td>
             <td><input class="form-control form-control-sm num billv <?= $cls($state('bill_total')) ?>" name="bill_total" value="<?= e($f['bill_total'] ?? '') ?>"><?= $hint($state('bill_total')) ?></td></tr>
         </table>
