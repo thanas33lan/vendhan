@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.3.1';
+const APP_VERSION = '1.3.2';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 
