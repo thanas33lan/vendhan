@@ -62,6 +62,7 @@ $gear = fn(int $teeth, float $ro, float $ri) => '<svg viewBox="0 0 300 300" aria
     <button type="submit" class="btn btn-p" id="goBtn"><i class="bi bi-arrow-repeat spin-i"></i>Sign in <i class="bi bi-arrow-right go-i"></i></button>
     <div class="auth-foot"><i class="bi bi-lock-fill"></i> Staff only &middot; ask the owner for a login</div>
   </form>
+  <?= vendor_credit_line() ?>
 </main>
 
 <aside class="auth-right" aria-label="<?= e(company_name()) ?>">

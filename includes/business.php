@@ -103,10 +103,10 @@ function qty_fmt($n): string
     return $s === '-0' || $s === '' ? '0' : $s;
 }
 
-/** Built-in logo when the shop has not uploaded its own. */
+/** Built-in logo (the software provider's mark) until the shop uploads its own in Settings → Company. */
 function default_logo_url(): string
 {
-    return url(is_grocery() ? 'assets/img/logo-grocery.svg' : 'assets/img/logo-mark.svg');
+    return url('assets/img/logo-default.png');
 }
 
 /** Accent colour a browser starts with (each browser can still pick its own in the theme menu). */

@@ -416,3 +416,6 @@ tr.pg-off, tr.pg-filtered { display: none !important; }
   .dt-btn span { display: none; }                  /* icons only on phones; the title says what each does */
   .dt-bottom { justify-content: center; }
 }
+
+/* software provider's credit (footer): a link to codewemedia.com that looks like the text around it */
+a.app-credit, a.app-credit:hover { color:inherit; text-decoration:none; }

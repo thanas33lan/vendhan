@@ -1,0 +1,7 @@
+{
+  "appId": "com.codewemedia.billing",
+  "appName": "Billing",
+  "webDir": "www",
+  "android": { "allowMixedContent": false },
+  "plugins": { "CapacitorHttp": { "enabled": true } }
+}

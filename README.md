@@ -236,10 +236,10 @@ path in the `company_logo` setting, and appears on printed **invoices**,
 clears it. The `assets/uploads/` folder must be writable by the web server
 (`www-data`) — it's created `chmod 777`; tighten to `chown www-data` if you can.
 
-**Fallback logo / favicon** live in `assets/img/` — `logo-mark.svg` (used when no
-shop logo is uploaded) and `favicon.svg` / `favicon.ico` / `apple-touch-icon.png`.
-They're simple generated placeholders (a "V" in a gauge ring). Regenerate raster
-sizes with: `convert -background none -density 384 logo-mark.svg -resize 32x32 favicon-32.png`.
+**Fallback logo / favicon** live in `assets/img/` — `logo-default.png` (the software provider's
+mark, shown until the shop uploads its own logo in Settings → Company) and `favicon-32.png` /
+`favicon-192.png` / `favicon.ico` / `apple-touch-icon.png` made from it. An uploaded shop logo
+replaces all of them automatically (sidebar, login, website, browser tab, bills).
 
 ## Notes
 

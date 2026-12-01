@@ -49,4 +49,5 @@ if (!$s || !is_file($f)) http_response_code(404);
   <h1>This link is not available</h1>
   <p class="muted">It has expired or was stopped. Please ask for a new link.</p>
 <?php endif; ?>
+<?= vendor_credit_line() ?>
 </div></body></html>

@@ -145,6 +145,7 @@ $statusTxt = match ($S['status']) {
     <?php endif; ?>
   </div></div>
   <?php endif; ?>
+<?= vendor_credit_line() ?>
 </main>
 </body>
 </html>

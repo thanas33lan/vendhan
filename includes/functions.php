@@ -422,6 +422,24 @@ function wa_link(?string $phone, string $message): string
     return 'https://wa.me/' . $p . '?text=' . rawurlencode($message);
 }
 
+/** The software provider, credited (with a link) on every screen. */
+const VENDOR_NAME = 'Code We Media';
+const VENDOR_URL  = 'https://codewemedia.com';
+
+/** <a> to the provider's website around $inner (default: "Software by Code We Media"). */
+function vendor_credit(string $inner = '', string $class = 'vendor-credit', string $style = ''): string
+{
+    return '<a class="' . e($class) . '"' . ($style !== '' ? ' style="' . e($style) . '"' : '') . ' href="' . VENDOR_URL . '" target="_blank" rel="noopener" title="' . VENDOR_NAME . ' — codewemedia.com">'
+         . ($inner !== '' ? $inner : 'Software by ' . VENDOR_NAME) . '</a>';
+}
+
+/** One centred "Software by Code We Media" line for the stand-alone pages (sign-in, set-up, licence, lock, share). */
+function vendor_credit_line(): string
+{
+    return '<p style="text-align:center;font-size:12.5px;opacity:.75;margin:18px 0 6px">Software by '
+         . vendor_credit(VENDOR_NAME, 'vendor-credit', 'color:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px') . '</p>';
+}
+
 function company_name(): string
 {
     return setting('company_name', APP_NAME);
@@ -459,8 +477,9 @@ function favicon_tags(): string
         }
         if ($out !== '') return $out;
     }
-    if (is_grocery()) return '<link rel="icon" type="image/svg+xml" href="' . e(url('assets/img/favicon-grocery.svg')) . '">' . "\n";
-    return '<link rel="icon" type="image/svg+xml" href="' . e(url('assets/img/favicon.svg')) . '">' . "\n"
+    // no shop logo yet: the built-in logo (assets/img/logo-default.png) as icons
+    return '<link rel="icon" type="image/png" sizes="32x32" href="' . e(url('assets/img/favicon-32.png')) . '">' . "\n"
+         . '<link rel="icon" type="image/png" sizes="192x192" href="' . e(url('assets/img/favicon-192.png')) . '">' . "\n"
          . '<link rel="alternate icon" href="' . e(url('assets/img/favicon.ico')) . '" sizes="16x16 32x32 48x48">' . "\n"
          . '<link rel="apple-touch-icon" href="' . e(url('assets/img/apple-touch-icon.png')) . '">' . "\n";
 }

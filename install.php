@@ -459,6 +459,7 @@ $dbBar = $hasConfig && !$connErr && !$reqFail && $step > 0
     </div>
   <?php endif; ?>
   </div></div>
+  <?= vendor_credit_line() ?>
 </main>
 <script>
 (() => {

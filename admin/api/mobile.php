@@ -1,0 +1,488 @@
+<?php
+/**
+ * API of the Android app (mobile/ in this repo). One file, ?a=<action>. JSON in (body) and JSON out.
+ *
+ * Sign-in: POST a=login {username, password, device} -> {token, shop, user, edition, perms}. Every other call sends
+ * the token in the X-Auth-Token header (Authorization: Bearer also works). There is no session cookie here
+ * (MOBILE_API stops includes/auth.php from starting one); the token's user is put into $_SESSION for this request
+ * only, so can() / current_user() / move_stock() work exactly as on the web: same roles, same edition rules.
+ * Privilege "mobile.use" (Settings → Roles) decides who may use the app at all.
+ *
+ * Bill / statement PDFs open in the phone's browser through a signed link (a=pdf_link -> a=pdf&…&sig=), valid 10 min.
+ */
+define('MOBILE_API', true);
+define('LICENCE_NO_GUARD', true);   // the lock is answered below as JSON, not as the "under construction" page
+require_once __DIR__ . '/../../includes/auth.php';
+require_once __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../../includes/credit_notes.php';
+require_once __DIR__ . '/../../includes/customer_ledger.php';
+
+header('Access-Control-Allow-Origin: *');   // token in a header, never a cookie: no other site can use a visitor's login
+header('Access-Control-Allow-Headers: Content-Type, X-Auth-Token, Authorization');
+header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') { http_response_code(204); exit; }
+
+const MOBILE_FAILS_MAX = 10;        // wrong passwords per address …
+const MOBILE_FAILS_MINUTES = 15;    // … in this many minutes
+const MOBILE_PDF_MINUTES = 10;      // signed PDF links stay valid this long
+/** Privileges the app looks at (shows / hides screens and buttons). */
+const MOBILE_PERMS = ['dashboard.view', 'bills.view', 'customers.view', 'customers.create', 'customers.edit', 'payments.receive',
+                      'purchases.view', 'suppliers.view', 'items.view', 'items.adjust', 'items.edit', 'items.cost', 'settings.company'];
+
+function out(array $data, int $code = 200): never
+{
+    http_response_code($code);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
+    exit;
+}
+function fail(string $msg, int $code = 400): never { out(['ok' => false, 'error' => $msg], $code); }
+
+/** JSON body (the app) or form fields. */
+function in(string $k, $default = '')
+{
+    static $body = null;
+    if ($body === null) {
+        $j = json_decode((string) file_get_contents('php://input'), true);
+        $body = is_array($j) ? $j : [];
+    }
+    return $body[$k] ?? $_POST[$k] ?? $_GET[$k] ?? $default;
+}
+
+function mobile_ready(): bool
+{
+    try { return (bool) all("SHOW TABLES LIKE 'mobile_tokens'"); } catch (Throwable $e) { return false; }
+}
+
+function mobile_need(string $perm): void
+{
+    if (can($perm)) return;
+    fail(edition_denies($perm) ? perm_label($perm) . ' is not in the ' . edition_label() . ' edition.'
+                               : 'Not allowed for your login: ' . perm_label($perm) . '. Ask the admin.', 403);
+}
+
+/** This copy's address as the phone sees it, e.g. https://shop.example.com/ */
+function self_base(): string
+{
+    $https = ($_SERVER['HTTPS'] ?? '') !== '' && ($_SERVER['HTTPS'] ?? '') !== 'off'
+          || strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
+    return ($https ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . BASE_URL;
+}
+function abs_url(?string $rel): ?string
+{
+    if (!$rel) return null;
+    return self_base() . ltrim(substr($rel, strlen(BASE_URL) - 1), '/');   // url() gives BASE_URL + path
+}
+
+function licence_json_block(): void
+{
+    $s = licence_state();
+    if (!$s['locked']) return;
+    fail($s['status'] === 'expired' ? 'The demo time is over. Enter a licence key on the website to continue.'
+                                    : 'The licence of this shop is not active. Open the website to sort it out.', 423);
+}
+
+/** Who the token belongs to; sets the "session" for can() / current_user(). */
+function token_user(): array
+{
+    $tok = (string) ($_SERVER['HTTP_X_AUTH_TOKEN'] ?? '');
+    if ($tok === '' && preg_match('/^Bearer\s+(\S+)$/i', (string) ($_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? ''), $m)) $tok = $m[1];
+    if ($tok === '' || !mobile_ready()) fail('Please sign in again.', 401);
+    $row = one("SELECT t.id tid, u.* FROM mobile_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND u.active = 1", [hash('sha256', $tok)]);
+    if (!$row) fail('Please sign in again.', 401);
+    sign_in_as((int) $row['id']);
+    if (!can('mobile.use')) fail('Your login may not use the mobile app. Ask the admin.', 403);
+    q("UPDATE mobile_tokens SET last_used_at = NOW() WHERE id = ?", [$row['tid']]);
+    return $row;
+}
+
+function sign_in_as(int $userId): void
+{
+    $_SESSION = ['uid' => $userId, 'db' => session_db_key()];
+}
+
+function shop_info(): array
+{
+    return [
+        'name'    => company_name(),
+        'tagline' => (string) setting('company_tagline', ''),
+        'logo'    => abs_url(company_logo_url()),
+        'phone'   => (string) setting('company_phone', ''),
+    ];
+}
+
+function session_info(array $u): array
+{
+    $s = licence_state();
+    $perms = [];
+    foreach (MOBILE_PERMS as $p) $perms[$p] = can($p);
+    return [
+        'ok'      => true,
+        'shop'    => shop_info(),
+        'user'    => ['name' => $u['name'], 'username' => $u['username'], 'role' => $u['role']],
+        'edition' => ['code' => $s['edition'], 'label' => edition_label(), 'demo_left' => $s['edition'] === 'demo' ? $s['left'] : null],
+        'themes'  => edition_has('themes'),
+        'perms'   => $perms,
+    ];
+}
+
+function fnum($v): float { return round((float) $v, 2); }
+function fqty($v): float { return round((float) $v, 3); }
+
+/** Customers with their balance (same maths as customer_balance()). */
+function customers_sql(): string
+{
+    return "SELECT c.id, c.name, c.legal_name, c.customer_type, c.phone, c.whatsapp, c.gstin, c.address, c.state_code, c.opening_balance,
+        ROUND(c.opening_balance + COALESCE(i.billed, 0) - COALESCE(i.paid, 0) - COALESCE(p.paid, 0) - COALESCE(g.goods, 0) - COALESCE(cn.cn, 0), 2) AS balance,
+        COALESCE(i.n, 0) AS bills, i.last_bill
+    FROM customers c
+    LEFT JOIN (SELECT customer_id, SUM(total) billed, SUM(paid_amount) paid, COUNT(*) n, MAX(invoice_date) last_bill FROM invoices GROUP BY customer_id) i ON i.customer_id = c.id
+    LEFT JOIN (SELECT customer_id, SUM(amount) paid FROM customer_payments GROUP BY customer_id) p ON p.customer_id = c.id
+    LEFT JOIN (SELECT customer_id, SUM(total) goods FROM customer_goods GROUP BY customer_id) g ON g.customer_id = c.id
+    " . credit_notes_join_sql();
+}
+
+/** Suppliers with what we owe (same maths as supplier_balance()) and what we bought. */
+function suppliers_sql(): string
+{
+    return "SELECT s.id, s.name, s.phone, s.gstin, s.address,
+        ROUND(s.opening_balance + COALESCE(p.tot, 0) - COALESCE(sp.paid, 0) - COALESCE(r.ret, 0) - COALESCE(g.took, 0), 2) AS balance,
+        COALESCE(p.tot, 0) AS purchased, COALESCE(p.n, 0) AS bills, p.last_bill
+    FROM suppliers s
+    LEFT JOIN (SELECT supplier_id, SUM(total) tot, COUNT(*) n, MAX(bill_date) last_bill FROM purchases GROUP BY supplier_id) p ON p.supplier_id = s.id
+    LEFT JOIN (SELECT supplier_id, SUM(amount) paid FROM supplier_payments GROUP BY supplier_id) sp ON sp.supplier_id = s.id
+    LEFT JOIN (SELECT supplier_id, SUM(total) ret FROM purchase_returns GROUP BY supplier_id) r ON r.supplier_id = s.id
+    LEFT JOIN (SELECT supplier_id, SUM(total) took FROM supplier_goods GROUP BY supplier_id) g ON g.supplier_id = s.id";
+}
+
+/** Stock state of an item: out (nothing left), low (at / below its low-stock level), ok. */
+const STOCK_STATE_SQL = "CASE WHEN stock_qty <= 0 THEN 'out' WHEN stock_qty <= reorder_level THEN 'low' ELSE 'ok' END";
+
+function stock_counts(): array
+{
+    $r = one("SELECT COUNT(*) total, SUM(stock_qty > 0 AND stock_qty > reorder_level) ok, SUM(stock_qty > 0 AND stock_qty <= reorder_level) low,
+                     SUM(stock_qty <= 0) out_ FROM items WHERE active = 1");
+    return ['total' => (int) $r['total'], 'ok' => (int) $r['ok'], 'low' => (int) $r['low'], 'out' => (int) $r['out_']];
+}
+
+function pdf_sig(string $what, int $tid, int $exp): string
+{
+    $th = (string) scalar("SELECT token_hash FROM mobile_tokens WHERE id = ?", [$tid]);
+    return hash_hmac('sha256', "$what|$tid|$exp", $th);
+}
+
+function clean_date($v): string { return preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) && strtotime((string) $v) ? (string) $v : ''; }
+
+// ============================================================================================ actions
+$a = (string) ($_GET['a'] ?? '');
+try {
+    if ($a === 'ping') out(['ok' => true, 'app' => 'billing', 'shop' => shop_info(), 'ready' => mobile_ready()]);
+
+    // ------------------------------------------------------------------------- sign in
+    if ($a === 'login') {
+        if (!mobile_ready()) fail('This shop\'s software needs an update before the app can sign in (database update V040).', 503);
+        licence_json_block();
+        $ip = substr((string) ($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45);
+        q("DELETE FROM mobile_login_fails WHERE at < NOW() - INTERVAL 1 DAY");
+        if ((int) scalar("SELECT COUNT(*) FROM mobile_login_fails WHERE ip = ? AND at > NOW() - INTERVAL " . MOBILE_FAILS_MINUTES . " MINUTE", [$ip]) >= MOBILE_FAILS_MAX) {
+            fail('Too many wrong passwords. Try again in ' . MOBILE_FAILS_MINUTES . ' minutes.', 429);
+        }
+        $u = one("SELECT * FROM users WHERE username = ? AND active = 1", [trim((string) in('username'))]);
+        if (!$u || !password_verify((string) in('password'), $u['password_hash'])) {
+            insert('mobile_login_fails', ['ip' => $ip]);
+            usleep(400000);
+            fail('Wrong username or password.', 401);
+        }
+        sign_in_as((int) $u['id']);
+        if (!can('mobile.use')) fail('Your login may not use the mobile app. Ask the admin.', 403);
+        $tok = bin2hex(random_bytes(32));
+        insert('mobile_tokens', ['user_id' => $u['id'], 'token_hash' => hash('sha256', $tok),
+                                 'device' => mb_substr(trim((string) in('device')), 0, 100) ?: null, 'last_used_at' => date('Y-m-d H:i:s')]);
+        q("DELETE FROM mobile_login_fails WHERE ip = ?", [$ip]);
+        out(['token' => $tok] + session_info($u));
+    }
+
+    // ------------------------------------------------------------------------- signed PDF (opened in the phone's browser)
+    if ($a === 'pdf') {
+        $tid = (int) get('tid'); $exp = (int) get('exp'); $what = (string) get('w'); $id = (int) get('id');
+        $from = clean_date(get('from')); $to = clean_date(get('to'));
+        $key = $what === 'stmt' ? "stmt:$id:$from:$to" : "bill:$id";
+        if ($exp < time() || !hash_equals(pdf_sig($key, $tid, $exp), (string) get('sig'))) { http_response_code(403); exit('This link has expired. Open it again from the app.'); }
+        $uid = (int) scalar("SELECT t.user_id FROM mobile_tokens t JOIN users u ON u.id = t.user_id AND u.active = 1 WHERE t.id = ?", [$tid]);
+        if (!$uid) { http_response_code(403); exit('Please sign in again in the app.'); }
+        sign_in_as($uid);
+        licence_json_block();
+        $_GET = ['id' => (string) $id];
+        if ($what === 'stmt') {
+            mobile_need('customers.view');
+            $_GET += ['from' => $from, 'to' => $to];
+            require APP_ROOT . '/admin/customers/statement_pdf.php';
+        } else {
+            mobile_need('bills.view');
+            require APP_ROOT . '/admin/invoices/pdf.php';
+        }
+        exit;
+    }
+
+    // everything below needs a signed-in app
+    $U = token_user();
+    licence_json_block();
+
+    switch ($a) {
+    // ------------------------------------------------------------------------- session
+    case 'me':
+        out(session_info($U));
+
+    case 'logout':
+        q("DELETE FROM mobile_tokens WHERE id = ?", [$U['tid']]);
+        out(['ok' => true]);
+
+    case 'pdf_link':
+        $what = in('w') === 'stmt' ? 'stmt' : 'bill';
+        $id = (int) in('id');
+        $from = clean_date(in('from')); $to = clean_date(in('to'));
+        mobile_need($what === 'stmt' ? 'customers.view' : 'bills.view');
+        $exp = time() + MOBILE_PDF_MINUTES * 60;
+        $key = $what === 'stmt' ? "stmt:$id:$from:$to" : "bill:$id";
+        $qs = ['a' => 'pdf', 'w' => $what, 'id' => $id, 'tid' => $U['tid'], 'exp' => $exp] + ($what === 'stmt' ? ['from' => $from, 'to' => $to] : [])
+            + ['sig' => pdf_sig($key, (int) $U['tid'], $exp)];
+        out(['ok' => true, 'url' => self_base() . 'admin/api/mobile.php?' . http_build_query($qs)]);
+
+    // ------------------------------------------------------------------------- dashboard
+    case 'dashboard':
+        $d = ['ok' => true, 'today' => today()];
+        $first = date('Y-m-01', strtotime('-5 months', strtotime(date('Y-m-01'))));
+        $months = [];
+        for ($t = strtotime($first); $t <= time(); $t = strtotime('+1 month', $t)) $months[date('Y-m', $t)] = date('M', $t);
+        $series = function (string $sql, int $params = 1) use ($months, $first): array {
+            $got = [];
+            foreach (all($sql, array_fill(0, $params, $first)) as $r) $got[$r['ym']] = fnum($r['v']);
+            $outp = [];
+            foreach ($months as $ym => $label) $outp[] = ['m' => $label, 'v' => $got[$ym] ?? 0.0];
+            return $outp;
+        };
+        if (can('dashboard.view') || can('bills.view')) {
+            $d['sales'] = [
+                'today'  => fnum(scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE account_only = 0 AND invoice_date = CURDATE()")),
+                'bills_today' => (int) scalar("SELECT COUNT(*) FROM invoices WHERE account_only = 0 AND invoice_date = CURDATE()"),
+                'month'  => fnum(scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE account_only = 0 AND invoice_date >= ?", [date('Y-m-01')])),
+                'chart'  => $series("SELECT DATE_FORMAT(invoice_date,'%Y-%m') ym, SUM(total) v FROM invoices WHERE account_only = 0 AND invoice_date >= ? GROUP BY ym"),
+                'collected' => $series("SELECT ym, SUM(v) v FROM (
+                        SELECT DATE_FORMAT(paid_on,'%Y-%m') ym, amount v FROM customer_payments WHERE account_only = 0 AND amount > 0 AND paid_on >= ?
+                        UNION ALL SELECT DATE_FORMAT(invoice_date,'%Y-%m'), paid_amount FROM invoices WHERE account_only = 0 AND invoice_date >= ?) x GROUP BY ym", 2),
+            ];
+        }
+        if (can('customers.view')) {
+            $rows = all("SELECT * FROM (" . customers_sql() . ") x WHERE balance > 0.5 ORDER BY balance DESC");
+            $d['pending'] = [
+                'total'     => fnum(array_sum(array_column($rows, 'balance'))),
+                'customers' => count($rows),
+                'top'       => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'v' => fnum($r['balance'])], array_slice($rows, 0, 6)),
+            ];
+        }
+        if (can('purchases.view')) {
+            $d['purchases'] = [
+                'month' => fnum(scalar("SELECT COALESCE(SUM(total),0) FROM purchases WHERE bill_date >= ?", [date('Y-m-01')])),
+                'chart' => $series("SELECT DATE_FORMAT(bill_date,'%Y-%m') ym, SUM(total) v FROM purchases WHERE bill_date >= ? GROUP BY ym"),
+                'suppliers' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'v' => fnum($r['v'])],
+                    all("SELECT s.id, s.name, SUM(p.total) v FROM purchases p JOIN suppliers s ON s.id = p.supplier_id
+                         WHERE p.bill_date >= ? GROUP BY s.id, s.name ORDER BY v DESC LIMIT 5", [$first])),
+            ];
+        }
+        if (can('items.view')) $d['stock'] = stock_counts();
+        out($d);
+
+    // ------------------------------------------------------------------------- customers
+    case 'customers':
+        mobile_need('customers.view');
+        $term = trim((string) in('q'));
+        $sort = in('sort') === 'due' ? 'balance DESC' : 'name';
+        if ($term === '') {
+            $rows = all("SELECT * FROM (" . customers_sql() . " WHERE c.active = 1) x ORDER BY $sort LIMIT 300");
+        } else {
+            $like = '%' . $term . '%';
+            $rows = all("SELECT * FROM (" . customers_sql() . " WHERE c.active = 1 AND (c.name LIKE ? OR c.legal_name LIKE ? OR c.phone LIKE ? OR c.vehicle_no LIKE ?)) x
+                         ORDER BY (name LIKE ?) DESC, $sort LIMIT 100", [$like, $like, $like, $like, $term . '%']);
+        }
+        out(['ok' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'phone' => $r['phone'],
+            'type' => $r['customer_type'], 'balance' => fnum($r['balance']), 'bills' => (int) $r['bills'], 'last_bill' => $r['last_bill']], $rows)]);
+
+    case 'customer':
+        mobile_need('customers.view');
+        $id = (int) in('id');
+        $c = one("SELECT * FROM (" . customers_sql() . ") x WHERE id = ?", [$id]);
+        if (!$c) fail('Customer not found.', 404);
+        $bills = can('bills.view') ? all("SELECT i.id, i.invoice_no, i.invoice_date, i.total, i.status,
+                ROUND(i.total - i.paid_amount - COALESCE((SELECT SUM(amount) FROM customer_payments cp WHERE cp.invoice_id = i.id), 0), 2) AS due
+             FROM invoices i WHERE i.customer_id = ? ORDER BY i.invoice_date DESC, i.id DESC LIMIT 200", [$id]) : [];
+        foreach ($bills as &$b) { $b['id'] = (int) $b['id']; $b['total'] = fnum($b['total']); $b['due'] = $b['status'] === 'paid' ? 0.0 : max(0, fnum($b['due'])); }
+        unset($b);
+        out(['ok' => true, 'customer' => [
+            'id' => (int) $c['id'], 'name' => $c['name'], 'legal_name' => $c['legal_name'], 'type' => $c['customer_type'],
+            'phone' => $c['phone'], 'whatsapp' => $c['whatsapp'], 'gstin' => $c['gstin'], 'address' => $c['address'],
+            'opening_balance' => fnum($c['opening_balance']), 'balance' => fnum($c['balance']), 'bills' => (int) $c['bills'],
+            'wa' => $c['whatsapp'] || $c['phone'] ? wa_link($c['whatsapp'] ?: $c['phone'], '') : null,
+        ], 'bills' => $bills]);
+
+    case 'ledger':
+        mobile_need('customers.view');
+        $from = clean_date(in('from')); $to = clean_date(in('to'));
+        $L = customer_ledger((int) in('id'), $from, $to);
+        out(['ok' => true, 'from' => $from, 'to' => $to, 'opening' => $L['opening'], 'debit' => $L['debit'], 'credit' => $L['credit'], 'closing' => $L['closing'],
+             'rows' => array_map(fn($r) => ['date' => $r['date'], 'type' => $r['type'], 'ref' => $r['ref'], 'text' => $r['particulars'],
+                                            'invoice_id' => $r['invoice_id'], 'debit' => fnum($r['debit']), 'credit' => fnum($r['credit']), 'balance' => fnum($r['balance'])], $L['rows'])]);
+
+    case 'customer_save':
+        $id = (int) in('id');
+        mobile_need($id ? 'customers.edit' : 'customers.create');
+        $old = $id ? one("SELECT * FROM customers WHERE id = ?", [$id]) : null;
+        if ($id && !$old) fail('Customer not found.', 404);
+        $name = trim((string) in('name'));
+        if ($name === '') fail('Enter the customer\'s name.');
+        $type = in('type') === 'dealer' ? 'dealer' : 'retail';
+        $gstin = strtoupper(preg_replace('/\s+/', '', (string) in('gstin'))) ?: null;
+        $phone = trim((string) in('phone')) ?: null;
+        // only the fields the app shows; everything else (vehicles, legal name, day bill …) stays as the web set it
+        $data = ['name' => $name, 'customer_type' => $type, 'phone' => $phone, 'gstin' => $gstin,
+                 'address' => trim((string) in('address')) ?: null, 'opening_balance' => num(in('opening_balance'))];
+        if ($old) foreach (['customer_type' => 'type', 'phone' => 'phone', 'gstin' => 'gstin', 'address' => 'address', 'opening_balance' => 'opening_balance'] as $col => $k) {
+            if (in($k, null) === null) $data[$col] = $old[$col];   // not sent: keep what is there
+        }
+        $phone = $data['phone']; $gstin = $data['gstin']; $type = $data['customer_type'];
+        if ($gstin && strlen($gstin) >= 2 && ctype_digit(substr($gstin, 0, 2))) $data['state_code'] = substr($gstin, 0, 2);
+        if (!$old || !$old['whatsapp'] || $old['whatsapp'] === $old['phone']) $data['whatsapp'] = $phone;
+        if ($type === 'dealer' && !($old['legal_name'] ?? null)) $data['legal_name'] = $name;   // dealer needs a legal name: the web form can change it
+        if ($gstin && ($old['day_bill'] ?? 0)) $data['day_bill'] = 0;                           // a GSTIN customer gets their own bills
+        if ($id) {
+            require_once APP_ROOT . '/includes/customer_sync.php';
+            db()->beginTransaction();
+            try { update('customers', $data, 'id = :id', ['id' => $id]); sync_customer_to_bills($id, $old, $data + $old); db()->commit(); }
+            catch (Throwable $e) { db()->rollBack(); throw $e; }
+        } else {
+            $id = insert('customers', $data + ['active' => 1]);
+        }
+        out(['ok' => true, 'id' => $id]);
+
+    case 'payment':
+        mobile_need('payments.receive');
+        $id = (int) in('customer_id');
+        if (!one("SELECT id FROM customers WHERE id = ?", [$id])) fail('Customer not found.', 404);
+        $amt = num(in('amount'));
+        if ($amt <= 0) fail('Enter the amount received.');
+        $invId = (int) in('invoice_id') ?: null;
+        if ($invId && !one("SELECT id FROM invoices WHERE id = ? AND customer_id = ?", [$invId, $id])) $invId = null;
+        $paidOn = clean_date(in('paid_on')) ?: today();
+        $mode = in('mode');
+        $mode = in_array($mode, ['Cash', 'UPI', 'Card', 'Bank', 'Cheque'], true) ? $mode : 'Cash';
+        $pid = insert('customer_payments', ['customer_id' => $id, 'invoice_id' => $invId, 'amount' => $amt, 'mode' => $mode, 'paid_on' => $paidOn,
+            'note' => mb_substr(trim((string) in('note')), 0, 255) ?: null, 'created_by' => $U['id'], 'created_at' => $paidOn . ' ' . date('H:i:s')]);
+        if ($invId) { refresh_invoice_status($invId); q("UPDATE invoices SET updated_at = NOW() WHERE id = ?", [$invId]); }
+        out(['ok' => true, 'id' => $pid, 'balance' => customer_balance($id)]);
+
+    // ------------------------------------------------------------------------- suppliers & purchases
+    case 'suppliers':
+        if (!can('suppliers.view')) mobile_need('purchases.view');
+        $term = trim((string) in('q'));
+        $sort = in('sort') === 'due' ? 'balance DESC' : (in('sort') === 'bought' ? 'purchased DESC' : 'name');
+        $w = "WHERE s.active = 1"; $P = [];
+        if ($term !== '') { $w .= " AND (s.name LIKE ? OR s.phone LIKE ? OR s.gstin LIKE ?)"; $P = array_fill(0, 3, "%$term%"); }
+        $rows = all("SELECT * FROM (" . suppliers_sql() . " $w) x ORDER BY $sort LIMIT 300", $P);
+        out(['ok' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'phone' => $r['phone'],
+            'balance' => fnum($r['balance']), 'purchased' => fnum($r['purchased']), 'bills' => (int) $r['bills'], 'last_bill' => $r['last_bill']], $rows)]);
+
+    case 'supplier':
+        if (!can('suppliers.view')) mobile_need('purchases.view');
+        $id = (int) in('id');
+        $s = one("SELECT * FROM (" . suppliers_sql() . ") x WHERE id = ?", [$id]);
+        if (!$s) fail('Supplier not found.', 404);
+        $bills = can('purchases.view') ? all("SELECT id, bill_no, bill_date, total, (SELECT COUNT(*) FROM purchase_items pi WHERE pi.purchase_id = p.id) lines_n
+                                              FROM purchases p WHERE supplier_id = ? ORDER BY bill_date DESC, id DESC LIMIT 200", [$id]) : [];
+        out(['ok' => true, 'supplier' => ['id' => (int) $s['id'], 'name' => $s['name'], 'phone' => $s['phone'], 'gstin' => $s['gstin'], 'address' => $s['address'],
+                'balance' => fnum($s['balance']), 'purchased' => fnum($s['purchased']), 'bills' => (int) $s['bills']],
+             'purchases' => array_map(fn($b) => ['id' => (int) $b['id'], 'bill_no' => $b['bill_no'], 'date' => $b['bill_date'], 'total' => fnum($b['total']), 'lines' => (int) $b['lines_n']], $bills)]);
+
+    case 'purchase':
+        mobile_need('purchases.view');
+        $p = one("SELECT p.*, s.name supplier FROM purchases p LEFT JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = ?", [(int) in('id')]);
+        if (!$p) fail('Purchase not found.', 404);
+        $cost = can('items.cost');
+        $lines = all("SELECT pi.*, i.name item_name, i.unit FROM purchase_items pi LEFT JOIN items i ON i.id = pi.item_id WHERE pi.purchase_id = ? ORDER BY pi.id", [$p['id']]);
+        out(['ok' => true, 'purchase' => ['id' => (int) $p['id'], 'bill_no' => $p['bill_no'], 'date' => $p['bill_date'], 'supplier' => $p['supplier'], 'supplier_id' => (int) $p['supplier_id'],
+                'subtotal' => fnum($p['subtotal']), 'gst' => fnum($p['gst_amount']), 'other' => fnum($p['other_charges']), 'total' => fnum($p['total']), 'notes' => $p['notes']],
+             'lines' => array_map(fn($l) => ['name' => $l['item_name'] ?: $l['description'], 'part' => $l['part_number'], 'qty' => fqty($l['qty']), 'free' => fqty($l['free_qty']),
+                'unit' => $l['unit'], 'rate' => $cost ? fnum($l['rate']) : null, 'gst' => fnum($l['gst_rate']), 'amount' => $cost ? fnum($l['amount']) : null], $lines)]);
+
+    // ------------------------------------------------------------------------- stock
+    case 'stock':
+        mobile_need('items.view');
+        $f = (string) in('f');
+        $w = ['active = 1']; $P = [];
+        if (in_array($f, ['ok', 'low', 'out'], true)) $w[] = STOCK_STATE_SQL . " = '$f'";
+        if (($term = trim((string) in('q'))) !== '') {
+            $w[] = '(name LIKE ? OR part_number LIKE ? OR brand LIKE ? OR barcode = ?)';
+            array_push($P, "%$term%", "%$term%", "%$term%", $term);
+        }
+        $order = $f === 'low' || $f === 'out' ? 'stock_qty - reorder_level, name' : 'name';
+        $rows = all("SELECT id, part_number, name, brand, unit, stock_qty, reorder_level, sale_price, gst_rate, mrp, rack_location, " . STOCK_STATE_SQL . " state
+                     FROM items WHERE " . implode(' AND ', $w) . " ORDER BY $order LIMIT 300", $P);
+        out(['ok' => true, 'counts' => stock_counts(), 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'part' => $r['part_number'], 'name' => $r['name'],
+            'brand' => $r['brand'], 'unit' => $r['unit'], 'qty' => fqty($r['stock_qty']), 'low_at' => fqty($r['reorder_level']), 'state' => $r['state'],
+            'price' => with_gst($r['sale_price'], $r['gst_rate']), 'mrp' => fnum($r['mrp']), 'rack' => $r['rack_location']], $rows)]);
+
+    case 'stock_adjust':
+        mobile_need('items.adjust');
+        $id = (int) in('item_id');
+        $it = one("SELECT * FROM items WHERE id = ?", [$id]);
+        if (!$it) fail('Product not found.', 404);
+        $mode = (string) in('mode'); $qty = num(in('qty'));
+        if ($qty < 0 || ($qty == 0 && $mode !== 'set')) fail('Enter a quantity.');
+        $change = $mode === 'in' ? $qty : ($mode === 'out' ? -$qty : $qty - (float) $it['stock_qty']);
+        if (abs($change) > 0.0001) move_stock($id, $change, 'adjustment', 'adjust', null, mb_substr(trim((string) in('note')), 0, 200) ?: 'Adjusted from the mobile app');
+        out(['ok' => true, 'qty' => fqty(scalar("SELECT stock_qty FROM items WHERE id = ?", [$id]))]);
+
+    case 'low_level':
+        mobile_need('items.edit');
+        $id = (int) in('item_id');
+        if (!one("SELECT id FROM items WHERE id = ?", [$id])) fail('Product not found.', 404);
+        q("UPDATE items SET reorder_level = ? WHERE id = ?", [max(0, num(in('level'))), $id]);
+        out(['ok' => true]);
+
+    // ------------------------------------------------------------------------- settings (company details)
+    case 'company':
+        out(['ok' => true, 'can_edit' => can('settings.company'), 'company' => [
+            'company_name' => company_name(), 'company_tagline' => (string) setting('company_tagline', ''),
+            'company_address' => (string) setting('company_address', ''), 'company_phone' => (string) setting('company_phone', ''),
+            'company_email' => (string) setting('company_email', ''), 'company_gstin' => (string) setting('company_gstin', ''),
+            'company_state' => (string) setting('company_state', ''), 'company_state_code' => (string) setting('company_state_code', ''),
+        ], 'logo' => abs_url(company_logo_url())]);
+
+    case 'company_save':
+        mobile_need('settings.company');
+        if (trim((string) in('company_name')) === '') fail('Enter the shop name.');
+        foreach (['company_name', 'company_tagline', 'company_address', 'company_phone', 'company_email', 'company_gstin', 'company_state', 'company_state_code'] as $k) {
+            save_setting($k, mb_substr(trim((string) in($k)), 0, 500));
+        }
+        save_setting('pdf_settings_ts', (string) time());   // bill PDFs are rebuilt with the new details
+        out(['ok' => true, 'shop' => shop_info()]);
+
+    case 'logo_save':
+        mobile_need('settings.company');
+        if (!preg_match('#^data:image/(png|jpe?g|webp);base64,(.+)$#s', (string) in('image'), $m)) fail('Choose a PNG or JPG picture.');
+        $bytes = base64_decode($m[2], true);
+        if ($bytes === false || strlen($bytes) > 2 * 1024 * 1024) fail('The picture must be under 2 MB.');
+        if (@getimagesizefromstring($bytes) === false) fail('That file is not a picture.');
+        $ext = LOGO_TYPES[$m[1]] ?? 'png';
+        delete_company_logo();
+        $dest = 'assets/uploads/logo.' . $ext;
+        if (@file_put_contents(APP_ROOT . '/' . $dest, $bytes) === false) fail('The logo could not be saved on the server (assets/uploads not writable).', 500);
+        @chmod(APP_ROOT . '/' . $dest, 0644);
+        save_setting('company_logo', $dest);
+        save_setting('pdf_settings_ts', (string) time());
+        out(['ok' => true, 'shop' => shop_info()]);
+    }
+    fail('Unknown action.', 404);
+} catch (Throwable $e) {
+    error_log('mobile api ' . $a . ': ' . $e->getMessage() . ' @' . $e->getFile() . ':' . $e->getLine());
+    fail('Something went wrong on the server. Try again.', 500);
+}

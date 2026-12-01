@@ -464,3 +464,6 @@ html[lang="ta"] h1, html[lang="ta"] h2, html[lang="ta"] h3 { line-height: 1.35; 
 html[lang="ta"] .hero h1 { font-size: clamp(1.9rem, 3.9vw, 3.1rem); }
 html[lang="ta"] .sec-head h2, html[lang="ta"] .about h2 { font-size: clamp(1.6rem, 2.7vw, 2.2rem); }
 @media (min-width: 992px) and (max-width: 1280px) { html[lang="ta"] .menu a { font-size: .78rem; padding: .4rem .4rem; } }
+
+/* software provider's credit in the website footer: links to codewemedia.com */
+a.credit, a.credit:hover { color: inherit; text-decoration: none; }

@@ -1,7 +1,8 @@
 <?php
 require_once __DIR__ . '/db.php';
 
-if (session_status() === PHP_SESSION_NONE && PHP_SAPI !== 'cli') {
+// The mobile app's API (admin/api/mobile.php) signs in with a token, never a cookie: no session there.
+if (session_status() === PHP_SESSION_NONE && PHP_SAPI !== 'cli' && !defined('MOBILE_API')) {
     // One cookie per copy of the app: two copies on the same server (e.g. a test copy next to the shop's) must never
     // share a login. The cookie is limited to this copy's folder and named after it.
     session_name('VBS' . substr(md5(APP_ROOT), 0, 10));

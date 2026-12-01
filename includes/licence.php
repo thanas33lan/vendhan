@@ -361,6 +361,7 @@ function licence_lock_page(array $s): never
   <div class="why"><i class="bi bi-shield-exclamation"></i> Licence invalid</div>
   <p><?= e($why) ?> Please check back soon.</p>
   <a class="btn" href="<?= e(url('activate.php')) ?>"><i class="bi bi-key"></i> Owner? Enter licence key</a>
+  <?= function_exists('vendor_credit_line') ? vendor_credit_line() : '' ?>
 </main></body></html>
 <?php
     exit;

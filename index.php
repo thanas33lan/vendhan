@@ -415,13 +415,11 @@ foreach ($S['order'] as $k) {
       <span>&copy; <?= date('Y') ?> <?= e($shop) ?>. All rights reserved.</span>
       <span class="foot-links">
         <?php if (!empty($S['footer']['login_link'])): ?><a href="<?= url('admin/login.php') ?>"><i class="bi bi-lock"></i> Staff login</a><?php endif; ?>
-        <span class="credit">
-          <span>&copy; <?= date('Y') ?> Code We Media</span>
-          <span class="credit-logo" title="Code We Media">
-            <span class="mono" role="img" aria-label="Code We Media" style="--cwm:url('<?= url('assets/img/codewemedia-mono.png') ?>')"></span>
-            <img class="color" src="<?= url('assets/img/codewemedia.png') ?>" alt="" aria-hidden="true">
-          </span>
-        </span>
+        <?= vendor_credit('<span>&copy; ' . date('Y') . ' ' . VENDOR_NAME . '</span>
+          <span class="credit-logo">
+            <span class="mono" role="img" aria-label="' . VENDOR_NAME . '" style="--cwm:url(\'' . url('assets/img/codewemedia-mono.png') . '\')"></span>
+            <img class="color" src="' . url('assets/img/codewemedia.png') . '" alt="" aria-hidden="true">
+          </span>', 'credit') ?>
       </span>
     </div>
   </div>

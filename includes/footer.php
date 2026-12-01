@@ -5,13 +5,11 @@
       <div class="left-panel text-muted small">
         <?= e(company_name()) ?> &middot; <?= is_grocery() ? 'Grocery Billing &amp; Stock' : 'Spare Parts Billing' ?>
       </div>
-      <div class="right-panel ms-auto d-flex align-items-center gap-2 text-muted small app-credit">
-        <span>&copy; <?= date('Y') ?> Code We Media. All rights reserved.</span>
-        <span class="app-credit-logo" title="Code We Media">
-          <img class="mono" src="<?= url('assets/img/codewemedia-mono.png') ?>" alt="Code We Media">
-          <img class="color" src="<?= url('assets/img/codewemedia.png') ?>" alt="" aria-hidden="true">
-        </span>
-      </div>
+      <?= vendor_credit('<span>&copy; ' . date('Y') . ' ' . VENDOR_NAME . '. All rights reserved.</span>
+        <span class="app-credit-logo">
+          <img class="mono" src="' . url('assets/img/codewemedia-mono.png') . '" alt="' . VENDOR_NAME . '">
+          <img class="color" src="' . url('assets/img/codewemedia.png') . '" alt="" aria-hidden="true">
+        </span>', 'right-panel ms-auto d-flex align-items-center gap-2 text-muted small app-credit') ?>
     </div>
   </footer>
 </main>
