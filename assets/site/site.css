@@ -413,7 +413,7 @@ html[data-theme="dark"] .map iframe { filter: invert(.9) hue-rotate(180deg) satu
 .foot-bottom a:hover { color: var(--p); }
 .foot-links { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
 @media (min-width: 761px) { .foot-bottom { padding-right: 76px; } }   /* clear of the floating WhatsApp button */
-/* "© Code We Media" credit with logo — same as the billing footer: mono logo, colour logo on hover */
+/* "© CodeWeMedia" credit with logo — same as the billing footer: mono logo, colour logo on hover */
 .credit { display: inline-flex; align-items: center; gap: 10px; }
 .credit-logo { position: relative; display: inline-block; line-height: 0; }
 .credit-logo img { height: 34px; width: auto; transition: opacity .25s; }

@@ -32,4 +32,4 @@ For the Play Store or a wide install, build `assembleRelease` signed with your o
 
 Files: `www/` holds the app (HTML/CSS/JS, no framework) and `www/img/logo.png` is the built-in logo. `resources/logo-source.png`
 is the source for the icon and splash images in `android/app/src/main/res`.
-Software by [Code We Media](https://codewemedia.com).
+Software by [CodeWeMedia](https://codewemedia.com).

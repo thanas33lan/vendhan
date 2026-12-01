@@ -166,7 +166,7 @@ body.qb-full .sidebar, body.qb-full .iq-navbar, body.qb-full .footer { display:n
 body.qb-full .main-content { margin-left:0 !important; width:100% !important; }
 body.qb-full .content-inner { padding-top:1rem !important; }
 
-/* Footer: developer credit (Code We Media) */
+/* Footer: developer credit (CodeWeMedia) */
 .footer .footer-body { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem 1rem; }
 .app-credit-logo { position:relative; display:inline-block; line-height:0; }
 .app-credit-logo img { height:40px; width:auto; transition:opacity .2s; }

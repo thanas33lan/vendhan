@@ -423,17 +423,17 @@ function wa_link(?string $phone, string $message): string
 }
 
 /** The software provider, credited (with a link) on every screen. */
-const VENDOR_NAME = 'Code We Media';
+const VENDOR_NAME = 'CodeWeMedia';
 const VENDOR_URL  = 'https://codewemedia.com';
 
-/** <a> to the provider's website around $inner (default: "Software by Code We Media"). */
+/** <a> to the provider's website around $inner (default: "Software by CodeWeMedia"). */
 function vendor_credit(string $inner = '', string $class = 'vendor-credit', string $style = ''): string
 {
     return '<a class="' . e($class) . '"' . ($style !== '' ? ' style="' . e($style) . '"' : '') . ' href="' . VENDOR_URL . '" target="_blank" rel="noopener" title="' . VENDOR_NAME . ' — codewemedia.com">'
          . ($inner !== '' ? $inner : 'Software by ' . VENDOR_NAME) . '</a>';
 }
 
-/** One centred "Software by Code We Media" line for the stand-alone pages (sign-in, set-up, licence, lock, share). */
+/** One centred "Software by CodeWeMedia" line for the stand-alone pages (sign-in, set-up, licence, lock, share). */
 function vendor_credit_line(): string
 {
     return '<p style="text-align:center;font-size:12.5px;opacity:.75;margin:18px 0 6px">Software by '

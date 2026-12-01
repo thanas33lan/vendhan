@@ -265,7 +265,7 @@ Service Reminders	சர்வீஸ் நினைவூட்டல்கள�
 Spare Parts Billing	உதிரிபாக பில்லிங்
 Grocery Billing & Stock	மளிகை பில்லிங் & இருப்பு
 All rights reserved.	அனைத்து உரிமைகளும் பாதுகாக்கப்பட்டவை.
-{year} Code We Media. All rights reserved.	{year} Code We Media. அனைத்து உரிமைகளும் பாதுகாக்கப்பட்டவை.
+{year} CodeWeMedia. All rights reserved.	{year} CodeWeMedia. அனைத்து உரிமைகளும் பாதுகாக்கப்பட்டவை.
 
 # ---- A–C
 (+GST)	(+GST)

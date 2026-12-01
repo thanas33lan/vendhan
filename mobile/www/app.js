@@ -128,7 +128,7 @@ function logoHtml(shop, cls = 'logo') {
   return `<img class="${cls}" src="${esc(shop && shop.logo ? shop.logo : 'img/logo.png')}" alt="" onerror="this.onerror=null;this.src='img/logo.png'">`;
 }
 const VENDOR_URL = 'https://codewemedia.com';
-const creditHtml = () => `<p class="credit">Software by <a href="${VENDOR_URL}" target="_blank" rel="noopener">Code We Media</a></p>`;
+const creditHtml = () => `<p class="credit">Software by <a href="${VENDOR_URL}" target="_blank" rel="noopener">CodeWeMedia</a></p>`;
 function frame(tab, { title, sub, back, action } = {}) {
   const s = S();
   const head = back
