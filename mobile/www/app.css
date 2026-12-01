@@ -205,7 +205,17 @@ svg.i.sm { width: 16px; height: 16px; } svg.i.big { width: 54px; height: 54px; }
 .btn.wa { background: #1fa855; color: #fff; }
 .saved .sums { max-width: 320px; margin: 10px auto 0; text-align: left; }
 .chg { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--brand); font-weight: 600; margin-top: 4px; padding: 3px 0 3px 6px; }
-.pricer { display: grid; grid-template-columns: 1fr 70px auto; gap: 8px; align-items: end; padding: 8px 2px 12px; border-top: 1px dashed var(--line); }
+.pricer { display: grid; grid-template-columns: 1fr 80px; gap: 8px; align-items: end; padding: 8px 2px 12px; border-top: 1px dashed var(--line); }
 .pricer span { display: block; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
 .pricer input { width: 100%; border: 1px solid var(--brand); border-radius: 10px; padding: 9px 10px; background: var(--card); outline: none; }
-.pricer .btn { width: auto; padding: 10px 14px; }
+.pricer .btn { width: 100%; padding: 10px 14px; grid-column: 1 / -1; }
+.pricer .pp, .pricer .keep { grid-column: 1 / -1; }
+.pricer .keep { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); }
+.pricer .keep input { width: 18px; height: 18px; accent-color: var(--brand); }
+/* bill details */
+.billhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.billhead .v { font-size: 26px; font-weight: 800; }
+.dl2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 0; }
+.dl2 .btn { padding: 14px 8px; font-size: 14px; flex-direction: column; gap: 4px; }
+.dl2 .btn small { font-weight: 500; opacity: .75; font-size: 11px; }
+.dl2 + .dl2 { margin-top: 8px; }

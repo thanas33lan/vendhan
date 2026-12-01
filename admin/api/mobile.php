@@ -283,6 +283,58 @@ try {
              'phone' => strlen($phone) >= 11 ? $phone : '', 'text' => implode("\n", $lines),
              'total' => fnum($inv['total']), 'paid' => fnum($paid), 'due' => fnum($due), 'balance' => $bal]);
 
+    case 'bill':   // one bill for the details screen: lines, totals, what is paid and pending, the customer's balance
+        mobile_need('bills.view');
+        $inv = one("SELECT * FROM invoices WHERE id = ?", [(int) in('id')]);
+        if (!$inv) fail('Bill not found.', 404);
+        require_once APP_ROOT . '/includes/day_bill.php';
+        $paid = invoice_paid_total((int) $inv['id']);
+        $cid = (int) $inv['customer_id'];
+        $walkin = !$cid || $cid === direct_customer_id();
+        $incl = (int) $inv['prices_include_gst'] === 1;
+        $lines = all("SELECT ii.*, i.unit FROM invoice_items ii LEFT JOIN items i ON i.id = ii.item_id WHERE ii.invoice_id = ? ORDER BY ii.id", [$inv['id']]);
+        $pays = all("SELECT amount, mode, paid_on, note FROM customer_payments WHERE invoice_id = ? ORDER BY paid_on, id", [$inv['id']]);
+        out(['ok' => true, 'bill' => [
+                'id' => (int) $inv['id'], 'no' => $inv['invoice_no'], 'type' => $inv['invoice_type'], 'date' => $inv['invoice_date'],
+                'receipt' => (bool) $inv['day_bill_id'], 'customer_id' => $walkin ? null : $cid,
+                'customer' => $inv['customer_name'] ?: 'Walk-in', 'phone' => $inv['customer_phone'], 'note' => $inv['customer_note'],
+                'subtotal' => fnum($inv['subtotal']), 'discount' => fnum($inv['discount']), 'taxable' => fnum($inv['taxable_value']),
+                'cgst' => fnum($inv['cgst']), 'sgst' => fnum($inv['sgst']), 'igst' => fnum($inv['igst']), 'round' => fnum($inv['round_off']),
+                'total' => fnum($inv['total']), 'paid' => fnum($paid), 'due' => max(0, fnum((float) $inv['total'] - $paid)),
+                'mode' => $inv['payment_mode'], 'status' => $inv['status'], 'notes' => $inv['notes'],
+                'balance' => $walkin ? null : round(customer_balance($cid), 2)],
+             'lines' => array_map(fn($l) => ['name' => $l['description'], 'part' => $l['part_number'], 'hsn' => $l['hsn_code'], 'qty' => fqty($l['qty']),
+                'unit' => $l['unit'], 'rate' => $incl ? with_gst($l['rate'], $l['gst_rate']) : fnum($l['rate']), 'disc' => fnum($l['discount']),
+                'gst' => fnum($l['gst_rate']), 'amount' => fnum($l['amount'])], $lines),
+             'payments' => array_map(fn($p) => ['amount' => fnum($p['amount']), 'mode' => $p['mode'], 'date' => $p['paid_on'], 'note' => $p['note']], $pays)]);
+
+    case 'item_prices':   // purchase / selling price of a product, typed including GST (same log as the website's item page)
+        mobile_need('items.edit');
+        $id = (int) in('item_id');
+        $it = one("SELECT * FROM items WHERE id = ?", [$id]);
+        if (!$it) fail('Product not found.', 404);
+        $g = (float) $it['gst_rate'];
+        $new = [];
+        if (in('sale', null) !== null && in('sale') !== '') {
+            $v = num(in('sale'));
+            if ($v < 0) fail('Enter a selling price.');
+            $field = in('ctype') === 'dealer' && (float) $it['dealer_price'] > 0 ? 'dealer_price' : 'sale_price';   // the price the bill used
+            $new[$field] = without_gst($v, $g);
+        }
+        if (in('purchase', null) !== null && in('purchase') !== '') {
+            mobile_need('items.cost');
+            $v = num(in('purchase'));
+            if ($v < 0) fail('Enter a purchase price.');
+            $new['purchase_price'] = without_gst($v, $g);
+        }
+        if (!$new) fail('Enter a price.');
+        $old = one("SELECT purchase_price, sale_price, dealer_price, mrp FROM items WHERE id = ?", [$id]);
+        update('items', $new, 'id = :id', ['id' => $id]);
+        log_price_changes($id, $old, $new, 'manual', null, null, true);
+        $it = one("SELECT * FROM items WHERE id = ?", [$id]);
+        out(['ok' => true, 'price' => with_gst($it['sale_price'], $g), 'dealer' => with_gst($it['dealer_price'], $g),
+             'cost' => can('items.cost') ? with_gst($it['purchase_price'], $g) : null]);
+
     // ------------------------------------------------------------------------- dashboard
     case 'dashboard':
         $d = ['ok' => true, 'today' => today()];
@@ -438,7 +490,8 @@ try {
                     $term !== '' ? [...$P, $term . '%'] : $P);
         out(['ok' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'part' => $r['part_number'], 'brand' => $r['brand'],
             'hsn' => $r['hsn_code'], 'unit' => $r['unit'], 'qty' => fqty($r['stock_qty']), 'gst' => fnum($r['gst_rate']),
-            'price' => item_price_for($r, $ctype, true), 'mrp' => fnum($r['mrp'])], $rows)]);
+            'price' => item_price_for($r, $ctype, true), 'mrp' => fnum($r['mrp']),
+            'cost' => can('items.cost') ? with_gst($r['purchase_price'], $r['gst_rate']) : null], $rows)]);
 
     case 'bill_save':   // same rules as a new bill on the website (admin/invoices/edit.php), without the extras
         mobile_need('bills.create');
@@ -552,11 +605,12 @@ try {
             array_push($P, "%$term%", "%$term%", "%$term%", $term);
         }
         $order = $f === 'low' || $f === 'out' ? 'stock_qty - reorder_level, name' : 'name';
-        $rows = all("SELECT id, part_number, name, brand, unit, stock_qty, reorder_level, sale_price, gst_rate, mrp, rack_location, " . STOCK_STATE_SQL . " state
+        $rows = all("SELECT id, part_number, name, brand, unit, stock_qty, reorder_level, sale_price, purchase_price, gst_rate, mrp, rack_location, " . STOCK_STATE_SQL . " state
                      FROM items WHERE " . implode(' AND ', $w) . " ORDER BY $order LIMIT 300", $P);
         out(['ok' => true, 'counts' => stock_counts(), 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'part' => $r['part_number'], 'name' => $r['name'],
             'brand' => $r['brand'], 'unit' => $r['unit'], 'qty' => fqty($r['stock_qty']), 'low_at' => fqty($r['reorder_level']), 'state' => $r['state'],
-            'price' => with_gst($r['sale_price'], $r['gst_rate']), 'mrp' => fnum($r['mrp']), 'rack' => $r['rack_location']], $rows)]);
+            'price' => with_gst($r['sale_price'], $r['gst_rate']), 'mrp' => fnum($r['mrp']), 'rack' => $r['rack_location'], 'gst' => fnum($r['gst_rate']),
+            'cost' => can('items.cost') ? with_gst($r['purchase_price'], $r['gst_rate']) : null], $rows)]);
 
     case 'stock_adjust':
         mobile_need('items.adjust');

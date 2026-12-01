@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 
@@ -181,18 +181,6 @@ async function shareBill(id, fmt, btn) {
   setTimeout(() => busy(btn, false), 1200);
 }
 window.shareDone = (ok, msg) => { if (!ok) toast(msg || 'Could not share the PDF'); };
-/** What to do with a saved bill: open or WhatsApp the A4 bill or the receipt. */
-function billActions(id, no) {
-  const card = sheet(`<h3>${esc(no || 'Bill')}</h3>
-    <div class="acts">
-      <button class="btn light" data-a="open">${ic('file')}Bill PDF</button><button class="btn light" data-a="open-r">${ic('bill')}Receipt</button>
-      <button class="btn wa" data-a="wa">${ic('chat')}WhatsApp bill</button><button class="btn wa" data-a="wa-r">${ic('chat')}WhatsApp receipt</button></div>`);
-  card.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
-    const a = b.dataset.a, fmt = a.endsWith('-r') ? 'receipt' : '';
-    if (a.startsWith('open')) openPdf('bill', id, '', '', b, fmt); else shareBill(id, fmt, b);
-  });
-}
-
 // ------------------------------------------------------------------ bottom sheet
 function sheet(html, onMount) {
   const sh = $('#sheet'), card = $('.sheet-card', sh);
@@ -407,8 +395,8 @@ routes.customer = async (id, tabArg) => {
     if (tab === 'bills') {
       el.innerHTML = r.bills.length ? `<div class="list">${r.bills.map(b => `<button class="row" data-bill="${b.id}"><span class="grow"><div class="t">${esc(b.invoice_no)}</div><div class="d">${dmy(b.invoice_date)}</div></span>
         <span class="right"><div class="b num">${inr2(b.total)}</div>${b.due > 0.5 ? `<span class="badge out">due ${inr2(b.due)}</span>` : '<span class="badge ok">paid</span>'}</span></button>`).join('')}</div>
-        <p class="small muted" style="text-align:center">Tap a bill to open or WhatsApp it</p>` : '<div class="card empty">No bills yet</div>';
-      el.querySelectorAll('[data-bill]').forEach(b => b.onclick = () => billActions(+b.dataset.bill, b.querySelector('.t').textContent));
+        <p class="small muted" style="text-align:center">Tap a bill to see its details, PDF and WhatsApp</p>` : '<div class="card empty">No bills yet</div>';
+      el.querySelectorAll('[data-bill]').forEach(b => b.onclick = () => go('#/billview/' + b.dataset.bill));
       return;
     }
     el.innerHTML = `<div class="chips">${chipGroup('period', [['month', 'This month'], ['last', 'Last month'], ['fy', 'This year'], ['all', 'All']], period)}</div><div id="lg"><div class="spin"></div></div>`;
@@ -426,7 +414,7 @@ routes.customer = async (id, tabArg) => {
           <div class="row sum"><span class="grow">Bills ${inr2(L.debit)} · Received ${inr2(L.credit)}</span></div>
           <div class="row sum"><span class="grow">Closing balance</span><span class="num ${L.closing > 0.5 ? 'due' : ''}">${inr2(L.closing)}</span></div></div>
           <button class="btn light" id="stmt">${ic('file')}Statement PDF</button>`;
-        lg.querySelectorAll('[data-bill]').forEach(b => b.onclick = () => can('bills.view') && openPdf('bill', +b.dataset.bill));
+        lg.querySelectorAll('[data-bill]').forEach(b => b.onclick = () => can('bills.view') && go('#/billview/' + b.dataset.bill));
         $('#stmt').onclick = e => openPdf('stmt', +id, from, to, e.currentTarget);
       } catch (e) { showError(lg, e, ledger); }
     };
@@ -480,12 +468,17 @@ function itemSheet(it, reload) {
     ${it.brand ? `<div class="kv"><span>Brand</span><span>${esc(it.brand)}</span></div>` : ''}
     <div class="kv"><span>In stock</span><span class="b">${qty(it.qty)} ${esc(it.unit)}</span></div>
     <div class="kv"><span>Selling price (with GST)</span><span>${inr2(it.price)}</span></div>
+    ${it.cost !== null && it.cost !== undefined ? `<div class="kv"><span>Purchase price (with GST)</span><span>${inr2(it.cost)}</span></div>` : ''}
     ${it.mrp > 0 ? `<div class="kv"><span>MRP</span><span>${inr2(it.mrp)}</span></div>` : ''}
     ${it.rack ? `<div class="kv"><span>Rack</span><span>${esc(it.rack)}</span></div>` : ''}
     ${can('items.adjust') ? `<form id="adj" style="margin-top:16px"><div class="field"><span>Change stock</span>${chipGroup('mode', [['in', 'Add +'], ['out', 'Remove −'], ['set', 'Set count']], 'in')}</div>
       <label class="field"><span>Quantity</span><input name="qty" inputmode="decimal" required data-nofocus="1"></label>
       <label class="field"><span>Reason (optional)</span><input name="note" placeholder="Damaged, counted again…"></label>
       <button class="btn" type="submit">Update stock</button></form>` : ''}
+    ${can('items.edit') ? `<form id="prc" style="margin-top:16px"><div style="display:grid;grid-template-columns:${it.cost != null ? '1fr 1fr' : '1fr'};gap:10px">
+        <label class="field"><span>Selling price (with GST)</span><input name="sale" inputmode="decimal" value="${it.price}" required data-nofocus="1"></label>
+        ${it.cost != null ? `<label class="field"><span>Purchase price (with GST)</span><input name="purchase" inputmode="decimal" value="${it.cost}" data-nofocus="1"></label>` : ''}</div>
+      <button class="btn light" type="submit">${ic('edit')}Save prices</button></form>` : ''}
     ${can('items.edit') ? `<form id="lvl" style="margin-top:16px"><label class="field"><span>Alert me when stock falls to</span><input name="level" inputmode="decimal" value="${qty(it.low_at)}" data-nofocus="1"></label>
       <button class="btn light" type="submit">Save alert level</button></form>` : ''}`);
   wireChips(card);
@@ -500,6 +493,7 @@ function itemSheet(it, reload) {
   };
   wire('#adj', 'stock_adjust', r => 'Stock now ' + qty(r.qty) + ' ' + it.unit);
   wire('#lvl', 'low_level', () => 'Alert level saved');
+  wire('#prc', 'item_prices', r => 'Prices saved · selling ' + inr2(r.price) + (r.cost != null ? ' · purchase ' + inr2(r.cost) : ''));
 }
 
 // ---------- purchases (suppliers → purchase bills → lines)
@@ -653,8 +647,8 @@ routes.bills = async () => {
           <span class="grow"><div class="t">${esc(b.no)} <span class="badge ${b.type === 'gst' ? 'ed' : ''}">${b.type === 'gst' ? 'GST' : 'Cash'}</span></div>
           <div class="d">${esc(b.customer)} · ${dmy(b.date)}</div></span>
           <span class="right"><div class="b num">${inr2(b.total)}</div><span class="badge ${b.status === 'paid' ? 'ok' : 'out'}">${b.status}</span></span></button>`).join('')}</div>
-        <p class="small muted" style="text-align:center">Tap a bill to open or WhatsApp it</p>` : '<div class="empty">No bills yet</div>';
-      el.querySelectorAll('[data-bill]').forEach(b => b.onclick = () => billActions(+b.dataset.bill, r.recent.find(x => x.id === +b.dataset.bill)?.no));
+        <p class="small muted" style="text-align:center">Tap a bill to see its details, PDF and WhatsApp</p>` : '<div class="empty">No bills yet</div>';
+      el.querySelectorAll('[data-bill]').forEach(b => b.onclick = () => go('#/billview/' + b.dataset.bill));
     } catch (e) { showError(el, e, load); }
   };
   load();
@@ -737,14 +731,29 @@ routes.bill = async (kind) => {
           if (e.target.closest('[data-chg]')) {   // price (and qty) for this sale, then add
             if (b.nextElementSibling?.classList.contains('pricer')) return;
             el.querySelectorAll('.pricer').forEach(x => x.remove());
-            b.insertAdjacentHTML('afterend', `<form class="pricer"><label><span>Price${type === 'gst' ? ' (with GST)' : ''}</span><input name="p" inputmode="decimal" value="${it.price}"></label>
-              <label class="q"><span>Qty</span><input name="q" inputmode="decimal" value="1"></label><button class="btn" type="submit">${ic('plus', 'sm')}Add</button></form>`);
+            const editP = can('items.edit'), costP = editP && it.cost != null;
+            b.insertAdjacentHTML('afterend', `<form class="pricer"><label><span>Selling price${type === 'gst' ? ' (with GST)' : ''}</span><input name="p" inputmode="decimal" value="${it.price}"></label>
+              <label class="q"><span>Qty</span><input name="q" inputmode="decimal" value="1"></label>
+              ${costP ? `<label class="pp"><span>Purchase price (with GST)</span><input name="c" inputmode="decimal" value="${it.cost}"></label>` : ''}
+              ${editP ? `<label class="keep"><input type="checkbox" name="keep"> Save as the product's price (next bills too)</label>` : ''}
+              <button class="btn" type="submit">${ic('plus', 'sm')}Add</button></form>`);
             const f = b.nextElementSibling; f.p.focus(); f.p.select();
-            f.onsubmit = ev => {
+            f.onsubmit = async ev => {
               ev.preventDefault();
-              const p = parseFloat(f.p.value), q = parseFloat(f.q.value);
+              const p = parseFloat(f.p.value), q = parseFloat(f.q.value), c = f.c ? parseFloat(f.c.value) : NaN;
               if (!(p >= 0) || !(q > 0)) { toast('Enter the price and quantity'); return; }
-              addItem(it, Math.round(p * 100) / 100, q); f.remove(); counted(); toast(it.name + ' added at ' + inr2(p));
+              if (f.c && f.c.value.trim() !== '' && !(c >= 0)) { toast('Enter the purchase price'); return; }
+              const keep = f.keep && f.keep.checked, costChanged = f.c && c >= 0 && Math.abs(c - it.cost) > 0.004;
+              if (keep || costChanged) {   // the product's own prices change too (website, next bills)
+                const btn = $('button[type=submit]', f); busy(btn, true, 'Saving…');
+                try {
+                  const x = await post('item_prices', { item_id: it.id, ctype: B.cust?.type, sale: keep ? p : '', purchase: costChanged ? c : '' });
+                  it.cost = x.cost; if (keep) it.price = Math.round(p * 100) / 100;
+                } catch (e) { toast(e.message); busy(btn, false); return; }
+              }
+              addItem(it, keep ? null : Math.round(p * 100) / 100, q); f.remove(); counted();
+              toast(it.name + ' added at ' + inr2(p) + (keep || costChanged ? ' · product price saved' : ''));
+              if (keep) load($('#pq', card).value.trim());
             };
             return;
           }
@@ -831,6 +840,7 @@ routes.bill = async (kind) => {
       ${can('bills.view') ? `<div class="acts">
         <button class="btn wa" data-a="wa">${ic('chat')}WhatsApp bill</button><button class="btn wa" data-a="wa-r">${ic('chat')}WhatsApp receipt</button>
         <button class="btn light" data-a="open">${ic('file')}Bill PDF</button><button class="btn light" data-a="open-r">${ic('bill')}Receipt</button></div>` : ''}
+      ${can('bills.view') ? `<a class="btn light" href="#/billview/${r.id}" style="margin-bottom:8px">${ic('file')}View bill details</a>` : ''}
       <div class="btns"><a class="btn light" href="#/bill/${kind === 'cash' ? 'cash' : 'gst'}" id="again">${ic('plus')}New bill</a><a class="btn light" href="#/bills">Done</a></div>`;
     main.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
       const a = b.dataset.a, fmt = a.endsWith('-r') ? 'receipt' : '';
@@ -839,6 +849,47 @@ routes.bill = async (kind) => {
     $('#again').onclick = e => { e.preventDefault(); stack.pop(); go('#/bill/' + (kind === 'cash' ? 'cash' : 'gst')); };
   }
   draw();
+};
+
+
+/** One bill: what was sold, totals, paid / pending, then download the GST bill or the receipt, or send either on WhatsApp. */
+routes.billview = async (id) => {
+  const main = frame('bills', { back: true, title: 'Bill' });
+  if (!can('bills.view')) return showError(main, new Error('Your login may not see bills. Ask the admin.'));
+  let r;
+  try { r = await api('bill', { id }); } catch (e) { return showError(main, e, () => routes.billview(id)); }
+  const b = r.bill, gst = b.type === 'gst';
+  const a4 = b.receipt ? 'Receipt (A4)' : gst ? 'GST bill' : 'Cash bill';
+  $('.top h1').innerHTML = esc(b.no) + `<span class="sub">${dmy(b.date)} · ${gst ? 'GST bill' : 'Cash bill'}</span>`;
+  const st = { paid: ['ok', 'Paid'], partial: ['low', 'Part paid'], unpaid: ['out', 'Unpaid'] }[b.status] || ['', b.status];
+  main.innerHTML = `<div class="card" style="margin-top:8px"><div class="billhead"><div style="min-width:0"><div class="small muted">Customer</div>
+        <div class="b">${b.customer_id && can('customers.view') ? `<a href="#/customer/${b.customer_id}">${esc(b.customer)}</a>` : esc(b.customer)}</div>
+        ${b.phone ? `<div class="small muted">${esc(b.phone)}</div>` : ''}${b.note ? `<div class="small muted">${esc(b.note)}</div>` : ''}</div>
+        <div style="text-align:right"><div class="v num">${inr2(b.total)}</div><span class="badge ${st[0]}">${st[1]}</span></div></div></div>
+    <div class="small muted" style="margin:14px 2px 6px;font-weight:600">Download</div>
+    <div class="dl2"><button class="btn" data-a="open">${ic('file')}${esc(a4)} PDF<small>A4 page</small></button>
+      <button class="btn" data-a="open-r">${ic('bill')}Receipt PDF<small>Small slip</small></button></div>
+    <div class="dl2"><button class="btn wa" data-a="wa">${ic('chat')}WhatsApp ${esc(gst && !b.receipt ? 'GST bill' : 'bill')}</button>
+      <button class="btn wa" data-a="wa-r">${ic('chat')}WhatsApp receipt</button></div>
+    <div class="card" style="margin-top:14px"><h2>Items (${r.lines.length})</h2>
+      ${r.lines.map(l => `<div class="kv" style="align-items:flex-start"><span style="color:var(--text);min-width:0"><div style="white-space:normal">${esc(l.name)}</div>
+        <div class="small muted">${l.hsn && gst ? 'HSN ' + esc(l.hsn) + ' · ' : ''}${qty(l.qty)} ${esc(l.unit || '')} × ${inr2(l.rate)}${l.disc ? ' − ' + inr2(l.disc) : ''}${gst ? ' · GST ' + (+l.gst) + '%' : ''}</div></span>
+        <span class="num b">${inr2(l.amount)}</span></div>`).join('') || '<div class="empty">No items</div>'}</div>
+    <div class="card">
+      ${b.discount ? `<div class="kv"><span>Discount</span><span>−${inr2(b.discount)}</span></div>` : ''}
+      ${gst ? `<div class="kv"><span>Taxable value</span><span>${inr2(b.taxable)}</span></div>
+        ${b.igst ? `<div class="kv"><span>IGST</span><span>${inr2(b.igst)}</span></div>` : `<div class="kv"><span>CGST</span><span>${inr2(b.cgst)}</span></div><div class="kv"><span>SGST</span><span>${inr2(b.sgst)}</span></div>`}` : ''}
+      ${Math.abs(b.round) > 0.004 ? `<div class="kv"><span>Round off</span><span>${(b.round > 0 ? '+' : '−') + inr2(Math.abs(b.round))}</span></div>` : ''}
+      <div class="kv total"><span>Total</span><span>${inr2(b.total)}</span></div>
+      <div class="kv"><span>Total paid${b.mode && b.mode !== 'Credit' ? ' · ' + esc(b.mode === 'Bank Transfer' ? 'Bank' : b.mode) : ''}</span><span>${inr2(b.paid)}</span></div>
+      <div class="kv"><span>Pending amount</span><span class="${b.due > 0.5 ? 'due' : ''}">${inr2(b.due)}</span></div>
+      ${b.balance !== null ? `<div class="kv b"><span>${b.balance < -0.5 ? 'Advance with us' : 'Balance amount (all bills)'}</span><span class="${b.balance > 0.5 ? 'due' : ''}">${inr2(Math.abs(b.balance))}</span></div>` : ''}
+      ${r.payments.length ? `<h2 style="margin-top:12px">Payments after the bill</h2>${r.payments.map(p => `<div class="kv"><span>${dmy(p.date)} · ${esc(p.mode)}${p.note ? ' · ' + esc(p.note) : ''}</span><span>${inr2(p.amount)}</span></div>`).join('')}` : ''}
+      ${b.notes ? `<p class="small muted" style="margin:8px 0 0">${esc(b.notes)}</p>` : ''}</div>`;
+  main.querySelectorAll('[data-a]').forEach(x => x.onclick = () => {
+    const a = x.dataset.a, fmt = a.endsWith('-r') ? 'receipt' : '';
+    if (a.startsWith('open')) openPdf('bill', b.id, '', '', x, fmt); else shareBill(b.id, fmt, x);
+  });
 };
 
 // ------------------------------------------------------------------ router
