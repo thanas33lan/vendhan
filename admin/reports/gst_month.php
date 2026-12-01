@@ -88,18 +88,21 @@ $next = date('Y-m', strtotime($M['from'] . ' +1 month'));
 
 <div class="card mb-3"><div class="card-body d-flex flex-wrap gap-2 align-items-center">
   <span class="fw-semibold me-1">Send to accountant:</span>
-  <a class="btn btn-outline-danger" target="_blank" href="<?= $x('report_pdf') ?>"><i class="bi bi-file-earmark-pdf"></i> GST Report PDF</a>
+  <a class="btn btn-outline-danger" href="<?= $x('report_pdf', true) ?>"><i class="bi bi-file-earmark-pdf"></i> GST Report PDF</a>
   <a class="btn btn-outline-success" href="<?= $x('sales_csv') ?>"><i class="bi bi-file-earmark-excel"></i> Sales Excel</a>
   <a class="btn btn-outline-success" href="<?= $x('purchase_csv') ?>"><i class="bi bi-file-earmark-excel"></i> Purchase Excel</a>
   <a class="btn btn-outline-success" href="<?= $x('hsn_csv') ?>"><i class="bi bi-file-earmark-excel"></i> HSN Excel</a>
   <span class="vr mx-1"></span>
+  <button type="button" class="btn btn-primary" id="gstZip" data-month="<?= e($M['ym']) ?>" onclick="gstZip(this)" title="Every file of <?= e($M['label']) ?> in one ZIP — Excel registers, GST report<?= can('reports.export') ? ', GSTR-1 / GSTR-3B' : '' ?> and the sales bills PDF (ticked bills). You can share it with the auditor as a link."><i class="bi bi-file-earmark-zip"></i> Download all (ZIP)</button>
   <?php if ($sales && !$open): ?>
-  <a class="btn btn-danger" id="auditorPdf" href="<?= $x('bills_pdf', true) ?>" data-base="<?= $x('bills_pdf', true) ?>" onclick="return auditorPdf(this)"><i class="bi bi-files"></i> Sales Bills PDF (auditor) · <span class="js-picked"><?= count($sales) ?></span> of <?= count($sales) ?></a>
+  <a class="btn btn-danger" id="auditorPdf" href="<?= $x('bills_pdf', true) ?>" data-base="<?= $x('bills_pdf', true) ?>" data-month="<?= e($M['ym']) ?>" onclick="return auditorPdf(this)"><i class="bi bi-files"></i> Sales Bills PDF (auditor) · <span class="js-picked"><?= count($sales) ?></span> of <?= count($sales) ?></a>
   <?php else: ?>
   <button class="btn btn-danger" disabled title="<?= $sales ? 'Close the open day bill first' : 'No GST sales bills this month' ?>"><i class="bi bi-files"></i> Sales Bills PDF (auditor)</button>
   <?php endif; ?>
   <div class="small text-muted w-100">The auditor PDF has the full sales register of <?= e($M['label']) ?> first (every bill and the month's totals), then the bill copies
-    <strong>ticked in the Sales tab</strong> (all by default). It is made when you click, downloaded to your computer, and is <strong>not kept on the server</strong>.</div>
+    <strong>ticked in the Sales tab</strong> (all by default). It is made in the background — watch it in <i class="bi bi-file-earmark-arrow-down"></i> <strong>Exports</strong> at the top, and keep working meanwhile —
+    then downloads by itself. The server keeps it only until you clear it (at most one hour). <strong>Download all (ZIP)</strong> puts every file of the month
+    in one ZIP; in Exports, <i class="bi bi-link-45deg"></i> <strong>Share a link with the auditor</strong> gives a secret link they can open without signing in (valid 7 days, stop it any time).</div>
 </div></div>
 
 <ul class="nav nav-tabs" role="tablist">
@@ -192,9 +195,15 @@ function pickCount() {
 }
 picks.forEach(c => c.addEventListener('change', pickCount));
 pickAll?.addEventListener('change', () => { picks.forEach(c => c.checked = pickAll.checked); pickCount(); });
+function gstZip(b) {
+  if (!window.Exports) return;
+  Exports.start({ kind: 'gst_zip', month: b.dataset.month, skip: picks.filter(c => !c.checked).map(c => c.value).join(',') });
+}
 function auditorPdf(a) {
   const skip = picks.filter(c => !c.checked).map(c => c.value);
   if (skip.length === picks.length) return false;
+  // made in the background with progress (top-bar Exports panel); the plain link below is the fallback
+  if (window.Exports) { Exports.start({ kind: 'gst_bills', month: a.dataset.month, skip: skip.join(',') }); return false; }
   a.href = a.dataset.base + (skip.length ? '&skip=' + encodeURIComponent(skip.join(',')) : '');
   const html = a.innerHTML;
   a.classList.add('disabled'); a.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Making PDF…';

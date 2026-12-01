@@ -286,3 +286,19 @@ function gstr1_zip(array $g): string
     @unlink($tmp);
     return $bytes;
 }
+
+const GSTR3B_CSV_HEAD = ['Table', 'Taxable value', 'IGST', 'CGST', 'SGST'];
+
+/** GSTR-3B as CSV rows (the GST Returns download and the "all GST files" ZIP). */
+function gstr3b_csv_rows(array $B): array
+{
+    $rows = [['3.1(a) Outward taxable supplies', $B['out']['taxable'], $B['out']['igst'], $B['out']['cgst'], $B['out']['sgst']],
+             ['3.1(c) Nil rated / exempted', $B['nil']['taxable'], 0, 0, 0]];
+    foreach ($B['inter'] as $r) $rows[] = ['3.2 Unregistered persons — ' . gstr_pos($r['pos']), round($r['taxable'], 2), round($r['igst'], 2), '', ''];
+    $rows[] = ['4(A)(5) All other ITC (purchases)', '', $B['purchases']['igst'], $B['purchases']['cgst'], $B['purchases']['sgst']];
+    $rows[] = ['4(B)(2) ITC reversed (purchase returns)', '', $B['debit_notes']['igst'], $B['debit_notes']['cgst'], $B['debit_notes']['sgst']];
+    $rows[] = ['4(C) Net ITC available', '', $B['itc']['igst'], $B['itc']['cgst'], $B['itc']['sgst']];
+    $rows[] = ['Tax payable in cash', '', $B['cash']['igst'], $B['cash']['cgst'], $B['cash']['sgst']];
+    $rows[] = ['Credit carried forward', '', $B['carry']['igst'], $B['carry']['cgst'], $B['carry']['sgst']];
+    return $rows;
+}

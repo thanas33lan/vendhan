@@ -337,6 +337,18 @@ document.addEventListener('DOMContentLoaded', () => {
               </a>
             </li>
             <?php endif; ?>
+            <?php /* Exports panel (assets/js/exports.js): every download goes through it; shown once there is one */ ?>
+            <li class="nav-item dropdown me-2 d-none" id="expNav">
+              <a class="nav-link position-relative" href="#" id="expBtn" role="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Exports" aria-label="Exports">
+                <i class="bi bi-file-earmark-arrow-down"></i><span class="exp-dot d-none"></span>
+              </a>
+              <div class="dropdown-menu dropdown-menu-end exp-menu p-0" aria-labelledby="expBtn">
+                <div class="d-flex justify-content-between align-items-center px-3 py-2 border-bottom"><b>Exports</b><a href="#" class="small" id="expClear">Clear all</a></div>
+                <div id="expList"></div>
+              </div>
+            </li>
+            <script>window.EXPORTS_URL = <?= json_encode(url('admin/api/exports.php')) ?>;</script>
+            <script src="<?= url('assets/js/exports.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/exports.js') ?>" defer></script>
             <?php if (edition_has('voice')): ?>
             <li class="nav-item me-2"><a class="nav-link nav-voice" href="#" id="voiceBtn" title="Voice control (Alt+V)" aria-label="Voice control"><i class="bi bi-mic-fill"></i></a></li>
             <?php endif; ?>

@@ -201,22 +201,89 @@ function gst_send_csv(string $filename, array $head, array $rows, ?array $foot =
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="' . $filename . '"');
     header('Cache-Control: private, no-store');
-    $out = fopen('php://output', 'w');
-    fwrite($out, "\xEF\xBB\xBF");   // BOM so Excel reads ₹ / Tamil names as UTF-8
+    echo gst_csv_string($head, $rows, $foot);
+}
+
+/** CSV text with a BOM so Excel reads ₹ / Tamil names as UTF-8. */
+function gst_csv_string(array $head, array $rows, ?array $foot = null): string
+{
+    $out = fopen('php://temp', 'w+');
+    fwrite($out, "\xEF\xBB\xBF");
     fputcsv($out, $head, ',', '"', '');
     foreach ($rows as $r) fputcsv($out, $r, ',', '"', '');
     if ($foot) fputcsv($out, $foot, ',', '"', '');
+    rewind($out);
+    $csv = stream_get_contents($out);
     fclose($out);
+    return $csv;
+}
+
+/** File name tag of a month, e.g. "nov_2026". */
+function gst_file_tag(array $M): string
+{
+    return strtolower(date('M_Y', strtotime($M['from'])));
+}
+
+/**
+ * One GST Monthly download as [file name, bytes, content type].
+ * $what: sales_csv | purchase_csv | hsn_csv | report_pdf  (the auditor bills PDF is gst_auditor_pdf).
+ */
+function gst_file(string $what, array $M): array
+{
+    require_once APP_ROOT . '/includes/invoice_pdf.php';
+    $tag = gst_file_tag($M);
+    $co = pdf_slug(company_name());
+    $d = fn($x) => date('d/m/Y', strtotime($x));
+    $n = fn($x) => number_format((float) $x, 2, '.', '');
+    if ($what === 'sales_csv') {
+        $rows = gst_sales_register($M['from'], $M['to']);
+        $t = gst_totals($rows);
+        return ["{$co}_gst_sales_{$tag}.csv", gst_csv_string(
+            ['GSTIN of buyer', 'Trade name', 'Legal name', 'Invoice number', 'Invoice Date', 'Type', 'Place of supply', 'Invoice Value', 'Taxable Value', 'Central Tax', 'State/UT Tax', 'Integrated Tax', 'Note'],
+            array_merge(
+                array_map(fn($r) => [$r['gstin'], $r['name'], $r['legal_name'] ?? '', $r['invoice_no'], $d($r['date']), $r['b2b'] ? 'B2B' : 'B2C', $r['pos'],
+                                     $n($r['value']), $n($r['taxable']), $n($r['cgst']), $n($r['sgst']), $n($r['igst']),
+                                     $r['late'] ? 'Previous-period bill (' . date('M Y', strtotime($r['date'])) . ')' : ''], $rows),
+                // months with late bills: subtotal of the month's own bills and of the previous-period bills, before the TOTAL
+                array_map(fn($lbl, $s) => ['', 'SUBTOTAL', '', $lbl, '', '', '', $n($s['value']), $n($s['taxable']), $n($s['cgst']), $n($s['sgst']), $n($s['igst']), ''],
+                          array_keys($sub = gst_sales_subtotals($rows, $M['label'])), $sub)),
+            ['', 'TOTAL', '', count($rows) . ' bills', '', '', '', $n($t['value']), $n($t['taxable']), $n($t['cgst']), $n($t['sgst']), $n($t['igst']), '']), 'text/csv; charset=utf-8'];
+    }
+    if ($what === 'purchase_csv') {
+        $rows = gst_purchase_register($M['from'], $M['to']);
+        $t = gst_totals($rows);
+        return ["{$co}_gst_purchase_{$tag}.csv", gst_csv_string(
+            ['GSTIN of supplier', 'Trade/Legal name', 'Invoice number', 'Invoice Date', 'Invoice Value', 'Taxable Value', 'Central Tax', 'State/UT Tax', 'Integrated Tax'],
+            array_map(fn($r) => [$r['gstin'], $r['name'], $r['bill_no'], $d($r['date']), $n($r['value']), $n($r['taxable']), $n($r['cgst']), $n($r['sgst']), $n($r['igst'])], $rows),
+            ['', 'TOTAL', count($rows) . ' bills', '', $n($t['value']), $n($t['taxable']), $n($t['cgst']), $n($t['sgst']), $n($t['igst'])]), 'text/csv; charset=utf-8'];
+    }
+    if ($what === 'hsn_csv') {
+        $rows = gst_hsn_summary($M['from'], $M['to']);
+        return ["{$co}_gst_hsn_{$tag}.csv", gst_csv_string(
+            ['HSN', 'UQC', 'Total Quantity', 'Total Value', 'Rate', 'Taxable Value', 'Central Tax', 'State/UT Tax', 'Integrated Tax'],
+            array_map(fn($r) => [$r['hsn'], strtoupper($r['uqc']), (float) $r['qty'], $n($r['value']), (float) $r['rate'], $n($r['taxable']), $n($r['cgst']), $n($r['sgst']), $n($r['igst'])], $rows)), 'text/csv; charset=utf-8'];
+    }
+    if ($what === 'report_pdf') return ["{$co}_gst_report_{$tag}.pdf", gst_pdf_render(gst_report_html($M))->output(), 'application/pdf'];
+    throw new RuntimeException('Unknown export.');
 }
 
 /**
  * Build one PDF of the month's sales GST bills for the auditor: the full sales register first (every bill and the
  * month's totals, always complete), then the bill copies — all of them, or all except the $skip keys (gst_row_key).
- * Joined in memory and returned as bytes, so nothing stays on disk.
+ * Joined in memory and returned as bytes, so nothing stays on disk. The background export (includes/exports.php)
+ * builds the same PDF step by step from gst_auditor_plan / gst_auditor_cover / gst_auditor_bill.
  */
 function gst_auditor_pdf(array $M, array $skip = []): string
 {
-    require_once APP_ROOT . '/includes/invoice_pdf.php';
+    $plan = gst_auditor_plan($M, $skip);
+    $pdfs = [gst_auditor_cover($M, $plan['left'])];
+    foreach ($plan['keys'] as $k) $pdfs[] = gst_auditor_bill($k);
+    return gst_join_pdfs($pdfs);
+}
+
+/** Which bills go in the auditor PDF: ['keys' => row keys to attach, in order, 'left' => invoice nos not attached]. */
+function gst_auditor_plan(array $M, array $skip = []): array
+{
     $all = gst_sales_register($M['from'], $M['to']);
     if (!$all) throw new RuntimeException('No GST sales bills in ' . $M['label'] . '.');
     $skip = array_flip($skip);
@@ -225,13 +292,29 @@ function gst_auditor_pdf(array $M, array $skip = []): string
     if ($open = array_filter($rows, fn($r) => $r['open'])) {
         throw new RuntimeException('Close the day bill ' . implode(', ', array_column($open, 'invoice_no')) . ' first — its GST bill is not final yet.');
     }
+    $left = array_filter($all, fn($r) => isset($skip[gst_row_key($r)]));
+    return ['keys' => array_map('gst_row_key', $rows), 'left' => array_values(array_column($left, 'invoice_no'))];
+}
+
+/** The register page in front of the bills (PDF bytes). */
+function gst_auditor_cover(array $M, array $left = []): string
+{
+    return gst_pdf_render(gst_report_html($M, ['sales'], true, $left))->output();
+}
+
+/** One bill copy (PDF bytes) by its row key, e.g. "invoice:12" or "day_bill:5". */
+function gst_auditor_bill(string $key): string
+{
+    require_once APP_ROOT . '/includes/invoice_pdf.php';
+    if (!preg_match('/^(invoice|day_bill):(\d+)$/', $key, $m)) throw new RuntimeException('Unknown bill.');
+    [, $bytes] = $m[1] === 'day_bill' ? day_bill_pdf_bytes((int) $m[2]) : invoice_pdf_saved((int) $m[2]);
+    return $bytes;
+}
+
+/** Join PDFs in PHP (Hostinger has exec / shell_exec off); pdfunite only as a fallback where the server allows it. */
+function gst_join_pdfs(array $pdfs): string
+{
     require_once APP_ROOT . '/includes/pdf_join.php';
-    $left = array_values(array_filter($all, fn($r) => isset($skip[gst_row_key($r)])));
-    $pdfs = [gst_pdf_render(gst_report_html($M, ['sales'], true, $left ? array_column($left, 'invoice_no') : []))->output()];
-    foreach ($rows as $r) {
-        [, $pdfs[]] = $r['kind'] === 'day_bill' ? day_bill_pdf_bytes($r['id']) : invoice_pdf_saved($r['id']);
-    }
-    // joined in PHP (Hostinger has exec / shell_exec off); pdfunite only as a fallback where the server allows it
     try {
         return pdf_join($pdfs);
     } catch (RuntimeException $e) {
@@ -359,6 +442,9 @@ function gst_report_html(array $M, array $parts = ['summary', 'sales', 'purchase
   <?php if ($cover): ?><p class="muted"><?= $notAttached
       ? 'Bill copies attached: ' . (count($sales) - count($notAttached)) . ' of ' . count($sales) . ', in this order. Not attached: ' . e(implode(', ', $notAttached)) . '.'
       : 'The ' . count($sales) . ' GST bills listed above follow, in this order.' ?></p><?php endif; ?>
+  <?php if ($cover): foreach (array_filter($sales, fn($r) => $r['late']) as $r): ?>
+  <p class="muted"><b><?= e($r['invoice_no']) ?></b> was billed on <?= $d($r['date']) ?> (<?= date('F Y', strtotime($r['date'])) ?>) and is reported in <?= e($M['label']) ?>, because the <?= date('F Y', strtotime($r['date'])) ?> return was already filed when it was entered.</p>
+  <?php endforeach; endif; ?>
 <?php endif; ?>
 
 <?php if (in_array('purchase', $parts, true)): ?>

@@ -871,6 +871,43 @@ test('filed months: late bill reported in the month it was entered; the filed mo
     ok(str_starts_with($all, '%PDF-') && $pages >= count($dec) - count($openKeys) + 1, "auditor PDF joined without pdfunite ($pages pages)");
     require_once APP_ROOT . '/includes/pdf_join.php';
     throws(RuntimeException::class, fn() => pdf_join(['not a pdf']), 'not a PDF');
+    ok(str_contains($cov, 'LTB2031-32/12LT009</b> was billed on 15-Oct-2031 (October 2031) and is reported in December 2031'), 'cover explains the late bill');
+    // background export: started, stepped to the end, the PDF kept for download, other users cannot see it
+    require_once APP_ROOT . '/includes/exports.php';
+    foreach (export_list(777001) as $old) export_delete($old['id']);   // left by an earlier failed run
+    $job = export_start_gst_bills(777001, $Dec, $openKeys);
+    eq($job['total'], count($dec) - count($openKeys) + 1, 'export job: register + bills');
+    ok(export_get($job['id'], 777002) === null && !export_list(777002), 'export job hidden from another user');
+    for ($i = 0; $i < 50 && ($j = export_step($job['id'], 777001))['status'] === 'running'; $i++);
+    eq($j['status'], 'ready', 'export job finished: ' . $j['error']);
+    eq($j['done'], $j['total'], 'export job counted every part');
+    $res = export_dir($job['id']) . '/result';
+    ok(is_file($res) && preg_match_all('/\/Type\s*\/Page(?![a-z])/', file_get_contents($res)) === $pages, 'export job PDF has the same pages');
+    ok(!glob(export_dir($job['id']) . '/part_*'), 'export job parts removed after joining');
+    export_delete($job['id']);
+    ok(!is_dir(export_dir($job['id'])) && !export_list(777001), 'export job deleted');
+    throws(RuntimeException::class, fn() => export_dir('../etc'), 'Unknown export');
+    // all GST files in one ZIP, then shared as a secret link
+    $job = export_start_gst_zip(777001, $Dec, $openKeys, true);
+    for ($i = 0; $i < 80 && ($j = export_step($job['id'], 777001))['status'] === 'running'; $i++);
+    eq($j['status'], 'ready', 'zip job finished: ' . $j['error']);
+    $z = new ZipArchive(); $z->open(export_dir($job['id']) . '/result');
+    $names = []; for ($i = 0; $i < $z->numFiles; $i++) $names[] = $z->getNameIndex($i);
+    ok(count(array_filter($names, fn($n) => preg_match('/_gst_(sales|purchase|hsn)_dec_2031\.csv$|_gst_report_dec_2031\.pdf$|^GSTR1_.*\.zip$|^GSTR3B_.*\.csv$|_sales_gst_bills_dec_2031\.pdf$/', $n))) === 7, 'zip has the 7 files: ' . implode(', ', $names));
+    ok(str_starts_with($z->getFromName(array_values(array_filter($names, fn($n) => str_ends_with($n, '_sales_gst_bills_dec_2031.pdf')))[0]), '%PDF-'), 'zip bills PDF is a PDF');
+    $z->close();
+    $sh = export_share($job['id'], 777001);
+    ok(export_share_find($sh['token'])['hash'] === $sh['hash'] && export_share_find(str_repeat('0', 48)) === null && export_share_find('x') === null, 'share found by its token only');
+    ok(filesize(export_share_file($sh)) === $j['size'] && count(export_shares(777001)) === 1 && !export_shares(777002), 'share kept for its owner');
+    throws(RuntimeException::class, fn() => export_share($job['id'], 777002), 'Only a finished export');
+    export_delete($job['id']);
+    ok(export_share_find($sh['token']) !== null, 'share outlives the export job');
+    $exp = json_decode(file_get_contents(export_share_dir() . "/{$sh['hash']}.json"), true); $exp['expires'] = time() - 1;
+    file_put_contents(export_share_dir() . "/{$sh['hash']}.json", json_encode($exp));
+    ok(export_share_find($sh['token']) === null && !is_file(export_share_file($sh)), 'expired share removed');
+    $job = export_start_gst_zip(777001, $Dec, array_map('gst_row_key', $dec), false);   // no bills ticked: still the other files
+    eq(count($job['tasks']), 4, 'zip without bills or GSTR: 4 files');
+    export_delete($job['id']);
     ok(in_array('9999', array_column(gst_hsn_summary($Dec['from'], $Dec['to']), 'hsn'), true), 'HSN summary of December');
     ok(!in_array('9999', array_column(gst_hsn_summary($Oct['from'], $Oct['to']), 'hsn'), true), 'not in October HSN');
     eq(array_sum(array_column(gst_rate_summary('sales', $Dec['from'], $Dec['to']), 'cgst')) >= 90, true, 'rate-wise of December');
@@ -879,6 +916,7 @@ test('filed months: late bill reported in the month it was entered; the filed mo
 
 /* ---------------------------------------------------------------- cleanup */
 exec('rm -rf ' . escapeshellarg(INVOICE_PDF_DIR));
+@rmdir(sys_get_temp_dir() . '/vendhan_exports_' . substr(sha1(APP_ROOT), 0, 12));   // export jobs folder (empty by now)
 array_map('unlink', glob(BILL_STORAGE_DIR . '/*') ?: []);
 @rmdir(BILL_STORAGE_DIR);
 db()->exec('DROP DATABASE IF EXISTS vendhan_test');
