@@ -2091,3 +2091,6 @@ Row {n}: missing name	வரி {n}: பெயர் இல்லை
 Bill language (PDF bills and receipts)	பில் மொழி (PDF பில்கள் மற்றும் ரசீதுகள்)
 Labels, totals and amount in words in Tamil. Customer and product names print as typed. Your own Declaration / Terms print as typed — type them in Tamil if you want.	லேபிள்கள், மொத்தங்கள் மற்றும் எழுத்தில் தொகை தமிழில். வாடிக்கையாளர் மற்றும் பொருள் பெயர்கள் தட்டச்சு செய்தபடியே அச்சிடப்படும். உங்கள் உறுதிமொழி / விதிமுறைகள் தட்டச்சு செய்தபடியே — வேண்டுமானால் தமிழில் தட்டச்சு செய்யவும்.
 and upload it here. Format the	பின் இங்கே பதிவேற்றவும். இந்த நெடுவரிசைகளை
+Total paid	மொத்தம் செலுத்தியது
+Balance amount	மீதித் தொகை
+(all bills)	(அனைத்து பில்களும்)

@@ -433,6 +433,14 @@ function vendor_credit(string $inner = '', string $class = 'vendor-credit', stri
          . ($inner !== '' ? $inner : 'Software by ' . VENDOR_NAME) . '</a>';
 }
 
+/** The Android app (Billora) for this shop: put the APK at downloads/billora.apk (not in git) and app.php serves it. */
+const APP_APK_FILE = 'downloads/billora.apk';
+function app_apk_url(): ?string
+{
+    $f = APP_ROOT . '/' . APP_APK_FILE;
+    return is_file($f) ? url('app.php') . '?v=' . filemtime($f) : null;
+}
+
 /** One centred "Software by CodeWeMedia" line for the stand-alone pages (sign-in, set-up, licence, lock, share). */
 function vendor_credit_line(): string
 {

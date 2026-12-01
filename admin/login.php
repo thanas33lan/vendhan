@@ -61,6 +61,10 @@ $gear = fn(int $teeth, float $ro, float $ri) => '<svg viewBox="0 0 300 300" aria
     </div>
     <button type="submit" class="btn btn-p" id="goBtn"><i class="bi bi-arrow-repeat spin-i"></i>Sign in <i class="bi bi-arrow-right go-i"></i></button>
     <div class="auth-foot"><i class="bi bi-lock-fill"></i> Staff only &middot; ask the owner for a login</div>
+    <?php if ($apk = app_apk_url()): ?>
+    <a class="app-get" href="<?= e($apk) ?>" download>
+      <i class="bi bi-android2"></i><span><b>Get the Android app</b><small>Billora · bills, dues and stock on your phone</small></span><i class="bi bi-download"></i></a>
+    <?php endif; ?>
   </form>
   <?= vendor_credit_line() ?>
 </main>

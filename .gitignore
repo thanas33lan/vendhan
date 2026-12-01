@@ -13,6 +13,9 @@ assets/uploads/*
 *.pdf
 backups/
 
+# ---- Android app download (uploaded to each site: downloads/billora.apk)
+downloads/
+
 # ---- Dependencies (run: composer install)
 vendor/
 

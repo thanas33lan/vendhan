@@ -172,6 +172,17 @@ function pdf_sig(string $what, int $tid, int $exp): string
     return hash_hmac('sha256', "$what|$tid|$exp", $th);
 }
 
+/** Signed link to a bill / receipt / statement PDF, valid MOBILE_PDF_MINUTES. */
+function pdf_url(string $what, int $id, int $tid, string $from = '', string $to = '', bool $receipt = false): string
+{
+    $exp = time() + MOBILE_PDF_MINUTES * 60;
+    $receipt = $receipt && $what === 'bill';
+    $key = $what === 'stmt' ? "stmt:$id:$from:$to" : "bill:$id" . ($receipt ? ':receipt' : '');
+    $qs = ['a' => 'pdf', 'w' => $what, 'id' => $id, 'tid' => $tid, 'exp' => $exp] + ($what === 'stmt' ? ['from' => $from, 'to' => $to] : [])
+        + ($receipt ? ['fmt' => 'receipt'] : []) + ['sig' => pdf_sig($key, $tid, $exp)];
+    return self_base() . 'admin/api/mobile.php?' . http_build_query($qs);
+}
+
 function clean_date($v): string { return preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) && strtotime((string) $v) ? (string) $v : ''; }
 
 // ============================================================================================ actions
@@ -207,7 +218,8 @@ try {
     if ($a === 'pdf') {
         $tid = (int) get('tid'); $exp = (int) get('exp'); $what = (string) get('w'); $id = (int) get('id');
         $from = clean_date(get('from')); $to = clean_date(get('to'));
-        $key = $what === 'stmt' ? "stmt:$id:$from:$to" : "bill:$id";
+        $fmt = get('fmt') === 'receipt' ? 'receipt' : '';
+        $key = $what === 'stmt' ? "stmt:$id:$from:$to" : "bill:$id" . ($fmt ? ':receipt' : '');
         if ($exp < time() || !hash_equals(pdf_sig($key, $tid, $exp), (string) get('sig'))) { http_response_code(403); exit('This link has expired. Open it again from the app.'); }
         $uid = (int) scalar("SELECT t.user_id FROM mobile_tokens t JOIN users u ON u.id = t.user_id AND u.active = 1 WHERE t.id = ?", [$tid]);
         if (!$uid) { http_response_code(403); exit('Please sign in again in the app.'); }
@@ -220,6 +232,7 @@ try {
             require APP_ROOT . '/admin/customers/statement_pdf.php';
         } else {
             mobile_need('bills.view');
+            if ($fmt) $_GET['fmt'] = 'receipt';
             require APP_ROOT . '/admin/invoices/pdf.php';
         }
         exit;
@@ -240,14 +253,35 @@ try {
 
     case 'pdf_link':
         $what = in('w') === 'stmt' ? 'stmt' : 'bill';
-        $id = (int) in('id');
-        $from = clean_date(in('from')); $to = clean_date(in('to'));
         mobile_need($what === 'stmt' ? 'customers.view' : 'bills.view');
-        $exp = time() + MOBILE_PDF_MINUTES * 60;
-        $key = $what === 'stmt' ? "stmt:$id:$from:$to" : "bill:$id";
-        $qs = ['a' => 'pdf', 'w' => $what, 'id' => $id, 'tid' => $U['tid'], 'exp' => $exp] + ($what === 'stmt' ? ['from' => $from, 'to' => $to] : [])
-            + ['sig' => pdf_sig($key, (int) $U['tid'], $exp)];
-        out(['ok' => true, 'url' => self_base() . 'admin/api/mobile.php?' . http_build_query($qs)]);
+        out(['ok' => true, 'url' => pdf_url($what, (int) in('id'), (int) $U['tid'], clean_date(in('from')), clean_date(in('to')), in('fmt') === 'receipt')]);
+
+    case 'bill_share':   // a bill / receipt to send on WhatsApp: PDF link (the app attaches the file), message and phone
+        mobile_need('bills.view');
+        $inv = one("SELECT * FROM invoices WHERE id = ?", [(int) in('id')]);
+        if (!$inv) fail('Bill not found.', 404);
+        require_once APP_ROOT . '/includes/day_bill.php';
+        $receipt = in('fmt') === 'receipt';
+        $paid = invoice_paid_total((int) $inv['id']);
+        $due = max(0, round((float) $inv['total'] - $paid, 2));
+        $cid = (int) $inv['customer_id'];
+        $walkin = !$cid || $cid === direct_customer_id();
+        $bal = $walkin ? null : round(customer_balance($cid), 2);
+        $c = $cid ? one("SELECT whatsapp, phone FROM customers WHERE id = ?", [$cid]) : null;
+        $phone = preg_replace('/\D+/', '', (string) ($c['whatsapp'] ?? '') ?: (string) ($c['phone'] ?? '') ?: (string) $inv['customer_phone']);
+        if (strlen($phone) === 10) $phone = '91' . $phone;
+        $rs = fn($n) => 'Rs. ' . money($n);
+        $lines = [($walkin ? 'Dear Customer' : 'Dear ' . $inv['customer_name']) . ',',
+                  'Thank you for shopping at ' . company_name() . '.',
+                  ($receipt ? 'Receipt' : 'Bill') . ' ' . $inv['invoice_no'] . ' · ' . date('d-M-Y', strtotime($inv['invoice_date'])),
+                  'Bill total: ' . $rs($inv['total']),
+                  'Total paid: ' . $rs($paid),
+                  'Pending amount: ' . $rs($due)];
+        if ($bal !== null) $lines[] = ($bal < -0.009 ? 'Advance with us: ' : 'Balance amount (all bills): ') . $rs(abs($bal));
+        out(['ok' => true, 'url' => pdf_url('bill', (int) $inv['id'], (int) $U['tid'], '', '', $receipt),
+             'file' => preg_replace('/[^A-Za-z0-9_-]+/', '_', $inv['invoice_no']) . ($receipt ? '_receipt' : '') . '.pdf',
+             'phone' => strlen($phone) >= 11 ? $phone : '', 'text' => implode("\n", $lines),
+             'total' => fnum($inv['total']), 'paid' => fnum($paid), 'due' => fnum($due), 'balance' => $bal]);
 
     // ------------------------------------------------------------------------- dashboard
     case 'dashboard':
@@ -468,7 +502,8 @@ try {
             $pdo->commit();
         } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
         if (!$dayBill) { try { require_once APP_ROOT . '/includes/invoice_pdf.php'; save_invoice_pdf((int) $invId); } catch (Throwable $e) { /* made on first open */ } }
-        out(['ok' => true, 'id' => (int) $invId, 'no' => $invNo, 'total' => fnum($total), 'paid' => fnum($paid), 'receipt' => (bool) $dayBill,
+        $bal = $custId && $custId !== direct_customer_id() ? round(customer_balance($custId), 2) : null;
+        out(['ok' => true, 'id' => (int) $invId, 'no' => $invNo, 'total' => fnum($total), 'paid' => fnum($paid), 'receipt' => (bool) $dayBill, 'balance' => $bal,
              'notes' => array_values(array_filter([
                  $warn ? 'Serial numbers: ' . implode(' · ', $warn) : null,
                  $free ? 'Give free: ' . implode(', ', array_map(fn($f) => $f[0] . ' × ' . qty_fmt($f[1]), $free)) : null]))]);

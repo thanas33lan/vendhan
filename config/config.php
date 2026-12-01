@@ -39,7 +39,7 @@ if (defined('VENDHAN_BASE_URL')) {
     }
 }
 
-define('APP_NAME', 'Billing');   // only until the shop name is set (installer / Settings) — no brand name on a new site
+define('APP_NAME', 'Billora');   // only until the shop name is set (installer / Settings) — no brand name on a new site
 
 date_default_timezone_set('Asia/Kolkata');
 

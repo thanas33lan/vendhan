@@ -337,6 +337,12 @@ document.addEventListener('DOMContentLoaded', () => {
               </a>
             </li>
             <?php endif; ?>
+            <?php if (($apk = app_apk_url()) && can('mobile.use')): ?>
+            <li class="nav-item me-2">
+              <a class="nav-link d-flex align-items-center gap-1" href="<?= e($apk) ?>" download title="Get the Android app (Billora)" aria-label="Get the Android app">
+                <i class="bi bi-phone"></i><span class="small d-none d-xl-inline">Get the app</span></a>
+            </li>
+            <?php endif; ?>
             <?php /* Exports panel (assets/js/exports.js): every download goes through it; shown once there is one */ ?>
             <li class="nav-item dropdown me-2 d-none" id="expNav">
               <a class="nav-link position-relative" href="#" id="expBtn" role="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Exports" aria-label="Exports">

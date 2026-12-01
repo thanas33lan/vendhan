@@ -258,7 +258,7 @@ $dbBar = $hasConfig && !$connErr && !$reqFail && $step > 0
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Setup · Billing</title>
+<title>Setup · Billora</title>
 <link rel="stylesheet" href="<?= $HU ?>css/core/libs.min.css">
 <link rel="stylesheet" href="<?= $HU ?>css/hope-ui.min.css?v=4.0.0">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">

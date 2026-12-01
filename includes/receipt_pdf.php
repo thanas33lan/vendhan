@@ -133,6 +133,12 @@ function receipt_pdf_html_en(int $id, float $pageH = 0, bool $noGst = false): st
     }
     $paid = invoice_paid_total($id);
     $due  = max(0, round($inv['total'] - $paid, 2));
+    // the customer's whole balance (all bills, payments, returns) as of now; not for walk-in / day-bill sales
+    $balAll = null;
+    if ($inv['customer_id'] && empty($inv['day_bill_id'])) {
+        require_once APP_ROOT . '/includes/day_bill.php';
+        if ((int) $inv['customer_id'] !== direct_customer_id()) $balAll = round(customer_balance((int) $inv['customer_id']), 2);
+    }
     require_once APP_ROOT . '/includes/upi.php';
     $pay  = invoice_upi_qr($inv);   // UPI QR for the balance due (null when paid / no UPI ID)
 
@@ -222,9 +228,10 @@ function receipt_pdf_html_en(int $id, float $pageH = 0, bool $noGst = false): st
   <table class="grand"><tr><td>TOTAL <span class="small" style="font-weight:normal">(<?= count($items) ?> item<?= count($items) === 1 ? '' : 's' ?>)</span></td><td class="r">Rs. <?= $m($inv['total']) ?></td></tr></table>
   <table>
     <tr><td>Payment</td><td class="r"><?= $due <= 0.009 ? e($inv['payment_mode'] ?: 'Cash') : ($paid > 0 ? 'Part paid' : 'Credit') ?></td></tr>
-    <?php if ($due > 0.009): ?>
-      <?php if ($paid > 0): ?><tr><td>Paid</td><td class="r"><?= $m($paid) ?></td></tr><?php endif; ?>
-      <tr><td class="b">Balance Due</td><td class="r b"><?= $m($due) ?></td></tr>
+    <tr><td>Total paid</td><td class="r"><?= $m($paid) ?></td></tr>
+    <tr><td class="b">Pending amount</td><td class="r b"><?= $m($due) ?></td></tr>
+    <?php if ($balAll !== null): ?>
+      <tr class="grand"><td><?= $balAll < -0.009 ? 'Advance with us' : 'Balance amount' ?> <span class="small" style="font-weight:normal">(all bills)</span></td><td class="r">Rs. <?= $m(abs($balAll)) ?></td></tr>
     <?php endif; ?>
   </table>
   <?php if ($pay): ?>

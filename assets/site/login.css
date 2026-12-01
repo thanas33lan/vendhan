@@ -140,3 +140,11 @@ html[data-theme="dark"] .auth-err { color: #fca5a5; }
 /* language switch sits beside the theme button */
 .auth-top .site-lang { margin-left: auto; margin-right: 8px; }
 @media (max-width: 991px) { .auth-top .lang-switch { background: rgba(255, 255, 255, .15); border-color: rgba(255, 255, 255, .25); } .auth-top .lang-switch a:not(.on) { color: rgba(255, 255, 255, .9); } }
+
+/* "Get the Android app" (shown when the site has downloads/billora.apk) */
+.app-get { margin-top: 16px; display: flex; align-items: center; gap: .75rem; padding: .7rem .9rem; border-radius: 14px; text-decoration: none; color: inherit;
+  border: 1px dashed color-mix(in srgb, currentColor 30%, transparent); }
+.app-get:hover { border-style: solid; }
+.app-get > .bi-android2 { font-size: 1.6rem; color: #3ddc84; }
+.app-get span { flex: 1; display: flex; flex-direction: column; line-height: 1.25; }
+.app-get small { opacity: .7; font-size: .78rem; }

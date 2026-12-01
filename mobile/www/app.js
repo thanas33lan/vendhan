@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 
@@ -160,14 +160,37 @@ function showError(main, e, retry) {
   main.innerHTML = `<div class="card empty">${ic('alert')}<p>${esc(e.message)}</p>${retry ? '<button class="btn light" id="retry">Try again</button>' : ''}</div>`;
   if (retry) $('#retry').onclick = retry;
 }
-async function openPdf(w, id, from, to, btn) {
+async function openPdf(w, id, from, to, btn, fmt) {
   busy(btn, true, 'Opening…');
   try {
     toast('Opening PDF…');
-    const r = await post('pdf_link', { w, id, from, to });
+    const r = await post('pdf_link', { w, id, from, to, fmt });
     window.open(r.url, '_system');   // the phone's browser / PDF viewer
   } catch (e) { toast(e.message); }
   finally { busy(btn, false); }
+}
+
+/** Bill or receipt PDF to WhatsApp: the app attaches the file (customer's chat when their number is known). */
+async function shareBill(id, fmt, btn) {
+  busy(btn, true, 'Preparing…');
+  try {
+    const r = await post('bill_share', { id, fmt });
+    if (window.BilloraNative) { window.BilloraNative.sharePdf(r.url, r.file, r.text, r.phone || ''); toast('Opening WhatsApp…'); }
+    else window.open('https://wa.me/' + (r.phone || '') + '?text=' + encodeURIComponent(r.text + '\n' + r.url), '_system');   // browser: link instead of file
+  } catch (e) { toast(e.message); }
+  setTimeout(() => busy(btn, false), 1200);
+}
+window.shareDone = (ok, msg) => { if (!ok) toast(msg || 'Could not share the PDF'); };
+/** What to do with a saved bill: open or WhatsApp the A4 bill or the receipt. */
+function billActions(id, no) {
+  const card = sheet(`<h3>${esc(no || 'Bill')}</h3>
+    <div class="acts">
+      <button class="btn light" data-a="open">${ic('file')}Bill PDF</button><button class="btn light" data-a="open-r">${ic('bill')}Receipt</button>
+      <button class="btn wa" data-a="wa">${ic('chat')}WhatsApp bill</button><button class="btn wa" data-a="wa-r">${ic('chat')}WhatsApp receipt</button></div>`);
+  card.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
+    const a = b.dataset.a, fmt = a.endsWith('-r') ? 'receipt' : '';
+    if (a.startsWith('open')) openPdf('bill', id, '', '', b, fmt); else shareBill(id, fmt, b);
+  });
 }
 
 // ------------------------------------------------------------------ bottom sheet
@@ -298,7 +321,7 @@ routes.home = async () => {
   try { d = await api('dashboard'); } catch (e) { return showError(main, e, routes.home); }
   const hr = new Date().getHours();
   let h = `<p class="muted small" style="margin:4px 0 0">Good ${hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening'}, ${esc(S().user.name)} · ${dmy(d.today)}</p>`;
-  if (can('bills.create')) h += `<div class="btns quick"><a class="btn" href="#/bill/gst">${ic('bill')}GST bill</a><a class="btn light" href="#/bill/cash">${ic('cash')}Cash bill</a></div>`;
+  if (can('bills.create')) h += `<div class="btns quick"><a class="btn light" href="#/bill/gst">${ic('bill')}GST bill</a><a class="btn light" href="#/bill/cash">${ic('cash')}Cash bill</a></div>`;
   h += '<div class="tiles">';
   if (d.sales) h += `<div class="tile hero"><div class="l">Today's sales</div><div class="v">${inr(d.sales.today)}</div><div class="s">${d.sales.bills_today} bill${d.sales.bills_today === 1 ? '' : 's'} today · ${inr(d.sales.month)} this month</div></div>`;
   if (d.pending) h += `<a class="tile" href="#/customers/due"><div class="l">Pending dues</div><div class="v due">${short(d.pending.total)}</div><div class="s">${d.pending.customers} customers</div></a>`;
@@ -384,8 +407,8 @@ routes.customer = async (id, tabArg) => {
     if (tab === 'bills') {
       el.innerHTML = r.bills.length ? `<div class="list">${r.bills.map(b => `<button class="row" data-bill="${b.id}"><span class="grow"><div class="t">${esc(b.invoice_no)}</div><div class="d">${dmy(b.invoice_date)}</div></span>
         <span class="right"><div class="b num">${inr2(b.total)}</div>${b.due > 0.5 ? `<span class="badge out">due ${inr2(b.due)}</span>` : '<span class="badge ok">paid</span>'}</span></button>`).join('')}</div>
-        <p class="small muted" style="text-align:center">Tap a bill to open its PDF</p>` : '<div class="card empty">No bills yet</div>';
-      el.querySelectorAll('[data-bill]').forEach(b => b.onclick = () => openPdf('bill', +b.dataset.bill));
+        <p class="small muted" style="text-align:center">Tap a bill to open or WhatsApp it</p>` : '<div class="card empty">No bills yet</div>';
+      el.querySelectorAll('[data-bill]').forEach(b => b.onclick = () => billActions(+b.dataset.bill, b.querySelector('.t').textContent));
       return;
     }
     el.innerHTML = `<div class="chips">${chipGroup('period', [['month', 'This month'], ['last', 'Last month'], ['fy', 'This year'], ['all', 'All']], period)}</div><div id="lg"><div class="spin"></div></div>`;
@@ -630,8 +653,8 @@ routes.bills = async () => {
           <span class="grow"><div class="t">${esc(b.no)} <span class="badge ${b.type === 'gst' ? 'ed' : ''}">${b.type === 'gst' ? 'GST' : 'Cash'}</span></div>
           <div class="d">${esc(b.customer)} · ${dmy(b.date)}</div></span>
           <span class="right"><div class="b num">${inr2(b.total)}</div><span class="badge ${b.status === 'paid' ? 'ok' : 'out'}">${b.status}</span></span></button>`).join('')}</div>
-        <p class="small muted" style="text-align:center">Tap a bill to open its PDF</p>` : '<div class="empty">No bills yet</div>';
-      el.querySelectorAll('[data-bill]').forEach(b => b.onclick = () => openPdf('bill', +b.dataset.bill));
+        <p class="small muted" style="text-align:center">Tap a bill to open or WhatsApp it</p>` : '<div class="empty">No bills yet</div>';
+      el.querySelectorAll('[data-bill]').forEach(b => b.onclick = () => billActions(+b.dataset.bill, r.recent.find(x => x.id === +b.dataset.bill)?.no));
     } catch (e) { showError(el, e, load); }
   };
   load();
@@ -692,9 +715,9 @@ routes.bill = async (kind) => {
     const nt = $('#notes'); if (nt) nt.oninput = () => { B.notes = nt.value; };
     const sv = $('#save'); if (sv) sv.onclick = save;
   };
-  const addItem = it => {
-    const l = B.lines.find(x => x.item_id === it.id);
-    if (l) l.qty++; else B.lines.push({ item_id: it.id, name: it.name, qty: 1, rate: it.price, disc: 0, gst: it.gst, stock: it.qty });
+  const addItem = (it, price, q) => {
+    const rate = price ?? it.price, l = B.lines.find(x => x.item_id === it.id && x.rate === rate);
+    if (l) l.qty += q || 1; else B.lines.push({ item_id: it.id, name: it.name, qty: q || 1, rate, disc: 0, gst: it.gst, stock: it.qty, custom: price != null });
   };
   function pickProduct() {
     const card = sheet(`<h3>Add product</h3><div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="pq" type="search" placeholder="Product, part no., brand or barcode"></div>
@@ -706,13 +729,26 @@ routes.bill = async (kind) => {
         const r = await api('bill_items', { q, ctype: B.cust?.type });
         el.innerHTML = r.rows.length ? `<div class="list" style="box-shadow:none;margin:8px 0 0">${r.rows.map((it, i) => `<button class="row" data-i="${i}" style="padding-left:2px;padding-right:2px">
             <span class="grow"><div class="t">${esc(it.name)}</div><div class="d">${esc([it.part, it.brand].filter(Boolean).join(' · '))}${it.part || it.brand ? ' · ' : ''}<span class="${it.qty <= 0 ? 'due' : ''}">${qty(it.qty)} ${esc(it.unit || '')} in stock</span></div></span>
-            <span class="right"><div class="b num">${inr2(it.price)}</div><span class="small muted">${ic('plus', 'sm')}</span></span></button>`).join('')}</div>`
+            <span class="right"><div class="b num">${inr2(it.price)}</div><span class="chg" data-chg="${i}" role="button">${ic('edit', 'sm')}Change price</span></span></button>`).join('')}</div>`
           : '<div class="empty">No product found</div>';
-        el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
-          addItem(r.rows[+b.dataset.i]); added++;
-          b.classList.add('added'); setTimeout(() => b.classList.remove('added'), 600);
-          $('[data-close].btn', card).textContent = `Done · ${added} added`;
-          draw();
+        const counted = () => { added++; $('[data-close].btn', card).textContent = `Done · ${added} added`; draw(); };
+        el.querySelectorAll('[data-i]').forEach(b => b.onclick = e => {
+          const it = r.rows[+b.dataset.i];
+          if (e.target.closest('[data-chg]')) {   // price (and qty) for this sale, then add
+            if (b.nextElementSibling?.classList.contains('pricer')) return;
+            el.querySelectorAll('.pricer').forEach(x => x.remove());
+            b.insertAdjacentHTML('afterend', `<form class="pricer"><label><span>Price${type === 'gst' ? ' (with GST)' : ''}</span><input name="p" inputmode="decimal" value="${it.price}"></label>
+              <label class="q"><span>Qty</span><input name="q" inputmode="decimal" value="1"></label><button class="btn" type="submit">${ic('plus', 'sm')}Add</button></form>`);
+            const f = b.nextElementSibling; f.p.focus(); f.p.select();
+            f.onsubmit = ev => {
+              ev.preventDefault();
+              const p = parseFloat(f.p.value), q = parseFloat(f.q.value);
+              if (!(p >= 0) || !(q > 0)) { toast('Enter the price and quantity'); return; }
+              addItem(it, Math.round(p * 100) / 100, q); f.remove(); counted(); toast(it.name + ' added at ' + inr2(p));
+            };
+            return;
+          }
+          addItem(it); b.classList.add('added'); setTimeout(() => b.classList.remove('added'), 600); counted();
         });
       } catch (e) { showError(el, e, () => load(q)); }
     };
@@ -733,7 +769,7 @@ routes.bill = async (kind) => {
       e.preventDefault();
       const q2 = parseFloat(f.qty.value), rt = parseFloat(f.rate.value);
       if (!(q2 > 0) || !(rt >= 0)) { toast('Enter the quantity and rate'); return; }
-      Object.assign(l, { qty: q2, rate: rt, disc: Math.max(0, parseFloat(f.disc.value) || 0) });
+      Object.assign(l, { custom: l.custom || rt !== l.rate, qty: q2, rate: rt, disc: Math.max(0, parseFloat(f.disc.value) || 0) });
       await closeSheet(); draw();
     };
     $('#rm', card).onclick = async () => { B.lines.splice(i, 1); await closeSheet(); draw(); };
@@ -764,7 +800,7 @@ routes.bill = async (kind) => {
     if (B.lines.length && (c?.type || 'retail') !== was) {   // dealer / retail prices differ: price the bill again
       try {
         const r = await api('bill_items', { ids: B.lines.map(l => l.item_id).join(','), ctype: c?.type });
-        r.rows.forEach(it => { const l = B.lines.find(x => x.item_id === it.id); if (l) l.rate = it.price; });
+        r.rows.forEach(it => B.lines.forEach(l => { if (l.item_id === it.id && !l.custom) l.rate = it.price; }));   // a price typed by hand stays
         toast((c?.type === 'dealer' ? 'Dealer' : 'Retail') + ' prices applied');
       } catch (e) { toast(e.message); }
     }
@@ -785,12 +821,21 @@ routes.bill = async (kind) => {
     } catch (e) { toast(e.message); busy(btn, false); }
   }
   function done(r) {
+    const due = Math.max(0, r.total - r.paid);
     main.innerHTML = `<div class="card saved">${ic('check', 'big')}<h2>${r.receipt ? 'Receipt' : 'Bill'} ${esc(r.no)} saved</h2>
-        <div class="v">${inr(r.total)}</div><p class="muted small">${r.paid >= r.total - 0.01 ? 'Paid in full' : r.paid > 0 ? 'Paid ' + inr2(r.paid) + ' · due ' + inr2(r.total - r.paid) : 'Not paid · added to dues'}</p>
+        <div class="v">${inr(r.total)}</div>
+        <div class="sums"><div class="kv"><span>Total paid</span><span>${inr2(r.paid)}</span></div>
+          <div class="kv"><span>Pending amount</span><span class="${due > 0.5 ? 'due' : ''}">${inr2(due)}</span></div>
+          ${r.balance !== null && r.balance !== undefined ? `<div class="kv b"><span>${r.balance < -0.5 ? 'Advance with us' : 'Balance amount (all bills)'}</span><span class="${r.balance > 0.5 ? 'due' : ''}">${inr2(Math.abs(r.balance))}</span></div>` : ''}</div>
         ${r.notes.map(n => `<div class="err" style="text-align:left">${esc(n)}</div>`).join('')}</div>
-      ${can('bills.view') ? `<button class="btn" id="pdf">${ic('file')}Open bill PDF</button>` : ''}
+      ${can('bills.view') ? `<div class="acts">
+        <button class="btn wa" data-a="wa">${ic('chat')}WhatsApp bill</button><button class="btn wa" data-a="wa-r">${ic('chat')}WhatsApp receipt</button>
+        <button class="btn light" data-a="open">${ic('file')}Bill PDF</button><button class="btn light" data-a="open-r">${ic('bill')}Receipt</button></div>` : ''}
       <div class="btns"><a class="btn light" href="#/bill/${kind === 'cash' ? 'cash' : 'gst'}" id="again">${ic('plus')}New bill</a><a class="btn light" href="#/bills">Done</a></div>`;
-    if ($('#pdf')) $('#pdf').onclick = e => openPdf('bill', r.id, '', '', e.currentTarget);
+    main.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
+      const a = b.dataset.a, fmt = a.endsWith('-r') ? 'receipt' : '';
+      if (a.startsWith('open')) openPdf('bill', r.id, '', '', b, fmt); else shareBill(r.id, fmt, b);
+    });
     $('#again').onclick = e => { e.preventDefault(); stack.pop(); go('#/bill/' + (kind === 'cash' ? 'cash' : 'gst')); };
   }
   draw();

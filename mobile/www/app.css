@@ -198,3 +198,14 @@ svg.i.sm { width: 16px; height: 16px; } svg.i.big { width: 54px; height: 54px; }
 .saved .v { font-size: 30px; font-weight: 700; }
 .pickrow { border: 0; padding-left: 2px; padding-right: 2px; margin-bottom: 4px; }
 .row.added { background: var(--brand-soft); transition: background .2s; }
+
+/* ---------- share / bill actions, change price */
+.acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+.acts .btn { padding: 12px 8px; font-size: 14px; }
+.btn.wa { background: #1fa855; color: #fff; }
+.saved .sums { max-width: 320px; margin: 10px auto 0; text-align: left; }
+.chg { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--brand); font-weight: 600; margin-top: 4px; padding: 3px 0 3px 6px; }
+.pricer { display: grid; grid-template-columns: 1fr 70px auto; gap: 8px; align-items: end; padding: 8px 2px 12px; border-top: 1px dashed var(--line); }
+.pricer span { display: block; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+.pricer input { width: 100%; border: 1px solid var(--brand); border-radius: 10px; padding: 9px 10px; background: var(--card); outline: none; }
+.pricer .btn { width: auto; padding: 10px 14px; }

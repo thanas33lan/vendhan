@@ -5,6 +5,9 @@ A small companion app for every shop that runs this billing software. It has onl
 - **Home**: today's sales, pending dues, purchases and stock, with charts for sales, dues and purchases (last 6 months).
 - **Billing**: make a **GST bill** or a **cash bill** on the phone: pick the customer (or walk-in), add products by
   search, change qty / rate / discount, take the payment (Cash, UPI, Card, Bank, Credit) and open the bill PDF.
+  "Change price" on a product sets this sale's price and qty before adding it. After saving, the bill shows total
+  paid, pending amount and the customer's balance (all bills), and the bill PDF or the receipt can be opened or sent
+  on **WhatsApp** (the PDF file is attached; the customer's chat opens when their number is saved).
   Recent bills are listed below. Bills follow the website's rules: bill numbers, day bill receipts for direct
   customers, dealer prices, IGST for other-state customers, stock goes out, offers apply.
 - **Customers**: list with balances, bills (opens the PDF), ledger (opening, bills, received, closing) and
@@ -34,6 +37,9 @@ npm install
 npx cap sync android
 cd android && ./gradlew assembleDebug        # -> android/app/build/outputs/apk/debug/app-debug.apk
 ```
+
+**Download link on the website:** copy the APK to `downloads/billora.apk` on each site (not in git). The sign-in page
+and the admin top bar then show "Get the Android app" (served by `app.php`); without the file the link stays hidden.
 
 For the Play Store or a wide install, build `assembleRelease` signed with your own keystore. Keep the keystore out of git.
 
