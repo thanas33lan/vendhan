@@ -62,7 +62,8 @@ CREATE TABLE IF NOT EXISTS items (
 CREATE TABLE IF NOT EXISTS stock_movements (
   id         BIGINT AUTO_INCREMENT PRIMARY KEY,
   item_id    INT NOT NULL,
-  type       ENUM('purchase','sale','adjustment','sale_return','purchase_return','opening','free','waste') NOT NULL,
+  godown_id  INT NULL DEFAULT NULL,                    -- V039: godown the stock moved in (NULL = main godown)
+  type       ENUM('purchase','sale','adjustment','sale_return','purchase_return','opening','free','waste','transfer') NOT NULL,
   qty_change DECIMAL(12,3) NOT NULL,
   balance    DECIMAL(12,3) NOT NULL DEFAULT 0,
   ref_type   VARCHAR(30) DEFAULT NULL,
@@ -264,11 +265,13 @@ CREATE TABLE IF NOT EXISTS customer_goods_items (
 CREATE TABLE IF NOT EXISTS quotations (
   id          BIGINT AUTO_INCREMENT PRIMARY KEY,
   quote_no    VARCHAR(40) NOT NULL UNIQUE,
+  doc_kind    ENUM('quote','proforma','challan') NOT NULL DEFAULT 'quote',   -- V036: quotation / proforma invoice / delivery challan
   customer_id INT DEFAULT NULL,
   customer_name VARCHAR(150) DEFAULT NULL,
   customer_phone VARCHAR(20) DEFAULT NULL,
   quote_date  DATE NOT NULL,
   valid_until DATE DEFAULT NULL,
+  vehicle_no  VARCHAR(20) NULL DEFAULT NULL,                 -- V036: delivery challan
   is_interstate TINYINT(1) NOT NULL DEFAULT 0,
   subtotal    DECIMAL(12,2) NOT NULL DEFAULT 0,
   discount    DECIMAL(12,2) NOT NULL DEFAULT 0,
@@ -279,7 +282,7 @@ CREATE TABLE IF NOT EXISTS quotations (
   notes       VARCHAR(400) DEFAULT NULL,
   created_by  INT DEFAULT NULL,
   created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  INDEX (customer_id), INDEX (quote_date), INDEX (status)
+  INDEX (customer_id), INDEX (quote_date), INDEX (status), INDEX idx_doc_kind (doc_kind)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS quotation_items (
@@ -795,3 +798,205 @@ CREATE TABLE IF NOT EXISTS ai_usage (
   calls   INT NOT NULL DEFAULT 0,
   PRIMARY KEY (key_id, day)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- V035 Sales returns (credit notes): goods a customer brings back. Stock comes back in (unless damaged), the customer's
+-- due goes down — or the money is paid back (refund, recorded as money paid to the customer). GST is reduced in the
+-- month of the credit note (GSTR-1 credit notes).
+CREATE TABLE IF NOT EXISTS credit_notes (
+  id             INT AUTO_INCREMENT PRIMARY KEY,
+  note_no        VARCHAR(30) NOT NULL UNIQUE,              -- CN/<FY>/0001
+  note_type      ENUM('gst','non_gst') NOT NULL DEFAULT 'gst',
+  invoice_id     BIGINT NULL DEFAULT NULL,                 -- the bill the goods were sold on (optional)
+  customer_id    INT NULL DEFAULT NULL,
+  customer_name  VARCHAR(150) NULL DEFAULT NULL,
+  customer_phone VARCHAR(20) NULL DEFAULT NULL,
+  note_date      DATE NOT NULL,
+  is_interstate  TINYINT(1) NOT NULL DEFAULT 0,
+  taxable_value  DECIMAL(12,2) NOT NULL DEFAULT 0,
+  cgst           DECIMAL(12,2) NOT NULL DEFAULT 0,
+  sgst           DECIMAL(12,2) NOT NULL DEFAULT 0,
+  igst           DECIMAL(12,2) NOT NULL DEFAULT 0,
+  round_off      DECIMAL(6,2) NOT NULL DEFAULT 0,
+  total          DECIMAL(12,2) NOT NULL DEFAULT 0,
+  restock        TINYINT(1) NOT NULL DEFAULT 1,            -- 1 = goods back into stock, 0 = damaged / thrown away
+  refund_mode    VARCHAR(20) NULL DEFAULT NULL,            -- NULL = taken off the customer's due; else money paid back (Cash, UPI …)
+  refund_payment_id BIGINT NULL DEFAULT NULL,              -- the customer_payments row (negative) of that refund
+  reason         VARCHAR(60) NULL DEFAULT NULL,
+  note           VARCHAR(255) NULL DEFAULT NULL,
+  created_by     INT NULL DEFAULT NULL,
+  created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (invoice_id), INDEX (customer_id), INDEX (note_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS credit_note_items (
+  id              BIGINT AUTO_INCREMENT PRIMARY KEY,
+  credit_note_id  INT NOT NULL,
+  invoice_item_id BIGINT NULL DEFAULT NULL,
+  item_id         INT NULL DEFAULT NULL,
+  part_number     VARCHAR(80) NULL DEFAULT NULL,
+  description     VARCHAR(200) NOT NULL,
+  hsn_code        VARCHAR(20) NULL DEFAULT NULL,
+  qty             DECIMAL(12,3) NOT NULL,
+  rate            DECIMAL(12,4) NOT NULL,                  -- before GST, after the bill's discounts
+  gst_rate        DECIMAL(5,2) NOT NULL DEFAULT 0,
+  taxable_amount  DECIMAL(12,2) NOT NULL DEFAULT 0,
+  cgst            DECIMAL(12,2) NOT NULL DEFAULT 0,
+  sgst            DECIMAL(12,2) NOT NULL DEFAULT 0,
+  igst            DECIMAL(12,2) NOT NULL DEFAULT 0,
+  amount          DECIMAL(12,2) NOT NULL DEFAULT 0,
+  serials         TEXT DEFAULT NULL,
+  INDEX (credit_note_id), INDEX (invoice_item_id), INDEX (item_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT INTO permissions (perm, module, module_label, module_icon, label, description, kind, pages, sort) VALUES
+  ('creditnotes.view',   'bills', 'Billing', 'bi-receipt', 'Sales returns list & credit notes', NULL, 'page', 'admin/invoices/credit_notes.php', 206),
+  ('creditnotes.create', 'bills', 'Billing', 'bi-receipt', 'Sales return (credit note)', 'Goods back from a customer: into stock, off their due or refunded', 'action', 'admin/invoices/credit_note.php', 207),
+  ('creditnotes.delete', 'bills', 'Billing', 'bi-receipt', 'Delete credit notes', 'Takes the goods out of stock again', 'action', NULL, 208)
+ON DUPLICATE KEY UPDATE module = VALUES(module), module_label = VALUES(module_label), module_icon = VALUES(module_icon), label = VALUES(label),
+  description = VALUES(description), kind = VALUES(kind), pages = VALUES(pages), sort = VALUES(sort);
+INSERT IGNORE INTO role_permissions (role_id, perm, allowed)
+SELECT r.id, 'creditnotes.delete', 0 FROM roles r WHERE r.slug = 'staff';
+-- V037 Cash & bank books, cheques, day book and profit & loss.
+--   bank_accounts    the shop's bank accounts; `modes` = payment modes that land in it (e.g. "UPI,Card"). Cash in hand
+--                    is not a row: its opening balance is in settings (cash_opening_balance / cash_opening_date).
+--   money_transfers  money moved without a bill: cash deposited in the bank, withdrawn, owner's money in, bank
+--                    charges … from_acc / to_acc: 0 = cash in hand, n = bank_accounts.id, NULL = outside the business.
+--   cheques          status of payments made by cheque (pending → cleared / bounced). A cheque counts in the bank
+--                    book on the day it clears; a bounced cheque is reversed on the party's account.
+CREATE TABLE IF NOT EXISTS bank_accounts (
+  id              INT AUTO_INCREMENT PRIMARY KEY,
+  name            VARCHAR(100) NOT NULL,
+  account_no      VARCHAR(40) NULL DEFAULT NULL,
+  ifsc            VARCHAR(20) NULL DEFAULT NULL,
+  modes           VARCHAR(120) NULL DEFAULT NULL,
+  opening_balance DECIMAL(12,2) NOT NULL DEFAULT 0,
+  opening_date    DATE NULL DEFAULT NULL,
+  is_default      TINYINT(1) NOT NULL DEFAULT 0,
+  active          TINYINT(1) NOT NULL DEFAULT 1,
+  created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS money_transfers (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  entry_date  DATE NOT NULL,
+  from_acc    INT NULL DEFAULT NULL,
+  to_acc      INT NULL DEFAULT NULL,
+  amount      DECIMAL(12,2) NOT NULL,
+  note        VARCHAR(255) NULL DEFAULT NULL,
+  created_by  INT NULL DEFAULT NULL,
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (entry_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS cheques (
+  id              INT AUTO_INCREMENT PRIMARY KEY,
+  source          ENUM('invoice','customer_payment','supplier_payment') NOT NULL,
+  source_id       BIGINT NOT NULL,
+  cheque_no       VARCHAR(30) NULL DEFAULT NULL,
+  cheque_date     DATE NULL DEFAULT NULL,
+  bank_name       VARCHAR(80) NULL DEFAULT NULL,
+  status          ENUM('pending','cleared','bounced') NOT NULL DEFAULT 'pending',
+  status_date     DATE NULL DEFAULT NULL,
+  bank_account_id INT NULL DEFAULT NULL,
+  reversal_id     BIGINT NULL DEFAULT NULL,
+  note            VARCHAR(255) NULL DEFAULT NULL,
+  updated_by      INT NULL DEFAULT NULL,
+  updated_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_cheque_source (source, source_id), INDEX (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT INTO permissions (perm, module, module_label, module_icon, label, description, kind, pages, sort) VALUES
+  ('books.view',     'books',   'Cash & Bank', 'bi-bank2', 'Cash & bank books, cheques', 'Cash in hand, bank balances, running books, cheque register', 'page', 'admin/books/index.php', 950),
+  ('books.manage',   'books',   'Cash & Bank', 'bi-bank2', 'Bank accounts, money entries & cheque status', 'Add bank accounts, deposit / withdraw, clear or bounce cheques', 'action', NULL, 951),
+  ('reports.daybook','reports', 'Reports',     'bi-bar-chart', 'Day book', 'Every bill, payment, purchase and expense of a day', 'page', 'admin/reports/daybook.php', 1108),
+  ('reports.pnl',    'reports', 'Reports',     'bi-bar-chart', 'Profit & loss statement', 'Sales, cost of goods, expenses and net profit', 'page', 'admin/reports/pnl.php', 1109)
+ON DUPLICATE KEY UPDATE module = VALUES(module), module_label = VALUES(module_label), module_icon = VALUES(module_icon), label = VALUES(label),
+  description = VALUES(description), kind = VALUES(kind), pages = VALUES(pages), sort = VALUES(sort);
+UPDATE permissions SET pages = 'admin/reports/gst_month.php,admin/reports/gst_export.php,admin/reports/gstr.php', label = 'GST Monthly, GST returns & export' WHERE perm = 'reports.gst';
+-- Staff: like the other money reports, off until the admin switches them on
+INSERT IGNORE INTO role_permissions (role_id, perm, allowed)
+SELECT r.id, p.perm, 0 FROM roles r JOIN permissions p WHERE r.slug = 'staff' AND p.perm IN ('books.view', 'books.manage', 'reports.pnl');
+-- V038 Purchase orders: what we ask a supplier to send (PO/<FY>/0001). No stock or money moves until the goods
+-- come: "Receive goods" opens the purchase entry filled from the order; saving it marks the lines received.
+CREATE TABLE IF NOT EXISTS purchase_orders (
+  id            INT AUTO_INCREMENT PRIMARY KEY,
+  po_no         VARCHAR(30) NOT NULL UNIQUE,
+  supplier_id   INT NOT NULL,
+  po_date       DATE NOT NULL,
+  expected_date DATE NULL DEFAULT NULL,
+  status        ENUM('open','partial','received','cancelled') NOT NULL DEFAULT 'open',
+  subtotal      DECIMAL(12,2) NOT NULL DEFAULT 0,
+  gst_amount    DECIMAL(12,2) NOT NULL DEFAULT 0,
+  total         DECIMAL(12,2) NOT NULL DEFAULT 0,
+  notes         VARCHAR(400) NULL DEFAULT NULL,
+  last_purchase_id BIGINT NULL DEFAULT NULL,
+  created_by    INT NULL DEFAULT NULL,
+  created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (supplier_id), INDEX (po_date), INDEX (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS purchase_order_items (
+  id            BIGINT AUTO_INCREMENT PRIMARY KEY,
+  order_id      INT NOT NULL,
+  item_id       INT NOT NULL,
+  part_number   VARCHAR(80) NULL DEFAULT NULL,
+  description   VARCHAR(200) NOT NULL,
+  qty           DECIMAL(12,3) NOT NULL,
+  received_qty  DECIMAL(12,3) NOT NULL DEFAULT 0,
+  rate          DECIMAL(12,2) NOT NULL DEFAULT 0,          -- before GST
+  gst_rate      DECIMAL(5,2) NOT NULL DEFAULT 0,
+  amount        DECIMAL(12,2) NOT NULL DEFAULT 0,           -- qty × rate
+  INDEX (order_id), INDEX (item_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT INTO permissions (perm, module, module_label, module_icon, label, description, kind, pages, sort) VALUES
+  ('purchases.orders', 'purchases', 'Purchases', 'bi-truck', 'Purchase orders', 'Order goods from a supplier, send by WhatsApp, receive them as a purchase', 'page', 'admin/purchases/orders.php,admin/purchases/order.php', 605)
+ON DUPLICATE KEY UPDATE module = VALUES(module), module_label = VALUES(module_label), module_icon = VALUES(module_icon), label = VALUES(label),
+  description = VALUES(description), kind = VALUES(kind), pages = VALUES(pages), sort = VALUES(sort);
+
+-- V039 Godowns (stock in more than one place). The main godown is not stored per product: it holds whatever is not
+-- in another godown (items.stock_qty − godown_stock of the others), so every existing stock movement keeps working.
+-- A user works in one godown at a time (switch in the top bar); their bills / purchases / returns move that
+-- godown's stock. Stock transfers move goods between godowns without changing the total.
+CREATE TABLE IF NOT EXISTS godowns (
+  id         INT AUTO_INCREMENT PRIMARY KEY,
+  name       VARCHAR(80) NOT NULL,
+  address    VARCHAR(255) NULL DEFAULT NULL,
+  is_main    TINYINT(1) NOT NULL DEFAULT 0,
+  active     TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT INTO godowns (name, is_main) SELECT 'Main shop', 1 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM godowns WHERE is_main = 1);
+
+CREATE TABLE IF NOT EXISTS godown_stock (
+  item_id    INT NOT NULL,
+  godown_id  INT NOT NULL,
+  qty        DECIMAL(12,3) NOT NULL DEFAULT 0,
+  PRIMARY KEY (item_id, godown_id), INDEX (godown_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS stock_transfers (
+  id           INT AUTO_INCREMENT PRIMARY KEY,
+  transfer_no  VARCHAR(30) NOT NULL UNIQUE,
+  from_godown  INT NOT NULL,
+  to_godown    INT NOT NULL,
+  transfer_date DATE NOT NULL,
+  note         VARCHAR(255) NULL DEFAULT NULL,
+  created_by   INT NULL DEFAULT NULL,
+  created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (transfer_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS stock_transfer_items (
+  id           BIGINT AUTO_INCREMENT PRIMARY KEY,
+  transfer_id  INT NOT NULL,
+  item_id      INT NOT NULL,
+  description  VARCHAR(200) NOT NULL,
+  qty          DECIMAL(12,3) NOT NULL,
+  INDEX (transfer_id), INDEX (item_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT INTO permissions (perm, module, module_label, module_icon, label, description, kind, pages, sort) VALUES
+  ('stock.godowns', 'items', 'Stock', 'bi-box-seam', 'Godowns & stock transfers', 'Add godowns, see stock per godown, move goods between them', 'page', 'admin/stock/godowns.php', 506)
+ON DUPLICATE KEY UPDATE module = VALUES(module), module_label = VALUES(module_label), module_icon = VALUES(module_icon), label = VALUES(label),
+  description = VALUES(description), kind = VALUES(kind), pages = VALUES(pages), sort = VALUES(sort);

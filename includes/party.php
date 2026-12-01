@@ -111,7 +111,7 @@ function party_ledger(int $customerId, int $supplierId, string $from, string $to
     $C = customer_ledger($customerId, $from, $to);
     $S = supplier_ledger($supplierId, $from, $to);
     $rows = [];
-    $rank = ['bill' => 0, 'paid_at_bill' => 1, 'payment' => 2, 'goods' => 3];
+    $rank = ['bill' => 0, 'paid_at_bill' => 1, 'payment' => 2, 'goods' => 3, 'credit_note' => 4];
     foreach ($C['rows'] as $r) $rows[] = ['side' => 'customer', 'k' => $rank[$r['type']] ?? 5] + $r;
     foreach ($S['rows'] as $r) {
         // supplier statement: credit = we owe more (purchase), debit = we owe less → same columns here
@@ -226,6 +226,7 @@ function party_ledger_totals(array $L): array
         if ($setoff) { $t['setoff'] += $r['side'] === 'customer' ? $r['credit'] : 0; continue; }
         match (true) {
             $r['side'] === 'customer' && $r['type'] === 'bill'     => $t['sales'] += $r['debit'] - $r['credit'],
+            $r['side'] === 'customer' && $r['type'] === 'credit_note' => $t['sales'] -= $r['credit'],   // sales return
             $r['side'] === 'customer' && $r['type'] === 'goods'    => $t['goods_got'] += $r['credit'],
             $r['side'] === 'supplier' && $r['type'] === 'goods'    => $t['goods_given'] += $r['debit'],
             $r['side'] === 'supplier' && $r['type'] === 'purchase' => $t['purchases'] += $r['credit'],

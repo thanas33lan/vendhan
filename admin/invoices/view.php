@@ -26,6 +26,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif (post('action') === 'delete') {
         need('bills.delete');
+        require_once APP_ROOT . '/includes/credit_notes.php';
+        if (invoice_credit_notes($id)) {
+            flash('This bill has sales returns (credit notes). Delete them first, then cancel the bill.', 'danger');
+            redirect('admin/invoices/view.php?id=' . $id);
+        }
         $dbOf = $inv['day_bill_id'] ? one("SELECT * FROM day_bills WHERE id = ?", [$inv['day_bill_id']]) : null;
         if ($dbOf && $dbOf['status'] !== 'open') {
             flash('Receipt ' . $inv['invoice_no'] . ' is part of the closed day bill ' . $dbOf['invoice_no'] . ' (a GST invoice already made) — it cannot be cancelled.', 'danger');
@@ -51,7 +56,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $items = all("SELECT * FROM invoice_items WHERE invoice_id = ?", [$id]);
 $paid  = invoice_paid_total($id);
-$due   = max(0, $inv['total'] - $paid);
+require_once APP_ROOT . '/includes/credit_notes.php';
+$cnotes   = invoice_credit_notes($id);   // sales returns of this bill
+$credited = invoice_credited($id);       // the ones taken off the due (not refunded)
+$due   = max(0, $inv['total'] - $paid - $credited);
 $gstOn = $inv['invoice_type'] === 'gst';
 $cust  = $inv['customer_id'] ? one("SELECT * FROM customers WHERE id = ?", [$inv['customer_id']]) : null;
 require_once APP_ROOT . '/includes/upi.php';
@@ -89,7 +97,7 @@ if ($pay && $pay['upi'] !== '') $shareMsg .= ' Pay by UPI: ' . $pay['upi'] . ' (
     <a class="btn btn-sm btn-outline-success js-pdf" data-base="<?= e(url('admin/invoices/pdf.php?id=' . $id . '&dl=1&img=1')) ?>" href="<?= url('admin/invoices/pdf.php?id=' . $id . '&dl=1&img=1') ?>" title="Download as image (A4 or receipt, as chosen)"><i class="bi bi-download"></i> <i class="bi bi-image"></i></a>
     <button class="btn btn-sm btn-outline-primary" onclick="printBillPdf()"><i class="bi bi-printer"></i> Print</button>
     <button class="btn btn-sm btn-outline-success" onclick="sendBill()"><i class="bi bi-whatsapp"></i> Send</button>
-    <?php if (can('bills.edit')): ?><a class="btn btn-sm btn-outline-primary" href="<?= url('admin/invoices/edit.php?id=' . $id) ?>" title="Add or remove items (the date stays)"><i class="bi bi-pencil"></i> Edit</a><?php endif; ?>
+    <?php if (can('bills.edit') && !$cnotes): ?><a class="btn btn-sm btn-outline-primary" href="<?= url('admin/invoices/edit.php?id=' . $id) ?>" title="Add or remove items (the date stays)"><i class="bi bi-pencil"></i> Edit</a><?php endif; ?>
     <a class="btn btn-sm btn-primary" href="<?= url('admin/invoices/edit.php') ?>"><i class="bi bi-plus"></i> New</a>
     <button type="button" class="btn btn-sm btn-outline-secondary position-relative" id="sidePanelBtn" title="Payment, UPI QR &amp; bill options" aria-controls="billSidePanel" aria-expanded="false"><i class="bi bi-gear"></i><?php if ($due > 0.5): ?><span class="position-absolute top-0 start-100 translate-middle p-1 bg-danger rounded-circle"><span class="visually-hidden">Balance due</span></span><?php endif; ?></button>
   </div>
@@ -179,6 +187,7 @@ if ($pay && $pay['upi'] !== '') $shareMsg .= ' Pay by UPI: ' . $pay['upi'] . ' (
             <?php if ($inv['round_off'] != 0): ?><tr><td>Round Off</td><td class="num"><?= money($inv['round_off']) ?></td></tr><?php endif; ?>
             <tr class="fw-bold"><td>TOTAL</td><td class="num">₹ <?= money($inv['total']) ?></td></tr>
             <tr><td>Paid</td><td class="num"><?= money($paid) ?></td></tr>
+            <?php if ($credited > 0): ?><tr><td>Returned (credit note)</td><td class="num">− <?= money($credited) ?></td></tr><?php endif; ?>
             <tr class="fw-bold"><td>Balance Due</td><td class="num">₹ <?= money($due) ?></td></tr>
           </table>
           <div class="text-end mt-5 small">For <?= e(company_name()) ?><br><br>Authorised Signatory</div>
@@ -219,6 +228,11 @@ if ($pay && $pay['upi'] !== '') $shareMsg .= ' Pay by UPI: ' . $pay['upi'] . ' (
     <div class="card"><div class="card-body">
       <p class="mb-1"><strong>Customer:</strong> <?= $cust ? '<a href="' . url('admin/customers/view.php?id=' . $cust['id']) . '">' . e($cust['name']) . '</a>' : e($inv['customer_name']) ?></p>
       <p class="mb-1"><strong>Created:</strong> <?= date('d-M-Y h:i A', strtotime($inv['created_at'])) ?></p>
+      <?php if ($cnotes): ?><p class="mb-1"><strong>Sales returns:</strong>
+        <?php foreach ($cnotes as $n): ?><br><a href="<?= url('admin/invoices/credit_note.php?id=' . $n['id']) ?>"><?= e($n['note_no']) ?></a> · <?= date('d-M', strtotime($n['note_date'])) ?> · <?= inr($n['total']) ?><?= $n['refund_mode'] !== null ? ' <span class="text-muted">refunded</span>' : '' ?><?php endforeach; ?></p><?php endif; ?>
+      <?php if (credit_notes_ready() && can('creditnotes.create') && !$dayBill): ?>
+      <a class="btn btn-outline-warning btn-sm w-100 mt-2" href="<?= url('admin/invoices/credit_note.php?invoice_id=' . $id) ?>"><i class="bi bi-arrow-counterclockwise"></i> Sales return (credit note)</a>
+      <?php endif; ?>
       <?php if (can('bills.delete')): ?>
       <hr>
       <form method="post" onsubmit="return confirm('Cancel this bill and restore stock? This cannot be undone.')">

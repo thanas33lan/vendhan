@@ -54,13 +54,16 @@ $moves = all("SELECT * FROM stock_movements WHERE item_id = ? ORDER BY id DESC L
     <?php foreach ($moves as $m): ?>
       <tr>
         <td><?= date('d-M-Y h:i A', strtotime($m['created_at'])) ?></td>
-        <td><span class="badge bg-<?= $m['type'] === 'waste' ? 'dark' : ($m['type'] === 'free' ? 'info' : ($m['qty_change'] >= 0 ? 'success' : 'danger')) ?>"><?= str_replace('_', ' ', $m['type']) ?></span></td>
+        <td><?php if (!empty($m['godown_id']) && godowns_on()): ?><span class="badge badge-soft-secondary me-1"><?= e(godown_list(true)[(int) $m['godown_id']]['name'] ?? '') ?></span><?php endif; ?><span class="badge bg-<?= $m['type'] === 'waste' ? 'dark' : ($m['type'] === 'free' ? 'info' : ($m['qty_change'] >= 0 ? 'success' : 'danger')) ?>"><?= str_replace('_', ' ', $m['type']) ?></span></td>
         <td class="num <?= $m['qty_change'] >= 0 ? 'text-success' : 'text-danger' ?>"><?= $m['qty_change'] > 0 ? '+' : '' ?><?= qty_fmt($m['qty_change']) ?></td>
         <td class="num"><?= qty_fmt($m['balance']) ?></td>
         <td><?php if ($m['ref_type'] === 'invoice'): ?><a href="<?= url('admin/invoices/view.php?id=' . $m['ref_id']) ?>">Bill #<?= $m['ref_id'] ?></a>
             <?php elseif ($m['ref_type'] === 'purchase'): ?><a href="<?= url('admin/purchases/view.php?id=' . $m['ref_id']) ?>">Purchase #<?= $m['ref_id'] ?></a>
             <?php elseif ($m['ref_type'] === 'customer_goods' && ($gc = scalar("SELECT customer_id FROM customer_goods WHERE id = ?", [$m['ref_id']]))): ?><a href="<?= url('admin/customers/view.php?id=' . $gc . '#g' . $m['ref_id']) ?>">Goods from customer</a>
             <?php elseif ($m['ref_type'] === 'customer_goods'): ?>Goods from customer (deleted)
+            <?php elseif ($m['ref_type'] === 'stock_transfer'): ?><a href="<?= url('admin/stock/godowns.php?tab=transfers&from=&to=') ?>">Stock transfer</a>
+            <?php elseif ($m['ref_type'] === 'challan'): ?><a href="<?= url('admin/quotations/view.php?id=' . $m['ref_id']) ?>">Delivery challan</a>
+            <?php elseif ($m['ref_type'] === 'credit_note'): ?><a href="<?= url('admin/invoices/credit_note.php?id=' . $m['ref_id']) ?>">Sales return</a>
             <?php elseif ($m['ref_type'] === 'purchase_return'): ?><a href="<?= url('admin/purchases/return.php?id=' . $m['ref_id']) ?>">Purchase return</a>
             <?php elseif ($m['ref_type'] === 'supplier_goods' && ($sg = scalar("SELECT supplier_id FROM supplier_goods WHERE id = ?", [$m['ref_id']]))): ?><a href="<?= url('admin/suppliers/view.php?tab=goods&id=' . $sg) ?>">Taken by supplier</a>
             <?php elseif ($m['ref_type'] === 'stock_issue'): ?><a href="<?= url('admin/stock/issues.php?kind=' . ($m['type'] === 'waste' ? 'waste' : 'free') . '&from=&to=') ?>"><?= $m['type'] === 'waste' ? 'Wastage' : 'Free goods' ?></a>

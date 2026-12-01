@@ -192,7 +192,9 @@ function move_stock(int $itemId, float $qtyChange, string $type, string $refType
     $u = current_user();
     q("UPDATE items SET stock_qty = stock_qty + :d WHERE id = :id", ['d' => $qtyChange, 'id' => $itemId]);
     $bal = (float) scalar("SELECT stock_qty FROM items WHERE id = ?", [$itemId]);
-    insert('stock_movements', [
+    require_once __DIR__ . '/godowns.php';
+    $godown = godown_stock_move($itemId, $qtyChange);   // the working godown's stock too (V039); null before godowns exist
+    insert('stock_movements', ($godown ? ['godown_id' => $godown] : []) + [
         'item_id'    => $itemId,
         'type'       => $type,
         'qty_change' => $qtyChange,
@@ -372,7 +374,10 @@ function customer_balance(int $customerId): float
     $pay    = (float) scalar("SELECT COALESCE(SUM(amount),0) FROM customer_payments WHERE customer_id = ?", [$customerId]);
     // goods the customer gave us (customer_goods) are credited to their account
     $goods  = (float) scalar("SELECT COALESCE(SUM(total),0) FROM customer_goods WHERE customer_id = ?", [$customerId]);
-    return round((float) $c['opening_balance'] + $inv - $atBill - $pay - $goods, 2);
+    // goods the customer brought back (sales returns / credit notes); a refund is its own negative payment
+    require_once __DIR__ . '/credit_notes.php';
+    $cn     = customer_credited($customerId);
+    return round((float) $c['opening_balance'] + $inv - $atBill - $pay - $goods - $cn, 2);
 }
 
 /** Supplier outstanding (what we owe) = opening + purchases - payments - purchase returns - goods the supplier took */
@@ -400,7 +405,8 @@ function refresh_invoice_status(int $invoiceId): void
 {
     $inv = one("SELECT total FROM invoices WHERE id = ?", [$invoiceId]);
     if (!$inv) return;
-    $paid = invoice_paid_total($invoiceId);
+    require_once __DIR__ . '/credit_notes.php';
+    $paid = invoice_paid_total($invoiceId) + invoice_credited($invoiceId);   // goods returned on the bill settle it too
     $status = $paid <= 0 ? 'unpaid' : ($paid + 0.01 >= (float) $inv['total'] ? 'paid' : 'partial');
     q("UPDATE invoices SET status = ? WHERE id = ?", [$status, $invoiceId]);
 }

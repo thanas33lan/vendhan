@@ -39,6 +39,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (post('action') === 'delete_payment') {
         need('payments.delete');
         $p = one("SELECT * FROM customer_payments WHERE id = ? AND customer_id = ?", [(int) post('payment_id'), $id]);
+        require_once APP_ROOT . '/includes/credit_notes.php';
+        if ($p && credit_notes_ready() && ($cnNo = scalar("SELECT note_no FROM credit_notes WHERE refund_payment_id = ?", [$p['id']]))) {
+            flash('This is the refund of sales return ' . e($cnNo) . ' — delete that credit note instead.', 'warning');
+            $p = null;
+        }
         if ($p) {
             q("DELETE FROM customer_payments WHERE id = ?", [$p['id']]);
             if ($p['invoice_id']) {
@@ -105,6 +110,7 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
   <div>
     <?php if (can('customers.edit')): ?><a class="btn btn-outline-primary" href="<?= url('admin/customers/edit.php?id=' . $id) ?>"><i class="bi bi-pencil"></i> Edit</a><?php endif; ?>
     <?php if (can('goods.create')): ?><a class="btn btn-outline-success" href="<?= url('admin/customers/goods.php?customer_id=' . $id) ?>" title="Customer gave us goods — add them to stock and credit their account"><i class="bi bi-box-arrow-in-down"></i> Goods from Customer</a><?php endif; ?>
+    <?php if (can('creditnotes.create') && function_exists('credit_notes_ready') && credit_notes_ready()): ?><a class="btn btn-outline-warning" href="<?= url('admin/invoices/credit_note.php?customer_id=' . $id) ?>" title="Customer brought goods back — credit note"><i class="bi bi-arrow-counterclockwise"></i> Sales Return</a><?php endif; ?>
     <?php if (can('bills.create')): ?><a class="btn btn-primary" href="<?= url('admin/invoices/edit.php?customer_id=' . $id) ?>"><i class="bi bi-receipt"></i> New Bill</a><?php endif; ?>
   </div>
 </div>
@@ -153,11 +159,11 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
           <thead><tr><th>Date</th><th>Particulars</th><th>Ref.</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead>
           <tbody>
           <?php foreach (array_reverse($L['rows']) as $r):
-            $link = $r['type'] === 'goods' ? '#g' . $r['id'] : ($r['invoice_id'] ? url('admin/invoices/view.php?id=' . $r['invoice_id']) : '');
+            $link = $r['type'] === 'goods' ? '#g' . $r['id'] : ($r['type'] === 'credit_note' ? url('admin/invoices/credit_note.php?id=' . $r['id']) : ($r['invoice_id'] ? url('admin/invoices/view.php?id=' . $r['invoice_id']) : ''));
           ?>
             <tr class="stmt-<?= e($r['type']) ?>">
               <td data-sort="<?= e($r['date']) ?>"><?= date('d-M-Y', strtotime($r['date'])) ?></td>
-              <td class="stmt-part"><?php if ($r['type'] === 'goods'): ?><i class="bi bi-box-arrow-in-down text-success"></i> <?php elseif ($r['debit'] > 0 && $r['type'] === 'payment'): ?><i class="bi bi-arrow-up-right text-danger"></i> <?php endif; ?><?= e($r['particulars']) ?></td>
+              <td class="stmt-part"><?php if ($r['type'] === 'goods'): ?><i class="bi bi-box-arrow-in-down text-success"></i> <?php elseif ($r['type'] === 'credit_note'): ?><i class="bi bi-arrow-counterclockwise text-warning"></i> <?php elseif ($r['debit'] > 0 && $r['type'] === 'payment'): ?><i class="bi bi-arrow-up-right text-danger"></i> <?php endif; ?><?= e($r['particulars']) ?></td>
               <td><?= $link ? '<a href="' . e($link) . '"' . ($r['type'] === 'goods' ? ' data-goods-link' : '') . '>' . e($r['ref']) . '</a>' : e($r['ref']) ?></td>
               <td class="num text-danger"><?= $r['debit'] ? money($r['debit']) : '' ?></td>
               <td class="num text-success"><?= $r['credit'] ? money($r['credit']) : '' ?></td>

@@ -1,12 +1,19 @@
 <?php
-$PAGE_TITLE = 'Quotation';
-$NAV = 'quotations';
+require_once __DIR__ . '/../../includes/sales_docs.php';
+$id = (int) ($_GET['id'] ?? 0);
+$existing = $id ? one("SELECT * FROM quotations WHERE id = ?", [$id]) : null;
+$KIND = sales_doc_kind($existing['doc_kind'] ?? ($_GET['kind'] ?? 'quote'));   // quotation / proforma invoice / delivery challan
+$KL = sales_doc_label($KIND);
+$PAGE_TITLE = $KL;
+$NAV = SALES_DOC_KINDS[$KIND][4];
 require_once __DIR__ . '/../../includes/header.php';
 
-$id = (int) get('id');
 need($id ? 'quotes.edit' : 'quotes.create');
-$existing = $id ? one("SELECT * FROM quotations WHERE id = ?", [$id]) : null;
-if ($id && !$existing) { flash('Quotation not found', 'danger'); redirect('admin/quotations/index.php'); }
+if ($id && !$existing) { flash($KL . ' not found', 'danger'); redirect('admin/quotations/index.php?kind=' . $KIND); }
+if ($existing && $KIND === 'challan' && $existing['status'] !== 'pending') {   // billed / cancelled: its stock is settled
+    flash('This delivery challan is ' . sales_doc_status($KIND, $existing['status']) . ' — it cannot be changed.', 'warning');
+    redirect('admin/quotations/view.php?id=' . $id);
+}
 $exItems = $id ? all("SELECT * FROM quotation_items WHERE quotation_id = ?", [$id]) : [];
 $customers = all("SELECT id, name, customer_type, phone, whatsapp, state_code FROM customers WHERE active = 1 ORDER BY name");
 $companyStateCode = setting('company_state_code', '33');
@@ -48,12 +55,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'is_interstate' => $isInter, 'subtotal' => round($sub, 2), 'discount' => round($disc + $extra, 2),
                 'gst_amount' => round($gst, 2), 'total' => $total, 'notes' => trim(post('notes')) ?: null,
             ];
+            if (sales_docs_ready()) $data['vehicle_no'] = $KIND === 'challan' ? (strtoupper(trim(post('vehicle_no'))) ?: null) : null;
+            if ($KIND === 'challan') $data['valid_until'] = null;
             if ($id) {
+                if ($KIND === 'challan') challan_stock($id, -1, 'Delivery challan edited:');   // old lines back in, new lines out below
                 update('quotations', $data, 'id = :id', ['id' => $id]);
                 q("DELETE FROM quotation_items WHERE quotation_id = ?", [$id]);
                 $qid = $id;
             } else {
-                $data['quote_no'] = next_doc_no('quotations', 'quote_no', setting('quote_prefix', 'QT'));
+                $data['quote_no'] = next_sales_doc_no($KIND);
+                if (sales_docs_ready()) $data['doc_kind'] = $KIND;
                 $data['created_by'] = $U['id'];
                 $qid = insert('quotations', $data);
             }
@@ -64,8 +75,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'rate' => $l['rate'], 'discount' => $l['disc'], 'gst_rate' => $l['gst'], 'amount' => round($l['_amt'], 2),
                 ]);
             }
+            if ($KIND === 'challan') challan_stock($qid, 1, 'Delivery challan');   // goods leave the shop now
             $pdo->commit();
-            flash('Quotation saved.');
+            flash($KL . ' saved.' . ($KIND === 'challan' ? ' The goods are out of stock.' : ''));
             redirect('admin/quotations/view.php?id=' . $qid);
         } catch (Throwable $ex) { $pdo->rollBack(); flash('Error: ' . $ex->getMessage(), 'danger'); }
     }
@@ -73,8 +85,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $jsRows = [];
 foreach ($exItems as $it) $jsRows[] = ['pn' => $it['part_number'], 'desc' => $it['description'], 'hsn' => $it['hsn_code'], 'qty' => rtrim(rtrim($it['qty'], '0'), '.'), 'rate' => $it['rate'], 'disc' => $it['discount'], 'gst' => rtrim(rtrim($it['gst_rate'], '0'), '.'), 'iid' => $it['item_id']];
 ?>
-<h4 class="mb-3"><?= $id ? 'Edit' : 'New' ?> Quotation</h4>
-<form method="post" class="card"><div class="card-body">
+<h4 class="mb-3"><?= $id ? 'Edit' : 'New' ?> <?= e($KL) ?></h4>
+<?php if ($KIND === 'challan'): ?><div class="alert alert-info py-2 small"><i class="bi bi-truck-flatbed"></i> A delivery challan sends goods without a bill: they go out of stock when you save it. Convert it to a bill later (stock is not taken out twice), or cancel it to bring the goods back.</div><?php endif; ?>
+<form method="post" class="card" action="?<?= e(http_build_query(array_filter(['id' => $id ?: null, 'kind' => $id ? null : $KIND]))) ?>"><div class="card-body">
   <?= csrf_field() ?>
   <div class="row g-3 mb-3">
     <div class="col-md-3"><label class="form-label">Customer</label>
@@ -86,7 +99,11 @@ foreach ($exItems as $it) $jsRows[] = ['pn' => $it['part_number'], 'desc' => $it
     <div class="col-md-3 newcust"><label class="form-label">Name</label><input class="form-control" name="customer_name" value="<?= e($existing['customer_name'] ?? '') ?>"></div>
     <div class="col-md-2 newcust"><label class="form-label">Phone</label><input class="form-control" name="customer_phone" value="<?= e($existing['customer_phone'] ?? '') ?>"></div>
     <div class="col-md-2"><label class="form-label">Date</label><input type="date" class="form-control" name="quote_date" value="<?= e($existing['quote_date'] ?? today()) ?>"></div>
+    <?php if ($KIND === 'challan'): ?>
+    <div class="col-md-2"><label class="form-label">Vehicle No.</label><input class="form-control text-uppercase" name="vehicle_no" maxlength="20" value="<?= e($existing['vehicle_no'] ?? '') ?>" placeholder="TN 00 AB 1234"></div>
+    <?php else: ?>
     <div class="col-md-2"><label class="form-label">Valid Until</label><input type="date" class="form-control" name="valid_until" value="<?= e($existing['valid_until'] ?? date('Y-m-d', strtotime('+15 days'))) ?>"></div>
+    <?php endif; ?>
     <div class="col-12 newcust"><div class="form-check"><input type="checkbox" class="form-check-input" id="newDealer">
       <label class="form-check-label" for="newDealer">Quote at dealer price</label></div></div>
     <div class="col-12"><div class="form-check"><input type="checkbox" class="form-check-input" name="is_interstate" id="inter" <?= ($existing['is_interstate'] ?? 0) ? 'checked' : '' ?>>
@@ -109,8 +126,8 @@ foreach ($exItems as $it) $jsRows[] = ['pn' => $it['part_number'], 'desc' => $it
       <tr class="fw-bold"><td>Total</td><td class="num" id="t_total">0.00</td></tr>
     </table></div>
   </div>
-  <hr><button class="btn btn-primary"><i class="bi bi-check-lg"></i> Save Quotation</button>
-  <a href="<?= url('admin/quotations/index.php') ?>" class="btn btn-light">Cancel</a>
+  <hr><button class="btn btn-primary"><i class="bi bi-check-lg"></i> Save <?= e($KL) ?></button>
+  <a href="<?= url('admin/quotations/index.php?kind=' . $KIND) ?>" class="btn btn-light">Cancel</a>
 </div></form>
 
 <template id="rowTpl"><tr>

@@ -20,6 +20,13 @@ if ($id && !$edit) { flash('Bill not found', 'danger'); redirect('admin/invoices
 $editDayBill = $edit && $edit['day_bill_id'] ? one("SELECT * FROM day_bills WHERE id = ?", [$edit['day_bill_id']]) : null;
 $editLater = $edit ? (float) scalar("SELECT COALESCE(SUM(amount),0) FROM customer_payments WHERE invoice_id = ?", [$id]) : 0;   // collected after billing
 if ($edit) $preCust = (int) $edit['customer_id'];
+if ($edit) {
+    require_once __DIR__ . '/../../includes/credit_notes.php';
+    if (invoice_credit_notes($id)) {   // its lines are referred to by the returns: editing would lose what came back
+        flash('This bill has sales returns (credit notes), so it cannot be edited. Make another sales return or a new bill instead.', 'warning');
+        redirect('admin/invoices/view.php?id=' . $id);
+    }
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $lines = [];

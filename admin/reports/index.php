@@ -35,6 +35,12 @@ $profitRows = all("SELECT ii.description, SUM(ii.qty) qty, SUM(ii.taxable_amount
                    GROUP BY ii.description ORDER BY (SUM(ii.taxable_amount) - SUM(ii.qty * COALESCE(it.purchase_price,0))) DESC", $P);
 $revenue = array_sum(array_column($profitRows, 'revenue'));
 $cost    = array_sum(array_column($profitRows, 'cost'));
+require_once APP_ROOT . '/includes/credit_notes.php';
+if (credit_notes_ready()) {   // sales returns: their value comes off the sales, the goods put back come off the cost
+    $revenue -= (float) scalar("SELECT COALESCE(SUM(taxable_value),0) FROM credit_notes WHERE note_date BETWEEN :f AND :t", $P);
+    $cost    -= (float) scalar("SELECT COALESCE(SUM(ci.qty * COALESCE(it.purchase_price,0)),0) FROM credit_note_items ci JOIN credit_notes cn ON cn.id = ci.credit_note_id
+                                LEFT JOIN items it ON it.id = ci.item_id WHERE cn.restock = 1 AND cn.note_date BETWEEN :f AND :t", $P);
+}
 $grossProfit = $revenue - $cost;
 
 $expenses = (float) scalar("SELECT COALESCE(SUM(amount),0) FROM expenses WHERE spent_on BETWEEN :f AND :t", $P);
@@ -43,7 +49,8 @@ $netProfit = $grossProfit - $expenses;
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3 d-print-none">
   <div><h4 class="mb-0">Business Summary</h4><div class="small text-muted">Profit &amp; loss, daily sale, GST and collections</div></div>
-  <div><?php if (can('reports.gst')): ?><a class="btn btn-outline-primary" href="<?= url('admin/reports/gst_month.php') ?>"><i class="bi bi-file-earmark-spreadsheet"></i> GST Monthly (for accountant)</a><?php endif; ?>
+  <div><?php if (can('reports.pnl')): ?><a class="btn btn-outline-primary" href="<?= url('admin/reports/pnl.php') ?>"><i class="bi bi-clipboard2-data"></i> Profit &amp; Loss statement</a><?php endif; ?>
+  <?php if (can('reports.gst')): ?><a class="btn btn-outline-primary" href="<?= url('admin/reports/gst_month.php') ?>"><i class="bi bi-file-earmark-spreadsheet"></i> GST Monthly (for accountant)</a><?php endif; ?>
   <button class="btn btn-outline-primary" onclick="window.print()"><i class="bi bi-printer"></i> Print</button></div>
 </div>
 

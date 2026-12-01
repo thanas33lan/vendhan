@@ -6,18 +6,20 @@
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/functions.php';
 require_once __DIR__ . '/../../includes/vehicles.php';
+require_once __DIR__ . '/../../includes/credit_notes.php';
 require_login();
 header('Content-Type: application/json');
 
-// balance = opening + bills - paid at billing - later payments - goods received from the customer (see customer_balance())
-const CUST_SQL = "SELECT c.id, c.name, c.legal_name, c.customer_type, c.day_bill, c.phone, c.whatsapp, c.gstin, c.state_code, c.vehicle_no,
-        ROUND(c.opening_balance + COALESCE(i.billed, 0) - COALESCE(i.paid, 0) - COALESCE(p.paid, 0) - COALESCE(g.goods, 0), 2) AS balance,
+// balance = opening + bills - paid at billing - later payments - goods received from the customer - sales returns (see customer_balance())
+define('CUST_SQL', "SELECT c.id, c.name, c.legal_name, c.customer_type, c.day_bill, c.phone, c.whatsapp, c.gstin, c.state_code, c.vehicle_no,
+        ROUND(c.opening_balance + COALESCE(i.billed, 0) - COALESCE(i.paid, 0) - COALESCE(p.paid, 0) - COALESCE(g.goods, 0) - COALESCE(cn.cn, 0), 2) AS balance,
         COALESCE(i.unpaid, 0) AS unpaid_bills, i.last_bill
     FROM customers c
     LEFT JOIN (SELECT customer_id, SUM(total) billed, SUM(paid_amount) paid, SUM(status <> 'paid') unpaid, MAX(invoice_date) last_bill
                FROM invoices GROUP BY customer_id) i ON i.customer_id = c.id
     LEFT JOIN (SELECT customer_id, SUM(amount) paid FROM customer_payments GROUP BY customer_id) p ON p.customer_id = c.id
-    LEFT JOIN (SELECT customer_id, SUM(total) goods FROM customer_goods GROUP BY customer_id) g ON g.customer_id = c.id";
+    LEFT JOIN (SELECT customer_id, SUM(total) goods FROM customer_goods GROUP BY customer_id) g ON g.customer_id = c.id
+    " . credit_notes_join_sql());
 
 $id = (int) get('id');
 if ($id) {

@@ -194,7 +194,9 @@ test('price saved from a bill is logged in history but not as a notification', f
 test('roles: every privilege allowed unless switched off; staff keeps the old admin-only limits', function () {
     $staff = (int) scalar("SELECT id FROM roles WHERE slug = 'staff'");
     ok($staff > 0, 'staff role seeded');
-    eq((int) scalar("SELECT COUNT(*) FROM permissions"), 57, 'catalogue size');   // 47 + site.manage (V014) + bills.edit (V016) + 8 stock-control privileges (V018)
+    // every privilege the code checks must be in the catalogue (the count grows with each new module, so no fixed number)
+    foreach (['bills.edit', 'site.manage', 'stock.free', 'creditnotes.create', 'books.view', 'purchases.orders', 'stock.godowns', 'reports.pnl'] as $perm)
+        ok(scalar("SELECT 1 FROM permissions WHERE perm = ?", [$perm]), "catalogue has $perm");
     ok(isset(role_denied('staff')['bills.delete']) && isset(role_denied('staff')['bills.edit']) && isset(role_denied('staff')['settings.view']), 'staff limits');
     ok(!isset(role_denied('staff')['bills.quick']), 'staff can bill');
     ok(isset(role_denied('staff')['site.manage']), 'staff may not change the website');

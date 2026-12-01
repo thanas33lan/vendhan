@@ -1,12 +1,13 @@
 <?php
 require_once __DIR__ . '/customer_goods.php';
+require_once __DIR__ . '/credit_notes.php';
 /**
  * Customer ledger statement for a date range: opening balance, dated debit/credit rows with running
  * balance, and closing balance. Used by customers/view.php and the statement PDF (customers/statement_pdf.php).
  *
  * Debits  = bills (invoices.total, on invoice_date).
  * Credits = amount paid at billing (invoices.paid_amount, on invoice_date) + later collections (customer_payments)
- *           + goods the customer gave us (customer_goods). Money paid out to the customer is a negative payment = debit.
+ *           + goods the customer gave us (customer_goods) + goods brought back (credit_notes). Money paid out to the customer is a negative payment = debit.
  * Opening = customers.opening_balance + everything dated before $from.
  */
 
@@ -22,7 +23,8 @@ function customer_ledger(int $customerId, string $from, string $to): array
         $P = [$customerId, $from];
         $opening += (float) scalar("SELECT COALESCE(SUM(total - paid_amount),0) FROM invoices WHERE customer_id = ? AND invoice_date < ?", $P)
                   - (float) scalar("SELECT COALESCE(SUM(amount),0) FROM customer_payments WHERE customer_id = ? AND paid_on < ?", $P)
-                  - (float) scalar("SELECT COALESCE(SUM(total),0) FROM customer_goods WHERE customer_id = ? AND entry_date < ?", $P);
+                  - (float) scalar("SELECT COALESCE(SUM(total),0) FROM customer_goods WHERE customer_id = ? AND entry_date < ?", $P)
+                  - customer_credited($customerId, $from);
     }
 
     $rows = [];
@@ -47,6 +49,14 @@ function customer_ledger(int $customerId, string $from, string $to): array
         $part = 'Goods received – ' . customer_goods_summary((int) $g['id']) . ($g['note'] ? ' (' . $g['note'] . ')' : '');
         $rows[] = ['date' => $g['entry_date'], 'k' => 3, 'id' => (int) $g['id'], 'type' => 'goods', 'invoice_id' => null,
                    'ref' => $g['entry_no'], 'particulars' => $part, 'debit' => 0.0, 'credit' => (float) $g['total']];
+    }
+    if (credit_notes_ready()) {
+        foreach (all("SELECT cn.*, i.invoice_no FROM credit_notes cn LEFT JOIN invoices i ON i.id = cn.invoice_id
+                      WHERE cn.customer_id = ? AND cn.note_date BETWEEN ? AND ? ORDER BY cn.note_date, cn.id", [$customerId, $f, $t]) as $n) {
+            $part = 'Sales return – ' . credit_note_summary((int) $n['id']) . ($n['invoice_no'] ? ' (bill ' . $n['invoice_no'] . ')' : '');
+            $rows[] = ['date' => $n['note_date'], 'k' => 4, 'id' => (int) $n['id'], 'type' => 'credit_note', 'invoice_id' => $n['invoice_id'] ? (int) $n['invoice_id'] : null,
+                       'ref' => $n['note_no'], 'particulars' => $part, 'debit' => 0.0, 'credit' => (float) $n['total']];
+        }
     }
     usort($rows, fn($a, $b) => [$a['date'], $a['k'], $a['id']] <=> [$b['date'], $b['k'], $b['id']]);
 
@@ -112,7 +122,12 @@ function customer_timeline(int $customerId, string $from, string $to): array
         $sale = $r['debit'] > 0;
         $e = ['date' => $r['date'], 'kind' => $sale ? 'sale' : 'received', 'amount' => $sale ? $r['debit'] : $r['credit'],
               'ref' => $r['ref'], 'note' => '', 'time' => '', 'sort' => '', 'n' => $n];
-        if ($r['type'] === 'goods') {
+        if ($r['type'] === 'credit_note') {
+            $n = one("SELECT created_at FROM credit_notes WHERE id = ?", [$r['id']]);
+            $e['note'] = 'Returned: ' . credit_note_summary($r['id']);
+            $e['time'] = $time($n['created_at'], 0);
+            $e['sort'] = (string) $n['created_at'];
+        } elseif ($r['type'] === 'goods') {
             $g = one("SELECT created_at FROM customer_goods WHERE id = ?", [$r['id']]);
             $e['note'] = 'Goods: ' . customer_goods_summary($r['id']);
             $e['time'] = $time($g['created_at'], 0);

@@ -110,6 +110,7 @@ $canSet = can('payments.receive') && can('suppliers.pay');
         <tbody>
           <?php foreach (array_reverse($L['rows']) as $r):   /* newest first; the balance column is the balance after each entry */
             $link = match (true) {
+                $r['side'] === 'customer' && $r['type'] === 'credit_note' => url('admin/invoices/credit_note.php?id=' . $r['id']),
                 $r['side'] === 'customer' && !empty($r['invoice_id']) => url('admin/invoices/view.php?id=' . $r['invoice_id']),
                 $r['side'] === 'customer' && $r['type'] === 'goods' => url('admin/customers/view.php?id=' . $cid . '#g' . $r['id']),
                 $r['side'] === 'supplier' && $r['type'] === 'purchase' => url('admin/purchases/view.php?id=' . $r['id']),

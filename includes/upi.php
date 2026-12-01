@@ -109,7 +109,8 @@ function invoice_upi_qr(array $inv): ?array
     if (upi_qr_hidden()) return null;
     $img = payqr_abs();
     if (!$img && upi_id() === '') return null;
-    $due = round((float) $inv['total'] - invoice_paid_total((int) $inv['id']), 2);
+    require_once __DIR__ . '/credit_notes.php';
+    $due = round((float) $inv['total'] - invoice_paid_total((int) $inv['id']) - invoice_credited((int) $inv['id']), 2);
     if ($due <= 0.009) return null;
     if ($img) {
         return ['qr' => 'data:image/png;base64,' . base64_encode(file_get_contents($img)), 'amount' => $due,

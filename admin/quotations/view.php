@@ -1,21 +1,31 @@
 <?php
-$PAGE_TITLE = 'Quotation';
-$NAV = 'quotations';
+require_once __DIR__ . '/../../includes/sales_docs.php';
+$id = (int) ($_GET['id'] ?? 0);
+$qn = $id ? one("SELECT * FROM quotations WHERE id = ?", [$id]) : null;
+$KIND = sales_doc_kind($qn['doc_kind'] ?? 'quote');
+$KL = sales_doc_label($KIND);
+$PAGE_TITLE = $KL;
+$NAV = SALES_DOC_KINDS[$KIND][4];
 require_once __DIR__ . '/../../includes/header.php';
-
-$id = (int) get('id');
-$qn = one("SELECT * FROM quotations WHERE id = ?", [$id]);
 if (!$qn) { flash('Quotation not found', 'danger'); redirect('admin/quotations/index.php'); }
 $items = all("SELECT * FROM quotation_items WHERE quotation_id = ?", [$id]);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $act = post('action');
+    if ($KIND === 'challan' && in_array($act, ['accepted', 'rejected', 'pending'])) {
+        // a challan is only ever cancelled (goods back into stock) — or reopened (goods out again)
+        need('quotes.status');
+        if ($act === 'rejected' && $qn['status'] === 'pending') { challan_stock($id, -1, 'Delivery challan cancelled:'); q("UPDATE quotations SET status = 'rejected' WHERE id = ?", [$id]); flash('Challan cancelled — the goods are back in stock.'); }
+        elseif ($act === 'pending' && $qn['status'] === 'rejected') { challan_stock($id, 1, 'Delivery challan reopened:'); q("UPDATE quotations SET status = 'pending' WHERE id = ?", [$id]); flash('Challan reopened — the goods are out of stock again.'); }
+        redirect('admin/quotations/view.php?id=' . $id);
+    }
     if (in_array($act, ['accepted', 'rejected', 'pending'])) {
         need('quotes.status');
         q("UPDATE quotations SET status = ? WHERE id = ?", [$act, $id]);
         flash('Status updated.');
         redirect('admin/quotations/view.php?id=' . $id);
     }
+    if ($act === 'convert' && $KIND === 'challan' && $qn['status'] === 'rejected') { flash('This challan is cancelled. Reopen it first.', 'warning'); redirect('admin/quotations/view.php?id=' . $id); }
     if ($act === 'convert' && $qn['status'] !== 'converted') {
         need('quotes.convert');
         if ($lim = edition_limit_msg('invoices')) { flash($lim, 'danger'); redirect('admin/quotations/view.php?id=' . $id); }   // Demo: only the first 2 bills
@@ -32,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $raw = $taxable + $cgst + $sgst + $igst;
             $total = round($raw); $ro = round($total - $raw, 2);
-            $invNo = next_doc_no('invoices', 'invoice_no', setting('invoice_prefix', 'VAS'));
+            $invNo = next_invoice_no(setting('invoice_prefix', 'VEN'), today());   // the shop's one bill series (same as New Bill)
             $invId = insert('invoices', [
                 'invoice_no' => $invNo, 'invoice_type' => 'gst', 'customer_id' => $qn['customer_id'],
                 'customer_name' => $qn['customer_name'], 'customer_phone' => $qn['customer_phone'],
@@ -40,8 +50,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'subtotal' => round($sub, 2), 'discount' => round($disc, 2), 'taxable_value' => round($taxable, 2),
                 'cgst' => round($cgst, 2), 'sgst' => round($sgst, 2), 'igst' => round($igst, 2),
                 'round_off' => $ro, 'total' => $total, 'paid_amount' => 0, 'status' => 'unpaid',
-                'notes' => 'From quotation ' . $qn['quote_no'], 'created_by' => $U['id'],
-            ]);
+                'notes' => 'From ' . strtolower($KL) . ' ' . $qn['quote_no'], 'created_by' => $U['id'],
+            ] + ($KIND === 'challan' && !empty($qn['vehicle_no']) ? ['vehicle_no' => $qn['vehicle_no']] : []));
             foreach ($rows as $r) {
                 $it = $r['it'];
                 insert('invoice_items', [
@@ -51,7 +61,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'taxable_amount' => round($r['ta'], 2), 'cgst' => round($r['c'], 2), 'sgst' => round($r['s'], 2),
                     'igst' => round($r['ig'], 2), 'amount' => round($r['ta'] + $r['tax'], 2),
                 ]);
-                if ($it['item_id']) move_stock((int) $it['item_id'], -$it['qty'], 'sale', 'invoice', $invId, 'Bill ' . $invNo . ' (from quote)');
+                // a delivery challan's goods already left: the stock movement moves over to the bill, not out again
+                if ($it['item_id'] && $KIND === 'challan') q("UPDATE stock_movements SET ref_type = 'invoice', ref_id = ?, note = CONCAT(COALESCE(note, ''), ' → bill ', ?) WHERE ref_type = 'challan' AND ref_id = ? AND item_id = ? AND qty_change < 0 ORDER BY id DESC LIMIT 1", [$invId, $invNo, $id, (int) $it['item_id']]);
+                elseif ($it['item_id']) move_stock((int) $it['item_id'], -$it['qty'], 'sale', 'invoice', $invId, 'Bill ' . $invNo . ' (from ' . strtolower($KL) . ')');
             }
             q("UPDATE quotations SET status = 'converted', converted_invoice_id = ? WHERE id = ?", [$invId, $id]);
             $pdo->commit();
@@ -63,13 +75,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $wa = $qn['customer_phone'];
-$shareMsg = strtr("Hello {name}, please find our quotation {no} dated {date} for Rs.{total} from {company}. Valid till {valid}.", [
+$shareMsg = strtr("Hello {name}, please find our " . strtolower($KL) . " {no} dated {date} for Rs.{total} from {company}." . ($KIND === 'quote' ? " Valid till {valid}." : ''), [
     '{name}' => $qn['customer_name'], '{no}' => $qn['quote_no'], '{date}' => date('d-M-Y', strtotime($qn['quote_date'])),
     '{total}' => money($qn['total']), '{company}' => company_name(), '{valid}' => $qn['valid_until'] ? date('d-M-Y', strtotime($qn['valid_until'])) : '-',
 ]);
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3 d-print-none">
-  <h4 class="mb-0"><?= e($qn['quote_no']) ?> <span class="badge bg-secondary"><?= $qn['status'] ?></span></h4>
+  <h4 class="mb-0"><?= e($qn['quote_no']) ?> <span class="badge bg-secondary"><?= e(sales_doc_status($KIND, $qn['status'])) ?></span></h4>
   <div>
     <button class="btn btn-outline-primary" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>
     <?php if ($wa): ?><a class="btn btn-outline-success" target="_blank" href="<?= e(wa_link($wa, $shareMsg)) ?>"><i class="bi bi-whatsapp"></i> Send</a><?php endif; ?>
@@ -78,13 +90,16 @@ $shareMsg = strtr("Hello {name}, please find our quotation {no} dated {date} for
 </div>
 
 <div class="d-print-none mb-3">
-  <?php if (can('quotes.status')): ?>
+  <?php if (can('quotes.status') && $KIND === 'challan'): ?>
+    <?php if ($qn['status'] === 'pending'): ?><form method="post" class="d-inline" onsubmit="return confirm('Cancel this challan? The goods come back into stock.')"><?= csrf_field() ?><input type="hidden" name="action" value="rejected"><button class="btn btn-sm btn-outline-danger"><i class="bi bi-x-circle"></i> Cancel challan</button></form>
+    <?php elseif ($qn['status'] === 'rejected'): ?><form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="action" value="pending"><button class="btn btn-sm btn-outline-secondary">Reopen challan</button></form><?php endif; ?>
+  <?php elseif (can('quotes.status')): ?>
   <form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="action" value="accepted"><button class="btn btn-sm btn-info">Mark Accepted</button></form>
-  <form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="action" value="rejected"><button class="btn btn-sm btn-outline-secondary">Mark Rejected</button></form>
+  <form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="action" value="rejected"><button class="btn btn-sm btn-outline-secondary">Mark <?= $KIND === 'proforma' ? 'Cancelled' : 'Rejected' ?></button></form>
   <?php endif; ?>
   <?php if ($qn['status'] !== 'converted' && !can('quotes.convert')): ?>
-  <?php elseif ($qn['status'] !== 'converted'): ?>
-  <form method="post" class="d-inline" onsubmit="return confirm('Convert to a GST bill? Stock will be reduced.')"><?= csrf_field() ?><input type="hidden" name="action" value="convert"><button class="btn btn-sm btn-success"><i class="bi bi-arrow-right-circle"></i> Convert to Bill</button></form>
+  <?php elseif ($qn['status'] !== 'converted' && !($KIND === 'challan' && $qn['status'] === 'rejected')): ?>
+  <form method="post" class="d-inline" onsubmit="return confirm(<?= e(json_encode($KIND === 'challan' ? 'Convert to a GST bill? The goods already left with the challan, so stock is not reduced again.' : 'Convert to a GST bill? Stock will be reduced.')) ?>)"><?= csrf_field() ?><input type="hidden" name="action" value="convert"><button class="btn btn-sm btn-success"><i class="bi bi-arrow-right-circle"></i> Convert to Bill</button></form>
   <?php else: ?>
   <a class="btn btn-sm btn-success" href="<?= url('admin/invoices/view.php?id=' . $qn['converted_invoice_id']) ?>">View Bill →</a>
   <?php endif; ?>
@@ -96,9 +111,10 @@ $shareMsg = strtr("Hello {name}, please find our quotation {no} dated {date} for
       <h1 class="mb-0"><?= e(company_name()) ?></h1>
       <div class="small"><?= nl2br(e(setting('company_address', ''))) ?></div>
       <div class="small">Ph: <?= e(setting('company_phone', '')) ?><?= setting('company_gstin') ? ' · GSTIN: ' . e(setting('company_gstin')) : '' ?></div></div>
-    <div class="text-end"><h4 class="mb-0">QUOTATION</h4>
+    <div class="text-end"><h4 class="mb-0"><?= e(sales_doc_heading($KIND)) ?></h4>
       <div class="small"><strong><?= e($qn['quote_no']) ?></strong><br>Date: <?= date('d-M-Y', strtotime($qn['quote_date'])) ?>
-      <?= $qn['valid_until'] ? '<br>Valid until: ' . date('d-M-Y', strtotime($qn['valid_until'])) : '' ?></div></div>
+      <?= $qn['valid_until'] ? '<br>Valid until: ' . date('d-M-Y', strtotime($qn['valid_until'])) : '' ?>
+      <?= !empty($qn['vehicle_no']) ? '<br>Vehicle No.: ' . e($qn['vehicle_no']) : '' ?></div></div>
   </div>
   <hr>
   <p class="small mb-2"><strong>To:</strong> <?= e($qn['customer_name']) ?><?= $qn['customer_phone'] ? ' · ' . e($qn['customer_phone']) : '' ?></p>
@@ -115,7 +131,8 @@ $shareMsg = strtr("Hello {name}, please find our quotation {no} dated {date} for
   <div class="row mt-2">
     <div class="col-7 small"><strong>In words:</strong> <?= e(amount_words($qn['total'])) ?>
       <?php if ($qn['notes']): ?><br><strong>Note:</strong> <?= e($qn['notes']) ?><?php endif; ?>
-      <div class="text-muted mt-2">Prices subject to change. Taxes as applicable.</div>
+      <div class="text-muted mt-2"><?= $KIND === 'challan' ? 'Goods sent for delivery — not a tax invoice. A GST bill follows.' : ($KIND === 'proforma' ? 'This is a proforma invoice, not a tax invoice. The GST invoice is issued on supply.' : 'Prices subject to change. Taxes as applicable.') ?></div>
+      <?php if ($KIND === 'challan'): ?><div class="d-flex justify-content-between mt-5"><span>Receiver's signature</span><span>For <?= e(company_name()) ?></span></div><?php endif; ?>
     </div>
     <div class="col-5"><table class="totals">
       <tr><td>Subtotal</td><td class="num"><?= money($qn['subtotal']) ?></td></tr>

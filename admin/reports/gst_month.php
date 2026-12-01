@@ -31,7 +31,10 @@ $hsn = gst_hsn_summary($M['from'], $M['to']);
 $open = array_values(array_filter($sales, fn($r) => $r['open']));
 $noGstin = count(array_filter($purch, fn($r) => $r['gstin'] === ''));
 $noBillNo = count(array_filter($purch, fn($r) => $r['bill_no'] === ''));
-$net = $st['tax'] - $pt['tax'];
+require_once APP_ROOT . '/includes/gstr.php';
+$cnT = gst_totals(gstr_credit_notes($M['from'], $M['to']));   // sales returns lower the tax on sales
+$dnT = gst_totals(gstr_debit_notes($M['from'], $M['to']));    // purchase returns lower the input credit
+$net = ($st['tax'] - $cnT['tax']) - ($pt['tax'] - $dnT['tax']);
 $x = fn($w, $dl = false) => url('admin/reports/gst_export.php?month=' . $M['ym'] . '&what=' . $w . ($dl ? '&dl=1' : ''));
 $d = fn($v) => date('d-M-Y', strtotime($v));
 $prev = date('Y-m', strtotime($M['from'] . ' -1 month'));
@@ -80,7 +83,7 @@ $next = date('Y-m', strtotime($M['from'] . ' +1 month'));
   <div class="col-6 col-md-3"><div class="card stat-card"><div class="card-body"><div class="stat-label">Sales (<?= count($sales) ?> bills)</div><div class="stat-value"><?= inr($st['value']) ?></div><div class="small text-muted">Taxable <?= inr($st['taxable']) ?></div></div></div></div>
   <div class="col-6 col-md-3"><div class="card stat-card"><div class="card-body"><div class="stat-label">Output GST</div><div class="stat-value"><?= inr($st['tax']) ?></div><div class="small text-muted">C <?= money($st['cgst']) ?> · S <?= money($st['sgst']) ?><?= $st['igst'] ? ' · I ' . money($st['igst']) : '' ?></div></div></div></div>
   <div class="col-6 col-md-3"><div class="card stat-card"><div class="card-body"><div class="stat-label">Input GST (<?= count($purch) ?> purchases)</div><div class="stat-value"><?= inr($pt['tax']) ?></div><div class="small text-muted">Value <?= inr($pt['value']) ?> · Taxable <?= inr($pt['taxable']) ?></div></div></div></div>
-  <div class="col-6 col-md-3"><div class="card stat-card"><div class="card-body"><div class="stat-label"><?= $net >= 0 ? 'Net GST payable' : 'Excess input credit' ?></div><div class="stat-value <?= $net >= 0 ? 'text-danger' : 'text-success' ?>"><?= inr(abs($net)) ?></div><div class="small text-muted">Output − input, before any earlier credit</div></div></div></div>
+  <div class="col-6 col-md-3"><div class="card stat-card"><div class="card-body"><div class="stat-label"><?= $net >= 0 ? 'Net GST payable' : 'Excess input credit' ?></div><div class="stat-value <?= $net >= 0 ? 'text-danger' : 'text-success' ?>"><?= inr(abs($net)) ?></div><div class="small text-muted">Output − input<?= $cnT['tax'] || $dnT['tax'] ? ', after credit notes ' . inr($cnT['tax']) . ' and purchase returns ' . inr($dnT['tax']) : '' ?>, before any earlier credit · <a href="<?= url('admin/reports/gstr.php?month=' . $M['ym']) ?>">GSTR-1 / 3B →</a></div></div></div></div>
 </div>
 
 <div class="card mb-3"><div class="card-body d-flex flex-wrap gap-2 align-items-center">

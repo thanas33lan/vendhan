@@ -6,8 +6,10 @@
  *                 licence invalid". Professional's limits plus a few more (EDITION_DENY), only the first 2 bills and
  *                 2 quotations, 1 login, and — on a copy set up as Demo by the installer — everything entered is
  *                 removed at the end of each day (demo_wipe_if_due()).
- *   Professional  needs a Professional licence key. No roles & privileges, no GST Monthly / Stock / Purchase /
- *                 Expenses / Customer reports, no bill-photo purchase entry, no offers, up to 3 logins.
+ *   Professional  needs a Professional licence key. Everything a shop bills with (also sales returns, delivery
+ *                 challans, proforma invoices, purchase orders, cash & bank, cheques, GST Monthly, GSTR-1 / 3B, day
+ *                 book, profit & loss, godowns). No roles & privileges, no Stock / Purchase / Expenses / Customer
+ *                 reports, no bill-photo purchase entry, no offers, no group quotations, up to 3 logins.
  *   Enterprise    needs an Enterprise licence key. Everything.
  *
  * Keys are made on the licence server (the copy whose config/local.php holds LICENCE_SIGN_SECRET; the
@@ -42,7 +44,7 @@ const LICENCE_CHAT_MAX = 5 * 1024 * 1024;
 /** [label, one line, icon, key prefix] */
 const EDITIONS = [
     'demo'         => ['Demo',         'Try every everyday screen for an hour — no key needed', 'bi-rocket-takeoff', ''],
-    'professional' => ['Professional', 'Everything a single shop needs to bill and keep stock', 'bi-briefcase',      'VPRO'],
+    'professional' => ['Professional', 'Billing, GST returns, returns, challans, cash & bank — for a single shop', 'bi-briefcase', 'VPRO'],
     'enterprise'   => ['Enterprise',   'Every feature: privileges, GST & stock reports, more',  'bi-gem',            'VENT'],
     'premium'      => ['Premium',      'Enterprise + voice control: speak a bill, ask your stock', 'bi-mic', 'VPRM'],
 ];
@@ -51,10 +53,11 @@ const PAID_EDITIONS = ['professional', 'enterprise', 'premium'];
 
 /** Privileges an edition does not have (off for every role, whatever Settings → Roles says). Enterprise: none. */
 const EDITION_DENY = [
-    'professional' => ['reports.gst', 'reports.stock', 'reports.purchases', 'reports.expenses', 'reports.customers',
+    // GST Monthly / GST returns are in Professional (since V037, to match the billing apps shops compare us with)
+    'professional' => ['reports.stock', 'reports.purchases', 'reports.expenses', 'reports.customers',
                        'purchases.scan', 'stock.offers'],
     'demo'         => ['reports.gst', 'reports.stock', 'reports.purchases', 'reports.expenses', 'reports.customers',
-                       'purchases.scan', 'stock.offers',
+                       'purchases.scan', 'stock.offers', 'reports.pnl', 'reports.daybook', 'books.view', 'books.manage',
                        'reports.sales', 'reports.export', 'items.import', 'site.manage', 'daybills.view', 'daybills.close',
                        'purchases.return', 'purchases.returns_view', 'suppliers.goods', 'stock.free', 'stock.waste',
                        'reminders.send', 'settings.messages', 'settings.language',
@@ -77,12 +80,14 @@ const EDITION_LIMITS = [
 const EDITION_POINTS = [
     'demo' => [['Quick Bill, bills, stock, purchases & customers', true], ['Works for 1 hour', true], ['Data is cleared every night', true], ['Bills & quotations: first 2 each', true],
                ['1 login', true], ['Chat with your software provider', true], ['Report downloads', false], ['Modern theme & keyboard shortcuts', false]],
-    'professional' => [['Unlimited bills & quotations', true], ['Stock, purchases, day bills, returns', true],
+    'professional' => [['Unlimited bills, quotations & proforma invoices', true], ['Sales returns (credit notes), delivery challans', true],
+               ['Stock, godowns, purchases, purchase orders, returns', true], ['GST Monthly, GSTR-1 & GSTR-3B files', true],
+               ['Cash & bank books, cheques, day book, profit & loss', true],
                ['Business summary & Sales report', true], ['WhatsApp reminders, website, downloads', true], ['Up to 3 logins', true], ['Chat with your software provider', true],
-               ['Roles & privileges', false], ['GST Monthly, Stock, Purchase, Expense & Customer reports', false], ['Bill-photo purchase entry, offers', false],
+               ['Roles & privileges', false], ['Stock, Purchase, Expense & Customer reports', false], ['Bill-photo purchase entry, offers', false],
                ['Group quotations', false]],
     'enterprise' => [['Everything in Professional', true], ['Roles & privileges for your staff', true],
-               ['GST Monthly for the accountant', true], ['Stock, Purchase, Expense & Customer reports', true],
+               ['Stock, Purchase, Expense & Customer reports', true],
                ['Purchase entry from a bill photo', true], ['Offers (buy N get M free)', true],
                ['Group quotations (one price list, many customers)', true], ['Unlimited logins', true],
                ['Chat with your software provider', true], ['Voice control & AI', false]],

@@ -6,6 +6,7 @@ $PAGE_TITLE = 'Customer Report';
 $NAV = 'rep_cust';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/report_kit.php';
+require_once __DIR__ . '/../../includes/credit_notes.php';
 
 $R = date_range('month');
 $by = rk_group($R);
@@ -20,12 +21,13 @@ if (($q = trim((string) get('q'))) !== '') { $W[] = '(c.name LIKE ? OR c.phone L
 $show = in_array(get('show'), ['dues', 'active', 'advance'], true) ? get('show') : '';
 
 $rows = all("SELECT c.id, c.name, c.phone, c.customer_type, c.created_at, c.opening_balance,
-       COALESCE(a.inv, 0) inv, COALESCE(a.at_bill, 0) at_bill, COALESCE(pa.pay, 0) pay, COALESCE(g.goods, 0) goods,
+       COALESCE(a.inv, 0) inv, COALESCE(a.at_bill, 0) at_bill, COALESCE(pa.pay, 0) pay, COALESCE(g.goods, 0) + COALESCE(cn.cn, 0) goods,
        COALESCE(s.sales, 0) sales, COALESCE(s.bills, 0) bills, COALESCE(s.paid_at_bill, 0) + COALESCE(pp.recv, 0) received, a.last_bill
   FROM customers c
   LEFT JOIN (SELECT customer_id, SUM(total) inv, SUM(paid_amount) at_bill, MAX(invoice_date) last_bill FROM invoices GROUP BY customer_id) a ON a.customer_id = c.id
   LEFT JOIN (SELECT customer_id, SUM(amount) pay FROM customer_payments GROUP BY customer_id) pa ON pa.customer_id = c.id
   LEFT JOIN (SELECT customer_id, SUM(total) goods FROM customer_goods GROUP BY customer_id) g ON g.customer_id = c.id
+  " . credit_notes_join_sql() . "
   LEFT JOIN (SELECT customer_id, SUM(total) sales, COUNT(*) bills, SUM(paid_amount) paid_at_bill FROM invoices
              WHERE account_only = 0 AND invoice_date BETWEEN ? AND ? GROUP BY customer_id) s ON s.customer_id = c.id
   LEFT JOIN (SELECT customer_id, SUM(amount) recv FROM customer_payments WHERE account_only = 0 AND amount > 0 AND paid_on BETWEEN ? AND ? GROUP BY customer_id) pp ON pp.customer_id = c.id

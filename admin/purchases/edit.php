@@ -6,6 +6,12 @@ require_once __DIR__ . '/../../includes/purchase.php';
 
 $suppliers = all("SELECT id, name FROM suppliers WHERE active = 1 ORDER BY name");
 $preSup = (int) get('supplier_id');
+// receiving a purchase order: supplier and what is still to come are filled in (includes/purchase_orders.php)
+require_once __DIR__ . '/../../includes/purchase_orders.php';
+$poId = purchase_orders_ready() ? (int) ($_POST['po_id'] ?? get('po_id')) : 0;
+$PO = $poId ? one("SELECT * FROM purchase_orders WHERE id = ? AND status IN ('open', 'partial')", [$poId]) : null;
+if ($poId && !$PO) { flash('That purchase order is not open.', 'warning'); $poId = 0; }
+if ($PO) $preSup = (int) $PO['supplier_id'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $supplierId = (int) post('supplier_id');
@@ -50,8 +56,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'notes'         => post('notes'),
                 'lines'         => $lines,
             ], (int) $U['id'], true);
+            if ($PO) po_receive($poId, $purchaseId);   // the order's lines: received
             $pdo->commit();
-            flash('Purchase recorded. Stock updated.');
+            flash('Purchase recorded. Stock updated.' . ($PO ? ' Purchase order ' . e($PO['po_no']) . ' updated.' : ''));
             redirect('admin/purchases/view.php?id=' . $purchaseId);
         } catch (Throwable $ex) {
             $pdo->rollBack();
@@ -63,11 +70,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <h4 class="mb-0">New Purchase Entry</h4>
+  <h4 class="mb-0">New Purchase Entry<?= $PO ? ' <span class="text-muted fs-6">· receiving order <a href="' . url('admin/purchases/order.php?id=' . $poId) . '">' . e($PO['po_no']) . '</a></span>' : '' ?></h4>
   <?php if (can('purchases.scan')): ?><a href="<?= url('admin/purchases/scan.php' . ($preSup ? '?supplier_id=' . $preSup : '')) ?>" class="btn btn-outline-primary"><i class="bi bi-camera"></i> Upload bill photo</a><?php endif; ?>
 </div>
 <form method="post" class="card"><div class="card-body">
-  <?= csrf_field() ?>
+  <?= csrf_field() ?><?php if ($PO): ?><input type="hidden" name="po_id" value="<?= $poId ?>"><?php endif; ?>
   <div class="row g-3 mb-3">
     <div class="col-md-4"><label class="form-label required">Supplier</label>
       <select class="form-select js-search" name="supplier_id" required>
@@ -181,6 +188,12 @@ function calc() {
   document.getElementById('t_gst').textContent = money(gst);
   document.getElementById('t_total').textContent = money(sub + gst + other);
 }
+<?php if ($PO): ?>
+// what is still to come on the order — change the qty / rate to what the bill says
+<?= json_encode(array_map(fn($l) => ['pn' => (string) $l['part_number'], 'iid' => (int) $l['item_id'], 'nm' => $l['description'], 'hsn' => (string) $l['hsn_code'],
+    'qty' => qty_fmt($l['pending']), 'rate' => (float) $l['rate'], 'gst' => qty_fmt($l['gst_rate']), 'sell' => (float) $l['sale_price'], 'mrp' => (float) $l['mrp']], po_pending_lines($poId))) ?>.forEach(addRow);
+<?php else: ?>
 addRow(); addRow();
+<?php endif; ?>
 </script>
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>

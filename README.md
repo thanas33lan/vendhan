@@ -195,6 +195,22 @@ remembers its choice; until then the shop default from **Settings → Language**
 | Reports     | Daily sale, GST output summary by rate, collection by mode, item-wise profit, period P&L |
 | Settings    | Company/invoice config, WhatsApp message templates, expense categories, users |
 
+### Professional-edition modules (V035–V039)
+
+Each module's pages say "needs the database update" and hide from the menu until its migration has run.
+
+| Menu | What it does | Code |
+|------|--------------|------|
+| Sales → Returns | **Sales return / credit note** (CN/…) from a bill (rate after the bill's discounts, can't return more than sold) or without one. Stock back in (or "damaged"), off the customer's due — or refunded (a negative customer payment; walk-ins always). Counts in the bill's status, ledger, GST (CDNR / B2C). A bill with returns can't be edited or cancelled until they are deleted. | `includes/credit_notes.php`, V035 |
+| Sales → Proforma / Challans | **Proforma invoice** (PI/…) and **delivery challan** (DC/…, vehicle no.) are kinds of the quotation (`quotations.doc_kind`): same form, print, Convert to Bill (now in the shop's own bill series). A challan's goods leave stock when saved, come back when cancelled, and move to the bill on conversion (not taken out twice). | `includes/sales_docs.php`, V036 |
+| Reports → GST Returns | **GSTR-1** (B2B, B2CL, B2CS, CDNR, CDNUR, HSN B2B / B2C, documents) with a ZIP of CSVs for the GST offline tool, and **GSTR-3B** (3.1, 3.2, ITC less purchase returns, cash to pay after set-off, rule 88A). | `includes/gstr.php` |
+| Reports → Profit & Loss / Day Book | Trading + P&L statement (opening / closing stock at purchase price, purchases less returns, sales less returns, expenses by category). Day book: every bill, payment, purchase, return, expense of a day with money by mode. | `admin/reports/pnl.php`, `daybook.php` |
+| Money → Cash & Bank | Cash in hand + bank accounts (payment modes mapped to a bank), running books, money entries (deposit, withdraw, owner's money, charges), **cheque register** (pending / cleared → in the bank book / bounced → reversed on the party's account). | `includes/books.php`, V037 |
+| Purchases → Orders | **Purchase orders** (PO/…), WhatsApp / print to the supplier; "Receive goods" fills the purchase entry with what is still to come; partial → received. | `includes/purchase_orders.php`, V038 |
+| Stock → Godowns | **Godowns**: the main godown holds everything not in another one; each user works in one godown (top-bar switch) and their bills / purchases move its stock; stock per godown, transfers. | `includes/godowns.php`, V039 |
+
+Tests: `php tests/credit_notes.php`, `php tests/mybillbook.php`.
+
 ## WhatsApp reminders
 
 Uses **click-to-send** `wa.me` links — no API or paid gateway. Clicking a WhatsApp

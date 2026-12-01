@@ -19,15 +19,21 @@ $links = [
     'dashboard'  => ['admin/index.php',             'Dashboard',  'bi-speedometer2'],
     'invoices'   => ['admin/invoices/index.php',     'Billing',    'bi-receipt'],
     'daybills'   => ['admin/invoices/day_bills.php', 'Day Bills',  'bi-calendar-check'],
+    'creditnotes'=> ['admin/invoices/credit_notes.php', 'Sales Returns', 'bi-arrow-counterclockwise'],   // credit notes
     'quotations' => ['admin/quotations/index.php',   'Quotations', 'bi-file-earmark-text'],
+    'proformas'  => ['admin/quotations/index.php?kind=proforma', 'Proforma Invoices', 'bi-file-earmark-ruled'],
+    'challans'   => ['admin/quotations/index.php?kind=challan',  'Delivery Challans', 'bi-truck-flatbed'],
     'gquotes'    => ['admin/quotations/groups.php',  'Group Quotations', 'bi-grid-3x3-gap'],   // one price list, several customers
     'items'      => ['admin/items/index.php',        biz('stock_menu'), is_grocery() ? 'bi-basket2' : 'bi-box-seam'],
     'stockctl'   => ['admin/stock/issues.php',       'Free & Wastage', 'bi-gift'],
+    'godowns'    => ['admin/stock/godowns.php',      'Godowns', 'bi-buildings'],
     'purchases'  => ['admin/purchases/index.php',    'Purchases',  'bi-truck'],
     'returns'    => ['admin/purchases/returns.php',  'Purchase Returns', 'bi-arrow-return-left'],
+    'porders'    => ['admin/purchases/orders.php',   'Purchase Orders', 'bi-clipboard-check'],
     'customers'  => ['admin/customers/index.php',    'Customers',  'bi-people'],
     'suppliers'  => ['admin/suppliers/index.php',    'Suppliers',  'bi-building'],
     'expenses'   => ['admin/expenses/index.php',     'Expenses',   'bi-cash-stack'],
+    'books'      => ['admin/books/index.php',        'Cash & Bank', 'bi-bank2'],   // cash book, bank books, cheques
     'reminders'  => ['admin/reminders/index.php',    'Reminders',  'bi-whatsapp'],
     // Reports menu (one entry with a sub-menu, see $MENU_GROUPS)
     'reports'    => ['admin/reports/index.php',      'Overview', 'bi-bar-chart'],   // Business Summary (P&L)
@@ -35,23 +41,36 @@ $links = [
     'rep_cust'   => ['admin/reports/customers.php',  'Customer Report', 'bi-person-lines-fill'],
     'rep_purch'  => ['admin/reports/purchases.php',  'Purchase Report', 'bi-cart-check'],
     'rep_exp'    => ['admin/reports/expenses.php',   'Expenses Report', 'bi-wallet2'],
+    'pnl'        => ['admin/reports/pnl.php',        'Profit & Loss', 'bi-clipboard2-data'],
+    'daybook'    => ['admin/reports/daybook.php',    'Day Book', 'bi-journal-text'],
     'stockrep'   => ['admin/stock/report.php',       'Stock Reports', 'bi-clipboard-data'],
     'gstmonth'   => ['admin/reports/gst_month.php',  'GST Monthly', 'bi-file-earmark-spreadsheet'],
+    'gstr'       => ['admin/reports/gstr.php',       'GST Returns', 'bi-bank'],   // GSTR-1 / GSTR-3B
     'site'       => ['admin/site/index.php',   'Website',    'bi-globe2'],
 ];
 
 // menu pages the role may open
 $NAV_PERMS = ['quick' => 'bills.quick', 'dashboard' => 'dashboard.view', 'invoices' => 'bills.view', 'daybills' => 'daybills.view',
-              'quotations' => 'quotes.view', 'gquotes' => 'quotes.view', 'items' => 'items.view', 'stockctl' => 'stock.free', 'purchases' => 'purchases.view', 'returns' => 'purchases.returns_view', 'stockrep' => 'reports.stock', 'customers' => 'customers.view',
-              'suppliers' => 'suppliers.view', 'expenses' => 'expenses.view', 'reminders' => 'reminders.view',
+              'creditnotes' => 'creditnotes.view', 'quotations' => 'quotes.view', 'proformas' => 'quotes.view', 'challans' => 'quotes.view', 'gquotes' => 'quotes.view', 'items' => 'items.view', 'stockctl' => 'stock.free', 'godowns' => 'stock.godowns', 'purchases' => 'purchases.view', 'returns' => 'purchases.returns_view', 'porders' => 'purchases.orders', 'stockrep' => 'reports.stock', 'customers' => 'customers.view',
+              'suppliers' => 'suppliers.view', 'expenses' => 'expenses.view', 'books' => 'books.view', 'pnl' => 'reports.pnl', 'daybook' => 'reports.daybook', 'reminders' => 'reminders.view',
               'reports' => 'reports.view', 'rep_sales' => 'reports.sales', 'rep_cust' => 'reports.customers', 'rep_purch' => 'reports.purchases',
-              'rep_exp' => 'reports.expenses', 'gstmonth' => 'reports.gst', 'site' => 'site.manage'];
+              'rep_exp' => 'reports.expenses', 'gstmonth' => 'reports.gst', 'gstr' => 'reports.gst', 'site' => 'site.manage'];
 $links = array_filter($links, fn($k) => can($NAV_PERMS[$k]), ARRAY_FILTER_USE_KEY);
 if (!edition_has('group_quotes')) unset($links['gquotes']);   // Enterprise only
+require_once __DIR__ . '/credit_notes.php';
+if (!credit_notes_ready()) unset($links['creditnotes']);   // until migration V035
+require_once __DIR__ . '/sales_docs.php';
+if (!sales_docs_ready()) unset($links['proformas'], $links['challans']);   // until migration V036
+require_once __DIR__ . '/books.php';
+if (!books_ready()) unset($links['books']);   // until migration V037
+require_once __DIR__ . '/purchase_orders.php';
+if (!purchase_orders_ready()) unset($links['porders']);   // until migration V038
+require_once __DIR__ . '/godowns.php';
+if (!godowns_ready()) unset($links['godowns']);   // until migration V039
 
 // Keyboard shortcuts: "G then <key>" opens a menu page, "N then <key>" starts something new.
 // Shown as badges in the side menu and listed in the Ctrl+K page finder (assets/js/shortcuts.js).
-$NAV_KEYS = ['quick' => 'Q', 'dashboard' => 'D', 'invoices' => 'B', 'daybills' => 'Y', 'quotations' => 'O', 'gquotes' => 'Z', 'items' => 'S',
+$NAV_KEYS = ['quick' => 'Q', 'dashboard' => 'D', 'invoices' => 'B', 'daybills' => 'Y', 'creditnotes' => 'N', 'quotations' => 'O', 'gquotes' => 'Z', 'items' => 'S',
              'stockctl' => 'F', 'returns' => 'X', 'stockrep' => 'K',
              'purchases' => 'P', 'customers' => 'C', 'suppliers' => 'U', 'expenses' => 'E', 'reminders' => 'R',
              'reports' => 'T', 'rep_sales' => 'H', 'rep_cust' => 'J', 'rep_purch' => 'I', 'rep_exp' => 'V',
@@ -59,32 +78,37 @@ $NAV_KEYS = ['quick' => 'Q', 'dashboard' => 'D', 'invoices' => 'B', 'daybills' =
 // side-menu entries shown as one item with a sub-menu (only the pages this role may open)
 // A group shows where its first page would be; with only one page allowed for the role it is a plain link.
 $MENU_GROUPS = [
-    'sales'     => ['Sales',     'bi-receipt-cutoff',  ['invoices', 'daybills', 'quotations', 'gquotes']],
-    'stock'     => [biz('stock_menu'), is_grocery() ? 'bi-basket2' : 'bi-box-seam', ['items', 'stockctl']],
-    'purchase'  => ['Purchases', 'bi-truck',           ['purchases', 'returns', 'suppliers']],
+    'sales'     => ['Sales',     'bi-receipt-cutoff',  ['invoices', 'daybills', 'creditnotes', 'quotations', 'proformas', 'challans', 'gquotes']],
+    'stock'     => [biz('stock_menu'), is_grocery() ? 'bi-basket2' : 'bi-box-seam', ['items', 'godowns', 'stockctl']],
+    'purchase'  => ['Purchases', 'bi-truck',           ['purchases', 'porders', 'returns', 'suppliers']],
     'people'    => ['Customers', 'bi-people',          ['customers', 'reminders']],
-    'reports'   => ['Reports',   'bi-bar-chart-line',  ['reports', 'rep_sales', 'rep_cust', 'rep_purch', 'rep_exp', 'stockrep', 'gstmonth']],
+    'money'     => ['Money',     'bi-wallet2',         ['books', 'expenses']],
+    'reports'   => ['Reports',   'bi-bar-chart-line',  ['reports', 'pnl', 'daybook', 'rep_sales', 'rep_cust', 'rep_purch', 'rep_exp', 'stockrep', 'gstmonth', 'gstr']],
 ];
 // shorter names inside a group (the group already says "Reports" / "Purchases"); the full name stays in titles,
 // breadcrumbs, the Ctrl+K finder and the item's tooltip
-$SUB_LABELS = ['gquotes' => 'Group Quotes', 'rep_sales' => 'Sales', 'rep_cust' => 'Customers', 'rep_purch' => 'Purchases', 'rep_exp' => 'Expenses',
-               'stockrep' => 'Stock', 'returns' => 'Returns'];
+$SUB_LABELS = ['creditnotes' => 'Returns', 'proformas' => 'Proforma', 'challans' => 'Challans', 'gquotes' => 'Group Quotes', 'rep_sales' => 'Sales', 'rep_cust' => 'Customers', 'rep_purch' => 'Purchases', 'rep_exp' => 'Expenses',
+               'stockrep' => 'Stock', 'returns' => 'Returns', 'pnl' => 'Profit & Loss', 'daybook' => 'Day Book', 'porders' => 'Orders'];
 $inGroup = [];
 foreach ($MENU_GROUPS as $g => [, , $keys]) foreach ($keys as $k) $inGroup[$k] = $g;
 $finder = [];
 foreach ($links as $k => [$href, $label, $icon]) {
-    $finder[] = ['group' => 'Pages', 'label' => $label, 'href' => url($href), 'icon' => $icon, 'keys' => 'G ' . $NAV_KEYS[$k]];
+    $finder[] = ['group' => 'Pages', 'label' => $label, 'href' => url($href), 'icon' => $icon, 'keys' => isset($NAV_KEYS[$k]) ? 'G ' . $NAV_KEYS[$k] : ''];
 }
 if (can('settings.view')) $finder[] = ['group' => 'Pages', 'label' => 'Settings', 'href' => url('admin/settings/index.php'), 'icon' => 'bi-sliders', 'keys' => 'G A'];
 foreach ([
     ['New Bill (full form)',        'admin/invoices/edit.php',     'bi-receipt',             'N B', 'invoice create',         'bills.create'],
     ['New Quotation',               'admin/quotations/edit.php',   'bi-file-earmark-plus',   'N O', 'estimate quote',         'quotes.create'],
+    ['New Proforma Invoice',        'admin/quotations/edit.php?kind=proforma', 'bi-file-earmark-ruled', '', 'proforma advance pi', 'quotes.create'],
+    ['New Delivery Challan',        'admin/quotations/edit.php?kind=challan',  'bi-truck-flatbed', 'N D', 'delivery challan dc dispatch', 'quotes.create'],
     ['New Purchase Entry',          'admin/purchases/edit.php',    'bi-truck',               'N P', 'stock in supplier bill', 'purchases.create'],
+    ['New Purchase Order',          'admin/purchases/order.php',   'bi-clipboard-check',     'N Y', 'po order supplier indent', 'purchases.orders'],
     ['Purchase from Bill Photo',    'admin/purchases/scan.php',    'bi-camera',              'N F', 'scan photo image',       'purchases.scan'],
     ['New Customer',                'admin/customers/edit.php',    'bi-person-plus',         'N C', 'add customer dealer',    'customers.create'],
     ['New Supplier',                'admin/suppliers/edit.php',    'bi-building-add',        'N U', 'add supplier vendor',    'suppliers.create'],
     ['New ' . biz('item'),          'admin/items/edit.php',        'bi-box-seam',            'N I', 'add stock part product item pack size', 'items.create'],
     ['Return goods to supplier',    'admin/purchases/return.php',  'bi-arrow-return-left',   'N X', 'purchase return debit note', 'purchases.return'],
+    ['Sales return (credit note)',  'admin/invoices/credit_note.php', 'bi-arrow-counterclockwise', 'N R', 'customer return credit note refund', 'creditnotes.create'],
     ['Give goods free',             'admin/stock/issues.php?kind=free', 'bi-gift',          '',    'free gift sample offer', 'stock.free'],
     ['Record wastage',              'admin/stock/issues.php?kind=waste', 'bi-trash3',       'N W', 'waste expired damaged', 'stock.waste'],
     ['Offers (buy N get free)',     'admin/stock/offers.php',      'bi-stars',               '',    'scheme 10+1 free offer', 'stock.offers'],
@@ -227,7 +251,7 @@ document.addEventListener('DOMContentLoaded', () => {
               <a class="nav-link <?= $NAV === $sk ? 'active' : '' ?>" <?= $NAV === $sk ? 'aria-current="page"' : '' ?> href="<?= url($sh) ?>" title="<?= e(strip_tags($full)) ?>">
                 <i class="icon"><i class="bi <?= $si ?>"></i></i>
                 <span class="item-name"><?= $sl ?></span>
-                <?php if (!$NO_KEYS): ?><kbd class="nav-key" title="Press G then <?= $NAV_KEYS[$sk] ?>">G <?= $NAV_KEYS[$sk] ?></kbd><?php endif; ?>
+                <?php if (!$NO_KEYS && isset($NAV_KEYS[$sk])): ?><kbd class="nav-key" title="Press G then <?= $NAV_KEYS[$sk] ?>">G <?= $NAV_KEYS[$sk] ?></kbd><?php endif; ?>
               </a>
             </li>
             <?php endforeach; ?>
@@ -238,7 +262,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <a class="nav-link <?= $NAV === $key ? 'active' : '' ?>" <?= $NAV === $key ? 'aria-current="page"' : '' ?> href="<?= url($href) ?>">
             <i class="icon"><i class="bi <?= $icon ?>"></i></i>
             <span class="item-name"><?= $label ?></span>
-            <?php if (!$NO_KEYS): ?><kbd class="nav-key" title="Press G then <?= $NAV_KEYS[$key] ?>">G <?= $NAV_KEYS[$key] ?></kbd><?php endif; ?>
+            <?php if (!$NO_KEYS && isset($NAV_KEYS[$key])): ?><kbd class="nav-key" title="Press G then <?= $NAV_KEYS[$key] ?>">G <?= $NAV_KEYS[$key] ?></kbd><?php endif; ?>
           </a>
         </li>
         <?php endforeach; ?>
@@ -315,6 +339,16 @@ document.addEventListener('DOMContentLoaded', () => {
             <?php endif; ?>
             <?php if (edition_has('voice')): ?>
             <li class="nav-item me-2"><a class="nav-link nav-voice" href="#" id="voiceBtn" title="Voice control (Alt+V)" aria-label="Voice control"><i class="bi bi-mic-fill"></i></a></li>
+            <?php endif; ?>
+            <?php if (godowns_on()): $GW = stock_godown_current(); ?>
+            <li class="nav-item dropdown me-2">
+              <a class="nav-link" href="#" id="navGodown" role="button" data-bs-toggle="dropdown" aria-expanded="false" title="Godown you are working in — your bills and purchases move its stock"><i class="bi bi-buildings"></i> <span class="small"><?= e(godown_list()[$GW]['name'] ?? '') ?></span></a>
+              <div class="dropdown-menu dropdown-menu-end" aria-labelledby="navGodown"><form method="post" action="<?= url('admin/api/godown_switch.php') ?>" class="px-2">
+                <?= csrf_field() ?><input type="hidden" name="back" value="<?= e($_SERVER['REQUEST_URI'] ?? '') ?>">
+                <div class="small text-muted px-1 mb-1">Work in godown</div>
+                <?php foreach (godown_list() as $gid => $g): ?><button class="dropdown-item <?= $gid === $GW ? 'active' : '' ?>" name="godown" value="<?= $gid ?>"><?= e($g['name']) ?></button><?php endforeach; ?>
+              </form></div>
+            </li>
             <?php endif; ?>
             <li class="nav-item me-2"><?= lang_switch_html('nav-lang') ?></li>
             <li class="nav-item me-2">
@@ -396,7 +430,7 @@ document.addEventListener('DOMContentLoaded', () => {
     <?php
     // Breadcrumb: Home › [parent section] › section › page. The last crumb is filled in from the
     // page's own heading by theme.js (e.g. the customer's name, bill no.), $PAGE_TITLE until then.
-    $CRUMB_PARENT = ['daybills' => 'invoices', 'quick' => 'invoices', 'gstmonth' => 'reports', 'returns' => 'purchases', 'stockctl' => 'items', 'stockrep' => 'reports',
+    $CRUMB_PARENT = ['godowns' => 'items', 'porders' => 'purchases', 'gstr' => 'reports', 'pnl' => 'reports', 'daybook' => 'reports', 'daybills' => 'invoices', 'creditnotes' => 'invoices', 'proformas' => 'invoices', 'challans' => 'invoices', 'quick' => 'invoices', 'gstmonth' => 'reports', 'returns' => 'purchases', 'stockctl' => 'items', 'stockrep' => 'reports',
                      'rep_sales' => 'reports', 'rep_cust' => 'reports', 'rep_purch' => 'reports', 'rep_exp' => 'reports'];
     $crumbs = [];
     if ($NAV !== 'dashboard') {
