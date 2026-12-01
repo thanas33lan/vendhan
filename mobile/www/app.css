@@ -168,7 +168,7 @@ body.loading::before { opacity: 1; animation: bar 1s ease-in-out infinite; }
 .boot { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 18px; }
 .boot .spin { margin: 0; }
 .brandmark { display: inline-flex; align-items: center; gap: 10px; font-size: 26px; letter-spacing: -.02em; margin-bottom: 18px; color: var(--brand); }
-.brandmark svg.i { width: 40px; height: 40px; padding: 7px; border-radius: 12px; background: var(--brand); color: #fff; }
+.brandmark img { width: 64px; height: 64px; object-fit: contain; }
 .brandmark b { color: var(--text); }
 svg.i.sm { width: 16px; height: 16px; } svg.i.big { width: 54px; height: 54px; }
 

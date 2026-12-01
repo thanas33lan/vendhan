@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.3.1';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 
@@ -270,7 +270,7 @@ routes.login = () => {
   const known = shops.filter(s => s.token);
   const last = S();
   app.innerHTML = `<div class="login">
-    <div class="brandmark">${ic('bill')}<b>${APP_NAME}</b></div>
+    <div class="brandmark"><img src="img/logo.png" alt=""><b>${APP_NAME}</b></div>
     <h1>Sign in</h1><p class="lead">Your shop's website, username and password.</p>
     ${known.length ? `<div class="shops">${shops.map((s, i) => s.token ? `<button class="shop-pill" data-i="${i}">${logoHtml(s.shop)}${esc(s.shop.name)}</button>` : '').join('')}</div>` : ''}
     <form id="lf" autocomplete="on">

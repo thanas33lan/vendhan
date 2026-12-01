@@ -43,6 +43,6 @@ and the admin top bar then show "Get the Android app" (served by `app.php`); wit
 
 For the Play Store or a wide install, build `assembleRelease` signed with your own keystore. Keep the keystore out of git.
 
-Files: `www/` holds the app (HTML/CSS/JS, no framework) and `www/img/logo.png` is the built-in logo. `resources/logo-source.png`
-is the source for the icon and splash images in `android/app/src/main/res`.
+Files: `www/` holds the app (HTML/CSS/JS, no framework) and `www/img/logo.png` is the built-in logo. `resources/logo-source.png` (transparent)
+is the built-in logo source; `resources/icon-source.png` (black background) is the source for the launcher icon and splash images in `android/app/src/main/res`.
 Software by [CodeWeMedia](https://codewemedia.com).
