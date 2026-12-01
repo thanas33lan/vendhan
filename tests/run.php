@@ -864,6 +864,13 @@ test('filed months: late bill reported in the month it was entered; the filed mo
     $cov = gst_report_html($Dec, ['sales'], true, ['LTB2031-32/12LT009']);
     ok(str_contains($cov, 'Bill copies attached: ' . (count($dec) - 1) . ' of ' . count($dec)) && str_contains($cov, 'Not attached: LTB2031-32/12LT009'), 'cover says what is attached');
     ok(str_contains($cov, 'LTB2031-32/12LT009</td>'), 'cover register still lists every bill');
+    $openKeys = array_map('gst_row_key', array_filter($dec, fn($r) => $r['open']));
+    $all = gst_auditor_pdf($Dec, $openKeys);   // joined in PHP, no exec()
+    $pages = preg_match_all('/\/Type\s*\/Page(?![a-z])/', $all);
+    ok(!str_contains($all, '/Producer'), 'joined by pdf_join, not the pdfunite fallback');
+    ok(str_starts_with($all, '%PDF-') && $pages >= count($dec) - count($openKeys) + 1, "auditor PDF joined without pdfunite ($pages pages)");
+    require_once APP_ROOT . '/includes/pdf_join.php';
+    throws(RuntimeException::class, fn() => pdf_join(['not a pdf']), 'not a PDF');
     ok(in_array('9999', array_column(gst_hsn_summary($Dec['from'], $Dec['to']), 'hsn'), true), 'HSN summary of December');
     ok(!in_array('9999', array_column(gst_hsn_summary($Oct['from'], $Oct['to']), 'hsn'), true), 'not in October HSN');
     eq(array_sum(array_column(gst_rate_summary('sales', $Dec['from'], $Dec['to']), 'cgst')) >= 90, true, 'rate-wise of December');

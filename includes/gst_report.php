@@ -212,7 +212,7 @@ function gst_send_csv(string $filename, array $head, array $rows, ?array $foot =
 /**
  * Build one PDF of the month's sales GST bills for the auditor: the full sales register first (every bill and the
  * month's totals, always complete), then the bill copies — all of them, or all except the $skip keys (gst_row_key).
- * Built in a private temporary folder and returned as bytes; the folder is always removed, so nothing stays on disk.
+ * Joined in memory and returned as bytes, so nothing stays on disk.
  */
 function gst_auditor_pdf(array $M, array $skip = []): string
 {
@@ -225,20 +225,33 @@ function gst_auditor_pdf(array $M, array $skip = []): string
     if ($open = array_filter($rows, fn($r) => $r['open'])) {
         throw new RuntimeException('Close the day bill ' . implode(', ', array_column($open, 'invoice_no')) . ' first — its GST bill is not final yet.');
     }
-    $bin = trim((string) shell_exec('command -v pdfunite 2>/dev/null'));
-    if ($bin === '') throw new RuntimeException('pdfunite (poppler-utils) is not installed on the server.');
+    require_once APP_ROOT . '/includes/pdf_join.php';
+    $left = array_values(array_filter($all, fn($r) => isset($skip[gst_row_key($r)])));
+    $pdfs = [gst_pdf_render(gst_report_html($M, ['sales'], true, $left ? array_column($left, 'invoice_no') : []))->output()];
+    foreach ($rows as $r) {
+        [, $pdfs[]] = $r['kind'] === 'day_bill' ? day_bill_pdf_bytes($r['id']) : invoice_pdf_saved($r['id']);
+    }
+    // joined in PHP (Hostinger has exec / shell_exec off); pdfunite only as a fallback where the server allows it
+    try {
+        return pdf_join($pdfs);
+    } catch (RuntimeException $e) {
+        return gst_pdfunite($pdfs) ?? throw $e;
+    }
+}
 
+/** Join with poppler's pdfunite when exec() is allowed and it is installed; null when it is not available. */
+function gst_pdfunite(array $pdfs): ?string
+{
+    $off = array_map('trim', explode(',', strtolower((string) ini_get('disable_functions'))));
+    if (!function_exists('exec') || in_array('exec', $off, true)) return null;
+    @exec('command -v pdfunite 2>/dev/null', $o, $rc);
+    $bin = trim($o[0] ?? '');
+    if ($rc !== 0 || $bin === '') return null;
     $dir = sys_get_temp_dir() . '/vendhan_auditor_' . bin2hex(random_bytes(6));
     if (!@mkdir($dir, 0700)) throw new RuntimeException('Cannot create a temporary folder.');
     try {
         $files = [];
-        $left = array_values(array_filter($all, fn($r) => isset($skip[gst_row_key($r)])));
-        $cover = gst_pdf_render(gst_report_html($M, ['sales'], true, $left ? array_column($left, 'invoice_no') : []));
-        file_put_contents($files[] = "$dir/000_register.pdf", $cover->output());
-        foreach ($rows as $n => $r) {
-            [, $bytes] = $r['kind'] === 'day_bill' ? day_bill_pdf_bytes($r['id']) : invoice_pdf_saved($r['id']);
-            file_put_contents($files[] = sprintf('%s/%04d.pdf', $dir, $n + 1), $bytes);
-        }
+        foreach ($pdfs as $n => $bytes) file_put_contents($files[] = sprintf('%s/%04d.pdf', $dir, $n), $bytes);
         $out = "$dir/all.pdf";
         exec(escapeshellarg($bin) . ' ' . implode(' ', array_map('escapeshellarg', $files)) . ' ' . escapeshellarg($out) . ' 2>&1', $msg, $rc);
         if ($rc !== 0 || !is_file($out)) throw new RuntimeException('Could not join the bill PDFs: ' . implode(' ', $msg));
