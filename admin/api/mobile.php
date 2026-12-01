@@ -26,7 +26,7 @@ const MOBILE_FAILS_MAX = 10;        // wrong passwords per address …
 const MOBILE_FAILS_MINUTES = 15;    // … in this many minutes
 const MOBILE_PDF_MINUTES = 10;      // signed PDF links stay valid this long
 /** Privileges the app looks at (shows / hides screens and buttons). */
-const MOBILE_PERMS = ['dashboard.view', 'bills.view', 'customers.view', 'customers.create', 'customers.edit', 'payments.receive',
+const MOBILE_PERMS = ['dashboard.view', 'bills.view', 'bills.create', 'customers.view', 'customers.create', 'customers.edit', 'payments.receive',
                       'purchases.view', 'suppliers.view', 'items.view', 'items.adjust', 'items.edit', 'items.cost', 'settings.company'];
 
 function out(array $data, int $code = 200): never
@@ -379,6 +379,99 @@ try {
             'note' => mb_substr(trim((string) in('note')), 0, 255) ?: null, 'created_by' => $U['id'], 'created_at' => $paidOn . ' ' . date('H:i:s')]);
         if ($invId) { refresh_invoice_status($invId); q("UPDATE invoices SET updated_at = NOW() WHERE id = ?", [$invId]); }
         out(['ok' => true, 'id' => $pid, 'balance' => customer_balance($id)]);
+
+    // ------------------------------------------------------------------------- billing (new GST / cash bill)
+    case 'bill_start':   // what the new-bill screen needs: the walk-in customer, the shop's state, recent bills
+        mobile_need('bills.create');
+        require_once APP_ROOT . '/includes/day_bill.php';
+        $direct = direct_customer_id();
+        out(['ok' => true, 'direct_id' => $direct ?: null, 'state_code' => (string) setting('company_state_code', '33'),
+             'gstin' => (string) setting('company_gstin', ''), 'modes' => ['Cash', 'UPI', 'Card', 'Bank Transfer', 'Credit'],
+             'recent' => can('bills.view') ? array_map(fn($b) => ['id' => (int) $b['id'], 'no' => $b['invoice_no'], 'date' => $b['invoice_date'], 'type' => $b['invoice_type'],
+                    'customer' => $b['customer_name'], 'total' => fnum($b['total']), 'status' => $b['status']],
+                all("SELECT id, invoice_no, invoice_date, invoice_type, customer_name, total, status FROM invoices WHERE account_only = 0 ORDER BY id DESC LIMIT 30")) : []]);
+
+    case 'bill_items':   // product search for a bill: price for this customer's type, including GST
+        mobile_need('bills.create');
+        $term = trim((string) in('q'));
+        $ctype = in('ctype') === 'dealer' ? 'dealer' : 'retail';
+        $P = [];
+        $w = 'active = 1';
+        if ($ids = array_filter(array_map('intval', explode(',', (string) in('ids'))))) {   // re-price products already on the bill
+            $w .= ' AND id IN (' . implode(',', $ids) . ')'; $term = '';
+        } elseif ($term !== '') { $w .= ' AND (name LIKE ? OR part_number LIKE ? OR brand LIKE ? OR barcode = ?)'; array_push($P, "%$term%", "%$term%", "%$term%", $term); }
+        $rows = all("SELECT * FROM items WHERE $w ORDER BY " . ($term !== '' ? '(name LIKE ?) DESC, ' : '') . "name LIMIT 60",
+                    $term !== '' ? [...$P, $term . '%'] : $P);
+        out(['ok' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'part' => $r['part_number'], 'brand' => $r['brand'],
+            'hsn' => $r['hsn_code'], 'unit' => $r['unit'], 'qty' => fqty($r['stock_qty']), 'gst' => fnum($r['gst_rate']),
+            'price' => item_price_for($r, $ctype, true), 'mrp' => fnum($r['mrp'])], $rows)]);
+
+    case 'bill_save':   // same rules as a new bill on the website (admin/invoices/edit.php), without the extras
+        mobile_need('bills.create');
+        require_once APP_ROOT . '/includes/invoice_calc.php';
+        require_once APP_ROOT . '/includes/day_bill.php';
+        require_once APP_ROOT . '/includes/serials.php';
+        require_once APP_ROOT . '/includes/stock_ops.php';
+        if ($lim = edition_limit_msg('invoices')) fail(html_entity_decode(strip_tags($lim)), 403);
+        $type = in('type') === 'non_gst' ? 'non_gst' : 'gst';
+        $lines = [];
+        foreach ((array) in('lines', []) as $l) {
+            $iid = (int) ($l['item_id'] ?? 0);
+            $qty = num($l['qty'] ?? 0);
+            if ($qty <= 0) continue;
+            $it = $iid ? one("SELECT * FROM items WHERE id = ?", [$iid]) : null;
+            $desc = trim((string) ($l['desc'] ?? '')) ?: ($it['name'] ?? '');
+            if ($desc === '') continue;
+            $lines[] = ['item_id' => $it ? (int) $it['id'] : null, 'pn' => (string) ($it['part_number'] ?? ''), 'desc' => mb_substr($desc, 0, 255),
+                        'hsn' => (string) ($it['hsn_code'] ?? ''), 'qty' => $qty, 'rate' => max(0, num($l['rate'] ?? 0)),
+                        'disc' => max(0, num($l['disc'] ?? 0)), 'gst' => $it ? (float) $it['gst_rate'] : num($l['gst'] ?? 0)];
+        }
+        if (!$lines) fail('Add at least one product.');
+        $custId = (int) in('customer_id') ?: null;
+        $c = $custId ? one("SELECT * FROM customers WHERE id = ?", [$custId]) : null;
+        if ($custId && !$c) fail('Customer not found.', 404);
+        $custName = $c ? $c['name'] : (mb_substr(trim((string) in('customer_name')), 0, 150) ?: 'Walk-in');
+        $custPhone = $c ? ($c['whatsapp'] ?: $c['phone']) : (mb_substr(trim((string) in('customer_phone')), 0, 20) ?: null);
+        $companyState = (string) setting('company_state_code', '33');
+        if (!$custId && in('mode') === 'Credit') fail('Choose the customer for a credit bill.');
+        $isInter = $type === 'gst' && $c && $c['state_code'] && $c['state_code'] !== $companyState ? 1 : 0;   // other state: IGST
+        if (is_direct_sale($custId, $type)) $isInter = 0;
+        $incl = $type === 'gst' ? 1 : 0;   // the app always shows prices including GST
+        $billDate = today();
+        $mode = in_array(in('mode'), ['Cash', 'UPI', 'Card', 'Bank Transfer', 'Credit'], true) ? in('mode') : 'Cash';
+        $pdo = db();
+        $pdo->beginTransaction();
+        try {
+            [$lines, $tot] = compute_bill($lines, $type, (bool) $incl, (bool) $isInter, max(0, num(in('extra_discount'))));
+            $total = $tot['total'];
+            $paid = $mode === 'Credit' ? 0.0 : max(0, min(in('paid', null) === null || in('paid') === '' ? $total : num(in('paid')), $total));
+            $dayBill = is_direct_sale($custId, $type) ? open_day_bill($billDate, (int) $U['id']) : null;
+            $prefix = setting('invoice_prefix', 'VEN');
+            $invNo = $dayBill ? next_receipt_no($dayBill)
+                   : ($type === 'gst' ? next_invoice_no($prefix, $billDate) : next_doc_no('invoices', 'invoice_no', $prefix . '/C'));
+            $invId = insert('invoices', [
+                'invoice_no' => $invNo, 'invoice_type' => $type, 'day_bill_id' => $dayBill['id'] ?? null,
+                'customer_id' => $custId, 'customer_name' => $custName, 'customer_phone' => $custPhone,
+                'invoice_date' => $billDate, 'is_interstate' => $isInter, 'prices_include_gst' => $incl,
+            ] + $tot + [
+                'paid_amount' => $paid, 'payment_mode' => $mode,
+                'status' => $paid <= 0 ? 'unpaid' : ($paid + 0.01 >= $total ? 'paid' : 'partial'),
+                'notes' => mb_substr(trim((string) in('notes')), 0, 500) ?: null,
+                'created_by' => $U['id'],
+            ]);
+            foreach ($lines as $l) {
+                insert('invoice_items', bill_line_row($invId, $l, $type));
+                if ($l['item_id']) move_stock((int) $l['item_id'], -$l['qty'], 'sale', 'invoice', $invId, 'Bill ' . $invNo);
+            }
+            $warn = serials_sell_invoice((int) $invId, $billDate);
+            $free = apply_bill_offers((int) $invId, (int) $U['id']);
+            $pdo->commit();
+        } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
+        if (!$dayBill) { try { require_once APP_ROOT . '/includes/invoice_pdf.php'; save_invoice_pdf((int) $invId); } catch (Throwable $e) { /* made on first open */ } }
+        out(['ok' => true, 'id' => (int) $invId, 'no' => $invNo, 'total' => fnum($total), 'paid' => fnum($paid), 'receipt' => (bool) $dayBill,
+             'notes' => array_values(array_filter([
+                 $warn ? 'Serial numbers: ' . implode(' · ', $warn) : null,
+                 $free ? 'Give free: ' . implode(', ', array_map(fn($f) => $f[0] . ' × ' . qty_fmt($f[1]), $free)) : null]))]);
 
     // ------------------------------------------------------------------------- suppliers & purchases
     case 'suppliers':

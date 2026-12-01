@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Billing</string>
-    <string name="title_activity_main">Billing</string>
+    <string name="app_name">Billora</string>
+    <string name="title_activity_main">Billora</string>
     <string name="package_name">com.codewemedia.billing</string>
     <string name="custom_url_scheme">com.codewemedia.billing</string>
 </resources>

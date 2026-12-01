@@ -1,7 +1,8 @@
-/* Billing mobile app — one page, hash routes. Talks to the shop's own website: <shop>/admin/api/mobile.php
+/* Billora mobile app — one page, hash routes. Talks to the shop's own website: <shop>/admin/api/mobile.php
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
-const APP_VERSION = '1.0.0';
+const APP_NAME = 'Billora';
+const APP_VERSION = '1.1.0';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 
@@ -46,6 +47,8 @@ const ICONS = {
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/>', file: '<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/>',
   lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>', logout: '<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/>',
   check: '<path d="M20 6L9 17l-5-5"/>', alert: '<path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
+  bill: '<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
+  minus: '<path d="M5 12h14"/>', trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
   x: '<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>', shop: '<path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v2a3 3 0 01-6 0 3 3 0 01-6 0 3 3 0 01-6 0z"/><path d="M5 13v8h14v-8"/>',
 };
 const ic = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
@@ -80,6 +83,17 @@ function applyLook() {
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyLook);
 
+// ------------------------------------------------------------------ loading
+let loading = 0;
+/** Thin bar at the top while the app waits for the shop's website. */
+function loadBar(d) { loading = Math.max(0, loading + d); document.body.classList.toggle('loading', loading > 0); }
+/** A button that shows a spinner (and can't be pressed twice) while its work runs. */
+function busy(btn, on, text) {
+  if (!btn) return;
+  if (on) { btn.dataset.html = btn.innerHTML; btn.disabled = true; btn.classList.add('busy'); btn.innerHTML = `<span class="bspin"></span>${esc(text || btn.textContent.trim())}`; }
+  else { btn.disabled = false; btn.classList.remove('busy'); if (btn.dataset.html !== undefined) btn.innerHTML = btn.dataset.html; }
+}
+
 // ------------------------------------------------------------------ API
 const apiUrl = (base, a) => base + 'admin/api/mobile.php?a=' + a;
 async function call(base, a, body, token, params) {
@@ -89,8 +103,11 @@ async function call(base, a, body, token, params) {
   if (token) opt.headers['X-Auth-Token'] = token;
   if (body) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
   let res, data;
-  try { res = await fetch(url, opt); } catch (e) { throw new Error('No connection to the shop. Check the internet and the shop address.'); }
-  try { data = await res.json(); } catch (e) { throw new Error(res.status === 404 ? 'This address is not a billing shop (or its software is too old).' : 'The shop did not answer properly (' + res.status + ').'); }
+  loadBar(1);
+  try {
+    try { res = await fetch(url, opt); } catch (e) { throw new Error('No connection to the shop. Check the internet and the shop address.'); }
+    try { data = await res.json(); } catch (e) { throw new Error(res.status === 404 ? 'This address is not a billing shop (or its software is too old).' : 'The shop did not answer properly (' + res.status + ').'); }
+  } finally { loadBar(-1); }
   if (res.status === 401 && token) { signedOut(data.error); throw new Error(data.error || 'Please sign in again.'); }
   if (!res.ok || data.ok === false) throw new Error(data.error || 'Something went wrong (' + res.status + ').');
   return data;
@@ -101,7 +118,7 @@ function signedOut(msg) {
   if (!S()) return;
   S().token = null; saveShops();
   if (msg) toast(msg);
-  location.hash = '#/login';
+  go('#/login');
 }
 /** "phoenix.example.com" -> "https://phoenix.example.com/"; keeps a sub-folder and an explicit http:// */
 function normaliseBase(s) {
@@ -118,10 +135,10 @@ async function refreshMe() {   // privileges / edition / name may have changed o
 // ------------------------------------------------------------------ page frame
 const TABS = [
   ['home', 'Home', 'home', () => true],
+  ['bills', 'Billing', 'bill', () => can('bills.create') || can('bills.view')],
   ['customers', 'Customers', 'users', () => can('customers.view')],
   ['stock', 'Stock', 'box', () => can('items.view')],
   ['purchases', 'Purchases', 'truck', () => can('purchases.view') || can('suppliers.view')],
-  ['settings', 'Settings', 'gear', () => true],
 ];
 /** The shop's own logo, else the built-in one (img/logo.png) until the shop uploads theirs on the website or in Settings. */
 function logoHtml(shop, cls = 'logo') {
@@ -132,9 +149,10 @@ const creditHtml = () => `<p class="credit">Software by <a href="${VENDOR_URL}" 
 function frame(tab, { title, sub, back, action } = {}) {
   const s = S();
   const head = back
-    ? `<button class="icon-btn" onclick="history.back()" aria-label="Back">${ic('back')}</button><h1>${esc(title)}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</h1>`
+    ? `<button class="icon-btn" onclick="appBack()" aria-label="Back">${ic('back')}</button><h1>${esc(title)}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</h1>`
     : `${logoHtml(s.shop)}<h1>${esc(title || s.shop.name)}<span class="sub">${esc(sub ?? s.user.name + ' · ' + s.edition.label + (s.edition.demo_left != null ? ' · ' + s.edition.demo_left + ' min left' : ''))}</span></h1>`;
-  app.innerHTML = `<header class="top">${head}${action || ''}</header><main id="main"><div class="spin"></div></main>
+  const gear = back || tab === 'settings' ? '' : `<a class="icon-btn" href="#/settings" aria-label="Settings">${ic('gear')}</a>`;
+  app.innerHTML = `<header class="top">${head}${action || ''}${gear}</header><main id="main"><div class="spin"></div></main>
     <nav class="tabs">${TABS.filter(t => t[3]()).map(t => `<a href="#/${t[0]}" class="${t[0] === tab ? 'on' : ''}">${ic(t[2])}${t[1]}</a>`).join('')}</nav>`;
   return $('#main');
 }
@@ -142,12 +160,14 @@ function showError(main, e, retry) {
   main.innerHTML = `<div class="card empty">${ic('alert')}<p>${esc(e.message)}</p>${retry ? '<button class="btn light" id="retry">Try again</button>' : ''}</div>`;
   if (retry) $('#retry').onclick = retry;
 }
-async function openPdf(w, id, from, to) {
+async function openPdf(w, id, from, to, btn) {
+  busy(btn, true, 'Opening…');
   try {
     toast('Opening PDF…');
     const r = await post('pdf_link', { w, id, from, to });
     window.open(r.url, '_system');   // the phone's browser / PDF viewer
   } catch (e) { toast(e.message); }
+  finally { busy(btn, false); }
 }
 
 // ------------------------------------------------------------------ bottom sheet
@@ -178,9 +198,9 @@ function sheetForm(card, action, done, extra) {
     ev.preventDefault();
     const body = Object.fromEntries(new FormData(form).entries());
     Object.assign(body, extra ? extra(form) : {});
-    const btn = $('button[type=submit]', form); btn.disabled = true;
+    const btn = $('button[type=submit]', form); busy(btn, true, 'Saving…');
     try { const r = await post(action, body); await closeSheet(); done(r); }
-    catch (e) { $('.err', form)?.remove(); form.insertAdjacentHTML('afterbegin', `<div class="err">${esc(e.message)}</div>`); btn.disabled = false; }
+    catch (e) { $('.err', form)?.remove(); form.insertAdjacentHTML('afterbegin', `<div class="err">${esc(e.message)}</div>`); busy(btn, false); }
   };
 }
 function chipGroup(name, opts, val) {
@@ -239,7 +259,7 @@ routes.login = () => {
   const known = shops.filter(s => s.token);
   const last = S();
   app.innerHTML = `<div class="login">
-    <img class="mark" src="img/logo.png" alt="">
+    <div class="brandmark">${ic('bill')}<b>${APP_NAME}</b></div>
     <h1>Sign in</h1><p class="lead">Your shop's website, username and password.</p>
     ${known.length ? `<div class="shops">${shops.map((s, i) => s.token ? `<button class="shop-pill" data-i="${i}">${logoHtml(s.shop)}${esc(s.shop.name)}</button>` : '').join('')}</div>` : ''}
     <form id="lf" autocomplete="on">
@@ -249,13 +269,13 @@ routes.login = () => {
       <button class="btn" type="submit">Sign in</button>
     </form>
     ${creditHtml()}<p class="small muted" style="text-align:center;margin:0">Version ${APP_VERSION}</p></div>`;
-  app.querySelectorAll('.shop-pill').forEach(b => b.onclick = () => { cur = +b.dataset.i; saveShops(); applyLook(); location.hash = '#/home'; });
+  app.querySelectorAll('.shop-pill').forEach(b => b.onclick = () => { cur = +b.dataset.i; saveShops(); applyLook(); go('#/home'); });
   const f = $('#lf');
   if (last) f.password.focus();
   f.onsubmit = async e => {
     e.preventDefault();
     $('.err', f)?.remove();
-    const btn = $('button', f); btn.disabled = true; btn.textContent = 'Signing in…';
+    const btn = $('button', f); busy(btn, true, 'Signing in…');
     const base = normaliseBase(f.site.value);
     try {
       const r = await call(base, 'login', { username: f.username.value.trim(), password: f.password.value, device: navigator.userAgent.slice(0, 100) });
@@ -263,21 +283,23 @@ routes.login = () => {
       const i = shops.findIndex(s => s.base === base && s.user?.username === r.user.username);
       if (i >= 0) { shops[i] = entry; cur = i; } else { shops.push(entry); cur = shops.length - 1; }
       saveShops(); applyLook();
-      location.hash = '#/home';
+      go('#/home');
     } catch (err) {
       f.insertAdjacentHTML('afterbegin', `<div class="err">${esc(err.message)}</div>`);
-      btn.disabled = false; btn.textContent = 'Sign in';
+      busy(btn, false);
     }
   };
 };
 
 routes.home = async () => {
   const main = frame('home', { action: `<button class="icon-btn" id="rf" aria-label="Refresh">${ic('refresh')}</button>` });
-  $('#rf').onclick = () => routes.home();
+  $('#rf').onclick = () => { $('#rf').classList.add('turning'); routes.home(); };
   let d;
   try { d = await api('dashboard'); } catch (e) { return showError(main, e, routes.home); }
   const hr = new Date().getHours();
-  let h = `<p class="muted small" style="margin:4px 0 0">Good ${hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening'}, ${esc(S().user.name)} · ${dmy(d.today)}</p><div class="tiles">`;
+  let h = `<p class="muted small" style="margin:4px 0 0">Good ${hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening'}, ${esc(S().user.name)} · ${dmy(d.today)}</p>`;
+  if (can('bills.create')) h += `<div class="btns quick"><a class="btn" href="#/bill/gst">${ic('bill')}GST bill</a><a class="btn light" href="#/bill/cash">${ic('cash')}Cash bill</a></div>`;
+  h += '<div class="tiles">';
   if (d.sales) h += `<div class="tile hero"><div class="l">Today's sales</div><div class="v">${inr(d.sales.today)}</div><div class="s">${d.sales.bills_today} bill${d.sales.bills_today === 1 ? '' : 's'} today · ${inr(d.sales.month)} this month</div></div>`;
   if (d.pending) h += `<a class="tile" href="#/customers/due"><div class="l">Pending dues</div><div class="v due">${short(d.pending.total)}</div><div class="s">${d.pending.customers} customers</div></a>`;
   if (d.purchases) h += `<a class="tile" href="#/purchases"><div class="l">Purchases this month</div><div class="v">${short(d.purchases.month)}</div><div class="s">from suppliers</div></a>`;
@@ -382,7 +404,7 @@ routes.customer = async (id, tabArg) => {
           <div class="row sum"><span class="grow">Closing balance</span><span class="num ${L.closing > 0.5 ? 'due' : ''}">${inr2(L.closing)}</span></div></div>
           <button class="btn light" id="stmt">${ic('file')}Statement PDF</button>`;
         lg.querySelectorAll('[data-bill]').forEach(b => b.onclick = () => can('bills.view') && openPdf('bill', +b.dataset.bill));
-        $('#stmt').onclick = () => openPdf('stmt', +id, from, to);
+        $('#stmt').onclick = e => openPdf('stmt', +id, from, to, e.currentTarget);
       } catch (e) { showError(lg, e, ledger); }
     };
     ledger();
@@ -448,9 +470,9 @@ function itemSheet(it, reload) {
     const f = $(sel, card); if (!f) return;
     f.onsubmit = async e => {
       e.preventDefault();
-      const btn = $('button[type=submit]', f); btn.disabled = true;
+      const btn = $('button[type=submit]', f); busy(btn, true, 'Saving…');
       try { const r = await post(action, { item_id: it.id, ...Object.fromEntries(new FormData(f).entries()) }); await closeSheet(); toast(msg(r)); reload(); }
-      catch (err) { $('.err', f)?.remove(); f.insertAdjacentHTML('afterbegin', `<div class="err">${esc(err.message)}</div>`); btn.disabled = false; }
+      catch (err) { $('.err', f)?.remove(); f.insertAdjacentHTML('afterbegin', `<div class="err">${esc(err.message)}</div>`); busy(btn, false); }
     };
   };
   wire('#adj', 'stock_adjust', r => 'Stock now ' + qty(r.qty) + ' ' + it.unit);
@@ -515,7 +537,7 @@ routes.purchase = async (id) => {
 
 // ---------- settings: company details, look, shops
 routes.settings = async () => {
-  const main = frame('settings', { title: 'Settings', sub: '' });
+  const main = frame('settings', { back: true, title: 'Settings' });
   const s = S(), themed = s.themes !== false;
   main.innerHTML = `<div class="card" style="display:flex;gap:12px;align-items:center">${logoHtml(s.shop)}<div style="min-width:0"><div class="b">${esc(s.shop.name)}</div>
       <div class="small muted">${esc(s.user.name)} (${esc(s.user.username)}) · <span class="badge ed">${esc(s.edition.label)}</span></div></div></div>
@@ -534,12 +556,13 @@ routes.settings = async () => {
   wireChips(main, (k, v) => { if (k === 'mode') { look.mode = v; store.set('look', look); applyLook(); } });
   main.querySelectorAll('[data-acc]').forEach(b => b.onclick = () => { look.accent = b.dataset.acc; store.set('look', look); applyLook(); routes.settings(); });
   main.querySelectorAll('[data-bg]').forEach(b => b.onclick = () => { look.bg = b.dataset.bg; store.set('look', look); applyLook(); routes.settings(); });
-  main.querySelectorAll('[data-shop]').forEach(b => b.onclick = () => { cur = +b.dataset.shop; saveShops(); applyLook(); location.hash = S().token ? '#/home' : '#/login'; });
-  $('#addshop').onclick = e => { e.preventDefault(); cur = shops.length; saveShops(); location.hash = '#/login'; };
+  main.querySelectorAll('[data-shop]').forEach(b => b.onclick = () => { cur = +b.dataset.shop; saveShops(); applyLook(); go(S().token ? '#/home' : '#/login'); });
+  $('#addshop').onclick = e => { e.preventDefault(); cur = shops.length; saveShops(); go('#/login'); };
   $('#out').onclick = async () => {
     if (!confirm('Sign out of ' + s.shop.name + '?')) return;
+    busy($('#out'), true, 'Signing out…');
     try { await post('logout', {}); } catch (e) { /* signed out here anyway */ }
-    shops.splice(cur, 1); cur = 0; saveShops(); location.hash = '#/login';
+    shops.splice(cur, 1); cur = 0; saveShops(); go('#/login');
   };
   companyCard();
 };
@@ -562,12 +585,13 @@ async function companyCard() {
   const f = $('#cf');
   f.onsubmit = async e => {
     e.preventDefault();
-    const btn = $('button[type=submit]', f); btn.disabled = true;
+    const btn = $('button[type=submit]', f); busy(btn, true, 'Saving…');
     try { const x = await post('company_save', Object.fromEntries(new FormData(f).entries())); S().shop = x.shop; saveShops(); toast('Company details saved'); routes.settings(); }
-    catch (err) { toast(err.message); btn.disabled = false; }
+    catch (err) { toast(err.message); busy(btn, false); }
   };
   $('#logo').onchange = async e => {
     const file = e.target.files[0]; if (!file) return;
+    toast('Uploading logo…');
     try {
       const data = await shrink(file, 600);
       const x = await post('logo_save', { image: data });
@@ -590,15 +614,221 @@ function shrink(file, max) {
   });
 }
 
+// ---------- billing: new GST / cash bill
+let leaveGuard = null;   // a screen with unsaved work can hold the back button once (see appBack)
+routes.bills = async () => {
+  const main = frame('bills', { title: 'Billing', sub: '' });
+  main.innerHTML = `${can('bills.create') ? `<div class="newbill">
+      <a class="nb gst" href="#/bill/gst">${ic('bill')}<b>GST bill</b><span>Tax invoice with CGST / SGST</span></a>
+      <a class="nb cash" href="#/bill/cash">${ic('cash')}<b>Cash bill</b><span>No GST · estimate / cash sale</span></a></div>` : ''}
+    <div class="card" style="padding-bottom:4px"><h2>Recent bills</h2><div id="rb"><div class="spin"></div></div></div>`;
+  const load = async () => {
+    const el = $('#rb');
+    try {
+      const r = await api('bill_start');
+      el.innerHTML = r.recent.length ? `<div class="list" style="box-shadow:none;margin:0 -14px">${r.recent.map(b => `<button class="row" data-bill="${b.id}">
+          <span class="grow"><div class="t">${esc(b.no)} <span class="badge ${b.type === 'gst' ? 'ed' : ''}">${b.type === 'gst' ? 'GST' : 'Cash'}</span></div>
+          <div class="d">${esc(b.customer)} · ${dmy(b.date)}</div></span>
+          <span class="right"><div class="b num">${inr2(b.total)}</div><span class="badge ${b.status === 'paid' ? 'ok' : 'out'}">${b.status}</span></span></button>`).join('')}</div>
+        <p class="small muted" style="text-align:center">Tap a bill to open its PDF</p>` : '<div class="empty">No bills yet</div>';
+      el.querySelectorAll('[data-bill]').forEach(b => b.onclick = () => openPdf('bill', +b.dataset.bill));
+    } catch (e) { showError(el, e, load); }
+  };
+  load();
+};
+
+routes.bill = async (kind) => {
+  const type = kind === 'cash' ? 'non_gst' : 'gst';
+  const main = frame('bills', { back: true, title: type === 'gst' ? 'New GST bill' : 'New cash bill', sub: dmy(ymd(new Date())) });
+  if (!can('bills.create')) return showError(main, new Error('Your login may not make bills. Ask the admin.'));
+  let start;
+  try { start = await api('bill_start'); } catch (e) { return showError(main, e, () => routes.bill(kind)); }
+  const B = { cust: null, lines: [], extra: 0, mode: 'Cash', paid: '', notes: '' };   // cust: {id, name, type, phone} or null = walk-in
+  let warnAt = 0;
+  leaveGuard = () => {
+    if (!B.lines.length || Date.now() - warnAt < 2500) return true;
+    warnAt = Date.now(); toast('Press back again to discard this bill'); return false;
+  };
+  const r2 = n => Math.round(n * 100) / 100;
+  const lineAmt = l => Math.max(0, r2(l.qty * l.rate - l.disc));
+  const totals = () => {
+    const gross = B.lines.reduce((t, l) => t + lineAmt(l), 0), after = Math.max(0, gross - B.extra);
+    let gst = 0;
+    if (type === 'gst' && gross > 0) gst = B.lines.reduce((t, l) => t + lineAmt(l) - lineAmt(l) / (1 + l.gst / 100), 0) * after / gross;
+    const total = Math.round(after);
+    return { gross, after, gst, total, round: total - after };
+  };
+  const custLabel = () => B.cust ? B.cust.name : (type === 'gst' && start.direct_id ? 'Walk-in (day bill)' : 'Walk-in customer');
+  const draw = () => {
+    const t = totals();
+    main.innerHTML = `<button class="card custpick" id="cust">${B.cust ? `<span class="av">${esc(initials(B.cust.name))}</span>` : `<span class="av">${ic('users')}</span>`}
+        <span class="grow"><span class="l">Customer</span><b>${esc(custLabel())}</b>${B.cust && B.cust.type === 'dealer' ? '<span class="badge ed">Dealer price</span>' : ''}</span><span class="muted small">Change</span></button>
+      <div class="list" id="lines">${B.lines.map((l, i) => `<div class="row bl"><button class="grow" data-edit="${i}" style="all:unset;flex:1;min-width:0">
+          <div class="t" style="white-space:normal">${esc(l.name)}</div>
+          <div class="d">${inr2(l.rate)}${l.disc ? ' − ' + inr2(l.disc) : ''}${type === 'gst' ? ' · GST ' + (+l.gst) + '%' : ''}${l.stock !== null && l.qty > l.stock ? ' · <span class="due">only ' + qty(l.stock) + ' in stock</span>' : ''}</div></button>
+          <span class="right"><div class="b num">${inr2(lineAmt(l))}</div>
+          <div class="step"><button data-dec="${i}" aria-label="Less">${ic(l.qty <= 1 ? 'trash' : 'minus')}</button><span class="num">${qty(l.qty)}</span><button data-inc="${i}" aria-label="More">${ic('plus')}</button></div></span></div>`).join('')
+        || `<div class="empty">No products yet</div>`}</div>
+      <button class="btn light" id="addp">${ic('plus')}Add product</button>
+      ${B.lines.length ? `<div class="card">
+        <div class="kv"><span>Items (${B.lines.length})</span><span>${inr2(t.gross)}</span></div>
+        <label class="kv"><span>Discount on the bill</span><input id="extra" class="mini" inputmode="decimal" placeholder="0" value="${B.extra || ''}"></label>
+        ${type === 'gst' ? `<div class="kv"><span>GST included</span><span>${inr2(t.gst)}</span></div>` : ''}
+        ${Math.abs(t.round) > 0.004 ? `<div class="kv"><span>Round off</span><span>${(t.round > 0 ? '+' : '−') + inr2(Math.abs(t.round))}</span></div>` : ''}
+        <div class="kv total"><span>Total</span><span>${inr(t.total)}</span></div></div>
+      <div class="card"><div class="field"><span>Payment</span>${chipGroup('mode', start.modes.map(m => [m, m === 'Bank Transfer' ? 'Bank' : m]), B.mode)}</div>
+        ${B.mode === 'Credit' ? `<p class="small muted" style="margin:0">Nothing paid now · ${inr(t.total)} goes to the customer's dues.</p>`
+          : `<label class="field" style="margin:0"><span>Amount paid now</span><input id="paid" inputmode="decimal" placeholder="${t.total}" value="${esc(B.paid)}"></label>`}
+        <label class="field" style="margin:12px 0 0"><span>Note on the bill (optional)</span><input id="notes" value="${esc(B.notes)}"></label></div>
+      <button class="btn big" id="save">${ic('check')}Save bill · ${inr(t.total)}</button>` : ''}`;
+    $('#cust').onclick = pickCustomer;
+    $('#addp').onclick = pickProduct;
+    main.querySelectorAll('[data-inc]').forEach(b => b.onclick = () => { B.lines[+b.dataset.inc].qty++; draw(); });
+    main.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => { const l = B.lines[+b.dataset.dec]; if (l.qty <= 1) B.lines.splice(+b.dataset.dec, 1); else l.qty--; draw(); });
+    main.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editLine(+b.dataset.edit));
+    wireChips(main, (k, v) => { if (k === 'mode') { B.mode = v; draw(); } });
+    const ex = $('#extra'); if (ex) ex.onchange = () => { B.extra = Math.max(0, parseFloat(ex.value) || 0); draw(); };
+    const pd = $('#paid'); if (pd) pd.oninput = () => { B.paid = pd.value; };
+    const nt = $('#notes'); if (nt) nt.oninput = () => { B.notes = nt.value; };
+    const sv = $('#save'); if (sv) sv.onclick = save;
+  };
+  const addItem = it => {
+    const l = B.lines.find(x => x.item_id === it.id);
+    if (l) l.qty++; else B.lines.push({ item_id: it.id, name: it.name, qty: 1, rate: it.price, disc: 0, gst: it.gst, stock: it.qty });
+  };
+  function pickProduct() {
+    const card = sheet(`<h3>Add product</h3><div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="pq" type="search" placeholder="Product, part no., brand or barcode"></div>
+      <div id="pr"><div class="spin"></div></div><button class="btn" data-close style="margin-top:12px">Done</button>`);
+    let added = 0;
+    const load = async q => {
+      const el = $('#pr', card);
+      try {
+        const r = await api('bill_items', { q, ctype: B.cust?.type });
+        el.innerHTML = r.rows.length ? `<div class="list" style="box-shadow:none;margin:8px 0 0">${r.rows.map((it, i) => `<button class="row" data-i="${i}" style="padding-left:2px;padding-right:2px">
+            <span class="grow"><div class="t">${esc(it.name)}</div><div class="d">${esc([it.part, it.brand].filter(Boolean).join(' · '))}${it.part || it.brand ? ' · ' : ''}<span class="${it.qty <= 0 ? 'due' : ''}">${qty(it.qty)} ${esc(it.unit || '')} in stock</span></div></span>
+            <span class="right"><div class="b num">${inr2(it.price)}</div><span class="small muted">${ic('plus', 'sm')}</span></span></button>`).join('')}</div>`
+          : '<div class="empty">No product found</div>';
+        el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
+          addItem(r.rows[+b.dataset.i]); added++;
+          b.classList.add('added'); setTimeout(() => b.classList.remove('added'), 600);
+          $('[data-close].btn', card).textContent = `Done · ${added} added`;
+          draw();
+        });
+      } catch (e) { showError(el, e, () => load(q)); }
+    };
+    $('#pq', card).oninput = debounce(e => load(e.target.value.trim()));
+    load('');
+  }
+  function editLine(i) {
+    const l = B.lines[i];
+    const card = sheet(`<h3>${esc(l.name)}</h3><form>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <label class="field"><span>Quantity</span><input name="qty" inputmode="decimal" value="${qty(l.qty)}" required></label>
+        <label class="field"><span>Rate${type === 'gst' ? ' (with GST)' : ''}</span><input name="rate" inputmode="decimal" value="${l.rate}" required></label></div>
+      <label class="field"><span>Discount on this line (₹)</span><input name="disc" inputmode="decimal" value="${l.disc || ''}" placeholder="0"></label>
+      <button class="btn" type="submit">Update</button>
+      <button class="btn light" type="button" id="rm" style="margin-top:8px">${ic('trash')}Remove from bill</button></form>`);
+    const f = $('form', card);
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const q2 = parseFloat(f.qty.value), rt = parseFloat(f.rate.value);
+      if (!(q2 > 0) || !(rt >= 0)) { toast('Enter the quantity and rate'); return; }
+      Object.assign(l, { qty: q2, rate: rt, disc: Math.max(0, parseFloat(f.disc.value) || 0) });
+      await closeSheet(); draw();
+    };
+    $('#rm', card).onclick = async () => { B.lines.splice(i, 1); await closeSheet(); draw(); };
+  }
+  function pickCustomer() {
+    const card = sheet(`<h3>Customer</h3><button class="row pickrow" data-walkin>${ic('users')}<span class="grow"><div class="t">Walk-in customer</div>
+        <div class="d">${type === 'gst' && start.direct_id ? 'Joins today\'s day bill (direct customers)' : 'No name on the bill'}</div></span></button>
+      <div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="cq" type="search" placeholder="Name, phone or vehicle"></div><div id="cr"></div>`);
+    $('[data-walkin]', card).onclick = async () => { await setCust(null); };
+    const load = async q => {
+      const el = $('#cr', card);
+      el.innerHTML = '<div class="spin"></div>';
+      try {
+        const r = await api('customers', { q, sort: 'name' });
+        el.innerHTML = r.rows.length ? `<div class="list" style="box-shadow:none;margin:8px 0 0">${r.rows.slice(0, 60).map((c, i) => `<button class="row" data-i="${i}" style="padding-left:2px;padding-right:2px"><span class="av">${esc(initials(c.name))}</span>
+          <span class="grow"><div class="t">${esc(c.name)}</div><div class="d">${esc(c.phone || '')}${c.type === 'dealer' ? ' · Dealer' : ''}</div></span>
+          ${c.balance > 0.5 ? `<span class="small due num">due ${inr(c.balance)}</span>` : ''}</button>`).join('')}</div>` : '<div class="empty">No customer found</div>';
+        el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const c = r.rows[+b.dataset.i]; setCust({ id: c.id, name: c.name, type: c.type }); });
+      } catch (e) { showError(el, e, () => load(q)); }
+    };
+    $('#cq', card).oninput = debounce(e => load(e.target.value.trim()));
+    if (can('customers.view')) load(''); else $('#cq', card).parentElement.hidden = true;
+  }
+  async function setCust(c) {
+    const was = B.cust?.type || 'retail';
+    B.cust = c;
+    await closeSheet();
+    if (B.lines.length && (c?.type || 'retail') !== was) {   // dealer / retail prices differ: price the bill again
+      try {
+        const r = await api('bill_items', { ids: B.lines.map(l => l.item_id).join(','), ctype: c?.type });
+        r.rows.forEach(it => { const l = B.lines.find(x => x.item_id === it.id); if (l) l.rate = it.price; });
+        toast((c?.type === 'dealer' ? 'Dealer' : 'Retail') + ' prices applied');
+      } catch (e) { toast(e.message); }
+    }
+    draw();
+  }
+  async function save() {
+    const t = totals();
+    if (B.mode === 'Credit' && !B.cust) { toast('Choose the customer for a credit bill'); return pickCustomer(); }
+    const btn = $('#save'); busy(btn, true, 'Saving bill…');
+    try {
+      const r = await post('bill_save', {
+        type, customer_id: B.cust ? B.cust.id : (type === 'gst' && start.direct_id ? start.direct_id : ''),
+        lines: B.lines.map(l => ({ item_id: l.item_id, qty: l.qty, rate: l.rate, disc: l.disc })),
+        extra_discount: B.extra, mode: B.mode, paid: B.mode === 'Credit' ? 0 : (B.paid === '' ? t.total : B.paid), notes: B.notes,
+      });
+      leaveGuard = null;
+      done(r);
+    } catch (e) { toast(e.message); busy(btn, false); }
+  }
+  function done(r) {
+    main.innerHTML = `<div class="card saved">${ic('check', 'big')}<h2>${r.receipt ? 'Receipt' : 'Bill'} ${esc(r.no)} saved</h2>
+        <div class="v">${inr(r.total)}</div><p class="muted small">${r.paid >= r.total - 0.01 ? 'Paid in full' : r.paid > 0 ? 'Paid ' + inr2(r.paid) + ' · due ' + inr2(r.total - r.paid) : 'Not paid · added to dues'}</p>
+        ${r.notes.map(n => `<div class="err" style="text-align:left">${esc(n)}</div>`).join('')}</div>
+      ${can('bills.view') ? `<button class="btn" id="pdf">${ic('file')}Open bill PDF</button>` : ''}
+      <div class="btns"><a class="btn light" href="#/bill/${kind === 'cash' ? 'cash' : 'gst'}" id="again">${ic('plus')}New bill</a><a class="btn light" href="#/bills">Done</a></div>`;
+    if ($('#pdf')) $('#pdf').onclick = e => openPdf('bill', r.id, '', '', e.currentTarget);
+    $('#again').onclick = e => { e.preventDefault(); stack.pop(); go('#/bill/' + (kind === 'cash' ? 'cash' : 'gst')); };
+  }
+  draw();
+};
+
 // ------------------------------------------------------------------ router
+// The app keeps its own list of screens; the phone's back button (MainActivity -> appBack) walks it:
+// sheet open -> close it · inner screen -> the one before · a tab -> Home · Home -> "press back again to exit".
+const ROOT_TABS = ['bills', 'customers', 'stock', 'purchases'];
+let stack = [], backing = false, exitAt = 0;
+function go(h) { if (location.hash === h) route(); else location.hash = h; }
 function route() {
   closeSheet(true);
-  const [name, a, b] = location.hash.replace(/^#\/?/, '').split('/');
-  if (!S() || !S().token) { if (name !== 'login') { location.hash = '#/login'; return; } return routes.login(); }
+  leaveGuard = null;
+  const h = location.hash || '#/home';
+  const [name, a, b] = h.replace(/^#\/?/, '').split('/');
+  if (!S() || !S().token) { if (name !== 'login') { location.hash = '#/login'; return; } stack = ['#/login']; backing = false; return routes.login(); }
+  if (backing) backing = false;
+  else if (name === 'home' || !routes[name]) stack = ['#/home'];
+  else if (ROOT_TABS.includes(name)) stack = ['#/home', h];
+  else if (stack[stack.length - 1] !== h) stack.push(h);
   const fn = routes[name] || routes.home;
   window.scrollTo(0, 0);
   fn(a, b);
 }
+/** Called by the Android back button. true = handled here; false = leave the app. */
+window.appBack = function () {
+  if (!$('#sheet').hidden) { closeSheet(); return true; }
+  if (leaveGuard && !leaveGuard()) return true;
+  if (stack.length > 1) { stack.pop(); backing = true; go(stack[stack.length - 1]); return true; }
+  const name = (location.hash || '#/home').replace(/^#\/?/, '').split('/')[0];
+  if (name === 'login') {
+    const i = shops.findIndex(x => x.token);
+    if (i >= 0) { cur = i; saveShops(); applyLook(); go('#/home'); return true; }
+  } else if (name !== 'home' && S() && S().token) { go('#/home'); return true; }
+  if (Date.now() - exitAt < 2000) return false;
+  exitAt = Date.now(); toast('Press back again to exit'); return true;
+};
 document.addEventListener('click', e => {
   const a = e.target.closest('a[target=_blank]');
   if (a) { e.preventDefault(); window.open(a.href, '_system'); }

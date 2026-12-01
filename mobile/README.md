@@ -1,19 +1,26 @@
-# Billing — Android app
+# Billora — Android app
 
 A small companion app for every shop that runs this billing software. It has only:
 
 - **Home**: today's sales, pending dues, purchases and stock, with charts for sales, dues and purchases (last 6 months).
+- **Billing**: make a **GST bill** or a **cash bill** on the phone: pick the customer (or walk-in), add products by
+  search, change qty / rate / discount, take the payment (Cash, UPI, Card, Bank, Credit) and open the bill PDF.
+  Recent bills are listed below. Bills follow the website's rules: bill numbers, day bill receipts for direct
+  customers, dealer prices, IGST for other-state customers, stock goes out, offers apply.
 - **Customers**: list with balances, bills (opens the PDF), ledger (opening, bills, received, closing) and
   statement PDF. You can also receive a payment, add or edit a customer, and call or WhatsApp them.
 - **Stock**: counts of in stock / running low / out of stock; add, remove or set stock; set the low-stock alert level.
 - **Purchases**: suppliers (what we bought, what we owe), their purchase bills and the lines on each bill.
-- **Settings**: company details and logo (for the whole shop), and the look (light/dark, colour, background), which is
+- **Settings** (gear at the top right): company details and logo (for the whole shop), and the look (light/dark, colour, background), which is
   saved on each phone.
 
 Sign-in needs three things: the shop's **website** (e.g. `phoenix.codewemedia.com`), a **username** and a **password**.
 The app talks only to that shop's own server (`admin/api/mobile.php`), so each shop's edition and each user's role
 apply exactly as they do on the website. Colours and backgrounds are not in the Demo edition. An admin can turn the app
 off for a role with the privilege **Use the mobile app** (Settings → Roles). One phone can hold several shops.
+
+The phone's back button closes an open sheet or goes back one screen; from a tab it goes Home, and only on Home does
+pressing it twice leave the app. Every wait shows a thin bar at the top, and buttons show a spinner while they work.
 
 The server needs database update **V040** (`php tools/migrate.php`) before the app can sign in.
 
