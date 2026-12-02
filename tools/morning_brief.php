@@ -10,6 +10,7 @@
  *
  * Cron (crontab -e, or hPanel → Advanced → Cron Jobs on shared hosting), every 15 minutes:
  *   minutes: 0,15,30,45  hours / days / months / weekdays: every   command: /usr/bin/php /var/www/vendhan/tools/morning_brief.php
+ * Several sites on one server: tools/morning_all.sh runs this for each site folder (one cron line for all).
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 define('LICENCE_NO_GUARD', true);
