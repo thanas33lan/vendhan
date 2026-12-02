@@ -27,7 +27,8 @@ const MOBILE_FAILS_MINUTES = 15;    // … in this many minutes
 const MOBILE_PDF_MINUTES = 10;      // signed PDF links stay valid this long
 /** Privileges the app looks at (shows / hides screens and buttons). */
 const MOBILE_PERMS = ['dashboard.view', 'bills.view', 'bills.create', 'customers.view', 'customers.create', 'customers.edit', 'payments.receive',
-                      'purchases.view', 'suppliers.view', 'items.view', 'items.adjust', 'items.edit', 'items.cost', 'settings.company'];
+                      'purchases.view', 'suppliers.view', 'items.view', 'items.adjust', 'items.edit', 'items.cost', 'settings.company',
+                      'suppliers.create', 'purchases.create', 'items.create'];
 
 function out(array $data, int $code = 200): never
 {
@@ -705,7 +706,97 @@ try {
              'lines' => array_map(fn($l) => ['name' => $l['item_name'] ?: $l['description'], 'part' => $l['part_number'], 'qty' => fqty($l['qty']), 'free' => fqty($l['free_qty']),
                 'unit' => $l['unit'], 'rate' => $cost ? fnum($l['rate']) : null, 'gst' => fnum($l['gst_rate']), 'amount' => $cost ? fnum($l['amount']) : null], $lines)]);
 
+    case 'supplier_save':   // new supplier: the few fields the app asks (the website has the rest)
+        mobile_need('suppliers.create');
+        $name = trim(preg_replace('/\s+/', ' ', (string) in('name')));
+        if ($name === '') fail('Enter the supplier\'s name.');
+        $gstin = strtoupper(preg_replace('/\s+/', '', (string) in('gstin'))) ?: null;
+        $own = norm_key_gstin((string) setting('company_gstin', ''));
+        if ($gstin && $own !== '' && norm_key_gstin($gstin) === $own) fail('That GSTIN is your own shop\'s. Enter the supplier\'s GSTIN or leave it empty.');
+        if ($same = one("SELECT id, name FROM suppliers WHERE UPPER(TRIM(name)) = UPPER(?) LIMIT 1", [$name])) fail('A supplier named "' . $same['name'] . '" is already there.');
+        $sid = insert('suppliers', ['name' => mb_substr($name, 0, 150), 'phone' => mb_substr(trim((string) in('phone')), 0, 30) ?: null, 'gstin' => $gstin,
+            'state_code' => $gstin && ctype_digit(substr($gstin, 0, 2)) ? substr($gstin, 0, 2) : null,
+            'address' => trim((string) in('address')) ?: null, 'opening_balance' => num(in('opening_balance')), 'active' => 1]);
+        out(['ok' => true, 'id' => (int) $sid, 'name' => $name]);
+
+    case 'purchase_items':   // product search for a purchase: last purchase rate (before GST) and GST %
+        mobile_need('purchases.create');
+        $term = trim((string) in('q'));
+        $P = []; $w = 'active = 1';
+        if ($term !== '') { $w .= ' AND (name LIKE ? OR part_number LIKE ? OR mfr_part_no LIKE ? OR brand LIKE ? OR barcode = ?)'; array_push($P, "%$term%", "%$term%", "%$term%", "%$term%", $term); }
+        $rows = all("SELECT * FROM items WHERE $w ORDER BY " . ($term !== '' ? '(name LIKE ?) DESC, ' : '') . "name LIMIT 60", $term !== '' ? [...$P, $term . '%'] : $P);
+        $cost = can('items.cost');
+        out(['ok' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'part' => $r['part_number'], 'brand' => $r['brand'],
+            'unit' => $r['unit'], 'qty' => fqty($r['stock_qty']), 'gst' => fnum($r['gst_rate']), 'rate' => $cost ? round((float) $r['purchase_price'], 2) : null], $rows)]);
+
+    case 'purchase_save':   // same as the website's New Purchase (create_purchase): stock in, prices noted, supplier dues
+        mobile_need('purchases.create');
+        require_once APP_ROOT . '/includes/purchase.php';
+        $supId = (int) in('supplier_id');
+        if (!$supId || !one("SELECT id FROM suppliers WHERE id = ?", [$supId])) fail('Choose the supplier.');
+        $lines = [];
+        foreach ((array) in('lines', []) as $l) {
+            $it = one("SELECT * FROM items WHERE id = ?", [(int) ($l['item_id'] ?? 0)]);
+            $qty = num($l['qty'] ?? 0);
+            if (!$it || $qty <= 0) continue;
+            $rate = max(0, num($l['rate'] ?? 0));
+            $lines[] = ['pn' => $it['part_number'], 'item_id' => (int) $it['id'], 'name' => $it['name'], 'qty' => $qty, 'free' => max(0, num($l['free'] ?? 0)),
+                        'rate' => $rate, 'gst' => num($l['gst'] ?? $it['gst_rate']), 'sell' => 0, 'mrp' => 0, 'hsn' => ''];
+        }
+        if (!$lines) fail('Add at least one product with its quantity.');
+        $date = clean_date(in('bill_date')) ?: today();
+        if ($date > today()) fail('The bill date is in the future.');
+        $mode = in_array(in('mode'), ['Cash', 'UPI', 'Card', 'Bank', 'Cheque'], true) ? in('mode') : 'Cash';
+        $pdo = db();
+        $pdo->beginTransaction();
+        try {
+            $pid = create_purchase(['supplier_id' => $supId, 'bill_no' => mb_substr(trim((string) in('bill_no')), 0, 50), 'bill_date' => $date,
+                'other_charges' => max(0, num(in('other_charges'))), 'paid_amount' => max(0, num(in('paid'))), 'pay_mode' => $mode,
+                'notes' => mb_substr(trim((string) in('notes')), 0, 500), 'lines' => $lines], (int) $U['id'], false);
+            $pdo->commit();
+        } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
+        $p = one("SELECT total, paid_amount FROM purchases WHERE id = ?", [$pid]);
+        out(['ok' => true, 'id' => (int) $pid, 'total' => fnum($p['total']), 'paid' => fnum($p['paid_amount']), 'balance' => fnum(supplier_balance($supId))]);
+
     // ------------------------------------------------------------------------- stock
+    case 'item_meta':   // lists for the New product form
+        mobile_need('items.create');
+        $col = fn($c) => array_column(all("SELECT DISTINCT $c v FROM items WHERE $c IS NOT NULL AND $c <> '' ORDER BY $c LIMIT 300"), 'v');
+        $units = array_values(array_unique([...(is_grocery() ? ['Pkt', 'Kg', 'Nos'] : ['Nos', 'Set', 'Pair', 'Litre']), ...$col('unit')]));
+        out(['ok' => true, 'brands' => $col('brand'), 'categories' => $col('category'), 'units' => array_slice($units, 0, 8),
+             'gst' => biz_default_gst(), 'rates' => [0, 5, 12, 18, 28], 'cost' => can('items.cost')]);
+
+    case 'item_save':   // new product; prices are typed including GST like everywhere in the app
+        mobile_need('items.create');
+        $name = trim(preg_replace('/\s+/', ' ', (string) in('name')));
+        if ($name === '') fail('Enter the product name.');
+        if (one("SELECT id FROM items WHERE active = 1 AND UPPER(TRIM(name)) = UPPER(?) LIMIT 1", [$name])) fail('A product with this name is already there. Search for it in Stock.');
+        $g = num(in('gst'));
+        if (!in_array($g, [0, 0.25, 3, 5, 12, 18, 28])) fail('Choose the GST rate.');
+        $sale = num(in('sale'));
+        if ($sale < 0) fail('Enter the selling price.');
+        $data = ['name' => mb_substr($name, 0, 200), 'brand' => mb_substr(trim((string) in('brand')), 0, 100) ?: null,
+                 'category' => mb_substr(trim((string) in('category')), 0, 100) ?: null, 'unit' => mb_substr(trim((string) in('unit')), 0, 20) ?: 'Nos',
+                 'hsn_code' => mb_substr(trim((string) in('hsn')), 0, 20) ?: null, 'gst_rate' => $g,
+                 'sale_price' => without_gst($sale, $g), 'mrp' => max(0, num(in('mrp'))),
+                 'purchase_price' => can('items.cost') ? without_gst(max(0, num(in('purchase'))), $g) : 0,
+                 'reorder_level' => max(0, num(in('low'))), 'price_includes_gst' => 1, 'active' => 1, 'stock_qty' => 0];
+        $pdo = db();
+        $pdo->beginTransaction();
+        try {
+            $iid = create_item($data);
+            $open = num(in('opening'));
+            if ($open != 0) {
+                if (!can('items.adjust') && $open < 0) fail('Opening stock cannot be below zero.');
+                move_stock($iid, $open, 'opening', 'opening', null, 'Opening stock (mobile app)');
+            }
+            $pdo->commit();
+        } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+        $r = one("SELECT * FROM items WHERE id = ?", [$iid]);
+        out(['ok' => true, 'item' => ['id' => (int) $r['id'], 'name' => $r['name'], 'part' => $r['part_number'], 'brand' => $r['brand'], 'unit' => $r['unit'],
+             'qty' => fqty($r['stock_qty']), 'gst' => fnum($r['gst_rate']), 'price' => with_gst($r['sale_price'], $r['gst_rate']),
+             'rate' => can('items.cost') ? round((float) $r['purchase_price'], 2) : null]]);
+
     case 'stock':
         mobile_need('items.view');
         $f = (string) in('f');

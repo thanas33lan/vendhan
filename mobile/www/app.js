@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.5.0';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 
@@ -827,7 +827,8 @@ function paymentForm(c, bills) {
 routes.stock = async (f) => {
   const main = frame('stock', { title: 'Stock', sub: '' });
   let filter = ['ok', 'low', 'out'].includes(f) ? f : '', q = '';
-  main.innerHTML = `<div id="cnt"></div><div class="search">${ic('search')}<input id="q" type="search" placeholder="Product, part no. or brand"></div><div id="res"><div class="spin"></div></div>`;
+  main.innerHTML = `<div id="cnt"></div><div class="search">${ic('search')}<input id="q" type="search" placeholder="Product, part no. or brand"></div><div id="res"><div class="spin"></div></div>
+    ${can('items.create') ? `<button class="fab" id="addp" aria-label="New product">${ic('plus')}</button>` : ''}`;
   const load = async () => {
     const res = $('#res');
     try {
@@ -845,6 +846,7 @@ routes.stock = async (f) => {
     } catch (e) { showError(res, e, load); }
   };
   $('#q').oninput = debounce(e => { q = e.target.value.trim(); load(); });
+  if ($('#addp')) $('#addp').onclick = () => productForm(it => { q = it.name; $('#q').value = it.name; filter = ''; load(); });
   load();
 };
 
@@ -886,7 +888,10 @@ function itemSheet(it, reload) {
 routes.purchases = async () => {
   const main = frame('purchases', { title: 'Purchases', sub: 'Suppliers' });
   let sort = 'bought', q = '';
-  main.innerHTML = `<div class="search">${ic('search')}<input id="q" type="search" placeholder="Supplier name, phone or GSTIN"></div>
+  const newBtns = (can('purchases.create') || can('suppliers.create')) ? `<div class="newbill">
+      ${can('purchases.create') ? `<a class="nb gst" href="#/buy">${ic('truck')}<b>New purchase</b><span>Supplier bill · stock in</span></a>` : ''}
+      ${can('suppliers.create') ? `<button class="nb cash" id="nsup" style="border:0;text-align:left">${ic('users')}<b>New supplier</b><span>Name, phone, GSTIN</span></button>` : ''}</div>` : '';
+  main.innerHTML = `${newBtns}<div class="search">${ic('search')}<input id="q" type="search" placeholder="Supplier name, phone or GSTIN"></div>
     <div class="chips">${chipGroup('sort', [['bought', 'Most bought'], ['due', 'We owe most'], ['name', 'A – Z']], sort)}</div><div id="res"><div class="spin"></div></div>`;
   wireChips(main, (k, v) => { sort = v; load(); });
   const load = async () => {
@@ -900,8 +905,48 @@ routes.purchases = async () => {
     } catch (e) { showError(res, e, load); }
   };
   $('#q').oninput = debounce(e => { q = e.target.value.trim(); load(); });
+  if ($('#nsup')) $('#nsup').onclick = () => supplierForm(r => { toast('Supplier added'); go('#/supplier/' + r.id); });
   load();
 };
+
+/** New supplier (name, phone, GSTIN, address, old dues). onSaved({id, name}) */
+function supplierForm(onSaved, name = '') {
+  const card = sheet(`<h3>New supplier</h3><form>
+    <label class="field"><span>Name</span><input name="name" required value="${esc(name)}"></label>
+    <label class="field"><span>Phone</span><input name="phone" inputmode="tel"></label>
+    <label class="field"><span>GSTIN (optional)</span><input name="gstin" autocapitalize="characters"></label>
+    <label class="field"><span>Address (optional)</span><textarea name="address" rows="2"></textarea></label>
+    <label class="field"><span>Opening balance (what we owe them from before)</span><input name="opening_balance" inputmode="decimal" placeholder="0"></label>
+    <button class="btn" type="submit">Save supplier</button></form>`);
+  sheetForm(card, 'supplier_save', onSaved);
+}
+
+/** New product: name, brand, category, unit, GST, prices with GST, opening stock. onSaved(item) */
+async function productForm(onSaved, name = '') {
+  const card = sheet(`<h3>New product</h3><div id="pf"><div class="spin"></div></div>`);
+  let m;
+  try { m = await api('item_meta'); } catch (e) { return showError($('#pf', card), e); }
+  const dl = (id, list) => `<datalist id="${id}">${list.map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
+  $('#pf', card).innerHTML = `<form>
+    <label class="field"><span>Product name</span><input name="name" required value="${esc(name)}"></label>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <label class="field"><span>Brand</span><input name="brand" list="dlb" data-nofocus="1">${dl('dlb', m.brands)}</label>
+      <label class="field"><span>Category</span><input name="category" list="dlc" data-nofocus="1">${dl('dlc', m.categories)}</label></div>
+    <div class="field"><span>Unit</span>${chipGroup('unit', m.units.map(u => [u, u]), m.units[0] || 'Nos')}</div>
+    <div class="field"><span>GST</span>${chipGroup('gst', m.rates.map(r => [String(r), r + '%']), String(m.gst))}</div>
+    <div style="display:grid;grid-template-columns:${m.cost ? '1fr 1fr' : '1fr'};gap:10px">
+      <label class="field"><span>Selling price (with GST)</span><input name="sale" inputmode="decimal" required data-nofocus="1"></label>
+      ${m.cost ? '<label class="field"><span>Purchase price (with GST)</span><input name="purchase" inputmode="decimal" data-nofocus="1"></label>' : ''}</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+      <label class="field"><span>Stock now</span><input name="opening" inputmode="decimal" placeholder="0" data-nofocus="1"></label>
+      <label class="field"><span>Low alert at</span><input name="low" inputmode="decimal" placeholder="0" data-nofocus="1"></label>
+      <label class="field"><span>MRP</span><input name="mrp" inputmode="decimal" placeholder="—" data-nofocus="1"></label></div>
+    <label class="field"><span>HSN code (optional)</span><input name="hsn" inputmode="numeric" data-nofocus="1"></label>
+    <button class="btn" type="submit">Save product</button></form>`;
+  wireChips(card);
+  $('input[name=name]', card).focus();
+  sheetForm(card, 'item_save', r => { toast(r.item.name + ' added · ' + r.item.part); onSaved(r.item); });
+}
 
 routes.supplier = async (id) => {
   const main = frame('purchases', { back: true, title: 'Supplier' });
@@ -911,7 +956,8 @@ routes.supplier = async (id) => {
   $('.top h1').innerHTML = esc(s.name) + `<span class="sub">${esc(s.phone || s.gstin || '')}</span>`;
   main.innerHTML = `<div class="tiles"><div class="tile"><div class="l">We owe</div><div class="v ${s.balance > 0.5 ? 'due' : ''}">${inr(s.balance)}</div></div>
       <div class="tile"><div class="l">Bought in all</div><div class="v">${short(s.purchased)}</div><div class="s">${s.bills} bills</div></div></div>
-    ${s.phone ? `<div class="btns"><a class="btn light" href="tel:${esc(s.phone)}">${ic('phone')}Call</a></div>` : ''}
+    <div class="btns">${s.phone ? `<a class="btn light" href="tel:${esc(s.phone)}">${ic('phone')}Call</a>` : ''}
+      ${can('purchases.create') ? `<a class="btn" href="#/buy/${s.id}">${ic('plus')}New purchase</a>` : ''}</div>
     <div class="card" style="padding-bottom:4px"><h2>Purchases · last 6 months</h2>${barChart(lastSix(r.purchases), 'Purchases')}</div>
     ${r.purchases.length ? `<div class="list">${r.purchases.map(p => `<a class="row" href="#/purchase/${p.id}"><span class="grow"><div class="t">${esc(p.bill_no || 'No bill no.')}</div><div class="d">${dmy(p.date)} · ${p.lines} item${p.lines === 1 ? '' : 's'}</div></span>
       <span class="b num">${inr2(p.total)}</span></a>`).join('')}</div>` : '<div class="card empty">No purchases yet</div>'}`;
@@ -1237,6 +1283,151 @@ routes.bill = async (kind) => {
   draw();
 };
 
+
+/** New purchase (supplier bill): supplier, bill no. and date, products with qty × rate before GST, paid now. Stock goes up on save. */
+routes.buy = async (supArg) => {
+  const main = frame('purchases', { back: true, title: 'New purchase', sub: dmy(ymd(new Date())) });
+  if (!can('purchases.create')) return showError(main, new Error('Your login may not enter purchases. Ask the admin.'));
+  const P = { sup: null, billNo: '', date: ymd(new Date()), lines: [], paid: '', mode: 'Cash' };
+  if (supArg) { try { const r = await api('supplier', { id: supArg }); P.sup = { id: r.supplier.id, name: r.supplier.name }; } catch (e) { /* choose it below */ } }
+  let warnAt = 0;
+  leaveGuard = () => {
+    if (!P.lines.length || Date.now() - warnAt < 2500) return true;
+    warnAt = Date.now(); toast('Press back again to discard this purchase'); return false;
+  };
+  const r2 = n => Math.round(n * 100) / 100;
+  const totals = () => {
+    const sub = P.lines.reduce((t, l) => t + l.qty * l.rate, 0), gst = P.lines.reduce((t, l) => t + l.qty * l.rate * l.gst / 100, 0);
+    return { sub: r2(sub), gst: r2(gst), total: r2(sub + gst) };
+  };
+  const draw = () => {
+    const t = totals();
+    main.innerHTML = `<button class="card custpick" id="sup"><span class="av">${P.sup ? esc(initials(P.sup.name)) : ic('truck')}</span>
+        <span class="grow"><span class="l">Supplier</span><b>${P.sup ? esc(P.sup.name) : 'Choose supplier'}</b></span><span class="muted small">Change</span></button>
+      <div class="card" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding-bottom:2px">
+        <label class="field"><span>Supplier bill no.</span><input id="bno" value="${esc(P.billNo)}" placeholder="Optional"></label>
+        <label class="field"><span>Bill date</span><input id="bdt" type="date" value="${P.date}" max="${ymd(new Date())}"></label></div>
+      <div class="list" id="lines">${P.lines.map((l, i) => `<div class="row bl"><button data-edit="${i}" style="all:unset;flex:1;min-width:0">
+          <div class="t" style="white-space:normal">${esc(l.name)}</div>
+          <div class="d">${inr2(l.rate)} + GST ${+l.gst}%${l.free ? ' · ' + qty(l.free) + ' free' : ''}</div></button>
+          <span class="right"><div class="b num">${inr2(l.qty * l.rate * (1 + l.gst / 100))}</div>
+          <div class="step"><button data-dec="${i}" aria-label="Less">${ic(l.qty <= 1 ? 'trash' : 'minus')}</button><span class="num">${qty(l.qty)}</span><button data-inc="${i}" aria-label="More">${ic('plus')}</button></div></span></div>`).join('')
+        || '<div class="empty">No products yet</div>'}</div>
+      <button class="btn light" id="addp">${ic('plus')}Add product</button>
+      ${P.lines.length ? `<div class="card">
+        <div class="kv"><span>Items (${P.lines.length}) before GST</span><span>${inr2(t.sub)}</span></div>
+        <div class="kv"><span>GST</span><span>${inr2(t.gst)}</span></div>
+        <div class="kv total"><span>Total</span><span>${inr2(t.total)}</span></div></div>
+      <div class="card"><div class="field"><span>Paid to supplier now</span>${chipGroup('mode', [['Cash', 'Cash'], ['UPI', 'UPI'], ['Bank', 'Bank'], ['Cheque', 'Cheque']], P.mode)}</div>
+        <label class="field" style="margin:0"><span>Amount paid now (empty = nothing, all goes to dues)</span><input id="paid" inputmode="decimal" placeholder="0" value="${esc(P.paid)}"></label></div>
+      <button class="btn big" id="save">${ic('check')}Save purchase · ${inr2(t.total)}</button>` : ''}`;
+    $('#sup').onclick = pickSupplier;
+    $('#addp').onclick = pickProduct;
+    $('#bno').oninput = e => { P.billNo = e.target.value; };
+    $('#bdt').onchange = e => { P.date = e.target.value || ymd(new Date()); };
+    main.querySelectorAll('[data-inc]').forEach(b => b.onclick = () => { P.lines[+b.dataset.inc].qty++; draw(); });
+    main.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => { const l = P.lines[+b.dataset.dec]; if (l.qty <= 1) P.lines.splice(+b.dataset.dec, 1); else l.qty--; draw(); });
+    main.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editLine(+b.dataset.edit));
+    wireChips(main, (k, v) => { if (k === 'mode') P.mode = v; });
+    const pd = $('#paid'); if (pd) pd.oninput = () => { P.paid = pd.value; };
+    const sv = $('#save'); if (sv) sv.onclick = save;
+  };
+  function pickSupplier() {
+    const card = sheet(`<h3>Supplier</h3>${can('suppliers.create') ? `<button class="row pickrow" id="newsup">${ic('plus')}<span class="grow"><div class="t">New supplier</div><div class="d">Add one that is not in the list</div></span></button>` : ''}
+      <div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="sq" type="search" placeholder="Supplier name, phone or GSTIN"></div><div id="sr"></div>`);
+    const load = async q => {
+      const el = $('#sr', card);
+      el.innerHTML = '<div class="spin"></div>';
+      try {
+        const r = await api('suppliers', { q, sort: q ? 'name' : 'bought' });
+        el.innerHTML = r.rows.length ? `<div class="list" style="box-shadow:none;margin:8px 0 0">${r.rows.slice(0, 60).map((x, i) => `<button class="row" data-i="${i}" style="padding-left:2px;padding-right:2px"><span class="av">${esc(initials(x.name))}</span>
+          <span class="grow"><div class="t">${esc(x.name)}</div><div class="d">${esc(x.phone || '')}${x.last_bill ? ' · last ' + dmy(x.last_bill) : ''}</div></span>
+          ${x.balance > 0.5 ? `<span class="small due num">owe ${inr(x.balance)}</span>` : ''}</button>`).join('')}</div>` : '<div class="empty">No supplier found</div>';
+        el.querySelectorAll('[data-i]').forEach(b => b.onclick = async () => { const x = r.rows[+b.dataset.i]; P.sup = { id: x.id, name: x.name }; await closeSheet(); draw(); });
+      } catch (e) { showError(el, e, () => load(q)); }
+    };
+    if ($('#newsup', card)) $('#newsup', card).onclick = async () => {
+      const typed = $('#sq', card).value.trim();
+      await closeSheet();
+      supplierForm(async x => { P.sup = { id: x.id, name: x.name }; toast('Supplier added'); draw(); }, typed);
+    };
+    $('#sq', card).oninput = debounce(e => load(e.target.value.trim()));
+    load('');
+  }
+  function addLine(it, q = 1) {
+    const l = P.lines.find(x => x.item_id === it.id);
+    if (l) l.qty += q; else P.lines.push({ item_id: it.id, name: it.name, qty: q, free: 0, rate: it.rate ?? 0, gst: it.gst });
+  }
+  function pickProduct() {
+    const card = sheet(`<h3>Add product</h3>${can('items.create') ? `<button class="row pickrow" id="newp">${ic('plus')}<span class="grow"><div class="t">New product</div><div class="d">Not in stock yet? Add it here</div></span></button>` : ''}
+      <div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="pq" type="search" placeholder="Product, part no., brand or barcode"></div>
+      <div id="pr"><div class="spin"></div></div><button class="btn" data-close style="margin-top:12px">Done</button>`);
+    let added = 0;
+    const load = async q => {
+      const el = $('#pr', card);
+      try {
+        const r = await api('purchase_items', { q });
+        el.innerHTML = r.rows.length ? `<div class="list" style="box-shadow:none;margin:8px 0 0">${r.rows.map((it, i) => `<button class="row" data-i="${i}" style="padding-left:2px;padding-right:2px">
+            <span class="grow"><div class="t">${esc(it.name)}</div><div class="d">${esc([it.part, it.brand].filter(Boolean).join(' · '))} · ${qty(it.qty)} ${esc(it.unit || '')} in stock</div></span>
+            <span class="right">${it.rate !== null ? `<div class="b num">${inr2(it.rate)}</div><div class="d">+ GST ${+it.gst}%</div>` : ''}</span></button>`).join('')}</div>`
+          : '<div class="empty">No product found</div>';
+        el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
+          addLine(r.rows[+b.dataset.i]); added++; b.classList.add('added'); setTimeout(() => b.classList.remove('added'), 600);
+          $('[data-close].btn', card).textContent = `Done · ${added} added`; draw();
+        });
+      } catch (e) { showError(el, e, () => load(q)); }
+    };
+    if ($('#newp', card)) $('#newp', card).onclick = async () => {
+      const typed = $('#pq', card).value.trim();
+      await closeSheet();
+      productForm(it => { addLine(it); draw(); const i = P.lines.findIndex(x => x.item_id === it.id); if (i >= 0) editLine(i); }, typed);
+    };
+    $('#pq', card).oninput = debounce(e => load(e.target.value.trim()));
+    load('');
+  }
+  function editLine(i) {
+    const l = P.lines[i];
+    const card = sheet(`<h3>${esc(l.name)}</h3><form>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <label class="field"><span>Quantity</span><input name="qty" inputmode="decimal" value="${qty(l.qty)}" required></label>
+        <label class="field"><span>Free (no charge)</span><input name="free" inputmode="decimal" value="${l.free || ''}" placeholder="0"></label></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <label class="field"><span>Rate before GST</span><input name="rate" inputmode="decimal" value="${l.rate || ''}" required></label>
+        <div class="field"><span>GST</span><select name="gst">${[0, 0.25, 3, 5, 12, 18, 28].map(g => `<option value="${g}" ${+l.gst === g ? 'selected' : ''}>${g}%</option>`).join('')}</select></div></div>
+      <button class="btn" type="submit">Update</button>
+      <button class="btn light" type="button" id="rm" style="margin-top:8px">${ic('trash')}Remove</button></form>`);
+    const f = $('form', card);
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const q2 = parseFloat(f.qty.value), rt = parseFloat(f.rate.value);
+      if (!(q2 > 0) || !(rt >= 0)) { toast('Enter the quantity and rate'); return; }
+      Object.assign(l, { qty: q2, rate: rt, free: Math.max(0, parseFloat(f.free.value) || 0), gst: parseFloat(f.gst.value) || 0 });
+      await closeSheet(); draw();
+    };
+    $('#rm', card).onclick = async () => { P.lines.splice(i, 1); await closeSheet(); draw(); };
+  }
+  async function save() {
+    if (!P.sup) { toast('Choose the supplier'); return pickSupplier(); }
+    const zero = P.lines.find(l => !(l.rate > 0));
+    if (zero) { toast('Enter the rate of ' + zero.name); return editLine(P.lines.indexOf(zero)); }
+    const btn = $('#save'); busy(btn, true, 'Saving…');
+    try {
+      const r = await post('purchase_save', { supplier_id: P.sup.id, bill_no: P.billNo, bill_date: P.date, mode: P.mode, paid: P.paid,
+        lines: P.lines.map(l => ({ item_id: l.item_id, qty: l.qty, free: l.free, rate: l.rate, gst: l.gst })) });
+      leaveGuard = null;
+      main.innerHTML = `<div class="card saved">${ic('check', 'big')}<h2>Purchase saved</h2><div class="v">${inr2(r.total)}</div>
+          <div class="sums"><div class="kv"><span>Supplier</span><span>${esc(P.sup.name)}</span></div>
+            <div class="kv"><span>Paid now</span><span>${inr2(r.paid)}</span></div>
+            <div class="kv b"><span>We owe ${esc(P.sup.name)} (all bills)</span><span class="${r.balance > 0.5 ? 'due' : ''}">${inr2(r.balance)}</span></div></div>
+          <p class="small muted" style="margin:10px 0 0">Stock is updated for ${P.lines.length} product${P.lines.length === 1 ? '' : 's'}.</p></div>
+        <a class="btn light" href="#/purchase/${r.id}" style="margin-bottom:8px">${ic('file')}View purchase</a>
+        <div class="btns"><a class="btn light" href="#/buy" id="again">${ic('plus')}New purchase</a><a class="btn light" href="#/purchases">Done</a></div>`;
+      $('#again').onclick = e => { e.preventDefault(); stack.pop(); go('#/buy'); };
+    } catch (e) { toast(e.message); busy(btn, false); }
+  }
+  draw();
+  if (!P.sup) pickSupplier();
+};
 
 /** One bill: what was sold, totals, paid / pending, then download the GST bill or the receipt, or send either on WhatsApp. */
 routes.billview = async (id) => {
