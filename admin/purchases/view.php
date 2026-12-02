@@ -50,7 +50,7 @@ if ($pc): $unseen = count(array_filter($pc, fn($c) => !$c['seen_at'])); ?>
       <strong>Paid:</strong> <?= inr($p['paid_amount']) ?> · <strong>Due:</strong> <span class="<?= $pdue > 0.5 ? 'text-danger' : '' ?>"><?= inr($pdue) ?></span>
     </div>
   </div>
-  <table class="table table-sm">
+  <table class="table table-sm" data-no-pager data-no-sort>
     <thead><tr><th><?= biz('code') ?></th><th>Description</th><?php if ($hasExp): ?><th>Batch</th><th>Expiry</th><?php endif; ?><th class="num">Qty</th><th class="num">Rate</th><th class="num">GST%</th><th class="num">Amount</th></tr></thead>
     <tbody>
     <?php foreach ($items as $it): ?>
@@ -70,7 +70,7 @@ if ($pc): $unseen = count(array_filter($pc, fn($c) => !$c['seen_at'])); ?>
   </table>
   <?php if ($returns): ?>
   <h6 class="mt-3"><i class="bi bi-arrow-return-left"></i> Returned to supplier</h6>
-  <table class="table table-sm"><thead><tr><th>Date</th><th>Return No.</th><th><?= biz('items') ?></th><th>Reason</th><th class="num">Amount</th></tr></thead><tbody>
+  <table class="table table-sm" data-no-pager data-no-sort><thead><tr><th>Date</th><th>Return No.</th><th><?= biz('items') ?></th><th>Reason</th><th class="num">Amount</th></tr></thead><tbody>
   <?php foreach ($returns as $r): $rl = all("SELECT description, qty FROM purchase_return_items WHERE return_id = ?", [$r['id']]); ?>
     <tr><td><?= date('d-M-Y', strtotime($r['return_date'])) ?></td><td><a href="<?= url('admin/purchases/return.php?id=' . $r['id']) ?>"><?= e($r['return_no']) ?></a></td>
       <td class="small" title="<?= e(lines_summary($rl, 200)) ?>"><?= e(lines_summary($rl)) ?></td><td class="small"><?= e($r['reason']) ?></td><td class="num"><?= money($r['total']) ?></td></tr>
