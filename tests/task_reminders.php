@@ -16,6 +16,7 @@ $root->exec(file_get_contents(__DIR__ . '/../config/schema.sql'));
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/task_reminders.php';
+require_once __DIR__ . '/../includes/web_push.php';
 
 $pass = 0; $fail = 0;
 function test(string $name, callable $fn): void
@@ -69,6 +70,44 @@ test('customer cheque defaults and bad input', function () use ($cid, $d) {
     }
     $ch = task_reminder_save(['kind' => 'task', 'title' => 'x', 'party' => 's:99999', 'due_date' => $d(1), 'cheque_no' => '9'], 0, 1);
     eq(one("SELECT supplier_id, cheque_no FROM task_reminders WHERE id = ?", [$ch]), ['supplier_id' => null, 'cheque_no' => null], 'unknown party / cheque no on a to-do dropped');
+});
+
+test('morning brief: collect, pay after 20 days, reminders', function () use ($sid, $cid, $d) {
+    $uid = insert('users', ['name' => 'Owner', 'username' => 'owner', 'password_hash' => 'x', 'role' => 'admin', 'active' => 1]);
+    $_SESSION = ['uid' => $uid, 'db' => session_db_key()];
+    q("UPDATE customers SET opening_balance = 2500 WHERE id = ?", [$cid]);
+    insert('purchases', ['supplier_id' => $sid, 'bill_no' => 'A1', 'bill_date' => $d(-30), 'total' => 10000]);
+    insert('purchases', ['supplier_id' => $sid, 'bill_no' => 'A2', 'bill_date' => $d(-5), 'total' => 4000]);
+    insert('supplier_payments', ['supplier_id' => $sid, 'amount' => 3000, 'mode' => 'Cash', 'paid_on' => $d(-2)]);
+    $o = suppliers_overdue(20);
+    eq(count($o), 1); eq($o[0]['due'], 7000.0, 'owed 11000 minus last 20 days 4000'); eq($o[0]['oldest'], $d(-30));
+    eq(count(suppliers_overdue(40)), 0, 'nothing older than 40 days');
+    task_reminder_save(['kind' => 'task', 'title' => 'Order oil stock', 'due_date' => today(), 'remind_before' => 0], 0, $uid);
+    $b = daily_brief();
+    eq($b['collect']['count'], 1); eq($b['collect']['total'], 2500.0);
+    eq($b['pay']['count'], 1); eq($b['pay']['total'], 7000.0); eq($b['pay']['days'], 20);
+    ok(!$b['empty']);
+    ok((bool) array_filter($b['body'], fn($l) => str_contains($l, 'Pay ₹7,000.00 to 1 supplier')), implode(' | ', $b['body']));
+    ok((bool) array_filter($b['body'], fn($l) => str_contains($l, 'Collect ₹2,500.00')), implode(' | ', $b['body']));
+    ok((bool) array_filter($b['body'], fn($l) => str_contains($l, 'Order oil stock') && str_contains($l, 'today')), 'due to-do listed');
+    save_setting('supplier_due_days', '3'); eq(supplier_due_days(), 3); eq(daily_brief()['pay']['total'], 11000.0);
+});
+test('web push: VAPID key and ES256 JWT verify', function () {
+    [$pub, $pem] = vapid_keys();
+    eq(strlen(base64_decode(strtr($pub, '-_', '+/'))), 65); eq(vapid_keys()[0], $pub, 'made once');
+    $h = vapid_header('https://fcm.googleapis.com/fcm/send/abc');
+    ok(preg_match('/^vapid t=([^.]+)\.([^.]+)\.([^,]+), k=(\S+)$/', $h, $m), $h);
+    $claims = json_decode(base64_decode(strtr($m[2], '-_', '+/')), true);
+    eq($claims['aud'], 'https://fcm.googleapis.com');
+    $sig = base64_decode(strtr($m[3], '-_', '+/')); eq(strlen($sig), 64);
+    $int = fn($x) => (($x = ltrim($x, "\0")) !== '' && ord($x[0]) > 127 ? "\0" . $x : ($x === '' ? "\0" : $x));
+    $r = $int(substr($sig, 0, 32)); $s2 = $int(substr($sig, 32));
+    $der = "\x30" . chr(4 + strlen($r) + strlen($s2)) . "\x02" . chr(strlen($r)) . $r . "\x02" . chr(strlen($s2)) . $s2;
+    $pubPem = openssl_pkey_get_details(openssl_pkey_get_private($pem))['key'];
+    eq(openssl_verify($m[1] . '.' . $m[2], $der, $pubPem, OPENSSL_ALGO_SHA256), 1, 'signature verifies');
+    web_push_subscribe(1, ['endpoint' => 'https://fcm.googleapis.com/fcm/send/xyz', 'keys' => ['p256dh' => 'p', 'auth' => 'a']], 'test');
+    web_push_subscribe(1, ['endpoint' => 'https://fcm.googleapis.com/fcm/send/xyz'], 'test again');
+    eq((int) scalar("SELECT COUNT(*) FROM push_subscriptions"), 1, 'same browser = one row');
 });
 
 $root->exec('DROP DATABASE IF EXISTS vendhan_test_tasks');

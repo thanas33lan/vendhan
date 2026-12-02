@@ -8,13 +8,28 @@
  * pango — dompdf cannot join Tamil letters (vowel signs) itself. The picture is sized in `em`, so it follows the
  * text size of the place it sits in; its colour and boldness come from the bill's own CSS (a small cascade below).
  * Customer and product names are never translated (only drawn as pictures when they hold Tamil).
- * Statements, GST reports and other PDFs are not touched.
+ * Customer statements go through the same (customer_statement_pdf_bytes). GST reports and other PDFs are not touched.
+ * A single send can pick the other language: ?lang=ta|en on the PDF links → bill_lang_force().
  */
 
-/** 'ta' or 'en' — language of the printed bills. */
+/** 'ta' or 'en' — language of the printed bills: the one picked for this send (bill_lang_force), else the shop's. */
 function bill_lang(): string
 {
+    return $GLOBALS['BILL_LANG_FORCE'] ?? bill_lang_setting();
+}
+
+/** The shop's bill language (Settings → Company → Bill language): also the language offered first when sending. */
+function bill_lang_setting(): string
+{
     return setting('bill_lang', 'en') === 'ta' ? 'ta' : 'en';
+}
+
+/** Language of the PDFs made during this request (Send → English / தமிழ்); null = the shop's. Returns true when it differs
+ *  from the shop's, i.e. the PDF is a one-off copy and must not replace the saved file. */
+function bill_lang_force(?string $lang): bool
+{
+    if ($lang === 'ta' || $lang === 'en') $GLOBALS['BILL_LANG_FORCE'] = $lang; else unset($GLOBALS['BILL_LANG_FORCE']);
+    return isset($GLOBALS['BILL_LANG_FORCE']) && $GLOBALS['BILL_LANG_FORCE'] !== bill_lang_setting();
 }
 
 /** Bill-only words: same English means something else on a bill than on screen (ledger "Credit" = வரவு, bill "Credit" = கடன்). */

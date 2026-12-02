@@ -1,13 +1,16 @@
 package com.codewemedia.billing;
 
+import android.Manifest;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.os.Build;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import androidx.activity.OnBackPressedCallback;
+import androidx.core.app.ActivityCompat;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.BridgeActivity;
 import java.io.File;
@@ -24,11 +27,43 @@ import org.json.JSONObject;
  * - BilloraNative.sharePdf(): downloads a bill / receipt PDF and hands it to WhatsApp (the customer's chat when the
  *   number is known), else to the phone's share menu. The result comes back through window.shareDone(ok, message).
  * - BilloraNative.shareImage(): the same for a picture the app drew itself (receipt / statement image), sent as base64 PNG.
+ * - BilloraNative.setMorningBrief() / notifyAllowed() / askNotify() / takeOpen(): the morning notification (MorningBrief).
+ *   Tapping it opens the app on Reminders of that shop: takeOpen() on a cold start, window.openFromNotice() otherwise.
  */
 public class MainActivity extends BridgeActivity {
+    private String pendingOpen = "";   // {"open":"#/reminders","base":"…"} from a tapped notification, until the page asks
+
+    private void keepOpen(Intent it) {
+        if (it == null || it.getStringExtra("open") == null) return;
+        try { pendingOpen = new JSONObject().put("open", it.getStringExtra("open")).put("base", it.getStringExtra("base")).toString(); }
+        catch (Exception ignored) { }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        keepOpen(intent);
+        if (pendingOpen.isEmpty()) return;
+        WebView w = getBridge() != null ? getBridge().getWebView() : null;
+        if (w != null) {
+            String js = "window.openFromNotice&&window.openFromNotice(" + pendingOpen + ")";
+            pendingOpen = "";
+            w.evaluateJavascript(js, null);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        if (code != 41) return;
+        WebView w = getBridge() != null ? getBridge().getWebView() : null;
+        if (w != null) w.evaluateJavascript("window.notifyState&&window.notifyState(" + MorningBrief.allowed(this) + ")", null);
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        keepOpen(getIntent());
         WebView web = getBridge() != null ? getBridge().getWebView() : null;
         if (web != null) web.addJavascriptInterface(new NativeShare(), "BilloraNative");
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
@@ -51,6 +86,27 @@ public class MainActivity extends BridgeActivity {
     }
 
     private class NativeShare {
+        @JavascriptInterface
+        public void setMorningBrief(String json) { MorningBrief.configure(MainActivity.this, json); }
+
+        @JavascriptInterface
+        public boolean notifyAllowed() { return MorningBrief.allowed(MainActivity.this); }
+
+        /** Android 13+: asks for the notification permission (the answer comes back via window.notifyState). */
+        @JavascriptInterface
+        public void askNotify() {
+            if (Build.VERSION.SDK_INT >= 33 && !MorningBrief.allowed(MainActivity.this))
+                runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.POST_NOTIFICATIONS}, 41));
+            else reply2(MorningBrief.allowed(MainActivity.this));
+        }
+
+        @JavascriptInterface
+        public String takeOpen() { String o = pendingOpen; pendingOpen = ""; return o; }
+
+        /** Shows today's notification now (to try it), whatever the time. */
+        @JavascriptInterface
+        public void testBrief() { new Thread(() -> MorningBrief.run(MainActivity.this, 0, true)).start(); }
+
         @JavascriptInterface
         public void sharePdf(String url, String fileName, String text, String phone) {
             new Thread(() -> {
@@ -88,6 +144,13 @@ public class MainActivity extends BridgeActivity {
                 }
             }).start();
         }
+    }
+
+    private void reply2(boolean ok) {
+        runOnUiThread(() -> {
+            WebView w = getBridge() != null ? getBridge().getWebView() : null;
+            if (w != null) w.evaluateJavascript("window.notifyState&&window.notifyState(" + ok + ")", null);
+        });
     }
 
     private File freshShareFile(String fileName, String fallback) {

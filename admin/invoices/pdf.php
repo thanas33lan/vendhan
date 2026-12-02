@@ -5,6 +5,7 @@
 // &img=1 downloads the same bill as a PNG image (A4 or receipt).
 // &noqr=1 leaves out the UPI pay QR (the bill page's "QR" switch; built on the fly, never saved).
 // &nogst=1 shows a GST bill without GST (built on the fly, never saved — the saved file stays the GST bill).
+// &lang=ta|en this copy in Tamil / English (Send → language); another language than the shop's is never saved.
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/functions.php';
 require_once __DIR__ . '/../../includes/invoice_pdf.php';
@@ -25,6 +26,7 @@ $receipt = get('fmt') === 'receipt';
 $dayBillNo = $inv['day_bill_id'] ? scalar("SELECT invoice_no FROM day_bills WHERE id = ?", [$inv['day_bill_id']]) : null;
 $noGst = get('nogst') && $inv['invoice_type'] === 'gst';
 $noQr  = (bool) get('noqr');
+$otherLang = bill_lang_force((string) get('lang'));   // includes/pdf_lang.php
 if ($noQr) upi_qr_hidden(true);
 
 if ($dayBillNo && !$receipt && !$noGst) {
@@ -32,7 +34,7 @@ if ($dayBillNo && !$receipt && !$noGst) {
     $data[0]['_receipt_of'] = $dayBillNo;
     $path = invoice_pdf_path($inv);
     $bytes = invoice_pdf_bytes_for($data);
-} elseif ($noGst || $noQr) {   // a one-off copy: the saved file stays the full bill
+} elseif ($noGst || $noQr || $otherLang) {   // a one-off copy: the saved file stays the full bill
     $path = $receipt ? receipt_pdf_path($inv) : invoice_pdf_path($inv);
     $bytes = $receipt ? receipt_pdf_bytes($id, true) : invoice_pdf_bytes($id, true);
 } elseif ($receipt) {

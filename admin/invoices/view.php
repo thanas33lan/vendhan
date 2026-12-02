@@ -67,11 +67,8 @@ $pay   = invoice_upi_qr($inv);   // UPI scan & pay for the balance due
 $dayBill = $inv['day_bill_id'] ? one("SELECT * FROM day_bills WHERE id = ?", [$inv['day_bill_id']]) : null;   // this is a receipt of it
 $waPhone = $inv['customer_phone'] ?: ($cust['whatsapp'] ?? $cust['phone'] ?? '');
 
-$shareMsg = strtr("Hello {name}, thank you for your purchase at {company}. Bill {no} dated {date}, amount Rs.{total}. Balance due Rs.{due}.", [
-    '{name}' => $inv['customer_name'], '{company}' => company_name(), '{no}' => $inv['invoice_no'],
-    '{date}' => date('d-M-Y', strtotime($inv['invoice_date'])), '{total}' => money($inv['total']), '{due}' => money($due),
-]);
-if ($pay && $pay['upi'] !== '') $shareMsg .= ' Pay by UPI: ' . $pay['upi'] . ' (' . $pay['name'] . ').';
+require_once __DIR__ . '/../../includes/send_lang.php';
+$shareMsgs = ['en' => bill_message($inv, $due, 'en', $pay ?: null), 'ta' => bill_message($inv, $due, 'ta', $pay ?: null)];   // Send asks which
 ?>
 <div class="d-flex justify-content-between align-items-center gap-2 mb-3 d-print-none">
   <h4 class="mb-0 text-nowrap"><?php if ($dayBill): ?><span class="badge badge-soft-warning me-1">Receipt</span><?php endif; ?><?= e($inv['invoice_no']) ?>
@@ -96,7 +93,7 @@ if ($pay && $pay['upi'] !== '') $shareMsg .= ' Pay by UPI: ' . $pay['upi'] . ' (
     <a class="btn btn-sm btn-outline-danger js-pdf" target="_blank" data-base="<?= e(url('admin/invoices/pdf.php?id=' . $id)) ?>" href="<?= url('admin/invoices/pdf.php?id=' . $id) ?>"><i class="bi bi-file-earmark-pdf"></i> PDF</a>
     <a class="btn btn-sm btn-outline-success js-pdf" data-base="<?= e(url('admin/invoices/pdf.php?id=' . $id . '&dl=1&img=1')) ?>" href="<?= url('admin/invoices/pdf.php?id=' . $id . '&dl=1&img=1') ?>" title="Download as image (A4 or receipt, as chosen)"><i class="bi bi-download"></i> <i class="bi bi-image"></i></a>
     <button class="btn btn-sm btn-outline-primary" onclick="printBillPdf()"><i class="bi bi-printer"></i> Print</button>
-    <button class="btn btn-sm btn-outline-success" onclick="sendBill()"><i class="bi bi-whatsapp"></i> Send</button>
+    <button class="btn btn-sm btn-outline-success" onclick="sendBill()" title="Send on WhatsApp — with Receipt on, the receipt goes as a picture"><i class="bi bi-whatsapp"></i> Send</button>
     <?php if (can('bills.edit') && !$cnotes): ?><a class="btn btn-sm btn-outline-primary" href="<?= url('admin/invoices/edit.php?id=' . $id) ?>" title="Add or remove items (the date stays)"><i class="bi bi-pencil"></i> Edit</a><?php endif; ?>
     <a class="btn btn-sm btn-primary" href="<?= url('admin/invoices/edit.php') ?>"><i class="bi bi-plus"></i> New</a>
     <button type="button" class="btn btn-sm btn-outline-secondary position-relative" id="sidePanelBtn" title="Payment, UPI QR &amp; bill options" aria-controls="billSidePanel" aria-expanded="false"><i class="bi bi-gear"></i><?php if ($due > 0.5): ?><span class="position-absolute top-0 start-100 translate-middle p-1 bg-danger rounded-circle"><span class="visually-hidden">Balance due</span></span><?php endif; ?></button>
@@ -264,7 +261,8 @@ if ($pay && $pay['upi'] !== '') $shareMsg .= ' Pay by UPI: ' . $pay['upi'] . ' (
 
 // "Receipt" switch: PDF, download, print and send use the 80 mm receipt instead of the A4 GST invoice.
 const PDF_URL = <?= json_encode(url('admin/invoices/pdf.php?id=' . $id)) ?>;
-const WA_LINK = <?= json_encode($waPhone ? wa_link($waPhone, $shareMsg) : 'https://wa.me/?text=' . rawurlencode($shareMsg)) ?>;
+const SHARE_MSG = <?= json_encode($shareMsgs, JSON_UNESCAPED_UNICODE) ?>;
+const WA_BASE = <?= json_encode($waPhone && wa_link($waPhone, '') !== '#' ? wa_link($waPhone, '') : 'https://wa.me/?text=') ?>;
 const asReceipt = document.getElementById('asReceipt');
 const noGst = document.getElementById('noGst');
 const showQr = document.getElementById('showQr');   // only there when the bill has a pay QR (balance due + UPI set)
@@ -321,26 +319,35 @@ function printBillPdf() {
   document.body.appendChild(f);
 }
 
-// Send: share the PDF file itself where the device allows it (phones, most tablets);
-// otherwise download the PDF and open WhatsApp with the message so the file can be attached.
-async function sendBill() {
-  const src = withFmt(PDF_URL);
+// Send: share the file itself where the device allows it (phones, most tablets); otherwise download it and open
+// WhatsApp with the message so the file can be attached. With "Receipt" on, the receipt goes as a picture (PNG),
+// not a PDF — the PDF is used only when the picture can't be made.
+function sendBill() { SendLang.pick(lang => sendBillIn(lang)); }   // English / தமிழ் first (assets/js/send_lang.js)
+async function sendBillIn(lang) {
+  const pdf = withFmt(PDF_URL) + '&lang=' + lang, asImg = isReceipt(), msg = SHARE_MSG[lang] || SHARE_MSG.en, WA_LINK = WA_BASE + encodeURIComponent(msg);
+  let src = asImg ? pdf + '&img=1' : pdf, type = asImg ? 'image/png' : 'application/pdf';
   try {
-    if (navigator.canShare) {
-      const res = await fetch(src, { credentials: 'same-origin' });
-      if (!res.ok) throw new Error('PDF ' + res.status);
-      const name = (res.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/)?.[1] || 'bill.pdf';
-      const file = new File([await res.blob()], name, { type: 'application/pdf' });
-      if (navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], text: <?= json_encode($shareMsg) ?> });
-        return;
-      }
+    let res = await fetch(src, { credentials: 'same-origin' });
+    if (!res.ok && asImg) { src = pdf; type = 'application/pdf'; res = await fetch(src, { credentials: 'same-origin' }); }   // no picture: PDF
+    if (!res.ok) throw new Error('File ' + res.status);
+    const name = (res.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/)?.[1] || (type === 'image/png' ? 'receipt.png' : 'bill.pdf');
+    const blob = await res.blob();
+    const file = new File([blob], name, { type });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], text: msg });
+      return;
     }
+    // computer: save the same file, then open WhatsApp to attach it
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    window.open(WA_LINK, '_blank');
+    return;
   } catch (e) {
     if (e.name === 'AbortError') return;   // user closed the share sheet
   }
   const a = document.createElement('a');
-  a.href = src + '&dl=1'; document.body.appendChild(a); a.click(); a.remove();
+  a.href = pdf + '&dl=1'; document.body.appendChild(a); a.click(); a.remove();
   window.open(WA_LINK, '_blank');
 }
 </script>

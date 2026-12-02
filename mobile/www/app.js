@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.5.2';
+const APP_VERSION = '1.6.0';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 
@@ -14,7 +14,19 @@ const store = {
 let shops = store.get('shops', []);          // [{base, token, shop:{name,logo,…}, user, edition, perms, themes}]
 let cur = store.get('cur', 0);
 const S = () => shops[cur] || null;
-function saveShops() { store.set('shops', shops); store.set('cur', cur); }
+/** Morning notification on this phone: on / off and the time (MorningBrief.java does the rest). */
+let notify = Object.assign({ on: true, time: '09:00' }, store.get('notify', {}));
+function saveShops() { store.set('shops', shops); store.set('cur', cur); syncBrief(); }
+const nativeHas = m => !!(window.BilloraNative && window.BilloraNative[m]);
+/** Hands the shops signed in on this phone (address + token) and the time to the native alarm. */
+function syncBrief() {
+  if (!nativeHas('setMorningBrief')) return;
+  const [hour, minute] = (notify.time || '09:00').split(':').map(Number);
+  try {
+    window.BilloraNative.setMorningBrief(JSON.stringify({ on: !!notify.on, hour, minute,
+      shops: shops.filter(x => x.token).map(x => ({ base: x.base, token: x.token, name: x.shop.name })) }));
+  } catch (e) { /* older app: no morning notification */ }
+}
 const can = p => !!(S() && S().perms && S().perms[p]);
 
 // ------------------------------------------------------------------ helpers
@@ -50,6 +62,7 @@ const ICONS = {
   bill: '<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
   minus: '<path d="M5 12h14"/>', trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
   x: '<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>', image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.8"/><path d="M21 15l-5-5L5 21"/>',
+  bell: '<path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/>',
   sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', shop: '<path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v2a3 3 0 01-6 0 3 3 0 01-6 0 3 3 0 01-6 0z"/><path d="M5 13v8h14v-8"/>',
 };
 const ic = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
@@ -130,7 +143,7 @@ function normaliseBase(s) {
   return s + '/';
 }
 async function refreshMe() {   // privileges / edition / name may have changed on the web
-  try { const r = await api('me'); Object.assign(S(), { shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, themes: r.themes }); saveShops(); applyLook(); } catch (e) { /* offline: keep */ }
+  try { const r = await api('me'); Object.assign(S(), { shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, themes: r.themes, send_lang: r.send_lang }); saveShops(); applyLook(); } catch (e) { /* offline: keep */ }
 }
 
 // ------------------------------------------------------------------ page frame
@@ -161,21 +174,52 @@ function showError(main, e, retry) {
   main.innerHTML = `<div class="card empty">${ic('alert')}<p>${esc(e.message)}</p>${retry ? '<button class="btn light" id="retry">Try again</button>' : ''}</div>`;
   if (retry) $('#retry').onclick = retry;
 }
-async function openPdf(w, id, from, to, btn, fmt) {
+async function openPdf(w, id, from, to, btn, fmt, lang) {
   busy(btn, true, 'Opening…');
   try {
     toast('Opening PDF…');
-    const r = await post('pdf_link', { w, id, from, to, fmt });
+    const r = await post('pdf_link', { w, id, from, to, fmt, lang: lang || '' });
     window.open(r.url, '_system');   // the phone's browser / PDF viewer
   } catch (e) { toast(e.message); }
   finally { busy(btn, false); }
 }
 
+// ------------------------------------------------------------------ English / தமிழ் for what is sent to customers
+/** The shop's language and whether to ask (Settings → Language for customers, same as the website). */
+const sendLang = () => Object.assign({ def: 'en', ask: true, can_edit: false }, (S() && S().send_lang) || {});
+/** Asks English / தமிழ் (the shop's language first) unless asking is off, then calls cb('en' | 'ta'). */
+function askLang(cb) {
+  const L = sendLang();
+  if (!L.ask) return cb(L.def);
+  const order = L.def === 'ta' ? [['ta', 'தமிழ்'], ['en', 'English']] : [['en', 'English'], ['ta', 'தமிழ்']];
+  const card = sheet(`<h3>${ic('chat')}Send in which language?</h3>
+    <div class="sheet-acts">${order.map(([k, l], i) => `<button class="btn ${i ? 'light' : ''}" data-lang="${k}">${l}</button>`).join('')}</div>
+    <p class="small muted" style="text-align:center;margin:10px 0 0">Change the first choice or stop asking: Settings → Language for customers</p>`);
+  card.querySelectorAll('[data-lang]').forEach(b => b.onclick = async () => { await closeSheet(); cb(b.dataset.lang); });
+}
+/** Words on the receipt / statement pictures and in their WhatsApp text, in Tamil. */
+const TA_PIC = {
+  'RECEIPT': 'ரசீது', 'TAX INVOICE': 'வரி விலைப்பட்டியல்', 'CASH BILL': 'ரொக்க பில்', 'No: ': 'எண்: ', 'To: ': 'பெறுநர்: ', 'ITEM': 'பொருள்',
+  'AMOUNT': 'தொகை', 'Discount': 'தள்ளுபடி', 'Taxable value': 'வரிக்குரிய மதிப்பு', 'Round off': 'முழுமையாக்கல்', 'TOTAL': 'மொத்தம்',
+  'Total paid': 'செலுத்தியது', 'Pending amount': 'நிலுவைத் தொகை', 'Balance amount (all bills)': 'மொத்த நிலுவை (அனைத்து பில்கள்)',
+  'Advance with us': 'எங்களிடம் முன்பணம்', 'Pay by UPI: ': 'UPI மூலம் செலுத்த: ', 'Thank you! Visit again.': 'நன்றி! மீண்டும் வருக.',
+  'Generated ': 'உருவாக்கியது ', 'Generated on ': 'உருவாக்கிய நாள் ', 'Ph: ': 'போன்: ', 'Today': 'இன்று', 'Yesterday': 'நேற்று',
+  'Account update': 'கணக்கு விவரம்', 'Opening balance': 'தொடக்க நிலுவை', 'No sales or payments in this period': 'இந்தக் காலத்தில் விற்பனை / வரவு இல்லை',
+  'SALE': 'விற்பனை', 'RECEIVED': 'வரவு', ' Advance': ' முன்பணம்', ' Due': ' நிலுவை', "Today's sales": 'இன்றைய விற்பனை', 'Sales': 'விற்பனை',
+  'Total sales': 'மொத்த விற்பனை', 'New sales': 'புதிய விற்பனை', 'Received': 'வரவு', 'Balance Due': 'செலுத்த வேண்டிய தொகை', 'Balance due': 'செலுத்த வேண்டிய தொகை',
+  'No balance due': 'நிலுவை இல்லை', 'No balance due. Thank you!': 'நிலுவை எதுவும் இல்லை. நன்றி!',
+  'Kindly pay the balance at the earliest.': 'மீதித் தொகையை விரைவில் செலுத்தவும்.', 'Thank you for your business!': 'உங்கள் வணிகத்திற்கு நன்றி!',
+  'CGST': 'CGST', 'SGST': 'SGST', 'IGST': 'IGST', 'GST ': 'GST ',
+};
+let picLang = 'en';   // language of the picture being drawn
+const tr = s => picLang === 'ta' ? (TA_PIC[s] ?? s) : s;
+
 /** Bill or receipt PDF to WhatsApp: the app attaches the file (customer's chat when their number is known). */
-async function shareBill(id, fmt, btn) {
+function shareBill(id, fmt, btn) { askLang(lang => shareBillIn(id, fmt, btn, lang)); }
+async function shareBillIn(id, fmt, btn, lang) {
   busy(btn, true, 'Preparing…');
   try {
-    const r = await post('bill_share', { id, fmt });
+    const r = await post('bill_share', { id, fmt, lang });
     if (window.BilloraNative) { window.BilloraNative.sharePdf(r.url, r.file, r.text, r.phone || ''); toast('Opening WhatsApp…'); }
     else window.open('https://wa.me/' + (r.phone || '') + '?text=' + encodeURIComponent(r.text + '\n' + r.url), '_system');   // browser: link instead of file
   } catch (e) { toast(e.message); }
@@ -184,7 +228,7 @@ async function shareBill(id, fmt, btn) {
 window.shareDone = (ok, msg) => { if (!ok) toast(msg || 'Could not share it'); };
 
 // ------------------------------------------------------------------ pictures for WhatsApp (receipt, statement) — drawn on the phone
-const PIC_FONT = 'system-ui, -apple-system, Roboto, "Noto Sans", "Noto Sans Tamil", sans-serif';
+const PIC_FONT = 'system-ui, -apple-system, Roboto, "Noto Sans", "Noto Sans Tamil", "Nirmala UI", sans-serif';
 const dlong = s => { const t = dmy(s); return t ? t.slice(0, -2) + s.slice(0, 4) : ''; };   // 02-Dec-2026
 const picMoney = (n, dp) => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: dp ?? 0, maximumFractionDigits: 2 });
 function loadImg(src) { return new Promise(res => { if (!src) return res(null); const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; }); }
@@ -234,17 +278,17 @@ async function receiptPicture(r) {
   font('800', 24); y += 26; text(fit(shop.name, W - 2 * X), W / 2, y, 'center', C.ink);
   font('400', 13);
   for (const l of shop.address ? wrap(shop.address, W - 2 * X, 2) : []) { y += 19; text(l, W / 2, y, 'center', C.mute); }
-  const contact = [shop.phone && 'Ph: ' + shop.phone, gst && shop.gstin && 'GSTIN: ' + shop.gstin].filter(Boolean).join('  ·  ');
+  const contact = [shop.phone && tr('Ph: ') + shop.phone, gst && shop.gstin && 'GSTIN: ' + shop.gstin].filter(Boolean).join('  ·  ');
   if (contact) { y += 19; text(fit(contact, W - 2 * X), W / 2, y, 'center', C.mute); }
   y += 18; rule(X, W - X, y, '#cbd5e1', true);
-  font('700', 15); y += 26; text(b.receipt ? 'RECEIPT' : gst ? 'TAX INVOICE' : 'CASH BILL', W / 2, y, 'center', C.brand);
-  y += 26; font('600', 15); text('No: ' + b.no, X, y, 'left', C.ink);
+  font('700', 15); y += 26; text(tr(b.receipt ? 'RECEIPT' : gst ? 'TAX INVOICE' : 'CASH BILL'), W / 2, y, 'center', C.brand);
+  y += 26; font('600', 15); text(tr('No: ') + b.no, X, y, 'left', C.ink);
   font('400', 14); text(dlong(b.date) + (r.time ? '  ' + r.time : ''), W - X, y, 'right', C.mute);
-  y += 22; font('600', 15); text(fit('To: ' + b.customer, W - 2 * X - (b.phone ? 150 : 0)), X, y, 'left', C.ink);
+  y += 22; font('600', 15); text(fit(tr('To: ') + b.customer, W - 2 * X - (b.phone ? 150 : 0)), X, y, 'left', C.ink);
   if (b.phone) { font('400', 14); text(b.phone, W - X, y, 'right', C.mute); }
   if (b.note) { y += 19; font('400', 13); text(fit(b.note, W - 2 * X), X, y, 'left', C.mute); }
   y += 14; rule(X, W - X, y);
-  y += 20; font('600', 12); text('ITEM', X, y, 'left', C.mute); text('AMOUNT', W - X, y, 'right', C.mute);
+  y += 20; font('600', 12); text(tr('ITEM'), X, y, 'left', C.mute); text(tr('AMOUNT'), W - X, y, 'right', C.mute);
   y += 9; rule(X, W - X, y);
   r.lines.forEach(l => {
     font('600', 15);
@@ -256,40 +300,40 @@ async function receiptPicture(r) {
   });
   const kv = (l, v, color = C.ink, bold) => { y += 24; font(bold ? '700' : '400', 15); text(l, X, y, 'left', bold ? C.ink : C.mute); font(bold ? '700' : '600', 15); text(v, W - X, y, 'right', color); };
   y += 4;
-  if (b.discount) kv('Discount', '− ' + picMoney(b.discount, 2));
+  if (b.discount) kv(tr('Discount'), '− ' + picMoney(b.discount, 2));
   if (gst) {
-    kv('Taxable value', picMoney(b.taxable, 2));
+    kv(tr('Taxable value'), picMoney(b.taxable, 2));
     if (b.igst) kv('IGST', picMoney(b.igst, 2)); else { kv('CGST', picMoney(b.cgst, 2)); kv('SGST', picMoney(b.sgst, 2)); }
   }
-  if (Math.abs(b.round) > 0.004) kv('Round off', (b.round > 0 ? '+ ' : '− ') + picMoney(Math.abs(b.round), 2));
+  if (Math.abs(b.round) > 0.004) kv(tr('Round off'), (b.round > 0 ? '+ ' : '− ') + picMoney(Math.abs(b.round), 2));
   y += 14; rrect(X, y, W - 2 * X, 56, 12, C.brand);
-  font('700', 18); text('TOTAL', X + 18, y + 35, 'left', '#fff'); font('800', 26); text(picMoney(b.total, 2), W - X - 18, y + 37, 'right', '#fff');
+  font('700', 18); text(tr('TOTAL'), X + 18, y + 35, 'left', '#fff'); font('800', 26); text(picMoney(b.total, 2), W - X - 18, y + 37, 'right', '#fff');
   y += 58;
-  kv('Total paid' + (b.mode && b.mode !== 'Credit' && b.paid > 0 ? ' (' + (b.mode === 'Bank Transfer' ? 'Bank' : b.mode) + ')' : ''), picMoney(b.paid, 2), C.green);
-  kv('Pending amount', picMoney(b.due, 2), b.due > 0.5 ? C.red : C.ink);
-  if (b.balance !== null && b.balance !== undefined) kv(b.balance < -0.5 ? 'Advance with us' : 'Balance amount (all bills)', picMoney(Math.abs(b.balance), 2), b.balance > 0.5 ? C.red : C.green, true);
+  kv(tr('Total paid') + (b.mode && b.mode !== 'Credit' && b.paid > 0 ? ' (' + (b.mode === 'Bank Transfer' ? 'Bank' : b.mode) + ')' : ''), picMoney(b.paid, 2), C.green);
+  kv(tr('Pending amount'), picMoney(b.due, 2), b.due > 0.5 ? C.red : C.ink);
+  if (b.balance !== null && b.balance !== undefined) kv(tr(b.balance < -0.5 ? 'Advance with us' : 'Balance amount (all bills)'), picMoney(Math.abs(b.balance), 2), b.balance > 0.5 ? C.red : C.green, true);
   y += 16; rule(X, W - X, y, '#cbd5e1', true);
-  if (b.due > 0.5 && shop.upi) { y += 26; font('600', 14); text('Pay by UPI: ' + shop.upi, W / 2, y, 'center', C.ink); }
-  y += 28; font('600', 16); text('Thank you! Visit again.', W / 2, y, 'center', C.ink);
-  y += 20; font('400', 11); text('Generated ' + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', '#9ca3af');
+  if (b.due > 0.5 && shop.upi) { y += 26; font('600', 14); text(tr('Pay by UPI: ') + shop.upi, W / 2, y, 'center', C.ink); }
+  y += 28; font('600', 16); text(tr('Thank you! Visit again.'), W / 2, y, 'center', C.ink);
+  y += 20; font('400', 11); text(tr('Generated ') + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', '#9ca3af');
   return P.done(y + 18);
 }
 
-/** Receipt as a picture: preview, then WhatsApp (the customer's chat when the number is known); PDF still one tap away. */
-async function receiptImageSheet(id, btn) {
+/** Receipt as a picture: preview, then WhatsApp (the customer's chat when the number is known). Receipts never go as PDF on WhatsApp. */
+function receiptImageSheet(id, btn) { askLang(lang => receiptImageIn(id, btn, lang)); }
+async function receiptImageIn(id, btn, lang) {
   busy(btn, true, 'Preparing…');
   let r, sh, url;
   try {
-    [r, sh] = await Promise.all([api('bill', { id, shop: 1 }), post('bill_share', { id, fmt: 'receipt' })]);
-    url = await receiptPicture(r);
+    [r, sh] = await Promise.all([api('bill', { id, shop: 1 }), post('bill_share', { id, fmt: 'receipt', lang })]);
+    picLang = lang; url = await receiptPicture(r);
   } catch (e) { toast(e.message); return busy(btn, false); }
+  finally { picLang = 'en'; }
   busy(btn, false);
   const file = sh.file.replace(/\.pdf$/i, '') + '.png';
-  const card = sheet(`<h3>Receipt picture</h3><img class="pic" src="${url}" alt="Receipt ${esc(r.bill.no)}">
-    <div class="sheet-acts"><button class="btn wa" id="si">${ic('chat')}Send picture on WhatsApp</button>
-    <button class="btn light" id="sp">${ic('file')}Send as PDF instead</button></div>`);
+  const card = sheet(`<h3>${lang === 'ta' ? 'ரசீது படம்' : 'Receipt picture'}</h3><img class="pic" src="${url}" alt="Receipt ${esc(r.bill.no)}">
+    <div class="sheet-acts"><button class="btn wa" id="si">${ic('chat')}Send picture on WhatsApp</button></div>`);
   $('#si', card).onclick = () => sharePicture(url, file, sh.text, sh.phone);
-  $('#sp', card).onclick = e => shareBill(id, 'receipt', e.currentTarget);
 }
 
 /** Hands a picture to WhatsApp (app) — in a browser: the share menu, else download + wa.me. */
@@ -316,14 +360,16 @@ function stmtCut(t) {
   return { ...t, from: ev[0].date, all: false, cut: true, opening: prev.due, events: ev, sales: sum('sale'), received: sum('received') };
 }
 const stmtOneDay = t => t.from === t.to;
-const stmtPeriod = (t, today) => !t.from ? 'Up to ' + dlong(t.to) : stmtOneDay(t) ? (t.to === today ? 'Today' : dlong(t.to)) : `${dlong(t.from)} to ${dlong(t.to)}`;
+const stmtUpTo = d => picLang === 'ta' ? dlong(d) + ' வரை' : 'Up to ' + dlong(d);
+const stmtPeriod = (t, today) => !t.from ? stmtUpTo(t.to) : stmtOneDay(t) ? (t.to === today ? tr('Today') : dlong(t.to)) : picLang === 'ta' ? `${dlong(t.from)} முதல் ${dlong(t.to)} வரை` : `${dlong(t.from)} to ${dlong(t.to)}`;
 function stmtMessage(d) {
-  const t = d.tl, one = stmtOneDay(t), shop = d.shop, m = n => picMoney(n);
-  const L = [`Dear ${d.customer},`, `Account update from ${shop.name} (${stmtPeriod(t, d.today)}):`, '', `${t.all ? 'Opening balance' : 'Pending amount'}: ${m(t.opening)}`];
-  if (t.sales) L.push(`${one && t.to === d.today ? "Today's" : t.all ? 'Total' : 'New'} sales: ${m(t.sales)}`);
-  if (t.received) L.push(`Received: ${m(t.received)}`);
-  L.push(t.balance > 0.5 ? `*Balance due: ${m(t.balance)}*` : t.balance < -0.5 ? `Advance with us: ${m(-t.balance)}` : 'No balance due. Thank you!');
-  if (t.balance > 0.5) { L.push('', 'Kindly pay the balance at the earliest.'); if (shop.upi) L.push(`UPI: ${shop.upi}`); }
+  const t = d.tl, one = stmtOneDay(t), shop = d.shop, m = n => picMoney(n), ta = picLang === 'ta';
+  const L = ta ? [`அன்புள்ள ${d.customer},`, `${shop.name} — கணக்கு விவரம் (${stmtPeriod(t, d.today)}):`, '', `${tr(t.all ? 'Opening balance' : 'Pending amount')}: ${m(t.opening)}`]
+               : [`Dear ${d.customer},`, `Account update from ${shop.name} (${stmtPeriod(t, d.today)}):`, '', `${t.all ? 'Opening balance' : 'Pending amount'}: ${m(t.opening)}`];
+  if (t.sales) L.push(`${tr(one && t.to === d.today ? "Today's sales" : t.all ? 'Total sales' : 'New sales')}: ${m(t.sales)}`);
+  if (t.received) L.push(`${tr('Received')}: ${m(t.received)}`);
+  L.push(t.balance > 0.5 ? `*${tr('Balance due')}: ${m(t.balance)}*` : t.balance < -0.5 ? `${tr('Advance with us')}: ${m(-t.balance)}` : tr('No balance due. Thank you!'));
+  if (t.balance > 0.5) { L.push('', tr('Kindly pay the balance at the earliest.')); if (shop.upi) L.push(`UPI: ${shop.upi}`); }
   L.push('', `— ${shop.name}${shop.phone ? ', ' + shop.phone : ''}`);
   return L.join('\n');
 }
@@ -332,10 +378,10 @@ async function statementPicture(d) {
   const C = { ink: '#1f2937', mute: '#6b7280', line: '#e5e7eb', brand: accentHex(), red: '#dc2626', green: '#15803d', greenBg: '#e9f7ef', greenBd: '#bfe5cc',
               orange: '#c2410c', orangeBg: '#fff3ea', orangeBd: '#fbd5b5', bg: '#f4f6fb' };
   const dayLabel = day => {
-    if (day === d.today) return 'Today';
+    if (day === d.today) return tr('Today');
     const y = new Date(d.today + 'T00:00:00Z'); y.setUTCDate(y.getUTCDate() - 1);
-    if (day === y.toISOString().slice(0, 10)) return 'Yesterday';
-    return new Date(day + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short' }) + ', ' + dlong(day);
+    if (day === y.toISOString().slice(0, 10)) return tr('Yesterday');
+    return new Date(day + 'T00:00:00').toLocaleDateString(picLang === 'ta' ? 'ta-IN' : 'en-IN', { weekday: 'short' }) + ', ' + dlong(day);
   };
   const maxH = 1400 + t.events.length * 150 + new Set(t.events.map(e => e.date)).size * 60;
   const P = painter(W, maxH), { g, font, text, fit, wrap, rrect } = P;
@@ -345,21 +391,21 @@ async function statementPicture(d) {
   let hx = X;
   if (logo) { const hh = 64, ww = Math.min(130, logo.width * hh / logo.height); rrect(X - 4, 16, ww + 8, hh + 8, 8, '#fff'); g.drawImage(logo, X, 20, ww, hh); hx = X + ww + 18; }
   font('700', 26); text(fit(shop.name, W - hx - X), hx, 50, 'left', '#fff');
-  font('400', 14); text(fit([shop.address, shop.phone && 'Ph: ' + shop.phone].filter(Boolean).join(' · '), W - hx - X), hx, 78, 'left', 'rgba(255,255,255,.85)');
+  font('400', 14); text(fit([shop.address, shop.phone && tr('Ph: ') + shop.phone].filter(Boolean).join(' · '), W - hx - X), hx, 78, 'left', 'rgba(255,255,255,.85)');
   let y = 104;
   g.fillStyle = '#fff'; g.fillRect(0, y, W, 70);
   font('700', 21); text(fit(d.customer, W - 2 * X - 220), X, y + 32, 'left', C.ink);
-  font('400', 14); text(d.phone ? 'Ph: ' + d.phone : '', X, y + 54, 'left', C.mute);
-  font('600', 15); text(!t.from ? 'Up to ' + dlong(t.to) : stmtOneDay(t) ? dlong(t.to) : dlong(t.from) + ' – ' + dlong(t.to), W - X, y + 32, 'right', C.mute);
-  font('400', 13); text('Account update', W - X, y + 54, 'right', C.mute);
+  font('400', 14); text(d.phone ? tr('Ph: ') + d.phone : '', X, y + 54, 'left', C.mute);
+  font('600', 15); text(!t.from ? stmtUpTo(t.to) : stmtOneDay(t) ? dlong(t.to) : dlong(t.from) + ' – ' + dlong(t.to), W - X, y + 32, 'right', C.mute);
+  font('400', 13); text(tr('Account update'), W - X, y + 54, 'right', C.mute);
   y += 70; g.fillStyle = C.line; g.fillRect(0, y, W, 1);
   y += 18; rrect(X, y, W - 2 * X, 58, 10, '#fff', C.line);
-  font('600', 18); text(t.all ? 'Opening balance' : t.cut ? 'Pending before ' + dlong(t.from) : 'Pending amount', X + 18, y + 36, 'left', C.ink);
+  font('600', 18); text(t.all ? tr('Opening balance') : t.cut ? (picLang === 'ta' ? dlong(t.from) + 'க்கு முன் நிலுவை' : 'Pending before ' + dlong(t.from)) : tr('Pending amount'), X + 18, y + 36, 'left', C.ink);
   font('800', 22); text(m(t.opening), W - X - 18, y + 37, 'right', t.opening > 0.5 ? C.red : C.green);
   y += 58;
   const bw = 400, inner = bw - 36;
   let day = null;
-  if (!t.events.length) { y += 44; font('italic 400', 16); text('No sales or payments in this period', W / 2, y, 'center', C.mute); y += 10; }
+  if (!t.events.length) { y += 44; font('italic 400', 16); text(tr('No sales or payments in this period'), W / 2, y, 'center', C.mute); y += 10; }
   for (const e of t.events) {
     if (e.date !== day) {
       day = e.date; y += 26;
@@ -372,35 +418,36 @@ async function statementPicture(d) {
     y += 16;
     rrect(bx, y, bw, bh, 12, sale ? C.orangeBg : C.greenBg, sale ? C.orangeBd : C.greenBd);
     font('800', 26); text((sale ? '↑ ' : '↓ ') + m(e.amount), bx + 18, y + 38, 'left', sale ? C.orange : C.green);
-    font('600', 12); text(sale ? 'SALE' : 'RECEIVED', bx + bw - 16, y + 22, 'right', sale ? C.orange : C.green);
+    font('600', 12); text(tr(sale ? 'SALE' : 'RECEIVED'), bx + bw - 16, y + 22, 'right', sale ? C.orange : C.green);
     if (e.time) { font('400', 13); text(e.time, bx + bw - 16, y + 40, 'right', C.mute); }
     font('400', 16); lines.forEach((l, i) => text(l, bx + 18, y + 66 + i * 22, 'left', '#374151'));
     y += bh;
-    font('600', 15); text(m(e.due) + (e.due < -0.5 ? ' Advance' : ' Due'), sale ? W - X - 6 : X + 6, y + 22, sale ? 'right' : 'left', e.due > 0.5 ? C.mute : C.green);
+    font('600', 15); text(m(e.due) + tr(e.due < -0.5 ? ' Advance' : ' Due'), sale ? W - X - 6 : X + 6, y + 22, sale ? 'right' : 'left', e.due > 0.5 ? C.mute : C.green);
     y += 28;
   }
   y += 24; rrect(X, y, W - 2 * X, 110, 12, '#fff', C.line);
   const one = stmtOneDay(t), days = t.from ? Math.round((new Date(t.to) - new Date(t.from)) / 864e5) + 1 : 0;
-  const salesLbl = one && t.to === d.today ? "Today's sales" : one ? 'Sales' : t.all ? 'Total sales' : 'Sales (' + days + ' days)';
+  const salesLbl = one && t.to === d.today ? tr("Today's sales") : one ? tr('Sales') : t.all ? tr('Total sales') : picLang === 'ta' ? 'விற்பனை (' + days + ' நாட்கள்)' : 'Sales (' + days + ' days)';
   font('500', 18); text(salesLbl, X + 18, y + 40, 'left', C.ink); font('700', 19); text('+ ' + m(t.sales), W - X - 18, y + 40, 'right', C.orange);
   g.fillStyle = C.line; g.fillRect(X + 18, y + 56, W - 2 * X - 36, 1);
-  font('500', 18); text('Received', X + 18, y + 88, 'left', C.ink); font('700', 19); text('− ' + m(t.received), W - X - 18, y + 88, 'right', C.green);
+  font('500', 18); text(tr('Received'), X + 18, y + 88, 'left', C.ink); font('700', 19); text('− ' + m(t.received), W - X - 18, y + 88, 'right', C.green);
   y += 126;
   const due = t.balance > 0.5, adv = t.balance < -0.5;
   rrect(X, y, W - 2 * X, 84, 12, due ? C.red : C.green);
-  font('600', 20); text(due ? 'Balance Due' : adv ? 'Advance with us' : 'No balance due', X + 22, y + 52, 'left', '#fff');
+  font('600', 20); text(tr(due ? 'Balance Due' : adv ? 'Advance with us' : 'No balance due'), X + 22, y + 52, 'left', '#fff');
   font('800', 34); text(m(Math.abs(t.balance)), W - X - 22, y + 55, 'right', '#fff');
   y += 118; font('500', 16);
-  text(due ? (shop.upi ? 'Pay by UPI: ' + shop.upi : 'Kindly pay the balance at the earliest.') : 'Thank you for your business!', W / 2, y, 'center', '#374151');
-  y += 24; font('400', 12); text('Generated on ' + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', '#9ca3af');
+  text(due ? (shop.upi ? tr('Pay by UPI: ') + shop.upi : tr('Kindly pay the balance at the earliest.')) : tr('Thank you for your business!'), W / 2, y, 'center', '#374151');
+  y += 24; font('400', 12); text(tr('Generated on ') + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', '#9ca3af');
   return P.done(y + 22);
 }
 
 /** Statement picture for WhatsApp: last 7 days by default, other periods / own dates on top; PDF of the same period below. */
 function statementSheet(c) {
-  let period = '7', seq = 0, cur = null;
+  let period = '7', seq = 0, cur = null, lang = sendLang().def;
   const card = sheet(`<h3>Due reminder</h3><p class="small muted" style="margin:-8px 0 10px">A picture of the account for WhatsApp: pending, each day's sales and payments, balance due.</p>
     <div class="chips">${chipGroup('sp', [['1', 'Today'], ['3', '3 days'], ['7', '7 days'], ['30', '30 days'], ['month', 'This month'], ['last', 'Last month'], ['all', 'All'], ['custom', 'Dates…']], period)}</div>
+    <div class="chips" style="margin-top:6px">${chipGroup('sl', [['en', 'English'], ['ta', 'தமிழ்']], lang)}</div>
     <div class="dates" id="cus" hidden><label class="field"><span>From</span><input type="date" id="f1" data-nofocus="1"></label>
       <label class="field"><span>To</span><input type="date" id="f2" data-nofocus="1" max="${ymd(new Date())}"></label></div>
     <div id="pv" class="pv"><div class="spin"></div></div>
@@ -419,14 +466,16 @@ function statementSheet(c) {
     pv.innerHTML = '<div class="spin"></div>';
     try {
       const d = await api('timeline', { id: c.id, from, to });
-      const url = await statementPicture(d);
+      picLang = lang; let url, text;
+      try { url = await statementPicture(d); text = stmtMessage(d); } finally { picLang = 'en'; }
       if (my !== seq) return;
-      cur = { url, d, from, to };
+      cur = { url, d, from, to, text };
       pv.innerHTML = `<img class="pic" src="${url}" alt="Statement">${d.tl.events.length > STMT_MAX_EVENTS ? `<p class="small muted">Long period: the picture shows the latest ${STMT_MAX_EVENTS} entries. The PDF has all.</p>` : ''}`;
       $('#si', card).disabled = false;
     } catch (e) { if (my === seq) showError(pv, e, load); }
   };
   wireChips(card, (k, v) => {
+    if (k === 'sl') { lang = v; return load(); }
     period = v;
     $('#cus', card).hidden = v !== 'custom';
     if (v === 'custom') { $('#f1', card).value ||= ymd(new Date(Date.now() - 6 * 864e5)); $('#f2', card).value ||= ymd(new Date()); }
@@ -436,9 +485,9 @@ function statementSheet(c) {
   $('#si', card).onclick = () => {
     if (!cur) return;
     const file = (c.name.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').toLowerCase() || 'customer') + '_statement_' + (cur.from || 'all') + '_to_' + cur.to + '.png';
-    sharePicture(cur.url, file, stmtMessage(cur.d), cur.d.wa);
+    sharePicture(cur.url, file, cur.text, cur.d.wa);
   };
-  $('#sp', card).onclick = e => { const [from, to] = range(); openPdf('stmt', +c.id, from, period === 'all' ? '' : to, e.currentTarget); };
+  $('#sp', card).onclick = e => { const [from, to] = range(); openPdf('stmt', +c.id, from, period === 'all' ? '' : to, e.currentTarget, '', lang); };
   load();
 }
 // ------------------------------------------------------------------ bottom sheet
@@ -580,11 +629,12 @@ routes.login = () => {
     const base = normaliseBase(f.site.value);
     try {
       const r = await call(base, 'login', { username: f.username.value.trim(), password: f.password.value, device: navigator.userAgent.slice(0, 100) });
-      const entry = { base, token: r.token, shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, themes: r.themes };
+      const entry = { base, token: r.token, shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, themes: r.themes, send_lang: r.send_lang };
       const i = shops.findIndex(s => s.base === base && s.user?.username === r.user.username);
       if (i >= 0) { shops[i] = entry; cur = i; } else { shops.push(entry); cur = shops.length - 1; }
       saveShops(); applyLook();
       go('#/home');
+      if (notify.on && nativeHas('askNotify') && !store.get('notifyAsked', false)) { store.set('notifyAsked', true); setTimeout(() => window.BilloraNative.askNotify(), 1500); }
     } catch (err) {
       f.insertAdjacentHTML('afterbegin', `<div class="err">${esc(err.message)}</div>`);
       busy(btn, false);
@@ -614,12 +664,14 @@ routes.home = async () => {
   const main = frame('home', { action: `<button class="icon-btn" id="dc" aria-label="Choose charts">${ic('sliders')}</button><button class="icon-btn" id="rf" aria-label="Refresh">${ic('refresh')}</button>` });
   $('#rf').onclick = () => { $('#rf').classList.add('turning'); routes.home(); };
   const [from, to] = dashRange();
+  const briefP = api('brief').catch(() => null);   // older shop website: no brief, no card
   let d;
   try { d = await api('dashboard', { from, to }); } catch (e) { return showError(main, e, routes.home); }
   const R = d.range || {}, rs = R.sales, hide = dashHidden(), on = k => !hide.includes(k);
   const hr = new Date().getHours();
   const plabel = dashPeriod.p === 'custom' || dashPeriod.p === '7' || dashPeriod.p === 'fy' ? `${dmy(from)} – ${dmy(to)}` : dashPeriod.p === 'today' ? 'Today' : dashPeriod.p === 'last' ? 'Last month' : 'This month';
   let h = `<p class="muted small" style="margin:4px 0 0">Good ${hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening'}, ${esc(S().user.name)} · ${dmy(d.today)}</p>`;
+  h += '<div id="brief"></div>';
   if (can('bills.create')) h += `<div class="btns quick"><a class="btn light" href="#/bill/gst">${ic('bill')}GST bill</a><a class="btn light" href="#/bill/cash">${ic('cash')}Cash bill</a></div>`;
   h += `<div class="chips period">${DASH_PERIODS.map(([k, l]) => `<button class="chip ${dashPeriod.p === k ? 'on' : ''}" data-p="${k}">${k === 'custom' ? ic('cal', 'sm') : ''}${l}</button>`).join('')}</div>
     <div class="small muted" style="margin:2px 2px 0">${ic('cal', 'sm')} ${esc(plabel)}${R.from ? '' : ' · update the shop\'s website for period charts'}</div>`;
@@ -672,7 +724,117 @@ routes.home = async () => {
     dashPeriod = { p: b.dataset.p, from: '', to: '' }; routes.home();
   });
   $('#dc').onclick = $('#dc2').onclick = () => chooseCharts(avail);
+  briefP.then(b => { const box = $('#brief'); if (box && b) box.innerHTML = briefCard(b); });
 };
+
+// ------------------------------------------------------------------ Today: reminders due, money to collect, suppliers to pay (API brief)
+const KIND_ICON = { cheque: 'bill', payment: 'cash', task: 'check' };
+function briefRows(b) {
+  const rows = [];
+  for (const t of b.tasks || []) rows.push(`<a class="row" href="#/reminders">${ic(KIND_ICON[t.kind] || 'bell')}<span class="grow"><div class="t">${esc(t.text)}</div>
+    <div class="d ${t.days < 0 ? 'due' : ''}">${esc(t.when)}${t.repeat !== 'none' ? ' · every ' + (t.repeat === 'week' ? 'week' : 'month') : ''}</div></span></a>`);
+  if (b.collect && b.collect.count) rows.push(`<a class="row" href="#/customers/due">${ic('users')}<span class="grow"><div class="t">Collect ${inr(b.collect.total)}</div>
+    <div class="d">${b.collect.count} customer${b.collect.count === 1 ? '' : 's'}${b.collect.top[0] ? ' · ' + esc(b.collect.top[0].name) + ' ' + inr(b.collect.top[0].amount) : ''}</div></span></a>`);
+  if (b.pay && b.pay.count) rows.push(`<a class="row" href="#/reminders">${ic('truck')}<span class="grow"><div class="t">Pay ${inr(b.pay.total)}</div>
+    <div class="d">${b.pay.count} supplier${b.pay.count === 1 ? '' : 's'} · purchases over ${b.pay.days} days</div></span></a>`);
+  if (b.service) rows.push(`<div class="row">${ic('gear')}<span class="grow"><div class="t">${b.service} service reminder${b.service === 1 ? '' : 's'} due</div><div class="d">Send them from the website</div></span></div>`);
+  return rows;
+}
+function briefCard(b) {
+  if (!b.collect && !b.pay && !can('reminders.view')) return '';
+  const rows = briefRows(b);
+  return `<div class="card" style="margin-top:10px"><h2>${ic('bell')}Today <a class="more" href="#/reminders">Reminders</a></h2>
+    ${rows.length ? `<div class="list flat">${rows.join('')}</div>` : '<div class="small muted">Nothing due today 🎉</div>'}</div>`;
+}
+
+routes.reminders = async () => {
+  const add = can('reminders.send');
+  const main = frame('home', { back: true, title: 'Reminders', sub: 'Cheques, payments, to-dos', action: add ? `<button class="icon-btn" id="tadd" aria-label="New reminder">${ic('plus')}</button>` : '' });
+  if (add) $('#tadd').onclick = () => taskForm(null);
+  let b, t;
+  try { [b, t] = await Promise.all([api('brief'), can('reminders.view') ? api('tasks').catch(e => ({ error: e.message })) : null]); }
+  catch (e) { return showError(main, e, routes.reminders); }
+  const rows = t && t.rows ? t.rows : [];
+  const item = r => `<button class="row" data-t="${r.id}">${ic(KIND_ICON[r.kind] || 'bell')}<span class="grow"><div class="t">${esc(r.text)}</div>
+      <div class="d ${r.days < 0 ? 'due' : ''}">${dmy(r.date)} · ${esc(r.when)}${r.repeat !== 'none' ? ' · every ' + (r.repeat === 'week' ? 'week' : 'month') : ''}${r.note ? ' · ' + esc(r.note) : ''}</div></span>
+      ${add ? `<span class="badge ok" data-done="${r.id}">${ic('check', 'sm')}Done</span>` : ''}</button>`;
+  const showing = rows.filter(r => r.showing), later = rows.filter(r => !r.showing);
+  let h = '';
+  if (t && t.error) h += `<div class="err">${esc(t.error)}</div>`;
+  if (t && t.rows) {
+    h += `<div class="card"><h2>${ic('bell')}Due now</h2>${showing.length ? `<div class="list flat">${showing.map(item).join('')}</div>` : '<div class="small muted">Nothing due 🎉</div>'}
+      ${add ? `<button class="btn light" id="tadd2" style="margin-top:10px">${ic('plus')}New reminder</button>` : ''}</div>`;
+    if (later.length) h += `<div class="card"><h2>${ic('cal')}Coming up</h2><div class="list flat">${later.map(item).join('')}</div></div>`;
+  }
+  if (b.collect) h += `<div class="card"><h2>${ic('users')}To collect · ${inr(b.collect.total)} <a class="more" href="#/customers/due">All ${b.collect.count}</a></h2>
+    ${b.collect.top.length ? `<div class="list flat">${b.collect.top.map(c => `<a class="row" href="#/customer/${c.id}"><span class="grow"><div class="t">${esc(c.name)}</div></span><span class="due b">${inr(c.amount)}</span></a>`).join('')}</div>` : '<div class="small muted">No pending dues 🎉</div>'}</div>`;
+  if (b.pay) h += `<div class="card"><h2>${ic('truck')}To pay · ${inr(b.pay.total)}</h2><div class="small muted" style="margin:-4px 0 6px">Suppliers with purchases older than ${b.pay.days} days not yet paid</div>
+    ${b.pay.top.length ? `<div class="list flat">${b.pay.top.map(x => `<a class="row" href="#/supplier/${x.id}"><span class="grow"><div class="t">${esc(x.name)}</div>${x.oldest ? `<div class="d">since ${dmy(x.oldest)}</div>` : ''}</span><span class="due b">${inr(x.amount)}</span></a>`).join('')}</div>` : '<div class="small muted">Nothing overdue 🎉</div>'}</div>`;
+  main.innerHTML = h || '<div class="card empty">Nothing here for your login.</div>';
+  if ($('#tadd2')) $('#tadd2').onclick = () => taskForm(null);
+  main.querySelectorAll('[data-t]').forEach(el => el.onclick = async e => {
+    const r = rows.find(x => x.id === +el.dataset.t);
+    if (e.target.closest('[data-done]')) {
+      e.stopPropagation();
+      try { const res = await post('task_done', { id: r.id }); toast(res.next ? 'Done · next on ' + dmy(res.next) : 'Done'); routes.reminders(); } catch (err) { toast(err.message); }
+      return;
+    }
+    if (!add) return;
+    const card = sheet(`<h3>${esc(r.text)}</h3><p class="small muted" style="margin-top:-6px">${dmy(r.date)} · ${esc(r.when)}</p>
+      <div class="sheet-acts"><button class="btn" id="td">${ic('check')}${r.repeat === 'none' ? 'Mark done' : 'Done · move to next date'}</button>
+      <button class="btn light" id="te">${ic('edit')}Change</button><button class="btn light" id="tc">${ic('x')}Cancel reminder</button></div>`);
+    $('#td', card).onclick = async ev => { busy(ev.currentTarget, true); try { const res = await post('task_done', { id: r.id }); await closeSheet(); toast(res.next ? 'Done · next on ' + dmy(res.next) : 'Done'); routes.reminders(); } catch (err) { toast(err.message); busy(ev.currentTarget, false); } };
+    $('#te', card).onclick = async () => { await closeSheet(); taskForm(r); };
+    $('#tc', card).onclick = async ev => { if (!confirm('Cancel this reminder?')) return; try { await post('task_cancel', { id: r.id }); await closeSheet(); routes.reminders(); } catch (err) { toast(err.message); } };
+  });
+};
+
+/** New / change reminder (sheet). r = a row from API tasks, or null. */
+let taskLists = null;
+async function taskForm(r) {
+  if (!taskLists) { try { taskLists = await api('tasks', { lists: 1 }); } catch (e) { return toast(e.message); } }
+  const v = r || { kind: 'cheque', party_key: '', title: '', amount: null, date: '', cheque_no: '', bank_name: '', remind_before: 1, repeat: 'none', note: '' };
+  const opt = (val, label) => `<option value="${val}" ${v.party_key === val ? 'selected' : ''}>${esc(label)}</option>`;
+  const before = [[0, 'On the day'], [1, '1 day before'], [2, '2 days before'], [3, '3 days before'], [7, '1 week before']];
+  const card = sheet(`<h3>${r ? 'Change reminder' : 'New reminder'}</h3><form>
+    <input type="hidden" name="id" value="${r ? r.id : 0}">
+    <div class="field">${chipGroup('kind', [['cheque', 'Cheque'], ['payment', 'Payment'], ['task', 'To-do']], v.kind)}</div>
+    <label class="field"><span>Supplier / customer (optional)</span><select name="party"><option value="">— none —</option>
+      <optgroup label="Suppliers">${taskLists.suppliers.map(x => opt('s:' + x.id, x.name)).join('')}</optgroup>
+      <optgroup label="Customers">${taskLists.customers.map(x => opt('c:' + x.id, x.name + (x.phone ? ' · ' + x.phone : ''))).join('')}</optgroup></select></label>
+    <label class="field"><span>What</span><input name="title" maxlength="150" value="${esc(v.title)}" placeholder="Cheque given / Pay weekly dues / Order oil" data-nofocus="1"></label>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <label class="field"><span>Amount ₹</span><input name="amount" inputmode="decimal" value="${v.amount ?? ''}"></label>
+      <label class="field"><span id="tdl">Date</span><input type="date" name="date" required value="${esc(v.date)}"></label></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px" id="tchq">
+      <label class="field"><span>Cheque no.</span><input name="cheque_no" maxlength="30" value="${esc(v.cheque_no || '')}" inputmode="numeric"></label>
+      <label class="field"><span>Bank</span><input name="bank_name" maxlength="80" value="${esc(v.bank_name || '')}"></label></div>
+    <label class="field"><span>Remind me</span><select name="remind_before">${before.map(([k, l]) => `<option value="${k}" ${+v.remind_before === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <div class="field"><span>Repeat</span>${chipGroup('repeat', [['none', 'Once'], ['week', 'Every week'], ['month', 'Every month']], v.repeat)}</div>
+    <label class="field"><span>Note (optional)</span><input name="note" maxlength="255" value="${esc(v.note || '')}"></label>
+    <p class="small muted" id="thint"></p>
+    <button class="btn" type="submit">${ic('bell')}${r ? 'Save' : 'Add reminder'}</button></form>`);
+  const f = $('form', card);
+  const sync = () => {
+    const k = f.kind.value, d = f.date.value;
+    $('#tchq', card).style.display = k === 'cheque' ? '' : 'none';
+    $('#tdl', card).textContent = k === 'cheque' ? 'Cheque date' : 'Date';
+    if (d) { const x = new Date(d + 'T00:00'); x.setDate(x.getDate() - +f.remind_before.value);
+      $('#thint', card).textContent = 'Shows in Today and in the morning notification from ' + dmy(ymd(x)) + ({ week: ', then every week', month: ', then every month' }[f.repeat.value] || '') + '.'; }
+    else $('#thint', card).textContent = '';
+  };
+  wireChips(card, sync); f.addEventListener('input', sync); f.addEventListener('change', sync); sync();
+  sheetForm(card, 'task_save', () => { toast(r ? 'Saved' : 'Reminder added'); routes.reminders(); });
+}
+
+/** Tapped morning notification: that shop's Reminders. */
+window.openFromNotice = o => {
+  if (!o) return;
+  const i = shops.findIndex(x => x.base === o.base && x.token);
+  if (i >= 0 && i !== cur) { cur = i; saveShops(); applyLook(); }
+  go(o.open || '#/reminders');
+};
+window.notifyState = ok => { if (!ok) toast('Notifications are blocked for Billora — allow them in the phone\'s settings.'); if ($('#ntf')) routes.settings(); };
 
 function customPeriod() {
   const [f, t] = dashRange();
@@ -1019,11 +1181,39 @@ routes.settings = async () => {
         `<button data-bg="${k}" class="${look.bg === k ? 'on' : ''}" ${themed ? '' : 'disabled'} style="${k === 'illustrated' ? 'background-image:' + doodles(ACCENTS[look.accent] || ACCENTS.blue).replace(/"/g, "'") : k === 'soft' ? 'background-image:radial-gradient(circle at 100% 0, rgba(var(--brand-rgb),.35), transparent 70%)' : ''}">${l}</button>`).join('')}</div></div>
       ${themed ? '' : `<div class="locked">${ic('lock')}Colours and backgrounds come with the Professional edition and above.</div>`}
     </div>
+    <div class="card" id="lng"><h2>${ic('chat')}Language for customers</h2>
+      <p class="small muted" style="margin:0 0 8px">Bills, receipts, statements and WhatsApp messages sent to customers.</p>
+      <div class="field">${chipGroup('slDef', [['en', 'English'], ['ta', 'தமிழ்']], sendLang().def)}</div>
+      <div class="field"><span>Ask every time I send</span>${chipGroup('slAsk', [['1', 'Yes'], ['0', 'No']], sendLang().ask ? '1' : '0')}</div>
+      ${sendLang().can_edit ? '' : '<p class="small muted" style="margin:0">Only someone allowed to change company settings can change this.</p>'}</div>
+    <div class="card" id="ntf"><h2>${ic('bell')}Morning notification</h2>
+      ${nativeHas('setMorningBrief') ? `<div class="field">${chipGroup('ntOn', [['1', 'On'], ['0', 'Off']], notify.on ? '1' : '0')}</div>
+      <label class="field"><span>Time</span><input type="time" id="ntTime" value="${esc(notify.time)}" data-nofocus="1"></label>
+      <p class="small muted" style="margin:0 0 10px">Every day at this time: reminders due (cheques, payments, to-dos), money to collect from customers and suppliers to pay — for every shop signed in on this phone.</p>
+      ${notify.on && !window.BilloraNative.notifyAllowed() ? `<div class="err">Notifications are blocked for Billora. <button class="btn light" id="ntAsk" style="margin-top:8px">Allow notifications</button></div>` : ''}
+      <button class="btn light" id="ntTry">${ic('bell')}Show it now</button>`
+      : '<p class="small muted" style="margin:0">Update the Billora app to get the morning notification.</p>'}</div>
     <div class="card"><h2>Shops on this phone</h2><div class="list" style="box-shadow:none;margin:0">${shops.map((x, i) => `<button class="row" data-shop="${i}" style="padding-left:0;padding-right:0">${logoHtml(x.shop)}
       <span class="grow"><div class="t">${esc(x.shop.name)}</div><div class="d">${esc(x.base.replace(/^https?:\/\//, '').replace(/\/$/, ''))} · ${esc(x.user?.username || '')}${x.token ? '' : ' · signed out'}</div></span>${i === cur ? ic('check') : ''}</button>`).join('')}</div>
       <div class="btns"><a class="btn light" href="#/login" id="addshop">${ic('plus')}Add shop</a><button class="btn light" id="out">${ic('logout')}Sign out</button></div></div>
     ${creditHtml()}<p class="small muted" style="text-align:center;margin:0">Version ${APP_VERSION}</p>`;
-  wireChips(main, (k, v) => { if (k === 'mode') { look.mode = v; store.set('look', look); applyLook(); } });
+  wireChips(main, (k, v) => {
+    if (k === 'mode') { look.mode = v; store.set('look', look); applyLook(); }
+    if (k === 'slDef' || k === 'slAsk') {
+      const L = sendLang(), def = k === 'slDef' ? v : L.def, ask = k === 'slAsk' ? v === '1' : L.ask;
+      if (!L.can_edit) { toast('Not allowed — ask the owner'); return routes.settings(); }
+      post('send_lang_save', { lang: def, ask: ask ? 1 : 0 })
+        .then(r => { S().send_lang = r.send_lang; saveShops(); toast(def === 'ta' ? 'தமிழ்' + (ask ? ' · asks every time' : '') : 'English' + (ask ? ' · asks every time' : '')); })
+        .catch(e => { toast(e.message); routes.settings(); });
+    }
+    if (k === 'ntOn') { notify.on = v === '1'; store.set('notify', notify); syncBrief(); if (notify.on) window.BilloraNative.askNotify(); toast(notify.on ? 'Morning notification on · ' + notify.time : 'Morning notification off'); }
+  });
+  if ($('#ntTime')) $('#ntTime').onchange = e => { if (!e.target.value) return; notify.time = e.target.value; store.set('notify', notify); syncBrief(); toast('Every day at ' + notify.time); };
+  if ($('#ntAsk')) $('#ntAsk').onclick = () => window.BilloraNative.askNotify();
+  if ($('#ntTry')) $('#ntTry').onclick = () => {
+    if (!window.BilloraNative.notifyAllowed()) return window.BilloraNative.askNotify();
+    window.BilloraNative.testBrief(); toast('Getting today\'s summary…');
+  };
   main.querySelectorAll('[data-acc]').forEach(b => b.onclick = () => { look.accent = b.dataset.acc; store.set('look', look); applyLook(); routes.settings(); });
   main.querySelectorAll('[data-bg]').forEach(b => b.onclick = () => { look.bg = b.dataset.bg; store.set('look', look); applyLook(); routes.settings(); });
   main.querySelectorAll('[data-shop]').forEach(b => b.onclick = () => { cur = +b.dataset.shop; saveShops(); applyLook(); go(S().token ? '#/home' : '#/login'); });
@@ -1291,7 +1481,7 @@ routes.bill = async (kind) => {
           ${r.balance !== null && r.balance !== undefined ? `<div class="kv b"><span>${r.balance < -0.5 ? 'Advance with us' : 'Balance amount (all bills)'}</span><span class="${r.balance > 0.5 ? 'due' : ''}">${inr2(Math.abs(r.balance))}</span></div>` : ''}</div>
         ${r.notes.map(n => `<div class="err" style="text-align:left">${esc(n)}</div>`).join('')}</div>
       ${can('bills.view') ? `<div class="acts">
-        <button class="btn wa" data-a="wa">${ic('chat')}WhatsApp bill</button><button class="btn wa" data-a="wa-r">${ic('image')}Receipt picture</button>
+        ${kind === 'cash' || r.receipt ? '' : `<button class="btn wa" data-a="wa">${ic('chat')}WhatsApp GST bill</button>`}<button class="btn wa" data-a="wa-r">${ic('image')}WhatsApp receipt</button>
         <button class="btn light" data-a="open">${ic('file')}Bill PDF</button><button class="btn light" data-a="open-r">${ic('bill')}Receipt</button></div>` : ''}
       ${can('bills.view') ? `<a class="btn light" href="#/billview/${r.id}" style="margin-bottom:8px">${ic('file')}View bill details</a>` : ''}
       <div class="btns"><a class="btn light" href="#/bill/${kind === 'cash' ? 'cash' : 'gst'}" id="again">${ic('plus')}New bill</a><a class="btn light" href="#/bills">Done</a></div>`;
@@ -1487,8 +1677,8 @@ routes.billview = async (id) => {
     <div class="small muted" style="margin:14px 2px 6px;font-weight:600">Download</div>
     <div class="dl2"><button class="btn" data-a="open">${ic('file')}${esc(a4)} PDF<small>A4 page</small></button>
       <button class="btn" data-a="open-r">${ic('bill')}Receipt PDF<small>Small slip</small></button></div>
-    <div class="dl2"><button class="btn wa" data-a="wa">${ic('chat')}WhatsApp ${esc(gst && !b.receipt ? 'GST bill' : 'bill')}</button>
-      <button class="btn wa" data-a="wa-r">${ic('image')}Receipt picture<small>WhatsApp · PDF also</small></button></div>
+    <div class="dl2">${gst && !b.receipt ? `<button class="btn wa" data-a="wa">${ic('chat')}WhatsApp GST bill<small>PDF</small></button>` : ''}
+      <button class="btn wa" data-a="wa-r">${ic('image')}WhatsApp receipt<small>Picture</small></button></div>
     <div class="card" style="margin-top:14px"><h2>Items (${r.lines.length})</h2>
       ${r.lines.map(l => `<div class="kv" style="align-items:flex-start"><span style="color:var(--text);min-width:0"><div style="white-space:normal">${esc(l.name)}</div>
         <div class="small muted">${l.hsn && gst ? 'HSN ' + esc(l.hsn) + ' · ' : ''}${qty(l.qty)} ${esc(l.unit || '')} × ${inr2(l.rate)}${l.disc ? ' − ' + inr2(l.disc) : ''}${gst ? ' · GST ' + (+l.gst) + '%' : ''}</div></span>
@@ -1549,5 +1739,11 @@ document.addEventListener('click', e => {
 });
 addEventListener('hashchange', route);
 applyLook();
+// opened by tapping the morning notification: that shop's Reminders
+try { const o = nativeHas('takeOpen') ? window.BilloraNative.takeOpen() : ''; if (o) { const j = JSON.parse(o), i = shops.findIndex(x => x.base === j.base && x.token); if (i >= 0) { cur = i; store.set('cur', cur); } location.hash = j.open || '#/reminders'; } } catch (e) { /* normal start */ }
 route();
 if (S() && S().token) refreshMe();
+syncBrief();   // keeps the native alarm in step (also after an update of the app)
+if (notify.on && nativeHas('askNotify') && !window.BilloraNative.notifyAllowed() && !store.get('notifyAsked', false) && shops.some(x => x.token)) {
+  store.set('notifyAsked', true); setTimeout(() => window.BilloraNative.askNotify(), 1500);
+}

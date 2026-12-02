@@ -16,6 +16,8 @@ require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/functions.php';
 require_once __DIR__ . '/../../includes/credit_notes.php';
 require_once __DIR__ . '/../../includes/customer_ledger.php';
+require_once __DIR__ . '/../../includes/daily_brief.php';
+require_once __DIR__ . '/../../includes/send_lang.php';   // English / தமிழ் for what is sent to customers   // customers_sql(), suppliers_sql(), the morning brief, own reminders
 
 header('Access-Control-Allow-Origin: *');   // token in a header, never a cookie: no other site can use a visitor's login
 header('Access-Control-Allow-Headers: Content-Type, X-Auth-Token, Authorization');
@@ -28,7 +30,8 @@ const MOBILE_PDF_MINUTES = 10;      // signed PDF links stay valid this long
 /** Privileges the app looks at (shows / hides screens and buttons). */
 const MOBILE_PERMS = ['dashboard.view', 'bills.view', 'bills.create', 'customers.view', 'customers.create', 'customers.edit', 'payments.receive',
                       'purchases.view', 'suppliers.view', 'items.view', 'items.adjust', 'items.edit', 'items.cost', 'settings.company',
-                      'suppliers.create', 'purchases.create', 'items.create', 'purchases.edit', 'purchases.delete'];
+                      'suppliers.create', 'purchases.create', 'items.create', 'purchases.edit', 'purchases.delete',
+                      'reminders.view', 'reminders.send'];
 
 function out(array $data, int $code = 200): never
 {
@@ -124,38 +127,13 @@ function session_info(array $u): array
         'user'    => ['name' => $u['name'], 'username' => $u['username'], 'role' => $u['role']],
         'edition' => ['code' => $s['edition'], 'label' => edition_label(), 'demo_left' => $s['edition'] === 'demo' ? $s['left'] : null],
         'themes'  => edition_has('themes'),
+        'send_lang' => ['def' => send_lang_default(), 'ask' => send_lang_ask(), 'can_edit' => can('settings.company')],
         'perms'   => $perms,
     ];
 }
 
 function fnum($v): float { return round((float) $v, 2); }
 function fqty($v): float { return round((float) $v, 3); }
-
-/** Customers with their balance (same maths as customer_balance()). */
-function customers_sql(): string
-{
-    return "SELECT c.id, c.name, c.legal_name, c.customer_type, c.phone, c.whatsapp, c.gstin, c.address, c.state_code, c.opening_balance,
-        ROUND(c.opening_balance + COALESCE(i.billed, 0) - COALESCE(i.paid, 0) - COALESCE(p.paid, 0) - COALESCE(g.goods, 0) - COALESCE(cn.cn, 0), 2) AS balance,
-        COALESCE(i.n, 0) AS bills, i.last_bill
-    FROM customers c
-    LEFT JOIN (SELECT customer_id, SUM(total) billed, SUM(paid_amount) paid, COUNT(*) n, MAX(invoice_date) last_bill FROM invoices GROUP BY customer_id) i ON i.customer_id = c.id
-    LEFT JOIN (SELECT customer_id, SUM(amount) paid FROM customer_payments GROUP BY customer_id) p ON p.customer_id = c.id
-    LEFT JOIN (SELECT customer_id, SUM(total) goods FROM customer_goods GROUP BY customer_id) g ON g.customer_id = c.id
-    " . credit_notes_join_sql();
-}
-
-/** Suppliers with what we owe (same maths as supplier_balance()) and what we bought. */
-function suppliers_sql(): string
-{
-    return "SELECT s.id, s.name, s.phone, s.gstin, s.address,
-        ROUND(s.opening_balance + COALESCE(p.tot, 0) - COALESCE(sp.paid, 0) - COALESCE(r.ret, 0) - COALESCE(g.took, 0), 2) AS balance,
-        COALESCE(p.tot, 0) AS purchased, COALESCE(p.n, 0) AS bills, p.last_bill
-    FROM suppliers s
-    LEFT JOIN (SELECT supplier_id, SUM(total) tot, COUNT(*) n, MAX(bill_date) last_bill FROM purchases GROUP BY supplier_id) p ON p.supplier_id = s.id
-    LEFT JOIN (SELECT supplier_id, SUM(amount) paid FROM supplier_payments GROUP BY supplier_id) sp ON sp.supplier_id = s.id
-    LEFT JOIN (SELECT supplier_id, SUM(total) ret FROM purchase_returns GROUP BY supplier_id) r ON r.supplier_id = s.id
-    LEFT JOIN (SELECT supplier_id, SUM(total) took FROM supplier_goods GROUP BY supplier_id) g ON g.supplier_id = s.id";
-}
 
 /** Stock state of an item: out (nothing left), low (at / below its low-stock level), ok. */
 const STOCK_STATE_SQL = "CASE WHEN stock_qty <= 0 THEN 'out' WHEN stock_qty <= reorder_level THEN 'low' ELSE 'ok' END";
@@ -174,13 +152,13 @@ function pdf_sig(string $what, int $tid, int $exp): string
 }
 
 /** Signed link to a bill / receipt / statement PDF, valid MOBILE_PDF_MINUTES. */
-function pdf_url(string $what, int $id, int $tid, string $from = '', string $to = '', bool $receipt = false): string
+function pdf_url(string $what, int $id, int $tid, string $from = '', string $to = '', bool $receipt = false, string $lang = ''): string
 {
     $exp = time() + MOBILE_PDF_MINUTES * 60;
     $receipt = $receipt && $what === 'bill';
     $key = $what === 'stmt' ? "stmt:$id:$from:$to" : "bill:$id" . ($receipt ? ':receipt' : '');
     $qs = ['a' => 'pdf', 'w' => $what, 'id' => $id, 'tid' => $tid, 'exp' => $exp] + ($what === 'stmt' ? ['from' => $from, 'to' => $to] : [])
-        + ($receipt ? ['fmt' => 'receipt'] : []) + ['sig' => pdf_sig($key, $tid, $exp)];
+        + ($receipt ? ['fmt' => 'receipt'] : []) + ($lang === 'ta' || $lang === 'en' ? ['lang' => $lang] : []) + ['sig' => pdf_sig($key, $tid, $exp)];
     return self_base() . 'admin/api/mobile.php?' . http_build_query($qs);
 }
 
@@ -319,7 +297,7 @@ try {
         if (!$uid) { http_response_code(403); exit('Please sign in again in the app.'); }
         sign_in_as($uid);
         licence_json_block();
-        $_GET = ['id' => (string) $id];
+        $_GET = ['id' => (string) $id] + (in_array(get('lang'), ['ta', 'en'], true) ? ['lang' => get('lang')] : []);
         if ($what === 'stmt') {
             mobile_need('customers.view');
             $_GET += ['from' => $from, 'to' => $to];
@@ -348,7 +326,7 @@ try {
     case 'pdf_link':
         $what = in('w') === 'stmt' ? 'stmt' : 'bill';
         mobile_need($what === 'stmt' ? 'customers.view' : 'bills.view');
-        out(['ok' => true, 'url' => pdf_url($what, (int) in('id'), (int) $U['tid'], clean_date(in('from')), clean_date(in('to')), in('fmt') === 'receipt')]);
+        out(['ok' => true, 'url' => pdf_url($what, (int) in('id'), (int) $U['tid'], clean_date(in('from')), clean_date(in('to')), in('fmt') === 'receipt', (string) in('lang'))]);
 
     case 'bill_share':   // a bill / receipt to send on WhatsApp: PDF link (the app attaches the file), message and phone
         mobile_need('bills.view');
@@ -365,14 +343,25 @@ try {
         $phone = preg_replace('/\D+/', '', (string) ($c['whatsapp'] ?? '') ?: (string) ($c['phone'] ?? '') ?: (string) $inv['customer_phone']);
         if (strlen($phone) === 10) $phone = '91' . $phone;
         $rs = fn($n) => 'Rs. ' . money($n);
-        $lines = [($walkin ? 'Dear Customer' : 'Dear ' . $inv['customer_name']) . ',',
-                  'Thank you for shopping at ' . company_name() . '.',
-                  ($receipt ? 'Receipt' : 'Bill') . ' ' . $inv['invoice_no'] . ' · ' . date('d-M-Y', strtotime($inv['invoice_date'])),
-                  'Bill total: ' . $rs($inv['total']),
-                  'Total paid: ' . $rs($paid),
-                  'Pending amount: ' . $rs($due)];
-        if ($bal !== null) $lines[] = ($bal < -0.009 ? 'Advance with us: ' : 'Balance amount (all bills): ') . $rs(abs($bal));
-        out(['ok' => true, 'url' => pdf_url('bill', (int) $inv['id'], (int) $U['tid'], '', '', $receipt),
+        $lang = send_lang(in('lang'));
+        if ($lang === 'ta') {
+            $lines = [($walkin ? 'அன்புள்ள வாடிக்கையாளர்' : 'அன்புள்ள ' . $inv['customer_name']) . ',',
+                      company_name() . '-இல் வாங்கியதற்கு நன்றி.',
+                      ($receipt ? 'ரசீது' : 'பில்') . ' ' . $inv['invoice_no'] . ' · ' . date('d-M-Y', strtotime($inv['invoice_date'])),
+                      'பில் தொகை: ' . $rs($inv['total']),
+                      'செலுத்தியது: ' . $rs($paid),
+                      'நிலுவைத் தொகை: ' . $rs($due)];
+            if ($bal !== null) $lines[] = ($bal < -0.009 ? 'எங்களிடம் முன்பணம்: ' : 'மொத்த நிலுவை (அனைத்து பில்கள்): ') . $rs(abs($bal));
+        } else {
+            $lines = [($walkin ? 'Dear Customer' : 'Dear ' . $inv['customer_name']) . ',',
+                      'Thank you for shopping at ' . company_name() . '.',
+                      ($receipt ? 'Receipt' : 'Bill') . ' ' . $inv['invoice_no'] . ' · ' . date('d-M-Y', strtotime($inv['invoice_date'])),
+                      'Bill total: ' . $rs($inv['total']),
+                      'Total paid: ' . $rs($paid),
+                      'Pending amount: ' . $rs($due)];
+            if ($bal !== null) $lines[] = ($bal < -0.009 ? 'Advance with us: ' : 'Balance amount (all bills): ') . $rs(abs($bal));
+        }
+        out(['ok' => true, 'lang' => $lang, 'url' => pdf_url('bill', (int) $inv['id'], (int) $U['tid'], '', '', $receipt, $lang),
              'file' => preg_replace('/[^A-Za-z0-9_-]+/', '_', $inv['invoice_no']) . ($receipt ? '_receipt' : '') . '.pdf',
              'phone' => strlen($phone) >= 11 ? $phone : '', 'text' => implode("\n", $lines),
              'total' => fnum($inv['total']), 'paid' => fnum($paid), 'due' => fnum($due), 'balance' => $bal]);
@@ -837,6 +826,44 @@ try {
              'qty' => fqty($r['stock_qty']), 'gst' => fnum($r['gst_rate']), 'price' => with_gst($r['sale_price'], $r['gst_rate']),
              'rate' => can('items.cost') ? round((float) $r['purchase_price'], 2) : null]]);
 
+    // ------------------------------------------------------------------------- morning brief + own reminders (includes/daily_brief.php)
+    case 'brief':   // the morning notification (the app asks for it once a day by itself) and the Reminders screen header
+        out(['ok' => true, 'shop' => company_name()] + daily_brief());
+
+    case 'tasks':   // open reminders (cheques, payments, to-dos); with lists=1 also the suppliers / customers for the form
+        mobile_need('reminders.view');
+        if (!task_reminders_ready()) fail('Reminders need the database update (migration V042). Ask your software provider.');
+        $map = fn($r) => ['id' => (int) $r['id'], 'kind' => $r['kind'], 'title' => $r['title'], 'text' => task_reminder_text($r),
+            'party' => $r['party'], 'party_key' => $r['supplier_id'] ? 's:' . $r['supplier_id'] : ($r['customer_id'] ? 'c:' . $r['customer_id'] : ''),
+            'amount' => $r['amount'] === null ? null : fnum($r['amount']), 'cheque_no' => $r['cheque_no'], 'bank_name' => $r['bank_name'],
+            'date' => $r['due_date'], 'days' => $r['days'], 'when' => $r['when'], 'remind_before' => (int) $r['remind_before'],
+            'repeat' => $r['repeat_every'], 'note' => $r['note'],
+            'showing' => strtotime($r['due_date'] . ' -' . (int) $r['remind_before'] . ' days') <= strtotime(today())];
+        $res = ['ok' => true, 'rows' => array_map($map, task_reminders_open()), 'due_days' => supplier_due_days()];
+        if (in('lists')) {
+            $res['suppliers'] = array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name']], all("SELECT id, name FROM suppliers WHERE active = 1 ORDER BY name"));
+            $res['customers'] = array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'phone' => (string) $r['phone']], all("SELECT id, name, phone FROM customers WHERE active = 1 ORDER BY name"));
+        }
+        out($res);
+
+    case 'task_save':
+        mobile_need('reminders.send');
+        try { $id = task_reminder_save([
+                'kind' => in('kind'), 'party' => in('party'), 'title' => in('title'), 'amount' => in('amount'), 'cheque_no' => in('cheque_no'),
+                'bank_name' => in('bank_name'), 'due_date' => in('date'), 'remind_before' => in('remind_before', 1), 'repeat_every' => in('repeat'), 'note' => in('note'),
+            ], (int) in('id'), (int) $U['id']); }
+        catch (RuntimeException $e) { fail($e->getMessage()); }
+        out(['ok' => true, 'id' => $id]);
+
+    case 'task_done':
+    case 'task_cancel':
+        mobile_need('reminders.send');
+        $id = (int) in('id');
+        if (!task_reminders_ready() || !one("SELECT id FROM task_reminders WHERE id = ? AND status = 'open'", [$id])) fail('Reminder not found.', 404);
+        if ($a === 'task_cancel') { q("UPDATE task_reminders SET status = 'cancelled' WHERE id = ?", [$id]); out(['ok' => true]); }
+        $next = task_reminder_done($id);
+        out(['ok' => true, 'next' => $next]);
+
     case 'stock':
         mobile_need('items.view');
         $f = (string) in('f');
@@ -880,6 +907,13 @@ try {
             'company_email' => (string) setting('company_email', ''), 'company_gstin' => (string) setting('company_gstin', ''),
             'company_state' => (string) setting('company_state', ''), 'company_state_code' => (string) setting('company_state_code', ''),
         ], 'logo' => abs_url(company_logo_url())]);
+
+    case 'send_lang_save':   // the shop's language for customers + ask every time (same as Settings → Company on the website)
+        mobile_need('settings.company');
+        save_setting('bill_lang', in('lang') === 'ta' ? 'ta' : 'en');
+        save_setting('send_lang_ask', in('ask') ? '1' : '0');
+        save_setting('pdf_settings_ts', (string) time());   // saved bill PDFs are re-made in the new language
+        out(['ok' => true, 'send_lang' => ['def' => send_lang_default(), 'ask' => send_lang_ask(), 'can_edit' => true]]);
 
     case 'company_save':
         mobile_need('settings.company');

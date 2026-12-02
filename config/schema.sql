@@ -1049,3 +1049,18 @@ CREATE TABLE IF NOT EXISTS task_reminders (
   updated_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX (status, due_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- V043 Morning notification in the browser (web push): one row per browser that turned it on.
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id            INT AUTO_INCREMENT PRIMARY KEY,
+  user_id       INT NOT NULL,
+  endpoint      TEXT NOT NULL,
+  endpoint_hash CHAR(64) NOT NULL UNIQUE,
+  p256dh        VARCHAR(200) NULL DEFAULT NULL,
+  auth          VARCHAR(100) NULL DEFAULT NULL,
+  device        VARCHAR(150) NULL DEFAULT NULL,
+  created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_sent_at  DATETIME NULL DEFAULT NULL,
+  fails         INT NOT NULL DEFAULT 0,
+  INDEX (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

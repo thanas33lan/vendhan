@@ -1,5 +1,5 @@
 <?php
-// Customer account statement PDF.  ?id=<customer id>&from=Y-m-d&to=Y-m-d   (&dl=1 to download)
+// Customer account statement PDF.  ?id=<customer id>&from=Y-m-d&to=Y-m-d   (&dl=1 to download, &lang=ta|en language)
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/functions.php';
 require_once __DIR__ . '/../../includes/customer_ledger.php';
@@ -11,6 +11,8 @@ if (!one("SELECT id FROM customers WHERE id = ?", [$id])) {
     http_response_code(404);
     exit('Customer not found.');
 }
+require_once __DIR__ . '/../../includes/pdf_lang.php';
+bill_lang_force((string) get('lang'));
 $R = date_range('all');
 $L = customer_ledger($id, $R['from'], $R['to']);
 $bytes = customer_statement_pdf_bytes($L);

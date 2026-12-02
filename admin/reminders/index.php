@@ -3,6 +3,8 @@ $PAGE_TITLE = 'Reminders';
 $NAV = 'reminders';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/task_reminders.php';
+require_once __DIR__ . '/../../includes/web_push.php';   // + daily_brief.php
+require_once __DIR__ . '/../../includes/send_lang.php';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     need('reminders.send');
@@ -96,7 +98,8 @@ $horizon = (int) get('days', 14);
     <tbody>
     <?php foreach ($list as $c):
       $ph = $c['whatsapp'] ?: $c['phone'];
-      $msg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => company_name(), '{amount}' => money($c['bal']), '{phone}' => setting('company_phone', '')]);
+      $msg = due_message($c['name'], (float) $c['bal'], send_lang_default());   // shown; Send asks English / தமிழ்
+      $msgs = ['en' => due_message($c['name'], (float) $c['bal'], 'en'), 'ta' => due_message($c['name'], (float) $c['bal'], 'ta')];
     ?>
       <tr>
         <td><a href="<?= url('admin/customers/view.php?id=' . $c['id']) ?>"><?= e($c['name']) ?></a></td>
@@ -105,8 +108,8 @@ $horizon = (int) get('days', 14);
         <td class="small text-muted" style="max-width:320px"><?= e($msg) ?></td>
         <td class="text-end">
           <?php if ($ph): ?>
-          <a class="btn btn-sm btn-success" target="_blank" href="<?= e(wa_link($ph, $msg)) ?>"
-             onclick="document.getElementById('logdue<?= $c['id'] ?>').submit()"><i class="bi bi-whatsapp"></i> Send</a>
+          <a class="btn btn-sm btn-success" target="_blank" href="<?= e(wa_link($ph, $msgs['en'])) ?>" data-wa-ta="<?= e(wa_link($ph, $msgs['ta'])) ?>"
+             data-after-send="logdue<?= $c['id'] ?>"><i class="bi bi-whatsapp"></i> Send</a>
           <form method="post" id="logdue<?= $c['id'] ?>" class="d-none"><?= csrf_field() ?><input type="hidden" name="tab" value="due"><input type="hidden" name="action" value="log_due"><input type="hidden" name="id" value="<?= $c['id'] ?>"><input type="hidden" name="phone" value="<?= e($ph) ?>"></form>
           <?php endif; ?>
         </td>
@@ -135,9 +138,9 @@ $horizon = (int) get('days', 14);
   $kindIcon = ['cheque' => 'bi-card-heading', 'payment' => 'bi-currency-rupee', 'task' => 'bi-check2-square'];
 ?>
 <div class="row g-3">
-  <?php if ($canEdit): ?>
   <div class="col-lg-4 order-lg-2">
-    <form method="post" class="card" id="taskForm"><div class="card-body">
+  <?php if ($canEdit): ?>
+    <form method="post" class="card mb-3" id="taskForm"><div class="card-body">
       <?= csrf_field() ?><input type="hidden" name="action" value="task_save"><input type="hidden" name="id" value="<?= (int) ($edit['id'] ?? 0) ?>">
       <h6 class="mb-3"><?= $edit ? 'Change reminder' : 'New reminder' ?></h6>
       <div class="btn-group w-100 mb-3" role="group">
@@ -179,9 +182,49 @@ $horizon = (int) get('days', 14);
       </div>
       <div class="small text-muted mt-2">Only a reminder — it does not enter money in the books. When the cheque is paid / cleared, save the payment on the party's page as usual.</div>
     </div></form>
-  </div>
   <?php endif; ?>
-  <div class="<?= $canEdit ? 'col-lg-8 order-lg-1' : 'col-12' ?>">
+    <div class="card" id="pushCard"><div class="card-body">
+      <h6 class="mb-1"><i class="bi bi-bell"></i> Morning notification</h6>
+      <p class="small text-muted mb-2">Every morning at <b><?= e(brief_time()) ?></b>: reminders due, money to collect and suppliers to pay — on this computer / phone browser, and in the Billora app (its Settings).</p>
+      <?php if (!web_push_ready()): ?>
+        <div class="small text-warning">Needs the database update (migration V043).</div>
+      <?php else: ?>
+        <div class="small mb-2" data-push-state>Checking this browser…</div>
+        <div class="d-flex flex-wrap gap-2">
+          <button type="button" class="btn btn-sm btn-primary d-none" data-push-on><i class="bi bi-bell"></i> Turn on in this browser</button>
+          <button type="button" class="btn btn-sm btn-outline-primary d-none" data-push-test><i class="bi bi-send"></i> Send a test</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary d-none" data-push-off>Turn off here</button>
+        </div>
+        <?php if ($canEdit): ?>
+        <form class="row g-2 mt-2 align-items-end" data-push-settings>
+          <div class="col-6"><label class="form-label small mb-0">Time (shop-wide)</label><input type="time" class="form-control form-control-sm" name="brief_time" value="<?= e(brief_time()) ?>" required></div>
+          <div class="col-6"><label class="form-label small mb-0">Pay suppliers after</label><div class="input-group input-group-sm"><input type="number" class="form-control" name="supplier_due_days" min="1" max="365" value="<?= supplier_due_days() ?>"><span class="input-group-text">days</span></div></div>
+          <div class="col-12"><button class="btn btn-sm btn-outline-primary">Save</button></div>
+        </form>
+        <?php endif; ?>
+      <?php endif; ?>
+    </div></div>
+  </div>
+  <div class="col-lg-8 order-lg-1">
+    <?php $brief = daily_brief(8); ?>
+    <div class="row g-3 mb-3">
+      <?php if ($brief['collect']): ?>
+      <div class="col-md-6"><div class="card h-100"><div class="card-body">
+        <div class="d-flex justify-content-between"><h6 class="mb-2"><i class="bi bi-people"></i> To collect</h6><a class="small" href="?tab=due">All <?= $brief['collect']['count'] ?> →</a></div>
+        <div class="fs-5 fw-bold text-danger mb-1"><?= inr($brief['collect']['total']) ?></div>
+        <?php foreach ($brief['collect']['top'] as $c): ?><div class="d-flex justify-content-between small"><a href="<?= url('admin/customers/view.php?id=' . $c['id']) ?>"><?= e($c['name']) ?></a><span><?= inr($c['amount']) ?></span></div><?php endforeach; ?>
+        <?php if (!$brief['collect']['top']): ?><div class="small text-muted">No pending dues 🎉</div><?php endif; ?>
+      </div></div></div>
+      <?php endif; ?>
+      <?php if ($brief['pay']): ?>
+      <div class="col-md-6"><div class="card h-100"><div class="card-body">
+        <h6 class="mb-2"><i class="bi bi-truck"></i> To pay <span class="small text-muted fw-normal">· purchases over <?= $brief['pay']['days'] ?> days</span></h6>
+        <div class="fs-5 fw-bold mb-1"><?= inr($brief['pay']['total']) ?></div>
+        <?php foreach ($brief['pay']['top'] as $x): ?><div class="d-flex justify-content-between small"><span><a href="<?= url('admin/suppliers/view.php?id=' . $x['id']) ?>"><?= e($x['name']) ?></a><?= $x['oldest'] ? ' <span class="text-muted text-nowrap">since ' . date('d-M', strtotime($x['oldest'])) . '</span>' : '' ?></span><span><?= inr($x['amount']) ?></span></div><?php endforeach; ?>
+        <?php if (!$brief['pay']['top']): ?><div class="small text-muted">Nothing overdue 🎉</div><?php endif; ?>
+      </div></div></div>
+      <?php endif; ?>
+    </div>
     <div class="card"><div class="table-responsive"><table class="table table-sm align-middle mb-0">
       <thead><tr><th>Date</th><th>Reminder</th><th>Repeat</th><th class="no-sort text-end">Action</th></tr></thead>
       <tbody>
@@ -225,6 +268,39 @@ $horizon = (int) get('days', 14);
   </div>
 </div>
 <script>
+(async card => {   // morning notification in this browser (admin/push-sw.js, admin/api/push.php)
+  const st = card && card.querySelector('[data-push-state]'); if (!st) return;
+  const $b = k => card.querySelector('[data-push-' + k + ']');
+  const API = BASE_URL + 'admin/api/push.php', CSRF = <?= json_encode(csrf_token()) ?>;
+  const call = async (a, data = {}) => {
+    const fd = new FormData(); fd.append('a', a); fd.append('_csrf', CSRF); for (const k in data) fd.append(k, data[k]);
+    const r = await fetch(API, { method: 'POST', body: fd, credentials: 'same-origin' }); const j = await r.json().catch(() => ({ ok: false, error: 'Error ' + r.status }));
+    if (!j.ok) throw new Error(j.error || 'Failed'); return j;
+  };
+  const show = (txt, on) => { st.innerHTML = txt; $b('on').classList.toggle('d-none', on !== false); $b('test').classList.toggle('d-none', !on); $b('off').classList.toggle('d-none', !on); };
+  const sf = card.querySelector('[data-push-settings]');
+  if (sf) sf.onsubmit = async e => { e.preventDefault(); try { await call('settings', Object.fromEntries(new FormData(sf))); location.reload(); } catch (x) { alert(x.message); } };
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !window.isSecureContext) { show('<span class="text-muted">This browser can\'t show notifications from websites (needs https and a modern browser). Use the Billora app.</span>', null); return; }
+  const reg = await navigator.serviceWorker.register(BASE_URL + 'admin/push-sw.js', { scope: BASE_URL + 'admin/' }).catch(() => null);
+  if (!reg) { show('<span class="text-muted">Could not start notifications in this browser.</span>', null); return; }
+  let sub = await reg.pushManager.getSubscription();
+  const refresh = () => Notification.permission === 'denied'
+    ? show('<span class="text-danger">Notifications are blocked for this site — allow them in the browser\'s site settings (lock icon in the address bar).</span>', null)
+    : sub ? show('<i class="bi bi-check-circle-fill text-success"></i> On in this browser.', true) : show('Off in this browser.', false);
+  refresh();
+  $b('on').onclick = async () => {
+    try {
+      if (await Notification.requestPermission() !== 'granted') return refresh();
+      const { key } = await (await fetch(API + '?a=key', { credentials: 'same-origin' })).json();
+      const raw = atob(key.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((key.length + 3) % 4));
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, c => c.charCodeAt(0)) });
+      await call('subscribe', { sub: JSON.stringify(sub) });
+      refresh();
+    } catch (x) { st.textContent = x.message; }
+  };
+  $b('off').onclick = async () => { try { await call('unsubscribe', { endpoint: sub.endpoint }); await sub.unsubscribe(); sub = null; refresh(); } catch (x) { st.textContent = x.message; } };
+  $b('test').onclick = async () => { try { await call('test', { endpoint: sub.endpoint }); st.innerHTML = '<i class="bi bi-send-check"></i> Sent — the notification should appear in a few seconds.'; } catch (x) { st.textContent = x.message; } };
+})(document.getElementById('pushCard'));
 (f => { if (!f) return;
   const sync = () => {
     const k = f.querySelector('[name=kind]:checked')?.value, rb = +f.remind_before.value, d = f.due_date.value;

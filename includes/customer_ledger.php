@@ -201,8 +201,11 @@ function customer_statement_pdf_bytes(array $L): string
     $mail = setting('company_email', '');
     $gstin = setting('company_gstin', '');
     $d = fn($x) => date('d-M-Y', strtotime($x));
-    $period = !$L['from'] && !$L['to'] ? 'All transactions up to ' . $d(today())
-        : ($L['from'] ? $d($L['from']) : 'Start') . '  to  ' . $d($L['to'] ?: today());
+    $ta = function_exists('bill_lang') && bill_lang() === 'ta';   // Tamil statement (lines with dates; the rest via pdf_lang_html)
+    $period = !$L['from'] && !$L['to'] ? ($ta ? $d(today()) . ' வரையிலான அனைத்து பரிவர்த்தனைகள்' : 'All transactions up to ' . $d(today()))
+        : ($ta ? ($L['from'] ? $d($L['from']) : 'தொடக்கம்') . ' முதல் ' . $d($L['to'] ?: today()) . ' வரை'
+               : ($L['from'] ? $d($L['from']) : 'Start') . '  to  ' . $d($L['to'] ?: today()));
+    $asOn = $d($L['to'] && $L['to'] < today() ? $L['to'] : today());
 
     ob_start(); ?>
 <!doctype html>
@@ -264,7 +267,7 @@ function customer_statement_pdf_bytes(array $L): string
       </div></td>
       <td><div class="box">
         <div class="lbl">Statement Date</div><div class="b" style="margin-top:2pt"><?= $d(today()) ?></div>
-        <div class="lbl" style="margin-top:5pt">Balance as on <?= $d($L['to'] && $L['to'] < today() ? $L['to'] : today()) ?></div>
+        <div class="lbl" style="margin-top:5pt"><?= $ta ? $asOn . ' அன்று நிலுவை' : 'Balance as on ' . $asOn ?></div>
         <div class="b <?= $L['closing'] > 0.005 ? 'dr' : 'cr' ?>" style="font-size:12pt; margin-top:2pt">Rs. <?= drcr($L['closing']) ?></div>
       </div></td>
     </tr>
@@ -304,11 +307,12 @@ function customer_statement_pdf_bytes(array $L): string
     </tr></tfoot>
   </table>
 
-  <div style="margin-top:10pt; font-size:6.8pt; color:#6b7280">Dr = amount due from customer &nbsp;·&nbsp; Cr = advance / excess paid.
-    This is a computer generated statement.</div>
+  <div style="margin-top:10pt; font-size:6.8pt; color:#6b7280"><?php if ($ta): ?>Dr = வாடிக்கையாளர் செலுத்த வேண்டியது &nbsp;·&nbsp; Cr = முன்பணம் / கூடுதலாகச் செலுத்தியது.
+    இது கணினி மூலம் உருவாக்கப்பட்ட அறிக்கை.<?php else: ?>Dr = amount due from customer &nbsp;·&nbsp; Cr = advance / excess paid.
+    This is a computer generated statement.<?php endif; ?></div>
 </body></html>
 <?php
-    $pdf = invoice_pdf_render(ob_get_clean());
+    $pdf = invoice_pdf_render(pdf_lang_html(ob_get_clean()));   // Tamil when picked (includes/pdf_lang.php)
     $canvas = $pdf->getCanvas();
     $font = $pdf->getFontMetrics()->getFont('DejaVu Sans');
     $canvas->page_text($canvas->get_width() - 98, $canvas->get_height() - 24, 'Page {PAGE_NUM} of {PAGE_COUNT}', $font, 6.5, [0.42, 0.45, 0.5]);

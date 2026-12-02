@@ -89,6 +89,23 @@ html.dark .bg-white, html.dark .bg-light, html.dark .table-light, html.dark .tab
 html.dark .table { --bs-table-color:var(--bs-body-color); --bs-table-bg:transparent; --bs-table-border-color:var(--line);
   --bs-table-striped-bg:rgba(255,255,255,.025); --bs-table-hover-bg:rgba(var(--brand-rgb),.08); --bs-table-hover-color:var(--text-strong); color:var(--bs-body-color); }
 html.dark .table > thead th { color:var(--text-strong); background:var(--surface-2); }
+/* grey rows (table-light: section headings such as "Due now", opening balance) — Bootstrap paints the cells through
+   --bs-table-bg / an inset box-shadow, so the variables must change too, not only the row */
+html.dark .table thead tr, html.dark .table thead.table-light { background-color:var(--surface-2) !important; }
+html.dark .table-light, html.dark .table-active {
+  --bs-table-bg:var(--surface-2); --bs-table-color:var(--text-strong); --bs-table-accent-bg:transparent; --bs-table-bg-state:var(--surface-2);
+  --bs-table-striped-bg:var(--surface-2); --bs-table-striped-color:var(--text-strong); --bs-table-active-bg:var(--surface-2);
+  --bs-table-active-color:var(--text-strong); --bs-table-hover-bg:#212a44; --bs-table-hover-color:#fff; --bs-table-border-color:var(--line); }
+html.dark .table-light > *, html.dark .table-active > *, html.dark tr.table-light > td, html.dark tr.table-light > th, html.dark tr.table-active > td {
+  background-color:var(--surface-2) !important; color:var(--text-strong) !important; box-shadow:none !important; border-color:var(--line) !important; }
+html.dark .alert-light, html.dark .alert-secondary { background:var(--surface-2); color:var(--bs-body-color); border-color:var(--line); }
+html.dark .bg-light-subtle, html.dark .bg-body-tertiary, html.dark .bg-secondary-subtle { background-color:var(--surface-2) !important; color:var(--bs-body-color) !important; }
+html.dark .badge-soft-secondary { background:rgba(255,255,255,.08); color:#c9cfdf; }
+html.dark .rem-ticker-label .badge { background:rgba(255,255,255,.9); color:#0c1020; }
+/* page bits that had a white / light colour written in */
+html.dark .preview-well { background:var(--bs-body-bg) !important; }
+html.dark .field-check { background:rgba(234,179,8,.14) !important; }
+html.dark .field-missing, html.dark .ts-wrapper.field-missing .ts-control { background:rgba(239,68,68,.14) !important; }
 html.dark hr, html.dark .border, html.dark .border-top, html.dark .border-bottom { border-color:var(--line) !important; }
 
 /* forms */
@@ -157,6 +174,9 @@ html.dark .btn-check:checked + .btn, html.dark .btn.active, html.dark .btn:first
 html.dark .btn-check:checked + .btn-outline-primary, html.dark .btn-outline-primary.active { background:var(--brand); border-color:var(--brand); }
 html.dark .btn-check:checked + .btn-outline-success { background:#16a34a; border-color:#16a34a; }
 html.dark .btn-check:checked + .btn-outline-danger  { background:#dc2626; border-color:#dc2626; }
+/* a picked yellow button: dark text (white on yellow can't be read) */
+html.dark .btn-check:checked + .btn.btn-outline-warning, html.dark .btn.btn-outline-warning.active, html.dark .btn.btn-warning { color:#1a1405 !important; }
+html.dark .btn-check:checked + .btn.btn-outline-warning { background:#f59e0b !important; border-color:#f59e0b !important; }
 html.dark .nav-tabs { border-color:var(--line); }
 html.dark .nav-tabs .nav-link, html.dark .nav-pills .nav-link { color:#aeb6cc; border-color:transparent; }
 html.dark .nav-tabs .nav-link:hover, html.dark .nav-pills .nav-link:hover { color:#fff; border-color:transparent; background:rgba(var(--brand-rgb),.12); }

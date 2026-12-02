@@ -196,6 +196,8 @@ document.addEventListener('DOMContentLoaded', () => {
 <script src="<?= url('assets/js/shortcuts.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/shortcuts.js') ?>" defer></script>
 <script src="<?= url('assets/js/sortable.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/sortable.js') ?>" defer></script>
 <script src="<?= url('assets/js/pager.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/pager.js') ?>" defer></script>
+<?php require_once APP_ROOT . '/includes/send_lang.php'; echo send_lang_js(); /* Send → English / தமிழ் */ ?>
+<script src="<?= url('assets/js/send_lang.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/send_lang.js') ?>" defer></script>
 <script src="<?= url('assets/js/theme.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/theme.js') ?>"></script>
 <script>window.BIZ = <?= json_encode(['dealer' => biz('dealer'), 'retail' => biz('retail'), 'code' => biz('code'), 'item' => biz('item'), 'mfr_code' => biz('mfr_code'),
   'unit' => is_grocery() ? 'Pkt' : 'Nos', 'gst' => biz_default_gst(), 'example_item' => is_grocery() ? 'e.g. 50 GM TURMERIC POWDER' : 'e.g. BRAKE SHOE SPLENDOR', 'grocery' => is_grocery()]) ?>;</script>

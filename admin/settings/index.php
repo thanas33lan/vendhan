@@ -55,6 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         save_setting('invoice_layout', post('invoice_layout') === 'tally' ? 'tally' : 'modern');   // bill design
         save_setting('invoice_declaration', trim(post('invoice_declaration')));
         save_setting('bill_lang', post('bill_lang') === 'ta' ? 'ta' : 'en');   // PDF bills in Tamil (includes/pdf_lang.php)
+        save_setting('send_lang_ask', post('send_lang_ask') ? '1' : '0');      // Send → ask English / தமிழ் (includes/send_lang.php)
         if (serials_ready()) save_setting('serials_all_lines', post('serials_all_lines') ? '1' : '0');   // serial box on every product line
         save_setting('pdf_settings_ts', (string) time());   // invoice PDFs get rebuilt with the new details
         $newBiz = post('business_type');
@@ -136,7 +137,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         delete_company_logo();
         flash('Logo removed.');
     } elseif ($act === 'messages') {
-        foreach (['service_msg_oil', 'service_msg_battery', 'service_msg_tyre', 'service_msg_general', 'due_msg'] as $k) {
+        foreach (['service_msg_oil', 'service_msg_battery', 'service_msg_tyre', 'service_msg_general', 'due_msg', 'due_msg_ta'] as $k) {
             save_setting($k, trim(post($k)));
         }
         flash('Message templates saved.');
@@ -261,12 +262,14 @@ $roleName = array_column($roles, 'name', 'slug');
             <label class="biz-card biz-spares" for="layModern"><i class="bi bi-palette"></i><strong>Modern (blue)</strong><small>Coloured header, boxes for buyer and details, GST table and totals box.</small></label>
           </div>
           <div class="form-text">Saved bills are re-made in the new design the next time they are opened.</div></div>
-        <div class="col-md-6"><label class="form-label">Bill language (PDF bills and receipts)</label>
+        <div class="col-md-6"><label class="form-label">Language for customers (bills, receipts, statements, WhatsApp messages)</label>
           <select class="form-select" name="bill_lang">
             <option value="en" <?= bill_lang() === 'en' ? 'selected' : '' ?>>English</option>
             <option value="ta" <?= bill_lang() === 'ta' ? 'selected' : '' ?> translate="no">தமிழ் (Tamil)</option>
           </select>
-          <div class="form-text">Labels, totals and amount in words in Tamil. Customer and product names print as typed. Your own Declaration / Terms print as typed — type them in Tamil if you want.</div></div>
+          <div class="form-check form-switch mt-2"><input type="checkbox" class="form-check-input" role="switch" name="send_lang_ask" id="sendLangAsk" <?= setting('send_lang_ask', '1') !== '0' ? 'checked' : '' ?>>
+            <label class="form-check-label" for="sendLangAsk">Ask English / தமிழ் every time I send something to a customer</label></div>
+          <div class="form-text">Saved and printed bills use this language. When sending (WhatsApp bill, receipt picture, statement, due reminder) you can pick the other one for that customer — the Billora app follows the same setting. Labels, totals and amount in words in Tamil. Customer and product names print as typed. Your own Declaration / Terms print as typed — type them in Tamil if you want.</div></div>
         <?php if (serials_ready()): ?>
         <div class="col-12"><div class="form-check form-switch"><input type="checkbox" class="form-check-input" role="switch" name="serials_all_lines" id="snAll" <?= serials_all_lines() ? 'checked' : '' ?>>
           <label class="form-check-label fw-semibold" for="snAll"><i class="bi bi-upc-scan"></i> Serial number box on every product line</label>
@@ -337,6 +340,8 @@ $roleName = array_column($roles, 'name', 'slug');
       <div class="mb-3"><label class="form-label">Tyre reminder</label><textarea class="form-control" name="service_msg_tyre" rows="2"><?= $s('service_msg_tyre') ?></textarea></div>
       <div class="mb-3"><label class="form-label">General service reminder</label><textarea class="form-control" name="service_msg_general" rows="2"><?= $s('service_msg_general') ?></textarea></div>
       <div class="mb-3"><label class="form-label">Payment due reminder</label><textarea class="form-control" name="due_msg" rows="2"><?= $s('due_msg') ?></textarea></div>
+      <div class="mb-3"><label class="form-label" translate="no">Payment due reminder — தமிழ்</label><textarea class="form-control" name="due_msg_ta" rows="2" translate="no" placeholder="<?= e(DUE_MSG_TA) ?>"><?= $s('due_msg_ta') ?></textarea>
+        <div class="form-text">Sent when you pick தமிழ். Empty = the text shown in grey.</div></div>
       <button class="btn btn-primary">Save</button>
     </div></form>
   </div>
@@ -481,7 +486,7 @@ window.addEventListener('load', () => { const b = location.hash && document.quer
 <div class="modal fade" id="cropModal" tabindex="-1" data-bs-backdrop="static">
   <div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
     <div class="modal-header py-2"><h6 class="modal-title" id="cropTitle">Crop image</h6></div>
-    <div class="modal-body p-2" style="background:#f3f4f6">
+    <div class="modal-body p-2 preview-well" style="background:#f3f4f6">
       <div style="height:min(60vh,460px)"><img id="cropImg" alt="" style="display:block;max-width:100%"></div>
     </div>
     <div class="modal-footer py-2 justify-content-between">

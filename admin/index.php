@@ -218,7 +218,7 @@ function stat_card($label, $value, $sub = '', $icon = 'bi-cash', $color = 'var(-
               <td class="text-end" style="width:1%">
                 <?php if ((string) $c['phone'] !== ''): ?>
                 <a class="btn btn-sm btn-outline-success" target="_blank"
-                   href="<?= e(wa_link($c['phone'], strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => company_name(), '{amount}' => money($c['bal'])]))) ?>"><i class="bi bi-whatsapp"></i></a>
+                   href="<?= e(wa_link($c['phone'], due_message($c['name'], (float) $c['bal'], 'en'))) ?>" data-wa-ta="<?= e(wa_link($c['phone'], due_message($c['name'], (float) $c['bal'], 'ta'))) ?>"><i class="bi bi-whatsapp"></i></a>
                 <?php endif; ?>
               </td>
             </tr>
