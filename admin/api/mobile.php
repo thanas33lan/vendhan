@@ -185,6 +185,99 @@ function pdf_url(string $what, int $id, int $tid, string $from = '', string $to 
 
 function clean_date($v): string { return preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) && strtotime((string) $v) ? (string) $v : ''; }
 
+/** Shop details for pictures the app draws (receipt / statement image): logo as a data URI so the phone's canvas may use it. */
+function share_shop(): array
+{
+    require_once APP_ROOT . '/includes/invoice_pdf.php';   // pdf_image_uri()
+    $rel = (string) setting('company_logo', '');
+    return [
+        'name'    => company_name(),
+        'address' => trim(preg_replace('/\s+/', ' ', (string) setting('company_address', ''))),
+        'phone'   => (string) setting('company_phone', ''),
+        'gstin'   => (string) setting('company_gstin', ''),
+        'upi'     => trim((string) setting('upi_id', '')),
+        'logo'    => $rel !== '' ? pdf_image_uri(APP_ROOT . '/' . ltrim($rel, '/'), 260) : null,
+    ];
+}
+
+/**
+ * Dashboard charts for a date range (the app's period filter; default this month): totals, sales / collected / purchases
+ * trend (by day, or by month for long ranges), payment modes, GST / cash bills, top products, customers, suppliers, expenses.
+ * Each part only when the login may see it.
+ */
+function dashboard_range(string $from, string $to): array
+{
+    if ($from > $to) [$from, $to] = [$to, $from];
+    $P = ['f' => $from, 't' => $to];
+    $byMonth = (strtotime($to) - strtotime($from)) / 86400 > 62;
+    $buckets = [];
+    for ($t = strtotime($byMonth ? date('Y-m-01', strtotime($from)) : $from), $i = 0; $t <= strtotime($to) && $i < 400; $i++) {
+        if ($byMonth) { $buckets[date('Y-m', $t)] = date('M y', $t); $t = strtotime('+1 month', $t); }
+        else { $buckets[date('Y-m-d', $t)] = date('j M', $t); $t = strtotime('+1 day', $t); }
+    }
+    $fmt = $byMonth ? '%Y-%m' : '%Y-%m-%d';
+    $trend = function (string $sql, array $params) use ($buckets): array {
+        $got = [];
+        foreach (all($sql, $params) as $r) $got[$r['b']] = fnum($r['v']);
+        return array_map(fn($k) => $got[$k] ?? 0.0, array_keys($buckets));
+    };
+    $named = fn(array $rows) => array_map(fn($r) => ['name' => (string) ($r['name'] ?: '—'), 'v' => fnum($r['v'])] + (isset($r['id']) ? ['id' => (int) $r['id']] : []), $rows);
+    $R = ['from' => $from, 'to' => $to, 'by' => $byMonth ? 'month' : 'day', 'labels' => array_values($buckets)];
+
+    if (can('dashboard.view') || can('bills.view')) {
+        $s = one("SELECT COALESCE(SUM(total),0) total, COUNT(*) n, COALESCE(SUM(cgst+sgst+igst),0) gst,
+                         COALESCE(SUM(CASE WHEN invoice_type = 'gst' THEN total END),0) gst_bills, COALESCE(SUM(CASE WHEN invoice_type <> 'gst' THEN total END),0) cash_bills
+                  FROM invoices WHERE account_only = 0 AND invoice_date BETWEEN :f AND :t", $P);
+        $collected = (float) scalar("SELECT COALESCE(SUM(amount),0) FROM customer_payments WHERE account_only = 0 AND amount > 0 AND paid_on BETWEEN :f AND :t", $P)
+                   + (float) scalar("SELECT COALESCE(SUM(paid_amount),0) FROM invoices WHERE account_only = 0 AND invoice_date BETWEEN :f AND :t", $P);
+        $R['sales'] = [
+            'total' => fnum($s['total']), 'bills' => (int) $s['n'], 'gst' => fnum($s['gst']), 'collected' => fnum($collected),
+            'avg' => (int) $s['n'] ? fnum($s['total'] / $s['n']) : 0.0,
+            'types' => [['name' => 'GST bills', 'v' => fnum($s['gst_bills'])], ['name' => 'Cash bills', 'v' => fnum($s['cash_bills'])]],
+            'trend' => $trend("SELECT DATE_FORMAT(invoice_date,'$fmt') b, SUM(total) v FROM invoices WHERE account_only = 0 AND invoice_date BETWEEN :f AND :t GROUP BY b", $P),
+            'collected_trend' => $trend("SELECT b, SUM(v) v FROM (
+                    SELECT DATE_FORMAT(paid_on,'$fmt') b, amount v FROM customer_payments WHERE account_only = 0 AND amount > 0 AND paid_on BETWEEN :f AND :t
+                    UNION ALL SELECT DATE_FORMAT(invoice_date,'$fmt'), paid_amount FROM invoices WHERE account_only = 0 AND invoice_date BETWEEN :f2 AND :t2) x GROUP BY b",
+                    $P + ['f2' => $from, 't2' => $to]),
+            'modes' => $named(all("SELECT name, SUM(v) v FROM (
+                    SELECT CASE WHEN payment_mode IN ('', 'Credit') OR payment_mode IS NULL THEN 'Cash' WHEN payment_mode = 'Bank Transfer' THEN 'Bank' ELSE payment_mode END name, paid_amount v
+                      FROM invoices WHERE account_only = 0 AND paid_amount > 0 AND invoice_date BETWEEN :f AND :t
+                    UNION ALL SELECT CASE WHEN mode = 'Bank Transfer' THEN 'Bank' ELSE COALESCE(NULLIF(mode, ''), 'Cash') END, amount
+                      FROM customer_payments WHERE account_only = 0 AND amount > 0 AND paid_on BETWEEN :f2 AND :t2) x GROUP BY name ORDER BY v DESC",
+                    $P + ['f2' => $from, 't2' => $to])),
+            'items' => array_map(fn($r) => ['name' => $r['name'], 'v' => fnum($r['v']), 'q' => fqty($r['q'])],
+                all("SELECT ii.description name, SUM(ii.amount) v, SUM(ii.qty) q FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
+                     WHERE i.account_only = 0 AND i.invoice_date BETWEEN :f AND :t GROUP BY ii.description ORDER BY v DESC LIMIT 6", $P)),
+        ];
+        if (can('customers.view')) {
+            require_once APP_ROOT . '/includes/day_bill.php';
+            $R['sales']['customers'] = $named(all("SELECT c.id, c.name, SUM(i.total) v FROM invoices i JOIN customers c ON c.id = i.customer_id
+                     WHERE i.account_only = 0 AND i.invoice_date BETWEEN :f AND :t AND c.id <> :d GROUP BY c.id, c.name ORDER BY v DESC LIMIT 6", $P + ['d' => (int) direct_customer_id()]));
+        }
+        if (can('items.cost')) {   // gross profit: sales before GST − purchase price of what was sold (same as the Business Summary report)
+            $p = one("SELECT COALESCE(SUM(ii.taxable_amount),0) rev, COALESCE(SUM(ii.qty * COALESCE(it.purchase_price,0)),0) cost
+                      FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id LEFT JOIN items it ON it.id = ii.item_id
+                      WHERE i.account_only = 0 AND i.invoice_date BETWEEN :f AND :t", $P);
+            $R['sales']['profit'] = fnum($p['rev'] - $p['cost']);
+        }
+    }
+    if (can('purchases.view')) {
+        $R['purchases'] = [
+            'total' => fnum(scalar("SELECT COALESCE(SUM(total),0) FROM purchases WHERE bill_date BETWEEN :f AND :t", $P)),
+            'trend' => $trend("SELECT DATE_FORMAT(bill_date,'$fmt') b, SUM(total) v FROM purchases WHERE bill_date BETWEEN :f AND :t GROUP BY b", $P),
+            'suppliers' => $named(all("SELECT s.id, s.name, SUM(p.total) v FROM purchases p JOIN suppliers s ON s.id = p.supplier_id
+                     WHERE p.bill_date BETWEEN :f AND :t GROUP BY s.id, s.name ORDER BY v DESC LIMIT 6", $P)),
+        ];
+    }
+    if (can('expenses.view')) {
+        $R['expenses'] = [
+            'total' => fnum(scalar("SELECT COALESCE(SUM(amount),0) FROM expenses WHERE spent_on BETWEEN :f AND :t", $P)),
+            'cats'  => $named(all("SELECT category name, SUM(amount) v FROM expenses WHERE spent_on BETWEEN :f AND :t GROUP BY category ORDER BY v DESC LIMIT 6", $P)),
+        ];
+    }
+    return $R;
+}
+
 // ============================================================================================ actions
 $a = (string) ($_GET['a'] ?? '');
 try {
@@ -306,7 +399,9 @@ try {
              'lines' => array_map(fn($l) => ['name' => $l['description'], 'part' => $l['part_number'], 'hsn' => $l['hsn_code'], 'qty' => fqty($l['qty']),
                 'unit' => $l['unit'], 'rate' => $incl ? with_gst($l['rate'], $l['gst_rate']) : fnum($l['rate']), 'disc' => fnum($l['discount']),
                 'gst' => fnum($l['gst_rate']), 'amount' => fnum($l['amount'])], $lines),
-             'payments' => array_map(fn($p) => ['amount' => fnum($p['amount']), 'mode' => $p['mode'], 'date' => $p['paid_on'], 'note' => $p['note']], $pays)]);
+             'payments' => array_map(fn($p) => ['amount' => fnum($p['amount']), 'mode' => $p['mode'], 'date' => $p['paid_on'], 'note' => $p['note']], $pays),
+             'time' => $inv['created_at'] ? date('h:i A', strtotime($inv['created_at'])) : '',
+             'shop' => in('shop') ? share_shop() : null]);
 
     case 'item_prices':   // purchase / selling price of a product, typed including GST (same log as the website's item page)
         mobile_need('items.edit');
@@ -377,6 +472,7 @@ try {
             ];
         }
         if (can('items.view')) $d['stock'] = stock_counts();
+        $d['range'] = dashboard_range(clean_date(in('from')) ?: date('Y-m-01'), clean_date(in('to')) ?: today());
         out($d);
 
     // ------------------------------------------------------------------------- customers
@@ -418,6 +514,21 @@ try {
         out(['ok' => true, 'from' => $from, 'to' => $to, 'opening' => $L['opening'], 'debit' => $L['debit'], 'credit' => $L['credit'], 'closing' => $L['closing'],
              'rows' => array_map(fn($r) => ['date' => $r['date'], 'type' => $r['type'], 'ref' => $r['ref'], 'text' => $r['particulars'],
                                             'invoice_id' => $r['invoice_id'], 'debit' => fnum($r['debit']), 'credit' => fnum($r['credit']), 'balance' => fnum($r['balance'])], $L['rows'])]);
+
+    case 'timeline':   // the WhatsApp statement picture (same as the website's due reminder): pending, each day's sales and payments, balance
+        mobile_need('customers.view');
+        $id = (int) in('id');
+        $c = one("SELECT id, name, phone, whatsapp FROM customers WHERE id = ?", [$id]);
+        if (!$c) fail('Customer not found.', 404);
+        $to = clean_date(in('to')) ?: today();
+        $from = clean_date(in('from'));
+        if ($from && $from > $to) [$from, $to] = [$to, $from];
+        $T = customer_timeline($id, $from, $to);
+        $T['all'] = !$from;
+        $phone = preg_replace('/\D+/', '', (string) ($c['whatsapp'] ?: $c['phone']));
+        if (strlen($phone) === 10) $phone = '91' . $phone;
+        out(['ok' => true, 'tl' => $T, 'customer' => $c['name'], 'phone' => (string) ($c['whatsapp'] ?: $c['phone']),
+             'wa' => strlen($phone) >= 11 ? $phone : '', 'today' => today(), 'shop' => share_shop()]);
 
     case 'customer_save':
         $id = (int) in('id');

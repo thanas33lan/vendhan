@@ -219,3 +219,33 @@ svg.i.sm { width: 16px; height: 16px; } svg.i.big { width: 54px; height: 54px; }
 .dl2 .btn { padding: 14px 8px; font-size: 14px; flex-direction: column; gap: 4px; }
 .dl2 .btn small { font-weight: 500; opacity: .75; font-size: 11px; }
 .dl2 + .dl2 { margin-top: 8px; }
+
+/* ---------- 1.4: dashboard period + charts, pictures for WhatsApp */
+.chips.period { margin-top: 10px; }
+.chips.period .chip { display: inline-flex; align-items: center; gap: 4px; }
+.top .icon-btn + .icon-btn { margin-left: -4px; }
+svg.chart .ln { fill: none; stroke: #f59e0b; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+svg.chart .dot { fill: #f59e0b; }
+.lg2 { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+.lg2 span { display: inline-flex; align-items: center; gap: 5px; }
+.lg2 .sq { width: 10px; height: 10px; border-radius: 3px; background: var(--brand); }
+.lg2 .ln { width: 14px; height: 3px; border-radius: 2px; background: #f59e0b; }
+.donut { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 14px; align-items: center; }
+.donut svg { width: 120px; height: 120px; }
+.donut circle { fill: none; stroke-width: 20; }
+.donut .dt { font-size: 15px; font-weight: 700; fill: var(--text); }
+.donut .ds { font-size: 10px; fill: var(--muted); }
+.donut .dl > div { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 4px 0; font-size: 13px; }
+.donut .dl i { width: 10px; height: 10px; border-radius: 3px; display: block; }
+.donut .dl .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.donut .dl .v { font-weight: 600; text-align: right; }
+.donut .dl small { display: block; font-weight: 400; color: var(--muted); font-size: 11px; }
+.hb small { font-size: 12px; }
+.toggles label { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 2px; border-top: 1px solid var(--line); }
+.toggles label:first-child { border-top: 0; }
+.toggles input { width: 22px; height: 22px; accent-color: var(--brand); }
+.dates { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+img.pic { display: block; width: 100%; border-radius: 12px; box-shadow: var(--shadow); border: 1px solid var(--line); margin: 6px 0 12px; background: #fff; }
+.pv { min-height: 120px; }
+.sheet-acts { display: grid; gap: 8px; position: sticky; bottom: calc(-18px - var(--safe-bot)); background: var(--card); padding: 10px 0 4px; }
+.dates[hidden] { display: none; }

@@ -4,7 +4,7 @@ $NAV = 'dashboard';
 require_once dirname(__DIR__) . '/includes/header.php';
 
 $today = today();
-$R = date_range('today');                      // dashboard period (picker at the top)
+$R = date_range('month');                      // dashboard period (picker at the top): this month unless chosen
 $RP = [$R['sql_from'], $R['sql_to']];
 $rangeQs = http_build_query(['from' => $R['from'], 'to' => $R['to']]);
 
@@ -41,6 +41,78 @@ foreach (all("SELECT id, name, phone FROM customers") as $c) {
 usort($topPending, fn($a, $b) => $b['bal'] <=> $a['bal']);
 $topPending = array_slice($topPending, 0, 6);
 
+// ---------------------------------------------------------------- charts (follow the period; see the "Charts" menu to show / hide)
+require_once APP_ROOT . '/includes/report_kit.php';
+$todaySale = (float) scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE account_only = 0 AND invoice_date = ?", [$today]);
+$TR = $R;   // trend span: a single day shows the 14 days up to it
+if ($R['from'] && $R['from'] === $R['to']) $TR['from'] = date('Y-m-d', strtotime($R['to'] . ' -13 days'));
+$firstBill = (string) scalar("SELECT MIN(invoice_date) FROM invoices WHERE account_only = 0") ?: $today;
+$by = rk_group($TR);
+$buckets = rk_buckets($TR, $by, $firstBill);
+$TP = [$TR['from'] ?: '1000-01-01', $R['sql_to']];
+$bk = rk_bucket_sql('invoice_date', $by);
+$trendSales = rk_series($buckets, all("SELECT $bk b, SUM(total) v FROM invoices WHERE account_only = 0 AND invoice_date BETWEEN ? AND ? GROUP BY b", $TP), ['v' => 'Sales'])[0]['data'];
+$trendColl  = rk_series($buckets, all("SELECT b, SUM(v) v FROM (
+        SELECT " . rk_bucket_sql('paid_on', $by) . " b, amount v FROM customer_payments WHERE account_only = 0 AND amount > 0 AND paid_on BETWEEN ? AND ?
+        UNION ALL SELECT $bk, paid_amount FROM invoices WHERE account_only = 0 AND invoice_date BETWEEN ? AND ?) x GROUP BY b", [...$TP, ...$TP]), ['v' => 'Collected'])[0]['data'];
+
+// last 12 months: sales, purchases, expenses
+$m12 = [];
+for ($i = 11; $i >= 0; $i--) { $t = strtotime(date('Y-m-01') . " -$i months"); $m12[date('Y-m', $t)] = date('M y', $t); }
+$m12From = array_key_first($m12) . '-01';
+$m12Series = function (string $sql) use ($m12, $m12From): array {
+    $got = [];
+    foreach (all($sql, [$m12From]) as $r) $got[$r['b']] = round((float) $r['v'], 2);
+    return array_map(fn($k) => $got[$k] ?? 0, array_keys($m12));
+};
+$y12Sales = $m12Series("SELECT DATE_FORMAT(invoice_date,'%Y-%m') b, SUM(total) v FROM invoices WHERE account_only = 0 AND invoice_date >= ? GROUP BY b");
+$y12Purch = $m12Series("SELECT DATE_FORMAT(bill_date,'%Y-%m') b, SUM(total) v FROM purchases WHERE bill_date >= ? GROUP BY b");
+$y12Exp   = $m12Series("SELECT DATE_FORMAT(spent_on,'%Y-%m') b, SUM(amount) v FROM expenses WHERE spent_on >= ? GROUP BY b");
+
+$modes = all("SELECT name, ROUND(SUM(v), 2) v FROM (
+        SELECT CASE WHEN payment_mode IN ('', 'Credit') OR payment_mode IS NULL THEN 'Cash' WHEN payment_mode = 'Bank Transfer' THEN 'Bank' ELSE payment_mode END name, paid_amount v
+          FROM invoices WHERE account_only = 0 AND paid_amount > 0 AND invoice_date BETWEEN ? AND ?
+        UNION ALL SELECT CASE WHEN mode = 'Bank Transfer' THEN 'Bank' ELSE COALESCE(NULLIF(mode, ''), 'Cash') END, amount
+          FROM customer_payments WHERE account_only = 0 AND amount > 0 AND paid_on BETWEEN ? AND ?) x GROUP BY name ORDER BY v DESC", [...$RP, ...$RP]);
+$types = one("SELECT COALESCE(SUM(CASE WHEN invoice_type = 'gst' THEN total END),0) g, COALESCE(SUM(CASE WHEN invoice_type <> 'gst' THEN total END),0) c
+              FROM invoices WHERE account_only = 0 AND invoice_date BETWEEN ? AND ?", $RP);
+$topItems = all("SELECT ii.description name, ROUND(SUM(ii.amount), 2) v, SUM(ii.qty) q FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
+                 WHERE i.account_only = 0 AND i.invoice_date BETWEEN ? AND ? GROUP BY ii.description ORDER BY v DESC LIMIT 8", $RP);
+require_once APP_ROOT . '/includes/day_bill.php';
+$topCust = all("SELECT c.name, ROUND(SUM(i.total), 2) v FROM invoices i JOIN customers c ON c.id = i.customer_id
+                WHERE i.account_only = 0 AND i.invoice_date BETWEEN ? AND ? AND c.id <> ? GROUP BY c.id, c.name ORDER BY v DESC LIMIT 8", [...$RP, (int) direct_customer_id()]);
+$catRows = all("SELECT COALESCE(NULLIF(it.category, ''), 'Other') name, ROUND(SUM(ii.amount), 2) v FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
+                LEFT JOIN items it ON it.id = ii.item_id WHERE i.account_only = 0 AND i.invoice_date BETWEEN ? AND ? GROUP BY name ORDER BY v DESC", $RP);
+if (count($catRows) > 7) {   // biggest 6 + the rest together
+    $rest = array_sum(array_column(array_slice($catRows, 6), 'v'));
+    $catRows = [...array_slice($catRows, 0, 6), ['name' => 'Others', 'v' => round($rest, 2)]];
+}
+$expCats = all("SELECT category name, ROUND(SUM(amount), 2) v FROM expenses WHERE spent_on BETWEEN ? AND ? GROUP BY category ORDER BY v DESC LIMIT 8", $RP);
+$stockSt = one("SELECT SUM(stock_qty > 0 AND stock_qty > reorder_level) ok, SUM(stock_qty > 0 AND stock_qty <= reorder_level) low, SUM(stock_qty <= 0) out_ FROM items WHERE active = 1");
+$hours = array_fill(8, 14, 0);   // 8 AM – 9 PM, other hours added when there are bills
+foreach (all("SELECT HOUR(created_at) h, COUNT(*) n FROM invoices WHERE account_only = 0 AND invoice_date BETWEEN ? AND ? AND TIME(created_at) <> '00:00:00' GROUP BY h", $RP) as $r) $hours[(int) $r['h']] = (int) $r['n'];
+ksort($hours);
+$hourLabels = array_map(fn($h) => date('g A', mktime($h, 0, 0)), array_keys($hours));
+$wdNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+$weekdays = array_fill(0, 7, 0);
+foreach (all("SELECT WEEKDAY(invoice_date) d, SUM(total) v FROM invoices WHERE account_only = 0 AND invoice_date BETWEEN ? AND ? GROUP BY d", $RP) as $r) $weekdays[(int) $r['d']] = round((float) $r['v'], 2);
+
+// shop at a glance
+$glance = one("SELECT COUNT(*) n, COUNT(DISTINCT NULLIF(brand, '')) brands, COUNT(DISTINCT NULLIF(category, '')) cats,
+                      COALESCE(SUM(CASE WHEN stock_qty > 0 THEN stock_qty * purchase_price END), 0) cost, COALESCE(SUM(CASE WHEN stock_qty > 0 THEN stock_qty * sale_price END), 0) worth
+               FROM items WHERE active = 1");
+$custN = (int) scalar("SELECT COUNT(*) FROM customers WHERE active = 1");
+$suppN = (int) scalar("SELECT COUNT(*) FROM suppliers WHERE active = 1");
+$fyFrom = substr(fin_year_full($today), 0, 4) . '-04-01';
+$fySale = (float) scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE account_only = 0 AND invoice_date >= ?", [$fyFrom]);
+$fyBills = (int) scalar("SELECT COUNT(*) FROM invoices WHERE account_only = 0 AND invoice_date >= ?", [$fyFrom]);
+
+/** One chart column for the dashboard (hidden / shown from the "Charts" menu). */
+function dash_chart(string $key, string $cols, string $title, string $hint = ''): void
+{
+    echo '<div class="' . e($cols) . ' dash-chart" data-dash="' . e($key) . '" data-title="' . e($title) . '">' . rk_chart('ch_' . $key, $title, $hint) . '</div>';
+}
+
 function stat_card($label, $value, $sub = '', $icon = 'bi-cash', $color = 'var(--brand)') {
     echo '<div class="col-6 col-lg-3"><div class="card stat-card h-100" style="border-left-color:' . $color . '"><div class="card-body">';
     echo '<div class="stat-label">' . e($label) . '</div>';
@@ -53,13 +125,21 @@ function stat_card($label, $value, $sub = '', $icon = 'bi-cash', $color = 'var(-
   <h4 class="mb-0">Dashboard <span class="text-muted fs-6">· <?= date('D, d-M-Y') ?></span></h4>
   <div class="d-flex align-items-end gap-2">
     <form class="row g-2 align-items-end"><?= date_range_field($R, 'Period') ?></form>
+    <div class="dropdown">
+      <button class="btn btn-outline-primary dropdown-toggle" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"><i class="bi bi-bar-chart"></i> Charts</button>
+      <div class="dropdown-menu dropdown-menu-end p-2" id="dashMenu" style="min-width:240px">
+        <div class="small text-muted px-1 pb-1">Show on the dashboard (saved in this browser)</div>
+        <div id="dashToggles"></div>
+        <div class="d-flex gap-2 pt-2 border-top mt-1"><button type="button" class="btn btn-sm btn-light flex-fill" data-dash-all="1">Show all</button><button type="button" class="btn btn-sm btn-light flex-fill" data-dash-all="0">Hide all</button></div>
+      </div>
+    </div>
     <a href="<?= url('admin/invoices/edit.php') ?>" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New Bill</a>
   </div>
 </div>
 
 <div class="row g-3 mb-1">
   <?php
-  stat_card('Sale', inr($sale), "$bills bill(s) · GST " . inr($gstRange), 'bi-receipt', '#0d4b8f');
+  stat_card('Sale', inr($sale), "$bills bill(s) · GST " . inr($gstRange) . ($R['from'] === $today && $R['to'] === $today ? '' : ' · today ' . inr($todaySale)), 'bi-receipt', '#0d4b8f');
   stat_card('Collected', inr($collected), 'cash + part payments', 'bi-wallet2', '#1e7e34');
   stat_card('Purchases', inr($purchase), "$purchaseN bill(s)", 'bi-truck', '#6f42c1');
   stat_card('Expenses', inr($expense), '', 'bi-cash-stack', '#c0392b');
@@ -71,6 +151,33 @@ function stat_card($label, $value, $sub = '', $icon = 'bi-cash', $color = 'var(-
   stat_card("Supplier Dues", inr($suppPending), 'to pay', 'bi-building', '#b45309');
   stat_card("Low Stock Items", $lowStockCount, 'at / below reorder level', 'bi-box-seam', '#c0392b');
   stat_card("Service Reminders", $dueRemCount, 'due within 7 days', 'bi-whatsapp', '#1e7e34');
+  ?>
+</div>
+
+<div class="row g-3 mb-4 dash-glance">
+  <div class="col-6 col-lg-3"><div class="card h-100 mb-0"><div class="card-body d-flex gap-3 align-items-center"><span class="glance-ic" style="--c:#0ea5e9"><i class="bi bi-box-seam"></i></span>
+    <div><div class="stat-label">Products</div><div class="fs-5 fw-bold"><?= number_format((int) $glance['n']) ?></div><div class="small text-muted"><?= (int) $glance['brands'] ?> brands · <?= (int) $glance['cats'] ?> categories</div></div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card h-100 mb-0"><div class="card-body d-flex gap-3 align-items-center"><span class="glance-ic" style="--c:#8b5cf6"><i class="bi bi-safe2"></i></span>
+    <div><div class="stat-label">Stock value</div><div class="fs-5 fw-bold"><?= can('items.cost') ? inr($glance['cost']) : inr($glance['worth']) ?></div><div class="small text-muted"><?= can('items.cost') ? 'at cost · ' . inr($glance['worth']) . ' at selling price' : 'at selling price (before GST)' ?></div></div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card h-100 mb-0"><div class="card-body d-flex gap-3 align-items-center"><span class="glance-ic" style="--c:#22c55e"><i class="bi bi-people"></i></span>
+    <div><div class="stat-label">Customers · Suppliers</div><div class="fs-5 fw-bold"><?= number_format($custN) ?> · <?= number_format($suppN) ?></div><div class="small text-muted">active accounts</div></div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card h-100 mb-0"><div class="card-body d-flex gap-3 align-items-center"><span class="glance-ic" style="--c:#f59e0b"><i class="bi bi-graph-up-arrow"></i></span>
+    <div><div class="stat-label">This financial year</div><div class="fs-5 fw-bold"><?= inr($fySale) ?></div><div class="small text-muted"><?= number_format($fyBills) ?> bills since <?= date('d-M-Y', strtotime($fyFrom)) ?></div></div></div></div></div>
+</div>
+
+<div class="row g-3 mb-4">
+  <?php
+  dash_chart('trend', 'col-lg-8', 'Sales vs collected', $R['from'] && $R['from'] === $R['to'] ? '· last 14 days' : '· by ' . $by);
+  dash_chart('modes', 'col-lg-4', 'Payment modes', '· money received');
+  dash_chart('year', 'col-lg-8', 'Sales, purchases & expenses', '· last 12 months');
+  dash_chart('types', 'col-lg-4', 'GST / cash bills');
+  dash_chart('items', 'col-lg-6', 'Top products', '· by sale amount');
+  dash_chart('customers', 'col-lg-6', 'Top customers', '· walk-in left out');
+  dash_chart('cats', 'col-lg-4', 'Sales by category');
+  dash_chart('expenses', 'col-lg-4', 'Expenses by category');
+  dash_chart('stock', 'col-lg-4', 'Stock status', '· products');
+  dash_chart('hours', 'col-lg-6', 'Busy hours', '· bills by time of day');
+  dash_chart('weekdays', 'col-lg-6', 'Sales by day of the week');
   ?>
 </div>
 
@@ -170,4 +277,58 @@ function stat_card($label, $value, $sub = '', $icon = 'bi-cash', $color = 'var(-
 </div>
 <?php endif; ?>
 
-<?php require_once dirname(__DIR__) . '/includes/footer.php'; ?>
+<?php if (!can('reports.export')): ?><style>.rk-dl { display: none !important; }</style><?php endif; ?>
+<style>
+.glance-ic { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; flex: none; font-size: 1.35rem;
+  color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
+.dash-chart .rk-card { transition: box-shadow .2s; }
+</style>
+<?php
+$FOOT_JS = '<script>window.RK_META = ' . rk_json(['company' => company_name(), 'period' => $R['label'], 'report' => 'Dashboard']) . ';</script>' . rk_scripts() . '<script>
+(function () {
+  const KEY = "vendhan.dashHide";
+  let hide = []; try { hide = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) {}
+  const cols = [...document.querySelectorAll(".dash-chart")];
+  const box = document.getElementById("dashToggles");
+  const apply = () => { cols.forEach(c => c.classList.toggle("d-none", hide.includes(c.dataset.dash))); window.dispatchEvent(new Event("resize")); };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(hide)); } catch (e) {} };
+  box.innerHTML = cols.map(c => `<label class="dropdown-item d-flex align-items-center gap-2 rounded"><input type="checkbox" class="form-check-input m-0" value="${c.dataset.dash}" ${hide.includes(c.dataset.dash) ? "" : "checked"}> ${c.dataset.title.replace(/[<&]/g, "")}</label>`).join("");
+  box.addEventListener("change", e => { const v = e.target.value; hide = e.target.checked ? hide.filter(x => x !== v) : [...hide, v]; save(); apply(); });
+  document.querySelectorAll("[data-dash-all]").forEach(b => b.onclick = () => {
+    hide = b.dataset.dashAll === "1" ? [] : cols.map(c => c.dataset.dash); save();
+    box.querySelectorAll("input").forEach(i => i.checked = b.dataset.dashAll === "1"); apply();
+  });
+  apply();
+  const brand = getComputedStyle(document.documentElement).getPropertyValue("--brand").trim() || "#3a57e8";
+  const cats = ' . rk_json(array_values($buckets)) . ';
+  rkChart("ch_trend", "Sales vs collected", { chart: { type: "line", height: 320 }, stroke: { width: [0, 3], curve: "straight" }, markers: { size: [0, cats.length > 31 ? 0 : 3] },
+    colors: [brand, "#22c55e"], plotOptions: { bar: { columnWidth: "60%", borderRadius: 3 } },
+    series: [{ name: "Sales", type: "column", data: ' . rk_json($trendSales) . ' }, { name: "Collected", type: "line", data: ' . rk_json($trendColl) . ' }],
+    xaxis: { categories: cats, labels: { rotate: -45, hideOverlappingLabels: true } } });
+  rkChart("ch_modes", "Payment modes", { chart: { type: "donut", height: 320 }, valueLabel: "Received",
+    series: ' . rk_json(array_map(fn($m) => (float) $m['v'], $modes)) . ', labels: ' . rk_json(array_column($modes, 'name')) . ' });
+  rkChart("ch_year", "Sales, purchases & expenses", { chart: { type: "bar", height: 320 }, colors: [brand, "#0ea5e9", "#ef4444"],
+    plotOptions: { bar: { columnWidth: "70%", borderRadius: 3 } },
+    series: [{ name: "Sales", data: ' . rk_json($y12Sales) . ' }, { name: "Purchases", data: ' . rk_json($y12Purch) . ' }, { name: "Expenses", data: ' . rk_json($y12Exp) . ' }],
+    xaxis: { categories: ' . rk_json(array_values($m12)) . ' } });
+  rkChart("ch_types", "GST / cash bills", { chart: { type: "donut", height: 320 }, valueLabel: "Sales", colors: [brand, "#14b8a6"],
+    series: ' . rk_json([round((float) $types['g'], 2), round((float) $types['c'], 2)]) . ', labels: ["GST bills", "Cash bills"] });
+  rkChart("ch_items", "Top products", { chart: { type: "bar", height: 340 }, colors: ["#8b5cf6"], plotOptions: { bar: { horizontal: true, borderRadius: 3, barHeight: "65%" } },
+    series: [{ name: "Sales", data: ' . rk_json(array_map(fn($r) => (float) $r['v'], $topItems)) . ' }],
+    xaxis: { categories: ' . rk_json(array_map(fn($r) => mb_strimwidth($r['name'], 0, 34, '…'), $topItems)) . ', labels: { formatter: v => "₹" + Number(v).toLocaleString("en-IN", { notation: "compact" }) } }, yaxis: { labels: { formatter: v => v, maxWidth: 220 } } });
+  rkChart("ch_customers", "Top customers", { chart: { type: "bar", height: 340 }, colors: ["#f59e0b"], plotOptions: { bar: { horizontal: true, borderRadius: 3, barHeight: "65%" } },
+    series: [{ name: "Sales", data: ' . rk_json(array_map(fn($r) => (float) $r['v'], $topCust)) . ' }],
+    xaxis: { categories: ' . rk_json(array_map(fn($r) => mb_strimwidth($r['name'], 0, 34, '…'), $topCust)) . ', labels: { formatter: v => "₹" + Number(v).toLocaleString("en-IN", { notation: "compact" }) } }, yaxis: { labels: { formatter: v => v, maxWidth: 220 } } });
+  rkChart("ch_cats", "Sales by category", { chart: { type: "donut", height: 320 }, valueLabel: "Sales",
+    series: ' . rk_json(array_map(fn($r) => (float) $r['v'], $catRows)) . ', labels: ' . rk_json(array_column($catRows, 'name')) . ' });
+  rkChart("ch_expenses", "Expenses by category", { chart: { type: "donut", height: 320 }, valueLabel: "Spent",
+    series: ' . rk_json(array_map(fn($r) => (float) $r['v'], $expCats)) . ', labels: ' . rk_json(array_column($expCats, 'name')) . ' });
+  rkChart("ch_stock", "Stock status", { chart: { type: "donut", height: 320 }, money: false, colors: ["#22c55e", "#f59e0b", "#ef4444"], valueLabel: "Products",
+    series: ' . rk_json([(int) $stockSt['ok'], (int) $stockSt['low'], (int) $stockSt['out_']]) . ', labels: ["In stock", "Running low", "Out of stock"] });
+  rkChart("ch_hours", "Busy hours", { chart: { type: "area", height: 300 }, money: false, colors: ["#0ea5e9"], fill: { type: "gradient", gradient: { opacityFrom: .45, opacityTo: .05 } },
+    series: [{ name: "Bills", data: ' . rk_json(array_values($hours)) . ' }], xaxis: { categories: ' . rk_json($hourLabels) . ' } });
+  rkChart("ch_weekdays", "Sales by day of the week", { chart: { type: "bar", height: 300 }, colors: ["#14b8a6"], plotOptions: { bar: { columnWidth: "55%", borderRadius: 4, distributed: false } },
+    series: [{ name: "Sales", data: ' . rk_json($weekdays) . ' }], xaxis: { categories: ' . rk_json($wdNames) . ' } });
+})();
+</script>';
+require_once dirname(__DIR__) . '/includes/footer.php'; ?>

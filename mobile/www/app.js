@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.3.2';
+const APP_VERSION = '1.4.0';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 
@@ -49,7 +49,8 @@ const ICONS = {
   check: '<path d="M20 6L9 17l-5-5"/>', alert: '<path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
   bill: '<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
   minus: '<path d="M5 12h14"/>', trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
-  x: '<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>', shop: '<path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v2a3 3 0 01-6 0 3 3 0 01-6 0 3 3 0 01-6 0z"/><path d="M5 13v8h14v-8"/>',
+  x: '<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>', image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.8"/><path d="M21 15l-5-5L5 21"/>',
+  sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', shop: '<path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v2a3 3 0 01-6 0 3 3 0 01-6 0 3 3 0 01-6 0z"/><path d="M5 13v8h14v-8"/>',
 };
 const ic = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 
@@ -180,7 +181,266 @@ async function shareBill(id, fmt, btn) {
   } catch (e) { toast(e.message); }
   setTimeout(() => busy(btn, false), 1200);
 }
-window.shareDone = (ok, msg) => { if (!ok) toast(msg || 'Could not share the PDF'); };
+window.shareDone = (ok, msg) => { if (!ok) toast(msg || 'Could not share it'); };
+
+// ------------------------------------------------------------------ pictures for WhatsApp (receipt, statement) — drawn on the phone
+const PIC_FONT = 'system-ui, -apple-system, Roboto, "Noto Sans", "Noto Sans Tamil", sans-serif';
+const dlong = s => { const t = dmy(s); return t ? t.slice(0, -2) + s.slice(0, 4) : ''; };   // 02-Dec-2026
+const picMoney = (n, dp) => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: dp ?? 0, maximumFractionDigits: 2 });
+function loadImg(src) { return new Promise(res => { if (!src) return res(null); const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; }); }
+/** A tall scratch canvas + drawing helpers; done(y) crops it to the content and gives a PNG data URL. */
+function painter(W, maxH) {
+  const SC = Math.min(2, 30000 / maxH);   // stay under the canvas height limit
+  const cv = document.createElement('canvas'); cv.width = W * SC; cv.height = maxH * SC;
+  const g = cv.getContext('2d'); g.scale(SC, SC);
+  const P = {
+    g,
+    font: (w, px) => { g.font = `${w} ${px}px ${PIC_FONT}`; },
+    text: (t, x, y, align = 'left', color = '#1f2937') => { g.fillStyle = color; g.textAlign = align; g.fillText(t, x, y); },
+    fit: (t, max) => { t = String(t ?? ''); if (g.measureText(t).width <= max) return t; while (t.length > 1 && g.measureText(t + '…').width > max) t = t.slice(0, -1); return t + '…'; },
+    wrap: (t, max, lines = 2) => {
+      const out = []; let cur = '';
+      for (const w of String(t ?? '').split(/\s+/).filter(Boolean)) {
+        const tryS = cur ? cur + ' ' + w : w;
+        if (g.measureText(tryS).width <= max) cur = tryS; else { if (cur) out.push(cur); cur = w; }
+        if (out.length === lines) break;
+      }
+      if (out.length < lines && cur) out.push(cur);
+      if (out.length === lines && out.join(' ').length < String(t).trim().length) out[lines - 1] = P.fit(out[lines - 1] + '…', max);
+      return out.map(l => P.fit(l, max));
+    },
+    rrect: (x, y, w, h, r, fill, stroke) => {
+      g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+      g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+      if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = 1.5; g.stroke(); }
+    },
+    rule: (x1, x2, y, color = '#e5e7eb', dash) => { g.save(); g.strokeStyle = color; g.lineWidth = 1; if (dash) g.setLineDash([5, 4]); g.beginPath(); g.moveTo(x1, y); g.lineTo(x2, y); g.stroke(); g.restore(); },
+    done: y => { const out = document.createElement('canvas'); out.width = W * SC; out.height = Math.ceil(y * SC); out.getContext('2d').drawImage(cv, 0, 0); return out.toDataURL('image/png'); },
+  };
+  return P;
+}
+const accentHex = () => (S() && S().themes !== false ? ACCENTS[look.accent] : null) || ACCENTS.blue;
+
+/** Receipt picture of a bill (data from API "bill" with shop=1): shop, items, totals, paid / pending / balance. */
+async function receiptPicture(r) {
+  const b = r.bill, shop = r.shop || { name: S().shop.name }, gst = b.type === 'gst', W = 560, X = 26;
+  const P = painter(W, 1000 + r.lines.length * 70 + r.payments.length * 26);
+  const { g, font, text, fit, wrap, rrect, rule } = P, C = { ink: '#111827', mute: '#6b7280', brand: accentHex(), red: '#dc2626', green: '#15803d' };
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, 1e5);
+  g.fillStyle = C.brand; g.fillRect(0, 0, W, 8);
+  let y = 26;
+  const logo = await loadImg(shop.logo);
+  if (logo) { const hh = 62, ww = Math.min(170, logo.width * hh / logo.height); g.drawImage(logo, (W - ww) / 2, y, ww, hh); y += hh + 6; }
+  font('800', 24); y += 26; text(fit(shop.name, W - 2 * X), W / 2, y, 'center', C.ink);
+  font('400', 13);
+  for (const l of shop.address ? wrap(shop.address, W - 2 * X, 2) : []) { y += 19; text(l, W / 2, y, 'center', C.mute); }
+  const contact = [shop.phone && 'Ph: ' + shop.phone, gst && shop.gstin && 'GSTIN: ' + shop.gstin].filter(Boolean).join('  ·  ');
+  if (contact) { y += 19; text(fit(contact, W - 2 * X), W / 2, y, 'center', C.mute); }
+  y += 18; rule(X, W - X, y, '#cbd5e1', true);
+  font('700', 15); y += 26; text(b.receipt ? 'RECEIPT' : gst ? 'TAX INVOICE' : 'CASH BILL', W / 2, y, 'center', C.brand);
+  y += 26; font('600', 15); text('No: ' + b.no, X, y, 'left', C.ink);
+  font('400', 14); text(dlong(b.date) + (r.time ? '  ' + r.time : ''), W - X, y, 'right', C.mute);
+  y += 22; font('600', 15); text(fit('To: ' + b.customer, W - 2 * X - (b.phone ? 150 : 0)), X, y, 'left', C.ink);
+  if (b.phone) { font('400', 14); text(b.phone, W - X, y, 'right', C.mute); }
+  if (b.note) { y += 19; font('400', 13); text(fit(b.note, W - 2 * X), X, y, 'left', C.mute); }
+  y += 14; rule(X, W - X, y);
+  y += 20; font('600', 12); text('ITEM', X, y, 'left', C.mute); text('AMOUNT', W - X, y, 'right', C.mute);
+  y += 9; rule(X, W - X, y);
+  r.lines.forEach(l => {
+    font('600', 15);
+    for (const t of wrap(l.name, W - 2 * X, 2)) { y += 21; text(t, X, y, 'left', C.ink); }
+    y += 20; font('400', 13);
+    text(`${qty(l.qty)}${l.unit ? ' ' + l.unit : ''} × ${picMoney(l.rate, 2)}${l.disc ? ' − ' + picMoney(l.disc, 2) : ''}${gst ? '  ·  GST ' + (+l.gst) + '%' : ''}`, X, y, 'left', C.mute);
+    font('700', 15); text(picMoney(l.amount, 2), W - X, y, 'right', C.ink);
+    y += 10; rule(X, W - X, y, '#f1f5f9');
+  });
+  const kv = (l, v, color = C.ink, bold) => { y += 24; font(bold ? '700' : '400', 15); text(l, X, y, 'left', bold ? C.ink : C.mute); font(bold ? '700' : '600', 15); text(v, W - X, y, 'right', color); };
+  y += 4;
+  if (b.discount) kv('Discount', '− ' + picMoney(b.discount, 2));
+  if (gst) {
+    kv('Taxable value', picMoney(b.taxable, 2));
+    if (b.igst) kv('IGST', picMoney(b.igst, 2)); else { kv('CGST', picMoney(b.cgst, 2)); kv('SGST', picMoney(b.sgst, 2)); }
+  }
+  if (Math.abs(b.round) > 0.004) kv('Round off', (b.round > 0 ? '+ ' : '− ') + picMoney(Math.abs(b.round), 2));
+  y += 14; rrect(X, y, W - 2 * X, 56, 12, C.brand);
+  font('700', 18); text('TOTAL', X + 18, y + 35, 'left', '#fff'); font('800', 26); text(picMoney(b.total, 2), W - X - 18, y + 37, 'right', '#fff');
+  y += 58;
+  kv('Total paid' + (b.mode && b.mode !== 'Credit' && b.paid > 0 ? ' (' + (b.mode === 'Bank Transfer' ? 'Bank' : b.mode) + ')' : ''), picMoney(b.paid, 2), C.green);
+  kv('Pending amount', picMoney(b.due, 2), b.due > 0.5 ? C.red : C.ink);
+  if (b.balance !== null && b.balance !== undefined) kv(b.balance < -0.5 ? 'Advance with us' : 'Balance amount (all bills)', picMoney(Math.abs(b.balance), 2), b.balance > 0.5 ? C.red : C.green, true);
+  y += 16; rule(X, W - X, y, '#cbd5e1', true);
+  if (b.due > 0.5 && shop.upi) { y += 26; font('600', 14); text('Pay by UPI: ' + shop.upi, W / 2, y, 'center', C.ink); }
+  y += 28; font('600', 16); text('Thank you! Visit again.', W / 2, y, 'center', C.ink);
+  y += 20; font('400', 11); text('Generated ' + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', '#9ca3af');
+  return P.done(y + 18);
+}
+
+/** Receipt as a picture: preview, then WhatsApp (the customer's chat when the number is known); PDF still one tap away. */
+async function receiptImageSheet(id, btn) {
+  busy(btn, true, 'Preparing…');
+  let r, sh, url;
+  try {
+    [r, sh] = await Promise.all([api('bill', { id, shop: 1 }), post('bill_share', { id, fmt: 'receipt' })]);
+    url = await receiptPicture(r);
+  } catch (e) { toast(e.message); return busy(btn, false); }
+  busy(btn, false);
+  const file = sh.file.replace(/\.pdf$/i, '') + '.png';
+  const card = sheet(`<h3>Receipt picture</h3><img class="pic" src="${url}" alt="Receipt ${esc(r.bill.no)}">
+    <div class="sheet-acts"><button class="btn wa" id="si">${ic('chat')}Send picture on WhatsApp</button>
+    <button class="btn light" id="sp">${ic('file')}Send as PDF instead</button></div>`);
+  $('#si', card).onclick = () => sharePicture(url, file, sh.text, sh.phone);
+  $('#sp', card).onclick = e => shareBill(id, 'receipt', e.currentTarget);
+}
+
+/** Hands a picture to WhatsApp (app) — in a browser: the share menu, else download + wa.me. */
+async function sharePicture(dataUrl, file, text, phone) {
+  if (window.BilloraNative && window.BilloraNative.shareImage) { window.BilloraNative.shareImage(dataUrl, file, text || '', phone || ''); toast('Opening WhatsApp…'); return; }
+  try {
+    const blob = await (await fetch(dataUrl)).blob(), f = new File([blob], file, { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], text }); return; }
+  } catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = dataUrl; a.download = file; document.body.appendChild(a); a.click(); a.remove();
+  window.open('https://wa.me/' + (phone || '') + '?text=' + encodeURIComponent(text || ''), '_system');
+}
+
+// ---------- statement picture (same as the website's "Send Due Reminder" image): pending, each day's sales / payments, balance
+const STMT_MAX_EVENTS = 120;   // long periods: the latest entries; earlier ones go into the pending amount
+function stmtCut(t) {
+  if (t.events.length <= STMT_MAX_EVENTS) return t;
+  let start = t.events.length - STMT_MAX_EVENTS;
+  const firstDay = t.events[start].date;
+  while (start < t.events.length && t.events[start].date === firstDay && start > 0 && t.events[start - 1].date === firstDay) start++;
+  if (start >= t.events.length) start = t.events.length - STMT_MAX_EVENTS;
+  const ev = t.events.slice(start), prev = t.events[start - 1];
+  const sum = k => Math.round(ev.filter(e => e.kind === k).reduce((a, e) => a + e.amount, 0) * 100) / 100;
+  return { ...t, from: ev[0].date, all: false, cut: true, opening: prev.due, events: ev, sales: sum('sale'), received: sum('received') };
+}
+const stmtOneDay = t => t.from === t.to;
+const stmtPeriod = (t, today) => !t.from ? 'Up to ' + dlong(t.to) : stmtOneDay(t) ? (t.to === today ? 'Today' : dlong(t.to)) : `${dlong(t.from)} to ${dlong(t.to)}`;
+function stmtMessage(d) {
+  const t = d.tl, one = stmtOneDay(t), shop = d.shop, m = n => picMoney(n);
+  const L = [`Dear ${d.customer},`, `Account update from ${shop.name} (${stmtPeriod(t, d.today)}):`, '', `${t.all ? 'Opening balance' : 'Pending amount'}: ${m(t.opening)}`];
+  if (t.sales) L.push(`${one && t.to === d.today ? "Today's" : t.all ? 'Total' : 'New'} sales: ${m(t.sales)}`);
+  if (t.received) L.push(`Received: ${m(t.received)}`);
+  L.push(t.balance > 0.5 ? `*Balance due: ${m(t.balance)}*` : t.balance < -0.5 ? `Advance with us: ${m(-t.balance)}` : 'No balance due. Thank you!');
+  if (t.balance > 0.5) { L.push('', 'Kindly pay the balance at the earliest.'); if (shop.upi) L.push(`UPI: ${shop.upi}`); }
+  L.push('', `— ${shop.name}${shop.phone ? ', ' + shop.phone : ''}`);
+  return L.join('\n');
+}
+async function statementPicture(d) {
+  const t = stmtCut(d.tl), shop = d.shop, W = 720, X = 28, m = n => picMoney(n);
+  const C = { ink: '#1f2937', mute: '#6b7280', line: '#e5e7eb', brand: accentHex(), red: '#dc2626', green: '#15803d', greenBg: '#e9f7ef', greenBd: '#bfe5cc',
+              orange: '#c2410c', orangeBg: '#fff3ea', orangeBd: '#fbd5b5', bg: '#f4f6fb' };
+  const dayLabel = day => {
+    if (day === d.today) return 'Today';
+    const y = new Date(d.today + 'T00:00:00Z'); y.setUTCDate(y.getUTCDate() - 1);
+    if (day === y.toISOString().slice(0, 10)) return 'Yesterday';
+    return new Date(day + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short' }) + ', ' + dlong(day);
+  };
+  const maxH = 1400 + t.events.length * 150 + new Set(t.events.map(e => e.date)).size * 60;
+  const P = painter(W, maxH), { g, font, text, fit, wrap, rrect } = P;
+  const logo = await loadImg(shop.logo);
+  g.fillStyle = C.bg; g.fillRect(0, 0, W, maxH);
+  g.fillStyle = C.brand; g.fillRect(0, 0, W, 104);
+  let hx = X;
+  if (logo) { const hh = 64, ww = Math.min(130, logo.width * hh / logo.height); rrect(X - 4, 16, ww + 8, hh + 8, 8, '#fff'); g.drawImage(logo, X, 20, ww, hh); hx = X + ww + 18; }
+  font('700', 26); text(fit(shop.name, W - hx - X), hx, 50, 'left', '#fff');
+  font('400', 14); text(fit([shop.address, shop.phone && 'Ph: ' + shop.phone].filter(Boolean).join(' · '), W - hx - X), hx, 78, 'left', 'rgba(255,255,255,.85)');
+  let y = 104;
+  g.fillStyle = '#fff'; g.fillRect(0, y, W, 70);
+  font('700', 21); text(fit(d.customer, W - 2 * X - 220), X, y + 32, 'left', C.ink);
+  font('400', 14); text(d.phone ? 'Ph: ' + d.phone : '', X, y + 54, 'left', C.mute);
+  font('600', 15); text(!t.from ? 'Up to ' + dlong(t.to) : stmtOneDay(t) ? dlong(t.to) : dlong(t.from) + ' – ' + dlong(t.to), W - X, y + 32, 'right', C.mute);
+  font('400', 13); text('Account update', W - X, y + 54, 'right', C.mute);
+  y += 70; g.fillStyle = C.line; g.fillRect(0, y, W, 1);
+  y += 18; rrect(X, y, W - 2 * X, 58, 10, '#fff', C.line);
+  font('600', 18); text(t.all ? 'Opening balance' : t.cut ? 'Pending before ' + dlong(t.from) : 'Pending amount', X + 18, y + 36, 'left', C.ink);
+  font('800', 22); text(m(t.opening), W - X - 18, y + 37, 'right', t.opening > 0.5 ? C.red : C.green);
+  y += 58;
+  const bw = 400, inner = bw - 36;
+  let day = null;
+  if (!t.events.length) { y += 44; font('italic 400', 16); text('No sales or payments in this period', W / 2, y, 'center', C.mute); y += 10; }
+  for (const e of t.events) {
+    if (e.date !== day) {
+      day = e.date; y += 26;
+      font('600', 14); const lbl = dayLabel(day), lw = g.measureText(lbl).width + 30;
+      rrect(W / 2 - lw / 2, y, lw, 28, 14, '#dfe3ee'); text(lbl, W / 2, y + 19, 'center', '#374151'); y += 28;
+    }
+    const sale = e.kind === 'sale';
+    font('400', 16); const lines = e.note ? wrap(e.note, inner, 2) : [];
+    const bh = 58 + lines.length * 22, bx = sale ? W - X - bw : X;
+    y += 16;
+    rrect(bx, y, bw, bh, 12, sale ? C.orangeBg : C.greenBg, sale ? C.orangeBd : C.greenBd);
+    font('800', 26); text((sale ? '↑ ' : '↓ ') + m(e.amount), bx + 18, y + 38, 'left', sale ? C.orange : C.green);
+    font('600', 12); text(sale ? 'SALE' : 'RECEIVED', bx + bw - 16, y + 22, 'right', sale ? C.orange : C.green);
+    if (e.time) { font('400', 13); text(e.time, bx + bw - 16, y + 40, 'right', C.mute); }
+    font('400', 16); lines.forEach((l, i) => text(l, bx + 18, y + 66 + i * 22, 'left', '#374151'));
+    y += bh;
+    font('600', 15); text(m(e.due) + (e.due < -0.5 ? ' Advance' : ' Due'), sale ? W - X - 6 : X + 6, y + 22, sale ? 'right' : 'left', e.due > 0.5 ? C.mute : C.green);
+    y += 28;
+  }
+  y += 24; rrect(X, y, W - 2 * X, 110, 12, '#fff', C.line);
+  const one = stmtOneDay(t), days = t.from ? Math.round((new Date(t.to) - new Date(t.from)) / 864e5) + 1 : 0;
+  const salesLbl = one && t.to === d.today ? "Today's sales" : one ? 'Sales' : t.all ? 'Total sales' : 'Sales (' + days + ' days)';
+  font('500', 18); text(salesLbl, X + 18, y + 40, 'left', C.ink); font('700', 19); text('+ ' + m(t.sales), W - X - 18, y + 40, 'right', C.orange);
+  g.fillStyle = C.line; g.fillRect(X + 18, y + 56, W - 2 * X - 36, 1);
+  font('500', 18); text('Received', X + 18, y + 88, 'left', C.ink); font('700', 19); text('− ' + m(t.received), W - X - 18, y + 88, 'right', C.green);
+  y += 126;
+  const due = t.balance > 0.5, adv = t.balance < -0.5;
+  rrect(X, y, W - 2 * X, 84, 12, due ? C.red : C.green);
+  font('600', 20); text(due ? 'Balance Due' : adv ? 'Advance with us' : 'No balance due', X + 22, y + 52, 'left', '#fff');
+  font('800', 34); text(m(Math.abs(t.balance)), W - X - 22, y + 55, 'right', '#fff');
+  y += 118; font('500', 16);
+  text(due ? (shop.upi ? 'Pay by UPI: ' + shop.upi : 'Kindly pay the balance at the earliest.') : 'Thank you for your business!', W / 2, y, 'center', '#374151');
+  y += 24; font('400', 12); text('Generated on ' + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', '#9ca3af');
+  return P.done(y + 22);
+}
+
+/** Statement picture for WhatsApp: last 7 days by default, other periods / own dates on top; PDF of the same period below. */
+function statementSheet(c) {
+  let period = '7', seq = 0, cur = null;
+  const card = sheet(`<h3>Statement picture</h3>
+    <div class="chips">${chipGroup('sp', [['1', 'Today'], ['3', '3 days'], ['7', '7 days'], ['30', '30 days'], ['month', 'This month'], ['last', 'Last month'], ['all', 'All'], ['custom', 'Dates…']], period)}</div>
+    <div class="dates" id="cus" hidden><label class="field"><span>From</span><input type="date" id="f1" data-nofocus="1"></label>
+      <label class="field"><span>To</span><input type="date" id="f2" data-nofocus="1" max="${ymd(new Date())}"></label></div>
+    <div id="pv" class="pv"><div class="spin"></div></div>
+    <div class="sheet-acts"><button class="btn wa" id="si" disabled>${ic('chat')}Send on WhatsApp</button>
+    <button class="btn light" id="sp">${ic('file')}Statement PDF (same dates)</button></div>`);
+  const range = () => {
+    const n = new Date(), t = ymd(n);
+    if (/^\d+$/.test(period)) return [ymd(new Date(n.getFullYear(), n.getMonth(), n.getDate() - (+period - 1))), t];
+    if (period === 'custom') { const a = $('#f1', card).value, b = $('#f2', card).value || t; return a && a > b ? [b, a] : [a, b]; }
+    if (period === 'all') return ['', t];
+    const [f, to] = periodRange(period); return [f, to || t];
+  };
+  const load = async () => {
+    const my = ++seq, pv = $('#pv', card), [from, to] = range();
+    $('#si', card).disabled = true;
+    pv.innerHTML = '<div class="spin"></div>';
+    try {
+      const d = await api('timeline', { id: c.id, from, to });
+      const url = await statementPicture(d);
+      if (my !== seq) return;
+      cur = { url, d, from, to };
+      pv.innerHTML = `<img class="pic" src="${url}" alt="Statement">${d.tl.events.length > STMT_MAX_EVENTS ? `<p class="small muted">Long period: the picture shows the latest ${STMT_MAX_EVENTS} entries. The PDF has all.</p>` : ''}`;
+      $('#si', card).disabled = false;
+    } catch (e) { if (my === seq) showError(pv, e, load); }
+  };
+  wireChips(card, (k, v) => {
+    period = v;
+    $('#cus', card).hidden = v !== 'custom';
+    if (v === 'custom') { $('#f1', card).value ||= ymd(new Date(Date.now() - 6 * 864e5)); $('#f2', card).value ||= ymd(new Date()); }
+    load();
+  });
+  $('#f1', card).onchange = $('#f2', card).onchange = load;
+  $('#si', card).onclick = () => {
+    if (!cur) return;
+    const file = (c.name.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').toLowerCase() || 'customer') + '_statement_' + (cur.from || 'all') + '_to_' + cur.to + '.png';
+    sharePicture(cur.url, file, stmtMessage(cur.d), cur.d.wa);
+  };
+  $('#sp', card).onclick = e => { const [from, to] = range(); openPdf('stmt', +c.id, from, period === 'all' ? '' : to, e.currentTarget); };
+  load();
+}
 // ------------------------------------------------------------------ bottom sheet
 function sheet(html, onMount) {
   const sh = $('#sheet'), card = $('.sheet-card', sh);
@@ -228,33 +488,63 @@ function wireChips(el, onChange) {
 }
 
 // ------------------------------------------------------------------ charts (one series each, accent colour; tap a bar for its value)
-function barChart(points, label) {
-  const W = 320, H = 150, top = 18, bot = 22, n = points.length, max = Math.max(1, ...points.map(p => p.v));
+/** Bars (one series, accent colour) with an optional line on top (e.g. collected). Tap a bar for its values.
+ *  opts: { line: [numbers], lineLabel, mark: 'last' | 'max' } */
+function barChart(points, label, opts = {}) {
+  const W = 320, H = 150, top = 18, bot = 22, n = points.length, line = opts.line || null;
+  const max = Math.max(1, ...points.map(p => p.v), ...(line || []));
   const nice = (() => { const p = Math.pow(10, Math.floor(Math.log10(max))); return Math.ceil(max / p * 2) / 2 * p; })();
-  const slot = W / n, bw = Math.min(30, slot * 0.56), ch = H - top - bot;
+  const slot = W / Math.max(1, n), bw = Math.max(2, Math.min(30, slot * 0.6)), ch = H - top - bot;
+  const step = Math.ceil(n / 7);   // x labels that fit
+  const markAt = opts.mark === 'max' ? points.reduce((m, p, i) => p.v > points[m].v ? i : m, 0) : n - 1;
   let g = '';
   for (let i = 0; i <= 2; i++) { const y = top + ch - ch * i / 2; g += `<line class="grid" x1="0" x2="${W}" y1="${y}" y2="${y}"/>` + (i ? `<text class="ax" x="0" y="${y - 4}">${short(nice * i / 2)}</text>` : ''); }
   points.forEach((p, i) => {
-    const h = Math.max(p.v > 0 ? 3 : 0, ch * p.v / nice), x = slot * i + (slot - bw) / 2, y = top + ch - h, r = Math.min(4, h);
-    const last = i === n - 1;
-    g += h ? `<path class="bar ${last ? '' : ''}" d="M${x},${top + ch} V${y + r} q0,-${r} ${r},-${r} h${bw - 2 * r} q${r},0 ${r},${r} V${top + ch} Z"/>` : '';
-    g += `<text class="ax" x="${x + bw / 2}" y="${H - 6}" text-anchor="middle">${esc(p.m)}</text>`;
-    if (last && p.v > 0) g += `<text class="val" x="${x + bw / 2}" y="${y - 5}" text-anchor="middle">${short(p.v)}</text>`;
-    g += `<rect class="hit" data-i="${i}" x="${slot * i}" y="0" width="${slot}" height="${H}"/>`;
+    const h = Math.max(p.v > 0 ? 3 : 0, ch * p.v / nice), x = slot * i + (slot - bw) / 2, y = top + ch - h, r = Math.min(4, h, bw / 2);
+    g += h ? `<path class="bar" data-i="${i}" d="M${x},${top + ch} V${y + r} q0,-${r} ${r},-${r} h${bw - 2 * r} q${r},0 ${r},${r} V${top + ch} Z"/>` : '';
+    if (i % step === 0) g += `<text class="ax" x="${x + bw / 2}" y="${H - 6}" text-anchor="middle">${esc(p.m)}</text>`;
+    if (i === markAt && p.v > 0 && !line) g += `<text class="val" x="${Math.min(W - 16, Math.max(16, x + bw / 2))}" y="${y - 5}" text-anchor="middle">${short(p.v)}</text>`;
   });
+  if (line) {
+    const pts = line.map((v, i) => `${slot * i + slot / 2},${top + ch - ch * v / nice}`).join(' ');
+    g += `<polyline class="ln" points="${pts}"/>` + (n <= 14 ? line.map((v, i) => `<circle class="dot" cx="${slot * i + slot / 2}" cy="${top + ch - ch * v / nice}" r="2.6"/>`).join('') : '');
+  }
+  points.forEach((p, i) => { g += `<rect class="hit" data-i="${i}" x="${slot * i}" y="0" width="${slot}" height="${H}"/>`; });
   const id = 'c' + Math.random().toString(36).slice(2, 8);
   setTimeout(() => {
     const svg = document.getElementById(id); if (!svg) return;
     const cap = svg.previousElementSibling;
-    const show = i => { cap.innerHTML = `<b>${esc(points[i].m)}</b> · ${esc(label)} ${inr(points[i].v)}`; svg.querySelectorAll('.bar').forEach((b, j) => b.classList.toggle('dim', j !== i)); };
+    const show = i => {
+      cap.innerHTML = `<b>${esc(points[i].m)}</b> · ${esc(label)} ${inr(points[i].v)}` + (line ? ` · ${esc(opts.lineLabel || '')} ${inr(line[i])}` : '');
+      svg.querySelectorAll('.bar').forEach(b => b.classList.toggle('dim', +b.dataset.i !== i));
+    };
     svg.addEventListener('click', e => { const r = e.target.closest('.hit'); if (r) show(+r.dataset.i); });
   });
-  return `<div class="chart-cap">Tap a bar to see its amount</div><svg id="${id}" class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)} by month">${g}</svg>`;
+  const legend = line ? `<div class="lg2"><span><i class="sq"></i>${esc(label)}</span><span><i class="ln"></i>${esc(opts.lineLabel || '')}</span></div>` : '';
+  return `${legend}<div class="chart-cap">Tap a bar to see its amount</div><svg id="${id}" class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${g}</svg>`;
 }
-function hbars(rows, href) {
+const PIE = ['var(--brand)', '#22c55e', '#f59e0b', '#0ea5e9', '#a855f7', '#ef4444', '#14b8a6', '#64748b'];
+/** Ring chart + legend with amounts and shares. rows = [{name, v}] */
+function donut(rows) {
+  rows = rows.filter(r => r.v > 0);
+  const tot = rows.reduce((a, r) => a + r.v, 0);
+  if (!tot) return '<div class="empty">Nothing in this period</div>';
+  const R = 46, C = 2 * Math.PI * R;
+  let off = 0, arcs = '';
+  rows.forEach((r, i) => {
+    const len = C * r.v / tot;
+    arcs += `<circle r="${R}" cx="60" cy="60" style="stroke:${PIE[i % PIE.length]}" stroke-dasharray="${Math.max(0, len - (rows.length > 1 ? 1.5 : 0))} ${C}" stroke-dashoffset="${-off}"/>`;
+    off += len;
+  });
+  return `<div class="donut"><svg viewBox="0 0 120 120" role="img" aria-label="Share of total"><g transform="rotate(-90 60 60)">${arcs}</g>
+      <text x="60" y="57" text-anchor="middle" class="dt">${short(tot)}</text><text x="60" y="73" text-anchor="middle" class="ds">total</text></svg>
+    <div class="dl">${rows.map((r, i) => `<div><i style="background:${PIE[i % PIE.length]}"></i><span class="n">${esc(r.name)}</span><span class="v num">${inr(r.v)}<small>${Math.round(r.v / tot * 100)}%</small></span></div>`).join('')}</div></div>`;
+}
+function hbars(rows, href, sub) {
   const max = Math.max(1, ...rows.map(r => r.v));
-  return rows.map(r => `<a class="hb" href="${href(r)}"><span class="n">${esc(r.name)}</span><span class="v">${inr(r.v)}</span>
-    <span class="track"><span class="fill" style="width:${Math.max(2, r.v / max * 100)}%;display:block"></span></span></a>`).join('');
+  return rows.map(r => { const tag = href ? 'a' : 'div';
+    return `<${tag} class="hb" ${href ? `href="${href(r)}"` : ''}><span class="n">${esc(r.name)}${sub ? `<small class="muted"> · ${esc(sub(r))}</small>` : ''}</span><span class="v">${inr(r.v)}</span>
+    <span class="track"><span class="fill" style="width:${Math.max(2, r.v / max * 100)}%;display:block"></span></span></${tag}>`; }).join('');
 }
 const STOCK_STATES = [['ok', 'In stock', 'var(--good)', 'check'], ['low', 'Running low', 'var(--warn)', 'alert'], ['out', 'Out of stock', 'var(--bad)', 'x']];
 function stockBlock(c) {
@@ -302,28 +592,120 @@ routes.login = () => {
   };
 };
 
+// Dashboard: period filter (default this month) and charts the user can show / hide (saved on this phone).
+const DASH_CHARTS = [
+  ['sales', 'Sales trend'], ['collected', 'Sales vs collected'], ['months', 'Sales · last 6 months'], ['modes', 'Payment modes'],
+  ['types', 'GST / cash bills'], ['items', 'Top products'], ['customers', 'Top customers'], ['dues', 'Pending dues'],
+  ['purchases', 'Purchases'], ['suppliers', 'Top suppliers'], ['expenses', 'Expenses'], ['stock', 'Stock'],
+];
+const DASH_PERIODS = [['today', 'Today'], ['7', '7 days'], ['month', 'This month'], ['last', 'Last month'], ['fy', 'This year'], ['custom', 'Custom']];
+let dashPeriod = { p: 'month', from: '', to: '' };   // this run of the app only: opens on "This month" every time
+function dashRange() {
+  const n = new Date(), t = ymd(n);
+  if (dashPeriod.p === 'today') return [t, t];
+  if (dashPeriod.p === '7') return [ymd(new Date(n.getFullYear(), n.getMonth(), n.getDate() - 6)), t];
+  if (dashPeriod.p === 'custom' && dashPeriod.from) return [dashPeriod.from, dashPeriod.to || t];
+  const [f, to] = periodRange(dashPeriod.p === 'custom' ? 'month' : dashPeriod.p);
+  return [f, to || t];
+}
+const dashHidden = () => store.get('dashHide', []);
+
 routes.home = async () => {
-  const main = frame('home', { action: `<button class="icon-btn" id="rf" aria-label="Refresh">${ic('refresh')}</button>` });
+  const main = frame('home', { action: `<button class="icon-btn" id="dc" aria-label="Choose charts">${ic('sliders')}</button><button class="icon-btn" id="rf" aria-label="Refresh">${ic('refresh')}</button>` });
   $('#rf').onclick = () => { $('#rf').classList.add('turning'); routes.home(); };
+  const [from, to] = dashRange();
   let d;
-  try { d = await api('dashboard'); } catch (e) { return showError(main, e, routes.home); }
+  try { d = await api('dashboard', { from, to }); } catch (e) { return showError(main, e, routes.home); }
+  const R = d.range || {}, rs = R.sales, hide = dashHidden(), on = k => !hide.includes(k);
   const hr = new Date().getHours();
+  const plabel = dashPeriod.p === 'custom' || dashPeriod.p === '7' || dashPeriod.p === 'fy' ? `${dmy(from)} – ${dmy(to)}` : dashPeriod.p === 'today' ? 'Today' : dashPeriod.p === 'last' ? 'Last month' : 'This month';
   let h = `<p class="muted small" style="margin:4px 0 0">Good ${hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening'}, ${esc(S().user.name)} · ${dmy(d.today)}</p>`;
   if (can('bills.create')) h += `<div class="btns quick"><a class="btn light" href="#/bill/gst">${ic('bill')}GST bill</a><a class="btn light" href="#/bill/cash">${ic('cash')}Cash bill</a></div>`;
+  h += `<div class="chips period">${DASH_PERIODS.map(([k, l]) => `<button class="chip ${dashPeriod.p === k ? 'on' : ''}" data-p="${k}">${k === 'custom' ? ic('cal', 'sm') : ''}${l}</button>`).join('')}</div>
+    <div class="small muted" style="margin:2px 2px 0">${ic('cal', 'sm')} ${esc(plabel)}${R.from ? '' : ' · update the shop\'s website for period charts'}</div>`;
   h += '<div class="tiles">';
-  if (d.sales) h += `<div class="tile hero"><div class="l">Today's sales</div><div class="v">${inr(d.sales.today)}</div><div class="s">${d.sales.bills_today} bill${d.sales.bills_today === 1 ? '' : 's'} today · ${inr(d.sales.month)} this month</div></div>`;
+  if (rs) h += `<div class="tile hero"><div class="l">Sales · ${esc(plabel)}</div><div class="v">${inr(rs.total)}</div>
+      <div class="s">${rs.bills} bill${rs.bills === 1 ? '' : 's'}${rs.bills ? ' · avg ' + inr(rs.avg) : ''}${d.sales ? ` · today ${inr(d.sales.today)}` : ''}</div></div>`;
+  else if (d.sales) h += `<div class="tile hero"><div class="l">Today's sales</div><div class="v">${inr(d.sales.today)}</div><div class="s">${d.sales.bills_today} bill${d.sales.bills_today === 1 ? '' : 's'} today · ${inr(d.sales.month)} this month</div></div>`;
+  if (rs) h += `<div class="tile"><div class="l">Collected</div><div class="v" style="color:var(--adv)">${short(rs.collected)}</div><div class="s">cash + payments</div></div>`;
+  if (rs && rs.profit !== undefined) h += `<div class="tile"><div class="l">Gross profit</div><div class="v ${rs.profit < 0 ? 'due' : ''}">${short(rs.profit)}</div><div class="s">sales − cost of goods</div></div>`;
+  if (rs && rs.gst) h += `<div class="tile"><div class="l">GST on sales</div><div class="v">${short(rs.gst)}</div><div class="s">CGST + SGST + IGST</div></div>`;
   if (d.pending) h += `<a class="tile" href="#/customers/due"><div class="l">Pending dues</div><div class="v due">${short(d.pending.total)}</div><div class="s">${d.pending.customers} customers</div></a>`;
-  if (d.purchases) h += `<a class="tile" href="#/purchases"><div class="l">Purchases this month</div><div class="v">${short(d.purchases.month)}</div><div class="s">from suppliers</div></a>`;
+  if (R.purchases) h += `<a class="tile" href="#/purchases"><div class="l">Purchases</div><div class="v">${short(R.purchases.total)}</div><div class="s">${esc(plabel)}</div></a>`;
+  else if (d.purchases) h += `<a class="tile" href="#/purchases"><div class="l">Purchases this month</div><div class="v">${short(d.purchases.month)}</div><div class="s">from suppliers</div></a>`;
+  if (R.expenses) h += `<div class="tile"><div class="l">Expenses</div><div class="v">${short(R.expenses.total)}</div><div class="s">${esc(plabel)}</div></div>`;
   if (d.stock) h += `<a class="tile" href="#/stock/low"><div class="l">Running low</div><div class="v" style="color:#b07800">${d.stock.low}</div><div class="s">products</div></a>
                      <a class="tile" href="#/stock/out"><div class="l">Out of stock</div><div class="v" style="color:var(--bad)">${d.stock.out}</div><div class="s">products</div></a>`;
   h += '</div>';
-  if (d.sales) h += `<div class="card"><h2>Sales · last 6 months</h2>${barChart(d.sales.chart, 'Sales')}</div>`;
-  if (d.pending) h += `<div class="card"><h2>Pending dues <a class="more" href="#/customers/due">All</a></h2>${d.pending.top.length ? hbars(d.pending.top, r => '#/customer/' + r.id) : '<div class="empty">No pending dues 🎉</div>'}</div>`;
-  if (d.purchases) h += `<div class="card"><h2>Purchases · last 6 months <a class="more" href="#/purchases">Suppliers</a></h2>${barChart(d.purchases.chart, 'Purchases')}
-      ${d.purchases.suppliers.length ? `<h2 style="margin-top:14px">Top suppliers</h2>${hbars(d.purchases.suppliers, r => '#/supplier/' + r.id)}` : ''}</div>`;
-  if (d.stock) h += `<div class="card"><h2>Stock · ${d.stock.total} products <a class="more" href="#/stock">Open</a></h2>${stockBlock(d.stock)}</div>`;
+
+  const pts = arr => (R.labels || []).map((m, i) => ({ m, v: arr[i] || 0 }));
+  const by = R.by === 'month' ? 'by month' : 'by day';
+  const card = (k, title, body, more = '') => on(k) ? `<div class="card"><h2>${title}${more}</h2>${body}</div>` : '';
+  const avail = [];
+  const add = (k, html) => { avail.push(k); h += html; };
+  if (rs) {
+    add('sales', card('sales', `Sales <span class="small muted">· ${by}</span>`, barChart(pts(rs.trend), 'Sales', { mark: 'max' })));
+    add('collected', card('collected', `Sales vs collected <span class="small muted">· ${by}</span>`, barChart(pts(rs.trend), 'Sales', { line: rs.collected_trend, lineLabel: 'Collected' })));
+  }
+  if (d.sales) add('months', card('months', 'Sales · last 6 months', barChart(d.sales.chart, 'Sales')));
+  if (rs) {
+    add('modes', card('modes', 'Payment modes', donut(rs.modes)));
+    add('types', card('types', 'GST / cash bills', donut(rs.types)));
+    add('items', card('items', 'Top products', rs.items.length ? hbars(rs.items, null, r => qty(r.q) + ' sold') : '<div class="empty">No sales in this period</div>'));
+    if (rs.customers) add('customers', card('customers', 'Top customers', rs.customers.length ? hbars(rs.customers, r => '#/customer/' + r.id) : '<div class="empty">No customer bills in this period</div>'));
+  }
+  if (d.pending) add('dues', card('dues', 'Pending dues', d.pending.top.length ? hbars(d.pending.top, r => '#/customer/' + r.id) : '<div class="empty">No pending dues 🎉</div>', ' <a class="more" href="#/customers/due">All</a>'));
+  if (R.purchases) {
+    add('purchases', card('purchases', `Purchases <span class="small muted">· ${by}</span>`, barChart(pts(R.purchases.trend), 'Purchases', { mark: 'max' }), ' <a class="more" href="#/purchases">Suppliers</a>'));
+    add('suppliers', card('suppliers', 'Top suppliers', R.purchases.suppliers.length ? hbars(R.purchases.suppliers, r => '#/supplier/' + r.id) : '<div class="empty">No purchases in this period</div>'));
+  } else if (d.purchases) {
+    add('purchases', card('purchases', 'Purchases · last 6 months', barChart(d.purchases.chart, 'Purchases') + (d.purchases.suppliers.length ? `<h2 style="margin-top:14px">Top suppliers</h2>${hbars(d.purchases.suppliers, r => '#/supplier/' + r.id)}` : ''), ' <a class="more" href="#/purchases">Suppliers</a>'));
+  }
+  if (R.expenses) add('expenses', card('expenses', 'Expenses by category', donut(R.expenses.cats)));
+  if (d.stock) add('stock', card('stock', `Stock · ${d.stock.total} products`, stockBlock(d.stock), ' <a class="more" href="#/stock">Open</a>'));
+  const shown = avail.filter(on).length;
+  h += `<button class="btn light" id="dc2" style="margin:4px 0 8px">${ic('sliders')}Choose charts · ${shown} of ${avail.length} shown</button>`;
   main.innerHTML = h;
+
+  main.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
+    if (b.dataset.p === 'custom') return customPeriod();
+    dashPeriod = { p: b.dataset.p, from: '', to: '' }; routes.home();
+  });
+  $('#dc').onclick = $('#dc2').onclick = () => chooseCharts(avail);
 };
+
+function customPeriod() {
+  const [f, t] = dashRange();
+  const card = sheet(`<h3>Choose dates</h3><form><div class="dates">
+      <label class="field"><span>From</span><input type="date" name="from" value="${f}" required data-nofocus="1"></label>
+      <label class="field"><span>To</span><input type="date" name="to" value="${t}" max="${ymd(new Date())}" required data-nofocus="1"></label></div>
+    <button class="btn" type="submit">Show</button></form>`);
+  $('form', card).onsubmit = async e => {
+    e.preventDefault();
+    let a = e.target.from.value, b = e.target.to.value;
+    if (!a || !b) return toast('Choose both dates');
+    if (a > b) [a, b] = [b, a];
+    dashPeriod = { p: 'custom', from: a, to: b };
+    await closeSheet(); routes.home();
+  };
+}
+
+function chooseCharts(avail) {
+  const hide = dashHidden();
+  const list = DASH_CHARTS.filter(([k]) => avail.includes(k));
+  const card = sheet(`<h3>Charts on Home</h3><p class="small muted" style="margin:-8px 0 10px">Tick the charts you want to see. Saved on this phone.</p>
+    <div class="toggles">${list.map(([k, l]) => `<label><span>${esc(l)}</span><input type="checkbox" value="${k}" ${hide.includes(k) ? '' : 'checked'}></label>`).join('')}</div>
+    <div class="btns"><button class="btn light" id="all">Show all</button><button class="btn light" id="none">Hide all</button></div>
+    <button class="btn" id="ok" style="margin-top:8px">Done</button>`);
+  const boxes = () => [...card.querySelectorAll('.toggles input')];
+  $('#all', card).onclick = () => boxes().forEach(x => x.checked = true);
+  $('#none', card).onclick = () => boxes().forEach(x => x.checked = false);
+  $('#ok', card).onclick = async () => {
+    const off = boxes().filter(x => !x.checked).map(x => x.value);
+    store.set('dashHide', [...hide.filter(k => !list.some(([x]) => x === k)), ...off]);   // keep choices for charts this login can't see
+    await closeSheet(); routes.home();
+  };
+}
 
 // ---------- customers
 routes.customers = async (arg) => {
@@ -382,6 +764,7 @@ routes.customer = async (id, tabArg) => {
     <div class="btns">
       ${c.phone ? `<a class="btn light" href="tel:${esc(c.phone)}">${ic('phone')}Call</a>` : ''}
       ${c.wa ? `<a class="btn light" href="${esc(c.wa + encodeURIComponent(msg))}" target="_blank">${ic('chat')}WhatsApp</a>` : ''}
+      <button class="btn light" id="stpic">${ic('image')}Statement</button>
       ${can('customers.edit') ? `<button class="btn light" id="ed">${ic('edit')}Edit</button>` : ''}
     </div>
     ${can('payments.receive') ? `<button class="btn" id="pay" style="margin-top:8px">${ic('cash')}Receive payment</button>` : ''}
@@ -389,6 +772,7 @@ routes.customer = async (id, tabArg) => {
     <div id="pane"></div>`;
   wireChips(main, (k, v) => { if (k === 'tab') { tab = v; pane(); } });
   if ($('#ed')) $('#ed').onclick = () => customerForm(c);
+  $('#stpic').onclick = () => statementSheet(c);
   if ($('#pay')) $('#pay').onclick = () => paymentForm(c, r.bills);
   const pane = async () => {
     const el = $('#pane');
@@ -413,9 +797,11 @@ routes.customer = async (id, tabArg) => {
             || '<div class="row muted">No entries in this period</div>'}
           <div class="row sum"><span class="grow">Bills ${inr2(L.debit)} · Received ${inr2(L.credit)}</span></div>
           <div class="row sum"><span class="grow">Closing balance</span><span class="num ${L.closing > 0.5 ? 'due' : ''}">${inr2(L.closing)}</span></div></div>
-          <button class="btn light" id="stmt">${ic('file')}Statement PDF</button>`;
+          <div class="dl2"><button class="btn wa" id="stimg">${ic('image')}Statement picture<small>WhatsApp · last 7 days</small></button>
+            <button class="btn light" id="stmt">${ic('file')}Statement PDF<small>This period</small></button></div>`;
         lg.querySelectorAll('[data-bill]').forEach(b => b.onclick = () => can('bills.view') && go('#/billview/' + b.dataset.bill));
         $('#stmt').onclick = e => openPdf('stmt', +id, from, to, e.currentTarget);
+        $('#stimg').onclick = () => statementSheet(c);
       } catch (e) { showError(lg, e, ledger); }
     };
     ledger();
@@ -838,13 +1224,13 @@ routes.bill = async (kind) => {
           ${r.balance !== null && r.balance !== undefined ? `<div class="kv b"><span>${r.balance < -0.5 ? 'Advance with us' : 'Balance amount (all bills)'}</span><span class="${r.balance > 0.5 ? 'due' : ''}">${inr2(Math.abs(r.balance))}</span></div>` : ''}</div>
         ${r.notes.map(n => `<div class="err" style="text-align:left">${esc(n)}</div>`).join('')}</div>
       ${can('bills.view') ? `<div class="acts">
-        <button class="btn wa" data-a="wa">${ic('chat')}WhatsApp bill</button><button class="btn wa" data-a="wa-r">${ic('chat')}WhatsApp receipt</button>
+        <button class="btn wa" data-a="wa">${ic('chat')}WhatsApp bill</button><button class="btn wa" data-a="wa-r">${ic('image')}Receipt picture</button>
         <button class="btn light" data-a="open">${ic('file')}Bill PDF</button><button class="btn light" data-a="open-r">${ic('bill')}Receipt</button></div>` : ''}
       ${can('bills.view') ? `<a class="btn light" href="#/billview/${r.id}" style="margin-bottom:8px">${ic('file')}View bill details</a>` : ''}
       <div class="btns"><a class="btn light" href="#/bill/${kind === 'cash' ? 'cash' : 'gst'}" id="again">${ic('plus')}New bill</a><a class="btn light" href="#/bills">Done</a></div>`;
     main.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
       const a = b.dataset.a, fmt = a.endsWith('-r') ? 'receipt' : '';
-      if (a.startsWith('open')) openPdf('bill', r.id, '', '', b, fmt); else shareBill(r.id, fmt, b);
+      if (a.startsWith('open')) openPdf('bill', r.id, '', '', b, fmt); else if (fmt) receiptImageSheet(r.id, b); else shareBill(r.id, fmt, b);
     });
     $('#again').onclick = e => { e.preventDefault(); stack.pop(); go('#/bill/' + (kind === 'cash' ? 'cash' : 'gst')); };
   }
@@ -870,7 +1256,7 @@ routes.billview = async (id) => {
     <div class="dl2"><button class="btn" data-a="open">${ic('file')}${esc(a4)} PDF<small>A4 page</small></button>
       <button class="btn" data-a="open-r">${ic('bill')}Receipt PDF<small>Small slip</small></button></div>
     <div class="dl2"><button class="btn wa" data-a="wa">${ic('chat')}WhatsApp ${esc(gst && !b.receipt ? 'GST bill' : 'bill')}</button>
-      <button class="btn wa" data-a="wa-r">${ic('chat')}WhatsApp receipt</button></div>
+      <button class="btn wa" data-a="wa-r">${ic('image')}Receipt picture<small>WhatsApp · PDF also</small></button></div>
     <div class="card" style="margin-top:14px"><h2>Items (${r.lines.length})</h2>
       ${r.lines.map(l => `<div class="kv" style="align-items:flex-start"><span style="color:var(--text);min-width:0"><div style="white-space:normal">${esc(l.name)}</div>
         <div class="small muted">${l.hsn && gst ? 'HSN ' + esc(l.hsn) + ' · ' : ''}${qty(l.qty)} ${esc(l.unit || '')} × ${inr2(l.rate)}${l.disc ? ' − ' + inr2(l.disc) : ''}${gst ? ' · GST ' + (+l.gst) + '%' : ''}</div></span>
@@ -888,7 +1274,7 @@ routes.billview = async (id) => {
       ${b.notes ? `<p class="small muted" style="margin:8px 0 0">${esc(b.notes)}</p>` : ''}</div>`;
   main.querySelectorAll('[data-a]').forEach(x => x.onclick = () => {
     const a = x.dataset.a, fmt = a.endsWith('-r') ? 'receipt' : '';
-    if (a.startsWith('open')) openPdf('bill', b.id, '', '', x, fmt); else shareBill(b.id, fmt, x);
+    if (a.startsWith('open')) openPdf('bill', b.id, '', '', x, fmt); else if (fmt) receiptImageSheet(b.id, x); else shareBill(b.id, fmt, x);
   });
 };
 
