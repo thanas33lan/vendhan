@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.5.1';
+const APP_VERSION = '1.5.2';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 
@@ -399,7 +399,7 @@ async function statementPicture(d) {
 /** Statement picture for WhatsApp: last 7 days by default, other periods / own dates on top; PDF of the same period below. */
 function statementSheet(c) {
   let period = '7', seq = 0, cur = null;
-  const card = sheet(`<h3>Statement picture</h3>
+  const card = sheet(`<h3>Due reminder</h3><p class="small muted" style="margin:-8px 0 10px">A picture of the account for WhatsApp: pending, each day's sales and payments, balance due.</p>
     <div class="chips">${chipGroup('sp', [['1', 'Today'], ['3', '3 days'], ['7', '7 days'], ['30', '30 days'], ['month', 'This month'], ['last', 'Last month'], ['all', 'All'], ['custom', 'Dates…']], period)}</div>
     <div class="dates" id="cus" hidden><label class="field"><span>From</span><input type="date" id="f1" data-nofocus="1"></label>
       <label class="field"><span>To</span><input type="date" id="f2" data-nofocus="1" max="${ymd(new Date())}"></label></div>
@@ -764,7 +764,7 @@ routes.customer = async (id, tabArg) => {
     <div class="btns ico">
       ${c.phone ? `<a class="btn light" href="tel:${esc(c.phone)}">${ic('phone')}Call</a>` : ''}
       ${c.wa ? `<a class="btn light" href="${esc(c.wa + encodeURIComponent(msg))}" target="_blank">${ic('chat')}WhatsApp</a>` : ''}
-      <button class="btn light" id="stpic">${ic('image')}Statement</button>
+      <button class="btn light" id="stpic">${ic('image')}Reminder</button>
       ${can('customers.edit') ? `<button class="btn light" id="ed">${ic('edit')}Edit</button>` : ''}
     </div>
     ${can('payments.receive') ? `<button class="btn" id="pay" style="margin-top:8px">${ic('cash')}Receive payment</button>` : ''}
@@ -783,7 +783,9 @@ routes.customer = async (id, tabArg) => {
       el.querySelectorAll('[data-bill]').forEach(b => b.onclick = () => go('#/billview/' + b.dataset.bill));
       return;
     }
-    el.innerHTML = `<div class="chips">${chipGroup('period', [['month', 'This month'], ['last', 'Last month'], ['fy', 'This year'], ['all', 'All']], period)}</div><div id="lg"><div class="spin"></div></div>`;
+    el.innerHTML = `<button class="btn wa" id="remind" style="margin:4px 0 10px">${ic('chat')}Send due reminder (picture)</button>
+      <div class="chips">${chipGroup('period', [['month', 'This month'], ['last', 'Last month'], ['fy', 'This year'], ['all', 'All']], period)}</div><div id="lg"><div class="spin"></div></div>`;
+    $('#remind').onclick = () => statementSheet(c);
     wireChips(el, (k, v) => { period = v; ledger(); });
     const ledger = async () => {
       const lg = $('#lg'), [from, to] = periodRange(period);
@@ -797,11 +799,9 @@ routes.customer = async (id, tabArg) => {
             || '<div class="row muted">No entries in this period</div>'}
           <div class="row sum"><span class="grow">Bills ${inr2(L.debit)} · Received ${inr2(L.credit)}</span></div>
           <div class="row sum"><span class="grow">Closing balance</span><span class="num ${L.closing > 0.5 ? 'due' : ''}">${inr2(L.closing)}</span></div></div>
-          <div class="dl2"><button class="btn wa" id="stimg">${ic('image')}Statement picture<small>WhatsApp · last 7 days</small></button>
-            <button class="btn light" id="stmt">${ic('file')}Statement PDF<small>This period</small></button></div>`;
+          <button class="btn light" id="stmt">${ic('file')}Statement PDF · this period</button>`;
         lg.querySelectorAll('[data-bill]').forEach(b => b.onclick = () => can('bills.view') && go('#/billview/' + b.dataset.bill));
         $('#stmt').onclick = e => openPdf('stmt', +id, from, to, e.currentTarget);
-        $('#stimg').onclick = () => statementSheet(c);
       } catch (e) { showError(lg, e, ledger); }
     };
     ledger();
@@ -983,7 +983,8 @@ routes.purchase = async (id) => {
       ${p.notes ? `<p class="small muted">${esc(p.notes)}</p>` : ''}</div>
     ${p.can_edit || p.can_delete ? (p.locked ? `<div class="locked" style="margin:0 2px 10px">${ic('lock')}${esc(p.locked)}</div>`
       : `<div class="btns" style="margin:0 0 10px">${p.can_edit ? `<a class="btn" href="#/buyedit/${p.id}">${ic('edit')}Edit</a>` : ''}
-          ${p.can_delete ? `<button class="btn danger" id="pdel">${ic('trash')}Delete</button>` : ''}</div>`) : ''}
+          ${p.can_delete && !p.no_delete ? `<button class="btn danger" id="pdel">${ic('trash')}Delete</button>` : ''}</div>
+        ${p.can_delete && p.no_delete ? `<div class="locked" style="margin:-2px 2px 12px">${ic('lock')}${esc(p.no_delete)}</div>` : ''}`) : ''}
     <a class="btn light" href="#/supplier/${p.supplier_id}">All bills of ${esc(p.supplier)}</a>`;
   if ($('#pdel')) $('#pdel').onclick = () => {
     const card = sheet(`<h3>Delete this purchase?</h3>

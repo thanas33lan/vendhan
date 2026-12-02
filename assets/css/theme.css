@@ -101,6 +101,21 @@ html.dark .ts-dropdown .active, html.dark .ts-dropdown .option:hover { backgroun
 html.dark .daterangepicker .calendar-table { background:transparent; border-color:var(--line); }
 html.dark .daterangepicker td.off { background:transparent; color:#4b5470; }
 html.dark .daterangepicker td.available:hover { background:rgba(var(--brand-rgb),.25); }
+/* date picker in dark mode: the chosen range, its ends, the preset list and the month / year boxes stay readable */
+html.dark .daterangepicker td.in-range { background-color:rgba(var(--brand-rgb),.28) !important; color:#fff !important; }
+html.dark .daterangepicker td.off.in-range { background-color:rgba(var(--brand-rgb),.12) !important; color:#8a93ad !important; }
+html.dark .daterangepicker td.active, html.dark .daterangepicker td.active:hover,
+html.dark .daterangepicker td.start-date, html.dark .daterangepicker td.end-date { background-color:var(--brand) !important; color:#fff !important; }
+html.dark .daterangepicker th, html.dark .daterangepicker td.available { color:var(--text-strong); }
+html.dark .daterangepicker .ranges li { color:var(--text-strong); }
+html.dark .daterangepicker .ranges li:hover { background-color:rgba(var(--brand-rgb),.22) !important; color:#fff !important; }
+html.dark .daterangepicker .ranges li.active { background-color:var(--brand) !important; color:#fff !important; }
+html.dark .daterangepicker select.monthselect, html.dark .daterangepicker select.yearselect {
+  background-color:#1c2440; color:var(--text-strong); border:1px solid #2b3450; }
+html.dark .daterangepicker .calendar-table .next span, html.dark .daterangepicker .calendar-table .prev span { border-color:#c9cfdf; }
+html.dark .daterangepicker .drp-buttons { border-top-color:var(--line); }
+html.dark .daterangepicker .ranges, html.dark .daterangepicker.show-ranges .drp-calendar.left { border-color:var(--line) !important; }
+html.dark .daterangepicker::after { border-bottom-color:#0f1528; }
 html.dark .form-check-input { background-color:#0f1528; border-color:#3a4566; }
 html.dark .form-control::file-selector-button { background-color:#1c2440 !important; color:#d7dcea !important; border-color:#2b3450 !important; }
 html.dark .form-control:hover:not(:disabled):not([readonly])::file-selector-button { background-color:#253055 !important; color:#fff !important; }

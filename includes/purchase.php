@@ -156,6 +156,30 @@ function purchase_locked_reason(int $id): ?string
     return null;
 }
 
+/**
+ * Products of this purchase that were already sold or used: their stock now is less than what this bill brought in,
+ * so taking the bill out would leave the shop with stock it doesn't have. [] = none.
+ */
+function purchase_used_items(int $id): array
+{
+    $used = [];
+    foreach (all("SELECT pi.item_id, i.name, i.stock_qty, SUM(pi.qty + pi.free_qty) q FROM purchase_items pi JOIN items i ON i.id = pi.item_id
+                  WHERE pi.purchase_id = ? GROUP BY pi.item_id, i.name, i.stock_qty", [$id]) as $r) {
+        if ((float) $r['stock_qty'] + 0.0005 < (float) $r['q']) $used[] = $r['name'];
+    }
+    return $used;
+}
+
+/** Why this purchase may not be deleted (locked, or its goods already sold / used); null = it may. */
+function purchase_delete_blocked(int $id): ?string
+{
+    if ($why = purchase_locked_reason($id)) return $why;
+    $used = purchase_used_items($id);
+    if (!$used) return null;
+    return 'Some goods from this bill are already sold or used (' . implode(', ', array_slice($used, 0, 3)) . (count($used) > 3 ? ' …' : '')
+         . '), so it can\'t be deleted. Edit it instead.';
+}
+
 /** Quantity (bought + free) per product on a purchase. */
 function purchase_qty_by_item(int $id): array
 {
@@ -200,8 +224,15 @@ function update_purchase(int $id, array $p, int $userId): void
             log_price_changes($iid, $item, ['purchase_price' => $l['rate']], 'purchase', $id, (int) $old['supplier_id']);
         }
     }
-    foreach (array_keys($before + $after) as $iid) {
+    foreach (array_keys($before + $after) as $iid) {   // can't take out more than is still in the shop
         $diff = round(($after[$iid] ?? 0) - ($before[$iid] ?? 0), 3);
+        if ($diff < 0) {
+            $it = one("SELECT name, stock_qty FROM items WHERE id = ?", [$iid]);
+            if ($it && (float) $it['stock_qty'] + $diff < -0.0005) {
+                throw new RuntimeException($it['name'] . ': only ' . qty_fmt($it['stock_qty']) . ' left in stock (the rest is sold or used), so it can go down by '
+                    . qty_fmt(max(0, (float) $it['stock_qty'])) . ' at most.');
+            }
+        }
         if (abs($diff) > 0.0005) move_stock($iid, $diff, $diff > 0 ? 'purchase' : 'adjustment', 'purchase', $id, $label);
     }
 
@@ -228,7 +259,7 @@ function delete_purchase(int $id): string
     if (!db()->inTransaction()) throw new LogicException('delete_purchase() must run inside a transaction.');
     $p = one("SELECT * FROM purchases WHERE id = ? FOR UPDATE", [$id]);
     if (!$p) throw new RuntimeException('Purchase not found.');
-    if ($why = purchase_locked_reason($id)) throw new RuntimeException($why);
+    if ($why = purchase_delete_blocked($id)) throw new RuntimeException($why);
     $label = 'Purchase ' . ($p['bill_no'] ?: '#' . $id);
     foreach (purchase_qty_by_item($id) as $iid => $q) {
         if (abs($q) > 0.0005) move_stock($iid, -$q, 'adjustment', 'purchase', $id, $label . ' deleted');

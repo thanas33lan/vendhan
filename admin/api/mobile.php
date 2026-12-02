@@ -707,7 +707,8 @@ try {
         out(['ok' => true, 'purchase' => ['id' => (int) $p['id'], 'bill_no' => $p['bill_no'], 'date' => $p['bill_date'], 'supplier' => $p['supplier'], 'supplier_id' => (int) $p['supplier_id'],
                 'subtotal' => fnum($p['subtotal']), 'gst' => fnum($p['gst_amount']), 'other' => fnum($p['other_charges']), 'total' => fnum($p['total']), 'notes' => $p['notes'],
                 'paid_now' => $pay ? fnum($pay['amount']) : 0.0, 'mode' => $pay['mode'] ?? 'Cash',
-                'can_edit' => $canEdit, 'can_delete' => can('purchases.create') && can('purchases.delete'), 'locked' => purchase_locked_reason((int) $p['id'])],
+                'can_edit' => $canEdit, 'can_delete' => can('purchases.create') && can('purchases.delete'), 'locked' => purchase_locked_reason((int) $p['id']),
+                'no_delete' => purchase_delete_blocked((int) $p['id'])],
              'lines' => array_map(fn($l) => ['item_id' => (int) $l['item_id'], 'name' => $l['item_name'] ?: $l['description'], 'part' => $l['part_number'], 'qty' => fqty($l['qty']), 'free' => fqty($l['free_qty']),
                 'unit' => $l['unit'], 'rate' => $cost ? fnum($l['rate']) : null, 'gst' => fnum($l['gst_rate']), 'amount' => $cost ? fnum($l['amount']) : null], $lines)]);
 
@@ -719,7 +720,7 @@ try {
         $pid = (int) in('id');
         $p = one("SELECT * FROM purchases WHERE id = ?", [$pid]);
         if (!$p) fail('Purchase not found.', 404);
-        if ($why = purchase_locked_reason($pid)) fail($why);
+        if ($why = $a === 'purchase_delete' ? purchase_delete_blocked($pid) : purchase_locked_reason($pid)) fail($why);
         $pdo = db();
         $pdo->beginTransaction();
         try {
