@@ -452,6 +452,8 @@ INSERT INTO permissions (perm, module, module_label, module_icon, label, descrip
   ('purchases.view',     'purchases', 'Purchases',  'bi-truck',           'Purchase list & view', NULL, 'page', 'admin/purchases/index.php,admin/purchases/view.php,admin/purchases/bill_image.php', 600),
   ('purchases.create',   'purchases', 'Purchases',  'bi-truck',           'Enter purchases', 'Adds stock and updates buy prices', 'action', 'admin/purchases/edit.php', 601),
   ('purchases.scan',     'purchases', 'Purchases',  'bi-truck',           'Purchase from bill photo', NULL, 'action', 'admin/purchases/scan.php,admin/purchases/scan_review.php', 602),
+  ('purchases.edit',     'purchases', 'Purchases',  'bi-truck',           'Edit purchase bills', 'Change quantities, rates and payment of a saved purchase; stock follows', 'action', NULL, 603),
+  ('purchases.delete',   'purchases', 'Purchases',  'bi-truck',           'Delete purchase bills', 'Removes the bill and takes its stock back out', 'action', NULL, 604),
 
   ('customers.view',     'customers', 'Customers',  'bi-people',          'Customer list, ledger & statement', NULL, 'page', 'admin/customers/index.php,admin/customers/view.php,admin/customers/statement_pdf.php', 700),
   ('customers.create',   'customers', 'Customers',  'bi-people',          'Add customers', NULL, 'action', NULL, 701),
@@ -491,7 +493,7 @@ ON DUPLICATE KEY UPDATE module = VALUES(module), module_label = VALUES(module_la
 -- Staff keeps exactly what it could do before roles existed (these were admin-only).
 INSERT IGNORE INTO role_permissions (role_id, perm, allowed)
 SELECT r.id, p.perm, 0 FROM roles r JOIN permissions p
-WHERE r.slug = 'staff' AND p.perm IN ('bills.edit', 'bills.delete', 'payments.delete', 'goods.edit', 'goods.delete', 'expenses.delete',
+WHERE r.slug = 'staff' AND p.perm IN ('bills.edit', 'bills.delete', 'purchases.edit', 'purchases.delete', 'payments.delete', 'goods.edit', 'goods.delete', 'expenses.delete',
   'settings.view', 'settings.company', 'settings.messages', 'settings.categories', 'settings.users', 'site.manage');
 
 -- V018 grocery mode / stock control

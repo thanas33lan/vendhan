@@ -140,3 +140,103 @@ function find_duplicate_purchases(int $supplierId, ?string $billNo, ?string $bil
     }
     return $out;
 }
+
+/**
+ * Why a saved purchase may not be edited / deleted (null = it may). Returns, serial numbers and purchase orders keep
+ * their own records of this bill's quantities, so those bills stay as they are.
+ */
+function purchase_locked_reason(int $id): ?string
+{
+    $has = function (string $table, string $where) use ($id): bool {
+        try { return (bool) scalar("SELECT 1 FROM `$table` WHERE $where LIMIT 1", [$id]); } catch (PDOException $e) { return false; }   // table not there yet
+    };
+    if ($has('purchase_returns', 'purchase_id = ?')) return 'Goods from this bill were returned to the supplier. Delete the return first.';
+    if ($has('item_serials', 'purchase_id = ?')) return 'This bill has serial numbers. Change it on the website.';
+    if ($has('purchase_orders', 'last_purchase_id = ?')) return 'This bill received a purchase order, so it can\'t be changed.';
+    return null;
+}
+
+/** Quantity (bought + free) per product on a purchase. */
+function purchase_qty_by_item(int $id): array
+{
+    $out = [];
+    foreach (all("SELECT item_id, SUM(qty + free_qty) q FROM purchase_items WHERE purchase_id = ? GROUP BY item_id", [$id]) as $r) $out[(int) $r['item_id']] = (float) $r['q'];
+    return $out;
+}
+
+/**
+ * Change a saved purchase: bill no., date, lines (qty, free, rate before GST, GST %), other charges and the amount paid
+ * with the bill. Supplier stays. Stock moves only by the difference per product. MUST run inside a transaction.
+ * $p keys as create_purchase(); each line needs item_id.
+ */
+function update_purchase(int $id, array $p, int $userId): void
+{
+    if (!db()->inTransaction()) throw new LogicException('update_purchase() must run inside a transaction.');
+    $old = one("SELECT * FROM purchases WHERE id = ? FOR UPDATE", [$id]);
+    if (!$old) throw new RuntimeException('Purchase not found.');
+    if ($why = purchase_locked_reason($id)) throw new RuntimeException($why);
+    if (!$p['lines']) throw new RuntimeException('Add at least one product.');
+
+    $billNo = trim((string) ($p['bill_no'] ?? ''));
+    $label = 'Purchase ' . ($billNo !== '' ? $billNo : '#' . $id) . ' edited';
+    $before = purchase_qty_by_item($id);
+    $oldRates = [];
+    foreach (all("SELECT item_id, rate FROM purchase_items WHERE purchase_id = ?", [$id]) as $r) $oldRates[(int) $r['item_id']] = (float) $r['rate'];
+
+    q("DELETE FROM purchase_items WHERE purchase_id = ?", [$id]);
+    $after = [];
+    foreach ($p['lines'] as $l) {
+        $item = one("SELECT * FROM items WHERE id = ?", [(int) $l['item_id']]);
+        if (!$item) throw new RuntimeException('A product on this bill no longer exists.');
+        $iid = (int) $item['id'];
+        $free = max(0, round((float) ($l['free'] ?? 0), 3));
+        insert('purchase_items', ['purchase_id' => $id, 'item_id' => $iid, 'part_number' => $item['part_number'], 'description' => $item['name'],
+            'qty' => $l['qty'], 'free_qty' => $free, 'rate' => $l['rate'], 'gst_rate' => $l['gst'], 'amount' => round($l['qty'] * $l['rate'], 2)]);
+        $after[$iid] = ($after[$iid] ?? 0) + (float) $l['qty'] + $free;
+        $newer = scalar("SELECT 1 FROM purchase_items pi JOIN purchases pu ON pu.id = pi.purchase_id WHERE pi.item_id = ? AND pu.id <> ?
+                         AND (pu.bill_date > ? OR (pu.bill_date = ? AND pu.id > ?)) LIMIT 1", [$iid, $id, $old['bill_date'], $old['bill_date'], $id]);
+        if (!$newer && (!isset($oldRates[$iid]) || abs($oldRates[$iid] - (float) $l['rate']) > 0.004)) {   // new buy price, unless a later bill set it
+            update('items', ['purchase_price' => $l['rate']], 'id = :id', ['id' => $iid]);
+            log_price_changes($iid, $item, ['purchase_price' => $l['rate']], 'purchase', $id, (int) $old['supplier_id']);
+        }
+    }
+    foreach (array_keys($before + $after) as $iid) {
+        $diff = round(($after[$iid] ?? 0) - ($before[$iid] ?? 0), 3);
+        if (abs($diff) > 0.0005) move_stock($iid, $diff, $diff > 0 ? 'purchase' : 'adjustment', 'purchase', $id, $label);
+    }
+
+    $t = purchase_totals($p['lines'], (float) ($p['other_charges'] ?? $old['other_charges']));
+    $paid = max(0, min((float) ($p['paid_amount'] ?? $old['paid_amount']), $t['total']));
+    $billDate = ($p['bill_date'] ?? '') ?: $old['bill_date'];
+    update('purchases', ['bill_no' => $billNo !== '' ? $billNo : null, 'bill_date' => $billDate, 'subtotal' => $t['subtotal'], 'gst_amount' => $t['gst'],
+        'other_charges' => $t['other'], 'total' => $t['total'], 'paid_amount' => $paid], 'id = :id', ['id' => $id]);
+
+    // the payment made with the bill follows the new amount (later payments to the supplier stay as they are)
+    $pay = one("SELECT id FROM supplier_payments WHERE purchase_id = ? AND note = 'Paid with purchase entry' ORDER BY id LIMIT 1", [$id]);
+    if ($paid > 0 && $pay) update('supplier_payments', ['amount' => $paid, 'mode' => ($p['pay_mode'] ?? '') ?: 'Cash', 'paid_on' => $billDate], 'id = :id', ['id' => $pay['id']]);
+    elseif ($paid > 0) insert('supplier_payments', ['supplier_id' => (int) $old['supplier_id'], 'purchase_id' => $id, 'amount' => $paid,
+        'mode' => ($p['pay_mode'] ?? '') ?: 'Cash', 'paid_on' => $billDate, 'note' => 'Paid with purchase entry', 'created_by' => $userId]);
+    elseif ($pay) q("DELETE FROM supplier_payments WHERE id = ?", [$pay['id']]);
+}
+
+/**
+ * Delete a saved purchase: its stock goes back out, the payment made with it goes, later payments stay with the supplier
+ * (on account). MUST run inside a transaction. Returns the bill's label for messages.
+ */
+function delete_purchase(int $id): string
+{
+    if (!db()->inTransaction()) throw new LogicException('delete_purchase() must run inside a transaction.');
+    $p = one("SELECT * FROM purchases WHERE id = ? FOR UPDATE", [$id]);
+    if (!$p) throw new RuntimeException('Purchase not found.');
+    if ($why = purchase_locked_reason($id)) throw new RuntimeException($why);
+    $label = 'Purchase ' . ($p['bill_no'] ?: '#' . $id);
+    foreach (purchase_qty_by_item($id) as $iid => $q) {
+        if (abs($q) > 0.0005) move_stock($iid, -$q, 'adjustment', 'purchase', $id, $label . ' deleted');
+    }
+    q("DELETE FROM purchase_items WHERE purchase_id = ?", [$id]);
+    q("DELETE FROM supplier_payments WHERE purchase_id = ? AND note = 'Paid with purchase entry'", [$id]);
+    q("UPDATE supplier_payments SET purchase_id = NULL WHERE purchase_id = ?", [$id]);
+    try { q("UPDATE purchase_bill_drafts SET status = 'discarded', purchase_id = NULL WHERE purchase_id = ?", [$id]); } catch (PDOException $e) { /* no bill photos here */ }
+    q("DELETE FROM purchases WHERE id = ?", [$id]);
+    return $label;
+}

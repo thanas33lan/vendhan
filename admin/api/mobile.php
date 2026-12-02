@@ -28,7 +28,7 @@ const MOBILE_PDF_MINUTES = 10;      // signed PDF links stay valid this long
 /** Privileges the app looks at (shows / hides screens and buttons). */
 const MOBILE_PERMS = ['dashboard.view', 'bills.view', 'bills.create', 'customers.view', 'customers.create', 'customers.edit', 'payments.receive',
                       'purchases.view', 'suppliers.view', 'items.view', 'items.adjust', 'items.edit', 'items.cost', 'settings.company',
-                      'suppliers.create', 'purchases.create', 'items.create'];
+                      'suppliers.create', 'purchases.create', 'items.create', 'purchases.edit', 'purchases.delete'];
 
 function out(array $data, int $code = 200): never
 {
@@ -699,12 +699,51 @@ try {
         mobile_need('purchases.view');
         $p = one("SELECT p.*, s.name supplier FROM purchases p LEFT JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = ?", [(int) in('id')]);
         if (!$p) fail('Purchase not found.', 404);
-        $cost = can('items.cost');
+        require_once APP_ROOT . '/includes/purchase.php';
+        $canEdit = can('purchases.create') && can('purchases.edit');
+        $cost = can('items.cost') || $canEdit;   // editing needs the rates
         $lines = all("SELECT pi.*, i.name item_name, i.unit FROM purchase_items pi LEFT JOIN items i ON i.id = pi.item_id WHERE pi.purchase_id = ? ORDER BY pi.id", [$p['id']]);
+        $pay = one("SELECT amount, mode FROM supplier_payments WHERE purchase_id = ? AND note = 'Paid with purchase entry' ORDER BY id LIMIT 1", [$p['id']]);
         out(['ok' => true, 'purchase' => ['id' => (int) $p['id'], 'bill_no' => $p['bill_no'], 'date' => $p['bill_date'], 'supplier' => $p['supplier'], 'supplier_id' => (int) $p['supplier_id'],
-                'subtotal' => fnum($p['subtotal']), 'gst' => fnum($p['gst_amount']), 'other' => fnum($p['other_charges']), 'total' => fnum($p['total']), 'notes' => $p['notes']],
-             'lines' => array_map(fn($l) => ['name' => $l['item_name'] ?: $l['description'], 'part' => $l['part_number'], 'qty' => fqty($l['qty']), 'free' => fqty($l['free_qty']),
+                'subtotal' => fnum($p['subtotal']), 'gst' => fnum($p['gst_amount']), 'other' => fnum($p['other_charges']), 'total' => fnum($p['total']), 'notes' => $p['notes'],
+                'paid_now' => $pay ? fnum($pay['amount']) : 0.0, 'mode' => $pay['mode'] ?? 'Cash',
+                'can_edit' => $canEdit, 'can_delete' => can('purchases.create') && can('purchases.delete'), 'locked' => purchase_locked_reason((int) $p['id'])],
+             'lines' => array_map(fn($l) => ['item_id' => (int) $l['item_id'], 'name' => $l['item_name'] ?: $l['description'], 'part' => $l['part_number'], 'qty' => fqty($l['qty']), 'free' => fqty($l['free_qty']),
                 'unit' => $l['unit'], 'rate' => $cost ? fnum($l['rate']) : null, 'gst' => fnum($l['gst_rate']), 'amount' => $cost ? fnum($l['amount']) : null], $lines)]);
+
+    case 'purchase_update':   // change a saved purchase (supplier stays); stock moves by the difference
+    case 'purchase_delete':
+        mobile_need('purchases.create');
+        mobile_need($a === 'purchase_update' ? 'purchases.edit' : 'purchases.delete');
+        require_once APP_ROOT . '/includes/purchase.php';
+        $pid = (int) in('id');
+        $p = one("SELECT * FROM purchases WHERE id = ?", [$pid]);
+        if (!$p) fail('Purchase not found.', 404);
+        if ($why = purchase_locked_reason($pid)) fail($why);
+        $pdo = db();
+        $pdo->beginTransaction();
+        try {
+            if ($a === 'purchase_delete') {
+                $label = delete_purchase($pid);
+            } else {
+                $lines = [];
+                foreach ((array) in('lines', []) as $l) {
+                    $qty = num($l['qty'] ?? 0);
+                    if ((int) ($l['item_id'] ?? 0) <= 0 || $qty <= 0) continue;
+                    $lines[] = ['item_id' => (int) $l['item_id'], 'qty' => $qty, 'free' => max(0, num($l['free'] ?? 0)), 'rate' => max(0, num($l['rate'] ?? 0)), 'gst' => num($l['gst'] ?? 0)];
+                }
+                $date = clean_date(in('bill_date')) ?: $p['bill_date'];
+                if ($date > today()) throw new RuntimeException('The bill date is in the future.');
+                update_purchase($pid, ['bill_no' => mb_substr(trim((string) in('bill_no')), 0, 50), 'bill_date' => $date, 'lines' => $lines,
+                    'paid_amount' => max(0, num(in('paid'))), 'pay_mode' => in_array(in('mode'), ['Cash', 'UPI', 'Card', 'Bank', 'Cheque'], true) ? in('mode') : 'Cash'], (int) $U['id']);
+            }
+            $pdo->commit();
+        } catch (PDOException $e) { $pdo->rollBack(); throw $e; }   // database trouble: logged, not shown
+          catch (RuntimeException $e) { $pdo->rollBack(); fail($e->getMessage()); }
+          catch (Throwable $e) { $pdo->rollBack(); throw $e; }
+        $out = ['ok' => true, 'balance' => fnum(supplier_balance((int) $p['supplier_id'])), 'supplier_id' => (int) $p['supplier_id']];
+        if ($a === 'purchase_update') { $n = one("SELECT total, paid_amount FROM purchases WHERE id = ?", [$pid]); $out += ['total' => fnum($n['total']), 'paid' => fnum($n['paid_amount'])]; }
+        out($out);
 
     case 'supplier_save':   // new supplier: the few fields the app asks (the website has the rest)
         mobile_need('suppliers.create');

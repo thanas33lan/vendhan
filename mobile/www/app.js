@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.5.1';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 
@@ -761,7 +761,7 @@ routes.customer = async (id, tabArg) => {
   let tab = tabArg === 'ledger' || !can('bills.view') ? 'ledger' : 'bills', period = 'fy';
   main.innerHTML = `<div class="tile hero" style="margin-top:8px"><div class="l">${c.balance < -0.5 ? 'Advance with us' : 'Balance due'}</div>
       <div class="v">${inr2(Math.abs(c.balance))}</div><div class="s">${c.bills} bill${c.bills === 1 ? '' : 's'}${c.gstin ? ' · GSTIN ' + esc(c.gstin) : ''}</div></div>
-    <div class="btns">
+    <div class="btns ico">
       ${c.phone ? `<a class="btn light" href="tel:${esc(c.phone)}">${ic('phone')}Call</a>` : ''}
       ${c.wa ? `<a class="btn light" href="${esc(c.wa + encodeURIComponent(msg))}" target="_blank">${ic('chat')}WhatsApp</a>` : ''}
       <button class="btn light" id="stpic">${ic('image')}Statement</button>
@@ -981,8 +981,28 @@ routes.purchase = async (id) => {
     <div class="card">${p.subtotal ? `<div class="kv"><span>Before GST</span><span>${inr2(p.subtotal)}</span></div><div class="kv"><span>GST</span><span>${inr2(p.gst)}</span></div>` : ''}
       ${p.other ? `<div class="kv"><span>Other charges</span><span>${inr2(p.other)}</span></div>` : ''}<div class="kv b"><span>Total</span><span>${inr2(p.total)}</span></div>
       ${p.notes ? `<p class="small muted">${esc(p.notes)}</p>` : ''}</div>
+    ${p.can_edit || p.can_delete ? (p.locked ? `<div class="locked" style="margin:0 2px 10px">${ic('lock')}${esc(p.locked)}</div>`
+      : `<div class="btns" style="margin:0 0 10px">${p.can_edit ? `<a class="btn" href="#/buyedit/${p.id}">${ic('edit')}Edit</a>` : ''}
+          ${p.can_delete ? `<button class="btn danger" id="pdel">${ic('trash')}Delete</button>` : ''}</div>`) : ''}
     <a class="btn light" href="#/supplier/${p.supplier_id}">All bills of ${esc(p.supplier)}</a>`;
+  if ($('#pdel')) $('#pdel').onclick = () => {
+    const card = sheet(`<h3>Delete this purchase?</h3>
+      <p style="margin:-6px 0 14px">${esc(p.bill_no || 'Purchase')} · ${esc(p.supplier)} · ${dmy(p.date)} · <b>${inr2(p.total)}</b></p>
+      <div class="err" style="text-align:left">Its stock (${r.lines.length} product${r.lines.length === 1 ? '' : 's'}) goes back out${p.paid_now ? ` and the ${inr2(p.paid_now)} paid with it is removed` : ''}. This can't be undone.</div>
+      <button class="btn danger" id="yes">${ic('trash')}Yes, delete</button><button class="btn light" data-close style="margin-top:8px">Keep it</button>`);
+    $('#yes', card).onclick = async e => {
+      busy(e.currentTarget, true, 'Deleting…');
+      try {
+        const x = await post('purchase_delete', { id: p.id });
+        await closeSheet(); toast('Purchase deleted · we owe ' + inr2(x.balance));
+        stack.pop();
+        const prev = stack[stack.length - 1];
+        if (prev === '#/supplier/' + p.supplier_id) { backing = true; go(prev); } else go('#/supplier/' + p.supplier_id);
+      } catch (err) { toast(err.message); busy(e.currentTarget, false); }
+    };
+  };
 };
+routes.buyedit = id => routes.buy(null, id);
 
 // ---------- settings: company details, look, shops
 routes.settings = async () => {
@@ -1285,15 +1305,25 @@ routes.bill = async (kind) => {
 
 
 /** New purchase (supplier bill): supplier, bill no. and date, products with qty × rate before GST, paid now. Stock goes up on save. */
-routes.buy = async (supArg) => {
-  const main = frame('purchases', { back: true, title: 'New purchase', sub: dmy(ymd(new Date())) });
+routes.buy = async (supArg, editId) => {
+  const main = frame('purchases', { back: true, title: editId ? 'Edit purchase' : 'New purchase', sub: editId ? '' : dmy(ymd(new Date())) });
   if (!can('purchases.create')) return showError(main, new Error('Your login may not enter purchases. Ask the admin.'));
   const P = { sup: null, billNo: '', date: ymd(new Date()), lines: [], paid: '', mode: 'Cash' };
+  if (editId) {
+    let r;
+    try { r = await api('purchase', { id: editId }); } catch (e) { return showError(main, e, () => routes.buy(null, editId)); }
+    const x = r.purchase;
+    if (!x.can_edit || x.locked) return showError(main, new Error(x.locked || 'Your login may not edit purchases. Ask the admin.'));
+    Object.assign(P, { sup: { id: x.supplier_id, name: x.supplier }, billNo: x.bill_no || '', date: x.date, paid: x.paid_now ? String(x.paid_now) : '', mode: x.mode || 'Cash',
+      lines: r.lines.map(l => ({ item_id: l.item_id, name: l.name, qty: l.qty, free: l.free || 0, rate: l.rate || 0, gst: l.gst })) });
+    $('.top h1').innerHTML = 'Edit purchase' + `<span class="sub">${esc(x.bill_no || '#' + x.id)} · ${esc(x.supplier)}</span>`;
+  }
   if (supArg) { try { const r = await api('supplier', { id: supArg }); P.sup = { id: r.supplier.id, name: r.supplier.name }; } catch (e) { /* choose it below */ } }
+  const startLines = JSON.stringify(P.lines);
   let warnAt = 0;
   leaveGuard = () => {
-    if (!P.lines.length || Date.now() - warnAt < 2500) return true;
-    warnAt = Date.now(); toast('Press back again to discard this purchase'); return false;
+    if (!P.lines.length || JSON.stringify(P.lines) === startLines || Date.now() - warnAt < 2500) return true;
+    warnAt = Date.now(); toast(editId ? 'Press back again to leave without saving' : 'Press back again to discard this purchase'); return false;
   };
   const r2 = n => Math.round(n * 100) / 100;
   const totals = () => {
@@ -1302,8 +1332,8 @@ routes.buy = async (supArg) => {
   };
   const draw = () => {
     const t = totals();
-    main.innerHTML = `<button class="card custpick" id="sup"><span class="av">${P.sup ? esc(initials(P.sup.name)) : ic('truck')}</span>
-        <span class="grow"><span class="l">Supplier</span><b>${P.sup ? esc(P.sup.name) : 'Choose supplier'}</b></span><span class="muted small">Change</span></button>
+    main.innerHTML = `<button class="card custpick" id="sup" ${editId ? 'disabled' : ''}><span class="av">${P.sup ? esc(initials(P.sup.name)) : ic('truck')}</span>
+        <span class="grow"><span class="l">Supplier</span><b>${P.sup ? esc(P.sup.name) : 'Choose supplier'}</b></span>${editId ? '' : '<span class="muted small">Change</span>'}</button>
       <div class="card" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding-bottom:2px">
         <label class="field"><span>Supplier bill no.</span><input id="bno" value="${esc(P.billNo)}" placeholder="Optional"></label>
         <label class="field"><span>Bill date</span><input id="bdt" type="date" value="${P.date}" max="${ymd(new Date())}"></label></div>
@@ -1320,8 +1350,8 @@ routes.buy = async (supArg) => {
         <div class="kv total"><span>Total</span><span>${inr2(t.total)}</span></div></div>
       <div class="card"><div class="field"><span>Paid to supplier now</span>${chipGroup('mode', [['Cash', 'Cash'], ['UPI', 'UPI'], ['Bank', 'Bank'], ['Cheque', 'Cheque']], P.mode)}</div>
         <label class="field" style="margin:0"><span>Amount paid now (empty = nothing, all goes to dues)</span><input id="paid" inputmode="decimal" placeholder="0" value="${esc(P.paid)}"></label></div>
-      <button class="btn big" id="save">${ic('check')}Save purchase · ${inr2(t.total)}</button>` : ''}`;
-    $('#sup').onclick = pickSupplier;
+      <button class="btn big" id="save">${ic('check')}${editId ? 'Save changes' : 'Save purchase'} · ${inr2(t.total)}</button>` : ''}`;
+    if (!editId) $('#sup').onclick = pickSupplier;
     $('#addp').onclick = pickProduct;
     $('#bno').oninput = e => { P.billNo = e.target.value; };
     $('#bdt').onchange = e => { P.date = e.target.value || ymd(new Date()); };
@@ -1411,6 +1441,16 @@ routes.buy = async (supArg) => {
     const zero = P.lines.find(l => !(l.rate > 0));
     if (zero) { toast('Enter the rate of ' + zero.name); return editLine(P.lines.indexOf(zero)); }
     const btn = $('#save'); busy(btn, true, 'Saving…');
+    if (editId) {
+      try {
+        const r = await post('purchase_update', { id: editId, bill_no: P.billNo, bill_date: P.date, mode: P.mode, paid: P.paid,
+          lines: P.lines.map(l => ({ item_id: l.item_id, qty: l.qty, free: l.free, rate: l.rate, gst: l.gst })) });
+        leaveGuard = null;
+        toast('Purchase updated · ' + inr2(r.total) + ' · stock adjusted');
+        stack.pop(); backing = true; go('#/purchase/' + editId);
+      } catch (e) { toast(e.message); busy(btn, false); }
+      return;
+    }
     try {
       const r = await post('purchase_save', { supplier_id: P.sup.id, bill_no: P.billNo, bill_date: P.date, mode: P.mode, paid: P.paid,
         lines: P.lines.map(l => ({ item_id: l.item_id, qty: l.qty, free: l.free, rate: l.rate, gst: l.gst })) });
@@ -1426,7 +1466,7 @@ routes.buy = async (supArg) => {
     } catch (e) { toast(e.message); busy(btn, false); }
   }
   draw();
-  if (!P.sup) pickSupplier();
+  if (!P.sup && !editId) pickSupplier();
 };
 
 /** One bill: what was sold, totals, paid / pending, then download the GST bill or the receipt, or send either on WhatsApp. */

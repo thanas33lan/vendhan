@@ -249,3 +249,11 @@ img.pic { display: block; width: 100%; border-radius: 12px; box-shadow: var(--sh
 .pv { min-height: 120px; }
 .sheet-acts { display: grid; gap: 8px; position: sticky; bottom: calc(-18px - var(--safe-bot)); background: var(--card); padding: 10px 0 4px; }
 .dates[hidden] { display: none; }
+
+/* ---------- 1.5.1: buttons never run into each other; a row of 3–4 actions = icon above a short label */
+.btns .btn, .dl2 .btn, .acts .btn { min-width: 0; overflow: hidden; white-space: nowrap; }
+.btns.ico { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; }
+.btns.ico .btn { flex-direction: column; gap: 4px; padding: 10px 2px 8px; font-size: 12px; font-weight: 600; line-height: 1.1; }
+.btns.ico .btn svg.i { width: 22px; height: 22px; }
+.btn.danger { background: var(--bad); color: #fff; }
+.custpick:disabled { opacity: 1; color: inherit; }
