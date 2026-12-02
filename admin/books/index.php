@@ -161,7 +161,16 @@ $tabs = ['overview' => ['Balances', 'bi-speedometer2'], 'book' => ['Books', 'bi-
   $list = cheque_register($st); ?>
 <div class="mb-3"><?php foreach (['pending' => 'To clear', 'cleared' => 'Cleared', 'bounced' => 'Bounced'] as $k => $l): ?>
   <a class="btn btn-sm <?= $st === $k ? 'btn-primary' : 'btn-outline-secondary' ?>" href="?tab=cheques&status=<?= $k ?>"><?= $l ?></a><?php endforeach; ?>
-  <span class="small text-muted ms-2">Every payment saved with mode <b>Cheque</b>. A cheque counts in the bank book on the day it clears.</span></div>
+  <span class="small text-muted ms-2">Every payment saved with mode <b>Cheque</b>. A cheque counts in the bank book on the day it clears.</span>
+  <?php if (can('reminders.send')): ?><a class="btn btn-sm btn-outline-primary float-end" href="<?= url('admin/reminders/index.php?tab=todo&kind=cheque') ?>"><i class="bi bi-bell"></i> Post-dated cheque reminder</a><?php endif; ?></div>
+<?php require_once APP_ROOT . '/includes/task_reminders.php';
+  $chqRem = array_values(array_filter(task_reminders_open(), fn($r) => $r['kind'] === 'cheque'));
+  if ($chqRem): ?>
+<div class="card mb-3"><div class="card-body py-2">
+  <div class="small fw-semibold mb-1"><i class="bi bi-bell"></i> Cheque reminders <a class="small fw-normal ms-1" href="<?= url('admin/reminders/index.php?tab=todo') ?>">open →</a></div>
+  <?php foreach ($chqRem as $r): ?><div class="small"><span class="<?= $r['days'] < 0 ? 'text-danger fw-semibold' : '' ?>"><?= date('d-M-Y', strtotime($r['due_date'])) ?></span> · <?= e(task_reminder_text($r)) ?> <span class="text-muted">(<?= e($r['when']) ?>)</span></div><?php endforeach; ?>
+</div></div>
+<?php endif; ?>
 <div class="card"><div class="table-responsive"><table class="table table-sm align-middle mb-0">
   <thead><tr><th>Date</th><th>Party</th><th>For</th><th class="num">Amount</th><th>Cheque</th><th>Status</th><?php if (can('books.manage')): ?><th style="min-width:340px">Update</th><?php endif; ?></tr></thead>
   <tbody><?php foreach ($list as $c): $ch = $c['cheque'] ?? []; ?><tr>

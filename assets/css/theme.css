@@ -194,6 +194,8 @@ html.dark .iq-navbar .nav-account:hover, html.dark .iq-navbar .nav-account[aria-
 html.dark .rem-ticker { background:rgba(255,255,255,.04); border-color:var(--line); }
 html.dark .rem-item { color:#9aa3bb; border-color:var(--line); }
 html.dark .rem-item a { color:#e6e9f2; }
+html.dark .rem-item.rem-task { color:#e6e9f2; }
+html.dark .rem-item.rem-task .rem-type { color:#fbbf24; }
 html.dark .footer { background:transparent !important; border-top:1px solid var(--line); }
 html.dark .app-credit-logo .mono { filter:invert(1); }
 html.dark .dropdown-item { color:#c9cfde; }

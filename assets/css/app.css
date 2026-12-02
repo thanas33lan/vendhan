@@ -265,6 +265,9 @@ body { --sidebar-width: 12.75rem; }
 .rem-item .rem-wa { color:#1aa053 !important; font-size:.9rem; }
 .rem-item.sent { opacity:.5; }
 .rem-item.rem-all { color:var(--bs-primary); font-weight:600; border-right:0; }
+.rem-item.rem-task { color:#232d42; text-decoration:none; }
+.rem-item.rem-task:hover span:nth-child(2) { color:var(--bs-primary); text-decoration:underline; }
+.rem-item.rem-task .rem-type { color:#b45309; }
 .rem-ticker-empty { padding:0 .75rem; color:#6b7280; }
 
 /* Quick Bill: keep the customer list and the product list above the cards below them.

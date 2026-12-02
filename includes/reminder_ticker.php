@@ -1,8 +1,11 @@
 <?php
 /**
- * Top-bar scrolling strip: today's and overdue service reminders (oil / battery / tyre),
- * each linking to the customer's ledger plus a WhatsApp click-to-send link.
+ * Top-bar scrolling strip: own reminders that are due (cheques, payments, to-dos — includes/task_reminders.php)
+ * first, then today's and overdue service reminders (oil / battery / tyre), each linking to the customer's ledger
+ * plus a WhatsApp click-to-send link.
  */
+require_once __DIR__ . '/task_reminders.php';
+
 function reminder_ticker_items(int $limit = 25): array
 {
     $rows = all("SELECT sr.id, sr.customer_id, sr.service_type, sr.vehicle_no, sr.due_date, c.name cname, c.phone, c.whatsapp
@@ -23,6 +26,9 @@ function reminder_ticker_html(): string
 {
     $items = reminder_ticker_items();
     $total = $items ? (int) scalar("SELECT COUNT(*) FROM service_reminders WHERE status = 'pending' AND due_date <= ?", [today()]) : 0;
+    $tasks = can('reminders.view') ? task_reminders_open(true, 25) : [];
+    $total += count($tasks);
+    $remUrl = url('admin/reminders/index.php' . ($tasks ? '?tab=todo' : ''));
     // licence server: new messages from shops — one notice right after the label, shops shown one at a time
     // (kept up to date and rotated by assets/js/support.js)
     $sup = licence_manager_allowed() && support_ready();
@@ -33,7 +39,7 @@ function reminder_ticker_html(): string
       <?php if (is_demo()): /* Demo copies: the label says so (and how long is left) instead of "Today" */ ?>
       <a class="rem-ticker-label rem-ticker-demo" href="<?= url('activate.php') ?>" title="Demo version — enter a licence key for the full version"><i class="bi bi-rocket-takeoff-fill"></i> <?= e(demo_badge_text()) ?><?= $total ? ' <span class="badge">' . $total . '</span>' : '' ?></a>
       <?php else: ?>
-      <a class="rem-ticker-label" href="<?= url('admin/reminders/index.php') ?>"><i class="bi bi-bell-fill"></i> Today<?= $total ? ' <span class="badge">' . $total . '</span>' : '' ?></a>
+      <a class="rem-ticker-label" href="<?= $remUrl ?>"><i class="bi bi-bell-fill"></i> Today<?= $total ? ' <span class="badge">' . $total . '</span>' : '' ?></a>
       <?php endif; ?>
       <?php if ($sup): ?>
       <a class="sup-news<?= $m0 ? '' : ' d-none' ?>" data-sup-news data-items="<?= e(json_encode($msgs, JSON_UNESCAPED_UNICODE)) ?>"
@@ -44,12 +50,19 @@ function reminder_ticker_html(): string
       </a>
       <?php endif; ?>
       <div class="rem-ticker-viewport">
-        <?php if (!$items): ?>
-          <span class="rem-ticker-empty<?= $msgs ? ' d-none' : '' ?>"><i class="bi bi-check2-circle"></i> No service reminders due today</span>
+        <?php if (!$items && !$tasks): ?>
+          <span class="rem-ticker-empty<?= $msgs ? ' d-none' : '' ?>"><i class="bi bi-check2-circle"></i> Nothing due today</span>
         <?php else: ?>
         <div class="rem-ticker-track">
           <?php for ($copy = 0; $copy < 2; $copy++): /* two copies = seamless loop */ ?>
           <div class="rem-ticker-run" <?= $copy ? 'aria-hidden="true"' : '' ?>>
+            <?php foreach ($tasks as $t): ?>
+            <a class="rem-item rem-task<?= $t['days'] < 0 ? ' overdue' : '' ?>" href="<?= e(url('admin/reminders/index.php?tab=todo')) ?>" <?= $copy ? 'tabindex="-1"' : '' ?> title="<?= e($t['note'] ?? '') ?>">
+              <span class="rem-type"><?= e(TASK_KINDS[$t['kind']]) ?></span>
+              <span><?= e(task_reminder_text($t)) ?></span>
+              <span class="rem-due"><?= e($t['when']) ?></span>
+            </a>
+            <?php endforeach; ?>
             <?php foreach ($items as $r): ?>
             <span class="rem-item<?= $r['overdue'] ? ' overdue' : '' ?>">
               <span class="rem-type"><?= e(ucfirst($r['service_type'])) ?></span>
@@ -61,7 +74,7 @@ function reminder_ticker_html(): string
                 data-mark="<?= e(url('admin/reminders/mark_sent.php?id=' . $r['id'] . '&phone=' . urlencode($r['ph']))) ?>"><i class="bi bi-whatsapp"></i></a><?php endif; ?>
             </span>
             <?php endforeach; ?>
-            <a class="rem-item rem-all" href="<?= url('admin/reminders/index.php') ?>" <?= $copy ? 'tabindex="-1"' : '' ?>>All reminders →</a>
+            <a class="rem-item rem-all" href="<?= $remUrl ?>" <?= $copy ? 'tabindex="-1"' : '' ?>>All reminders →</a>
           </div>
           <?php endfor; ?>
         </div>

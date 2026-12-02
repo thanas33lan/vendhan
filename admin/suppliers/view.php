@@ -56,6 +56,7 @@ $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to
   <h4 class="mb-0"><?= e($s['name']) ?> <span class="text-muted fs-6"><?= e(supplier_phones($s)) ?><?= $s['gstin'] ? ' · ' . e($s['gstin']) : '' ?></span></h4>
   <div class="d-flex flex-wrap gap-2">
     <?php if (can('suppliers.edit')): ?><a class="btn btn-outline-primary" href="<?= url('admin/suppliers/edit.php?id=' . $id) ?>"><i class="bi bi-pencil"></i> Edit</a><?php endif; ?>
+    <?php if (can('reminders.send')): ?><a class="btn btn-outline-warning" href="<?= url('admin/reminders/index.php?tab=todo&kind=cheque&party=s:' . $id) ?>" title="Cheque or payment reminder for this supplier (once or every week / month)"><i class="bi bi-bell"></i> Set reminder</a><?php endif; ?>
     <?php if (can('purchases.return')): ?><a class="btn btn-outline-danger" href="<?= url('admin/purchases/return.php?supplier_id=' . $id) ?>"><i class="bi bi-arrow-return-left"></i> Return goods</a><?php endif; ?>
     <?php if (can('suppliers.goods')): ?><a class="btn btn-outline-success" href="<?= url('admin/suppliers/goods.php?supplier_id=' . $id) ?>"><i class="bi bi-box-arrow-right"></i> Goods taken by supplier</a><?php endif; ?>
     <?php if (can('purchases.create')): ?><a class="btn btn-primary" href="<?= url('admin/purchases/edit.php?supplier_id=' . $id) ?>"><i class="bi bi-truck"></i> New Purchase</a><?php endif; ?>
