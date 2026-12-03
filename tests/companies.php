@@ -35,10 +35,11 @@ function last_otp(): string
     preg_match_all('/^\s+(\d{6})$/m', (string) @file_get_contents($mailLog), $m);
     return (string) end($m[1]);
 }
+function cap(): array { $c = captcha_new($a); return ['captcha_token' => $c['token'], 'captcha' => strtolower($a)]; }
 function signup(string $name, string $code, string $email, string $user): array
 {
     $r = signup_start(['company_name' => $name, 'owner_name' => 'Owner ' . $code, 'email' => $email, 'phone' => '9876543210', 'code' => $code,
-        'username' => $user, 'password' => 'secret123', 'business_type' => 'spares', 'state_code' => '33', 'gstin' => '']);
+        'username' => $user, 'password' => 'secret123', 'business_type' => 'spares', 'state_code' => '33', 'gstin' => ''] + cap());
     if (!$r['ok']) throw new Exception('signup_start: ' . json_encode($r['errors']));
     return [$r, signup_verify($r['token'], last_otp())];
 }
@@ -65,6 +66,32 @@ test('without a company, a company table cannot be used', function () {
     ok($threw, 'must throw');
 });
 
+// ---------------------------------------------------------------- captcha
+test('captcha: right answer once (any case), not twice; wrong, forged and expired refused', function () {
+    $c = captcha_new($a);
+    ok(str_starts_with($c['image'], 'data:image/png;base64,') && strlen($c['image']) > 1000, 'png picture');
+    ok(strlen($a) === CAPTCHA_LEN && !preg_match('/[01OIL]/', $a), 'answer letters');
+    ok(!str_contains($c['token'], $a), 'answer not in the token');
+    ok(captcha_check($c['token'], ' ' . strtolower($a) . ' '), 'right answer');
+    ok(!captcha_check($c['token'], $a), 'second use refused');
+    $c = captcha_new($a);
+    ok(!captcha_check($c['token'], $a === 'AAAAA' ? 'BBBBB' : 'AAAAA'), 'wrong answer');
+    ok(!captcha_check($c['token'], $a), 'a wrong try uses the picture up');
+    $c = captcha_new($a);
+    [$n, , $sig] = explode('.', $c['token']);
+    ok(!captcha_check($n . '.' . (time() + 9999) . '.' . $sig, $a), 'changed expiry refused');
+    ok(!captcha_check($n . '.' . (time() - 1) . '.' . $sig, $a), 'expired refused');
+    ok(!captcha_check('', ''), 'empty refused');
+});
+test('sign-up without the captcha is refused', function () {
+    $r = signup_start(['company_name' => 'Zeta', 'owner_name' => 'Z', 'email' => 'z@example.com', 'phone' => '9876543210', 'code' => 'zeta',
+        'username' => 'zed', 'password' => 'secret123', 'state_code' => '33']);
+    ok(!$r['ok'] && isset($r['errors']['captcha']), json_encode($r));
+    $r = signup_start(['company_name' => 'Zeta', 'owner_name' => 'Z', 'email' => 'z@example.com', 'phone' => '9876543210', 'code' => 'zeta',
+        'username' => 'zed', 'password' => 'secret123', 'state_code' => '33', 'captcha_token' => captcha_new()['token'], 'captcha' => 'XXXXX']);
+    ok(!$r['ok'] && str_contains($r['errors']['captcha'], 'did not match'), json_encode($r));
+});
+
 // ---------------------------------------------------------------- registration
 test('form errors: bad email, short password, reserved code, GSTIN of another state', function () {
     $r = signup_start(['company_name' => 'X', 'owner_name' => 'Y', 'email' => 'nope', 'phone' => '123', 'code' => 'admin',
@@ -75,7 +102,7 @@ test('form errors: bad email, short password, reserved code, GSTIN of another st
 test('code suggestion from the name', fn() => eq(company_code_suggest('Sri Murugan Stores & Co.'), 'srimuruganstores'));
 test('register Acme: code emailed, wrong code refused, right code makes the company', function () use (&$made) {
     $r = signup_start(['company_name' => 'Acme Auto Spares', 'owner_name' => 'Ravi', 'email' => 'Ravi@Example.com', 'phone' => '98765 43210',
-        'code' => 'acme', 'username' => 'ravi', 'password' => 'secret123', 'business_type' => 'spares', 'state_code' => '33', 'gstin' => '']);
+        'code' => 'acme', 'username' => 'ravi', 'password' => 'secret123', 'business_type' => 'spares', 'state_code' => '33', 'gstin' => ''] + cap());
     ok($r['ok'], json_encode($r));
     eq($r['email'], 'ravi@example.com');
     ok(strlen(last_otp()) === 6, 'code in the email');
@@ -135,7 +162,7 @@ test('rate limit: at most 6 registrations an hour from one network', function ()
     $n = (int) scalar("SELECT COUNT(*) FROM company_signups WHERE ip = ?", ['203.0.113.9']);
     for ($i = $n; $i < SIGNUP_PER_IP_HOUR; $i++) q("INSERT INTO company_signups (token, email, code, data, otp_hash, sent_at, expires_at, ip) VALUES (?, 'x@y.z', ?, '{}', '', NOW(), NOW(), ?)", [bin2hex(random_bytes(16)), 'zz' . $i, '203.0.113.9']);
     $r = signup_start(['company_name' => 'Gamma', 'owner_name' => 'G', 'email' => 'g@example.com', 'phone' => '9876543210', 'code' => 'gamma',
-        'username' => 'gee', 'password' => 'secret123', 'state_code' => '33']);
+        'username' => 'gee', 'password' => 'secret123', 'state_code' => '33'] + cap());
     ok(!$r['ok'] && isset($r['errors']['_']));
 });
 test('a failed set-up leaves no tables behind', function () {

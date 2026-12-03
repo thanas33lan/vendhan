@@ -148,3 +148,12 @@ html[data-theme="dark"] .auth-err { color: #fca5a5; }
 .app-get > .bi-android2 { font-size: 1.6rem; color: #3ddc84; }
 .app-get span { flex: 1; display: flex; flex-direction: column; line-height: 1.25; }
 .app-get small { opacity: .7; font-size: .78rem; }
+
+/* captcha (includes/captcha.php) */
+.capt > span { display: block; font-size: .84rem; font-weight: 600; margin-bottom: 7px; }
+.captrow { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.captimg { border-radius: 12px; border: 1px solid var(--card-border); background: #f4f7fe; max-width: calc(100% - 52px); height: auto; }
+.captnew { border: 1px solid var(--card-border); background: var(--bg); color: var(--p); border-radius: 12px; width: 44px; height: 44px; font-size: 1.15rem; cursor: pointer; }
+.inp input.captin { padding-left: 1rem; letter-spacing: .25em; text-transform: uppercase; }
+.inp input.captin.bad { border-color: #e5484d; }
+.capt .er { display: block; color: #e5484d; font-size: .82rem; margin-top: 4px; }

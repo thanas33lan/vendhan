@@ -317,3 +317,10 @@ input.otpin { font-size: 26px; letter-spacing: .35em; text-align: center; }
 .lockbox .lk-ico { width: 84px; height: 84px; margin: 0 auto 14px; border-radius: 24px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand); }
 .lockbox .lk-ico svg.i { width: 40px; height: 40px; }
 .lockbox h2 { margin: 0 0 8px; } .lockbox p { color: var(--muted); margin: 0 0 18px; }
+
+/* captcha (sign-in, register) */
+.capbox .caprow { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.capimg { border-radius: 10px; border: 1px solid var(--line, #e3e7ef); background: #f4f7fe; width: 190px; max-width: calc(100% - 52px); height: auto; }
+.capnew { border: 1px solid var(--line, #e3e7ef); background: transparent; color: var(--brand); border-radius: 10px; width: 44px; height: 44px; display: grid; place-items: center; }
+.capin { letter-spacing: .25em; text-transform: uppercase; }
+.capbox[hidden] { display: none !important; }

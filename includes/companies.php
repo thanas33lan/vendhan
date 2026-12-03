@@ -11,6 +11,7 @@ require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/migrate.php';
 require_once __DIR__ . '/mailer.php';
 require_once __DIR__ . '/licence.php';   // trial_days()
+require_once __DIR__ . '/captcha.php';
 
 const SIGNUP_CODE_MINUTES = 30;
 const SIGNUP_CODE_TRIES = 5;
@@ -139,6 +140,9 @@ function signup_start(array $in): array
     if ($f['gstin'] !== '') {
         if (!preg_match('/^\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/', $f['gstin'])) $err['gstin'] = 'GSTIN has 15 characters, like 33ABCDE1234F1Z5.';
         elseif (substr($f['gstin'], 0, 2) !== $f['state_code']) $err['gstin'] = 'This GSTIN belongs to state code ' . substr($f['gstin'], 0, 2) . ' — check the state.';
+    }
+    if (!captcha_check((string) ($in['captcha_token'] ?? ''), (string) ($in['captcha'] ?? ''))) {
+        $err['captcha'] = isset($in['captcha_token']) ? 'The letters did not match. Type the new picture.' : 'Please update the Billora app to register (version 1.8 or newer).';
     }
     if ($err) return ['ok' => false, 'errors' => $err];
     if ((int) scalar("SELECT COUNT(*) FROM company_signups WHERE ip = ? AND created_at > NOW() - INTERVAL 1 HOUR", [client_ip()]) >= SIGNUP_PER_IP_HOUR) {

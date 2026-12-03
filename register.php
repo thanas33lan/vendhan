@@ -23,7 +23,13 @@ if (isset($_GET['api'])) {
     try {
         $r = match ((string) $_GET['api']) {
             'start'  => signup_start($in),
-            'verify' => signup_verify((string) ($in['token'] ?? ''), (string) ($in['otp'] ?? '')),
+            'verify' => (function () use ($in) {
+                $r = signup_verify((string) ($in['token'] ?? ''), (string) ($in['otp'] ?? ''));
+                // the app signs in to the new company at once: the email code already proved a person, so hand it a
+                // solved one-time captcha for that sign-in (good for CAPTCHA_TTL seconds, once)
+                if ($r['ok']) { $c = captcha_new($ans); $r['captcha_token'] = $c['token']; $r['captcha'] = $ans; }
+                return $r;
+            })(),
             'resend' => signup_resend((string) ($in['token'] ?? '')),
             'check'  => (function () use ($in) {
                 $c = strtolower(trim((string) ($in['code'] ?? $_GET['code'] ?? '')));
@@ -131,6 +137,7 @@ $host = preg_replace('#^https?://#', '', rtrim(company_url(''), '/'));
       <label class="f"><span>Username</span><input class="<?= $bad('username') ?>" name="username" value="<?= $v('username') ?>" autocapitalize="none" autocomplete="username" required><?= $err('username') ?></label>
       <label class="f"><span>Password</span><input class="<?= $bad('password') ?>" type="password" name="password" minlength="6" autocomplete="new-password" required><?= $err('password') ?></label>
     </div>
+    <?= captcha_html($errors['captcha'] ?? '') ?>
     <button class="btn" type="submit"><i class="bi bi-envelope-check"></i> Email me the code</button>
   </form>
   <p class="alt">Already registered? <a href="<?= url('signin.php') ?>">Sign in to your company</a></p>

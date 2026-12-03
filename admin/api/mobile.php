@@ -275,6 +275,9 @@ try {
         if ((int) scalar("SELECT COUNT(*) FROM mobile_login_fails WHERE ip = ? AND at > NOW() - INTERVAL " . MOBILE_FAILS_MINUTES . " MINUTE", [$ip]) >= MOBILE_FAILS_MAX) {
             fail('Too many wrong passwords. Try again in ' . MOBILE_FAILS_MINUTES . ' minutes.', 429);
         }
+        require_once __DIR__ . '/../../includes/captcha.php';
+        if (in('captcha_token', null) === null) fail('Please update the Billora app to sign in (version 1.8 or newer): ' . self_base() . 'app.php', 426);
+        if (!captcha_check((string) in('captcha_token'), (string) in('captcha'))) out(['error' => 'The letters did not match. Type the new picture.', 'captcha' => true], 400);
         $u = one("SELECT * FROM users WHERE username = ? AND active = 1", [trim((string) in('username'))]);
         if (!$u || !password_verify((string) in('password'), $u['password_hash'])) {
             insert('mobile_login_fails', ['ip' => $ip]);

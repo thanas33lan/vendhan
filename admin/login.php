@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/captcha.php';
 require_once __DIR__ . '/../includes/site.php';   // the login page wears the website's theme (Admin → Website → Theme)
 lang_start();
 
@@ -9,12 +10,16 @@ try { $needSetup = (int) scalar("SELECT COUNT(*) FROM users") === 0; } catch (Th
 if ($needSetup) redirect('install.php');
 if (current_user()) redirect(home_path());
 
-$error = '';
+$error = ''; $capErr = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (login_attempt(trim(post('username')), post('password'))) {
+    if (!captcha_check((string) post('captcha_token'), (string) post('captcha'))) {
+        $capErr = 'The letters did not match. Type the new picture.';
+        $error = 'Type the letters in the picture.';
+    } elseif (login_attempt(trim(post('username')), post('password'))) {
         redirect(home_path());
+    } else {
+        $error = 'Invalid username or password.';
     }
-    $error = 'Invalid username or password.';
 }
 $theme = site_content()['theme'];
 $gear = fn(int $teeth, float $ro, float $ri) => '<svg viewBox="0 0 300 300" aria-hidden="true"><path class="spin" d="' . site_gear_path(150, 150, $ro, $ri, $teeth) . '"/><circle cx="150" cy="150" r="' . round($ri * .45) . '" fill="#000" opacity=".25"/></svg>';
@@ -59,6 +64,7 @@ $gear = fn(int $teeth, float $ro, float $ri) => '<svg viewBox="0 0 300 300" aria
         <button type="button" class="eye" id="eye" aria-label="Show password" title="Show password"><i class="bi bi-eye"></i></button></div>
       <div class="caps" id="caps"><i class="bi bi-capslock-fill"></i> Caps Lock is on</div>
     </div>
+    <?= captcha_html($capErr, 'inp') ?>
     <button type="submit" class="btn btn-p" id="goBtn"><i class="bi bi-arrow-repeat spin-i"></i>Sign in <i class="bi bi-arrow-right go-i"></i></button>
     <div class="auth-foot"><i class="bi bi-lock-fill"></i> Staff only &middot; ask the owner for a login</div>
     <?php if ($apk = app_apk_url()): ?>

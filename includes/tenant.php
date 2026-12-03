@@ -169,7 +169,7 @@ function tenant_gate(): void
     $script = basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''));
     $dir = basename(dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '')));
     $root = trim(dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '')), '/\\') === trim(rtrim(BASE_URL, '/'), '/');
-    if ($root && in_array($script, ['index.php', 'register.php', 'signin.php'], true)) return;
+    if ($root && in_array($script, ['index.php', 'register.php', 'signin.php', 'captcha.php'], true)) return;
     http_response_code(404);
     header('Content-Type: text/html; charset=utf-8');
     exit('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Not found</title>'

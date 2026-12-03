@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.8.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -157,6 +157,31 @@ function signedOut(msg) {
   go('#/login');
 }
 /** "phoenix.example.com" -> "https://phoenix.example.com/"; keeps a sub-folder and an explicit http:// */
+/** Captcha picture from the shop's own server (captcha.php, includes/captcha.php) for sign-in and register forms.
+ *  Older shop software has no captcha.php: the box stays hidden and nothing extra is sent. */
+const capHtml = () => `<div class="field capbox" hidden><span>Type the letters in the picture</span>
+  <div class="caprow"><img class="capimg" alt="Captcha picture"><button type="button" class="capnew" aria-label="New picture">${ic('refresh')}</button></div>
+  <input name="captcha" class="capin" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="8" placeholder="5 letters"></div>`;
+function capWire(f) {
+  const box = $('.capbox', f);
+  let base = '', tok = null, seq = 0;
+  const load = async b => {
+    if (b !== undefined) base = b;
+    tok = null;
+    if (!base) { box.hidden = true; f.captcha.required = false; return; }
+    const my = ++seq;
+    try {
+      const r = await fetch(base + 'captcha.php', { cache: 'no-store', headers: { Accept: 'application/json' } });
+      if (!r.ok) throw new Error();
+      const d = await r.json();
+      if (my !== seq) return;
+      tok = d.token; $('.capimg', box).src = d.image; f.captcha.value = '';
+      box.hidden = false; f.captcha.required = true;
+    } catch (e) { if (my === seq) { box.hidden = true; f.captcha.required = false; } }
+  };
+  $('.capnew', box).onclick = () => { load(); f.captcha.focus(); };
+  return { load, base: () => base, fields: () => tok ? { captcha_token: tok, captcha: f.captcha.value.trim() } : {} };
+}
 function normaliseBase(s) {
   s = s.trim().replace(/\s+/g, '');
   if (!s) return '';
@@ -638,6 +663,7 @@ routes.login = () => {
       <label class="field"><span>Shop website</span><input name="site" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="yourshop.com" required value="${esc(last ? last.base.replace(/^https:\/\//, '').replace(/\/$/, '') : '')}"></label>
       <label class="field"><span>Username</span><input name="username" autocapitalize="off" autocorrect="off" autocomplete="username" required value="${esc(last?.user?.username || '')}"></label>
       <label class="field"><span>Password</span><input name="password" type="password" autocomplete="current-password" required></label>
+      ${capHtml()}
       <button class="btn" type="submit">Sign in</button>
     </form>
     <a class="btn light reg-link" href="#/register">${ic('shop')}New business? Register free</a>
@@ -645,14 +671,20 @@ routes.login = () => {
     ${creditHtml()}<p class="small muted" style="text-align:center;margin:0">Version ${APP_VERSION}</p></div>`;
   app.querySelectorAll('.shop-pill').forEach(b => b.onclick = () => { cur = +b.dataset.i; saveShops(); applyLook(); go('#/home'); });
   const f = $('#lf');
+  const cap = capWire(f);
+  let ct = 0;
+  const siteBase = () => { const v = f.site.value.trim(); return /\.[a-z]{2,}/i.test(v) ? normaliseBase(v) : ''; };
+  f.site.oninput = () => { clearTimeout(ct); ct = setTimeout(() => { if (siteBase() !== cap.base()) cap.load(siteBase()); }, 700); };
+  cap.load(siteBase());
   if (last) f.password.focus();
   f.onsubmit = async e => {
     e.preventDefault();
     $('.err', f)?.remove();
-    const btn = $('button', f); busy(btn, true, 'Signing in…');
     const base = normaliseBase(f.site.value);
+    if (base !== cap.base()) { await cap.load(base); if (f.captcha.required) { f.insertAdjacentHTML('afterbegin', `<div class="err">Type the letters in the picture.</div>`); f.captcha.focus(); return; } }
+    const btn = $('button[type=submit]', f); busy(btn, true, 'Signing in…');
     try {
-      const r = await call(base, 'login', { username: f.username.value.trim(), password: f.password.value, device: navigator.userAgent.slice(0, 100) });
+      const r = await call(base, 'login', { username: f.username.value.trim(), password: f.password.value, device: navigator.userAgent.slice(0, 100), ...cap.fields() });
       const entry = { base, token: r.token, shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, themes: r.themes, send_lang: r.send_lang };
       const i = shops.findIndex(s => s.base === base && s.user?.username === r.user.username);
       if (i >= 0) { shops[i] = entry; cur = i; } else { shops.push(entry); cur = shops.length - 1; }
@@ -662,6 +694,7 @@ routes.login = () => {
     } catch (err) {
       f.insertAdjacentHTML('afterbegin', `<div class="err">${esc(err.message)}</div>`);
       busy(btn, false);
+      cap.load();   // each picture is good for one try
     }
   };
 };
@@ -698,9 +731,12 @@ routes.register = async () => {
         <label class="field"><span>GSTIN (optional)</span><input name="gstin" maxlength="15" autocapitalize="characters" value="${esc(F.gstin || '')}"></label>
         <label class="field"><span>Username (to sign in)</span><input name="username" autocapitalize="off" autocorrect="off" autocomplete="username" required value="${esc(F.username || '')}"></label>
         <label class="field"><span>Password</span><input name="password" type="password" minlength="6" autocomplete="new-password" required></label>
+        ${capHtml()}
         <button class="btn" type="submit">${ic('check')}Email me the code</button>
       </form><a class="btn light" href="#/login" style="margin-top:10px">Back to sign in</a>`;
     const f = $('#rf');
+    const cap = capWire(f);
+    cap.load(REG_BASE);
     wireChips(f, (k, v) => { F[k] = v; });
     let typed = !!F.code, t = 0;
     const hint = $('#chint');
@@ -717,10 +753,10 @@ routes.register = async () => {
     f.onsubmit = async e => {
       e.preventDefault();
       f.querySelectorAll('.err').forEach(x => x.remove());
-      for (const el of f.elements) if (el.name && el.name !== 'password') F[el.name] = el.value.trim();
+      for (const el of f.elements) if (el.name && el.name !== 'password' && el.name !== 'captcha') F[el.name] = el.value.trim();
       const btn = $('button[type=submit]', f); busy(btn, true, 'Sending the code…');
       try {
-        const r = await R('start', { ...F, password: f.password.value });
+        const r = await R('start', { ...F, password: f.password.value, ...cap.fields() });
         F.password = f.password.value;
         codeStep(r);
       } catch (err) {
@@ -729,6 +765,7 @@ routes.register = async () => {
         else f.insertAdjacentHTML('afterbegin', `<div class="err">${esc(err.message)}</div>`);
         (f.querySelector('.err')?.closest('.field') || f).scrollIntoView({ block: 'center', behavior: 'smooth' });
         busy(btn, false);
+        cap.load();   // each picture is good for one try
       }
     };
   };
@@ -749,7 +786,7 @@ routes.register = async () => {
         const r = await R('verify', { token: st.token, otp: f.otp.value });
         // the company is ready: sign in to it at once
         const base = normaliseBase(r.app_site);
-        const lg = await call(base, 'login', { username: r.username, password: F.password, device: navigator.userAgent.slice(0, 100) });
+        const lg = await call(base, 'login', { username: r.username, password: F.password, device: navigator.userAgent.slice(0, 100), captcha_token: r.captcha_token, captcha: r.captcha });
         shops.push({ base, token: lg.token, shop: lg.shop, user: lg.user, edition: lg.edition, perms: lg.perms, themes: lg.themes, send_lang: lg.send_lang });
         cur = shops.length - 1; saveShops(); applyLook();
         toast(r.name + ' is ready · free trial started');
