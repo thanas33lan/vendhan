@@ -346,3 +346,15 @@ input.otpin { font-size: 26px; letter-spacing: .35em; text-align: center; }
 .shopcard img { width: 96px; height: 96px; object-fit: cover; border-radius: 12px; border: 1px solid var(--line); flex: none; cursor: zoom-in; }
 .shopcard .grow { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .shopcard .grow b { display: flex; align-items: center; gap: 4px; }
+/* New customer / supplier: pick from the phone's contacts; the number is already saved */
+.ctbtn { width: 100%; margin: -4px 0 14px; }
+#ctp .search { margin-top: 0; }
+#ctp .list.ctl { max-height: 55vh; overflow-y: auto; }
+.dup { margin: -4px 0 12px; display: flex; flex-direction: column; gap: 6px; }
+.dupl { display: flex; align-items: center; gap: 8px; background: rgba(251, 179, 21, .16); color: #8a5a00; padding: 8px 10px; border-radius: 12px; font-size: 14px; }
+html.dark .dupl { color: var(--warn); }
+.dupl.info { background: var(--chip); color: var(--muted); }
+.dupl .grow { flex: 1; min-width: 0; }
+.dupl .btn { padding: 6px 14px; font-size: 13px; width: auto; flex: none; }
+.shoppic [hidden], .ctbtn[hidden], #agst[hidden], #ctp[hidden], .dup[hidden] { display: none !important; }
+.dupl .i { flex: none; width: 18px; height: 18px; }

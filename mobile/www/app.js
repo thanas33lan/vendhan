@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.9.0';
+const APP_VERSION = '1.10.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -1068,9 +1068,9 @@ routes.customers = async (arg) => {
 
 function customerForm(c) {
   const hasLoc = c && c.lat != null && c.lng != null;
-  const card = sheet(`<h3>${c ? 'Edit customer' : 'New customer'}</h3><form>
+  const card = sheet(`<h3>${c ? 'Edit customer' : 'New customer'}</h3>${c ? '' : contactBtn()}<form>
     <label class="field"><span>Name</span><input name="name" required value="${esc(c?.name || '')}"></label>
-    <label class="field"><span>Phone</span><input name="phone" inputmode="tel" value="${esc(c?.phone || '')}"></label>
+    <label class="field"><span>Phone</span><input name="phone" inputmode="tel" value="${esc(c?.phone || '')}"></label><div class="dup" id="dup" hidden></div>
     <div class="field"><span>Type</span>${chipGroup('type', [['retail', 'Retail'], ['dealer', 'Dealer / Wholesale']], c?.type || 'retail')}</div>
     <label class="field"><span>GSTIN (optional)</span><input name="gstin" autocapitalize="characters" value="${esc(c?.gstin || '')}"></label>
     <label class="field"><span>Address</span><textarea name="address" rows="2">${esc(c?.address || '')}</textarea></label>
@@ -1086,6 +1086,7 @@ function customerForm(c) {
     <label class="field"><span>Opening balance (old dues before this software)</span><input name="opening_balance" inputmode="decimal" value="${c ? esc(c.opening_balance) : ''}" placeholder="0"></label>
     <button class="btn" type="submit">Save</button></form>`);
   wireChips(card);
+  contactTools(card, 'customer', c?.id || 0);
   let photo = '', photoRemove = false;
   const img = $('#spimg', card), rm = $('#sprm', card);
   card.querySelectorAll('[data-sp]').forEach(inp => inp.onchange = async () => {
@@ -1299,14 +1300,79 @@ routes.purchases = async () => {
 
 /** New supplier (name, phone, GSTIN, address, old dues). onSaved({id, name}) */
 function supplierForm(onSaved, name = '') {
-  const card = sheet(`<h3>New supplier</h3><form>
+  const card = sheet(`<h3>New supplier</h3>${contactBtn()}<form>
     <label class="field"><span>Name</span><input name="name" required value="${esc(name)}"></label>
-    <label class="field"><span>Phone</span><input name="phone" inputmode="tel"></label>
+    <label class="field"><span>Phone</span><input name="phone" inputmode="tel"></label><div class="dup" id="dup" hidden></div>
     <label class="field"><span>GSTIN (optional)</span><input name="gstin" autocapitalize="characters"></label>
     <label class="field"><span>Address (optional)</span><textarea name="address" rows="2"></textarea></label>
     <label class="field"><span>Opening balance (what we owe them from before)</span><input name="opening_balance" inputmode="decimal" placeholder="0"></label>
     <button class="btn" type="submit">Save supplier</button></form>`);
+  contactTools(card, 'supplier', 0);
   sheetForm(card, 'supplier_save', onSaved);
+}
+
+// ---------- phone contacts → New customer / New supplier (read on the phone only; just the picked name and number are saved)
+/** 10-digit Indian mobile from any written form (+91 98400 12345, 098400-12345 …); other numbers come back as digits. */
+const phone10 = p => { let d = String(p || '').replace(/\D+/g, ''); if (d.length === 12 && d.startsWith('91')) d = d.slice(2); else if (d.length === 11 && d[0] === '0') d = d.slice(1); return d; };
+const contactsOk = () => nativeHas('contacts') || !!(navigator.contacts && navigator.contacts.select);
+const contactBtn = () => contactsOk() ? `<button type="button" class="btn light ctbtn" id="fromct">${ic('users')}Pick from contacts</button><div id="ctp" hidden></div>` : '';
+let contactsNext = null;
+window.contactsState = ok => {
+  const f = contactsNext; contactsNext = null;
+  if (ok) { if (f) f(); } else toast('Contacts permission was refused — allow it in the phone settings: Apps → Billora → Permissions.');
+};
+/** In a customer / supplier sheet: the contact search (fills name + phone) and the warning when the number is already saved. */
+function contactTools(card, kind, selfId) {
+  const form = $('form', card), fld = n => $(`[name="${n}"]`, form), dup = $('#dup', card), panel = $('#ctp', card), btn = $('#fromct', card);
+  const other = kind === 'customer' ? 'supplier' : 'customer';
+  const check = debounce(async () => {
+    const ph = phone10(fld('phone').value);
+    if (ph.length !== 10) { dup.hidden = true; return; }
+    let r; try { r = await api('phone_check', { phone: ph }); } catch (e) { return; }
+    if (phone10(fld('phone').value) !== ph) return;   // changed while asking
+    const same = r[kind + 's'].filter(x => x.id !== selfId), oth = r[other + 's'];
+    dup.innerHTML = same.map(x => `<div class="dupl">${ic('alert')}<span class="grow">Already a ${kind}: <b>${esc(x.name)}</b></span>
+        <button type="button" class="btn light" data-open="${x.id}">Open</button></div>`).join('')
+      + oth.map(x => `<div class="dupl info">${ic('users')}<span class="grow">Same number as your ${other} <b>${esc(x.name)}</b></span></div>`).join('');
+    dup.hidden = !same.length && !oth.length;
+    dup.querySelectorAll('[data-open]').forEach(b => b.onclick = async () => { await closeSheet(); go('#/' + kind + '/' + b.dataset.open); });
+  }, 400);
+  fld('phone').addEventListener('input', check);
+  if (!btn) return;
+  const show = on => { form.hidden = on; panel.hidden = !on; btn.hidden = on; };
+  const pick = (n, p) => {
+    show(false);
+    if (n) fld('name').value = n.trim();
+    const d = phone10(p); fld('phone').value = d.length === 10 ? d : String(p || '').trim();
+    check();
+  };
+  const open = async () => {
+    if (!nativeHas('contacts')) {   // phone browser: its own one-contact picker
+      try { const [x] = await navigator.contacts.select(['name', 'tel'], { multiple: false }); if (x) pick((x.name || [])[0] || '', (x.tel || [])[0] || ''); } catch (e) { /* closed */ }
+      return;
+    }
+    if (!window.BilloraNative.contactsAllowed()) { contactsNext = open; window.BilloraNative.askContacts(); return; }
+    let list = [];
+    try { list = JSON.parse(window.BilloraNative.contacts()); } catch (e) { /* none */ }
+    const seen = new Set();   // the same name + number saved twice shows once
+    list = list.filter(([n, p]) => { const k = n + '|' + phone10(p); if (seen.has(k)) return false; seen.add(k); return true; });
+    panel.innerHTML = `<div class="search">${ic('search')}<input id="ctq" type="search" placeholder="Search ${list.length} contacts · name or number"></div>
+      <div id="ctl"></div><button type="button" class="btn light" id="ctback" style="width:100%">${ic('back')}Back to the form</button>`;
+    show(true);
+    const q = $('#ctq', panel), outEl = $('#ctl', panel);
+    const draw = () => {
+      const t = q.value.trim().toLowerCase(), d = t.replace(/\D+/g, '');
+      const rows = list.filter(([n, p]) => !t || n.toLowerCase().includes(t) || (d.length >= 3 && p.replace(/\D+/g, '').includes(d))).slice(0, 80);
+      outEl.innerHTML = rows.length ? `<div class="list ctl">${rows.map(([n, p], i) => `<button type="button" class="row" data-i="${i}"><span class="av">${esc(initials(n || '#'))}</span>
+          <span class="grow"><div class="t">${esc(n || p)}</div><div class="d">${esc(p)}</div></span></button>`).join('')}</div>
+          ${rows.length >= 80 ? '<p class="small muted" style="text-align:center">Type more of the name to find others</p>' : ''}`
+        : `<div class="card empty">${list.length ? 'No contact matches' : 'No contacts with a phone number'}</div>`;
+      outEl.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const [n, p] = rows[+b.dataset.i]; pick(n, p); });
+    };
+    q.oninput = debounce(draw, 150); draw(); setTimeout(() => q.focus(), 200);
+    $('#ctback', panel).onclick = () => show(false);
+  };
+  btn.onclick = open;
 }
 
 /** New product: name, brand, category, unit, GST, prices with GST, opening stock. onSaved(item) */
@@ -1336,20 +1402,135 @@ async function productForm(onSaved, name = '') {
   sheetForm(card, 'item_save', r => { toast(r.item.name + ' added · ' + r.item.part); onSaved(r.item); });
 }
 
-routes.supplier = async (id) => {
+routes.supplier = async (id, tabArg) => {
   const main = frame('purchases', { back: true, title: 'Supplier' });
   let r;
-  try { r = await api('supplier', { id }); } catch (e) { return showError(main, e, () => routes.supplier(id)); }
+  try { r = await api('supplier', { id }); } catch (e) { return showError(main, e, () => routes.supplier(id, tabArg)); }
   const s = r.supplier;
+  let tab = tabArg === 'ledger' ? 'ledger' : 'bills', period = 'fy';
   $('.top h1').innerHTML = esc(s.name) + `<span class="sub">${esc(s.phone || s.gstin || '')}</span>`;
-  main.innerHTML = `<div class="tiles"><div class="tile"><div class="l">We owe</div><div class="v ${s.balance > 0.5 ? 'due' : ''}">${inr(s.balance)}</div></div>
+  main.innerHTML = `<div class="tiles"><div class="tile"><div class="l">${s.balance < -0.5 ? 'Supplier owes us' : 'We owe'}</div><div class="v ${s.balance > 0.5 ? 'due' : s.balance < -0.5 ? 'adv' : ''}">${inr2(Math.abs(s.balance))}</div></div>
       <div class="tile"><div class="l">Bought in all</div><div class="v">${short(s.purchased)}</div><div class="s">${s.bills} bills</div></div></div>
     <div class="btns">${s.phone ? `<a class="btn light" href="tel:${esc(s.phone)}">${ic('phone')}Call</a>` : ''}
-      ${can('purchases.create') ? `<a class="btn" href="#/buy/${s.id}">${ic('plus')}New purchase</a>` : ''}</div>
+      ${can('purchases.create') ? `<a class="btn ${can('suppliers.pay') ? 'light' : ''}" href="#/buy/${s.id}">${ic('plus')}New purchase</a>` : ''}</div>
+    ${can('suppliers.pay') ? `<button class="btn" id="pay" style="margin-top:8px;width:100%">${ic('cash')}Pay supplier</button>` : ''}
     <div class="card" style="padding-bottom:4px"><h2>Purchases · last 6 months</h2>${barChart(lastSix(r.purchases), 'Purchases')}</div>
-    ${r.purchases.length ? `<div class="list">${r.purchases.map(p => `<a class="row" href="#/purchase/${p.id}"><span class="grow"><div class="t">${esc(p.bill_no || 'No bill no.')}</div><div class="d">${dmy(p.date)} · ${p.lines} item${p.lines === 1 ? '' : 's'}</div></span>
-      <span class="b num">${inr2(p.total)}</span></a>`).join('')}</div>` : '<div class="card empty">No purchases yet</div>'}`;
+    <div class="chips" style="margin-top:14px">${chipGroup('tab', [['bills', 'Purchases'], ['ledger', 'Ledger']], tab)}</div><div id="pane"></div>`;
+  if ($('#pay')) $('#pay').onclick = () => supplierPayForm(s, r.open || []);
+  wireChips(main, (k, v) => { if (k === 'tab') { tab = v; pane(); } });
+  const pane = () => {
+    const el = $('#pane');
+    if (tab === 'bills') {
+      el.innerHTML = r.purchases.length ? `<div class="list">${r.purchases.map(p => `<a class="row" href="#/purchase/${p.id}"><span class="grow"><div class="t">${esc(p.bill_no || 'No bill no.')}</div><div class="d">${dmy(p.date)} · ${p.lines} item${p.lines === 1 ? '' : 's'}</div></span>
+        <span class="b num">${inr2(p.total)}</span></a>`).join('')}</div>` : '<div class="card empty">No purchases yet</div>';
+      return;
+    }
+    el.innerHTML = `<div class="chips">${chipGroup('period', [['month', 'This month'], ['last', 'Last month'], ['fy', 'This year'], ['all', 'All']], period)}</div><div id="lg"><div class="spin"></div></div>`;
+    wireChips(el, (k, v) => { period = v; ledger(); });
+    const ledger = async () => {
+      const lg = $('#lg'), [from, to] = periodRange(period);
+      lg.innerHTML = '<div class="spin"></div>';
+      try {
+        const L = await api('supplier_ledger', { id, from, to });
+        // credit = a purchase (we owe more); debit = paid, goods returned, goods they took (we owe less)
+        const amt = x => x.credit ? `<div class="b num due">+${inr2(x.credit)}</div>` : `<div class="b num adv">−${inr2(x.debit)}</div>`;
+        const tap = x => (x.type === 'purchase' && can('purchases.view')) || (x.type === 'payment' && can('suppliers.pay'));
+        lg.innerHTML = `<div class="list ledger">
+          <div class="row sum"><span class="grow">Opening balance${from ? ' · ' + dmy(from) : ''}</span><span class="num">${inr2(L.opening)}</span></div>
+          ${L.rows.map((x, i) => `<${tap(x) ? `button data-i="${i}"` : 'div'} class="row"><span class="grow"><div class="t" style="white-space:normal">${esc(x.text)}</div>
+            <div class="d">${dmy(x.date)}${x.ref ? ' · ' + esc(x.ref) : ''}${x.type === 'payment' && tap(x) ? ' · tap for the slip' : ''}</div></span><span class="amt">${amt(x)}<div class="bal">bal ${inr2(x.balance)}</div></span></${tap(x) ? 'button' : 'div'}>`).join('')
+            || '<div class="row muted">No entries in this period</div>'}
+          <div class="row sum"><span class="grow">Purchases ${inr2(L.credit)} · Paid / returned ${inr2(L.debit)}</span></div>
+          <div class="row sum"><span class="grow">${L.closing < -0.5 ? 'Supplier owes us' : 'We owe · closing'}</span><span class="num ${L.closing > 0.5 ? 'due' : ''}">${inr2(Math.abs(L.closing))}</span></div></div>`;
+        lg.querySelectorAll('[data-i]').forEach(b => b.onclick = async () => {
+          const x = L.rows[+b.dataset.i];
+          if (x.type === 'purchase') return go('#/purchase/' + x.id);
+          busy(b, true);
+          try { const res = await api('supplier_slip', { id: x.id }); busy(b, false); slipSheet(res.slip); } catch (e) { busy(b, false); toast(e.message); }
+        });
+      } catch (e) { showError(lg, e, ledger); }
+    };
+    ledger();
+  };
+  pane();
 };
+
+/** Pay the supplier (or note money they gave us): amount, mode, against a bill, date, note — then the slip to share. */
+function supplierPayForm(s, open) {
+  const owe = s.balance;
+  const card = sheet(`<h3>Pay supplier</h3><p class="muted small" style="margin:-8px 0 14px">${esc(s.name)} · ${owe < -0.5 ? 'they owe us ' + inr2(-owe) : 'we owe ' + inr2(Math.max(0, owe))}</p><form>
+    <div class="field">${chipGroup('direction', [['out', 'We paid them'], ['in', 'They paid us']], 'out')}</div>
+    <label class="field"><span id="amtl">Amount paid</span><input name="amount" inputmode="decimal" required placeholder="₹" value="${owe > 0.5 ? owe : ''}"></label>
+    <div class="field"><span>Paid by</span>${chipGroup('mode', [['Cash', 'Cash'], ['UPI', 'UPI'], ['Bank', 'Bank'], ['Cheque', 'Cheque'], ['Card', 'Card']], 'Cash')}</div>
+    ${open.length ? `<label class="field" id="agst"><span>Against bill</span><select name="purchase_id"><option value="">On account (no single bill)</option>
+      ${open.map(b => `<option value="${b.id}" data-due="${b.due}">${esc(b.bill_no || 'No bill no.')} · ${dmy(b.date)} · due ${inr2(b.due)}</option>`).join('')}</select></label>` : ''}
+    <label class="field"><span>Date</span><input name="paid_on" type="date" value="${ymd(new Date())}" max="${ymd(new Date())}" data-nofocus="1"></label>
+    <label class="field"><span>Note (optional)</span><input name="note" placeholder="Cheque no., UPI ref. …"></label>
+    <button class="btn" type="submit">Save payment</button></form>`);
+  const f = $('form', card), sel = $('select', card);
+  wireChips(card, (k, v) => {
+    if (k !== 'direction') return;
+    $('#amtl', card).textContent = v === 'in' ? 'Amount they gave us' : 'Amount paid';
+    const a = $('[name=amount]', f), pre = owe > 0.5 ? String(owe) : '';   // the "we owe" amount is no guess for money they gave
+    if (v === 'in' && a.value === pre) a.value = ''; else if (v === 'out' && !a.value) a.value = pre;
+    if ($('#agst', card)) { $('#agst', card).hidden = v === 'in'; if (v === 'in') sel.value = ''; }
+    $('button[type=submit]', f).textContent = v === 'in' ? 'Save money received' : 'Save payment';
+  });
+  if (sel) sel.onchange = () => { const o = sel.selectedOptions[0]; if (o && o.dataset.due) $('[name=amount]', f).value = o.dataset.due; };
+  sheetForm(card, 'supplier_payment', async r => {
+    toast((r.slip.in ? 'Received ' : 'Paid ') + inr2(r.slip.amount) + ' · ' + (r.balance < -0.5 ? 'they owe us ' + inr2(-r.balance) : 'we owe ' + inr2(Math.max(0, r.balance))));
+    await routes.supplier(String(s.id), 'ledger');
+    slipSheet(r.slip);
+  }, () => ({ supplier_id: s.id }));
+}
+
+/** The "payment given / received" picture for the supplier: preview, then the share menu. */
+async function slipSheet(sl) {
+  let url;
+  try { url = await paySlipPicture(sl); } catch (e) { return toast('Could not draw the slip'); }
+  const text = sl.in ? `Received ${inr2(sl.amount)} from you on ${dlong(sl.date)} (${sl.mode}). Thank you. — ${sl.shop.name}`
+    : `Payment of ${inr2(sl.amount)} given on ${dlong(sl.date)} by ${sl.mode}${sl.bill_no ? ' against bill ' + sl.bill_no : ''}. — ${sl.shop.name}`;
+  const card = sheet(`<h3>Payment slip</h3><img class="pic" src="${url}" alt="Payment slip ${esc(sl.no)}">
+    <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share slip</button></div>`);
+  $('#si', card).onclick = () => sharePicture(url, 'payment-' + sl.no + '.png', text, sl.wa);
+}
+
+async function paySlipPicture(sl) {
+  const shop = sl.shop || { name: S().shop.name }, W = 560, X = 26;
+  const P = painter(W, 1000), { g, font, text, fit, wrap, rrect, rule } = P, C = { ink: '#111827', mute: '#6b7280', brand: accentHex(), red: '#dc2626', green: '#15803d' };
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, 1e5);
+  g.fillStyle = C.brand; g.fillRect(0, 0, W, 8);
+  let y = 26;
+  const logo = await loadImg(shop.logo);
+  if (logo) { const hh = 62, ww = Math.min(170, logo.width * hh / logo.height); g.drawImage(logo, (W - ww) / 2, y, ww, hh); y += hh + 6; }
+  font('800', 24); y += 26; text(fit(shop.name, W - 2 * X), W / 2, y, 'center', C.ink);
+  font('400', 13);
+  for (const l of shop.address ? wrap(shop.address, W - 2 * X, 2) : []) { y += 19; text(l, W / 2, y, 'center', C.mute); }
+  const contact = [shop.phone && 'Ph: ' + shop.phone, shop.gstin && 'GSTIN: ' + shop.gstin].filter(Boolean).join('  ·  ');
+  if (contact) { y += 19; text(fit(contact, W - 2 * X), W / 2, y, 'center', C.mute); }
+  y += 18; rule(X, W - X, y, '#cbd5e1', true);
+  font('700', 15); y += 26; text(sl.in ? 'PAYMENT RECEIVED' : 'PAYMENT GIVEN', W / 2, y, 'center', C.brand);
+  y += 26; font('600', 15); text('No: ' + sl.no, X, y, 'left', C.ink);
+  font('400', 14); text(dlong(sl.date), W - X, y, 'right', C.mute);
+  y += 22; font('600', 15); text(fit((sl.in ? 'From: ' : 'To: ') + sl.supplier, W - 2 * X - (sl.phone ? 150 : 0)), X, y, 'left', C.ink);
+  if (sl.phone) { font('400', 14); text(sl.phone, W - X, y, 'right', C.mute); }
+  y += 18; rrect(X, y, W - 2 * X, 64, 12, C.brand);
+  font('700', 17); text(sl.in ? 'AMOUNT RECEIVED' : 'AMOUNT PAID', X + 18, y + 39, 'left', '#fff');
+  font('800', 28); text(picMoney(sl.amount, 2), W - X - 18, y + 42, 'right', '#fff');
+  y += 66;
+  const kv = (l, v, color = C.ink, bold) => { y += 26; font(bold ? '700' : '400', 15); text(l, X, y, 'left', bold ? C.ink : C.mute); font(bold ? '700' : '600', 15); text(fit(v, W - 2 * X - 170), W - X, y, 'right', color); };
+  kv('Paid by', sl.mode || 'Cash');
+  if (sl.bill_no) kv('Against bill', sl.bill_no);
+  if (sl.note) kv('Note', sl.note);
+  y += 10; rule(X, W - X, y);
+  if (sl.balance > 0.5) kv('Balance payable to you', picMoney(sl.balance, 2), C.red, true);
+  else if (sl.balance < -0.5) kv('Balance you owe us', picMoney(-sl.balance, 2), C.red, true);
+  else kv('Account', 'Settled ✓', C.green, true);
+  y += 16; rule(X, W - X, y, '#cbd5e1', true);
+  y += 28; font('600', 16); text('Thank you!', W / 2, y, 'center', C.ink);
+  y += 20; font('400', 11); text('Generated ' + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', '#9ca3af');
+  return P.done(y + 18);
+}
 function lastSix(list) {
   const n = new Date(), out = [];
   for (let i = 5; i >= 0; i--) { const d = new Date(n.getFullYear(), n.getMonth() - i, 1); out.push({ k: ymd(d).slice(0, 7), m: d.toLocaleString('en', { month: 'short' }), v: 0 }); }

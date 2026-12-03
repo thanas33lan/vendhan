@@ -32,7 +32,7 @@ const MOBILE_PDF_MINUTES = 10;      // signed PDF links stay valid this long
 const MOBILE_PERMS = ['dashboard.view', 'bills.view', 'bills.create', 'customers.view', 'customers.create', 'customers.edit', 'payments.receive',
                       'purchases.view', 'suppliers.view', 'items.view', 'items.adjust', 'items.edit', 'items.cost', 'settings.company',
                       'suppliers.create', 'purchases.create', 'items.create', 'purchases.edit', 'purchases.delete',
-                      'reminders.view', 'reminders.send'];
+                      'reminders.view', 'reminders.send', 'suppliers.pay'];
 
 function out(array $data, int $code = 200): never
 {
@@ -153,6 +153,23 @@ function mobile_shop_photo(int $id): ?string
     return 'data:image/jpeg;base64,' . base64_encode($data);
 }
 function fqty($v): float { return round((float) $v, 3); }
+
+/** One supplier payment for the "payment given" picture: amount, mode, bill, note, what we owe after it, the supplier's WhatsApp number, the shop. */
+function supplier_slip(int $payId): ?array
+{
+    $p = one("SELECT sp.*, s.name supplier, s.phone, pu.bill_no FROM supplier_payments sp JOIN suppliers s ON s.id = sp.supplier_id
+              LEFT JOIN purchases pu ON pu.id = sp.purchase_id WHERE sp.id = ?", [$payId]);
+    if (!$p) return null;
+    require_once APP_ROOT . '/includes/stock_ops.php';
+    $after = null;   // balance right after this payment (the ledger's running balance at its row)
+    foreach (supplier_ledger((int) $p['supplier_id'], '', '')['rows'] as $r) if ($r['type'] === 'payment' && $r['id'] === (int) $p['id']) { $after = fnum($r['balance']); break; }
+    $wa = preg_replace('/\D+/', '', (string) $p['phone']);
+    if (strlen($wa) === 10) $wa = '91' . $wa;
+    return ['id' => (int) $p['id'], 'no' => 'SP-' . $p['id'], 'date' => $p['paid_on'], 'amount' => fnum(abs((float) $p['amount'])), 'in' => (float) $p['amount'] < 0,
+            'mode' => (string) $p['mode'], 'bill_no' => (string) ($p['bill_no'] ?? ''), 'note' => $p['note'] === 'Paid with purchase entry' ? '' : (string) $p['note'],
+            'supplier' => $p['supplier'], 'phone' => (string) $p['phone'], 'wa' => strlen($wa) >= 11 ? $wa : '',
+            'balance' => $after ?? fnum(supplier_balance((int) $p['supplier_id'])), 'shop' => share_shop()];
+}
 
 /** Stock state of an item: out (nothing left), low (at / below its low-stock level), ok. */
 const STOCK_STATE_SQL = "CASE WHEN stock_qty <= 0 THEN 'out' WHEN stock_qty <= reorder_level THEN 'low' ELSE 'ok' END";
@@ -720,9 +737,60 @@ try {
         if (!$s) fail('Supplier not found.', 404);
         $bills = can('purchases.view') ? all("SELECT id, bill_no, bill_date, total, (SELECT COUNT(*) FROM purchase_items pi WHERE pi.purchase_id = p.id) lines_n
                                               FROM purchases p WHERE supplier_id = ? ORDER BY bill_date DESC, id DESC LIMIT 200", [$id]) : [];
+        // bills still to pay (for "Pay supplier" → against a bill): total less paid and goods returned on it
+        $open = can('suppliers.pay') ? all("SELECT p.id, p.bill_no, p.bill_date,
+                ROUND(p.total - p.paid_amount - COALESCE((SELECT SUM(r.total) FROM purchase_returns r WHERE r.purchase_id = p.id), 0), 2) AS due
+             FROM purchases p WHERE p.supplier_id = ? HAVING due > 0.5 ORDER BY p.bill_date, p.id LIMIT 100", [$id]) : [];
         out(['ok' => true, 'supplier' => ['id' => (int) $s['id'], 'name' => $s['name'], 'phone' => $s['phone'], 'gstin' => $s['gstin'], 'address' => $s['address'],
                 'balance' => fnum($s['balance']), 'purchased' => fnum($s['purchased']), 'bills' => (int) $s['bills']],
-             'purchases' => array_map(fn($b) => ['id' => (int) $b['id'], 'bill_no' => $b['bill_no'], 'date' => $b['bill_date'], 'total' => fnum($b['total']), 'lines' => (int) $b['lines_n']], $bills)]);
+             'purchases' => array_map(fn($b) => ['id' => (int) $b['id'], 'bill_no' => $b['bill_no'], 'date' => $b['bill_date'], 'total' => fnum($b['total']), 'lines' => (int) $b['lines_n']], $bills),
+             'open' => array_map(fn($b) => ['id' => (int) $b['id'], 'bill_no' => $b['bill_no'], 'date' => $b['bill_date'], 'due' => fnum($b['due'])], $open)]);
+
+    case 'supplier_ledger':   // the supplier's statement: purchases (we owe more), payments / returns / goods they took (we owe less)
+        if (!can('suppliers.view')) mobile_need('purchases.view');
+        require_once APP_ROOT . '/includes/stock_ops.php';
+        $from = clean_date(in('from')); $to = clean_date(in('to'));
+        try { $L = supplier_ledger((int) in('id'), $from, $to); } catch (RuntimeException $e) { fail('Supplier not found.', 404); }
+        out(['ok' => true, 'from' => $from, 'to' => $to, 'opening' => $L['opening'], 'debit' => $L['debit'], 'credit' => $L['credit'], 'closing' => $L['closing'],
+             'rows' => array_map(fn($r) => ['date' => $r['date'], 'type' => $r['type'], 'id' => $r['id'], 'ref' => $r['ref'], 'text' => $r['particulars'],
+                                            'debit' => fnum($r['debit']), 'credit' => fnum($r['credit']), 'balance' => fnum($r['balance'])], $L['rows'])]);
+
+    case 'supplier_payment':   // money given to the supplier (or, direction=in, money the supplier gave us) — same as the website's Supplier → Payment
+        mobile_need('suppliers.pay');
+        $sid = (int) in('supplier_id');
+        if (!one("SELECT id FROM suppliers WHERE id = ?", [$sid])) fail('Supplier not found.', 404);
+        $amt = round(num(in('amount')), 2);
+        if ($amt <= 0) fail('Enter the amount.');
+        $in = in('direction') === 'in';
+        $pid = $in ? 0 : (int) in('purchase_id');
+        if ($pid && !one("SELECT id FROM purchases WHERE id = ? AND supplier_id = ?", [$pid, $sid])) $pid = 0;
+        $paidOn = clean_date(in('paid_on')) ?: today();
+        if ($paidOn > today()) fail('The date is in the future.');
+        $mode = in_array(in('mode'), ['Cash', 'UPI', 'Card', 'Bank', 'Cheque'], true) ? in('mode') : 'Cash';
+        $pdo = db();
+        $pdo->beginTransaction();
+        try {
+            $payId = insert('supplier_payments', ['supplier_id' => $sid, 'purchase_id' => $pid ?: null, 'amount' => $in ? -$amt : $amt, 'mode' => $mode, 'paid_on' => $paidOn,
+                'note' => mb_substr(trim((string) in('note')), 0, 255) ?: null, 'created_by' => $U['id']]);
+            if ($pid) q("UPDATE purchases SET paid_amount = paid_amount + ? WHERE id = ?", [$amt, $pid]);
+            $pdo->commit();
+        } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
+        out(['ok' => true, 'id' => (int) $payId, 'balance' => fnum(supplier_balance($sid)), 'slip' => supplier_slip((int) $payId)]);
+
+    case 'supplier_slip':   // the "payment given" picture of an earlier payment (from the supplier's ledger)
+        mobile_need('suppliers.pay');
+        $slip = supplier_slip((int) in('id'));
+        if (!$slip) fail('Payment not found.', 404);
+        out(['ok' => true, 'slip' => $slip]);
+
+    case 'phone_check':   // a phone number picked from contacts / typed in a new customer or supplier: who already has it
+        $ph = substr(preg_replace('/\D+/', '', (string) in('phone')), -10);
+        if (strlen($ph) < 10) out(['ok' => true, 'customers' => [], 'suppliers' => []]);
+        $norm = fn($col) => "RIGHT(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE($col, ' ', ''), '-', ''), '+', ''), '(', ''), ')', ''), 10)";
+        $cus = can('customers.view') ? all("SELECT id, name, phone FROM customers WHERE active = 1 AND ({$norm('phone')} = ? OR {$norm('whatsapp')} = ?) ORDER BY id LIMIT 5", [$ph, $ph]) : [];
+        $sup = can('suppliers.view') || can('purchases.view') ? all("SELECT id, name, phone FROM suppliers WHERE active = 1 AND {$norm('phone')} = ? ORDER BY id LIMIT 5", [$ph]) : [];
+        $map = fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'phone' => $r['phone']];
+        out(['ok' => true, 'customers' => array_map($map, $cus), 'suppliers' => array_map($map, $sup)]);
 
     case 'purchase':
         mobile_need('purchases.view');

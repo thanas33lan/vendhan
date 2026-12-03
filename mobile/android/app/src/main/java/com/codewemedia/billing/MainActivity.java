@@ -2,6 +2,9 @@ package com.codewemedia.billing;
 
 import android.Manifest;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.provider.ContactsContract;
 import android.os.Build;
 import android.net.Uri;
 import android.os.Bundle;
@@ -18,6 +21,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import androidx.core.content.ContextCompat;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
@@ -28,6 +33,8 @@ import org.json.JSONObject;
  * - BilloraNative.shareImage(): the same for a picture the app drew itself (receipt / statement image), sent as base64 PNG.
  * - BilloraNative.setMorningBrief() / notifyAllowed() / askNotify() / takeOpen(): the morning notification (MorningBrief).
  *   Tapping it opens the app on Reminders of that shop: takeOpen() on a cold start, window.openFromNotice() otherwise.
+ * - BilloraNative.contactsAllowed() / askContacts() / contacts(): the phone's contacts for New customer / New supplier
+ *   (name + number, read on the phone only). The permission answer comes back through window.contactsState(ok).
  */
 public class MainActivity extends BridgeActivity {
     private String pendingOpen = "";   // {"open":"#/reminders","base":"…"} from a tapped notification, until the page asks
@@ -54,9 +61,10 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
         super.onRequestPermissionsResult(code, perms, res);
-        if (code != 41) return;
         WebView w = getBridge() != null ? getBridge().getWebView() : null;
-        if (w != null) w.evaluateJavascript("window.notifyState&&window.notifyState(" + MorningBrief.allowed(this) + ")", null);
+        if (w == null) return;
+        if (code == 41) w.evaluateJavascript("window.notifyState&&window.notifyState(" + MorningBrief.allowed(this) + ")", null);
+        if (code == 42) w.evaluateJavascript("window.contactsState&&window.contactsState(" + contactsOk() + ")", null);
     }
 
     @Override
@@ -102,6 +110,34 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public String takeOpen() { String o = pendingOpen; pendingOpen = ""; return o; }
 
+        @JavascriptInterface
+        public boolean contactsAllowed() { return contactsOk(); }
+
+        /** Asks for the contacts permission; the answer comes back via window.contactsState(ok). */
+        @JavascriptInterface
+        public void askContacts() {
+            if (contactsOk()) { runOnUiThread(() -> { WebView w = getBridge() != null ? getBridge().getWebView() : null;
+                if (w != null) w.evaluateJavascript("window.contactsState&&window.contactsState(true)", null); }); return; }
+            runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.READ_CONTACTS}, 42));
+        }
+
+        /** Every phone number in the contacts as [[name, number], …], sorted by name; "[]" without the permission. */
+        @JavascriptInterface
+        public String contacts() {
+            JSONArray out = new JSONArray();
+            if (!contactsOk()) return out.toString();
+            String[] cols = {ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME_PRIMARY, ContactsContract.CommonDataKinds.Phone.NUMBER};
+            try (Cursor c = getContentResolver().query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, cols, null, null,
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME_PRIMARY + " COLLATE NOCASE ASC")) {
+                while (c != null && c.moveToNext()) {
+                    String name = c.getString(0), num = c.getString(1);
+                    if (num == null || num.trim().isEmpty()) continue;
+                    out.put(new JSONArray().put(name == null ? "" : name).put(num));
+                }
+            } catch (Exception ignored) { }
+            return out.toString();
+        }
+
         /** Shows today's notification now (to try it), whatever the time. */
         @JavascriptInterface
         public void testBrief() { new Thread(() -> MorningBrief.run(MainActivity.this, 0, true)).start(); }
@@ -143,6 +179,10 @@ public class MainActivity extends BridgeActivity {
                 }
             }).start();
         }
+    }
+
+    private boolean contactsOk() {
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED;
     }
 
     private void reply2(boolean ok) {

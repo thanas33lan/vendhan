@@ -51,4 +51,6 @@
     <!-- customer's shop location: "Current location" in the customer form (WebView geolocation) -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- New customer / supplier: search the phone's contacts and fill the name and number (only read, never sent anywhere) -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
 </manifest>
