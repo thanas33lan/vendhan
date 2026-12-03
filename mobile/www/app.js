@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.8.1';
+const APP_VERSION = '1.8.2';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -641,6 +641,18 @@ function hbars(rows, href, sub) {
   return rows.map(r => { const tag = href ? 'a' : 'div';
     return `<${tag} class="hb" ${href ? `href="${href(r)}"` : ''}><span class="n">${esc(r.name)}${sub ? `<small class="muted"> · ${esc(sub(r))}</small>` : ''}</span><span class="v">${inr(r.v)}</span>
     <span class="track"><span class="fill" style="width:${Math.max(2, r.v / max * 100)}%;display:block"></span></span></${tag}>`; }).join('');
+}
+/** Product picker: rows already in the bill turn green with "✓ In bill · qty"; the last one tapped gets "Last added". */
+function markPicked(el, rows, lines, lastId) {
+  el.querySelectorAll('[data-i]').forEach(b => {
+    const it = rows[+b.dataset.i], q = lines.filter(l => l.item_id === it.id).reduce((t, l) => t + (+l.qty || 0), 0);
+    b.classList.toggle('sel', q > 0); b.classList.toggle('last', q > 0 && it.id === lastId);
+    let tag = b.querySelector('.inbill');
+    if (q > 0) {
+      if (!tag) { tag = document.createElement('span'); tag.className = 'inbill'; b.querySelector('.grow').appendChild(tag); }
+      tag.innerHTML = ic('check', 'sm') + 'In bill · ' + qty(q) + (it.id === lastId ? ' <em>Last added</em>' : '');
+    } else if (tag) tag.remove();
+  });
 }
 const STOCK_STATES = [['ok', 'In stock', 'var(--good)', 'check'], ['low', 'Running low', 'var(--warn)', 'alert'], ['out', 'Out of stock', 'var(--bad)', 'x']];
 function stockBlock(c) {
@@ -1569,7 +1581,7 @@ routes.bill = async (kind, opt) => {
   function pickProduct() {
     const card = sheet(`<h3>Add product</h3><div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="pq" type="search" placeholder="Product, part no., brand or barcode"></div>
       <div id="pr"><div class="spin"></div></div><button class="btn" data-close style="margin-top:12px">Done</button>`);
-    let added = 0;
+    let added = 0, lastId = null;
     const load = async q => {
       const el = $('#pr', card);
       try {
@@ -1578,7 +1590,8 @@ routes.bill = async (kind, opt) => {
             <span class="grow"><div class="t">${esc(it.name)}</div><div class="d">${esc([it.part, it.brand].filter(Boolean).join(' · '))}${it.part || it.brand ? ' · ' : ''}<span class="${it.qty <= 0 ? 'due' : ''}">${qty(it.qty)} ${esc(it.unit || '')} in stock</span></div></span>
             <span class="right"><div class="b num">${inr2(it.price)}</div><span class="chg" data-chg="${i}" role="button">${ic('edit', 'sm')}Change price</span></span></button>`).join('')}</div>`
           : '<div class="empty">No product found</div>';
-        const counted = () => { added++; $('[data-close].btn', card).textContent = `Done · ${added} added`; draw(); };
+        const counted = id => { added++; lastId = id; $('[data-close].btn', card).textContent = `Done · ${added} added`; draw(); markPicked(el, r.rows, B.lines, lastId); };
+        markPicked(el, r.rows, B.lines, lastId);
         el.querySelectorAll('[data-i]').forEach(b => b.onclick = e => {
           const it = r.rows[+b.dataset.i];
           if (e.target.closest('[data-chg]')) {   // price (and qty) for this sale, then add
@@ -1604,13 +1617,13 @@ routes.bill = async (kind, opt) => {
                   it.cost = x.cost; if (keep) it.price = Math.round(p * 100) / 100;
                 } catch (e) { toast(e.message); busy(btn, false); return; }
               }
-              addItem(it, keep ? null : Math.round(p * 100) / 100, q); f.remove(); counted();
+              addItem(it, keep ? null : Math.round(p * 100) / 100, q); f.remove(); counted(it.id);
               toast(it.name + ' added at ' + inr2(p) + (keep || costChanged ? ' · product price saved' : ''));
               if (keep) load($('#pq', card).value.trim());
             };
             return;
           }
-          addItem(it); b.classList.add('added'); setTimeout(() => b.classList.remove('added'), 600); counted();
+          addItem(it); b.classList.add('added'); setTimeout(() => b.classList.remove('added'), 600); counted(it.id);
         });
       } catch (e) { showError(el, e, () => load(q)); }
     };
@@ -1795,7 +1808,7 @@ routes.buy = async (supArg, editId) => {
     const card = sheet(`<h3>Add product</h3>${can('items.create') ? `<button class="row pickrow" id="newp">${ic('plus')}<span class="grow"><div class="t">New product</div><div class="d">Not in stock yet? Add it here</div></span></button>` : ''}
       <div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="pq" type="search" placeholder="Product, part no., brand or barcode"></div>
       <div id="pr"><div class="spin"></div></div><button class="btn" data-close style="margin-top:12px">Done</button>`);
-    let added = 0;
+    let added = 0, lastId = null;
     const load = async q => {
       const el = $('#pr', card);
       try {
@@ -1804,9 +1817,11 @@ routes.buy = async (supArg, editId) => {
             <span class="grow"><div class="t">${esc(it.name)}</div><div class="d">${esc([it.part, it.brand].filter(Boolean).join(' · '))} · ${qty(it.qty)} ${esc(it.unit || '')} in stock</div></span>
             <span class="right">${it.rate !== null ? `<div class="b num">${inr2(it.rate)}</div><div class="d">+ GST ${+it.gst}%</div>` : ''}</span></button>`).join('')}</div>`
           : '<div class="empty">No product found</div>';
+        markPicked(el, r.rows, P.lines, lastId);
         el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
-          addLine(r.rows[+b.dataset.i]); added++; b.classList.add('added'); setTimeout(() => b.classList.remove('added'), 600);
-          $('[data-close].btn', card).textContent = `Done · ${added} added`; draw();
+          const it = r.rows[+b.dataset.i];
+          addLine(it); added++; lastId = it.id; b.classList.add('added'); setTimeout(() => b.classList.remove('added'), 600);
+          $('[data-close].btn', card).textContent = `Done · ${added} added`; draw(); markPicked(el, r.rows, P.lines, lastId);
         });
       } catch (e) { showError(el, e, () => load(q)); }
     };

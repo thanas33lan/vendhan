@@ -198,6 +198,16 @@ svg.i.sm { width: 16px; height: 16px; } svg.i.big { width: 54px; height: 54px; }
 .saved .v { font-size: 30px; font-weight: 700; }
 .pickrow { border: 0; padding-left: 2px; padding-right: 2px; margin-bottom: 4px; }
 .row.added { background: var(--brand-soft); transition: background .2s; }
+.row.sel { background: rgba(10, 172, 35, .10); box-shadow: inset 3px 0 0 var(--good); border-radius: 10px; padding-left: 10px !important; padding-right: 8px !important; }
+.row.sel .t { color: var(--adv); font-weight: 700; }
+.row.sel.last { background: rgba(10, 172, 35, .18); }
+.row.sel.added { background: rgba(10, 172, 35, .30); }
+.inbill { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; padding: 2px 8px; border-radius: 999px;
+  background: var(--good); color: #fff; font-size: 12px; font-weight: 700; }
+.inbill svg.i { width: 13px; height: 13px; color: #fff; }
+.inbill em { font-style: normal; font-weight: 600; margin-left: 4px; padding-left: 6px; border-left: 1px solid rgba(255, 255, 255, .5); }
+html.dark .row.sel { background: rgba(95, 212, 122, .12); }
+html.dark .row.sel.last { background: rgba(95, 212, 122, .2); }
 
 /* ---------- share / bill actions, change price */
 .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
