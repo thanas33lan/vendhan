@@ -6,6 +6,12 @@
  */
 require_once __DIR__ . '/includes/functions.php';
 if (multi_company() && TENANT === '') {   // many companies on this copy: the root is the product page (landing.php)
+    // the same folder can also be the provider's product page under another address (codewemedia.com/billora/):
+    // PRODUCT_PAGE_HOSTS in config/local.php lists those hosts; they get index.html (deployed from the codewemedia repo)
+    $pp = defined('PRODUCT_PAGE_HOSTS') ? array_filter(array_map('trim', explode(',', strtolower((string) PRODUCT_PAGE_HOSTS)))) : [];
+    if ($pp && in_array(strtolower((string) ($_SERVER['HTTP_HOST'] ?? '')), $pp, true) && is_file(__DIR__ . '/index.html')) {
+        header('Content-Type: text/html; charset=utf-8'); readfile(__DIR__ . '/index.html'); exit;
+    }
     require __DIR__ . '/landing.php';
     exit;
 }
