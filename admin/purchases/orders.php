@@ -22,7 +22,8 @@ $BADGE = ['open' => 'warning text-dark', 'partial' => 'info', 'received' => 'suc
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <h4 class="mb-0"><i class="bi bi-clipboard-check"></i> Purchase Orders</h4>
-  <a class="btn btn-primary" href="<?= url('admin/purchases/order.php') ?>"><i class="bi bi-plus-lg"></i> New purchase order</a>
+  <div class="d-flex gap-2"><a class="btn btn-outline-primary" href="<?= url('admin/purchases/reorder.php') ?>"><i class="bi bi-cart-check"></i> Reorder list</a>
+  <a class="btn btn-primary" href="<?= url('admin/purchases/order.php') ?>"><i class="bi bi-plus-lg"></i> New purchase order</a></div>
 </div>
 <div class="mb-3"><?php foreach (['' => 'All', 'open' => 'Open', 'partial' => 'Part received', 'received' => 'Received', 'cancelled' => 'Cancelled'] as $k => $l): ?>
   <a class="btn btn-sm <?= $st === $k ? 'btn-primary' : 'btn-outline-secondary' ?>" href="?status=<?= $k ?>"><?= $l ?></a><?php endforeach; ?></div>

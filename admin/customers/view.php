@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../includes/customer_ledger.php';
 require_once __DIR__ . '/../../includes/party.php';   // also a supplier: one account
 require_once __DIR__ . '/../../includes/vehicles.php';
 require_once __DIR__ . '/../../includes/party_files.php';
+require_once __DIR__ . '/../../includes/upi.php';   // pay QR on the due reminder picture
 
 $id = (int) get('id');
 $c  = one("SELECT * FROM customers WHERE id = ?", [$id]);
@@ -416,6 +417,7 @@ const REM = <?= json_encode([
     'tl' => $timeline, 'customer' => $c['name'], 'phone' => $c['whatsapp'] ?: $c['phone'],
     'company' => company_name(), 'companyPhone' => setting('company_phone', ''), 'address' => trim(preg_replace('/\s+/', ' ', (string) setting('company_address', ''))),
     'upi' => trim((string) setting('upi_id', '')), 'logo' => company_logo_url(), 'today' => today(),
+    'payqr' => customer_due_upi_qr((float) $bal, 'Dues ' . mb_substr($c['name'], 0, 30)),
     'wa' => wa_link($wa, ''), 'file' => (strtolower(trim(preg_replace('/[^A-Za-z0-9]+/', '_', $c['name']), '_')) ?: 'customer') . '_due_' . ($R['from'] ? $R['from'] . '_to_' : 'upto_') . $rTo . '.png',
 ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
 // Language of the image, message and PDF (English / தமிழ், Settings → Company sets which comes first)
@@ -425,7 +427,7 @@ const REM_TA = {
   'Pending amount': 'நிலுவைத் தொகை', 'No sales or payments in this period': 'இந்தக் காலத்தில் விற்பனை / வரவு இல்லை', 'SALE': 'விற்பனை',
   'RECEIVED': 'வரவு', ' Advance': ' முன்பணம்', ' Due': ' நிலுவை', "Today's sales": 'இன்றைய விற்பனை', 'Sales': 'விற்பனை',
   'Total sales': 'மொத்த விற்பனை', 'New sales': 'புதிய விற்பனை', 'Received': 'வரவு', 'Balance Due': 'செலுத்த வேண்டிய தொகை',
-  'Advance with us': 'எங்களிடம் முன்பணம்', 'No balance due': 'நிலுவை இல்லை', 'Pay by UPI: ': 'UPI மூலம் செலுத்த: ',
+  'Advance with us': 'எங்களிடம் முன்பணம்', 'No balance due': 'நிலுவை இல்லை', 'Pay by UPI: ': 'UPI மூலம் செலுத்த: ', 'Scan & pay': 'ஸ்கேன் செய்து செலுத்துங்கள்',
   'Kindly pay the balance at the earliest.': 'மீதித் தொகையை விரைவில் செலுத்தவும்.', 'Thank you for your business!': 'உங்கள் வணிகத்திற்கு நன்றி!',
   'Generated on ': 'உருவாக்கிய நாள் ', 'No balance due. Thank you!': 'நிலுவை எதுவும் இல்லை. நன்றி!',
 };
@@ -481,7 +483,7 @@ async function remDraw() {
   const C = { ink: '#1f2937', mute: '#6b7280', line: '#e5e7eb', brand: '#3a57e8', red: '#dc2626', redBg: '#fdecec',
               green: '#15803d', greenBg: '#e9f7ef', greenBd: '#bfe5cc', orange: '#c2410c', orangeBg: '#fff3ea', orangeBd: '#fbd5b5', bg: '#f4f6fb' };
   const logo = await remLoadImage(REM.logo);
-  const maxH = 1400 + t.events.length * 150 + new Set(t.events.map(e => e.date)).size * 60;
+  const maxH = 1750 + t.events.length * 150 + new Set(t.events.map(e => e.date)).size * 60;
   const SC = Math.min(2, 32000 / maxH);   // stay under the browser's canvas height limit
   const cv = document.createElement('canvas'); cv.width = W * SC; cv.height = maxH * SC;
   const g = cv.getContext('2d'); g.scale(SC, SC);
@@ -565,9 +567,19 @@ async function remDraw() {
   font('600', 20); text(rt(due ? 'Balance Due' : adv ? 'Advance with us' : 'No balance due'), P + 22, y + 52, 'left', '#fff');
   font('800', 34); text(remMoney(Math.abs(t.balance)), W - P - 22, y + 55, 'right', '#fff');
   y += 84;
+  // scan & pay: UPI QR for the balance due (uploaded QR, or one with the amount filled in)
+  const pq = due && REM.payqr && t.to === REM.today ? await remLoadImage(REM.payqr.qr) : null;
+  if (pq) {
+    const S = 220; y += 22;
+    rrect(P, y, W - 2 * P, S + 76, 12, '#fff', C.line);
+    g.drawImage(pq, (W - S) / 2, y + 14, S, S);
+    font('700', 18); text(rt('Scan & pay') + (REM.payqr.uploaded ? '' : ' · ' + remMoney(REM.payqr.amount)), W / 2, y + S + 40, 'center', C.ink);
+    font('400', 14); text('GPay · PhonePe · Paytm · BHIM' + (REM.payqr.upi ? ' · ' + REM.payqr.upi : ''), W / 2, y + S + 62, 'center', C.mute);
+    y += S + 76;
+  }
   // footer
   y += 34; font('500', 16);
-  text(due ? (REM.upi ? rt('Pay by UPI: ') + REM.upi : rt('Kindly pay the balance at the earliest.')) : rt('Thank you for your business!'), W / 2, y, 'center', '#374151');
+  text(due ? (REM.upi && !pq ? rt('Pay by UPI: ') + REM.upi : rt('Kindly pay the balance at the earliest.')) : rt('Thank you for your business!'), W / 2, y, 'center', '#374151');
   y += 24; font('400', 12); text(rt('Generated on ') + fmtDate(new Date()) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', '#9ca3af');
   y += 22;
 

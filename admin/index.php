@@ -179,6 +179,50 @@ function stat_card($label, $value, $sub = '', $icon = 'bi-cash', $color = 'var(-
   dash_chart('hours', 'col-lg-6', 'Busy hours', '· bills by time of day');
   dash_chart('weekdays', 'col-lg-6', 'Sales by day of the week');
   ?>
+  <?php
+  // Customers on the map (shop locations from the customer form, V044): bubble size = balance due. Full width.
+  $mapRows = null; $mapMissing = 0;
+  if (can('customers.view')) {
+      require_once APP_ROOT . '/includes/party_files.php';     // customer_geo_ready()
+      require_once APP_ROOT . '/includes/credit_notes.php';
+      require_once APP_ROOT . '/includes/daily_brief.php';     // customers_sql(): balance due
+      if (customer_geo_ready()) {
+          $mapRows = all("SELECT x.id, x.name, x.phone, x.balance, x.last_bill, g.latitude lat, g.longitude lng
+                          FROM (" . customers_sql() . " WHERE c.active = 1) x JOIN customers g ON g.id = x.id
+                          WHERE g.latitude IS NOT NULL AND g.longitude IS NOT NULL");
+          $mapMissing = (int) scalar("SELECT COUNT(*) FROM customers WHERE active = 1 AND (latitude IS NULL OR longitude IS NULL)");
+      }
+  }
+  if ($mapRows !== null):
+      $mapDue = array_sum(array_map(fn($r) => max(0, (float) $r['balance']), $mapRows));
+  ?>
+  <div class="col-md-12 dash-chart" data-dash="map" data-title="Customers on the map">
+    <div class="card mb-0">
+      <div class="card-header d-flex align-items-center gap-2 py-2 flex-wrap">
+        <div class="fw-semibold me-auto"><i class="bi bi-geo-alt"></i> Customers on the map
+          <span class="small text-muted fw-normal">· <?= count($mapRows) ?> with a location<?= $mapDue > 0.5 ? ' · ' . inr($mapDue) . ' due' : '' ?></span></div>
+        <div class="btn-group btn-group-sm" role="group" id="mapShow">
+          <button type="button" class="btn btn-outline-secondary active" data-show="all">All</button>
+          <button type="button" class="btn btn-outline-secondary" data-show="due">With dues</button>
+        </div>
+      </div>
+      <div class="card-body p-0 position-relative">
+        <div id="custMap" style="height:440px;border-radius:0 0 var(--bs-border-radius) var(--bs-border-radius)"></div>
+        <?php if (!$mapRows): ?>
+          <div class="position-absolute top-50 start-50 translate-middle text-center bg-white rounded shadow-sm p-3 small" style="z-index:500;max-width:320px">
+            <i class="bi bi-geo-alt fs-4 text-primary"></i><br>No customer has a shop location yet.<br>
+            Open a customer → <b>Edit</b> → <b>Shop location</b> → <b>Current location</b> (at their shop), or type the latitude and longitude.</div>
+        <?php endif; ?>
+      </div>
+      <div class="card-footer small text-muted d-flex flex-wrap gap-3 py-2">
+        <span><span class="d-inline-block rounded-circle" style="width:10px;height:10px;background:#ef4444"></span> Balance due (bigger = more)</span>
+        <span><span class="d-inline-block rounded-circle" style="width:10px;height:10px;background:#22c55e"></span> Nothing due</span>
+        <span><span class="d-inline-block rounded-circle" style="width:10px;height:10px;background:#3b82f6"></span> Advance with us</span>
+        <?php if ($mapMissing): ?><a class="ms-auto" href="<?= url('admin/customers/index.php') ?>"><?= $mapMissing ?> customer<?= $mapMissing > 1 ? 's' : '' ?> without a location — add from the customer's Edit page</a><?php endif; ?>
+      </div>
+    </div>
+  </div>
+  <?php endif; ?>
 </div>
 
 <div class="row g-3">
@@ -230,7 +274,7 @@ function stat_card($label, $value, $sub = '', $icon = 'bi-cash', $color = 'var(-
     </div>
 
     <div class="card">
-      <div class="card-header d-flex justify-content-between"><span>Low Stock</span><a href="<?= url('admin/items/index.php?filter=low') ?>" class="small">All →</a></div>
+      <div class="card-header d-flex justify-content-between"><span>Low Stock</span><span class="small"><?php if (can('purchases.orders')): ?><a href="<?= url('admin/purchases/reorder.php') ?>"><i class="bi bi-cart-check"></i> Reorder</a> · <?php endif; ?><a href="<?= url('admin/items/index.php?filter=low') ?>">All →</a></span></div>
       <div class="table-responsive">
         <table class="table table-sm mb-0">
           <tbody>
@@ -331,4 +375,41 @@ $FOOT_JS = '<script>window.RK_META = ' . rk_json(['company' => company_name(), '
     series: [{ name: "Sales", data: ' . rk_json($weekdays) . ' }], xaxis: { categories: ' . rk_json($wdNames) . ' } });
 })();
 </script>';
+if ($mapRows !== null) {
+    $FOOT_JS .= '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function () {   // customers on the map: OpenStreetMap, one bubble per shop, size by balance due
+  const el = document.getElementById("custMap"); if (!el || !window.L) return;
+  const rows = ' . rk_json(array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'phone' => (string) $r['phone'], 'bal' => round((float) $r['balance'], 2),
+                                              'last' => $r['last_bill'] ? date('d-M-Y', strtotime($r['last_bill'])) : '', 'lat' => (float) $r['lat'], 'lng' => (float) $r['lng']], $mapRows)) . ';
+  const base = ' . rk_json(url('admin/customers/view.php?id=')) . ';
+  const map = L.map(el, { scrollWheelZoom: false }).setView([11.0, 78.5], 7);   // Tamil Nadu until the shops are known
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap contributors" }).addTo(map);
+  map.on("focus", () => map.scrollWheelZoom.enable()); map.on("blur", () => map.scrollWheelZoom.disable());
+  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]));
+  const money = n => "₹" + Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  const max = Math.max(1, ...rows.map(r => r.bal));
+  const layer = L.featureGroup().addTo(map);
+  const draw = onlyDue => {
+    layer.clearLayers();
+    rows.filter(r => !onlyDue || r.bal > 0.5).forEach(r => {
+      const due = r.bal > 0.5, adv = r.bal < -0.5, col = due ? "#ef4444" : adv ? "#3b82f6" : "#22c55e";
+      L.circleMarker([r.lat, r.lng], { radius: due ? 7 + 18 * Math.sqrt(r.bal / max) : 7, color: "#fff", weight: 2, fillColor: col, fillOpacity: .85 })
+        .bindTooltip(esc(r.name) + (due ? " · " + money(r.bal) : ""))
+        .bindPopup(`<b>${esc(r.name)}</b>${r.phone ? "<br>" + esc(r.phone) : ""}<br>${due ? `<span class="text-danger fw-semibold">Due ${money(r.bal)}</span>` : adv ? `Advance ${money(-r.bal)}` : "Nothing due"}`
+          + (r.last ? `<br><span class="text-muted">Last bill ${r.last}</span>` : "")
+          + `<div class="mt-1 d-flex gap-2"><a href="${base}${r.id}">Open</a><a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${r.lat},${r.lng}">Directions</a></div>`)
+        .addTo(layer);
+    });
+    if (layer.getLayers().length) map.fitBounds(layer.getBounds().pad(0.15), { maxZoom: 15 });
+  };
+  draw(false);
+  document.querySelectorAll("#mapShow [data-show]").forEach(b => b.onclick = () => {
+    document.querySelectorAll("#mapShow [data-show]").forEach(x => x.classList.toggle("active", x === b)); draw(b.dataset.show === "due");
+  });
+  window.addEventListener("resize", () => map.invalidateSize());
+})();
+</script>';
+}
 require_once dirname(__DIR__) . '/includes/footer.php'; ?>

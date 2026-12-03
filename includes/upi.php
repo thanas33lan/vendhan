@@ -119,3 +119,18 @@ function invoice_upi_qr(array $inv): ?array
     $uri = upi_pay_uri($due, 'Bill ' . $inv['invoice_no']);
     return ['qr' => qr_png_data_uri($uri), 'amount' => $due, 'upi' => upi_id(), 'name' => upi_payee_name(), 'uri' => $uri, 'uploaded' => false];
 }
+
+/**
+ * Pay QR for a customer's balance due (due reminder picture / app): the uploaded QR image if there is one (customer
+ * types the amount), else a QR with the amount filled in from the UPI ID. Null when nothing is due or no UPI is set.
+ * ['qr' => data URI, 'amount' => due, 'upi' => id or '', 'name' => payee, 'uploaded' => bool]
+ */
+function customer_due_upi_qr(float $due, string $note = ''): ?array
+{
+    $due = round($due, 2);
+    if ($due <= 0.5) return null;
+    $img = payqr_abs();
+    if ($img) return ['qr' => 'data:image/png;base64,' . base64_encode((string) file_get_contents($img)), 'amount' => $due, 'upi' => upi_id(), 'name' => upi_payee_name(), 'uploaded' => true];
+    if (upi_id() === '') return null;
+    return ['qr' => qr_png_data_uri(upi_pay_uri($due, $note), 6), 'amount' => $due, 'upi' => upi_id(), 'name' => upi_payee_name(), 'uploaded' => false];
+}
