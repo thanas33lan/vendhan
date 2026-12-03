@@ -292,6 +292,15 @@ document.addEventListener('DOMContentLoaded', () => {
           </a>
         </li>
         <li class="nav-item">
+          <a class="nav-link <?= $NAV === 'site_questions' ? 'active' : '' ?>" href="<?= url('admin/licence/questions.php') ?>">
+            <i class="icon"><i class="bi bi-patch-question"></i></i>
+            <span class="item-name">Website Questions</span>
+            <?php require_once APP_ROOT . '/includes/billora_db.php'; require_once APP_ROOT . '/includes/site_questions.php';
+                  $sqWait = defined('BILLORA_DB_NAME') && BILLORA_DB_NAME !== '' ? site_questions_waiting(billora_pdo()) : 0; ?>
+            <?php if ($sqWait): ?><span class="badge bg-danger rounded-pill ms-auto" title="Questions waiting for an answer"><?= $sqWait ?></span><?php endif; ?>
+          </a>
+        </li>
+        <li class="nav-item">
           <a class="nav-link <?= $NAV === 'support' ? 'active' : '' ?>" href="<?= url('admin/licence/messages.php') ?>">
             <i class="icon"><i class="bi bi-chat-dots"></i></i>
             <span class="item-name">Support Inbox</span>

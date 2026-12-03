@@ -23,20 +23,7 @@ if (!licence_manager_allowed()) {
     exit;
 }
 
-/** The billora copy's database (null + $err when not set up / not reachable). */
-function billora_pdo(?string &$err = null): ?PDO
-{
-    if (!defined('BILLORA_DB_NAME') || BILLORA_DB_NAME === '') { $err = 'Add BILLORA_DB_NAME, BILLORA_DB_USER and BILLORA_DB_PASS (the billora copy\'s database) to config/local.php of this site.'; return null; }
-    try {
-        return new PDO(sprintf('mysql:host=%s;dbname=%s;charset=utf8mb4', billora_db_cfg()['host'], BILLORA_DB_NAME), billora_db_cfg()['user'], billora_db_cfg()['pass'],
-                       [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
-    } catch (Throwable $e) { $err = 'Could not read the billora database: ' . $e->getMessage(); return null; }
-}
-function billora_db_cfg(): array
-{
-    return ['host' => defined('BILLORA_DB_HOST') ? BILLORA_DB_HOST : 'localhost', 'port' => 3306, 'name' => BILLORA_DB_NAME,
-            'user' => defined('BILLORA_DB_USER') ? BILLORA_DB_USER : '', 'pass' => defined('BILLORA_DB_PASS') ? BILLORA_DB_PASS : ''];
-}
+require_once APP_ROOT . '/includes/billora_db.php';   // billora_pdo(), billora_db_cfg()
 
 /** Delete one billora company: backup → drop tables → forget it → move its folders to the backup. Returns a message. */
 function billora_company_delete(PDO $bdb, string $code): string

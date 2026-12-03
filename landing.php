@@ -7,6 +7,8 @@
 require_once __DIR__ . '/config/config.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/licence.php';
+require_once __DIR__ . '/includes/captcha.php';
+require_once __DIR__ . '/includes/site_questions.php';   // visitors' questions: asked here, answered on the licence server
 if (!multi_company()) { header('Location: ' . BASE_URL, true, 302); exit; }
 
 $days   = trial_days();
@@ -31,6 +33,8 @@ $faqs   = [
     ['Does it work in Tamil?', 'Bills, receipts, statements and due reminders can be sent in English or தமிழ் — you choose each time or set a default.'],
     ['I forgot my company address.', 'Use Sign in and enter your email — we send you the sign-in links of your company.'],
 ];
+$asked = [];
+try { $asked = site_questions_public(db()); } catch (Throwable $e) { /* the page works without them */ }
 $ld = ['@context' => 'https://schema.org', '@graph' => [
     ['@type' => 'Organization', '@id' => 'https://codewemedia.com/#org', 'name' => 'CodeWeMedia', 'url' => 'https://codewemedia.com/',
      'logo' => $origin . $logo],
@@ -41,7 +45,8 @@ $ld = ['@context' => 'https://schema.org', '@graph' => [
      'featureList' => ['GST invoices with CGST, SGST and IGST', 'Stock and low-stock alerts', 'Customer and supplier ledgers', 'Payments and dues', 'GSTR-1, GSTR-3B and HSN summary', 'Bills on WhatsApp', 'Android app'],
      'offers' => ['@type' => 'Offer', 'price' => '0', 'priceCurrency' => 'INR', 'description' => 'Free ' . $days . '-day trial'],
      'publisher' => ['@id' => 'https://codewemedia.com/#org']],
-    ['@type' => 'FAQPage', 'mainEntity' => array_map(fn($f) => ['@type' => 'Question', 'name' => $f[0], 'acceptedAnswer' => ['@type' => 'Answer', 'text' => $f[1]]], $faqs)],
+    ['@type' => 'FAQPage', 'mainEntity' => array_map(fn($f) => ['@type' => 'Question', 'name' => $f[0], 'acceptedAnswer' => ['@type' => 'Answer', 'text' => $f[1]]],
+        array_merge($faqs, array_map(fn($q) => [$q['question'], $q['answer']], $asked)))],
 ]];
 ?><!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -313,6 +318,21 @@ $ld = ['@context' => 'https://schema.org', '@graph' => [
     <?php foreach ($faqs as [$q, $a]): ?>
       <details><summary><?= e($q) ?></summary><p><?= e($a) ?></p></details>
     <?php endforeach; ?>
+    <?php foreach ($asked as $q): /* answered on the licence server (Website Questions) */ ?>
+      <details class="asked" data-qid="<?= (int) $q['id'] ?>"><summary><span><?= e($q['question']) ?> <em class="qtag"><?= $ic('person') ?> Asked by a customer</em></span></summary>
+        <p><?= nl2br(e($q['answer'])) ?></p></details>
+    <?php endforeach; ?>
+    <div id="askList"></div>
+
+    <form class="ask" id="askForm" novalidate>
+      <h3><?= $ic('chat-left-text') ?> Didn't find your question?</h3>
+      <p>Type it below and press <b>+</b> to add another. Then the letters in the picture and <b>Ask question</b> — the answer will appear right here.</p>
+      <div class="askrow"><input id="askIn" maxlength="<?= SITE_Q_MAX_LEN ?>" autocomplete="off" placeholder="Type your question, e.g. Can I print bills on a thermal printer?">
+        <button type="button" class="addq" id="askAdd" title="Add this question" aria-label="Add this question"><?= $ic('plus-lg') ?></button></div>
+      <input type="text" name="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <?= captcha_html('', 'askcap') ?>
+      <div class="askgo"><button class="btn big" id="askBtn" type="submit"><?= $ic('send') ?> Ask question</button><small id="askMsg" role="status"></small></div>
+    </form>
   </div>
 </section>
 
@@ -335,5 +355,60 @@ $ld = ['@context' => 'https://schema.org', '@graph' => [
     <span><a href="<?= $signin ?>">Sign in</a> · <a href="<?= $signup ?>">Sign up</a> · <a href="<?= $apk ?>">Android app</a> · <a href="<?= e($wa) ?>" target="_blank" rel="noopener">WhatsApp</a></span>
   </div>
 </footer>
+<script>
+/* FAQ "Ask a question": + adds the typed question to the list (answer coming soon); Ask question sends them all with the
+   captcha. Sent ones stay listed on this browser (30 days) until their answer is on the page. */
+(() => {
+  const f = document.getElementById('askForm'); if (!f) return;
+  const inp = document.getElementById('askIn'), list = document.getElementById('askList'), msg = document.getElementById('askMsg'), btn = document.getElementById('askBtn');
+  const KEY = 'billora.askedQ', MAX = <?= SITE_Q_PER_POST ?>, DAY = 864e5;
+  const answered = new Set([...document.querySelectorAll('details.asked')].map(d => +d.dataset.qid));
+  let sent = []; try { sent = JSON.parse(localStorage.getItem(KEY) || '[]').filter(x => !answered.has(x.id) && Date.now() - x.at < 30 * DAY); } catch (e) {}
+  let pending = [];
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(sent)); } catch (e) {} };
+  const item = (q, note, i) => `<details class="mine"${i !== undefined ? ' open' : ''}><summary><span>${esc(q)} <em class="qtag soon"><i class="bi bi-hourglass-split"></i> Answer coming soon</em></span></summary>
+      <p>${note}${i !== undefined ? ` <button type="button" class="qdel" data-i="${i}">Remove</button>` : ''}</p></details>`;
+  const draw = () => {
+    list.innerHTML = sent.map(x => item(x.q, 'Thank you — we have your question. The answer will be shown here.')).join('')
+      + pending.map((q, i) => item(q, 'Not sent yet — type the letters below and press <b>Ask question</b>.', i)).join('');
+    list.querySelectorAll('.qdel').forEach(b => b.onclick = () => { pending.splice(+b.dataset.i, 1); draw(); });
+  };
+  const say = (t, bad) => { msg.textContent = t; msg.className = bad ? 'bad' : 'good'; };
+  const add = () => {
+    const q = inp.value.trim().replace(/\s+/g, ' ');
+    if (!q) return false;
+    if (q.length < 8) { say('Please type a little more of the question.', true); return false; }
+    if (pending.length >= MAX) { say('At most ' + MAX + ' questions at a time — send these first.', true); return false; }
+    if (!pending.includes(q)) pending.push(q);
+    inp.value = ''; say(''); draw(); inp.focus(); return true;
+  };
+  document.getElementById('askAdd').onclick = add;
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+  f.onsubmit = async e => {
+    e.preventDefault();
+    if (inp.value.trim()) add();
+    if (!pending.length) { say('Type your question first.', true); inp.focus(); return; }
+    const cap = f.querySelector('[name=captcha]');
+    if (!cap.value.trim()) { say('Type the letters in the picture.', true); cap.focus(); return; }
+    btn.disabled = true; say('Sending…');
+    let d = {};
+    try {
+      const r = await fetch(<?= json_encode(url('site_ask.php')) ?>, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ questions: pending, captcha_token: f.querySelector('[name=captcha_token]').value, captcha: cap.value, website: f.website.value }) });
+      d = await r.json();
+    } catch (err) { d = { error: 'No connection — please try again.' }; }
+    btn.disabled = false;
+    if (d.ok) {
+      (d.ids || []).forEach((id, i) => sent.push({ id, q: (d.questions || pending)[i], at: Date.now() }));
+      pending = []; keep(); draw(); say('Thank you! We will answer soon — the answer will appear here.');
+    } else say(d.error || 'Could not send it. Please try again.', true);
+    // every try uses the picture up: show a new one
+    if (d.captcha) { f.querySelector('.captimg').src = d.captcha.image; f.querySelector('[name=captcha_token]').value = d.captcha.token; cap.value = ''; }
+    else f.querySelector('.captnew').click();
+  };
+  draw();
+})();
+</script>
 <script>document.querySelectorAll('#links a').forEach(a => a.addEventListener('click', () => document.body.classList.remove('open')));</script>
 </body></html>
