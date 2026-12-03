@@ -58,6 +58,6 @@ defined('ANTHROPIC_API_KEY') || define('ANTHROPIC_API_KEY', '');
 // defined('BILLORA_BILL_STORAGE_BASE') || define('BILLORA_BILL_STORAGE_BASE', '/home/<user>/vendhan-data/billora/bill-photos');
 
 // Android app download link on this site ('' = none). Default: the one central place, always the latest version.
-// defined('APP_DOWNLOAD_URL') || define('APP_DOWNLOAD_URL', 'https://codewemedia.com/downloads/billora.apk');
+// defined('APP_DOWNLOAD_URL') || define('APP_DOWNLOAD_URL', 'https://codewemedia.com/downloads/billora');
 // Multi-company copy that is also the provider's product page under another address (index.html served for these hosts):
 // defined('PRODUCT_PAGE_HOSTS') || define('PRODUCT_PAGE_HOSTS', 'codewemedia.com,www.codewemedia.com');

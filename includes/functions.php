@@ -437,7 +437,7 @@ function vendor_credit(string $inner = '', string $class = 'vendor-credit', stri
  *  APP_DOWNLOAD_URL in config/local.php overrides it ('' = no "Get the app" link on this site). */
 function app_apk_url(): ?string
 {
-    $u = defined('APP_DOWNLOAD_URL') ? trim((string) APP_DOWNLOAD_URL) : 'https://codewemedia.com/downloads/billora.apk';
+    $u = defined('APP_DOWNLOAD_URL') ? trim((string) APP_DOWNLOAD_URL) : 'https://codewemedia.com/downloads/billora';
     return $u !== '' ? $u : null;
 }
 

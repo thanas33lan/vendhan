@@ -38,8 +38,12 @@ npx cap sync android
 cd android && ./gradlew assembleDebug        # -> android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-**Download link on the website:** copy the APK to `downloads/billora.apk` on each site (not in git). The sign-in page
-and the admin top bar then show "Get the Android app" (served by `app.php`); without the file the link stays hidden.
+**Download — one place only:** `https://codewemedia.com/downloads/billora` always hands out the newest app. To release:
+upload the build as `Billora-x.y.z.apk` to `public_html/downloads/` of codewemedia.com (not in git) and delete the older
+one; `downloads/latest.php` (codewemedia repo) picks the highest version, and the phone saves it as `Billora-x.y.z.apk`.
+Every site's "Get the Android app" (sign-in page, admin top bar, landing page, `app.php`) links there — set
+`APP_DOWNLOAD_URL` in `config/local.php` only to change that (`''` hides the link). The link has no `.apk` on purpose:
+Hostinger's CDN caches `.apk` addresses and would keep handing out an old version.
 
 For the Play Store or a wide install, build `assembleRelease` signed with your own keystore. Keep the keystore out of git.
 

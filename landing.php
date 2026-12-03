@@ -10,7 +10,7 @@ require_once __DIR__ . '/includes/licence.php';
 if (!multi_company()) { header('Location: ' . BASE_URL, true, 302); exit; }
 
 $days   = trial_days();
-$apk    = app_apk_url() ?? 'https://codewemedia.com/downloads/billora.apk';
+$apk    = app_apk_url() ?? 'https://codewemedia.com/downloads/billora';
 $wa     = 'https://wa.me/919943734726?text=' . rawurlencode('Hello CodeWeMedia, I have a question about Billora.');
 $host   = preg_replace('#^https?://#', '', rtrim((isset($_SERVER['HTTP_HOST']) ? 'https://' . $_SERVER['HTTP_HOST'] : '') . BASE_URL, '/'));
 $signin = url('signin.php');
