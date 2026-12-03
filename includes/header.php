@@ -136,7 +136,7 @@ $LIC_CLIENT = licence_client_auth() !== null;   // licensed customer copy: watch
 $SUPPORT_CLIENT = support_api_url() !== '';      // every customer copy (all editions): chat button to the software provider
 $SUPPORT_SERVER = licence_manager_allowed() && support_ready();   // the provider: alerts for new customer messages
 if (licence_manager_allowed()) support_provider_touch();   // shops see the provider "Online now" while a page is open
-if (licence_manager_allowed()) $finder[] = ['group' => 'Pages', 'label' => 'Customers', 'href' => url('admin/licence/customers.php'), 'icon' => 'bi-people', 'keys' => '', 'kw' => 'customers licence requests registered billora companies trial'];
+if (licence_manager_allowed()) $finder[] = ['group' => 'Pages', 'label' => 'Licence Customers', 'href' => url('admin/licence/customers.php'), 'icon' => 'bi-person-badge', 'keys' => '', 'kw' => 'customers licence requests registered billora companies trial'];
 if (licence_manager_allowed()) $finder[] = ['group' => 'Pages', 'label' => 'Support Inbox', 'href' => url('admin/licence/messages.php'), 'icon' => 'bi-chat-dots', 'keys' => '', 'kw' => 'messages chat customers support'];
 $NO_KEYS = !edition_has('shortcuts');
 if ($NO_KEYS) foreach ($finder as &$f) $f['keys'] = '';
@@ -286,9 +286,9 @@ document.addEventListener('DOMContentLoaded', () => {
           </a>
         </li>
         <li class="nav-item">
-          <a class="nav-link <?= $NAV === 'customers' ? 'active' : '' ?>" href="<?= url('admin/licence/customers.php') ?>">
-            <i class="icon"><i class="bi bi-people"></i></i>
-            <span class="item-name">Customers</span>
+          <a class="nav-link <?= $NAV === 'licence_customers' ? 'active' : '' ?>" href="<?= url('admin/licence/customers.php') ?>">
+            <i class="icon"><i class="bi bi-person-badge"></i></i>
+            <span class="item-name">Licence Customers</span>
           </a>
         </li>
         <li class="nav-item">

@@ -7,14 +7,14 @@
  *                  and activity, plus sign-ups still waiting for their email code. Read from that copy's database:
  *                  BILLORA_DB_NAME, BILLORA_DB_USER, BILLORA_DB_PASS (BILLORA_DB_HOST, BILLORA_URL) in config/local.php.
  */
-$PAGE_TITLE = 'Customers';
-$NAV = 'customers';
+$PAGE_TITLE = 'Licence Customers';
+$NAV = 'licence_customers';
 require_once __DIR__ . '/../../includes/header.php';
 
 if (!licence_manager_allowed()) {
     http_response_code(403);
     echo '<div class="no-access card mx-auto my-4"><div class="card-body text-center p-4 p-md-5"><div class="na-ico"><i class="bi bi-shield-lock"></i></div>'
-       . '<h4 class="mt-3 mb-1">Customers</h4><p class="text-muted mb-0">Only the <strong>' . e(LICENCE_ADMIN_USER) . '</strong> login on the licence server can open this page.</p></div></div>';
+       . '<h4 class="mt-3 mb-1">Licence Customers</h4><p class="text-muted mb-0">Only the <strong>' . e(LICENCE_ADMIN_USER) . '</strong> login on the licence server can open this page.</p></div></div>';
     require __DIR__ . '/../../includes/footer.php';
     exit;
 }
@@ -99,7 +99,7 @@ if ($tab === 'billora') {
 $count = fn(array $rows, string $state) => count(array_filter($rows, fn($c) => ($c['state'] ?? '') === $state));
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <div><h4 class="mb-0">Customers</h4><div class="small text-muted">Who asked for a licence, who activated one, and who registered on Billora</div></div>
+  <div><h4 class="mb-0">Licence Customers</h4><div class="small text-muted">Who asked for a licence, who activated one, and who registered on Billora</div></div>
   <div class="d-flex gap-2"><a class="btn btn-outline-primary" href="<?= url('admin/licence/index.php') ?>"><i class="bi bi-key"></i> Licence Keys</a>
     <a class="btn btn-outline-primary" href="<?= url('admin/licence/messages.php') ?>"><i class="bi bi-chat-dots"></i> Support Inbox</a></div>
 </div>
@@ -143,7 +143,7 @@ $count = fn(array $rows, string $state) => count(array_filter($rows, fn($c) => (
   <div class="card-body text-muted">No key has been activated yet.</div>
 <?php else: ?>
 <div class="table-responsive"><table class="table table-sm align-middle mb-0">
-  <thead><tr><th>Company</th><th>GSTIN</th><th>Phone</th><th>Site</th><th>Edition</th><th>Key</th><th>Made for</th><th>Made</th><th>Activated</th><th>Status</th></tr></thead>
+  <thead><tr><th>Company</th><th>GSTIN</th><th>Phone</th><th>Site</th><th>Edition</th><th>Key</th><th>Made for</th><th>Activated</th><th>Status</th></tr></thead>
   <tbody>
   <?php foreach ($keys as $k): ?>
     <tr>
@@ -154,7 +154,6 @@ $count = fn(array $rows, string $state) => count(array_filter($rows, fn($c) => (
       <td><?= $edBadge($k['edition']) ?></td>
       <td><code class="small"><?= e(substr((string) $k['licence_key'], 0, 10)) ?>…</code></td>
       <td class="small"><?= e($k['for_name'] ?: '—') ?></td>
-      <td class="small text-nowrap"><?= $when($k['created_at']) ?></td>
       <td class="small text-nowrap"><?= $when($k['used_at']) ?></td>
       <td><?= $k['status'] === 'revoked' ? '<span class="badge bg-soft-danger text-danger">Cancelled</span>' : '<span class="badge bg-soft-success text-success">Active</span>' ?></td>
     </tr>
