@@ -5,8 +5,7 @@
  * The billing software itself is at admin/ (sign in via login.php).
  */
 require_once __DIR__ . '/includes/functions.php';
-if (multi_company() && TENANT === '') {   // many companies on this copy: the root is the product page (landing.php; an uploaded index.html wins)
-    if (is_file(__DIR__ . '/index.html')) { header('Content-Type: text/html; charset=utf-8'); readfile(__DIR__ . '/index.html'); exit; }
+if (multi_company() && TENANT === '') {   // many companies on this copy: the root is the product page (landing.php)
     require __DIR__ . '/landing.php';
     exit;
 }
