@@ -60,7 +60,8 @@ const ICONS = {
   lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>', logout: '<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/>',
   check: '<path d="M20 6L9 17l-5-5"/>', alert: '<path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
   bill: '<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
-  minus: '<path d="M5 12h14"/>', trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
+  minus: '<path d="M5 12h14"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  send: '<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/>', draft: '<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/>', trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
   x: '<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>', image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.8"/><path d="M21 15l-5-5L5 21"/>',
   bell: '<path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/>',
   sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', shop: '<path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v2a3 3 0 01-6 0 3 3 0 01-6 0 3 3 0 01-6 0z"/><path d="M5 13v8h14v-8"/>',
@@ -1276,12 +1277,27 @@ function shrink(file, max) {
 
 // ---------- billing: new GST / cash bill
 let leaveGuard = null;   // a screen with unsaved work can hold the back button once (see appBack)
+/** Bill drafts stay on this phone only: one per shop and bill type (gst / non_gst). */
+const draftKey = type => 'draft.' + (S()?.base || '') + '.' + type;
+const draftGet = type => store.get(draftKey(type), null);
+const draftDel = type => { try { localStorage.removeItem('bm.' + draftKey(type)); } catch (e) { /* ignore */ } };
+const draftSum = d => d.lines.reduce((t, l) => t + Math.max(0, l.qty * l.rate - l.disc), 0) - (d.extra || 0);
+const draftWhen = d => { const t = new Date(d.at); return dmy(ymd(t)) + ' ' + t.toTimeString().slice(0, 5); };
+function draftsCard() {
+  const ds = [['gst', 'GST bill'], ['non_gst', 'Cash bill']].map(([t, n]) => [t, n, draftGet(t)]).filter(x => x[2] && x[2].lines?.length);
+  return ds.length ? `<div class="card" style="padding-bottom:4px"><h2>${ic('draft')}Drafts on this phone</h2><div class="list flat">${ds.map(([t, n, d]) => `<div class="row">
+      <a class="grow" href="#/bill/${t === 'gst' ? 'gst' : 'cash'}/draft" style="color:inherit"><div class="t">${n} · ${esc(d.cust ? d.cust.name : 'Walk-in')}</div>
+      <div class="d">${d.lines.length} item${d.lines.length > 1 ? 's' : ''} · ${inr(Math.round(draftSum(d)))} · saved ${draftWhen(d)}</div></a>
+      <button class="icon-btn" data-drop="${t}" aria-label="Delete draft">${ic('trash')}</button></div>`).join('')}</div></div>` : '';
+}
 routes.bills = async () => {
   const main = frame('bills', { title: 'Billing', sub: '' });
   main.innerHTML = `${can('bills.create') ? `<div class="newbill">
       <a class="nb gst" href="#/bill/gst">${ic('bill')}<b>GST bill</b><span>Tax invoice with CGST / SGST</span></a>
       <a class="nb cash" href="#/bill/cash">${ic('cash')}<b>Cash bill</b><span>No GST · estimate / cash sale</span></a></div>` : ''}
+    ${can('bills.create') ? draftsCard() : ''}
     <div class="card" style="padding-bottom:4px"><h2>Recent bills</h2><div id="rb"><div class="spin"></div></div></div>`;
+  main.querySelectorAll('[data-drop]').forEach(b => b.onclick = () => { draftDel(b.dataset.drop); toast('Draft deleted'); routes.bills(); });
   const load = async () => {
     const el = $('#rb');
     try {
@@ -1297,61 +1313,98 @@ routes.bills = async () => {
   load();
 };
 
-routes.bill = async (kind) => {
+routes.bill = async (kind, opt) => {
   const type = kind === 'cash' ? 'non_gst' : 'gst';
-  const main = frame('bills', { back: true, title: type === 'gst' ? 'New GST bill' : 'New cash bill', sub: dmy(ymd(new Date())) });
+  const main = frame('bills', { back: true, title: type === 'gst' ? 'New GST bill' : 'New cash bill', sub: '' });
   if (!can('bills.create')) return showError(main, new Error('Your login may not make bills. Ask the admin.'));
   let start;
-  try { start = await api('bill_start'); } catch (e) { return showError(main, e, () => routes.bill(kind)); }
-  const B = { cust: null, lines: [], extra: 0, mode: 'Cash', paid: '', notes: '' };   // cust: {id, name, type, phone} or null = walk-in
+  try { start = await api('bill_start'); } catch (e) { return showError(main, e, () => routes.bill(kind, opt)); }
+  const B = { cust: null, lines: [], extra: 0, mode: 'Cash', paid: '', notes: '' };   // cust: {id, name, type, state} or null = walk-in
+  let fromDraft = false;
+  const useDraft = () => { const d = draftGet(type); if (d) { Object.assign(B, d); delete B.at; fromDraft = true; } };
+  if (opt === 'draft') useDraft();
   let warnAt = 0;
   leaveGuard = () => {
     if (!B.lines.length || Date.now() - warnAt < 2500) return true;
-    warnAt = Date.now(); toast('Press back again to discard this bill'); return false;
+    warnAt = Date.now(); toast('Press back again to discard this bill · or tap Save draft'); return false;
   };
   const r2 = n => Math.round(n * 100) / 100;
+  const n2 = v => (+v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const lineAmt = l => Math.max(0, r2(l.qty * l.rate - l.disc));
+  const dayBill = () => type === 'gst' && !B.cust && !!start.direct_id;   // walk-in GST sale joins today's day bill
+  const igst = () => type === 'gst' && !!B.cust && !!B.cust.state && B.cust.state !== start.state_code;
   const totals = () => {
     const gross = B.lines.reduce((t, l) => t + lineAmt(l), 0), after = Math.max(0, gross - B.extra);
     let gst = 0;
-    if (type === 'gst' && gross > 0) gst = B.lines.reduce((t, l) => t + lineAmt(l) - lineAmt(l) / (1 + l.gst / 100), 0) * after / gross;
+    if (type === 'gst' && gross > 0) gst = r2(B.lines.reduce((t, l) => t + lineAmt(l) - lineAmt(l) / (1 + l.gst / 100), 0) * after / gross);
     const total = Math.round(after);
-    return { gross, after, gst, total, round: total - after };
+    return { gross, after, gst, taxable: r2(after - gst), total, round: total - after };
   };
-  const custLabel = () => B.cust ? B.cust.name : (type === 'gst' && start.direct_id ? 'Walk-in (day bill)' : 'Walk-in customer');
+  const custLabel = () => B.cust ? B.cust.name : (dayBill() ? 'Walk-in (day bill)' : 'Walk-in customer');
+  const rates = () => [...new Set(B.lines.map(l => +l.gst))];
   const draw = () => {
-    const t = totals();
-    main.innerHTML = `<button class="card custpick" id="cust">${B.cust ? `<span class="av">${esc(initials(B.cust.name))}</span>` : `<span class="av">${ic('users')}</span>`}
-        <span class="grow"><span class="l">Customer</span><b>${esc(custLabel())}</b>${B.cust && B.cust.type === 'dealer' ? '<span class="badge ed">Dealer price</span>' : ''}</span><span class="muted small">Change</span></button>
-      <div class="list" id="lines">${B.lines.map((l, i) => `<div class="row bl"><button class="grow" data-edit="${i}" style="all:unset;flex:1;min-width:0">
-          <div class="t" style="white-space:normal">${esc(l.name)}</div>
-          <div class="d">${inr2(l.rate)}${l.disc ? ' − ' + inr2(l.disc) : ''}${type === 'gst' ? ' · GST ' + (+l.gst) + '%' : ''}${l.stock !== null && l.qty > l.stock ? ' · <span class="due">only ' + qty(l.stock) + ' in stock</span>' : ''}</div></button>
-          <span class="right"><div class="b num">${inr2(lineAmt(l))}</div>
-          <div class="step"><button data-dec="${i}" aria-label="Less">${ic(l.qty <= 1 ? 'trash' : 'minus')}</button><span class="num">${qty(l.qty)}</span><button data-inc="${i}" aria-label="More">${ic('plus')}</button></div></span></div>`).join('')
-        || `<div class="empty">No products yet</div>`}</div>
-      <button class="btn light" id="addp">${ic('plus')}Add product</button>
-      ${B.lines.length ? `<div class="card">
-        <div class="kv"><span>Items (${B.lines.length})</span><span>${inr2(t.gross)}</span></div>
+    const t = totals(), one = rates().length === 1 ? rates()[0] : null, half = one !== null ? ' (' + (one / 2) + '%)' : '';
+    const cg = r2(t.gst / 2), sg = r2(t.gst - cg), d = !B.lines.length ? draftGet(type) : null;
+    const invNo = dayBill() ? 'Day bill receipt' : (start.next_no?.[type] || 'Given on save');
+    main.innerHTML = `${d && d.lines?.length ? `<div class="card draftnote">${ic('draft')}<span class="grow">Draft from ${draftWhen(d)} · ${d.lines.length} item${d.lines.length > 1 ? 's' : ''} · ${inr(Math.round(draftSum(d)))}</span>
+        <button class="btn light" id="opendraft">Open</button></div>` : ''}
+      <div class="card bhead">
+        <button class="bh-cust" id="cust"><span class="l">Customer</span>
+          <span class="v">${B.cust ? `<span class="av sm">${esc(initials(B.cust.name))}</span>` : `<span class="av sm">${ic('users')}</span>`}<b>${esc(custLabel())}</b>${ic('back', 'chev')}</span>
+          ${B.cust && B.cust.type === 'dealer' ? '<span class="badge ed">Dealer price</span>' : ''}${igst() ? '<span class="badge">Other state · IGST</span>' : ''}</button>
+        <div class="bh-no"><span class="l">${type === 'gst' ? 'Invoice No.' : 'Bill No.'}</span><b class="num">${esc(invNo)}</b>${dayBill() || !start.next_no ? '' : '<small class="muted">next number</small>'}</div>
+        <div class="bh-date"><span class="l">Date</span><b>${ic('cal', 'sm')}${dmy(start.today || ymd(new Date()))}</b></div>
+      </div>
+      <div class="card btable">
+        <div class="bt-h"><span>#</span><span>Item</span><span>Qty</span><span>Rate (₹)</span><span>Amount (₹)</span><span></span></div>
+        ${B.lines.map((l, i) => `<div class="bt-r" data-edit="${i}">
+          <span class="n">${i + 1}</span>
+          <span class="it"><b>${esc(l.name)}</b><small>${l.disc ? 'Disc. ' + n2(l.disc) + ' · ' : ''}${type === 'gst' ? 'GST ' + (+l.gst) + '%' : ''}${l.stock !== null && l.qty > l.stock ? ' · <span class="due">only ' + qty(l.stock) + ' in stock</span>' : ''}</small></span>
+          <input class="q num" data-q="${i}" inputmode="decimal" value="${qty(l.qty)}" aria-label="Quantity">
+          <span class="num">${n2(l.rate)}</span>
+          <span class="num b">${n2(lineAmt(l))}</span>
+          <button class="rm" data-rm="${i}" aria-label="Remove">${ic('close')}</button></div>`).join('') || '<div class="empty">No items yet</div>'}
+        <button class="addrow" id="addp">${ic('plus')}Add product</button>
+        ${B.lines.length ? '<p class="small muted" style="margin:6px 2px 0">Tap an item to change its rate or discount</p>' : ''}
+      </div>
+      ${B.lines.length ? `<div class="card btot">
+        <div class="kv"><span>Sub Total (${B.lines.length} item${B.lines.length > 1 ? 's' : ''})</span><span class="num">₹ ${n2(t.gross)}</span></div>
         <label class="kv"><span>Discount on the bill</span><input id="extra" class="mini" inputmode="decimal" placeholder="0" value="${B.extra || ''}"></label>
-        ${type === 'gst' ? `<div class="kv"><span>GST included</span><span>${inr2(t.gst)}</span></div>` : ''}
-        ${Math.abs(t.round) > 0.004 ? `<div class="kv"><span>Round off</span><span>${(t.round > 0 ? '+' : '−') + inr2(Math.abs(t.round))}</span></div>` : ''}
-        <div class="kv total"><span>Total</span><span>${inr(t.total)}</span></div></div>
+        ${type === 'gst' ? `<div class="kv"><span>Taxable value</span><span class="num">₹ ${n2(t.taxable)}</span></div>
+          ${igst() ? `<div class="kv"><span>IGST${one !== null ? ' (' + one + '%)' : ''}</span><span class="num">₹ ${n2(t.gst)}</span></div>`
+            : `<div class="kv"><span>CGST${half}</span><span class="num">₹ ${n2(cg)}</span></div><div class="kv"><span>SGST${half}</span><span class="num">₹ ${n2(sg)}</span></div>`}` : ''}
+        ${Math.abs(t.round) > 0.004 ? `<div class="kv"><span>Round off</span><span class="num">${(t.round > 0 ? '+ ' : '− ') + n2(Math.abs(t.round))}</span></div>` : ''}
+        <div class="kv total"><span>Total Amount</span><span class="num">${inr(t.total)}</span></div>
+        ${type === 'gst' ? '<p class="small muted" style="margin:4px 0 0">Rates include GST</p>' : ''}</div>
       <div class="card"><div class="field"><span>Payment</span>${chipGroup('mode', start.modes.map(m => [m, m === 'Bank Transfer' ? 'Bank' : m]), B.mode)}</div>
         ${B.mode === 'Credit' ? `<p class="small muted" style="margin:0">Nothing paid now · ${inr(t.total)} goes to the customer's dues.</p>`
           : `<label class="field" style="margin:0"><span>Amount paid now</span><input id="paid" inputmode="decimal" placeholder="${t.total}" value="${esc(B.paid)}"></label>`}
-        <label class="field" style="margin:12px 0 0"><span>Note on the bill (optional)</span><input id="notes" value="${esc(B.notes)}"></label></div>
-      <button class="btn big" id="save">${ic('check')}Save bill · ${inr(t.total)}</button>` : ''}`;
+        <label class="field" style="margin:12px 0 0"><span>Note on the bill (optional)</span><input id="notes" value="${esc(B.notes)}"></label></div>` : ''}
+      <div class="billbar"><button class="btn light" id="draft"${B.lines.length ? '' : ' disabled'}>${ic('draft')}Save draft</button>
+        <button class="btn" id="save"${B.lines.length ? '' : ' disabled'}>${ic(B.cust ? 'send' : 'check')}${B.cust ? 'Save &amp; Send' : 'Save bill'}</button></div>`;
     $('#cust').onclick = pickCustomer;
     $('#addp').onclick = pickProduct;
-    main.querySelectorAll('[data-inc]').forEach(b => b.onclick = () => { B.lines[+b.dataset.inc].qty++; draw(); });
-    main.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => { const l = B.lines[+b.dataset.dec]; if (l.qty <= 1) B.lines.splice(+b.dataset.dec, 1); else l.qty--; draw(); });
-    main.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editLine(+b.dataset.edit));
+    const od = $('#opendraft'); if (od) od.onclick = () => { useDraft(); draw(); };
+    main.querySelectorAll('[data-edit]').forEach(r => r.onclick = e => { if (!e.target.closest('input, [data-rm]')) editLine(+r.dataset.edit); });
+    main.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { B.lines.splice(+b.dataset.rm, 1); draw(); });
+    main.querySelectorAll('[data-q]').forEach(q => {
+      q.onfocus = () => q.select();
+      q.onchange = () => { const v = parseFloat(q.value), l = B.lines[+q.dataset.q]; if (v > 0) l.qty = v; else toast('Quantity must be more than 0 · use × to remove'); draw(); };
+    });
     wireChips(main, (k, v) => { if (k === 'mode') { B.mode = v; draw(); } });
     const ex = $('#extra'); if (ex) ex.onchange = () => { B.extra = Math.max(0, parseFloat(ex.value) || 0); draw(); };
     const pd = $('#paid'); if (pd) pd.oninput = () => { B.paid = pd.value; };
     const nt = $('#notes'); if (nt) nt.oninput = () => { B.notes = nt.value; };
-    const sv = $('#save'); if (sv) sv.onclick = save;
+    $('#draft').onclick = saveDraft;
+    $('#save').onclick = save;
   };
+  function saveDraft() {
+    if (!B.lines.length) return;
+    store.set(draftKey(type), { cust: B.cust, lines: B.lines, extra: B.extra, mode: B.mode, paid: B.paid, notes: B.notes, at: Date.now() });
+    leaveGuard = null;
+    toast('Draft saved on this phone · Billing → Drafts');
+    stack.pop(); go('#/bills');
+  }
   const addItem = (it, price, q) => {
     const rate = price ?? it.price, l = B.lines.find(x => x.item_id === it.id && x.rate === rate);
     if (l) l.qty += q || 1; else B.lines.push({ item_id: it.id, name: it.name, qty: q || 1, rate, disc: 0, gst: it.gst, stock: it.qty, custom: price != null });
@@ -1439,7 +1492,7 @@ routes.bill = async (kind) => {
         el.innerHTML = r.rows.length ? `<div class="list" style="box-shadow:none;margin:8px 0 0">${r.rows.slice(0, 60).map((c, i) => `<button class="row" data-i="${i}" style="padding-left:2px;padding-right:2px"><span class="av">${esc(initials(c.name))}</span>
           <span class="grow"><div class="t">${esc(c.name)}</div><div class="d">${esc(c.phone || '')}${c.type === 'dealer' ? ' · Dealer' : ''}</div></span>
           ${c.balance > 0.5 ? `<span class="small due num">due ${inr(c.balance)}</span>` : ''}</button>`).join('')}</div>` : '<div class="empty">No customer found</div>';
-        el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const c = r.rows[+b.dataset.i]; setCust({ id: c.id, name: c.name, type: c.type }); });
+        el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const c = r.rows[+b.dataset.i]; setCust({ id: c.id, name: c.name, type: c.type, state: c.state || '' }); });
       } catch (e) { showError(el, e, () => load(q)); }
     };
     $('#cq', card).oninput = debounce(e => load(e.target.value.trim()));
@@ -1469,10 +1522,11 @@ routes.bill = async (kind) => {
         extra_discount: B.extra, mode: B.mode, paid: B.mode === 'Credit' ? 0 : (B.paid === '' ? t.total : B.paid), notes: B.notes,
       });
       leaveGuard = null;
-      done(r);
+      if (fromDraft) draftDel(type);
+      done(r, !!B.cust);
     } catch (e) { toast(e.message); busy(btn, false); }
   }
-  function done(r) {
+  function done(r, send) {
     const due = Math.max(0, r.total - r.paid);
     main.innerHTML = `<div class="card saved">${ic('check', 'big')}<h2>${r.receipt ? 'Receipt' : 'Bill'} ${esc(r.no)} saved</h2>
         <div class="v">${inr(r.total)}</div>
@@ -1490,6 +1544,7 @@ routes.bill = async (kind) => {
       if (a.startsWith('open')) openPdf('bill', r.id, '', '', b, fmt); else if (fmt) receiptImageSheet(r.id, b); else shareBill(r.id, fmt, b);
     });
     $('#again').onclick = e => { e.preventDefault(); stack.pop(); go('#/bill/' + (kind === 'cash' ? 'cash' : 'gst')); };
+    if (send) { const sb = main.querySelector('[data-a="wa"]') || main.querySelector('[data-a="wa-r"]'); if (sb) sb.click(); }   // Save & Send
   }
   draw();
 };

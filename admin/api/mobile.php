@@ -478,7 +478,7 @@ try {
                          ORDER BY (name LIKE ?) DESC, $sort LIMIT 100", [$like, $like, $like, $like, $term . '%']);
         }
         out(['ok' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'phone' => $r['phone'],
-            'type' => $r['customer_type'], 'balance' => fnum($r['balance']), 'bills' => (int) $r['bills'], 'last_bill' => $r['last_bill']], $rows)]);
+            'type' => $r['customer_type'], 'state' => (string) ($r['state_code'] ?? ''), 'balance' => fnum($r['balance']), 'bills' => (int) $r['bills'], 'last_bill' => $r['last_bill']], $rows)]);
 
     case 'customer':
         mobile_need('customers.view');
@@ -572,7 +572,9 @@ try {
         mobile_need('bills.create');
         require_once APP_ROOT . '/includes/day_bill.php';
         $direct = direct_customer_id();
+        $prefix = setting('invoice_prefix', 'VEN');   // next numbers, shown on the new bill (the real one is given on save)
         out(['ok' => true, 'direct_id' => $direct ?: null, 'state_code' => (string) setting('company_state_code', '33'),
+             'next_no' => ['gst' => next_invoice_no($prefix, today()), 'non_gst' => next_doc_no('invoices', 'invoice_no', $prefix . '/C')], 'today' => today(),
              'gstin' => (string) setting('company_gstin', ''), 'modes' => ['Cash', 'UPI', 'Card', 'Bank Transfer', 'Credit'],
              'recent' => can('bills.view') ? array_map(fn($b) => ['id' => (int) $b['id'], 'no' => $b['invoice_no'], 'date' => $b['invoice_date'], 'type' => $b['invoice_type'],
                     'customer' => $b['customer_name'], 'total' => fnum($b['total']), 'status' => $b['status']],
