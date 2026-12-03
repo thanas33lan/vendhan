@@ -111,7 +111,8 @@ $stBadge = ['new' => '<span class="badge bg-soft-success text-success">Unused</s
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <div><h4 class="mb-0">Licence Keys</h4><div class="small text-muted">Make keys for customers · one key = one company · this copy is the licence server</div></div>
-  <button class="btn btn-primary" data-bs-toggle="collapse" data-bs-target="#lkMake" aria-expanded="<?= $ready ? 'true' : 'false' ?>"><i class="bi bi-plus-lg"></i> New key</button>
+  <div class="d-flex gap-2"><a class="btn btn-outline-primary" href="<?= url('admin/licence/customers.php') ?>"><i class="bi bi-people"></i> Customers</a>
+  <button class="btn btn-primary" data-bs-toggle="collapse" data-bs-target="#lkMake" aria-expanded="<?= $ready ? 'true' : 'false' ?>"><i class="bi bi-plus-lg"></i> New key</button></div>
 </div>
 
 <?php if ($ready && !$chatReady): ?>

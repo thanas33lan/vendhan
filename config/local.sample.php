@@ -47,3 +47,9 @@ defined('ANTHROPIC_API_KEY') || define('ANTHROPIC_API_KEY', '');
 // defined('MAIL_SMTP_PORT') || define('MAIL_SMTP_PORT', 465);
 // defined('MAIL_SMTP_USER') || define('MAIL_SMTP_USER', 'no-reply@codewemedia.com');
 // defined('MAIL_SMTP_PASS') || define('MAIL_SMTP_PASS', '<mailbox password>');
+
+// Licence server only: read the billora copy's database for Licence → Customers → Billora companies (read-only use)
+// defined('BILLORA_DB_NAME') || define('BILLORA_DB_NAME', '<billora database>');
+// defined('BILLORA_DB_USER') || define('BILLORA_DB_USER', '<billora database user>');
+// defined('BILLORA_DB_PASS') || define('BILLORA_DB_PASS', '<password>');
+// defined('BILLORA_URL') || define('BILLORA_URL', 'https://billora.codewemedia.com/');
