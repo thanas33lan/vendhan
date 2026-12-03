@@ -162,7 +162,7 @@ class TenantPDO extends PDO
 
 /**
  * Web request without a company on a multi-company copy: only the central pages may run
- * (the landing page, register, sign-in, app.php = app download link). Everything else is "not found".
+ * (the landing page, register, sign-in, app.php = app download link, robots.txt / sitemap.xml). Everything else is "not found".
  */
 function tenant_gate(): void
 {
@@ -170,7 +170,7 @@ function tenant_gate(): void
     $script = basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''));
     $dir = basename(dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '')));
     $root = trim(dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '')), '/\\') === trim(rtrim(BASE_URL, '/'), '/');
-    if ($root && in_array($script, ['index.php', 'register.php', 'signin.php', 'captcha.php', 'app.php'], true)) return;
+    if ($root && in_array($script, ['index.php', 'register.php', 'signin.php', 'captcha.php', 'app.php', 'robots.php', 'sitemap.php'], true)) return;
     http_response_code(404);
     header('Content-Type: text/html; charset=utf-8');
     exit('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Not found</title>'
