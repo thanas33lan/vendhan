@@ -268,7 +268,7 @@ $count = fn(array $rows, string $state) => count(array_filter($rows, fn($c) => (
         <?= $c['status'] !== 'active' ? ' <span class="badge bg-soft-secondary text-secondary">Closed</span>' : '' ?></td>
       <td><?= e($c['owner_name']) ?><br><small><?= $tel($c['phone']) ?></small></td>
       <td class="small"><a href="mailto:<?= e($c['email']) ?>"><?= e($c['email']) ?></a></td>
-      <td class="small"><?= e(BUSINESS_TYPES[$c['business_type']][0] ?? $c['business_type']) ?></td>
+      <td class="small"><?= e(BUSINESS_LABELS[$c['business_type']] ?? $c['business_type']) ?></td>
       <td class="small text-nowrap"><?= $when($c['created_at']) ?></td>
       <td class="text-nowrap"><?php
         if (!empty($c['broken'])) echo '<span class="badge bg-soft-danger text-danger">Tables missing</span>';

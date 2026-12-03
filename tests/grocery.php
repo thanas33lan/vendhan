@@ -47,12 +47,36 @@ $_SESSION['uid'] = $uid;
 $_SESSION['db'] = session_db_key();
 
 echo "Business type\n";
-test('spares by default; grocery switches words, units, GST and makes DIRECT CUSTOMERS', function () {
+test('a new shop is "any business": neutral words, no extras', function () {
+    eq(business_type(), 'general');
+    eq(biz('dealer'), 'Wholesale'); eq(biz('code'), 'Item Code'); eq(biz('item'), 'Product');
+    ok(!feature_on('vehicles') && !feature_on('packs') && !feature_on('batch'), 'no extras on a new shop');
+    eq(biz_default_gst(), 18.0);
+    ok(in_array('Pcs', biz_units(), true));
+});
+
+test('old spare-parts copy (like vendhan) keeps everything: Part No., Dealer, vehicles', function () {
+    q("DELETE FROM settings WHERE k = 'business_type'");   // very old copy: no setting at all = spare parts
+    $c = &settings_cache(); unset($c['business_type']);
     eq(business_type(), 'spares');
-    eq(biz('dealer'), 'Dealer');
+    save_setting('business_type', 'spares');
+    eq(biz('code'), 'Part No.'); eq(biz('dealer'), 'Dealer'); eq(biz('dealer_price'), 'Dealer Price'); eq(biz('item'), 'Item');
+    eq(biz('mfr_code'), 'Mfr / Supplier Part No.'); eq(biz('search_hint'), 'Search part number, name, brand…'); eq(biz('stock_menu'), 'Stock');
+    ok(feature_on('vehicles'), 'vehicles on'); ok(!feature_on('packs') && !feature_on('batch'), 'no grocery extras');
+    // the shop's own choices win over the old kind
+    save_setting('feat_vehicles', '0'); ok(!feature_on('vehicles'), 'switched off');
+    save_setting('feat_vehicles', '1'); ok(feature_on('vehicles'), 'switched on again');
+    save_setting('word_code', 'sku'); eq(biz('code'), 'SKU');
+    save_setting('word_code', 'bogus'); eq(biz('code'), 'Part No.', 'an unknown choice falls back');
+    q("DELETE FROM settings WHERE k IN ('feat_vehicles', 'word_code')");
+    $c = &settings_cache(); unset($c['feat_vehicles'], $c['word_code']);
+});
+
+test('old grocery copy keeps pack sizes, batch & expiry, wholesale words; makes DIRECT CUSTOMERS', function () {
     save_setting('business_type', 'grocery');
     apply_business_defaults('grocery');
     ok(is_grocery());
+    ok(feature_on('packs') && feature_on('batch') && !feature_on('vehicles'), 'grocery extras on');
     eq(biz('dealer'), 'Wholesale');
     eq(biz_default_gst(), 5.0);
     ok(in_array('Kg', biz_units(), true));

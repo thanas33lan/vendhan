@@ -161,8 +161,8 @@ if ($step > 0 && !$err && !$setUp && $_SERVER['REQUEST_METHOD'] === 'POST') {
     if (post('step') === '1') {
         $f = [];
         foreach (['company_name', 'company_phone', 'company_address', 'company_state_code', 'company_gstin', 'company_email', 'invoice_prefix'] as $k) $f[$k] = trim((string) post($k));
-        $biz = isset(BUSINESS_TYPES[post('business_type')]) ? post('business_type') : '';
-        if ($biz === '') $errors['business_type'] = 'Choose what your shop sells.';
+        // one software for every business: a new shop is 'general'; a shop set up before keeps its old kind (only defaults hang on it)
+        $biz = $shopDone ? business_type() : 'general';
         $f['company_gstin'] = strtoupper(str_replace(' ', '', $f['company_gstin']));
         $f['invoice_prefix'] = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $f['invoice_prefix']));
         if ($f['company_name'] === '') $errors['company_name'] = 'Enter your shop name.';
@@ -351,16 +351,7 @@ $dbBar = $hasConfig && !$connErr && !$reqFail && $step > 0
     <p class="text-muted mb-4">These details print on every bill. You can change them later in Settings.</p>
     <form method="post" novalidate autocomplete="off">
       <?= csrf_field() ?><input type="hidden" name="step" value="1">
-      <label class="form-label">What does your shop sell? <span class="text-danger">*</span></label>
-      <div class="biz-pick mb-1<?= $bad('business_type') ? ' is-bad' : '' ?>">
-        <?php $bt = $_SERVER['REQUEST_METHOD'] === 'POST' ? (string) post('business_type') : ($shopDone ? business_type() : '');
-        foreach (BUSINESS_TYPES as $k => [$lbl, $desc, $icon]): ?>
-          <input type="radio" class="btn-check" name="business_type" id="biz_<?= $k ?>" value="<?= $k ?>" <?= $bt === $k ? 'checked' : '' ?> required>
-          <label class="biz-card biz-<?= $k ?>" for="biz_<?= $k ?>"><i class="bi <?= $icon ?>"></i><strong><?= e($lbl) ?></strong><small><?= e($desc) ?></small></label>
-        <?php endforeach; ?>
-      </div>
-      <?php if (isset($errors['business_type'])): ?><div class="text-danger small"><?= e($errors['business_type']) ?></div><?php endif; ?>
-      <div class="form-text mb-3">Grocery: rice, dal, oil, masala, packed foods, soaps — not vegetables. Words, units, GST and colours are set up for the kind of shop.</div>
+      <div class="form-text mb-3">Works for any shop or business. Extras like pack sizes, batch &amp; expiry or vehicle numbers can be turned on later in Settings → Company → Features.</div>
       <div class="row g-3">
         <div class="col-md-8"><label class="form-label">Shop / company name <span class="text-danger">*</span></label>
           <input class="form-control form-control-lg<?= $bad('company_name') ?>" name="company_name" id="cName" value="<?= $val('company_name', $shopDone ? (string) setting('company_name') : '') ?>" placeholder="e.g. Sri Murugan Stores" required><?= $msg('company_name') ?></div>

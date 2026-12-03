@@ -150,7 +150,7 @@ function stat_card($label, $value, $sub = '', $icon = 'bi-cash', $color = 'var(-
   stat_card("Customer Pending", inr($custPending), 'to collect', 'bi-people', '#d97706');
   stat_card("Supplier Dues", inr($suppPending), 'to pay', 'bi-building', '#b45309');
   stat_card("Low Stock Items", $lowStockCount, 'at / below reorder level', 'bi-box-seam', '#c0392b');
-  stat_card("Service Reminders", $dueRemCount, 'due within 7 days', 'bi-whatsapp', '#1e7e34');
+  if (feature_on('vehicles') || $dueRemCount) stat_card("Service Reminders", $dueRemCount, 'due within 7 days', 'bi-whatsapp', '#1e7e34');
   ?>
 </div>
 

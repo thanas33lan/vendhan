@@ -24,7 +24,7 @@ $links = [
     'proformas'  => ['admin/quotations/index.php?kind=proforma', 'Proforma Invoices', 'bi-file-earmark-ruled'],
     'challans'   => ['admin/quotations/index.php?kind=challan',  'Delivery Challans', 'bi-truck-flatbed'],
     'gquotes'    => ['admin/quotations/groups.php',  'Group Quotations', 'bi-grid-3x3-gap'],   // one price list, several customers
-    'items'      => ['admin/items/index.php',        biz('stock_menu'), is_grocery() ? 'bi-basket2' : 'bi-box-seam'],
+    'items'      => ['admin/items/index.php',        biz('stock_menu'), 'bi-box-seam'],
     'stockctl'   => ['admin/stock/issues.php',       'Free & Wastage', 'bi-gift'],
     'godowns'    => ['admin/stock/godowns.php',      'Godowns', 'bi-buildings'],
     'purchases'  => ['admin/purchases/index.php',    'Purchases',  'bi-truck'],
@@ -79,7 +79,7 @@ $NAV_KEYS = ['quick' => 'Q', 'dashboard' => 'D', 'invoices' => 'B', 'daybills' =
 // A group shows where its first page would be; with only one page allowed for the role it is a plain link.
 $MENU_GROUPS = [
     'sales'     => ['Sales',     'bi-receipt-cutoff',  ['invoices', 'daybills', 'creditnotes', 'quotations', 'proformas', 'challans', 'gquotes']],
-    'stock'     => [biz('stock_menu'), is_grocery() ? 'bi-basket2' : 'bi-box-seam', ['items', 'godowns', 'stockctl']],
+    'stock'     => [biz('stock_menu'), 'bi-box-seam', ['items', 'godowns', 'stockctl']],
     'purchase'  => ['Purchases', 'bi-truck',           ['purchases', 'porders', 'returns', 'suppliers']],
     'people'    => ['Customers', 'bi-people',          ['customers', 'reminders']],
     'money'     => ['Money',     'bi-wallet2',         ['books', 'expenses']],
@@ -124,6 +124,7 @@ foreach ([
     ['Service Reminders',           'admin/reminders/index.php?tab=service', 'bi-tools',       'oil battery tyre'],
 ] as [$label, $href, $icon, $kw]) {
     if (!can('reminders.view')) break;
+    if (str_ends_with($href, 'service') && !feature_on('vehicles')) continue;
     $finder[] = ['group' => 'More', 'label' => $label, 'href' => url($href), 'icon' => $icon, 'keys' => '', 'kw' => $kw];
 }
 if (licence_manager_allowed()) $finder[] = ['group' => 'Pages', 'label' => 'Licence Keys', 'href' => url('admin/licence/index.php'), 'icon' => 'bi-key', 'keys' => '', 'kw' => 'licence license key activate edition'];
@@ -201,7 +202,7 @@ document.addEventListener('DOMContentLoaded', () => {
 <script src="<?= url('assets/js/send_lang.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/send_lang.js') ?>" defer></script>
 <script src="<?= url('assets/js/theme.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/theme.js') ?>"></script>
 <script>window.BIZ = <?= json_encode(['dealer' => biz('dealer'), 'retail' => biz('retail'), 'code' => biz('code'), 'item' => biz('item'), 'mfr_code' => biz('mfr_code'),
-  'unit' => is_grocery() ? 'Pkt' : 'Nos', 'gst' => biz_default_gst(), 'example_item' => is_grocery() ? 'e.g. 50 GM TURMERIC POWDER' : 'e.g. BRAKE SHOE SPLENDOR', 'grocery' => is_grocery()]) ?>;</script>
+  'unit' => biz_default_unit(), 'gst' => biz_default_gst(), 'example_item' => business_type() === 'spares' ? 'e.g. BRAKE SHOE SPLENDOR' : (feature_on('packs') ? 'e.g. 50 GM TURMERIC POWDER' : 'e.g. PRODUCT NAME'), 'grocery' => feature_on('packs')]) ?>;</script>
 <script>const BASE_URL = <?= json_encode(BASE_URL) ?>, CSRF = <?= json_encode(csrf_token()) ?>,
   CAN = <?= json_encode(array_combine($jsPerms = ['items.create', 'bills.price_save', 'items.cost', 'bills.create'], array_map('can', $jsPerms))) ?>;   // privileges the page scripts need</script>
 <script src="<?= url('assets/js/app.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/app.js') ?>"></script>
@@ -338,7 +339,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <svg width="20px" class="icon-20" viewBox="0 0 24 24"><path fill="currentColor" d="M4,11V13H16L10.5,18.5L11.92,19.92L19.84,12L11.92,4.08L10.5,5.5L16,11H4Z"/></svg>
           </i>
         </div>
-        <?= !is_grocery() ? reminder_ticker_html() : (is_demo() ? '<a class="rem-ticker-label rem-ticker-demo demo-pill d-none d-md-inline-flex" href="' . url('activate.php') . '"><i class="bi bi-rocket-takeoff-fill"></i> ' . e(demo_badge_text()) . '</a>' : '') ?>
+        <?= feature_on('vehicles') ? reminder_ticker_html() : (is_demo() ? '<a class="rem-ticker-label rem-ticker-demo demo-pill d-none d-md-inline-flex" href="' . url('activate.php') . '"><i class="bi bi-rocket-takeoff-fill"></i> ' . e(demo_badge_text()) . '</a>' : '') ?>
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarTop" aria-controls="navbarTop" aria-expanded="false" aria-label="Toggle navigation">
           <span class="navbar-toggler-icon">
             <span class="mt-2 navbar-toggler-bar bar1"></span>

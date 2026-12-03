@@ -5,8 +5,8 @@ require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/serials.php';
 
 $id   = (int) get('id');
-// grocery shop: products have pack sizes — one form for the product and all its sizes
-if (is_grocery()) redirect('admin/items/product.php' . ($id ? '?id=' . $id : (get('clone') ? '?clone=' . (int) get('clone') : '')));
+// pack sizes switched on: one form for the product and all its sizes
+if (feature_on('packs')) redirect('admin/items/product.php' . ($id ? '?id=' . $id : (get('clone') ? '?clone=' . (int) get('clone') : '')));
 need($id ? 'items.edit' : 'items.create');
 $seeCost = can('items.cost');   // purchase price is hidden (and kept as it was) without "See purchase (cost) prices"
 $item = $id ? one("SELECT * FROM items WHERE id = ?", [$id]) : null;
@@ -73,7 +73,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             q("UPDATE item_price_changes SET seen_at = NOW() WHERE item_id = ? AND seen_at IS NULL", [$id]);   // reviewed on this page
             $pn = sync_item_code($id);   // brand/category change -> new letters, same number
             $renamed = sync_item_name($id, $oldName, $data['name']);   // old bills / quotations / purchases show the new name too
-            flash('Item updated · Part No. ' . $pn . ($renamed ? " · name updated on $renamed bill/quotation/purchase line" . ($renamed > 1 ? 's' : '') : ''));
+            flash('Item updated · ' . biz('code') . ' ' . $pn . ($renamed ? " · name updated on $renamed bill/quotation/purchase line" . ($renamed > 1 ? 's' : '') : ''));
         } else {
             $openingQty = num(post('opening_qty'));
             $newId = create_item($data + ['stock_qty' => 0]);
@@ -82,7 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 move_stock($newId, $openingQty, 'opening', 'opening', null, 'Opening stock');
             }
             $id = $newId;
-            flash('Item created · Part No. ' . $pn);
+            flash('Item created · ' . biz('code') . ' ' . $pn);
         }
         redirect('admin/items/index.php?q=' . urlencode($pn));
     }
@@ -115,16 +115,16 @@ $suppliers = all("SELECT id, name, phone FROM suppliers WHERE active = 1 OR id =
 <?= $id ? price_alert_html($id) : '' ?>
 <?php if ($cloneOf): ?>
 <div class="alert alert-info py-2"><i class="bi bi-copy"></i> Copied from <strong><?= e($cloneOf['part_number']) ?></strong> — <?= e($cloneOf['name']) ?>.
-  Change what differs and save — it gets its own new part number. Stock is not copied.</div>
+  Change what differs and save — it gets its own new <?= e(strtolower(biz('code_long'))) ?>. Stock is not copied.</div>
 <?php endif; ?>
 <form method="post" class="card"><div class="card-body">
   <?= csrf_field() ?>
   <div class="row g-3">
-    <div class="col-md-3"><label class="form-label">Part Number <span class="text-muted small">(auto)</span></label>
+    <div class="col-md-3"><label class="form-label"><?= e(ucwords(biz('code_long'))) ?> <span class="text-muted small">(auto)</span></label>
       <input class="form-control fw-semibold" id="pnPreview" value="<?= $id ? e(scalar('SELECT part_number FROM items WHERE id = ?', [$id])) : '' ?>" readonly tabindex="-1"
         data-no="<?= $id ? (int) scalar('SELECT item_no FROM items WHERE id = ?', [$id]) : (int) scalar('SELECT COALESCE(MAX(item_no), 0) + 1 FROM items') ?>" placeholder="VEN + brand + category + no.">
       <small class="text-muted"><?= $id ? 'VEN + 3 letters brand + 3 letters category + item no.' : 'Next free number — confirmed when you save.' ?></small></div>
-    <div class="col-md-2"><label class="form-label">Mfr / Supplier Part No.</label>
+    <div class="col-md-2"><label class="form-label"><?= e(biz('mfr_code')) ?></label>
       <input class="form-control" name="mfr_part_no" value="<?= $v('mfr_part_no') ?>" placeholder="optional"></div>
     <div class="col-md-3"><label class="form-label required">Item Name</label>
       <input class="form-control" name="name" value="<?= $v('name') ?>" required <?= $id ? '' : 'autofocus' ?>></div>
@@ -169,7 +169,7 @@ $suppliers = all("SELECT id, name, phone FROM suppliers WHERE active = 1 OR id =
     <div class="col-12" id="prices">
       <div class="form-check form-switch"><input type="checkbox" class="form-check-input" role="switch" name="price_includes_gst" id="priceIncl" <?= $pIncl ? 'checked' : '' ?>>
         <label class="form-check-label fw-semibold" for="priceIncl">Prices include GST</label>
-        <small class="text-muted">— switch on to type Purchase / Retail / Dealer prices including GST. MRP always includes GST.</small></div>
+        <small class="text-muted">— switch on to type Purchase / Retail / <?= e(biz('dealer')) ?> prices including GST. MRP always includes GST.</small></div>
     </div>
     <?php if ($seeCost): ?>
     <div class="col-md-3"><label class="form-label">Purchase Price (₹) <span class="text-muted small gstlbl"></span></label>
@@ -177,9 +177,9 @@ $suppliers = all("SELECT id, name, phone FROM suppliers WHERE active = 1 OR id =
     <?php endif; ?>
     <div class="col-md-3"><label class="form-label">Retail Price (₹) <span class="text-muted small gstlbl"></span></label>
       <input class="form-control num gstprice" name="sale_price" value="<?= $pv('sale_price') ?>"><small class="text-muted other"></small></div>
-    <div class="col-md-3"><label class="form-label">Dealer Price (₹) <span class="text-muted small gstlbl"></span></label>
+    <div class="col-md-3"><label class="form-label"><?= e(biz('dealer_price')) ?> (₹) <span class="text-muted small gstlbl"></span></label>
       <input class="form-control num gstprice" name="dealer_price" value="<?= $pv('dealer_price') ?>"><small class="text-muted other"></small>
-      <small class="text-muted d-block">For dealer customers · 0 = same as retail</small></div>
+      <small class="text-muted d-block">For <?= e(strtolower(biz('dealer'))) ?> customers · 0 = same as retail</small></div>
     <div class="col-md-3"><label class="form-label">MRP (₹) <span class="text-muted small">(incl. GST)</span></label>
       <input class="form-control num" name="mrp" value="<?= $v('mrp', '0') ?>"></div>
     <?php if (!$id): ?>

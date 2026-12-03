@@ -248,7 +248,7 @@ function bill_extraction_schema(): array
 }
 
 const BILL_EXTRACT_PROMPT = <<<TXT
-This is a photo (or PDF) of a supplier's purchase bill (tax invoice) for an Indian auto spare-parts shop. Read it and fill in the schema.
+This is a photo (or PDF) of a supplier's purchase bill (tax invoice) for an Indian shop (any trade: spare parts, groceries, hardware, electricals, mobiles, textiles …). Read it and fill in the schema.
 
 - Copy values exactly as printed. Never guess: if a value is missing, cut off or unreadable, use null and set the related confidence to "low".
 - Part numbers: copy character for character (keep dashes/spaces). Do not invent one from the description.

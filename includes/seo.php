@@ -15,7 +15,7 @@ function site_origin(): string
 /** Words search engines may use for the billing software pages. */
 const SEO_KEYWORDS = 'GST billing software, GST invoice app, billing software for shops, invoice software India, inventory management software, '
     . 'stock management app, retail billing software, wholesale billing software, GSTR-1 report, GSTR-3B, Android billing app, WhatsApp invoice, '
-    . 'cloud billing software, spare parts billing software, grocery billing software';
+    . 'cloud billing software, small business billing software, wholesale and retail billing';
 
 /**
  * The head tags. $o: title, description, path (this page, e.g. 'register.php'), image (absolute URL; default the product picture),

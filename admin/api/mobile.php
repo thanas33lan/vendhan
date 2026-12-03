@@ -134,6 +134,9 @@ function session_info(array $u): array
         'themes'  => edition_has('themes'),
         'send_lang' => ['def' => send_lang_default(), 'ask' => send_lang_ask(), 'can_edit' => can('settings.company')],
         'perms'   => $perms,
+        // the shop's own words and switches (Settings → Company → Features): the app names and hides things the same way
+        'biz'     => ['words' => ['code' => biz('code'), 'dealer' => biz('dealer'), 'dealer_price' => biz('dealer_price'), 'item' => biz('item')],
+                      'features' => array_combine(array_keys(BIZ_FEATURES), array_map('feature_on', array_keys(BIZ_FEATURES)))],
     ];
 }
 
@@ -899,7 +902,7 @@ try {
     case 'item_meta':   // lists for the New product form
         mobile_need('items.create');
         $col = fn($c) => array_column(all("SELECT DISTINCT $c v FROM items WHERE $c IS NOT NULL AND $c <> '' ORDER BY $c LIMIT 300"), 'v');
-        $units = array_values(array_unique([...(is_grocery() ? ['Pkt', 'Kg', 'Nos'] : ['Nos', 'Set', 'Pair', 'Litre']), ...$col('unit')]));
+        $units = array_values(array_unique([...biz_units(), ...$col('unit')]));
         out(['ok' => true, 'brands' => $col('brand'), 'categories' => $col('category'), 'units' => array_slice($units, 0, 8),
              'gst' => biz_default_gst(), 'rates' => [0, 5, 12, 18, 28], 'cost' => can('items.cost')]);
 

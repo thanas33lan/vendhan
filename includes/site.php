@@ -50,7 +50,106 @@ const SITE_ICONS = ['bi-patch-check', 'bi-truck', 'bi-tools', 'bi-shield-check',
 
 function site_defaults(): array
 {
-    return is_grocery() ? site_merge(site_defaults_spares(), site_defaults_grocery()) : site_defaults_spares();
+    return match (business_type()) {
+        'grocery' => site_merge(site_defaults_spares(), site_defaults_grocery()),
+        'general' => site_merge(site_defaults_spares(), site_defaults_general()),
+        default   => site_defaults_spares(),
+    };
+}
+
+/** Website text for any business (new shops since 2026-12): neutral words and pictures. Merged over the spare-parts defaults. */
+function site_defaults_general(): array
+{
+    $a = SITE_ART_DIR . '/';
+    return [
+        'theme' => ['primary' => '#2563eb', 'secondary' => '#f59e0b', 'font' => 'Poppins'],
+        'seo' => ['description' => 'Quality products at fair prices — retail and wholesale, ready stock, proper GST bills and quick service. Visit, call or WhatsApp us.'],
+        'hero' => [
+            'badge' => 'Retail & wholesale · Fair prices',
+            'title' => 'Quality products,',
+            'highlight' => 'fair prices.',
+            'subtitle' => 'Ready stock from trusted brands, retail and wholesale rates, and a proper bill with every sale. Walk in, call or WhatsApp us.',
+            'image' => $a . 'about.svg',
+            'chips' => "Ready stock\nBest rates\nProper GST bills",
+        ],
+        'stats' => ['items' => [
+            ['value' => '{parts}+', 'label' => 'Products in stock',  'icon' => 'bi-box-seam'],
+            ['value' => '{brands}+', 'label' => 'Trusted brands',    'icon' => 'bi-award'],
+            ['value' => '{customers}+', 'label' => 'Happy customers', 'icon' => 'bi-people'],
+            ['value' => '6 days',   'label' => 'Open every week',    'icon' => 'bi-calendar-check'],
+        ]],
+        'products' => [
+            'kicker' => 'What we offer',
+            'title' => 'Products and services',
+            'subtitle' => 'Change these cards in Website → Products to show what you sell.',
+            'items' => [
+                ['title' => 'Ready stock',       'tag' => 'On the shelf',      'text' => 'Popular products always in stock — take them home the same day.', 'image' => $a . 'shelves.svg'],
+                ['title' => 'Trusted brands',    'tag' => 'Original products', 'text' => 'Only genuine products from authorised suppliers, with warranty where it applies.', 'image' => $a . 'about.svg'],
+                ['title' => 'Wholesale orders',  'tag' => 'For shops & bulk',  'text' => 'Special rates for shops, offices and bulk buyers — ask for the wholesale price.', 'image' => $a . 'shelves.svg'],
+                ['title' => 'Quick billing',     'tag' => 'GST bills',         'text' => 'Fast, correct bills — GST invoice for registered businesses, sent on WhatsApp.', 'image' => $a . 'g-counter.svg'],
+            ],
+        ],
+        'services' => [
+            'kicker' => 'Why choose us',
+            'title' => 'A shop you can trust',
+            'subtitle' => 'Fair prices, ready stock and people who help you choose.',
+            'items' => [
+                ['icon' => 'bi-patch-check',      'title' => 'Genuine Products',  'text' => 'Original products from trusted brands and authorised suppliers.'],
+                ['icon' => 'bi-cash-coin',        'title' => 'Best Prices',       'text' => 'Fair retail prices and special rates for wholesale buyers.'],
+                ['icon' => 'bi-lightning-charge', 'title' => 'Ready Stock',       'text' => 'What you need, on the shelf — no waiting for orders.'],
+                ['icon' => 'bi-headset',          'title' => 'Helpful Service',   'text' => 'Tell us what you need and we help you pick the right one.'],
+                ['icon' => 'bi-truck',            'title' => 'Quick Delivery',    'text' => 'Delivery to homes, shops and offices nearby.'],
+                ['icon' => 'bi-receipt',          'title' => 'Proper GST Bills',  'text' => 'Every sale with a proper bill — GST invoice for registered businesses.'],
+            ],
+        ],
+        'brands' => ['kicker' => 'Brands we stock', 'title' => 'Trusted names', 'list' => ''],
+        'about' => [
+            'kicker' => 'About us',
+            'title' => 'Your neighbourhood store',
+            'text' => "We are a local business serving homes, shops and offices. We keep popular products in stock, give fair prices and a proper bill every time.\n\nVisit us, call us or send a WhatsApp message — we are happy to help.",
+            'points' => "Retail and wholesale under one roof\nReady stock from trusted brands\nGST invoice with every sale\nUPI, cash and credit for regular customers",
+            'image' => $a . 'about.svg',
+            'badge_label' => 'products on our shelves',
+        ],
+        'gallery' => [
+            'kicker' => 'Gallery',
+            'title' => 'Inside our store',
+            'subtitle' => 'Add your own photos in Website → Gallery.',
+            'items' => [
+                ['image' => $a . 'about.svg',     'caption' => 'Our shop'],
+                ['image' => $a . 'shelves.svg',   'caption' => 'Well-stocked racks'],
+                ['image' => $a . 'g-counter.svg', 'caption' => 'Quick, correct billing'],
+            ],
+        ],
+        'testimonials' => [
+            'kicker' => 'Reviews',
+            'title' => 'What our customers say',
+            'items' => [
+                ['name' => 'Ramesh K.',   'place' => 'Regular customer', 'rating' => 5, 'text' => 'Good products, fair prices and the bill comes on WhatsApp. Always helpful.'],
+                ['name' => 'Sri Ganesh Traders', 'place' => 'Shop owner', 'rating' => 5, 'text' => 'Wholesale rates are the best around and stock is always ready.'],
+                ['name' => 'Priya S.',    'place' => 'Office buyer',     'rating' => 5, 'text' => 'Proper GST bills and quick delivery to our office. Reliable shop.'],
+            ],
+        ],
+        'cta' => [
+            'title' => 'Need something today?',
+            'text' => 'Send us a message on WhatsApp — we reply with the price and keep it ready for you.',
+            'button' => 'Ask on WhatsApp',
+        ],
+        'footer' => ['about' => 'Quality products, fair prices and a proper bill with every sale — retail and wholesale.'],
+    ];
+}
+
+/** Page title when the shop typed none: "<shop> · Genuine Spare Parts" (old spares), "· Wholesale & Retail Grocery" (old grocery), "· <tagline>" (any business). */
+function site_default_title(): string
+{
+    $tag = trim((string) setting('company_tagline', ''));
+    return company_name() . ['grocery' => ' · Wholesale & Retail Grocery', 'spares' => ' · Genuine Spare Parts', 'general' => $tag !== '' ? ' · ' . $tag : ''][business_type()];
+}
+
+/** First words of a WhatsApp message from the website (old spares / grocery setups keep theirs). */
+function site_wa_hello(): string
+{
+    return ['grocery' => 'Hi, I would like to order groceries.', 'spares' => 'Hi, I need a spare part.', 'general' => 'Hi, I have an enquiry.'][business_type()];
 }
 
 /** Website text and pictures for a grocery shop (wholesale + retail; no vegetables). Merged over the spare-parts defaults. */
@@ -180,7 +279,7 @@ function site_defaults_spares(): array
             'animations' => 1,
         ],
         'seo' => [
-            'title' => '',             // empty = "<shop name> · Genuine Spare Parts" (grocery: "· Wholesale & Retail Grocery")
+            'title' => '',             // empty = "<shop name> · Genuine Spare Parts" (grocery: "· Wholesale & Retail Grocery"; any business: "· <tagline>")
             'description' => 'Genuine two-wheeler, car and commercial-vehicle spare parts, lubricants, filters, batteries and accessories — at the right price, ready on the shelf.',
         ],
         'sections' => array_map(fn() => ['on' => 1], SITE_SECTIONS),

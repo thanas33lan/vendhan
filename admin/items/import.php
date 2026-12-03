@@ -3,43 +3,56 @@ $PAGE_TITLE = 'Import Items';
 $NAV = 'items';
 require_once __DIR__ . '/../../includes/header.php';
 
-// columns of the file, in the order of the example file: [column, what it is, example]
-$IMPORT_COLS = [
-    ['part_number', 'Your code or the supplier / company part no. A row with a code that is already in stock updates that product. Empty = new product, code made automatically.', is_grocery() ? 'TRM-50' : 'OIL-5W30-1L'],
-    ['name', 'Product name (required). Tamil names are fine.', is_grocery() ? '50 GM Turmeric Powder' : 'Engine Oil 5W30 1L'],
-    ['brand', 'Brand', is_grocery() ? 'Aachi' : 'Castrol'],
-    ['category', 'Category', is_grocery() ? 'Masala Powders' : 'Engine Oil'],
-    ['hsn_code', 'HSN code for GST bills', is_grocery() ? '0910' : '27101980'],
-    ['unit', 'Unit: Nos, Pkt, Kg, Ltr, Box, Set…', is_grocery() ? 'Pkt' : 'Ltr'],
-    ['gst_rate', 'GST % (0, 5, 12, 18, 28)', is_grocery() ? '5' : '18'],
-    ['purchase_price', 'Buying price', is_grocery() ? '9' : '350'],
-    ['sale_price', 'Retail selling price', is_grocery() ? '12' : '480'],
-    ['dealer_price', is_grocery() ? 'Wholesale price for shops (empty = same as retail)' : 'Dealer price (empty = same as retail)', is_grocery() ? '11' : '440'],
-    ['mrp', 'MRP (always including GST)', is_grocery() ? '15' : '520'],
-    ['price_includes_gst', '1 = the prices in this row include GST; 0 or empty = before GST', '1'],
-    ['reorder_level', 'Show in the reorder list when stock falls to this', is_grocery() ? '20' : '5'],
-    ['opening_qty', 'Stock in the shop now (new products only)', is_grocery() ? '100' : '20'],
-    ['barcode', 'Barcode printed on the pack (optional)', is_grocery() ? '8901234567890' : ''],
-];
-
-// example file to fill in (Excel opens it; UTF-8 mark so Tamil names show correctly)
-if (get('sample')) {
-    $rows = is_grocery() ? [
+// example rows (old spare-parts / grocery setups keep their own; any business gets everyday products)
+$EXAMPLES = [
+    'grocery' => [
         ['TRM-50', '50 GM Turmeric Powder', 'Aachi', 'Masala Powders', '0910', 'Pkt', '5', '9', '12', '11', '15', '1', '20', '100', '8901234567890'],
         ['TRM-100', '100 GM Turmeric Powder', 'Aachi', 'Masala Powders', '0910', 'Pkt', '5', '17', '22', '20', '26', '1', '20', '60', ''],
         ['', '1 KG Ponni Rice', 'Own brand', 'Rice & Grains', '1006', 'Kg', '0', '48', '58', '54', '', '1', '50', '250', ''],
         ['', '1 LTR Sunflower Oil', 'Gold Winner', 'Edible Oil', '1512', 'Pkt', '5', '128', '145', '140', '160', '1', '24', '48', ''],
         ['', '500 GM துவரம் பருப்பு', '', 'Dal & Pulses', '0713', 'Pkt', '5', '62', '75', '70', '', '1', '20', '40', ''],
-    ] : [
+    ],
+    'spares' => [
         ['OIL-5W30-1L', 'Engine Oil 5W30 1L', 'Castrol', 'Engine Oil', '27101980', 'Ltr', '18', '350', '480', '440', '520', '0', '5', '20', ''],
         ['BAT-EXIDE-35', 'Exide Battery 35Ah', 'Exide', 'Battery', '8507', 'Nos', '28', '3200', '4100', '3850', '4500', '0', '2', '4', ''],
         ['TYRE-9010-TVS', 'Tyre 90/90-10', 'TVS Eurogrip', 'Tyre', '4011', 'Nos', '28', '1100', '1450', '1380', '1600', '0', '4', '10', ''],
         ['BRK-PAD-ACT', 'Brake Pad Set Activa', 'Bosch', 'Brakes', '8708', 'Set', '28', '180', '320', '290', '360', '0', '6', '15', ''],
         ['', 'Clutch Cable Splendor', 'Minda', 'Cables', '8714', 'Nos', '18', '95', '150', '135', '170', '0', '10', '25', ''],
-    ];
+    ],
+    'general' => [
+        ['LED-9W', 'LED Bulb 9W', 'Philips', 'Lighting', '8539', 'Nos', '18', '65', '99', '90', '120', '1', '10', '50', ''],
+        ['NB-A4-200', 'Notebook A4 200 pages', 'Classmate', 'Stationery', '4820', 'Nos', '18', '48', '70', '64', '75', '1', '20', '100', '8901234500011'],
+        ['USB-C-1M', 'USB-C Cable 1 m', 'boAt', 'Accessories', '8544', 'Nos', '18', '120', '199', '180', '299', '1', '10', '40', ''],
+        ['', 'Steel Water Bottle 1 L', 'Milton', 'Household', '7323', 'Nos', '18', '210', '320', '295', '399', '1', '6', '24', ''],
+        ['', 'Cotton T-Shirt (M)', '', 'Clothing', '6109', 'Pcs', '5', '180', '299', '260', '', '1', '10', '30', ''],
+    ],
+][business_type()];
+$ex = $EXAMPLES[0];
+// columns of the file, in the order of the example file: [column, what it is, example]
+$IMPORT_COLS = [
+    ['part_number', 'Your code or the supplier / company part no. A row with a code that is already in stock updates that product. Empty = new product, code made automatically.', $ex[0]],
+    ['name', 'Product name (required). Tamil names are fine.', $ex[1]],
+    ['brand', 'Brand', $ex[2]],
+    ['category', 'Category', $ex[3]],
+    ['hsn_code', 'HSN code for GST bills', $ex[4]],
+    ['unit', 'Unit: Nos, Pkt, Kg, Ltr, Box, Set…', $ex[5]],
+    ['gst_rate', 'GST % (0, 5, 12, 18, 28)', $ex[6]],
+    ['purchase_price', 'Buying price', $ex[7]],
+    ['sale_price', 'Retail selling price', $ex[8]],
+    ['dealer_price', ucfirst(strtolower(biz('dealer_price'))) . ' (empty = same as retail)', $ex[9]],
+    ['mrp', 'MRP (always including GST)', $ex[10]],
+    ['price_includes_gst', '1 = the prices in this row include GST; 0 or empty = before GST', '1'],
+    ['reorder_level', 'Show in the reorder list when stock falls to this', $ex[12]],
+    ['opening_qty', 'Stock in the shop now (new products only)', $ex[13]],
+    ['barcode', 'Barcode printed on the pack (optional)', $ex[14]],
+];
+
+// example file to fill in (Excel opens it; UTF-8 mark so Tamil names show correctly)
+if (get('sample')) {
+    $rows = $EXAMPLES;
     while (ob_get_level()) ob_end_clean();   // header.php buffers the layout: send only the file
     header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename="' . (is_grocery() ? 'grocery' : 'spare-parts') . '-items-import-example.csv"');
+    header('Content-Disposition: attachment; filename="' . ['grocery' => 'grocery', 'spares' => 'spare-parts', 'general'=> 'products'][business_type()] . '-items-import-example.csv"');
     $out = fopen('php://output', 'w');
     fwrite($out, "\xEF\xBB\xBF");
     fputcsv($out, array_column($IMPORT_COLS, 0), ',', '"', '');

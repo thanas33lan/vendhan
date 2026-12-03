@@ -52,7 +52,7 @@ $ld = ['@context' => 'https://schema.org', '@graph' => [
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Billora — GST Billing &amp; Invoicing Software for Shops | Web + Android App</title>
 <meta name="description" content="Billora is GST billing and invoicing software for Indian retailers and wholesalers. Create GST invoices, manage stock, customers, suppliers, payments and GST reports (GSTR-1, GSTR-3B) on the web and the Android app. Free <?= $days ?>-day trial.">
-<meta name="keywords" content="GST billing software, GST invoice app, billing software for shops, invoice software India, inventory management software, stock management app, retail billing software, wholesale billing software, GSTR-1 report, GSTR-3B, Android billing app, WhatsApp invoice, cloud billing software, spare parts billing software, grocery billing software, Billora, CodeWeMedia">
+<meta name="keywords" content="GST billing software, GST invoice app, billing software for shops, invoice software India, inventory management software, stock management app, retail billing software, wholesale billing software, GSTR-1 report, GSTR-3B, Android billing app, WhatsApp invoice, cloud billing software, small business billing software, wholesale and retail billing, Billora, CodeWeMedia">
 <meta name="author" content="CodeWeMedia">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="application-name" content="Billora">
@@ -301,13 +301,20 @@ $ld = ['@context' => 'https://schema.org', '@graph' => [
 <!-- ================================================================ who -->
 <section class="sec alt">
   <div class="wrap">
-    <div class="head"><span class="kick">Made for</span><h2>Shops like yours.</h2></div>
+    <div class="head"><span class="kick">Made for</span><h2>Every shop and business.</h2></div>
     <div class="grid three">
-      <?php foreach (BUSINESS_TYPES as [$t, $d, $i]): ?>
-        <div class="card"><span class="ico"><i class="bi <?= e($i) ?>"></i></span><h3><?= e($t) ?></h3><p><?= e($d) ?></p></div>
+      <?php foreach ([
+          ['shop', 'Retail shops', 'Counter billing in seconds, cash or GST bills, customer dues and UPI on the bill.'],
+          ['truck', 'Wholesale & distributors', 'Wholesale and retail prices, credit customers, purchase orders and supplier dues.'],
+          ['tools', 'Hardware & electricals', 'Thousands of items with codes and brands, low-stock alerts and a reorder list.'],
+          ['phone', 'Mobiles & electronics', 'Serial / IMEI numbers on bills, warranty notes and quick product search.'],
+          ['bag', 'Textiles, footwear & more', 'Sizes and pack sizes as separate stock, offers and free goods.'],
+          ['briefcase', 'Services & small businesses', 'Quotations, delivery challans, GST invoices, expenses and payments.'],
+      ] as [$i, $t, $d]): ?>
+        <div class="card"><span class="ico"><?= $ic($i) ?></span><h3><?= e($t) ?></h3><p><?= e($d) ?></p></div>
       <?php endforeach; ?>
-      <div class="card"><span class="ico"><?= $ic('shop') ?></span><h3>Any retail or wholesale shop</h3><p>Hardware, electricals, stationery, mobiles, textiles — if you sell items with GST, Billora fits.</p></div>
     </div>
+    <p class="center muted" style="margin-top:18px">Turn on only what you need — pack sizes, batch &amp; expiry, vehicle numbers — in Settings.</p>
   </div>
 </section>
 

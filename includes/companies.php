@@ -134,7 +134,7 @@ function signup_start(array $in): array
     if ($p = company_code_problem($f['code'])) $err['code'] = $p;
     if (!preg_match('/^[A-Za-z0-9._-]{3,30}$/', $f['username'])) $err['username'] = '3–30 letters or numbers, no spaces.';
     if (strlen($f['password']) < 6) $err['password'] = 'Use at least 6 characters.';
-    if (!isset(BUSINESS_TYPES[$f['business_type']])) $f['business_type'] = 'spares';
+    $f['business_type'] = 'general';   // one software for every business (older apps may still send spares / grocery)
     require_once __DIR__ . '/invoice_pdf.php';   // GST_STATES
     if (!isset(GST_STATES[$f['state_code']])) $err['state_code'] = 'Choose your state.';
     if ($f['gstin'] !== '') {
@@ -238,16 +238,16 @@ function company_create(array $d): void
         $prefix = strtoupper(substr(preg_replace('/[^A-Za-z]/', '', initials_of($d['company_name'])), 0, 4)) ?: 'INV';
         foreach (['company_name' => $d['company_name'], 'company_phone' => $d['phone'], 'company_email' => $d['email'],
                   'company_state_code' => $d['state_code'], 'company_state' => $state, 'company_gstin' => $d['gstin'],
-                  'invoice_prefix' => strlen($prefix) >= 2 ? $prefix : 'INV', 'business_type' => $d['business_type'],
+                  'invoice_prefix' => strlen($prefix) >= 2 ? $prefix : 'INV', 'business_type' => 'general',
                   'setup_shop_done' => '1', 'setup_edition_done' => '1', 'demo_started_at' => date('Y-m-d H:i:s'),
                   'pdf_settings_ts' => (string) time()] as $k => $v) save_setting($k, (string) $v);
         save_setting('item_code_prefix', substr(strlen($prefix) >= 2 ? $prefix : 'INV', 0, 4));
-        apply_business_defaults($d['business_type']);
+        apply_business_defaults('general');
         insert('users', ['name' => $d['owner_name'], 'username' => $d['username'], 'password_hash' => $d['password'], 'role' => 'admin']);
         foreach (['assets/uploads/c/' . $code, 'bills/c/' . $code] as $dir) if (!is_dir(APP_ROOT . '/' . $dir)) @mkdir(APP_ROOT . '/' . $dir, 0775, true);
         tenant_use_none($was);
         insert('companies', ['code' => $code, 'name' => mb_substr($d['company_name'], 0, 150), 'owner_name' => mb_substr($d['owner_name'], 0, 100),
-            'email' => $d['email'], 'phone' => $d['phone'], 'business_type' => $d['business_type'], 'signup_ip' => client_ip()]);
+            'email' => $d['email'], 'phone' => $d['phone'], 'business_type' => 'general', 'signup_ip' => client_ip()]);
     } catch (Throwable $e) {
         tenant_use_none($was);
         company_drop_tables($code);

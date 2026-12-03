@@ -1,74 +1,130 @@
 <?php
 /**
- * Kind of shop this copy of the software runs: 'spares' (auto spare parts — the original) or 'grocery'
- * (wholesale + retail grocery: rice, dal, oil, masala, packed foods … — no vegetables).
- * Chosen in the setup wizard (install.php); can be changed later in Settings → Company.
- * Everything that differs between the two (words on screen, units, default GST, website text, colours) asks here.
+ * One software for every kind of shop (2026-12): no "grocery or spare parts" choice any more. A new shop is 'general'
+ * — neutral words (Product, Item Code, Wholesale), every unit, 18 % GST — and turns on what it needs in
+ * Settings → Company → Features:
+ *   vehicles  vehicle numbers on customers and bills + service reminders (oil / battery / tyre)
+ *   packs     one product in many pack sizes (50 GM, 1 KG …), batch-free stock per size
+ *   batch     batch number and expiry date on purchase lines
+ * and may rename two words (item code: Item Code / Part No. / SKU / Product Code; price: Wholesale / Dealer).
+ * Shops set up before keep their old kind in settings.business_type ('spares' / 'grocery'): it only decides the
+ * DEFAULT of every switch and word, so nothing changes for them until they change a switch themselves.
  */
 require_once __DIR__ . '/db.php';
 
+/** The kind a new shop is set up as (setup wizard, Billora sign-up). */
 const BUSINESS_TYPES = [
-    'grocery' => ['Grocery shop', 'Wholesale & retail groceries — rice, dal, oil, masala, packed foods. One product in many pack sizes.', 'bi-basket2-fill'],
-    'spares'  => ['Spare parts shop', 'Auto spare parts — part numbers, dealer prices, vehicle service reminders.', 'bi-gear-wide-connected'],
+    'general' => ['Any business', 'Shops, wholesalers, distributors and service businesses — products, stock, GST bills.', 'bi-shop'],
 ];
+/** Names of the kinds older shops were set up as (Licence Customers list). */
+const BUSINESS_LABELS = ['general' => 'Any business', 'spares' => 'Spare parts (old setup)', 'grocery' => 'Grocery (old setup)'];
 
+/** 'general' (new shops), or the old 'spares' / 'grocery' of a shop set up before. No setting = an old spares copy. */
 function business_type(): string
 {
-    return setting('business_type', 'spares') === 'grocery' ? 'grocery' : 'spares';
+    $t = (string) setting('business_type', 'spares');
+    return in_array($t, ['general', 'grocery'], true) ? $t : 'spares';
 }
 
+/** Old grocery setup (only for defaults: pack sizes / batch on, green, Tally bill design, 5 % GST). */
 function is_grocery(): bool
 {
     return business_type() === 'grocery';
 }
 
-/** A word on screen that differs between a grocery and a spare-parts shop. */
+/** Switches in Settings → Features: key => [label, help, on by default for this old kind]. */
+const BIZ_FEATURES = [
+    'vehicles' => ['Vehicles & service reminders', 'Vehicle numbers on customers and bills, search by vehicle number, and oil / battery / tyre service reminders on WhatsApp.', 'spares'],
+    'packs'    => ['Pack sizes', 'One product in many sizes or weights (50 GM, 1 KG, 5 LTR …) — each size with its own prices and stock, on one product form.', 'grocery'],
+    'batch'    => ['Batch & expiry', 'Batch number and expiry date on every purchase line (packed foods, medicines, cosmetics).', 'grocery'],
+];
+
+function feature_on(string $f): bool
+{
+    $v = (string) setting('feat_' . $f, '');
+    if ($v === '0' || $v === '1') return $v === '1';
+    return isset(BIZ_FEATURES[$f]) && business_type() === BIZ_FEATURES[$f][2];
+}
+
+/** Word choices: setting => [choice => words]. */
+const BIZ_WORD_CHOICES = [
+    'word_code' => [
+        'item' => ['Item Code', 'Item code', 'Supplier Item Code'],
+        'part' => ['Part No.', 'Part number', 'Mfr / Supplier Part No.'],
+        'sku'  => ['SKU', 'SKU', 'Supplier SKU'],
+        'prod' => ['Product Code', 'Product code', 'Supplier Product Code'],
+    ],
+    'word_dealer' => [
+        'wholesale' => ['Wholesale', 'Wholesale customers', 'Wholesale Price'],
+        'dealer'    => ['Dealer', 'Dealers', 'Dealer Price'],
+    ],
+];
+
+/** The chosen word set ('word_code' / 'word_dealer'); default by the old kind (spares: Part No. / Dealer). */
+function biz_word_choice(string $set): string
+{
+    $v = (string) setting($set, '');
+    if (isset(BIZ_WORD_CHOICES[$set][$v])) return $v;
+    return business_type() === 'spares' ? ($set === 'word_code' ? 'part' : 'dealer') : ($set === 'word_code' ? 'item' : 'wholesale');
+}
+
+/** A word on screen that a shop may name its own way. */
 function biz(string $key): string
 {
-    static $words = [
-        //  key            grocery                  spares
-        'dealer'       => ['Wholesale',            'Dealer'],
-        'dealers'      => ['Wholesale customers',  'Dealers'],
-        'dealer_price' => ['Wholesale Price',      'Dealer Price'],
-        'retail'       => ['Retail',               'Retail'],
-        'code'         => ['Item Code',            'Part No.'],
-        'code_long'    => ['Item code',            'Part number'],
-        'mfr_code'     => ['Supplier Item Code',   'Mfr / Supplier Part No.'],
-        'item'         => ['Product',              'Item'],
-        'items'        => ['Products',             'Items'],
-        'stock_menu'   => ['Products & Stock',     'Stock'],
-        'shop_word'    => ['grocery shop',         'spare parts shop'],
-        'search_hint'  => ['Search product name, brand, barcode, item code…', 'Search part number, name, brand…'],
-        'example_shop' => ['e.g. Sri Murugan Stores', 'e.g. Sri Murugan Auto Spares'],
-    ];
-    $w = $words[$key] ?? [$key, $key];
-    return is_grocery() ? $w[0] : $w[1];
+    $code = BIZ_WORD_CHOICES['word_code'][biz_word_choice('word_code')];
+    $deal = BIZ_WORD_CHOICES['word_dealer'][biz_word_choice('word_dealer')];
+    $spares = business_type() === 'spares';
+    $codeWord = $code[0];
+    return match ($key) {
+        'dealer'       => $deal[0],
+        'dealers'      => $deal[1],
+        'dealer_price' => $deal[2],
+        'retail'       => 'Retail',
+        'code'         => $code[0],
+        'code_long'    => $code[1],
+        'mfr_code'     => $code[2],
+        'item'         => $spares ? 'Item' : 'Product',
+        'items'        => $spares ? 'Items' : 'Products',
+        'stock_menu'   => $spares ? 'Stock' : 'Products & Stock',
+        'shop_word'    => $spares ? 'spare parts shop' : 'shop',
+        'search_hint'  => $spares && $codeWord === 'Part No.' ? 'Search part number, name, brand…' : 'Search ' . strtolower($codeWord) . ', name, brand, barcode…',
+        'example_shop' => $spares ? 'e.g. Sri Murugan Auto Spares' : 'e.g. Sri Murugan Stores',
+        default        => $key,
+    };
 }
 
 /** Units offered on the product form. */
 function biz_units(): array
 {
-    return is_grocery()
-        ? ['Kg', 'Gm', 'Pkt', 'Nos', 'Ltr', 'Ml', 'Box', 'Bag', 'Bottle', 'Tin', 'Jar', 'Bundle', 'Dozen', 'Case']
-        : ['Nos', 'Set', 'Pair', 'Litre', 'Box', 'Metre', 'Kg'];
+    return match (business_type()) {
+        'grocery' => ['Kg', 'Gm', 'Pkt', 'Nos', 'Ltr', 'Ml', 'Box', 'Bag', 'Bottle', 'Tin', 'Jar', 'Bundle', 'Dozen', 'Case'],
+        'spares'  => ['Nos', 'Set', 'Pair', 'Litre', 'Box', 'Metre', 'Kg'],
+        default   => ['Nos', 'Pcs', 'Kg', 'Gm', 'Ltr', 'Ml', 'Box', 'Pkt', 'Set', 'Pair', 'Mtr', 'Dozen', 'Bag', 'Bottle', 'Roll', 'Sqft', 'Hrs'],
+    };
 }
 
-/** GST % a new product starts with (most packed groceries and spices are 5 %; spare parts 18 %). */
+/** Unit a new product gets when none is typed. */
+function biz_default_unit(): string
+{
+    return is_grocery() ? 'Pkt' : 'Nos';
+}
+
+/** GST % a new product starts with (old grocery setup 5 %, everyone else 18 %). */
 function biz_default_gst(): float
 {
     return is_grocery() ? 5.0 : 18.0;
 }
 
-/** Common grocery pack sizes (the size boxes on the product form suggest these). */
+/** Common pack sizes (the size boxes on the pack-size product form suggest these). */
 const GROCERY_PACK_SIZES = ['20 GM', '50 GM', '100 GM', '200 GM', '250 GM', '500 GM', '1 KG', '2 KG', '5 KG', '10 KG', '25 KG', '50 KG',
                             '100 ML', '200 ML', '500 ML', '1 LTR', '2 LTR', '5 LTR', '15 LTR', 'LOOSE (per KG)'];
 
-/** Starter categories for a new grocery shop (shown as suggestions; not vegetables). */
+/** Category suggestions on the pack-size product form (packed goods). */
 const GROCERY_CATEGORIES = ['Rice', 'Dal & Pulses', 'Atta, Rava & Flour', 'Edible Oil', 'Ghee & Vanaspati', 'Masala & Spices', 'Whole Spices',
                             'Sugar, Jaggery & Salt', 'Tea & Coffee', 'Dry Fruits & Nuts', 'Biscuits & Snacks', 'Noodles & Pasta',
                             'Pickles & Papad', 'Soaps & Detergents', 'Personal Care', 'Pooja Items', 'Household', 'Beverages', 'Baby Care'];
 
-/** HSN codes most used in a grocery shop: code => what it is (GST %). Suggestions only — check with your auditor. */
+/** HSN suggestions on the pack-size product form (packed goods): code => what it is (GST %). Check with your auditor. */
 const GROCERY_HSN = [
     '0910' => 'Turmeric, ginger, spices (5%)', '09103030' => 'Turmeric powder (5%)', '09042211' => 'Chilli powder (5%)',
     '09092200' => 'Coriander powder (5%)', '09109100' => 'Mixed masala (5%)', '1006' => 'Rice (0% loose / 5% branded packed)',
@@ -128,7 +184,7 @@ function apply_business_defaults(string $type): void
                             "Vanakkam {name}, this is a gentle reminder from {company}. Your pending balance is Rs.{amount}. Kindly clear it at your convenience. Thank you!"],
         'company_tagline' => ['', 'Wholesale & Retail Grocery'],
     ];
-    [$from, $to] = $type === 'grocery' ? [0, 1] : [1, 0];
+    [$from, $to] = $type === 'grocery' ? [0, 1] : [1, 0];   // only the old grocery setup had its own texts
     foreach ($sets as $k => $v) {
         $cur = (string) setting($k, '');
         if ($cur === '' || $cur === $v[$from]) save_setting($k, $v[$to]);

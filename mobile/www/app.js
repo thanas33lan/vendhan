@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.10.0';
+const APP_VERSION = '1.11.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -30,6 +30,10 @@ function syncBrief() {
   } catch (e) { /* older app: no morning notification */ }
 }
 const can = p => !!(S() && S().perms && S().perms[p]);
+/** The shop's words and switches (Settings → Company → Features on the website). A shop website older than this gives none: the old words. */
+const W = k => (S() && S().biz && S().biz.words && S().biz.words[k]) || { code: 'Part no.', dealer: 'Dealer', dealer_price: 'Dealer price', item: 'Item' }[k];
+const featOn = f => S() && S().biz ? !!(S().biz.features || {})[f] : f === 'vehicles';
+const codeWord = () => W('code').replace(/\.$/, '').toLowerCase();   // "part no", "item code", "sku"
 
 // ------------------------------------------------------------------ helpers
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -193,7 +197,7 @@ function normaliseBase(s) {
   return s + '/';
 }
 async function refreshMe() {   // privileges / edition / name may have changed on the web
-  try { const r = await api('me'); Object.assign(S(), { shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, themes: r.themes, send_lang: r.send_lang }); saveShops(); applyLook(); } catch (e) { /* offline: keep */ }
+  try { const r = await api('me'); Object.assign(S(), { shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, themes: r.themes, send_lang: r.send_lang, biz: r.biz }); saveShops(); applyLook(); } catch (e) { /* offline: keep */ }
 }
 
 // ------------------------------------------------------------------ page frame
@@ -701,7 +705,7 @@ routes.login = () => {
     const btn = $('button[type=submit]', f); busy(btn, true, 'Signing in…');
     try {
       const r = await call(base, 'login', { username: f.username.value.trim(), password: f.password.value, device: navigator.userAgent.slice(0, 100), ...cap.fields() });
-      const entry = { base, token: r.token, shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, themes: r.themes, send_lang: r.send_lang };
+      const entry = { base, token: r.token, shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, themes: r.themes, send_lang: r.send_lang, biz: r.biz };
       const i = shops.findIndex(s => s.base === base && s.user?.username === r.user.username);
       if (i >= 0) { shops[i] = entry; cur = i; } else { shops.push(entry); cur = shops.length - 1; }
       saveShops(); applyLook();
@@ -732,11 +736,10 @@ routes.register = async () => {
   const box = $('#rg');
   let info;
   try { info = await R('states'); } catch (e) { box.innerHTML = `<div class="err">${esc(e.message)}</div><button class="btn light" onclick="routes.register()">Try again</button><a class="btn light" href="#/login" style="margin-top:8px">Back to sign in</a>`; return; }
-  const F = { business_type: 'spares', state_code: '33' };
+  const F = { state_code: '33' };
   const form = () => {
     box.innerHTML = `<h1>Register your business</h1><p class="lead">Billing, GST bills, stock and dues — free for ${info.trial_days} days.</p>
       <form id="rf" autocomplete="on">
-        <div class="field"><span>What do you sell?</span>${chipGroup('business_type', Object.entries(info.business), F.business_type)}</div>
         <label class="field"><span>Company / shop name</span><input name="company_name" required value="${esc(F.company_name || '')}"></label>
         <label class="field"><span>Company code — your shop website</span><div class="codebox"><em>${esc(info.host)}/</em><input name="code" autocapitalize="off" autocorrect="off" value="${esc(F.code || '')}" placeholder="yourshop"></div>
           <small class="muted" id="chint">3–20 small letters or numbers</small></label>
@@ -803,7 +806,7 @@ routes.register = async () => {
         // the company is ready: sign in to it at once
         const base = normaliseBase(r.app_site);
         const lg = await call(base, 'login', { username: r.username, password: F.password, device: navigator.userAgent.slice(0, 100), captcha_token: r.captcha_token, captcha: r.captcha });
-        shops.push({ base, token: lg.token, shop: lg.shop, user: lg.user, edition: lg.edition, perms: lg.perms, themes: lg.themes, send_lang: lg.send_lang });
+        shops.push({ base, token: lg.token, shop: lg.shop, user: lg.user, edition: lg.edition, perms: lg.perms, themes: lg.themes, send_lang: lg.send_lang, biz: lg.biz });
         cur = shops.length - 1; saveShops(); applyLook();
         toast(r.name + ' is ready · free trial started');
         go('#/home');
@@ -1047,7 +1050,7 @@ function chooseCharts(avail) {
 routes.customers = async (arg) => {
   const main = frame('customers', { title: 'Customers', sub: '' });
   let sort = arg === 'due' ? 'due' : 'name', q = '';
-  main.innerHTML = `<div class="search">${ic('search')}<input id="q" type="search" placeholder="Name, phone or vehicle"></div>
+  main.innerHTML = `<div class="search">${ic('search')}<input id="q" type="search" placeholder="Name, phone${featOn('vehicles') ? ' or vehicle' : ''}"></div>
     <div class="chips">${chipGroup('sort', [['name', 'A – Z'], ['due', 'Highest due']], sort)}</div><div id="res"><div class="spin"></div></div>
     ${can('customers.create') ? `<button class="fab" id="add" aria-label="Add customer">${ic('plus')}</button>` : ''}`;
   wireChips(main, (k, v) => { sort = v; load(); });
@@ -1071,7 +1074,7 @@ function customerForm(c) {
   const card = sheet(`<h3>${c ? 'Edit customer' : 'New customer'}</h3>${c ? '' : contactBtn()}<form>
     <label class="field"><span>Name</span><input name="name" required value="${esc(c?.name || '')}"></label>
     <label class="field"><span>Phone</span><input name="phone" inputmode="tel" value="${esc(c?.phone || '')}"></label><div class="dup" id="dup" hidden></div>
-    <div class="field"><span>Type</span>${chipGroup('type', [['retail', 'Retail'], ['dealer', 'Dealer / Wholesale']], c?.type || 'retail')}</div>
+    <div class="field"><span>Type</span>${chipGroup('type', [['retail', 'Retail'], ['dealer', W('dealer') === 'Dealer' ? 'Dealer / Wholesale' : W('dealer')]], c?.type || 'retail')}</div>
     <label class="field"><span>GSTIN (optional)</span><input name="gstin" autocapitalize="characters" value="${esc(c?.gstin || '')}"></label>
     <label class="field"><span>Address</span><textarea name="address" rows="2">${esc(c?.address || '')}</textarea></label>
     <div class="field"><span>Shop photo</span><div class="shoppic">
@@ -1141,7 +1144,7 @@ routes.customer = async (id, tabArg) => {
   let r;
   try { r = await api('customer', { id }); } catch (e) { return showError(main, e, () => routes.customer(id)); }
   const c = r.customer, s = S();
-  $('.top h1').innerHTML = esc(c.name) + `<span class="sub">${esc(c.phone || (c.type === 'dealer' ? 'Dealer' : 'Retail'))}</span>`;
+  $('.top h1').innerHTML = esc(c.name) + `<span class="sub">${esc(c.phone || (c.type === 'dealer' ? W('dealer') : 'Retail'))}</span>`;
   const msg = c.balance > 0.5 ? `Dear ${c.name}, your pending balance with ${s.shop.name} is ${inr2(c.balance)}. Kindly pay at the earliest. Thank you.` : `Hello ${c.name}, greetings from ${s.shop.name}.`;
   let tab = tabArg === 'ledger' || !can('bills.view') ? 'ledger' : 'bills', period = 'fy';
   main.innerHTML = `<div class="tile hero" style="margin-top:8px"><div class="l">${c.balance < -0.5 ? 'Advance with us' : 'Balance due'}</div>
@@ -1216,7 +1219,7 @@ function paymentForm(c, bills) {
 routes.stock = async (f) => {
   const main = frame('stock', { title: 'Stock', sub: '' });
   let filter = ['ok', 'low', 'out'].includes(f) ? f : '', q = '';
-  main.innerHTML = `<div id="cnt"></div><div class="search">${ic('search')}<input id="q" type="search" placeholder="Product, part no. or brand"></div><div id="res"><div class="spin"></div></div>
+  main.innerHTML = `<div id="cnt"></div><div class="search">${ic('search')}<input id="q" type="search" placeholder="Product, ${esc(codeWord())} or brand"></div><div id="res"><div class="spin"></div></div>
     ${can('items.create') ? `<button class="fab" id="addp" aria-label="New product">${ic('plus')}</button>` : ''}`;
   const load = async () => {
     const res = $('#res');
@@ -1241,7 +1244,7 @@ routes.stock = async (f) => {
 
 function itemSheet(it, reload) {
   const card = sheet(`<h3>${esc(it.name)}</h3>
-    <div class="kv"><span>Part no.</span><span>${esc(it.part || '—')}</span></div>
+    <div class="kv"><span>${esc(W('code'))}</span><span>${esc(it.part || '—')}</span></div>
     ${it.brand ? `<div class="kv"><span>Brand</span><span>${esc(it.brand)}</span></div>` : ''}
     <div class="kv"><span>In stock</span><span class="b">${qty(it.qty)} ${esc(it.unit)}</span></div>
     <div class="kv"><span>Selling price (with GST)</span><span>${inr2(it.price)}</span></div>
@@ -1757,7 +1760,7 @@ routes.bill = async (kind, opt) => {
       <div class="card bhead">
         <button class="bh-cust" id="cust"><span class="l">Customer</span>
           <span class="v">${B.cust ? `<span class="av sm">${esc(initials(B.cust.name))}</span>` : `<span class="av sm">${ic('users')}</span>`}<b>${esc(custLabel())}</b>${ic('back', 'chev')}</span>
-          ${B.cust && B.cust.type === 'dealer' ? '<span class="badge ed">Dealer price</span>' : ''}${igst() ? '<span class="badge">Other state · IGST</span>' : ''}</button>
+          ${B.cust && B.cust.type === 'dealer' ? `<span class="badge ed">${esc(W('dealer_price'))}</span>` : ''}${igst() ? '<span class="badge">Other state · IGST</span>' : ''}</button>
         <div class="bh-no"><span class="l">${type === 'gst' ? 'Invoice No.' : 'Bill No.'}</span><b class="num">${esc(invNo)}</b>${dayBill() || !start.next_no ? '' : '<small class="muted">next number</small>'}</div>
         <div class="bh-date"><span class="l">Date</span><b>${ic('cal', 'sm')}${dmy(start.today || ymd(new Date()))}</b></div>
       </div>
@@ -1816,7 +1819,7 @@ routes.bill = async (kind, opt) => {
     if (l) l.qty += q || 1; else B.lines.push({ item_id: it.id, name: it.name, qty: q || 1, rate, disc: 0, gst: it.gst, stock: it.qty, custom: price != null });
   };
   function pickProduct() {
-    const card = sheet(`<h3>Add product</h3><div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="pq" type="search" placeholder="Product, part no., brand or barcode"></div>
+    const card = sheet(`<h3>Add product</h3><div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="pq" type="search" placeholder="Product, ${esc(codeWord())}, brand or barcode"></div>
       <div id="pr"><div class="spin"></div></div><button class="btn" data-close style="margin-top:12px">Done</button>`);
     let added = 0, lastId = null;
     const load = async q => {
@@ -1889,7 +1892,7 @@ routes.bill = async (kind, opt) => {
   function pickCustomer() {
     const card = sheet(`<h3>Customer</h3><button class="row pickrow" data-walkin>${ic('users')}<span class="grow"><div class="t">Walk-in customer</div>
         <div class="d">${type === 'gst' && start.direct_id ? 'Joins today\'s day bill (direct customers)' : 'No name on the bill'}</div></span></button>
-      <div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="cq" type="search" placeholder="Name, phone or vehicle"></div><div id="cr"></div>`);
+      <div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="cq" type="search" placeholder="Name, phone${featOn('vehicles') ? ' or vehicle' : ''}"></div><div id="cr"></div>`);
     $('[data-walkin]', card).onclick = async () => { await setCust(null); };
     const load = async q => {
       const el = $('#cr', card);
@@ -1897,7 +1900,7 @@ routes.bill = async (kind, opt) => {
       try {
         const r = await api('customers', { q, sort: 'name' });
         el.innerHTML = r.rows.length ? `<div class="list" style="box-shadow:none;margin:8px 0 0">${r.rows.slice(0, 60).map((c, i) => `<button class="row" data-i="${i}" style="padding-left:2px;padding-right:2px"><span class="av">${esc(initials(c.name))}</span>
-          <span class="grow"><div class="t">${esc(c.name)}</div><div class="d">${esc(c.phone || '')}${c.type === 'dealer' ? ' · Dealer' : ''}</div></span>
+          <span class="grow"><div class="t">${esc(c.name)}</div><div class="d">${esc(c.phone || '')}${c.type === 'dealer' ? ' · ' + esc(W('dealer')) : ''}</div></span>
           ${c.balance > 0.5 ? `<span class="small due num">due ${inr(c.balance)}</span>` : ''}</button>`).join('')}</div>` : '<div class="empty">No customer found</div>';
         el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const c = r.rows[+b.dataset.i]; setCust({ id: c.id, name: c.name, type: c.type, state: c.state || '' }); });
       } catch (e) { showError(el, e, () => load(q)); }
@@ -1913,7 +1916,7 @@ routes.bill = async (kind, opt) => {
       try {
         const r = await api('bill_items', { ids: B.lines.map(l => l.item_id).join(','), ctype: c?.type });
         r.rows.forEach(it => B.lines.forEach(l => { if (l.item_id === it.id && !l.custom) l.rate = it.price; }));   // a price typed by hand stays
-        toast((c?.type === 'dealer' ? 'Dealer' : 'Retail') + ' prices applied');
+        toast((c?.type === 'dealer' ? W('dealer') : 'Retail') + ' prices applied');
       } catch (e) { toast(e.message); }
     }
     draw();
@@ -2048,7 +2051,7 @@ routes.buy = async (supArg, editId) => {
   }
   function pickProduct() {
     const card = sheet(`<h3>Add product</h3>${can('items.create') ? `<button class="row pickrow" id="newp">${ic('plus')}<span class="grow"><div class="t">New product</div><div class="d">Not in stock yet? Add it here</div></span></button>` : ''}
-      <div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="pq" type="search" placeholder="Product, part no., brand or barcode"></div>
+      <div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="pq" type="search" placeholder="Product, ${esc(codeWord())}, brand or barcode"></div>
       <div id="pr"><div class="spin"></div></div><button class="btn" data-close style="margin-top:12px">Done</button>`);
     let added = 0, lastId = null;
     const load = async q => {

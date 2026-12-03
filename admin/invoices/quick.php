@@ -69,7 +69,7 @@ $todaySale = (float) scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE a
           <div class="qb-cust-chip" id="qbCustChip"></div>
           <div class="qb-cust-search position-relative flex-grow-1">
             <i class="bi bi-person-search"></i>
-            <input class="form-control" id="qbCustQ" placeholder="Search customer — name, phone<?= is_grocery() ? ', shop' : ', vehicle no.' ?>" autocomplete="off">
+            <input class="form-control" id="qbCustQ" placeholder="Search customer — name, phone<?= feature_on('vehicles') ? ', vehicle no.' : ', shop' ?>" autocomplete="off">
             <kbd class="qb-kbd qb-kbd-sm" title="Press F4 to search customer">F4</kbd>
             <div class="qb-drop d-none" id="qbCustDrop"></div>
           </div>
@@ -81,14 +81,14 @@ $todaySale = (float) scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE a
         </div>
         <div id="qbDues" class="qb-dues d-none"></div>
         <div id="qbNoteWrap" class="mt-2 d-none">
-          <input class="form-control form-control-sm" id="qbNote" maxlength="200" placeholder="Customer note (printed under DIRECT CUSTOMERS) — e.g. Ramesh · 98xxxxxxxx<?= is_grocery() ? ' · Main Road' : ' · TN45 AB 1234' ?>">
+          <input class="form-control form-control-sm" id="qbNote" maxlength="200" placeholder="Customer note (printed under DIRECT CUSTOMERS) — e.g. Ramesh · 98xxxxxxxx<?= feature_on('vehicles') ? ' · TN45 AB 1234' : ' · Main Road' ?>">
         </div>
       </div></div>
 
       <!-- product search -->
       <div class="qb-search position-relative mb-3">
         <i class="bi bi-search"></i>
-        <input class="form-control" id="qbQ" placeholder="<?= is_grocery() ? 'Search or scan product — name, size, brand, barcode…' : 'Search product — part no., name, brand…' ?>" autocomplete="off" autofocus>
+        <input class="form-control" id="qbQ" placeholder="<?= business_type() === 'spares' && biz('code') === 'Part No.' ? 'Search product — part no., name, brand…' : 'Search or scan product — name, ' . (feature_on('packs') ? 'size, ' : '') . 'brand, barcode, ' . e(strtolower(biz('code'))) . '…' ?>" autocomplete="off" autofocus>
         <kbd class="qb-kbd">F2</kbd>
         <div class="qb-drop qb-drop-items d-none" id="qbDrop"></div>
       </div>

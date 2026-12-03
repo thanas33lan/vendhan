@@ -38,7 +38,7 @@ $phoneShow = preg_match('/^\+?91?(\d{5})(\d{5})$/', preg_replace('/[^\d+]/', '',
 
 $mode = in_array($T['mode'], ['light', 'dark', 'auto'], true) ? $T['mode'] : 'auto';
 $on  = fn(string $k) => !empty($S['sections'][$k]['on']);
-$title = trim((string) $S['seo']['title']) ?: $shop . (is_grocery() ? ' · Wholesale & Retail Grocery' : ' · Genuine Spare Parts');
+$title = trim((string) $S['seo']['title']) ?: site_default_title();
 $x = fn($v) => e(site_text(__((string) $v)));    // translate + escape + live numbers ({parts} …)
 
 // menu: only sections that are switched on and have a heading
@@ -61,8 +61,8 @@ function sec_hero(array $S, callable $x, callable $wa, string $telHref): void
       <p class="lead rv" style="--d:2"><?= $x($h['subtitle']) ?></p>
       <div class="hero-cta rv" style="--d:3">
         <?php if ($telHref && trim($h['btn1']) !== ''): ?><a class="btn btn-p" href="<?= e($telHref) ?>"><i class="bi bi-telephone-fill"></i><?= $x($h['btn1']) ?></a><?php endif; ?>
-        <?php if (trim($h['btn2']) !== ''): ?><a class="btn btn-wa" href="<?= e($wa(__(is_grocery() ? 'Hi, I would like to order groceries.' : 'Hi, I need a spare part.'))) ?>" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i><?= $x($h['btn2']) ?></a><?php endif; ?>
-        <a class="btn btn-ghost" href="#products"><i class="bi bi-grid"></i><?= is_grocery() ? 'Browse products' : 'Browse parts' ?></a>
+        <?php if (trim($h['btn2']) !== ''): ?><a class="btn btn-wa" href="<?= e($wa(__(site_wa_hello()))) ?>" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i><?= $x($h['btn2']) ?></a><?php endif; ?>
+        <a class="btn btn-ghost" href="#products"><i class="bi bi-grid"></i><?= business_type() === 'spares' ? 'Browse parts' : 'Browse products' ?></a>
       </div>
       <?php if ($chips = site_lines($h['chips'])): ?>
       <div class="chips rv" style="--d:4"><?php foreach ($chips as $c): ?><span><i class="bi bi-check-circle-fill"></i><?= $x($c) ?></span><?php endforeach; ?></div>
@@ -72,14 +72,16 @@ function sec_hero(array $S, callable $x, callable $wa, string $telHref): void
       <?php $st = $S['stats']['items'][0] ?? null; if ($st): ?>
       <div class="float-card f1"><i class="bi <?= e($st['icon']) ?>"></i><div><b><?= $x($st['value']) ?></b><small><?= $x($st['label']) ?></small></div></div>
       <?php endif; ?>
-      <?php if (is_grocery()): ?>
+      <?php if (business_type() === 'grocery'): ?>
       <div class="float-card f2"><i class="bi bi-patch-check"></i><div><b>Fresh stock</b><small>Packed &amp; loose, best rates</small></div></div>
+      <?php elseif (business_type() === 'general'): ?>
+      <div class="float-card f2"><i class="bi bi-patch-check"></i><div><b>Genuine</b><small>Trusted brands, fair prices</small></div></div>
       <?php else: ?>
       <div class="float-card f2"><i class="bi bi-shield-check"></i><div><b>Genuine</b><small>OEM quality parts</small></div></div>
       <?php endif; ?>
       <?php if ($img): ?>
         <div class="hero-photo"><img src="<?= e($img) ?>" alt="<?= $x($h['title'] . ' ' . $h['highlight']) ?>" fetchpriority="high"></div>
-      <?php elseif (is_grocery()): ?>
+      <?php elseif (business_type() === 'grocery'): ?>
       <svg viewBox="0 0 560 560" role="img" aria-label="Grocery basket with rice, oil, dal and masala">
         <defs>
           <linearGradient id="gp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--p)"/><stop offset="1" stop-color="var(--s)"/></linearGradient>
@@ -301,7 +303,7 @@ function sec_cta(array $S, callable $x, callable $wa): void
   <div class="cta-band rv">
     <svg class="gear-bg" viewBox="0 0 300 300" aria-hidden="true"><path class="spin" d="<?= site_gear_path(150, 150, 140, 118, 16) ?>" fill="#fff"/></svg>
     <div><h2><?= $x($C['title']) ?></h2><p><?= $x($C['text']) ?></p></div>
-    <a class="btn btn-light" href="<?= e($wa(__(is_grocery() ? 'Hi, I would like to order groceries.' : 'Hi, I need a spare part.'))) ?>" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i><?= $x($C['button']) ?></a>
+    <a class="btn btn-light" href="<?= e($wa(__(site_wa_hello()))) ?>" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i><?= $x($C['button']) ?></a>
   </div>
 </div></section>
 <?php
@@ -327,13 +329,16 @@ function sec_contact(array $S, callable $x, array $c): void
     <?php if (!empty($K['form'])): ?>
     <form class="form-card rv" style="--d:1" id="enquiry" data-wa="<?= e($c['wa']) ?>">
       <h3>Send an enquiry</h3>
-      <p><?= is_grocery() ? 'Send your grocery list — we will reply on WhatsApp with the total and delivery time.' : 'Tell us the part and your vehicle — we will reply on WhatsApp with price and availability.' ?></p>
+      <p><?= ['grocery' => 'Send your grocery list — we will reply on WhatsApp with the total and delivery time.', 'spares' => 'Tell us the part and your vehicle — we will reply on WhatsApp with price and availability.', 'general' => 'Tell us what you need — we will reply on WhatsApp with price and availability.'][business_type()] ?></p>
       <div class="field-row">
         <div class="field"><label for="eqName">Your name</label><input id="eqName" name="name" required autocomplete="name" placeholder="Name"></div>
         <div class="field"><label for="eqPhone">Phone</label><input id="eqPhone" name="phone" type="tel" autocomplete="tel" placeholder="Mobile number"></div>
       </div>
-      <div class="field"><label for="eqVehicle"><?= is_grocery() ? 'Shop / area' : 'Vehicle' ?></label><input id="eqVehicle" name="vehicle" data-label="<?= is_grocery() ? 'Shop / area' : 'Vehicle' ?>" placeholder="<?= is_grocery() ? 'e.g. Selvam Stores, Surandai' : 'e.g. TVS XL100 2019 / Mahindra Bolero' ?>"></div>
-      <div class="field"><label for="eqPart"><?= is_grocery() ? 'Your list' : 'Part you need' ?></label><textarea id="eqPart" name="part" rows="3" required data-label="<?= is_grocery() ? 'List' : 'Part' ?>" placeholder="<?= is_grocery() ? 'e.g. Ponni rice 25 KG ×1, Toor dal 1 KG ×2, Sunflower oil 1 LTR ×3' : 'Part name, part number, or what is the problem' ?>"></textarea></div>
+      <?php [$vLbl, $vPh] = business_type() === 'spares' ? ['Vehicle', 'e.g. TVS XL100 2019 / Mahindra Bolero'] : ['Shop / area', business_type() === 'grocery' ? 'e.g. Selvam Stores, Surandai' : 'e.g. Main Road, Surandai']; ?>
+      <div class="field"><label for="eqVehicle"><?= $vLbl ?></label><input id="eqVehicle" name="vehicle" data-label="<?= $vLbl ?>" placeholder="<?= $vPh ?>"></div>
+      <?php [$pLbl, $pData, $pPh] = ['grocery' => ['Your list', 'List', 'e.g. Ponni rice 25 KG ×1, Toor dal 1 KG ×2, Sunflower oil 1 LTR ×3'], 'spares' => ['Part you need', 'Part', 'Part name, part number, or what is the problem'],
+                                       'general' => ['What you need', 'Need', 'Product name, quantity, or your question']][business_type()]; ?>
+      <div class="field"><label for="eqPart"><?= $pLbl ?></label><textarea id="eqPart" name="part" rows="3" required data-label="<?= $pData ?>" placeholder="<?= $pPh ?>"></textarea></div>
       <button class="btn btn-wa" type="submit"><i class="bi bi-whatsapp"></i>Send on WhatsApp</button>
     </form>
     <?php endif; ?>
@@ -437,7 +442,7 @@ foreach ($S['order'] as $k) {
 
 <div class="fab">
   <button class="top" type="button" aria-label="Back to top"><i class="bi bi-arrow-up"></i></button>
-  <?php if ($waNumber): ?><a href="<?= e($wa(__(is_grocery() ? 'Hi, I would like to order groceries.' : 'Hi, I need a spare part.'))) ?>" target="_blank" rel="noopener" aria-label="Chat on WhatsApp"><i class="bi bi-whatsapp"></i></a><?php endif; ?>
+  <?php if ($waNumber): ?><a href="<?= e($wa(__(site_wa_hello()))) ?>" target="_blank" rel="noopener" aria-label="Chat on WhatsApp"><i class="bi bi-whatsapp"></i></a><?php endif; ?>
 </div>
 <div class="lightbox" role="dialog" aria-modal="true" aria-label="Picture"><button class="icon-btn" type="button" aria-label="Close"><i class="bi bi-x-lg"></i></button><div><img alt=""><p></p></div></div>
 

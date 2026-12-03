@@ -16,7 +16,7 @@ if ($filter === 'low')      $where[] = 'stock_qty <= reorder_level AND active = 
 if ($filter === 'inactive') $where[] = 'active = 0';
 if ($filter === '' || $filter === 'all') { /* all */ }
 
-$G = is_grocery();
+$G = feature_on('packs');
 // grocery: the sizes of one product stay together (product name, then the order the sizes were added)
 $items = all("SELECT * FROM items WHERE " . implode(' AND ', $where) . ($G ? " ORDER BY COALESCE(NULLIF(base_name, ''), name), COALESCE(group_id, id), id LIMIT 800" : " ORDER BY " . item_last_used_sql() . " DESC, id DESC LIMIT 500"), $params);   // recently used first (latest sale / purchase / adjustment); click a column header to sort
 $priceNew = array_flip(array_map('intval', array_column(all("SELECT DISTINCT item_id FROM item_price_changes WHERE seen_at IS NULL"), 'item_id')));

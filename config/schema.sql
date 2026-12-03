@@ -499,7 +499,8 @@ WHERE r.slug = 'staff' AND p.perm IN ('bills.edit', 'bills.delete', 'purchases.e
   'settings.view', 'settings.company', 'settings.messages', 'settings.categories', 'settings.users', 'site.manage');
 
 -- V018 grocery mode / stock control
-INSERT IGNORE INTO settings (k, v) VALUES ('business_type', 'spares');
+-- new shops: any business (old copies keep 'spares' / 'grocery' — they only give the defaults of Settings → Features)
+INSERT IGNORE INTO settings (k, v) VALUES ('business_type', 'general');
 
 -- Goods sent back to a supplier (debit note). Reduces stock and what we owe the supplier.
 CREATE TABLE IF NOT EXISTS purchase_returns (

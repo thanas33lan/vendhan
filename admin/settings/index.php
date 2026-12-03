@@ -58,10 +58,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         save_setting('send_lang_ask', post('send_lang_ask') ? '1' : '0');      // Send → ask English / தமிழ் (includes/send_lang.php)
         if (serials_ready()) save_setting('serials_all_lines', post('serials_all_lines') ? '1' : '0');   // serial box on every product line
         save_setting('pdf_settings_ts', (string) time());   // invoice PDFs get rebuilt with the new details
-        $newBiz = post('business_type');
-        if (isset(BUSINESS_TYPES[$newBiz]) && $newBiz !== business_type()) {   // kind of shop changed: words, units, colours follow
-            save_setting('business_type', $newBiz);
-            apply_business_defaults($newBiz);
+        if (post('features_form')) {   // Features: switches + words (includes/business.php); the old kind of shop only gave the defaults
+            foreach (array_keys(BIZ_FEATURES) as $fk) save_setting('feat_' . $fk, post('feat_' . $fk) ? '1' : '0');
+            foreach (BIZ_WORD_CHOICES as $set => $choices) if (isset($choices[(string) post($set)])) save_setting($set, (string) post($set));
         }
         $msg = 'Company settings saved.';
         $type = 'success';
@@ -234,14 +233,23 @@ $roleName = array_column($roles, 'name', 'slug');
           </div>
           <div class="form-text">Transparent PNG works best.</div>
         </div>
-        <div class="col-12"><label class="form-label">Kind of shop</label>
-          <div class="biz-pick">
-          <?php foreach (BUSINESS_TYPES as $bk => [$blbl, $bdesc, $bicon]): ?>
-            <input type="radio" class="btn-check" name="business_type" id="sbiz_<?= $bk ?>" value="<?= $bk ?>" <?= business_type() === $bk ? 'checked' : '' ?>>
-            <label class="biz-card biz-<?= $bk ?>" for="sbiz_<?= $bk ?>"><i class="bi <?= $bicon ?>"></i><strong><?= e($blbl) ?></strong><small><?= e($bdesc) ?></small></label>
+        <div class="col-12"><label class="form-label">Features <span class="fw-normal text-muted">(turn on what your business needs)</span></label>
+          <input type="hidden" name="features_form" value="1">
+          <div class="row g-2">
+          <?php foreach (BIZ_FEATURES as $fk => [$flbl, $fhelp]): ?>
+            <div class="col-md-4"><div class="form-check form-switch border rounded-3 p-2 ps-5 h-100">
+              <input class="form-check-input" type="checkbox" role="switch" name="feat_<?= $fk ?>" id="feat_<?= $fk ?>" value="1" <?= feature_on($fk) ? 'checked' : '' ?>>
+              <label class="form-check-label fw-semibold" for="feat_<?= $fk ?>"><?= e($flbl) ?></label>
+              <div class="small text-muted"><?= e($fhelp) ?></div></div></div>
           <?php endforeach; ?>
           </div>
-          <div class="form-text">Changes the words on screen (Wholesale / Dealer, Product / Part), units, default GST, colours and the product form. Your data stays the same.</div></div>
+          <div class="row g-2 mt-1">
+            <div class="col-md-4"><label class="form-label small mb-1">Call the item code</label><select class="form-select form-select-sm" name="word_code">
+              <?php foreach (BIZ_WORD_CHOICES['word_code'] as $wk => $ww): ?><option value="<?= $wk ?>" <?= biz_word_choice('word_code') === $wk ? 'selected' : '' ?>><?= e($ww[0]) ?></option><?php endforeach; ?></select></div>
+            <div class="col-md-4"><label class="form-label small mb-1">Call the bulk-buyer price</label><select class="form-select form-select-sm" name="word_dealer">
+              <?php foreach (BIZ_WORD_CHOICES['word_dealer'] as $wk => $ww): ?><option value="<?= $wk ?>" <?= biz_word_choice('word_dealer') === $wk ? 'selected' : '' ?>><?= e($ww[2]) ?> (<?= e($ww[1]) ?>)</option><?php endforeach; ?></select></div>
+          </div>
+          <div class="form-text">Only changes what is shown and asked on screen — no data is removed. Turning a feature off hides it; turning it on again shows everything that was saved.</div></div>
         <div class="col-md-6"><label class="form-label">Company Name</label><input class="form-control" name="company_name" value="<?= $s('company_name') ?>"></div>
         <div class="col-md-3"><label class="form-label">Phone</label><input class="form-control" name="company_phone" value="<?= $s('company_phone') ?>"></div>
         <div class="col-md-3"><label class="form-label">GSTIN</label><input class="form-control" name="company_gstin" value="<?= $s('company_gstin') ?>"></div>
@@ -335,10 +343,12 @@ $roleName = array_column($roles, 'name', 'slug');
     <form method="post" class="card" style="max-width:820px"><div class="card-body">
       <?= csrf_field() ?><input type="hidden" name="action" value="messages">
       <p class="text-muted small">Placeholders: <code>{name}</code> <code>{vehicle}</code> <code>{due}</code> <code>{company}</code> <code>{phone}</code> <code>{amount}</code></p>
+      <div<?= feature_on('vehicles') ? '' : ' class="d-none"' ?>><!-- service reminder texts: kept (and saved) even while the vehicles switch is off -->
       <div class="mb-3"><label class="form-label">Engine Oil reminder</label><textarea class="form-control" name="service_msg_oil" rows="2"><?= $s('service_msg_oil') ?></textarea></div>
       <div class="mb-3"><label class="form-label">Battery reminder</label><textarea class="form-control" name="service_msg_battery" rows="2"><?= $s('service_msg_battery') ?></textarea></div>
       <div class="mb-3"><label class="form-label">Tyre reminder</label><textarea class="form-control" name="service_msg_tyre" rows="2"><?= $s('service_msg_tyre') ?></textarea></div>
       <div class="mb-3"><label class="form-label">General service reminder</label><textarea class="form-control" name="service_msg_general" rows="2"><?= $s('service_msg_general') ?></textarea></div>
+      </div>
       <div class="mb-3"><label class="form-label">Payment due reminder</label><textarea class="form-control" name="due_msg" rows="2"><?= $s('due_msg') ?></textarea></div>
       <div class="mb-3"><label class="form-label" translate="no">Payment due reminder — தமிழ்</label><textarea class="form-control" name="due_msg_ta" rows="2" translate="no" placeholder="<?= e(DUE_MSG_TA) ?>"><?= $s('due_msg_ta') ?></textarea>
         <div class="form-text">Sent when you pick தமிழ். Empty = the text shown in grey.</div></div>

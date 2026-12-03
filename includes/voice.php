@@ -71,8 +71,8 @@ function voice_schema(): array
 }
 
 const VOICE_PROMPT = <<<'TXT'
-You turn what a shop owner said into ONE command for their billing software. The shop sells spare parts, batteries,
-oils or groceries in Tamil Nadu. People speak English, Tamil or a mix ("Tanglish"), and the speech recogniser makes
+You turn what a shop owner said into ONE command for their billing software. The shop may sell anything — spare parts,
+groceries, hardware, electricals, mobiles, textiles — in Tamil Nadu. People speak English, Tamil or a mix ("Tanglish"), and the speech recogniser makes
 mistakes — guess the most likely meaning for a shop counter.
 
 - Tamil numbers: onnu/ஒன்னு=1, rendu/ரெண்டு=2, moonu=3, naalu=4, anju=5, aaru=6, ezhu=7, ettu=8, ombodhu=9, pathu=10.

@@ -90,21 +90,21 @@ $v = fn($k, $d = '') => e($c[$k] ?? $d);
         <input type="radio" class="btn-check" name="customer_type" id="ctRetail" value="retail" <?= $ct === 'retail' ? 'checked' : '' ?>>
         <label class="btn btn-outline-primary" for="ctRetail"><i class="bi bi-person"></i> Retail</label>
         <input type="radio" class="btn-check" name="customer_type" id="ctDealer" value="dealer" <?= $ct === 'dealer' ? 'checked' : '' ?>>
-        <label class="btn btn-outline-warning" for="ctDealer"><i class="bi bi-shop"></i> <?= is_grocery() ? 'Wholesale (shop)' : 'Dealer / Wholesale' ?></label>
+        <label class="btn btn-outline-warning" for="ctDealer"><i class="bi bi-shop"></i> <?= biz_word_choice('word_dealer') === 'dealer' ? 'Dealer / Wholesale' : 'Wholesale' ?></label>
       </div>
-      <small class="text-muted ms-2"><?= is_grocery() ? 'Wholesale customers (shops) are billed at each product\'s Wholesale Price.' : 'Dealers are billed at each item\'s Dealer Price.' ?></small>
+      <small class="text-muted ms-2"><?= e(biz('dealers')) ?> are billed at each <?= strtolower(biz('item')) ?>'s <?= e(biz('dealer_price')) ?>.</small>
       <div class="form-check mt-2"><input type="checkbox" class="form-check-input" name="day_bill" id="dayBill" value="1" <?= !empty($c['day_bill']) ? 'checked' : '' ?>>
         <label class="form-check-label" for="dayBill">Bill under DIRECT CUSTOMERS day bill <span class="text-muted">(receipts 26A, 26B … merged into the day's one GST bill; dues &amp; payments still tracked on this customer)</span></label>
         <div class="form-text">Only for customers without a GSTIN.</div></div></div>
     <div class="col-md-6"><label class="form-label required" id="nameLbl">Name</label><input class="form-control" name="name" value="<?= $v('name') ?>" required autofocus></div>
     <div class="col-md-6" id="legalWrap"><label class="form-label" id="legalLbl">Legal Name <span class="fw-normal text-muted">(as per GST)</span></label>
       <input class="form-control" name="legal_name" id="legalName" value="<?= $v('legal_name') ?>" maxlength="200" placeholder="Registered legal name of the business">
-      <div class="form-text">Printed on the GST bill under the trade name. Required for dealers.</div></div>
+      <div class="form-text">Printed on the GST bill under the trade name. Required for <?= e(strtolower(biz('dealers'))) ?>.</div></div>
     <div class="col-md-3"><label class="form-label">Phone</label><input class="form-control" name="phone" value="<?= $v('phone') ?>"></div>
     <div class="col-md-3"><label class="form-label">WhatsApp</label><input class="form-control" name="whatsapp" value="<?= $v('whatsapp') ?>" placeholder="if different"></div>
     <div class="col-md-4"><label class="form-label">GSTIN</label><input class="form-control" name="gstin" value="<?= $v('gstin') ?>"></div>
     <div class="col-md-2"><label class="form-label">State Code</label><input class="form-control" name="state_code" value="<?= $v('state_code') ?>" placeholder="33"></div>
-    <?php if (!is_grocery()): ?>
+    <?php if (feature_on('vehicles')): ?>
     <div class="col-12"><label class="form-label">Vehicles <span class="fw-normal text-muted">(a school or transport customer can have many — press + to add)</span></label>
       <?= vehicles_input_html($vehicles) ?></div>
     <?php else: foreach ($vehicles as $vh): ?><input type="hidden" name="vehicle_no[]" value="<?= e($vh['vehicle_no']) ?>"><input type="hidden" name="vehicle_model[]" value="<?= e($vh['model']) ?>"><?php endforeach; endif; ?>

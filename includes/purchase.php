@@ -78,7 +78,7 @@ function create_purchase(array $p, int $userId, bool $autoCreateItems = true): i
                 'mfr_part_no' => ($l['pn'] ?? '') !== '' ? $l['pn'] : null, 'name' => $l['name'],
                 'hsn_code' => ($l['hsn'] ?? '') ?: null, 'gst_rate' => $l['gst'] ?: biz_default_gst(),
                 'purchase_price' => $l['rate'], 'sale_price' => $l['sell'] ?? 0, 'mrp' => $l['mrp'] ?? 0,
-                'stock_qty' => 0, 'unit' => is_grocery() ? 'Pkt' : 'Nos',
+                'stock_qty' => 0, 'unit' => biz_default_unit(),
             ]);
         } else {
             $upd = ['purchase_price' => $l['rate']];

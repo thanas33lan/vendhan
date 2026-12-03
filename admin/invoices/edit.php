@@ -317,7 +317,7 @@ if ($edit && serials_ready()) {   // serial numbers of the saved lines (products
         (<a href="<?= url('admin/invoices/day_bills.php') ?>" target="_blank">Day Bills</a>).</div>
     </div>
     <div class="col-md-4 d-none" id="custNoteWrap"><label class="form-label">Customer Note <span class="fw-normal text-muted">(printed under DIRECT CUSTOMERS)</span></label>
-      <input class="form-control" name="customer_note" id="custNote" maxlength="200" value="<?= e($edit['customer_note'] ?? '') ?>" placeholder="e.g. Ramesh · 98xxxxxxxx<?= is_grocery() ? '' : ' · TN45 AB 1234' ?>"></div>
+      <input class="form-control" name="customer_note" id="custNote" maxlength="200" value="<?= e($edit['customer_note'] ?? '') ?>" placeholder="e.g. Ramesh · 98xxxxxxxx<?= feature_on('vehicles') ? ' · TN45 AB 1234' : '' ?>"></div>
     <div class="col-md-3 newcust"><label class="form-label">Name</label><input class="form-control" name="customer_name" id="custName"></div>
     <div class="col-md-2 newcust"><label class="form-label">Phone</label><input class="form-control" name="customer_phone" id="custPhone"></div>
     <div class="col-md-3 newcust"><label class="form-label">GSTIN</label><input class="form-control" name="customer_gstin"></div>
@@ -348,7 +348,7 @@ if ($edit && serials_ready()) {   // serial numbers of the saved lines (products
     <div class="col-md-5">
       <label class="form-label">Notes (on bill)</label>
       <textarea class="form-control" name="notes" rows="2"><?= e($edit['notes'] ?? '') ?></textarea>
-      <div class="border rounded p-2 mt-2 bg-light<?= $edit || is_grocery() ? ' d-none' : '' ?>">
+      <div class="border rounded p-2 mt-2 bg-light<?= $edit || !feature_on('vehicles') ? ' d-none' : '' ?>">
         <label class="form-label">Set Service Reminder (WhatsApp later)</label>
         <div class="row g-2">
           <div class="col-6"><select class="form-select form-select-sm" name="rem_type">

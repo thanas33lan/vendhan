@@ -13,6 +13,7 @@ require_once APP_ROOT . '/includes/vehicles.php';
 if ($search !== '') { $where[] = '(name LIKE :s1 OR phone LIKE :s2 OR whatsapp LIKE :s3 OR vehicle_no LIKE :s4 OR legal_name LIKE :s5' . vehicle_search_sql('customers', ':s6') . ')'; $params['s1'] = $params['s2'] = $params['s3'] = $params['s4'] = $params['s5'] = "%$search%"; if (vehicles_ready()) $params['s6'] = "%$search%"; }
 
 $rows = all("SELECT * FROM customers WHERE " . implode(' AND ', $where) . " ORDER BY " . ($sort === 'name' ? 'name, id' : ($sort === 'new' ? 'created_at DESC, id DESC' : customer_last_activity_sql() . ' DESC, id DESC')) . " LIMIT 500", $params);
+$VEH = feature_on('vehicles') || (bool) scalar("SELECT 1 FROM customers WHERE vehicle_no IS NOT NULL AND vehicle_no <> '' LIMIT 1");   // vehicle column: switch on, or vehicles already saved
 $vehMap = customer_vehicles_map(array_column($rows, 'id'));   // customers with more than one vehicle
 $list = [];
 foreach ($rows as $c) {
@@ -27,7 +28,7 @@ $totalPending = array_sum(array_map(fn($c) => max(0, $c['bal']), $list));
   <?php if (can('customers.create')): ?><a href="<?= url('admin/customers/edit.php') ?>" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New Customer</a><?php endif; ?>
 </div>
 <div class="card mb-3"><div class="card-body py-2"><form class="row g-2" data-live-search>
-  <div class="col-md-3"><input class="form-control" name="q" value="<?= e($search) ?>" placeholder="Name, phone, vehicle no…" autocomplete="off" type="search"></div>
+  <div class="col-md-3"><input class="form-control" name="q" value="<?= e($search) ?>" placeholder="Name, phone<?= $VEH ? ', vehicle no' : '' ?>…" autocomplete="off" type="search"></div>
   <div class="col-md-3"><select class="form-select" name="filter" onchange="this.form.submit()">
     <option value="">All</option><option value="pending" <?= $filter === 'pending' ? 'selected' : '' ?>>With pending balance</option>
   </select></div>
@@ -45,14 +46,14 @@ $totalPending = array_sum(array_map(fn($c) => max(0, $c['bal']), $list));
 </form></div></div>
 <div class="card" data-live="list"><div class="table-responsive">
   <table class="table table-sm table-hover mb-0">
-    <thead><tr><th>Name</th><th>Phone</th><th>Vehicle</th><th>GSTIN</th><th class="text-nowrap">Created</th><th class="num">Balance</th><th class="no-sort text-nowrap">Action</th></tr></thead>
+    <thead><tr><th>Name</th><th>Phone</th><?php if ($VEH): ?><th>Vehicle</th><?php endif; ?><th>GSTIN</th><th class="text-nowrap">Created</th><th class="num">Balance</th><th class="no-sort text-nowrap">Action</th></tr></thead>
     <tbody>
     <?php foreach ($list as $c): ?>
       <tr>
         <td><a href="<?= url('admin/customers/view.php?id=' . $c['id']) ?>" class="fw-semibold"><?= e($c['name']) ?></a> <?= customer_type_badge($c['customer_type']) ?><?php if (trim((string) $c['legal_name']) !== '' && strcasecmp(trim($c['legal_name']), $c['name']) !== 0): ?><br><small class="text-muted"><?= e($c['legal_name']) ?></small><?php endif; ?></td>
         <td><?= e($c['phone']) ?></td>
         <?php $vs = $vehMap[(int) $c['id']] ?? []; ?>
-        <td><?= e($c['vehicle_no']) ?> <span class="text-muted small"><?= e($c['vehicle_model']) ?></span><?php if (count($vs) > 1): ?> <span class="badge bg-soft-primary text-primary" title="<?= e(implode(', ', $vs)) ?>">+<?= count($vs) - 1 ?> more</span><?php endif; ?></td>
+        <?php if ($VEH): ?><td><?= e($c['vehicle_no']) ?> <span class="text-muted small"><?= e($c['vehicle_model']) ?></span><?php if (count($vs) > 1): ?> <span class="badge bg-soft-primary text-primary" title="<?= e(implode(', ', $vs)) ?>">+<?= count($vs) - 1 ?> more</span><?php endif; ?></td><?php endif; ?>
         <td><?= e($c['gstin']) ?></td>
         <td class="text-nowrap small"><?php $ts = strtotime($c['created_at']); ?><?= date('d-M-Y', $ts) ?><?php if (date('H:i:s', $ts) !== '00:00:00'): ?> <span class="text-muted"><?= date('h:i A', $ts) ?></span><?php endif; ?></td>
         <td class="num <?= $c['bal'] > 0.5 ? 'text-danger fw-semibold' : ($c['bal'] < -0.5 ? 'text-success' : '') ?>"><?= money($c['bal']) ?></td>

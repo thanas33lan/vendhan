@@ -336,8 +336,8 @@ case 'theme': $T = $C['theme']; ?>
         <div class="col-md-5">
           <label class="form-label fw-semibold">Sample</label>
           <div class="theme-demo" id="themeDemo">
-            <div class="small opacity-75 text-uppercase fw-semibold" style="letter-spacing:.14em">Genuine parts</div>
-            <div class="fs-4 fw-bold lh-sm mt-1">Every part your vehicle needs.</div>
+            <div class="small opacity-75 text-uppercase fw-semibold" style="letter-spacing:.14em"><?= e(trim((string) strtok((string) ($C['hero']['badge'] ?? ''), '·')) ?: 'Your shop') ?></div>
+            <div class="fs-4 fw-bold lh-sm mt-1"><?= e(trim(($C['hero']['title'] ?? '') . ' ' . ($C['hero']['highlight'] ?? ''))) ?></div>
             <span class="b" id="demoBtn">Call now</span>
           </div>
           <p class="small text-muted mt-3 mb-0">Buttons, highlights and icons use the main colour; gradients blend into the second colour.</p>
@@ -465,14 +465,14 @@ case 'contact': $K = $C['contact']; $F = $C['footer']; ?>
 
 case 'seo': $G = $C['seo']; ?>
       <div class="row g-3">
-        <div class="col-12"><label class="form-label">Page title <span class="text-muted fw-normal">(browser tab and Google; empty = “<?= e(company_name()) ?> · Genuine Spare Parts”)</span></label>
+        <div class="col-12"><label class="form-label">Page title <span class="text-muted fw-normal">(browser tab and Google; empty = “<?= e(site_default_title()) ?>”)</span></label>
           <input class="form-control" name="seo[title]" value="<?= e($G['title']) ?>" maxlength="70"></div>
         <div class="col-12"><label class="form-label">Description <span class="text-muted fw-normal">(shown by Google and when the link is shared on WhatsApp)</span></label>
           <textarea class="form-control" rows="3" name="seo[description]" maxlength="300"><?= e($G['description']) ?></textarea></div>
       </div>
       <div class="border rounded-3 p-3 mt-4" style="max-width:600px">
         <div class="small text-success"><?= e(preg_replace('#^https?://#', '', (isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : '') . url(''))) ?></div>
-        <div class="fs-5" style="color:#1a0dab"><?= e(trim($G['title']) ?: company_name() . ' · Genuine Spare Parts') ?></div>
+        <div class="fs-5" style="color:#1a0dab"><?= e(trim($G['title']) ?: site_default_title()) ?></div>
         <div class="small text-muted"><?= e(site_text($G['description'])) ?></div>
       </div>
 <?php break;

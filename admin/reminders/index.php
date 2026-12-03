@@ -28,12 +28,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect('admin/reminders/index.php?tab=' . get('tab', 'service'));
 }
 
-$tab = get('tab', 'service');
+$svc = feature_on('vehicles') || (int) scalar("SELECT COUNT(*) FROM service_reminders WHERE status = 'pending'") > 0;   // service tab: switch on, or reminders still open
+$tab = get('tab', $svc ? 'service' : 'due');
+if ($tab === 'service' && !$svc) $tab = 'due';
 $horizon = (int) get('days', 14);
 ?>
 <h4 class="mb-3">Reminders <span class="text-muted fs-6">· WhatsApp click-to-send, cheques &amp; to-dos</span></h4>
 <ul class="nav nav-tabs mb-3">
-  <li class="nav-item"><a class="nav-link <?= $tab === 'service' ? 'active' : '' ?>" href="?tab=service">Service Reminders (Oil / Battery / Tyre)</a></li>
+  <?php if ($svc): ?><li class="nav-item"><a class="nav-link <?= $tab === 'service' ? 'active' : '' ?>" href="?tab=service">Service Reminders (Oil / Battery / Tyre)</a></li><?php endif; ?>
   <li class="nav-item"><a class="nav-link <?= $tab === 'due' ? 'active' : '' ?>" href="?tab=due">Payment Due Reminders</a></li>
   <?php $todoDue = count(task_reminders_open(true)); ?>
   <li class="nav-item"><a class="nav-link <?= $tab === 'todo' ? 'active' : '' ?>" href="?tab=todo"><i class="bi bi-card-checklist"></i> Cheques &amp; To-dos<?= $todoDue ? ' <span class="badge bg-warning text-dark">' . $todoDue . '</span>' : '' ?></a></li>

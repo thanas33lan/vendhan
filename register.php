@@ -37,7 +37,7 @@ if (isset($_GET['api'])) {
                 $name = (string) ($in['company_name'] ?? $_GET['name'] ?? '');
                 return ['ok' => true, 'problem' => $c !== '' ? company_code_problem($c) : null, 'suggest' => $name !== '' ? company_code_suggest($name) : null];
             })(),
-            'states' => ['ok' => true, 'states' => GST_STATES, 'business' => array_map(fn($b) => $b[0], BUSINESS_TYPES), 'trial_days' => trial_days(),
+            'states' => ['ok' => true, 'states' => GST_STATES, 'business' => array_map(fn($b) => $b[0], BUSINESS_TYPES),   // only "Any business" now (apps up to 1.10 show it as one chip) 'trial_days' => trial_days(),
                          'host' => preg_replace('#^https?://#', '', rtrim(company_url(''), '/'))],
             default  => ['ok' => false, 'error' => 'Unknown request'],
         };
@@ -117,11 +117,6 @@ $host = preg_replace('#^https?://#', '', rtrim(company_url(''), '/'));
   <p class="sub">Billing, GST bills, stock and dues — on the website and the Android app. Free for <?= trial_days() ?> days, no card needed.</p>
   <?php if (isset($errors['_'])): ?><div class="er-box"><?= e($errors['_']) ?></div><?php endif; ?>
   <form method="post" autocomplete="on"><input type="hidden" name="_csrf" value="<?= $_SESSION['rcsrf'] ?>"><input type="hidden" name="do" value="start">
-    <div class="biz">
-      <?php foreach (BUSINESS_TYPES as $k => $b): ?>
-        <label><input type="radio" name="business_type" value="<?= $k ?>" <?= ($f['business_type'] ?? 'spares') === $k ? 'checked' : '' ?>><span><i class="bi <?= $b[2] ?>"></i><?= e($b[0]) ?></span></label>
-      <?php endforeach; ?>
-    </div>
     <label class="f"><span>Company / shop name</span><input class="<?= $bad('company_name') ?>" name="company_name" id="cname" value="<?= $v('company_name') ?>" required><?= $err('company_name') ?></label>
     <label class="f"><span>Company code — your address</span><div class="code<?= $bad('code') ?>"><em><?= e($host) ?>/</em><input name="code" id="ccode" value="<?= $v('code') ?>" pattern="[a-z0-9]{3,20}" autocapitalize="none" placeholder="yourshop"></div>
       <small class="hint" id="chint">3–20 small letters or numbers. Left empty, we make one from the name.</small><?= $err('code') ?></label>

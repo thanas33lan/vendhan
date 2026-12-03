@@ -24,7 +24,7 @@ function serials_ready(): bool
  */
 function serials_all_lines(): bool
 {
-    return serials_ready() && setting('serials_all_lines', function_exists('is_grocery') && is_grocery() ? '0' : '1') === '1';
+    return serials_ready() && setting('serials_all_lines', function_exists('business_type') && business_type() !== 'spares' ? '0' : '1') === '1';
 }
 
 /** Serials as typed / scanned → clean unique list (one per line, comma or semicolon also separate; at most 80 characters each). */

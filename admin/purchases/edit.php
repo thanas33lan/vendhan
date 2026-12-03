@@ -90,9 +90,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <div class="table-responsive">
     <table class="table table-sm line-table" id="lines">
       <thead><tr>
-        <th style="width:<?= is_grocery() ? 14 : 22 ?>%"><?= biz('code') ?></th><th style="min-width:200px">Description</th>
+        <th style="width:<?= feature_on('batch') ? 14 : 22 ?>%"><?= biz('code') ?></th><th style="min-width:200px">Description</th>
         <th style="width:8%">Qty</th><th style="width:7%" title="Free from the supplier — goes into stock, not charged">Free</th>
-        <?php if (is_grocery()): ?><th style="width:8%">Batch</th><th style="width:10%">Expiry</th><?php endif; ?>
+        <?php if (feature_on('batch')): ?><th style="width:8%">Batch</th><th style="width:10%">Expiry</th><?php endif; ?>
         <th style="width:11%">Rate</th><th style="width:7%">GST%</th>
         <th style="width:11%">Sell ₹</th><th style="width:11%">MRP ₹</th><th class="num">Amount</th><th class="no-sort text-nowrap">Action</th>
       </tr></thead>
@@ -123,13 +123,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 <template id="rowTpl">
   <tr>
-    <td><input type="hidden" class="iid" name="item_id[]"><input class="form-control form-control-sm pn" name="pn[]" autocomplete="off" placeholder="<?= is_grocery() ? 'search…' : '' ?>"></td>
+    <td><input type="hidden" class="iid" name="item_id[]"><input class="form-control form-control-sm pn" name="pn[]" autocomplete="off" placeholder="<?= business_type() === 'spares' ? '' : 'search…' ?>"></td>
     <td><input class="form-control form-control-sm nm" name="name[]">
       <div class="hsn-line"><span>HSN</span><input class="form-control form-control-sm hsn" name="hsn[]" placeholder="—" maxlength="10"></div>
       <input type="hidden" class="sn" name="serials[]"><div class="sn-host"></div><!-- serial numbers: products with "Has serial numbers" --></td>
     <td><input class="form-control form-control-sm qty num" name="qty[]" value="1" oninput="calc()"></td>
     <td><input class="form-control form-control-sm free num" name="free[]" value="0"></td>
-    <?php if (is_grocery()): ?><td><input class="form-control form-control-sm batch" name="batch[]"></td>
+    <?php if (feature_on('batch')): ?><td><input class="form-control form-control-sm batch" name="batch[]"></td>
     <td><input type="date" class="form-control form-control-sm expiry" name="expiry[]"></td><?php endif; ?>
     <td><input class="form-control form-control-sm rate num" name="rate[]" value="0" oninput="calc()"></td>
     <td><input class="form-control form-control-sm gst num" name="gst[]" value="<?= qty_fmt(biz_default_gst()) ?>" oninput="calc()"></td>

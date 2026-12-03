@@ -3,7 +3,7 @@
   <footer class="footer d-print-none">
     <div class="footer-body">
       <div class="left-panel text-muted small">
-        <?= e(company_name()) ?> &middot; <?= is_grocery() ? 'Grocery Billing &amp; Stock' : 'Spare Parts Billing' ?>
+        <?= e(company_name()) ?> &middot; <?= business_type() === 'spares' ? 'Spare Parts Billing' : 'Billing &amp; Stock' ?>
       </div>
       <?= vendor_credit('<span>&copy; ' . date('Y') . ' ' . VENDOR_NAME . '. All rights reserved.</span>
         <span class="app-credit-logo">
