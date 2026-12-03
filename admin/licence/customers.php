@@ -9,6 +9,7 @@
  *                  Delete a company (type its code to confirm): its tables + companies row are first saved to
  *                  BACKUP_DIR/billora-deleted/<code>_<time>.sql.gz, then dropped; its folders (BILLORA_DIR assets/uploads/c/<code>,
  *                  bills/c/<code>, BILLORA_BILL_STORAGE_BASE/c/<code>) are moved next to that backup, not deleted.
+ *                  Sign-ups waiting for their email code can be deleted one by one, or all expired ones at once.
  */
 $PAGE_TITLE = 'Licence Customers';
 $NAV = 'licence_customers';
@@ -81,6 +82,23 @@ function billora_company_delete(PDO $bdb, string $code): string
     return '<strong>' . e($row['name']) . '</strong> (/' . e($code) . ') deleted: ' . count($tables) . ' tables removed'
          . ($moved ? ", $moved folder" . ($moved > 1 ? 's' : '') . ' moved to the backup' : '')
          . '. Backup: <code>' . e($file) . '</code>';
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array(post('action'), ['delete_signup', 'delete_expired_signups'], true)) {
+    // a sign-up that never got its email code: only the waiting row goes (nothing else was made for it)
+    if (!($bdb = billora_pdo($err))) flash($err, 'danger');
+    else {
+        try {
+            if (post('action') === 'delete_signup') {
+                $st = $bdb->prepare("DELETE FROM company_signups WHERE id = ? AND done_at IS NULL"); $st->execute([(int) post('id')]);
+                flash($st->rowCount() ? 'Sign-up deleted.' : 'That sign-up was already gone (or finished meanwhile).', $st->rowCount() ? 'success' : 'warning');
+            } else {
+                $n = $bdb->exec("DELETE FROM company_signups WHERE done_at IS NULL AND expires_at < NOW()");
+                flash($n ? "$n expired sign-up" . ($n > 1 ? 's' : '') . ' deleted.' : 'No expired sign-ups.', $n ? 'success' : 'info');
+            }
+        } catch (Throwable $e) { flash('Not deleted: ' . e($e->getMessage()), 'danger'); }
+    }
+    redirect('admin/licence/customers.php?tab=billora');
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'delete_company') {
@@ -163,7 +181,7 @@ if ($tab === 'billora') {
                 }
             }
             if ($has('company_signups')) {
-                $pending = $bdb->query("SELECT email, code, data, sent_at, expires_at, tries, ip FROM company_signups WHERE done_at IS NULL ORDER BY id DESC LIMIT 100")->fetchAll();
+                $pending = $bdb->query("SELECT id, email, code, data, sent_at, expires_at, tries, ip FROM company_signups WHERE done_at IS NULL ORDER BY id DESC LIMIT 100")->fetchAll();
             }
         } catch (Throwable $e) {
             $bErr = 'Could not read the billora database: ' . $e->getMessage();
@@ -286,12 +304,16 @@ $count = fn(array $rows, string $state) => count(array_filter($rows, fn($c) => (
 <?php endif; ?>
 </div>
 
-<div class="card"><div class="card-header d-flex justify-content-between align-items-center"><strong><i class="bi bi-envelope"></i> Started but not finished (waiting for the email code)</strong><span class="badge bg-soft-secondary text-secondary"><?= count($pending) ?></span></div>
+<div class="card"><div class="card-header d-flex justify-content-between align-items-center"><strong><i class="bi bi-envelope"></i> Started but not finished (waiting for the email code)</strong>
+  <span class="d-flex align-items-center gap-2"><?php if ($nExp = count(array_filter($pending, fn($p) => strtotime($p['expires_at']) < time()))): ?>
+    <form method="post" class="m-0" onsubmit="return confirm('Delete the <?= $nExp ?> expired sign-up(s)? Their codes can no longer be used anyway.');"><?= csrf_field() ?><input type="hidden" name="action" value="delete_expired_signups">
+      <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i> Delete all expired (<?= $nExp ?>)</button></form><?php endif; ?>
+  <span class="badge bg-soft-secondary text-secondary"><?= count($pending) ?></span></span></div>
 <?php if (!$pending): ?>
   <div class="card-body text-muted">Nobody is half-way through registering.</div>
 <?php else: ?>
 <div class="table-responsive"><table class="table table-sm align-middle mb-0">
-  <thead><tr><th>Company</th><th>Owner</th><th>Email</th><th>Mobile</th><th>Code asked</th><th>Code sent</th><th>Code expires</th><th class="text-center">Wrong tries</th></tr></thead>
+  <thead><tr><th>Company</th><th>Owner</th><th>Email</th><th>Mobile</th><th>Code asked</th><th>Code sent</th><th>Code expires</th><th class="text-center">Wrong tries</th><th></th></tr></thead>
   <tbody>
   <?php foreach ($pending as $p): $d = json_decode((string) $p['data'], true) ?: []; ?>
     <tr>
@@ -303,6 +325,9 @@ $count = fn(array $rows, string $state) => count(array_filter($rows, fn($c) => (
       <td class="small text-nowrap"><?= $when($p['sent_at']) ?></td>
       <td class="small text-nowrap"><?= strtotime($p['expires_at']) < time() ? '<span class="text-muted">expired</span>' : $when($p['expires_at']) ?></td>
       <td class="text-center"><?= (int) $p['tries'] ?></td>
+      <td><form method="post" class="m-0" onsubmit="return confirm('Delete the sign-up of <?= e(addslashes($d['company_name'] ?? $p['email'])) ?>? If they still want to register, they start again.');">
+        <?= csrf_field() ?><input type="hidden" name="action" value="delete_signup"><input type="hidden" name="id" value="<?= (int) $p['id'] ?>">
+        <button class="btn btn-sm btn-outline-danger" title="Delete this sign-up"><i class="bi bi-trash"></i></button></form></td>
     </tr>
   <?php endforeach; ?>
   </tbody></table></div>
