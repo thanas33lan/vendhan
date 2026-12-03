@@ -150,6 +150,17 @@ test('register Beta; the two companies never see each other', function () use (&
     ok($kA !== $kB, 'a login of one company is not valid in the other');
     tenant_use_none('');
 });
+test('switching company forgets the signed-in user (no leak between companies in one run)', function () {
+    tenant_use('acme');
+    $_SESSION = ['uid' => 1, 'db' => session_db_key()];
+    eq(current_user()['password_hash'], scalar("SELECT password_hash FROM users WHERE id = 1"));
+    tenant_use('beta');
+    eq(current_user(), null, 'the acme sign-in is not valid in beta');
+    $_SESSION = ['uid' => 1, 'db' => session_db_key()];
+    eq(current_user()['password_hash'], scalar("SELECT password_hash FROM users WHERE id = 1"), 'beta user, not the cached acme one');
+    $_SESSION = [];
+    tenant_use_none('');
+});
 test('trial over: locked, with the trial message', function () {
     tenant_use('beta');
     save_setting('demo_started_at', date('Y-m-d H:i:s', time() - 15 * 86400));

@@ -20,8 +20,10 @@ function session_db_key(): string
     return DB_HOST . ':' . DB_PORT . '/' . DB_NAME . (tenant_prefix() !== '' ? '/' . tenant_prefix() : '');
 }
 
-function current_user(): ?array
+function current_user(bool $reset = false): ?array
 {
+    static $u = null;
+    if ($reset) { $u = null; return null; }
     if (empty($_SESSION['uid'])) {
         return null;
     }
@@ -29,7 +31,6 @@ function current_user(): ?array
         unset($_SESSION['uid']);
         return null;
     }
-    static $u = null;
     if ($u === null) {
         $u = one("SELECT * FROM users WHERE id = ? AND active = 1", [$_SESSION['uid']]);
     }
@@ -57,12 +58,20 @@ function is_admin(): bool
 // Catalogue in table `permissions`, per-role switches in `role_permissions` (no row = allowed).
 
 /** Privileges that can never be switched off for a role: Admin always keeps "Users, roles & privileges". */
+/** Forget the cached user and role rights — after switching company (tenant_use) in one run. */
+function auth_reset(): void
+{
+    current_user(true);
+    role_denied('*');
+}
+
 const LOCKED_PERMS = ['admin' => ['settings.users']];
 
 /** Denied privileges of a role, as [perm => true]. */
 function role_denied(string $roleSlug, bool $fresh = false): array
 {
     static $cache = [];
+    if ($roleSlug === '*') { $cache = []; return []; }   // auth_reset(): forget every role
     if ($fresh || !isset($cache[$roleSlug])) {
         $cache[$roleSlug] = [];
         try {

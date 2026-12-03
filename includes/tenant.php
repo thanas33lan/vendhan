@@ -66,6 +66,7 @@ function tenant_use(string $code): void
     if (!preg_match(TENANT_CODE_RE, $code)) throw new InvalidArgumentException("Bad company code '$code'");
     tenant($code);
     settings_cache(true);
+    if (function_exists('auth_reset')) auth_reset();   // the user and role rights cached so far belong to the last company
 }
 
 /** Every table of a company (from config/schema.sql and the migrations), cached for the request. */
