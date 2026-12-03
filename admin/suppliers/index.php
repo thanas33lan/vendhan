@@ -10,7 +10,7 @@ if ($search !== '') {
     $params['s1'] = $params['s2'] = $params['s3'] = "%$search%";
     if (supplier_phone2_ready()) $params['s4'] = "%$search%";
 }
-$rows = all("SELECT * FROM suppliers WHERE " . implode(' AND ', $where) . " ORDER BY id DESC LIMIT 500", $params);   // newest first (click a column header to sort)
+$rows = all("SELECT * FROM suppliers WHERE " . implode(' AND ', $where) . " ORDER BY " . supplier_last_activity_sql() . " DESC, id DESC LIMIT 500", $params);   // recently active first (latest purchase / payment); click a column header to sort
 $list = [];
 foreach ($rows as $s) $list[] = $s + ['bal' => supplier_balance((int) $s['id'])];
 $totalDue = array_sum(array_map(fn($s) => max(0, $s['bal']), $list));

@@ -52,7 +52,7 @@ if ($term === '') {
 } else {
     $like = '%' . $term . '%';
     $rows = all(CUST_SQL . " WHERE c.active = 1 AND (c.name LIKE :a OR c.legal_name LIKE :b OR c.phone LIKE :c OR c.whatsapp LIKE :d OR c.vehicle_no LIKE :e" . vehicle_search_sql('c', ':f') . ")
-        ORDER BY (c.name LIKE :starts) DESC, c.name LIMIT 12",
+        ORDER BY (c.name LIKE :starts) DESC, " . customer_last_activity_sql('c') . " DESC, c.name LIMIT 12",
         ['a' => $like, 'b' => $like, 'c' => $like, 'd' => $like, 'e' => $like, 'starts' => $term . '%'] + (vehicles_ready() ? ['f' => $like] : []));
     $vm = customer_vehicles_map(array_column($rows, 'id'));
     foreach ($rows as &$r) {   // a school with many buses: show the vehicle that matched

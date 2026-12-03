@@ -6,13 +6,13 @@ require_once __DIR__ . '/../../includes/header.php';
 $search = trim(get('q'));
 $filter = get('filter');
 $ctype = get('type');
-$sort = get('sort') === 'name' ? 'name' : 'new';   // default: last added first
+$sort = in_array(get('sort'), ['name', 'new'], true) ? get('sort') : 'recent';   // default: recently active first (latest bill / payment), old inactive last
 $where = ['1=1']; $params = [];
 if (in_array($ctype, ['retail', 'dealer'], true)) { $where[] = 'customer_type = :ct'; $params['ct'] = $ctype; }
 require_once APP_ROOT . '/includes/vehicles.php';
 if ($search !== '') { $where[] = '(name LIKE :s1 OR phone LIKE :s2 OR whatsapp LIKE :s3 OR vehicle_no LIKE :s4 OR legal_name LIKE :s5' . vehicle_search_sql('customers', ':s6') . ')'; $params['s1'] = $params['s2'] = $params['s3'] = $params['s4'] = $params['s5'] = "%$search%"; if (vehicles_ready()) $params['s6'] = "%$search%"; }
 
-$rows = all("SELECT * FROM customers WHERE " . implode(' AND ', $where) . " ORDER BY " . ($sort === 'name' ? 'name, id' : 'created_at DESC, id DESC') . " LIMIT 500", $params);
+$rows = all("SELECT * FROM customers WHERE " . implode(' AND ', $where) . " ORDER BY " . ($sort === 'name' ? 'name, id' : ($sort === 'new' ? 'created_at DESC, id DESC' : customer_last_activity_sql() . ' DESC, id DESC')) . " LIMIT 500", $params);
 $vehMap = customer_vehicles_map(array_column($rows, 'id'));   // customers with more than one vehicle
 $list = [];
 foreach ($rows as $c) {
@@ -37,7 +37,8 @@ $totalPending = array_sum(array_map(fn($c) => max(0, $c['bal']), $list));
     <option value="dealer" <?= $ctype === 'dealer' ? 'selected' : '' ?>><?= biz('dealers') ?> only</option>
   </select></div>
   <div class="col-md-2"><select class="form-select" name="sort" onchange="this.form.submit()">
-    <option value="">Newest first</option>
+    <option value="">Recently active first</option>
+    <option value="new" <?= $sort === 'new' ? 'selected' : '' ?>>Newest added first</option>
     <option value="name" <?= $sort === 'name' ? 'selected' : '' ?>>Name A–Z</option>
   </select></div>
   <div class="col-md-2"><button class="btn btn-primary w-100">Search</button></div>

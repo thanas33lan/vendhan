@@ -4,7 +4,7 @@ $NAV = 'purchases';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/purchase.php';
 
-$suppliers = all("SELECT id, name FROM suppliers WHERE active = 1 ORDER BY name");
+$suppliers = all("SELECT id, name FROM suppliers WHERE active = 1 ORDER BY " . supplier_last_activity_sql() . " DESC, name");   // recently active first
 $preSup = (int) get('supplier_id');
 // receiving a purchase order: supplier and what is still to come are filled in (includes/purchase_orders.php)
 require_once __DIR__ . '/../../includes/purchase_orders.php';

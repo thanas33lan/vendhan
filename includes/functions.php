@@ -767,3 +767,26 @@ function pdf_to_png_imagick(string $pdf, int $dpi): string
         @unlink($file);
     }
 }
+
+/**
+ * When a product was last used: its newest stock movement (sale, purchase, return, adjustment) — product lists and
+ * searches show the recently used ones first, products never used last. $t = the items table name / alias in the query.
+ */
+function item_last_used_sql(string $t = 'items'): string
+{
+    return "(SELECT MAX(sm.created_at) FROM stock_movements sm WHERE sm.item_id = $t.id)";
+}
+
+/** When a customer was last active: newest bill or payment, else the day they were added. $t = customers table name / alias. */
+function customer_last_activity_sql(string $t = 'customers'): string
+{
+    return "GREATEST(COALESCE((SELECT MAX(la_i.invoice_date) FROM invoices la_i WHERE la_i.customer_id = $t.id), '1000-01-01'),
+                     COALESCE((SELECT MAX(la_p.paid_on) FROM customer_payments la_p WHERE la_p.customer_id = $t.id), '1000-01-01'), DATE($t.created_at))";
+}
+
+/** When a supplier was last active: newest purchase or payment, else the day they were added. $t = suppliers table name / alias. */
+function supplier_last_activity_sql(string $t = 'suppliers'): string
+{
+    return "GREATEST(COALESCE((SELECT MAX(la_p.bill_date) FROM purchases la_p WHERE la_p.supplier_id = $t.id), '1000-01-01'),
+                     COALESCE((SELECT MAX(la_s.paid_on) FROM supplier_payments la_s WHERE la_s.supplier_id = $t.id), '1000-01-01'), DATE($t.created_at))";
+}

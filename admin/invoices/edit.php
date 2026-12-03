@@ -7,7 +7,7 @@ require_once __DIR__ . '/../../includes/invoice_calc.php';
 require_once __DIR__ . '/../../includes/serials.php';
 need($id ? 'bills.edit' : 'bills.create');
 
-$customers = all("SELECT id, name, customer_type, day_bill, phone, whatsapp, gstin, state_code, vehicle_no FROM customers WHERE active = 1 ORDER BY name");
+$customers = all("SELECT id, name, customer_type, day_bill, phone, whatsapp, gstin, state_code, vehicle_no FROM customers WHERE active = 1 ORDER BY " . customer_last_activity_sql() . " DESC, name");   // recently active first
 $preCust = (int) get('customer_id');
 $companyStateCode = setting('company_state_code', '33');
 require_once __DIR__ . '/../../includes/day_bill.php';

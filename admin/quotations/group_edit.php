@@ -48,7 +48,7 @@ if ($G) {
                             'per_unit' => (float) $l['per_unit'], 'rate' => round($incl ? $l['rate_in'] : (float) $l['rate'], 2), 'gst_rate' => (float) $l['gst_rate'], 'qty' => $q];
     }
 }
-$customers = all("SELECT id, name FROM customers WHERE active = 1 ORDER BY name");
+$customers = all("SELECT id, name FROM customers WHERE active = 1 ORDER BY " . customer_last_activity_sql() . " DESC, name");   // recently active first
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <div><h4 class="mb-0"><?= $id ? 'Edit ' . e($G['gq']['quote_no']) : ($G ? 'Clone of ' . e($G['gq']['quote_no']) : 'New Group Quotation') ?></h4>

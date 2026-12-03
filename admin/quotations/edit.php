@@ -15,7 +15,7 @@ if ($existing && $KIND === 'challan' && $existing['status'] !== 'pending') {   /
     redirect('admin/quotations/view.php?id=' . $id);
 }
 $exItems = $id ? all("SELECT * FROM quotation_items WHERE quotation_id = ?", [$id]) : [];
-$customers = all("SELECT id, name, customer_type, phone, whatsapp, state_code FROM customers WHERE active = 1 ORDER BY name");
+$customers = all("SELECT id, name, customer_type, phone, whatsapp, state_code FROM customers WHERE active = 1 ORDER BY " . customer_last_activity_sql() . " DESC, name");   // recently active first
 $companyStateCode = setting('company_state_code', '33');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

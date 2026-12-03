@@ -86,7 +86,7 @@ if ($po && !get('edit')) {
 /* ---------- new / edit form */
 if ($po && $po['status'] !== 'open') { flash('Only an open order can be changed.', 'warning'); redirect('admin/purchases/order.php?id=' . $id); }
 $sid = $po ? (int) $po['supplier_id'] : (int) get('supplier_id');
-$suppliers = all("SELECT id, name FROM suppliers WHERE active = 1 OR id = ? ORDER BY name", [$sid]);
+$suppliers = all("SELECT id, name FROM suppliers WHERE active = 1 OR id = ? ORDER BY " . supplier_last_activity_sql() . " DESC, name", [$sid]);
 $init = $po ? array_map(fn($l) => ['id' => (int) $l['item_id'], 'name' => $l['description'], 'part_number' => $l['part_number'], 'stock_qty' => scalar("SELECT stock_qty FROM items WHERE id = ?", [$l['item_id']]),
                                    'unit' => '', 'qty' => (float) $l['qty'], 'rate' => (float) $l['rate'], 'gst_rate' => (float) $l['gst_rate']], all("SELECT * FROM purchase_order_items WHERE order_id = ? ORDER BY id", [$id])) : [];
 ?>

@@ -11,7 +11,7 @@ if (mb_strlen($term) < 2) {
     exit;
 }
 // Every word typed must appear somewhere (name, brand, category, codes): "turmeric 50" finds "50 GM Turmeric Powder".
-// A scanned barcode / exact code comes first.
+// A scanned barcode / exact code comes first, then the recently used products (sold / bought / adjusted), never used last.
 $where = []; $p = [];
 foreach (array_slice(preg_split('/\s+/', $term), 0, 6) as $n => $w) {
     $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $w) . '%';
@@ -25,7 +25,7 @@ $rows = all(
             sale_price, dealer_price, mrp, purchase_price, stock_qty, " . (serials_ready() ? 'has_serial' : '0 AS has_serial') . "
      FROM items
      WHERE active = 1 AND (" . implode(' AND ', $where) . " OR barcode = :bc OR id = :sn1)
-     ORDER BY id = :sn2 DESC, (part_number = :x1 OR mfr_part_no = :x2 OR barcode = :x3) DESC, COALESCE(base_name, name), group_id, id
+     ORDER BY id = :sn2 DESC, (part_number = :x1 OR mfr_part_no = :x2 OR barcode = :x3) DESC, " . item_last_used_sql() . " DESC, COALESCE(base_name, name), group_id, id
      LIMIT 25",
     $p + ['bc' => $term, 'x1' => $term, 'x2' => $term, 'x3' => $term, 'sn1' => (int) ($sn['item_id'] ?? 0), 'sn2' => (int) ($sn['item_id'] ?? 0)]
 );

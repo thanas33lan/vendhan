@@ -625,7 +625,8 @@ try {
         if ($ids = array_filter(array_map('intval', explode(',', (string) in('ids'))))) {   // re-price products already on the bill
             $w .= ' AND id IN (' . implode(',', $ids) . ')'; $term = '';
         } elseif ($term !== '') { $w .= ' AND (name LIKE ? OR part_number LIKE ? OR brand LIKE ? OR barcode = ?)'; array_push($P, "%$term%", "%$term%", "%$term%", $term); }
-        $rows = all("SELECT * FROM items WHERE $w ORDER BY " . ($term !== '' ? '(name LIKE ?) DESC, ' : '') . "name LIMIT 60",
+        // recently used products first (newest sale / purchase / adjustment), never used last; a search keeps names starting with it on top
+        $rows = all("SELECT * FROM items WHERE $w ORDER BY " . ($term !== '' ? '(name LIKE ?) DESC, ' : '') . item_last_used_sql() . " DESC, id DESC LIMIT 60",
                     $term !== '' ? [...$P, $term . '%'] : $P);
         out(['ok' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'part' => $r['part_number'], 'brand' => $r['brand'],
             'hsn' => $r['hsn_code'], 'unit' => $r['unit'], 'qty' => fqty($r['stock_qty']), 'gst' => fnum($r['gst_rate']),
@@ -792,7 +793,7 @@ try {
         $term = trim((string) in('q'));
         $P = []; $w = 'active = 1';
         if ($term !== '') { $w .= ' AND (name LIKE ? OR part_number LIKE ? OR mfr_part_no LIKE ? OR brand LIKE ? OR barcode = ?)'; array_push($P, "%$term%", "%$term%", "%$term%", "%$term%", $term); }
-        $rows = all("SELECT * FROM items WHERE $w ORDER BY " . ($term !== '' ? '(name LIKE ?) DESC, ' : '') . "name LIMIT 60", $term !== '' ? [...$P, $term . '%'] : $P);
+        $rows = all("SELECT * FROM items WHERE $w ORDER BY " . ($term !== '' ? '(name LIKE ?) DESC, ' : '') . item_last_used_sql() . " DESC, id DESC LIMIT 60", $term !== '' ? [...$P, $term . '%'] : $P);   // recently used first
         $cost = can('items.cost');
         out(['ok' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'part' => $r['part_number'], 'brand' => $r['brand'],
             'unit' => $r['unit'], 'qty' => fqty($r['stock_qty']), 'gst' => fnum($r['gst_rate']), 'rate' => $cost ? round((float) $r['purchase_price'], 2) : null], $rows)]);
@@ -912,7 +913,7 @@ try {
             $w[] = '(name LIKE ? OR part_number LIKE ? OR brand LIKE ? OR barcode = ?)';
             array_push($P, "%$term%", "%$term%", "%$term%", $term);
         }
-        $order = $f === 'low' || $f === 'out' ? 'stock_qty - reorder_level, name' : 'name';
+        $order = $f === 'low' || $f === 'out' ? 'stock_qty - reorder_level, name' : item_last_used_sql() . ' DESC, id DESC';   // recently used first
         $rows = all("SELECT id, part_number, name, brand, unit, stock_qty, reorder_level, sale_price, purchase_price, gst_rate, mrp, rack_location, " . STOCK_STATE_SQL . " state
                      FROM items WHERE " . implode(' AND ', $w) . " ORDER BY $order LIMIT 300", $P);
         out(['ok' => true, 'counts' => stock_counts(), 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'part' => $r['part_number'], 'name' => $r['name'],
