@@ -18,21 +18,70 @@ $signup = url('register.php');
 $css    = url('assets/css/landing.css') . '?v=' . @filemtime(APP_ROOT . '/assets/css/landing.css');
 $logo   = url('assets/img/logo-default.png');
 $ic     = fn(string $n) => '<i class="bi bi-' . $n . '"></i>';
+$scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https' ? 'https' : 'http';
+$origin = $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost');
+$self   = $origin . BASE_URL;
+$ogImg  = $origin . url('assets/img/og-billora.jpg');
+$faqs   = [
+    ['Do I need to install anything on my computer?', 'No. The website works in any browser — Chrome, Edge, Safari. The Android app is a free download.'],
+    ['Can I use it on the phone and the computer at the same time?', 'Yes. Both sign in to the same company, so a bill made on the phone is on the website straight away.'],
+    ['Is my data safe? Can other shops see it?', 'Every company is kept separate and only your own users can sign in to it. Everything is backed up every night.'],
+    ['What happens after the ' . $days . '-day trial?', 'The website and the app ask for a licence key. Enter it and carry on — nothing you made during the trial is lost.'],
+    ['Can I add my staff?', 'Yes. Add users under Settings → Users and choose what each one may see and change.'],
+    ['Does it work in Tamil?', 'Bills, receipts, statements and due reminders can be sent in English or தமிழ் — you choose each time or set a default.'],
+    ['I forgot my company address.', 'Use Sign in and enter your email — we send you the sign-in links of your company.'],
+];
+$ld = ['@context' => 'https://schema.org', '@graph' => [
+    ['@type' => 'Organization', '@id' => 'https://codewemedia.com/#org', 'name' => 'CodeWeMedia', 'url' => 'https://codewemedia.com/',
+     'logo' => $origin . $logo],
+    ['@type' => 'SoftwareApplication', 'name' => 'Billora', 'url' => $self, 'image' => $ogImg,
+     'applicationCategory' => 'BusinessApplication', 'applicationSubCategory' => 'GST billing and invoicing',
+     'operatingSystem' => 'Web browser, Android', 'downloadUrl' => $apk, 'inLanguage' => ['en', 'ta'],
+     'description' => 'GST billing and invoicing software for Indian shops: GST and cash bills, stock, customers, suppliers, payments, GST reports, on the web and the Android app.',
+     'featureList' => ['GST invoices with CGST, SGST and IGST', 'Stock and low-stock alerts', 'Customer and supplier ledgers', 'Payments and dues', 'GSTR-1, GSTR-3B and HSN summary', 'Bills on WhatsApp', 'Android app'],
+     'offers' => ['@type' => 'Offer', 'price' => '0', 'priceCurrency' => 'INR', 'description' => 'Free ' . $days . '-day trial'],
+     'publisher' => ['@id' => 'https://codewemedia.com/#org']],
+    ['@type' => 'FAQPage', 'mainEntity' => array_map(fn($f) => ['@type' => 'Question', 'name' => $f[0], 'acceptedAnswer' => ['@type' => 'Answer', 'text' => $f[1]]], $faqs)],
+]];
 ?><!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Billora — GST billing on the web and on your phone</title>
-<meta name="description" content="Billora: GST and cash bills, stock, customers, suppliers, payments and GST reports — on the website and the Android app. Register your business free for <?= $days ?> days.">
-<meta property="og:title" content="Billora — GST billing on the web and on your phone">
-<meta property="og:description" content="Create GST invoices, manage items, track payments and grow your business. Free <?= $days ?>-day trial.">
+<title>Billora — GST Billing &amp; Invoicing Software for Shops | Web + Android App</title>
+<meta name="description" content="Billora is GST billing and invoicing software for Indian retailers and wholesalers. Create GST invoices, manage stock, customers, suppliers, payments and GST reports (GSTR-1, GSTR-3B) on the web and the Android app. Free <?= $days ?>-day trial.">
+<meta name="keywords" content="GST billing software, GST invoice app, billing software for shops, invoice software India, inventory management software, stock management app, retail billing software, wholesale billing software, GSTR-1 report, GSTR-3B, Android billing app, WhatsApp invoice, cloud billing software, spare parts billing software, grocery billing software, Billora, CodeWeMedia">
+<meta name="author" content="CodeWeMedia">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="application-name" content="Billora">
 <meta name="theme-color" content="#1d4ed8">
-<link rel="icon" type="image/png" href="<?= url('assets/img/favicon-32.png') ?>">
+<meta name="format-detection" content="telephone=no">
+<link rel="canonical" href="<?= e($self) ?>">
+<!-- Open Graph / WhatsApp / Facebook / LinkedIn -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Billora by CodeWeMedia">
+<meta property="og:locale" content="en_IN">
+<meta property="og:url" content="<?= e($self) ?>">
+<meta property="og:title" content="Billora — GST Billing &amp; Invoicing Software for Shops">
+<meta property="og:description" content="GST invoices, stock, customer dues, payments and GST reports — on the web and the Android app. Start your free <?= $days ?>-day trial.">
+<meta property="og:image" content="<?= e($ogImg) ?>">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Billora — GST billing app for shops">
+<!-- Twitter / X -->
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Billora — GST Billing &amp; Invoicing Software for Shops">
+<meta name="twitter:description" content="GST invoices, stock, dues, payments and GST reports on the web and Android. Free <?= $days ?>-day trial.">
+<meta name="twitter:image" content="<?= e($ogImg) ?>">
+<!-- icons -->
+<link rel="icon" type="image/png" sizes="32x32" href="<?= url('assets/img/favicon-32.png') ?>">
+<link rel="icon" type="image/png" sizes="192x192" href="<?= url('assets/img/favicon-192.png') ?>">
+<link rel="apple-touch-icon" href="<?= url('assets/img/apple-touch-icon.png') ?>">
+<script type="application/ld+json"><?= json_encode($ld, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?></script>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 <link href="<?= $css ?>" rel="stylesheet">
 </head><body>
 
 <header class="nav" id="top">
   <div class="wrap navin">
-    <a class="logo" href="#top"><img src="<?= $logo ?>" alt=""><b>Billora</b></a>
+    <a class="logo" href="#top"><img src="<?= $logo ?>" alt="Billora logo" width="36" height="36"><b>Billora</b></a>
     <nav class="links" id="links">
       <a href="#features">Features</a><a href="#web">Website</a><a href="#app">Mobile app</a>
       <a href="#how">How it works</a><a href="#trial">Free trial</a><a href="#faq">FAQ</a>
@@ -261,15 +310,7 @@ $ic     = fn(string $n) => '<i class="bi bi-' . $n . '"></i>';
 <section class="sec" id="faq">
   <div class="wrap narrow">
     <div class="head"><span class="kick">Questions</span><h2>Good to know.</h2></div>
-    <?php foreach ([
-      ['Do I need to install anything on my computer?', 'No. The website works in any browser — Chrome, Edge, Safari. The Android app is a free download.'],
-      ['Can I use it on the phone and the computer at the same time?', 'Yes. Both sign in to the same company, so a bill made on the phone is on the website straight away.'],
-      ['Is my data safe? Can other shops see it?', 'Every company is kept separate and only your own users can sign in to it. Everything is backed up every night.'],
-      ['What happens after the ' . $days . '-day trial?', 'The website and the app ask for a licence key. Enter it and carry on — nothing you made during the trial is lost.'],
-      ['Can I add my staff?', 'Yes. Add users under Settings → Users and choose what each one may see and change.'],
-      ['Does it work in Tamil?', 'Bills, receipts, statements and due reminders can be sent in English or தமிழ் — you choose each time or set a default.'],
-      ['I forgot my company address.', 'Use Sign in and enter your email — we send you the sign-in links of your company.'],
-    ] as [$q, $a]): ?>
+    <?php foreach ($faqs as [$q, $a]): ?>
       <details><summary><?= e($q) ?></summary><p><?= e($a) ?></p></details>
     <?php endforeach; ?>
   </div>

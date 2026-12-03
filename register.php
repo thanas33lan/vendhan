@@ -82,7 +82,10 @@ $err = fn(string $k) => isset($errors[$k]) ? '<small class="er">' . htmlspecialc
 $host = preg_replace('#^https?://#', '', rtrim(company_url(''), '/'));
 ?><!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Register your business · <?= e(APP_NAME) ?></title>
+<title>Register your business — free <?= trial_days() ?>-day trial · <?= e(APP_NAME) ?> GST Billing</title>
+<meta name="description" content="Create your <?= e(APP_NAME) ?> account in two minutes: GST invoices, stock, customers, payments and GST reports on the web and the Android app. Free for <?= trial_days() ?> days, no card needed.">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#1d4ed8">
 <link rel="icon" type="image/png" href="<?= url('assets/img/favicon-32.png') ?>">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 <link href="<?= url('assets/css/company.css') . '?v=' . @filemtime(APP_ROOT . '/assets/css/company.css') ?>" rel="stylesheet">
