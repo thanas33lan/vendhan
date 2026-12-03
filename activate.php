@@ -39,10 +39,11 @@ $flash = flash();
 $statusTxt = match ($S['status']) {
     'server'  => ['Licence server', 'This copy makes and checks the licence keys of every other copy. It is always Enterprise.', 'success', 'bi-hdd-network'],
     'active'  => [edition_label() . ' — licensed', 'Licence ' . $S['key'] . ($S['company'] ? ' · ' . $S['company'] : '') . ($S['since'] ? ' · since ' . date('d-M-Y', strtotime($S['since'])) : ''), 'success', 'bi-patch-check-fill'],
-    'demo'    => ['Demo version', $S['left'] . ' minute' . ($S['left'] === 1 ? '' : 's') . ' left. Enter a licence key to keep working without limits.', 'warning', 'bi-hourglass-split'],
+    'demo'    => [isset($S['left_days']) ? 'Free trial' : 'Demo version', demo_left_text($S) . ' left. Enter a licence key to keep working without limits.', 'warning', 'bi-hourglass-split'],
     'revoked' => ['Licence cancelled', 'Your software provider has cancelled the licence of this copy' . (!empty($S['revoked_at']) ? ' on ' . date('d-M-Y h:i A', strtotime($S['revoked_at'])) : '')
                    . '. Every page is closed until they restore it or you enter a new key. Message them below.', 'danger', 'bi-shield-x'],
-    'expired' => ['Demo is over', 'The ' . DEMO_MINUTES . '-minute demo has ended, so the site shows "under construction". Enter a licence key to open it again.', 'danger', 'bi-hourglass-bottom'],
+    'expired' => multi_company() ? ['Free trial is over', 'The ' . trial_days() . '-day free trial has ended, so the website and the mobile app are locked. Enter a licence key to open them again — your data is kept.', 'danger', 'bi-hourglass-bottom']
+                 : ['Demo is over', 'The ' . DEMO_MINUTES . '-minute demo has ended, so the site shows "under construction". Enter a licence key to open it again.', 'danger', 'bi-hourglass-bottom'],
     default   => ['Licence invalid', 'The saved licence does not belong to this copy. Enter your licence key again.', 'danger', 'bi-shield-exclamation'],
 };
 ?>
@@ -75,7 +76,9 @@ $statusTxt = match ($S['status']) {
     <span class="lic-status-ico"><i class="bi <?= $statusTxt[3] ?>"></i></span>
     <div class="flex-grow-1"><div class="fw-bold"><?= e($statusTxt[0]) ?></div><div class="small"><?= e($statusTxt[1]) ?></div>
       <?php if ($S['status'] === 'revoked' && ($S['reason'] ?? '') !== '' && current_user()): /* the reason is for the shop's staff, not visitors */ ?><div class="small mt-1"><strong>Reason:</strong> <?= e($S['reason']) ?></div><?php endif; ?></div>
-    <?php if ($S['status'] === 'demo'): $pct = max(3, (int) round(100 * $S['left'] / DEMO_MINUTES)); ?>
+    <?php if ($S['status'] === 'demo' && isset($S['left_days'])): $pct = max(3, (int) round(100 * $S['left'] / (trial_days() * 1440))); ?>
+      <div class="lic-timer" style="--p:<?= $pct ?>"><span><?= (int) $S['left_days'] ?><small><?= $S['left_days'] === 1 ? 'day' : 'days' ?></small></span></div>
+    <?php elseif ($S['status'] === 'demo'): $pct = max(3, (int) round(100 * $S['left'] / DEMO_MINUTES)); ?>
       <div class="lic-timer" style="--p:<?= $pct ?>"><span><?= (int) $S['left'] ?><small>min</small></span></div>
     <?php endif; ?>
   </div>

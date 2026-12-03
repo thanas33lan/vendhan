@@ -3,6 +3,8 @@
 'use strict';
 const APP_NAME = 'Billora';
 const APP_VERSION = '1.6.0';
+/** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
+const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 
@@ -124,11 +126,30 @@ async function call(base, a, body, token, params) {
     try { data = await res.json(); } catch (e) { throw new Error(res.status === 404 ? 'This address is not a billing shop (or its software is too old).' : 'The shop did not answer properly (' + res.status + ').'); }
   } finally { loadBar(-1); }
   if (res.status === 401 && token) { signedOut(data.error); throw new Error(data.error || 'Please sign in again.'); }
+  if (data && data.locked && data.activate_url) showLocked(data);   // trial over / licence cancelled: activate on the website
   if (!res.ok || data.ok === false) throw new Error(data.error || 'Something went wrong (' + res.status + ').');
   return data;
 }
 const api = (a, params) => call(S().base, a, null, S().token, params);
 const post = (a, body) => call(S().base, a, body, S().token);
+/** "Professional" · "Demo version · 42 min left" · "Free trial · 9 days left" (a registered company). */
+const edLabel = ed => !ed ? '' : ed.trial_days_left != null ? 'Free trial · ' + ed.trial_days_left + ' day' + (ed.trial_days_left === 1 ? '' : 's') + ' left'
+  : ed.label + (ed.demo_left != null ? ' · ' + ed.demo_left + ' min left' : '');
+/** Trial over or licence not active: one screen that sends the owner to the website to enter a licence key. */
+function showLocked(d) {
+  if ($('#lockscr')) return;
+  const el = document.createElement('div');
+  el.id = 'lockscr'; el.className = 'lockscr';
+  el.innerHTML = `<div class="lockbox"><div class="lk-ico">${ic('lock', 'big')}</div><h2>${esc(S()?.shop?.name || APP_NAME)}</h2>
+    <p>${esc(d.error || 'The licence is not active.')}</p>
+    <button class="btn" id="lkgo">${ic('lock')}Activate on the website</button>
+    <button class="btn light" id="lkre" style="margin-top:8px">${ic('refresh')}I have activated · try again</button>
+    ${shops.filter(x => x.token).length > 1 ? '<button class="btn light" id="lksw" style="margin-top:8px">Switch shop</button>' : ''}</div>`;
+  document.body.appendChild(el);
+  $('#lkgo', el).onclick = () => window.open(d.activate_url, '_system');
+  $('#lkre', el).onclick = () => { el.remove(); route(); };
+  const sw = $('#lksw', el); if (sw) sw.onclick = () => { el.remove(); go('#/settings'); };
+}
 function signedOut(msg) {
   if (!S()) return;
   S().token = null; saveShops();
@@ -165,7 +186,7 @@ function frame(tab, { title, sub, back, action } = {}) {
   const s = S();
   const head = back
     ? `<button class="icon-btn" onclick="appBack()" aria-label="Back">${ic('back')}</button><h1>${esc(title)}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</h1>`
-    : `${logoHtml(s.shop)}<h1>${esc(title || s.shop.name)}<span class="sub">${esc(sub ?? s.user.name + ' · ' + s.edition.label + (s.edition.demo_left != null ? ' · ' + s.edition.demo_left + ' min left' : ''))}</span></h1>`;
+    : `${logoHtml(s.shop)}<h1>${esc(title || s.shop.name)}<span class="sub">${esc(sub ?? s.user.name + ' · ' + edLabel(s.edition))}</span></h1>`;
   const gear = back || tab === 'settings' ? '' : `<a class="icon-btn" href="#/settings" aria-label="Settings">${ic('gear')}</a>`;
   app.innerHTML = `<header class="top">${head}${action || ''}${gear}</header><main id="main"><div class="spin"></div></main>
     <nav class="tabs">${TABS.filter(t => t[3]()).map(t => `<a href="#/${t[0]}" class="${t[0] === tab ? 'on' : ''}">${ic(t[2])}${t[1]}</a>`).join('')}</nav>`;
@@ -619,6 +640,8 @@ routes.login = () => {
       <label class="field"><span>Password</span><input name="password" type="password" autocomplete="current-password" required></label>
       <button class="btn" type="submit">Sign in</button>
     </form>
+    <a class="btn light reg-link" href="#/register">${ic('shop')}New business? Register free</a>
+    <p class="small muted" style="text-align:center;margin:8px 0 14px">Registered with us? Your shop website is <b>${esc(REG_BASE.replace(/^https:\/\//, '').replace(/\/$/, ''))}/yourcode</b></p>
     ${creditHtml()}<p class="small muted" style="text-align:center;margin:0">Version ${APP_VERSION}</p></div>`;
   app.querySelectorAll('.shop-pill').forEach(b => b.onclick = () => { cur = +b.dataset.i; saveShops(); applyLook(); go('#/home'); });
   const f = $('#lf');
@@ -641,6 +664,103 @@ routes.login = () => {
       busy(btn, false);
     }
   };
+};
+
+/** Register a new business (REG_BASE register.php?api=…): form → emailed code → the company is made → signed in. */
+routes.register = async () => {
+  const R = async (a, body) => {
+    let res, data;
+    loadBar(1);
+    try {
+      try { res = await fetch(REG_BASE + 'register.php?api=' + a, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: body ? JSON.stringify(body) : undefined }); }
+      catch (e) { throw new Error('No connection. Check the internet and try again.'); }
+      try { data = await res.json(); } catch (e) { throw new Error('The server did not answer properly (' + res.status + ').'); }
+    } finally { loadBar(-1); }
+    if (!data.ok) { const er = new Error(data.error || 'Something went wrong.'); er.errors = data.errors || {}; throw er; }
+    return data;
+  };
+  app.innerHTML = `<div class="login"><div class="brandmark"><img src="img/logo.png" alt=""><b>${APP_NAME}</b></div><div id="rg"><div class="spin"></div></div></div>`;
+  const box = $('#rg');
+  let info;
+  try { info = await R('states'); } catch (e) { box.innerHTML = `<div class="err">${esc(e.message)}</div><button class="btn light" onclick="routes.register()">Try again</button><a class="btn light" href="#/login" style="margin-top:8px">Back to sign in</a>`; return; }
+  const F = { business_type: 'spares', state_code: '33' };
+  const form = () => {
+    box.innerHTML = `<h1>Register your business</h1><p class="lead">Billing, GST bills, stock and dues — free for ${info.trial_days} days.</p>
+      <form id="rf" autocomplete="on">
+        <div class="field"><span>What do you sell?</span>${chipGroup('business_type', Object.entries(info.business), F.business_type)}</div>
+        <label class="field"><span>Company / shop name</span><input name="company_name" required value="${esc(F.company_name || '')}"></label>
+        <label class="field"><span>Company code — your shop website</span><div class="codebox"><em>${esc(info.host)}/</em><input name="code" autocapitalize="off" autocorrect="off" value="${esc(F.code || '')}" placeholder="yourshop"></div>
+          <small class="muted" id="chint">3–20 small letters or numbers</small></label>
+        <label class="field"><span>Your name</span><input name="owner_name" autocomplete="name" required value="${esc(F.owner_name || '')}"></label>
+        <label class="field"><span>Mobile</span><input name="phone" inputmode="tel" autocomplete="tel" required value="${esc(F.phone || '')}"></label>
+        <label class="field"><span>Email — the code is sent here</span><input name="email" type="email" autocomplete="email" autocapitalize="off" required value="${esc(F.email || '')}"></label>
+        <label class="field"><span>State</span><select name="state_code">${Object.entries(info.states).map(([c, n]) => `<option value="${c}" ${c === F.state_code ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+        <label class="field"><span>GSTIN (optional)</span><input name="gstin" maxlength="15" autocapitalize="characters" value="${esc(F.gstin || '')}"></label>
+        <label class="field"><span>Username (to sign in)</span><input name="username" autocapitalize="off" autocorrect="off" autocomplete="username" required value="${esc(F.username || '')}"></label>
+        <label class="field"><span>Password</span><input name="password" type="password" minlength="6" autocomplete="new-password" required></label>
+        <button class="btn" type="submit">${ic('check')}Email me the code</button>
+      </form><a class="btn light" href="#/login" style="margin-top:10px">Back to sign in</a>`;
+    const f = $('#rf');
+    wireChips(f, (k, v) => { F[k] = v; });
+    let typed = !!F.code, t = 0;
+    const hint = $('#chint');
+    const check = async () => {
+      try {
+        const r = await fetch(REG_BASE + 'register.php?api=check&code=' + encodeURIComponent(f.code.value) + '&name=' + encodeURIComponent(f.company_name.value)).then(x => x.json());
+        if (!typed && r.suggest) f.code.value = r.suggest;
+        const p = typed ? r.problem : null;
+        hint.textContent = p || 'Your shop website: ' + info.host + '/' + f.code.value; hint.className = 'small ' + (p ? 'due' : 'adv');
+      } catch (e) { /* the check is only a help */ }
+    };
+    f.company_name.oninput = () => { if (!typed) { clearTimeout(t); t = setTimeout(check, 450); } };
+    f.code.oninput = () => { f.code.value = f.code.value.toLowerCase().replace(/[^a-z0-9]/g, ''); typed = f.code.value !== ''; clearTimeout(t); t = setTimeout(check, 450); };
+    f.onsubmit = async e => {
+      e.preventDefault();
+      f.querySelectorAll('.err').forEach(x => x.remove());
+      for (const el of f.elements) if (el.name && el.name !== 'password') F[el.name] = el.value.trim();
+      const btn = $('button[type=submit]', f); busy(btn, true, 'Sending the code…');
+      try {
+        const r = await R('start', { ...F, password: f.password.value });
+        F.password = f.password.value;
+        codeStep(r);
+      } catch (err) {
+        const errs = Object.entries(err.errors || {});
+        if (errs.length) errs.forEach(([k, m]) => { const el = f.elements[k]; (el ? el.closest('.field') : f).insertAdjacentHTML(el ? 'beforeend' : 'afterbegin', `<div class="err" style="margin:6px 0 0">${esc(m)}</div>`); });
+        else f.insertAdjacentHTML('afterbegin', `<div class="err">${esc(err.message)}</div>`);
+        (f.querySelector('.err')?.closest('.field') || f).scrollIntoView({ block: 'center', behavior: 'smooth' });
+        busy(btn, false);
+      }
+    };
+  };
+  const codeStep = st => {
+    box.innerHTML = `<h1>Check your email</h1><p class="lead">We sent a 6-digit code to <b>${esc(st.email)}</b>. Look in Spam too.</p>
+      <form id="cf"><label class="field"><span>Code</span><input name="otp" class="otpin" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label>
+        <button class="btn" type="submit">${ic('check')}Verify and create my company</button></form>
+      <button class="btn light" id="resend" style="margin-top:10px">Send a new code</button>
+      <button class="btn light" id="edit" style="margin-top:8px">Change details</button>`;
+    const f = $('#cf'); f.otp.focus();
+    $('#edit').onclick = form;
+    $('#resend').onclick = async () => { const b = $('#resend'); busy(b, true, 'Sending…'); try { await R('resend', { token: st.token }); toast('A new code is on its way'); } catch (e) { toast(e.message); } busy(b, false); };
+    f.onsubmit = async e => {
+      e.preventDefault();
+      $('.err', f)?.remove();
+      const btn = $('button', f); busy(btn, true, 'Setting up your company…');
+      try {
+        const r = await R('verify', { token: st.token, otp: f.otp.value });
+        // the company is ready: sign in to it at once
+        const base = normaliseBase(r.app_site);
+        const lg = await call(base, 'login', { username: r.username, password: F.password, device: navigator.userAgent.slice(0, 100) });
+        shops.push({ base, token: lg.token, shop: lg.shop, user: lg.user, edition: lg.edition, perms: lg.perms, themes: lg.themes, send_lang: lg.send_lang });
+        cur = shops.length - 1; saveShops(); applyLook();
+        toast(r.name + ' is ready · free trial started');
+        go('#/home');
+      } catch (err) {
+        f.insertAdjacentHTML('afterbegin', `<div class="err">${esc(err.message)}</div>`);
+        busy(btn, false);
+      }
+    };
+  };
+  form();
 };
 
 // Dashboard: period filter (default this month) and charts the user can show / hide (saved on this phone).
@@ -1173,7 +1293,7 @@ routes.settings = async () => {
   const main = frame('settings', { back: true, title: 'Settings' });
   const s = S(), themed = s.themes !== false;
   main.innerHTML = `<div class="card" style="display:flex;gap:12px;align-items:center">${logoHtml(s.shop)}<div style="min-width:0"><div class="b">${esc(s.shop.name)}</div>
-      <div class="small muted">${esc(s.user.name)} (${esc(s.user.username)}) · <span class="badge ed">${esc(s.edition.label)}</span></div></div></div>
+      <div class="small muted">${esc(s.user.name)} (${esc(s.user.username)}) · <span class="badge ed">${esc(edLabel(s.edition))}</span></div></div></div>
     <div class="card" id="co"><h2>Company details</h2><div class="spin"></div></div>
     <div class="card"><h2>Look of the app</h2>
       <div class="field"><span>Mode</span>${chipGroup('mode', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], look.mode)}</div>
@@ -1766,6 +1886,7 @@ function route() {
   leaveGuard = null;
   const h = location.hash || '#/home';
   const [name, a, b] = h.replace(/^#\/?/, '').split('/');
+  if (name === 'register') { stack = ['#/login', '#/register']; backing = false; return routes.register(); }
   if (!S() || !S().token) { if (name !== 'login') { location.hash = '#/login'; return; } stack = ['#/login']; backing = false; return routes.login(); }
   if (backing) backing = false;
   else if (name === 'home' || !routes[name]) stack = ['#/home'];

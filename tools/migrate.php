@@ -9,6 +9,8 @@
  *                                         only for a database that already has those changes
  *
  *   --no-backup   skip the backup before applying      --db=NAME   use another database (e.g. a copy to rehearse on)
+ *   Multi-company copy (includes/tenant.php):  --company=CODE  one company      --all-companies  every company, one after another
+ *   (one backup of the whole database first)
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
@@ -21,11 +23,31 @@ require __DIR__ . '/../includes/migrate.php';
 require __DIR__ . '/../includes/backup.php';
 
 $cmd = $args[0] ?? 'up';
+if (!empty($opt['all-companies'])) {
+    if (!multi_company()) { fwrite(STDERR, "ERROR: --all-companies needs MULTI_COMPANY in config/local.php\n"); exit(1); }
+    require_once __DIR__ . '/../includes/companies.php';
+    companies_ready();
+    $codes = array_column(all("SELECT code FROM companies ORDER BY id"), 'code');
+    if ($cmd === 'up' && empty($opt['no-backup']) && $codes) { echo "Backing up " . DB_NAME . " … " . backup_database('manual', 'before_migrate_all') . "\n"; }
+    $fail = 0;
+    foreach ($codes as $code) {
+        tenant_use($code);
+        echo "== $code\n";
+        try {
+            if ($cmd === 'status') { echo '  ' . count(migrations_pending()) . " pending\n"; continue; }
+            if ($cmd !== 'up') throw new RuntimeException('Only status / up work with --all-companies');
+            foreach (migrations_pending() as $v => $m) { printf("  Applying V%03d %s … ", $v, $m['name']); migration_apply($m); echo "done\n"; }
+        } catch (Throwable $e) { $fail++; fwrite(STDERR, "  ERROR ($code): " . $e->getMessage() . "\n"); }
+    }
+    echo count($codes) . " compan" . (count($codes) === 1 ? 'y' : 'ies') . ($fail ? ", $fail failed" : '') . ".\n";
+    exit($fail ? 1 : 0);
+}
+if (multi_company() && tenant() === '') { fwrite(STDERR, "ERROR: many companies here — add --company=CODE or --all-companies\n"); exit(1); }
 try {
     switch ($cmd) {
         case 'status':
             $applied = migrations_applied();
-            echo "Database: " . DB_NAME . "\n";
+            echo "Database: " . DB_NAME . (tenant() !== '' ? ' · company ' . tenant() : '') . "\n";
             foreach (migrations_available() as $v => $m) {
                 $r = $applied[$v] ?? null;
                 printf("  %s  V%03d  %-34s %s\n", $r ? '✔' : '·', $v, $m['name'],

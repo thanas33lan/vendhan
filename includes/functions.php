@@ -477,7 +477,7 @@ function favicon_tags(): string
     if (setting('company_logo', '') !== '' && is_file($logo)) {
         $out = '';
         foreach ([32 => 'icon', 180 => 'apple-touch-icon'] as $size => $rel) {
-            $file = "assets/uploads/favicon-$size.png";
+            $file = UPLOADS_REL . "/favicon-$size.png";
             $abs = APP_ROOT . '/' . $file;
             if (!is_file($abs) || filemtime($abs) < filemtime($logo)) make_square_icon($logo, $abs, $size);
             if (!is_file($abs)) { $out = ''; break; }
@@ -515,10 +515,10 @@ function make_square_icon(string $src, string $dest, int $size): bool
 function delete_company_logo(): void
 {
     foreach (array_unique(LOGO_TYPES) as $ext) {
-        @unlink(APP_ROOT . '/assets/uploads/logo.' . $ext);
+        @unlink(APP_ROOT . '/' . UPLOADS_REL . '/logo.' . $ext);
     }
-    @unlink(APP_ROOT . '/assets/uploads/favicon-32.png');
-    @unlink(APP_ROOT . '/assets/uploads/favicon-180.png');
+    @unlink(APP_ROOT . '/' . UPLOADS_REL . '/favicon-32.png');
+    @unlink(APP_ROOT . '/' . UPLOADS_REL . '/favicon-180.png');
     save_setting('company_logo', '');
 }
 

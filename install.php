@@ -16,6 +16,8 @@
  * "already set up", shows which database it uses, and changes nothing.
  */
 define('LICENCE_NO_GUARD', true);   // the wizard stays open whatever the licence says
+require_once __DIR__ . '/config/config.php';
+if (multi_company()) { http_response_code(404); exit('Companies are set up by registering: ' . BASE_URL . 'register.php'); }
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
 
@@ -36,6 +38,7 @@ $reqs = [
 $reqFail = array_filter($reqs, fn($r) => !$r[1]);
 if (!$reqFail) require_once __DIR__ . '/includes/invoice_pdf.php';   // GST_STATES
 require_once __DIR__ . '/includes/migrate.php';                      // sql_statements(), migrations_*()
+require_once __DIR__ . '/includes/companies.php';                    // shop_fresh_tables()
 
 /** A MySQL connection error as [form field, message a shop owner understands]. */
 function db_error(PDOException $e, string $name, string $host, int $port): array
@@ -140,28 +143,7 @@ if ($reqFail || $dbStep) {
 } else try {
     if (!$setUp) {
         // brand-new (or half-made) database: create every missing table, the built-in roles and the privilege list
-        foreach (sql_statements((string) file_get_contents(__DIR__ . '/config/schema.sql')) as $i => $stmt) {
-            try { db()->exec($stmt); }
-            catch (PDOException $e) { throw new RuntimeException('Creating the tables failed (config/schema.sql, statement ' . ($i + 1) . '): ' . $e->getMessage()); }
-        }
-        if (!migrations_applied()) migrations_baseline();   // schema.sql already contains every migration
-
-        $defaults = [
-            'company_name' => 'My Auto Spares', 'company_address' => '', 'company_phone' => '', 'company_gstin' => '',
-            'company_state' => 'Tamil Nadu', 'company_state_code' => '33', 'country_code' => '91',
-            'invoice_prefix' => 'INV', 'quote_prefix' => 'QT',
-            'invoice_terms' => 'Goods once sold will not be taken back. Warranty as per manufacturer.',
-            'bank_details' => '', 'low_stock_only_active' => '1',
-            'service_msg_oil'     => "Hello {name}, your vehicle {vehicle} is due for an ENGINE OIL change on {due}. Please visit {company}. Call {phone}.",
-            'service_msg_battery' => "Hello {name}, the BATTERY on your vehicle {vehicle} is due for a check-up around {due}. Visit {company} for a free test. Call {phone}.",
-            'service_msg_tyre'    => "Hello {name}, TYRE rotation / check for your vehicle {vehicle} is due on {due}. Visit {company}. Call {phone}.",
-            'service_msg_general' => "Hello {name}, your vehicle {vehicle} is due for service on {due}. Please visit {company}. Call {phone}.",
-            'due_msg'             => "Hello {name}, this is a gentle reminder from {company}. Your pending balance is Rs.{amount}. Kindly clear it at your convenience. Thank you!",
-        ];
-        foreach ($defaults as $k => $v) q("INSERT IGNORE INTO settings (k, v) VALUES (?, ?)", [$k, $v]);
-        foreach (['Rent', 'Salary', 'Electricity', 'Transport', 'Tea / Food', 'Stationery', 'Repairs', 'Misc'] as $cat) {
-            q("INSERT IGNORE INTO expense_categories (name) VALUES (?)", [$cat]);
-        }
+        shop_fresh_tables();
     } elseif ($pending = migrations_pending()) {
         $dbNote = count($pending) . ' database update(s) pending — run: php tools/migrate.php';
     }

@@ -304,3 +304,16 @@ svg.i.sm { width: 16px; height: 16px; }
 .draftnote { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--brand-soft); box-shadow: none; font-size: 13px; }
 .draftnote .grow { flex: 1; min-width: 0; }
 .draftnote .btn { width: auto; padding: 8px 14px; }
+
+/* ---------- 1.7: register a new business, trial-over lock screen */
+.reg-link { margin-top: 12px; }
+.codebox { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 12px; background: var(--card); padding-left: 12px; overflow: hidden; }
+.codebox:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+.codebox em { font-style: normal; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.field .codebox input { border: 0; box-shadow: none; padding-left: 2px; min-width: 0; }
+input.otpin { font-size: 26px; letter-spacing: .35em; text-align: center; }
+.lockscr { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: grid; place-items: center; padding: 24px; }
+.lockbox { width: 100%; max-width: 380px; text-align: center; }
+.lockbox .lk-ico { width: 84px; height: 84px; margin: 0 auto 14px; border-radius: 24px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand); }
+.lockbox .lk-ico svg.i { width: 40px; height: 40px; }
+.lockbox h2 { margin: 0 0 8px; } .lockbox p { color: var(--muted); margin: 0 0 18px; }

@@ -92,7 +92,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 $canonical = LOGO_TYPES[$ext];
                 delete_company_logo();
-                $dest = 'assets/uploads/logo.' . $canonical;
+                $dest = UPLOADS_REL . '/logo.' . $canonical;
                 if (move_uploaded_file($up['tmp_name'], APP_ROOT . '/' . $dest)) {
                     @chmod(APP_ROOT . '/' . $dest, 0644);
                     save_setting('company_logo', $dest);
@@ -112,7 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $msg = 'Signature not saved — use a PNG/JPG image under 2 MB.'; $type = 'danger';
             } else {
                 $old = (string) setting('company_signature', '');
-                $dest = 'assets/uploads/signature.' . LOGO_TYPES[$ext];
+                $dest = UPLOADS_REL . '/signature.' . LOGO_TYPES[$ext];
                 if ($old !== '' && $old !== $dest) @unlink(APP_ROOT . '/' . $old);
                 if (move_uploaded_file($sg['tmp_name'], APP_ROOT . '/' . $dest)) {
                     @chmod(APP_ROOT . '/' . $dest, 0644);
@@ -129,7 +129,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         save_setting('company_signature', '');
         flash('Signature removed.');
     } elseif ($act === 'payqr_remove') {
-        @unlink(APP_ROOT . '/assets/uploads/payqr.png');
+        @unlink(APP_ROOT . '/' . UPLOADS_REL . '/payqr.png');
         save_setting('company_payqr', '');
         save_setting('pdf_settings_ts', (string) time());
         flash('Payment QR removed.');

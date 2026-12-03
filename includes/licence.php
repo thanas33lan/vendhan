@@ -178,14 +178,31 @@ function licence_state(bool $fresh = false): array
         }
         $start = strtotime((string) setting('demo_started_at', ''));
         if (!$start) { save_setting('demo_started_at', date('Y-m-d H:i:s')); $start = time(); }
-        $left = (int) ceil(DEMO_MINUTES - (time() - $start) / 60);
+        $mins = multi_company() ? trial_days() * 1440 : DEMO_MINUTES;   // a registered company: a free trial of some days
+        $left = (int) ceil($mins - (time() - $start) / 60);
         $st['status'] = $left > 0 ? 'demo' : 'expired';
         $st['locked'] = $left <= 0;
         $st['left'] = max(0, $left);
+        if (multi_company()) {
+            $st['left_days'] = (int) ceil(max(0, $left) / 1440);
+            // the mobile app is not limited during the trial (user, 2026-12-03); the website keeps the Demo limits
+            if (!$st['locked'] && defined('MOBILE_API')) $st['edition'] = 'premium';
+        }
     } catch (PDOException $e) {
         // no database / tables yet: the setup wizard handles it
     }
     return $st;
+}
+
+/** Free trial of a company registered on a multi-company copy: TRIAL_DAYS (local.php), else 14 days. */
+function trial_days(): int { return defined('TRIAL_DAYS') ? max(1, (int) TRIAL_DAYS) : 14; }
+
+/** "3 days" / "1 day" / "42 minutes" left of the trial or demo. */
+function demo_left_text(?array $s = null): string
+{
+    $s ??= licence_state();
+    if (isset($s['left_days'])) return $s['left_days'] . ' day' . ($s['left_days'] === 1 ? '' : 's');
+    return $s['left'] . ' minute' . ($s['left'] === 1 ? '' : 's');
 }
 
 function edition(): string { return licence_state()['edition']; }
@@ -254,6 +271,7 @@ function need_feature(string $feature, string $label): void
 function demo_badge_text(): string
 {
     $s = licence_state();
+    if (isset($s['left_days'])) return 'Free trial · ' . demo_left_text($s) . ' left';
     return 'Demo version' . ($s['left'] !== null ? ' · ' . $s['left'] . ' min left' : '');
 }
 
@@ -297,7 +315,7 @@ const DEMO_KEEP_TABLES = ['schema_migrations', 'users', 'settings', 'permissions
  */
 function demo_wipe_if_due(bool $force = false): int
 {
-    if (licence_is_server() || setting('demo_wipe') !== '1' || setting('licence_token', '') !== '') return 0;
+    if (multi_company() || licence_is_server() || setting('demo_wipe') !== '1' || setting('licence_token', '') !== '') return 0;   // never on a shared database
     if (!$force && setting('demo_wiped_on') === today()) return 0;
     if (!(int) scalar("SELECT GET_LOCK(?, 0)", ['demo_wipe_' . DB_NAME])) return 0;   // another request is doing it
     try {
@@ -325,10 +343,12 @@ function licence_lock_page(array $s): never
     $accept = $_SERVER['HTTP_ACCEPT'] ?? '';
     if (str_contains($accept, 'application/json') || str_contains($_SERVER['SCRIPT_NAME'] ?? '', '/api/')) {
         header('Content-Type: application/json');
-        exit(json_encode(['ok' => false, 'error' => 'Licence invalid — enter a licence key at ' . url('activate.php')]));
+        $act = licence_self_url() . 'activate.php';
+        exit(json_encode(['ok' => false, 'locked' => true, 'activate_url' => $act,
+            'error' => ($s['status'] === 'expired' && multi_company() ? 'Your free trial is over.' : 'Licence invalid.') . ' Enter a licence key on the website: ' . $act]));
     }
     $why = match ($s['status']) {
-        'expired' => 'The demo period of ' . DEMO_MINUTES . ' minutes is over.',
+        'expired' => multi_company() ? 'The free trial of ' . trial_days() . ' days is over.' : 'The demo period of ' . DEMO_MINUTES . ' minutes is over.',
         'revoked' => 'The licence of this copy has been cancelled.',
         default   => 'The licence of this copy is not valid.',
     };

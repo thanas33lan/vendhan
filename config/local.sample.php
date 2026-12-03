@@ -34,3 +34,16 @@ defined('ANTHROPIC_API_KEY') || define('ANTHROPIC_API_KEY', '');
 // defined('SUPPORT_SERVER_URL') || define('SUPPORT_SERVER_URL', 'https://<licence server>/');
 // ONLY on the licence server itself (never on a customer's copy): the secret that signs licences.
 // defined('LICENCE_SIGN_SECRET') || define('LICENCE_SIGN_SECRET', '<base64 secret key>');
+
+// ---- Many companies on one copy and one database (billora.codewemedia.com — includes/tenant.php)
+// Companies register at register.php (website) or in the app; each lives at https://<host>/<code>/ with its own tables (c_<code>_…).
+// defined('MULTI_COMPANY') || define('MULTI_COMPANY', true);
+// defined('TRIAL_DAYS') || define('TRIAL_DAYS', 14);                 // free trial of a new company, then the website and app lock
+// defined('BILL_STORAGE_BASE') || define('BILL_STORAGE_BASE', '/home/<user>/vendhan-data/billora/bill-photos');   // + /c/<code>
+// Email for registration codes. Without MAIL_SMTP_HOST PHP mail() is used.
+// defined('MAIL_FROM') || define('MAIL_FROM', 'no-reply@codewemedia.com');
+// defined('MAIL_FROM_NAME') || define('MAIL_FROM_NAME', 'Billora');
+// defined('MAIL_SMTP_HOST') || define('MAIL_SMTP_HOST', 'smtp.hostinger.com');
+// defined('MAIL_SMTP_PORT') || define('MAIL_SMTP_PORT', 465);
+// defined('MAIL_SMTP_USER') || define('MAIL_SMTP_USER', 'no-reply@codewemedia.com');
+// defined('MAIL_SMTP_PASS') || define('MAIL_SMTP_PASS', '<mailbox password>');

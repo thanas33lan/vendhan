@@ -7,4 +7,15 @@ DirectoryIndex index.php
 
 <IfModule mod_rewrite.c>
   RewriteEngine On
+  # Many companies on one copy (MULTI_COMPANY in config/local.php, includes/tenant.php): /<code>/x serves x.
+  # PHP reads <code> from REQUEST_URI. Only paths that are not real files / folders are mapped.
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule ^([a-z0-9]{3,20})$ %{REQUEST_URI}/ [R=301,L]
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule ^([a-z0-9]{3,20})/$ index.php [L]
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule ^([a-z0-9]{3,20})/(.+)$ $2 [L]
 </IfModule>

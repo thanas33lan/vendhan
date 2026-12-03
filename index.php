@@ -5,6 +5,10 @@
  * The billing software itself is at admin/ (sign in via login.php).
  */
 require_once __DIR__ . '/includes/functions.php';
+if (multi_company() && TENANT === '') {   // many companies on this copy: the root is the product page (index.html), else Register
+    if (is_file(__DIR__ . '/index.html')) { header('Content-Type: text/html; charset=utf-8'); readfile(__DIR__ . '/index.html'); exit; }
+    redirect('register.php');
+}
 require_once __DIR__ . '/includes/site.php';
 require_once __DIR__ . '/includes/licence.php';
 licence_guard();   // demo time over / licence invalid: "Site under construction"

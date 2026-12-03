@@ -1,0 +1,294 @@
+<?php
+/**
+ * Companies of a multi-company copy (includes/tenant.php): registration with an emailed code, setting up a company's
+ * tables, finding a company. Also shop_fresh_tables(), the fresh-shop set-up shared with the installer.
+ *
+ * Central tables (no company prefix — tenant_sql() never renames them):
+ *   companies         one row per registered company: code (its address and table prefix), name, owner, email, status
+ *   company_signups   registrations waiting for the emailed code (expire after SIGNUP_CODE_MINUTES)
+ */
+require_once __DIR__ . '/functions.php';
+require_once __DIR__ . '/migrate.php';
+require_once __DIR__ . '/mailer.php';
+require_once __DIR__ . '/licence.php';   // trial_days()
+
+const SIGNUP_CODE_MINUTES = 30;
+const SIGNUP_CODE_TRIES = 5;
+const SIGNUP_PER_IP_HOUR = 6;
+
+/** Fresh shop in the current database (or company): every table, roles, privileges, the default settings. */
+function shop_fresh_tables(): void
+{
+    foreach (sql_statements((string) file_get_contents(APP_ROOT . '/config/schema.sql')) as $i => $stmt) {
+        try { db()->exec($stmt); }
+        catch (PDOException $e) { throw new RuntimeException('Creating the tables failed (config/schema.sql, statement ' . ($i + 1) . '): ' . $e->getMessage()); }
+    }
+    if (!migrations_applied()) migrations_baseline();   // schema.sql already contains every migration
+    $defaults = [
+        'company_name' => 'My Auto Spares', 'company_address' => '', 'company_phone' => '', 'company_gstin' => '',
+        'company_state' => 'Tamil Nadu', 'company_state_code' => '33', 'country_code' => '91',
+        'invoice_prefix' => 'INV', 'quote_prefix' => 'QT',
+        'invoice_terms' => 'Goods once sold will not be taken back. Warranty as per manufacturer.',
+        'bank_details' => '', 'low_stock_only_active' => '1',
+        'service_msg_oil'     => "Hello {name}, your vehicle {vehicle} is due for an ENGINE OIL change on {due}. Please visit {company}. Call {phone}.",
+        'service_msg_battery' => "Hello {name}, the BATTERY on your vehicle {vehicle} is due for a check-up around {due}. Visit {company} for a free test. Call {phone}.",
+        'service_msg_tyre'    => "Hello {name}, TYRE rotation / check for your vehicle {vehicle} is due on {due}. Visit {company}. Call {phone}.",
+        'service_msg_general' => "Hello {name}, your vehicle {vehicle} is due for service on {due}. Please visit {company}. Call {phone}.",
+        'due_msg'             => "Hello {name}, this is a gentle reminder from {company}. Your pending balance is Rs.{amount}. Kindly clear it at your convenience. Thank you!",
+    ];
+    foreach ($defaults as $k => $v) q("INSERT IGNORE INTO settings (k, v) VALUES (?, ?)", [$k, $v]);
+    foreach (['Rent', 'Salary', 'Electricity', 'Transport', 'Tea / Food', 'Stationery', 'Repairs', 'Misc'] as $cat) {
+        q("INSERT IGNORE INTO expense_categories (name) VALUES (?)", [$cat]);
+    }
+}
+
+/** The central tables (made on first use). */
+function companies_ready(): void
+{
+    static $done = false;
+    if ($done) return;
+    db()->exec("CREATE TABLE IF NOT EXISTS companies (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        code VARCHAR(20) NOT NULL UNIQUE,
+        name VARCHAR(150) NOT NULL,
+        owner_name VARCHAR(100) NOT NULL,
+        email VARCHAR(150) NOT NULL,
+        phone VARCHAR(20) NOT NULL,
+        business_type VARCHAR(20) NOT NULL DEFAULT 'spares',
+        status ENUM('active','closed') NOT NULL DEFAULT 'active',
+        signup_ip VARCHAR(45) NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        KEY (email)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    db()->exec("CREATE TABLE IF NOT EXISTS company_signups (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        token CHAR(32) NOT NULL UNIQUE,
+        email VARCHAR(150) NOT NULL,
+        code VARCHAR(20) NOT NULL,
+        data JSON NOT NULL,
+        otp_hash VARCHAR(255) NOT NULL,
+        tries TINYINT NOT NULL DEFAULT 0,
+        sent_at DATETIME NOT NULL,
+        expires_at DATETIME NOT NULL,
+        done_at DATETIME NULL,
+        ip VARCHAR(45) NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        KEY (email), KEY (ip, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    $done = true;
+}
+
+/** "Sri Murugan Stores" → "srimurugan" (a free code, maybe with a number). */
+function company_code_suggest(string $name): string
+{
+    $base = substr(preg_replace('/[^a-z0-9]/', '', strtolower($name)), 0, 16);
+    if (strlen($base) < 3) $base = 'shop' . $base;
+    $c = $base;
+    for ($i = 2; company_code_problem($c) !== null && $i < 500; $i++) $c = substr($base, 0, 16) . $i;
+    return $c;
+}
+
+/** Why this code cannot be used, or null. */
+function company_code_problem(string $code): ?string
+{
+    if (!preg_match(TENANT_CODE_RE, $code)) return 'Use 3–20 small letters or numbers, no spaces.';
+    if (in_array($code, TENANT_RESERVED, true)) return 'This code is reserved. Choose another.';
+    companies_ready();
+    if (scalar("SELECT 1 FROM companies WHERE code = ?", [$code])) return 'This code is taken. Choose another.';
+    if (scalar("SELECT 1 FROM company_signups WHERE code = ? AND done_at IS NULL AND expires_at > NOW()", [$code])) return 'Someone is registering this code right now. Choose another.';
+    return null;
+}
+
+function client_ip(): string { return substr((string) ($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45); }
+
+/** Address of a company's pages: https://billora.example.com/<code>/ */
+function company_url(string $code, string $path = ''): string
+{
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+    $host = (string) ($_SERVER['HTTP_HOST'] ?? (defined('COMPANY_HOST') ? COMPANY_HOST : 'localhost'));
+    return ($https || PHP_SAPI === 'cli' ? 'https' : 'http') . '://' . $host . BASE_URL . $code . '/' . ltrim($path, '/');
+}
+
+/**
+ * Step 1: check the form, keep it waiting and email a 6-digit code.
+ * Returns ['ok' => true, 'token' => …, 'email' => …] or ['ok' => false, 'errors' => [field => message]].
+ */
+function signup_start(array $in): array
+{
+    companies_ready();
+    $f = [];
+    foreach (['company_name', 'owner_name', 'email', 'phone', 'code', 'username', 'password', 'business_type', 'state_code', 'gstin'] as $k) {
+        $f[$k] = trim((string) ($in[$k] ?? ''));
+    }
+    $f['email'] = strtolower($f['email']);
+    $f['code'] = strtolower($f['code']);
+    $f['gstin'] = strtoupper(str_replace(' ', '', $f['gstin']));
+    $f['phone'] = preg_replace('/[^\d+]/', '', $f['phone']);
+    $err = [];
+    if ($f['company_name'] === '' || mb_strlen($f['company_name']) > 150) $err['company_name'] = 'Enter your company or shop name.';
+    if ($f['owner_name'] === '' || mb_strlen($f['owner_name']) > 100) $err['owner_name'] = 'Enter your name.';
+    if (!filter_var($f['email'], FILTER_VALIDATE_EMAIL)) $err['email'] = 'Enter a working email address — the code is sent there.';
+    if (!preg_match('/^\+?\d{10,13}$/', $f['phone'])) $err['phone'] = 'Enter a 10-digit mobile number.';
+    if ($f['code'] === '') $f['code'] = company_code_suggest($f['company_name']);
+    if ($p = company_code_problem($f['code'])) $err['code'] = $p;
+    if (!preg_match('/^[A-Za-z0-9._-]{3,30}$/', $f['username'])) $err['username'] = '3–30 letters or numbers, no spaces.';
+    if (strlen($f['password']) < 6) $err['password'] = 'Use at least 6 characters.';
+    if (!isset(BUSINESS_TYPES[$f['business_type']])) $f['business_type'] = 'spares';
+    require_once __DIR__ . '/invoice_pdf.php';   // GST_STATES
+    if (!isset(GST_STATES[$f['state_code']])) $err['state_code'] = 'Choose your state.';
+    if ($f['gstin'] !== '') {
+        if (!preg_match('/^\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/', $f['gstin'])) $err['gstin'] = 'GSTIN has 15 characters, like 33ABCDE1234F1Z5.';
+        elseif (substr($f['gstin'], 0, 2) !== $f['state_code']) $err['gstin'] = 'This GSTIN belongs to state code ' . substr($f['gstin'], 0, 2) . ' — check the state.';
+    }
+    if ($err) return ['ok' => false, 'errors' => $err];
+    if ((int) scalar("SELECT COUNT(*) FROM company_signups WHERE ip = ? AND created_at > NOW() - INTERVAL 1 HOUR", [client_ip()]) >= SIGNUP_PER_IP_HOUR) {
+        return ['ok' => false, 'errors' => ['_' => 'Too many registrations from this network. Try again in an hour.']];
+    }
+    $otp = (string) random_int(100000, 999999);
+    $token = bin2hex(random_bytes(16));
+    $data = $f; $data['password'] = password_hash($f['password'], PASSWORD_DEFAULT);
+    insert('company_signups', ['token' => $token, 'email' => $f['email'], 'code' => $f['code'], 'data' => json_encode($data, JSON_UNESCAPED_UNICODE),
+        'otp_hash' => password_hash($otp, PASSWORD_DEFAULT), 'sent_at' => date('Y-m-d H:i:s'),
+        'expires_at' => date('Y-m-d H:i:s', time() + SIGNUP_CODE_MINUTES * 60), 'ip' => client_ip()]);
+    if (!signup_mail($f['email'], $f['owner_name'], $f['company_name'], $otp)) {
+        q("DELETE FROM company_signups WHERE token = ?", [$token]);
+        return ['ok' => false, 'errors' => ['email' => 'The code could not be emailed. Check the address or try again later.']];
+    }
+    return ['ok' => true, 'token' => $token, 'email' => $f['email'], 'code' => $f['code']];
+}
+
+function signup_mail(string $email, string $owner, string $company, string $otp): bool
+{
+    return send_mail($email, "$otp is your " . APP_NAME . ' code',
+        "Hello $owner,\n\nYour code to finish registering $company on " . APP_NAME . " is:\n\n    $otp\n\n"
+        . 'It works for ' . SIGNUP_CODE_MINUTES . " minutes. If you did not ask for it, ignore this email.\n\n— " . APP_NAME);
+}
+
+/** A waiting registration by its token (not finished, not expired), or null. */
+function signup_get(string $token): ?array
+{
+    companies_ready();
+    $s = one("SELECT * FROM company_signups WHERE token = ? AND done_at IS NULL AND expires_at > NOW()", [$token]);
+    return $s ?: null;
+}
+
+/** Send a new code (at most once a minute). */
+function signup_resend(string $token): array
+{
+    $s = signup_get($token);
+    if (!$s) return ['ok' => false, 'error' => 'This registration has expired. Please fill in the form again.'];
+    if (strtotime($s['sent_at']) > time() - 60) return ['ok' => false, 'error' => 'Please wait a minute before asking for a new code.'];
+    $d = json_decode($s['data'], true);
+    $otp = (string) random_int(100000, 999999);
+    q("UPDATE company_signups SET otp_hash = ?, tries = 0, sent_at = NOW(), expires_at = ? WHERE id = ?",
+        [password_hash($otp, PASSWORD_DEFAULT), date('Y-m-d H:i:s', time() + SIGNUP_CODE_MINUTES * 60), $s['id']]);
+    return signup_mail($s['email'], $d['owner_name'], $d['company_name'], $otp) ? ['ok' => true] : ['ok' => false, 'error' => 'The code could not be emailed. Try again later.'];
+}
+
+/**
+ * Step 2: the emailed code → the company is made (tables, settings, owner login, free trial).
+ * Returns ['ok' => true, 'company' => code, 'username' => …, 'url' => …] or ['ok' => false, 'error' => …].
+ */
+function signup_verify(string $token, string $otp): array
+{
+    $s = signup_get($token);
+    if (!$s) return ['ok' => false, 'error' => 'This registration has expired. Please fill in the form again.'];
+    if ($s['tries'] >= SIGNUP_CODE_TRIES) return ['ok' => false, 'error' => 'Too many wrong codes. Ask for a new code.'];
+    if (!password_verify(preg_replace('/\D/', '', $otp), $s['otp_hash'])) {
+        q("UPDATE company_signups SET tries = tries + 1 WHERE id = ?", [$s['id']]);
+        $left = SIGNUP_CODE_TRIES - $s['tries'] - 1;
+        return ['ok' => false, 'error' => 'Wrong code.' . ($left > 0 ? " $left tries left." : ' Ask for a new code.')];
+    }
+    $d = json_decode($s['data'], true);
+    if (scalar("SELECT 1 FROM companies WHERE code = ?", [$d['code']])) return ['ok' => false, 'error' => 'This company code was taken meanwhile. Please register again with another code.'];
+    // claim the code first: a second click / request cannot make the same company twice
+    $n = q("UPDATE company_signups SET done_at = NOW() WHERE id = ? AND done_at IS NULL", [$s['id']])->rowCount();
+    if ($n !== 1) return ['ok' => false, 'error' => 'This registration is already finished.'];
+    try {
+        company_create($d);
+    } catch (Throwable $e) {
+        error_log('company_create ' . $d['code'] . ': ' . $e->getMessage());
+        q("UPDATE company_signups SET done_at = NULL WHERE id = ?", [$s['id']]);
+        return ['ok' => false, 'error' => 'Setting up your company failed. Please try again in a minute. (' . $e->getMessage() . ')'];
+    }
+    send_mail($d['email'], 'Welcome to ' . APP_NAME . ' — ' . $d['company_name'],
+        "Hello {$d['owner_name']},\n\n{$d['company_name']} is ready. Your free trial runs for " . trial_days() . " days.\n\n"
+        . "Website:  " . company_url($d['code'], 'admin/login.php') . "\nUsername: {$d['username']}\n\n"
+        . "Mobile app: sign in with\n  Shop website: " . preg_replace('#^https?://#', '', rtrim(company_url($d['code']), '/')) . "\n  Username: {$d['username']}\n\n"
+        . "Keep this email — it has your company's address.\n\n— " . APP_NAME);
+    return ['ok' => true, 'company' => $d['code'], 'name' => $d['company_name'], 'username' => $d['username'],
+            'url' => company_url($d['code'], 'admin/login.php'), 'app_site' => preg_replace('#^https?://#', '', rtrim(company_url($d['code']), '/'))];
+}
+
+/** Make the company: its tables (c_<code>_…), settings, owner login and folders. Undone completely when anything fails. */
+function company_create(array $d): void
+{
+    companies_ready();
+    $code = $d['code'];
+    $was = tenant();
+    tenant_use($code);
+    try {
+        shop_fresh_tables();
+        require_once __DIR__ . '/invoice_pdf.php';   // GST_STATES
+        $state = GST_STATES[$d['state_code']] ?? throw new InvalidArgumentException('Unknown state code ' . $d['state_code']);
+        $prefix = strtoupper(substr(preg_replace('/[^A-Za-z]/', '', initials_of($d['company_name'])), 0, 4)) ?: 'INV';
+        foreach (['company_name' => $d['company_name'], 'company_phone' => $d['phone'], 'company_email' => $d['email'],
+                  'company_state_code' => $d['state_code'], 'company_state' => $state, 'company_gstin' => $d['gstin'],
+                  'invoice_prefix' => strlen($prefix) >= 2 ? $prefix : 'INV', 'business_type' => $d['business_type'],
+                  'setup_shop_done' => '1', 'setup_edition_done' => '1', 'demo_started_at' => date('Y-m-d H:i:s'),
+                  'pdf_settings_ts' => (string) time()] as $k => $v) save_setting($k, (string) $v);
+        save_setting('item_code_prefix', substr(strlen($prefix) >= 2 ? $prefix : 'INV', 0, 4));
+        apply_business_defaults($d['business_type']);
+        insert('users', ['name' => $d['owner_name'], 'username' => $d['username'], 'password_hash' => $d['password'], 'role' => 'admin']);
+        foreach (['assets/uploads/c/' . $code, 'bills/c/' . $code] as $dir) if (!is_dir(APP_ROOT . '/' . $dir)) @mkdir(APP_ROOT . '/' . $dir, 0775, true);
+        tenant_use_none($was);
+        insert('companies', ['code' => $code, 'name' => mb_substr($d['company_name'], 0, 150), 'owner_name' => mb_substr($d['owner_name'], 0, 100),
+            'email' => $d['email'], 'phone' => $d['phone'], 'business_type' => $d['business_type'], 'signup_ip' => client_ip()]);
+    } catch (Throwable $e) {
+        tenant_use_none($was);
+        company_drop_tables($code);
+        foreach (['assets/uploads/c/' . $code, 'bills/c/' . $code] as $dir) @rmdir(APP_ROOT . '/' . $dir);   // only if still empty
+        throw $e;
+    }
+}
+
+/** Back to the company before (or none). */
+function tenant_use_none(string $was): void
+{
+    if ($was !== '') { tenant_use($was); return; }
+    tenant('');
+    settings_cache(true);
+}
+
+/** Every table of a company — only for undoing a failed set-up (and tests). */
+function company_drop_tables(string $code): int
+{
+    if (!preg_match(TENANT_CODE_RE, $code)) return 0;
+    $like = 'c\\_' . $code . '\\_%';
+    $tables = array_column(all("SELECT table_name AS t FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name LIKE ?", [$like]), 't');
+    db()->exec("SET FOREIGN_KEY_CHECKS = 0");
+    foreach ($tables as $t) db()->exec('DROP TABLE IF EXISTS `' . str_replace('`', '', $t) . '`');
+    db()->exec("SET FOREIGN_KEY_CHECKS = 1");
+    return count($tables);
+}
+
+/** "Sri Murugan Stores" → "SMS" */
+function initials_of(string $name): string
+{
+    $out = '';
+    foreach (preg_split('/\s+/', trim($name)) as $w) if ($w !== '' && ctype_alpha($w[0])) $out .= $w[0];
+    return strtoupper($out);
+}
+
+/** Email the sign-in links of every company registered with this address (the answer never says whether there are any). */
+function companies_mail_links(string $email): void
+{
+    companies_ready();
+    $email = strtolower(trim($email));
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) return;
+    $rows = all("SELECT code, name FROM companies WHERE email = ? AND status = 'active' ORDER BY id", [$email]);
+    if (!$rows) return;
+    $lines = array_map(fn($r) => "{$r['name']}\n  Website: " . company_url($r['code'], 'admin/login.php')
+        . "\n  Mobile app shop website: " . preg_replace('#^https?://#', '', rtrim(company_url($r['code']), '/')), $rows);
+    send_mail($email, 'Your ' . APP_NAME . ' sign-in links', "Hello,\n\nHere are your companies on " . APP_NAME . ":\n\n" . implode("\n\n", $lines) . "\n\n— " . APP_NAME);
+}

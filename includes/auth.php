@@ -5,7 +5,7 @@ require_once __DIR__ . '/db.php';
 if (session_status() === PHP_SESSION_NONE && PHP_SAPI !== 'cli' && !defined('MOBILE_API')) {
     // One cookie per copy of the app: two copies on the same server (e.g. a test copy next to the shop's) must never
     // share a login. The cookie is limited to this copy's folder and named after it.
-    session_name('VBS' . substr(md5(APP_ROOT), 0, 10));
+    session_name('VBS' . substr(md5(APP_ROOT . TENANT), 0, 10));   // each company of a multi-company copy: its own cookie
     session_set_cookie_params(['path' => BASE_URL, 'httponly' => true, 'samesite' => 'Lax']);
     session_start();
 }
@@ -17,7 +17,7 @@ licence_guard();
 /** Which database a login belongs to: a session made on one database is not valid after switching to another. */
 function session_db_key(): string
 {
-    return DB_HOST . ':' . DB_PORT . '/' . DB_NAME;
+    return DB_HOST . ':' . DB_PORT . '/' . DB_NAME . (tenant_prefix() !== '' ? '/' . tenant_prefix() : '');
 }
 
 function current_user(): ?array

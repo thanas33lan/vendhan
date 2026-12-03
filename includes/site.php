@@ -13,7 +13,7 @@
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/functions.php';
 
-const SITE_UPLOAD_DIR = 'assets/uploads/site';
+const SITE_UPLOAD_DIR = UPLOADS_REL . '/site';
 const SITE_ART_DIR    = 'assets/site/img';
 
 /** Sections of the page in their default order: key => [admin label, icon]. */

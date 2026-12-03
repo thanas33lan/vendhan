@@ -6,6 +6,16 @@
 if (is_file(__DIR__ . '/local.php')) {
     require_once __DIR__ . '/local.php';
 }
+// Many companies on one copy (billora.codewemedia.com): MULTI_COMPANY in local.php — see includes/tenant.php.
+require_once dirname(__DIR__) . '/includes/tenant.php';
+define('TENANT', tenant_detect());
+if (TENANT !== '') {   // each company's files in their own folders
+    defined('INVOICE_PDF_DIR') || define('INVOICE_PDF_DIR', dirname(__DIR__) . '/bills/c/' . TENANT);
+    defined('BILL_STORAGE_DIR') || define('BILL_STORAGE_DIR', rtrim(defined('BILL_STORAGE_BASE') ? BILL_STORAGE_BASE : '/var/lib/vendhan/bills', '/') . '/c/' . TENANT);
+}
+/** Uploaded logo, signature, QR and website pictures: relative to the app folder (and to BASE_URL). */
+define('UPLOADS_REL', TENANT !== '' ? 'assets/uploads/c/' . TENANT : 'assets/uploads');
+
 foreach ([
     'DB_HOST' => 'localhost', 'DB_PORT' => 3306, 'DB_NAME' => 'billing',   // tests define DB_NAME first; the installer writes the real one to config/local.php
     'DB_USER' => 'root', 'DB_PASS' => '',
@@ -32,12 +42,15 @@ if (defined('VENDHAN_BASE_URL')) {
     $appRoot = str_replace('\\', '/', APP_ROOT);
     if ($docRoot && str_starts_with($appRoot, $docRoot)) {
         $sub = trim(substr($appRoot, strlen($docRoot)), '/');
-        define('BASE_URL', $sub === '' ? '/' : '/' . $sub . '/');
+        $base = $sub === '' ? '/' : '/' . $sub . '/';
     } else {
         // Last resort: assume folder name under web root.
-        define('BASE_URL', '/' . basename($appRoot) . '/');
+        $base = '/' . basename($appRoot) . '/';
     }
+    define('BASE_URL', $base . (TENANT !== '' && PHP_SAPI !== 'cli' ? TENANT . '/' : ''));   // a company's pages live under /<code>/
+    unset($base);
 }
+tenant_gate();   // multi-company copy, no company in the address: only the landing / register / sign-in pages
 
 define('APP_NAME', 'Billora');   // only until the shop name is set (installer / Settings) — no brand name on a new site
 

@@ -83,8 +83,11 @@ function licence_json_block(): void
 {
     $s = licence_state();
     if (!$s['locked']) return;
-    fail($s['status'] === 'expired' ? 'The demo time is over. Enter a licence key on the website to continue.'
-                                    : 'The licence of this shop is not active. Open the website to sort it out.', 423);
+    // the app shows a lock screen with a button that opens the activation page in the phone's browser
+    out(['ok' => false, 'locked' => true, 'activate_url' => self_base() . 'activate.php',
+         'error' => $s['status'] === 'expired' ? (multi_company() ? 'Your ' . trial_days() . '-day free trial is over. Enter a licence key on the website to continue — your data is kept.'
+                                                                  : 'The demo time is over. Enter a licence key on the website to continue.')
+                                               : 'The licence of this shop is not active. Open the website to sort it out.'], 423);
 }
 
 /** Who the token belongs to; sets the "session" for can() / current_user(). */
@@ -125,7 +128,8 @@ function session_info(array $u): array
         'ok'      => true,
         'shop'    => shop_info(),
         'user'    => ['name' => $u['name'], 'username' => $u['username'], 'role' => $u['role']],
-        'edition' => ['code' => $s['edition'], 'label' => edition_label(), 'demo_left' => $s['edition'] === 'demo' ? $s['left'] : null],
+        'edition' => ['code' => $s['edition'], 'label' => edition_label(), 'demo_left' => $s['edition'] === 'demo' ? $s['left'] : null,
+                      'trial_days_left' => $s['status'] === 'demo' && isset($s['left_days']) ? $s['left_days'] : null],
         'themes'  => edition_has('themes'),
         'send_lang' => ['def' => send_lang_default(), 'ask' => send_lang_ask(), 'can_edit' => can('settings.company')],
         'perms'   => $perms,
@@ -934,7 +938,7 @@ try {
         if (@getimagesizefromstring($bytes) === false) fail('That file is not a picture.');
         $ext = LOGO_TYPES[$m[1]] ?? 'png';
         delete_company_logo();
-        $dest = 'assets/uploads/logo.' . $ext;
+        $dest = UPLOADS_REL . '/logo.' . $ext;
         if (@file_put_contents(APP_ROOT . '/' . $dest, $bytes) === false) fail('The logo could not be saved on the server (assets/uploads not writable).', 500);
         @chmod(APP_ROOT . '/' . $dest, 0644);
         save_setting('company_logo', $dest);

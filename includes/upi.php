@@ -13,7 +13,7 @@ use chillerlan\QRCode\QROptions;
 require_once APP_ROOT . '/vendor/autoload.php';
 
 const UPI_ID_PATTERN = '/^[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9]{1,63}$/';
-const PAYQR_FILE = 'assets/uploads/payqr.png';   // uploaded payment QR (from GPay / bank), always stored as PNG
+const PAYQR_FILE = UPLOADS_REL . '/payqr.png';   // uploaded payment QR (from GPay / bank), always stored as PNG
 
 /** Absolute path of the uploaded payment QR image, or null. */
 function payqr_abs(): ?string
