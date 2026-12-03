@@ -17,10 +17,11 @@ function customers_sql(): string
 {
     return "SELECT c.id, c.name, c.legal_name, c.customer_type, c.phone, c.whatsapp, c.gstin, c.address, c.state_code, c.opening_balance,
         ROUND(c.opening_balance + COALESCE(i.billed, 0) - COALESCE(i.paid, 0) - COALESCE(p.paid, 0) - COALESCE(g.goods, 0) - COALESCE(cn.cn, 0), 2) AS balance,
-        COALESCE(i.n, 0) AS bills, i.last_bill
+        COALESCE(i.n, 0) AS bills, i.last_bill,
+        GREATEST(COALESCE(i.last_bill, '1000-01-01'), COALESCE(p.last_paid, '1000-01-01'), DATE(c.created_at)) AS last_activity   -- newest bill / payment / added
     FROM customers c
     LEFT JOIN (SELECT customer_id, SUM(total) billed, SUM(paid_amount) paid, COUNT(*) n, MAX(invoice_date) last_bill FROM invoices GROUP BY customer_id) i ON i.customer_id = c.id
-    LEFT JOIN (SELECT customer_id, SUM(amount) paid FROM customer_payments GROUP BY customer_id) p ON p.customer_id = c.id
+    LEFT JOIN (SELECT customer_id, SUM(amount) paid, MAX(paid_on) last_paid FROM customer_payments GROUP BY customer_id) p ON p.customer_id = c.id
     LEFT JOIN (SELECT customer_id, SUM(total) goods FROM customer_goods GROUP BY customer_id) g ON g.customer_id = c.id
     " . credit_notes_join_sql();
 }
@@ -30,10 +31,11 @@ function suppliers_sql(): string
 {
     return "SELECT s.id, s.name, s.phone, s.gstin, s.address,
         ROUND(s.opening_balance + COALESCE(p.tot, 0) - COALESCE(sp.paid, 0) - COALESCE(r.ret, 0) - COALESCE(g.took, 0), 2) AS balance,
-        COALESCE(p.tot, 0) AS purchased, COALESCE(p.n, 0) AS bills, p.last_bill
+        COALESCE(p.tot, 0) AS purchased, COALESCE(p.n, 0) AS bills, p.last_bill,
+        GREATEST(COALESCE(p.last_bill, '1000-01-01'), COALESCE(sp.last_paid, '1000-01-01'), DATE(s.created_at)) AS last_activity   -- newest purchase / payment / added
     FROM suppliers s
     LEFT JOIN (SELECT supplier_id, SUM(total) tot, COUNT(*) n, MAX(bill_date) last_bill FROM purchases GROUP BY supplier_id) p ON p.supplier_id = s.id
-    LEFT JOIN (SELECT supplier_id, SUM(amount) paid FROM supplier_payments GROUP BY supplier_id) sp ON sp.supplier_id = s.id
+    LEFT JOIN (SELECT supplier_id, SUM(amount) paid, MAX(paid_on) last_paid FROM supplier_payments GROUP BY supplier_id) sp ON sp.supplier_id = s.id
     LEFT JOIN (SELECT supplier_id, SUM(total) ret FROM purchase_returns GROUP BY supplier_id) r ON r.supplier_id = s.id
     LEFT JOIN (SELECT supplier_id, SUM(total) took FROM supplier_goods GROUP BY supplier_id) g ON g.supplier_id = s.id";
 }

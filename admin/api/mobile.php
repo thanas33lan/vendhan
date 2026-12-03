@@ -491,7 +491,8 @@ try {
     case 'customers':
         mobile_need('customers.view');
         $term = trim((string) in('q'));
-        $sort = in('sort') === 'due' ? 'balance DESC' : 'name';
+        // "Highest due" stays; otherwise the ones with the latest bill / payment come first, old inactive customers last
+        $sort = in('sort') === 'due' ? 'balance DESC, last_activity DESC' : 'last_activity DESC, id DESC';
         if ($term === '') {
             $rows = all("SELECT * FROM (" . customers_sql() . " WHERE c.active = 1) x ORDER BY $sort LIMIT 300");
         } else {
@@ -703,7 +704,8 @@ try {
     case 'suppliers':
         if (!can('suppliers.view')) mobile_need('purchases.view');
         $term = trim((string) in('q'));
-        $sort = in('sort') === 'due' ? 'balance DESC' : (in('sort') === 'bought' ? 'purchased DESC' : 'name');
+        // "We owe most" stays; otherwise the ones with the latest purchase / payment come first, old inactive suppliers last
+        $sort = in('sort') === 'due' ? 'balance DESC, last_activity DESC' : 'last_activity DESC, id DESC';
         $w = "WHERE s.active = 1"; $P = [];
         if ($term !== '') { $w .= " AND (s.name LIKE ? OR s.phone LIKE ? OR s.gstin LIKE ?)"; $P = array_fill(0, 3, "%$term%"); }
         $rows = all("SELECT * FROM (" . suppliers_sql() . " $w) x ORDER BY $sort LIMIT 300", $P);
