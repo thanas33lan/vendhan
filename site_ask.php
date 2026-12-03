@@ -1,7 +1,8 @@
 <?php
 /**
  * Landing page (multi-company copy) → "Ask a question": saves the visitor's questions (JSON POST
- * {questions: [...], captcha_token, captcha, website: honeypot}) into site_questions. They are answered on the licence
+ * {questions: [...], captcha_token, captcha, website: honeypot}) into site_questions. {waiting: [ids]} answers which
+ * of the visitor's sent questions are still waiting (hidden / deleted / answered ones leave their list). They are answered on the licence
  * server (Website Questions) and then shown in the landing FAQ. See includes/site_questions.php.
  */
 require_once __DIR__ . '/config/config.php';
@@ -16,6 +17,20 @@ if (!multi_company() || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') $reply(40
 
 $in = json_decode((string) file_get_contents('php://input'), true);
 if (!is_array($in)) $in = $_POST;
+
+// {waiting: [ids]} — which of the visitor's own sent questions still wait for an answer; the page drops the others
+// (answered ones are in the FAQ; hidden or deleted ones must disappear from the visitor's list too)
+if (isset($in['waiting'])) {
+    $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', (array) $in['waiting']), fn($i) => $i > 0))), 0, 50);
+    if (!$ids) $reply(200, ['ok' => true, 'waiting' => []]);
+    try {
+        $pdo = db();
+        site_questions_ready($pdo);
+        $st = $pdo->prepare("SELECT id FROM site_questions WHERE status = 'new' AND id IN (" . implode(',', array_fill(0, count($ids), '?')) . ")");
+        $st->execute($ids);
+        $reply(200, ['ok' => true, 'waiting' => array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN))]);
+    } catch (Throwable $e) { $reply(500, ['ok' => false]); }   // the page keeps its list as it is
+}
 if (trim((string) ($in['website'] ?? '')) !== '') $reply(200, ['ok' => true, 'ids' => []]);   // a bot filled the hidden field
 
 $qs = [];

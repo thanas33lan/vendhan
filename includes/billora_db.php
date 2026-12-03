@@ -12,8 +12,10 @@ function billora_pdo(?string &$err = null): ?PDO
     if ($pdo) return $pdo;
     if (!defined('BILLORA_DB_NAME') || BILLORA_DB_NAME === '') { $err = 'Add BILLORA_DB_NAME, BILLORA_DB_USER and BILLORA_DB_PASS (the billora copy\'s database) to config/local.php of this site.'; return null; }
     try {
-        return $pdo = new PDO(sprintf('mysql:host=%s;dbname=%s;charset=utf8mb4', billora_db_cfg()['host'], BILLORA_DB_NAME), billora_db_cfg()['user'], billora_db_cfg()['pass'],
+        $pdo = new PDO(sprintf('mysql:host=%s;dbname=%s;charset=utf8mb4', billora_db_cfg()['host'], BILLORA_DB_NAME), billora_db_cfg()['user'], billora_db_cfg()['pass'],
                        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+        $pdo->exec("SET time_zone = " . $pdo->quote(date('P')));   // same clock as the billora copy (includes/db.php): NOW() agrees
+        return $pdo;
     } catch (Throwable $e) { $err = 'Could not read the billora database: ' . $e->getMessage(); return null; }
 }
 function billora_db_cfg(): array

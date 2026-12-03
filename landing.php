@@ -357,7 +357,7 @@ $ld = ['@context' => 'https://schema.org', '@graph' => [
 </footer>
 <script>
 /* FAQ "Ask a question": + adds the typed question to the list (answer coming soon); Ask question sends them all with the
-   captcha. Sent ones stay listed on this browser (30 days) until their answer is on the page. */
+   captcha. Sent ones stay listed on this browser while the server says they are still waiting (30 days at most). */
 (() => {
   const f = document.getElementById('askForm'); if (!f) return;
   const inp = document.getElementById('askIn'), list = document.getElementById('askList'), msg = document.getElementById('askMsg'), btn = document.getElementById('askBtn');
@@ -408,6 +408,10 @@ $ld = ['@context' => 'https://schema.org', '@graph' => [
     else f.querySelector('.captnew').click();
   };
   draw();
+  // ask which of the sent ones still wait: hidden or deleted on the owner's side → off this list too
+  if (sent.length) fetch(<?= json_encode(url('site_ask.php')) ?>, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ waiting: sent.map(x => x.id) }) })
+    .then(r => r.json()).then(d => { if (!d.ok || !Array.isArray(d.waiting)) return; const w = new Set(d.waiting); sent = sent.filter(x => w.has(x.id)); keep(); draw(); })
+    .catch(() => {});
 })();
 </script>
 <script>document.querySelectorAll('#links a').forEach(a => a.addEventListener('click', () => document.body.classList.remove('open')));</script>
