@@ -113,9 +113,12 @@ function backup_gz_tail(string $file, int $bytes = 300): string
  * as a gzipped .sql file that restores like a mysqldump file:  gunzip -c <file> | mysql -u <user> -p <database>
  * Binary columns are written as hex; rows are read unbuffered, so big tables do not fill the memory.
  */
-function backup_dump_php(string $gzFile): void
+function backup_dump_php(string $gzFile, ?array $db = null, string $prefix = '', string $tail = ''): void
 {
-    $pdo = new PDO(sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', DB_HOST, DB_PORT, DB_NAME), DB_USER, DB_PASS,
+    // $db = ['host', 'port', 'name', 'user', 'pass'] of another database (default: this copy's);
+    // $prefix: only tables whose name starts with it (one company of a multi-company copy); $tail: SQL added at the end
+    $db ??= ['host' => DB_HOST, 'port' => DB_PORT, 'name' => DB_NAME, 'user' => DB_USER, 'pass' => DB_PASS];
+    $pdo = new PDO(sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $db['host'], (int) ($db['port'] ?? 3306), $db['name']), $db['user'], $db['pass'],
                    [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::MYSQL_ATTR_USE_BUFFERED_QUERY => false]);
     $pdo->exec("SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ");
     $pdo->exec("START TRANSACTION WITH CONSISTENT SNAPSHOT");
@@ -125,12 +128,15 @@ function backup_dump_php(string $gzFile): void
     $q = fn(string $sql) => $pdo->query($sql)->fetchAll(PDO::FETCH_NUM);
     $id = fn(string $n) => '`' . str_replace('`', '``', $n) . '`';
     try {
-        $w("-- Database backup made by PHP (" . DB_NAME . ") on " . date('Y-m-d H:i:s') . "\n-- Restore: gunzip -c <file> | mysql -u <user> -p <database>\n\n"
+        $w("-- Database backup made by PHP (" . $db['name'] . ($prefix !== '' ? ", tables $prefix*" : '') . ") on " . date('Y-m-d H:i:s') . "\n-- Restore: gunzip -c <file> | mysql -u <user> -p <database>\n\n"
          . "/*!40101 SET NAMES utf8mb4 */;\n/*!40014 SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0 */;\n"
          . "/*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;\n/*!40103 SET @OLD_TIME_ZONE=@@TIME_ZONE, TIME_ZONE='+00:00' */;\n\n");
         $pdo->exec("SET time_zone = '+00:00'");   // TIMESTAMP values written as stored
         $tables = $views = [];
-        foreach ($q("SHOW FULL TABLES") as [$name, $type]) { if ($type === 'VIEW') $views[] = $name; else $tables[] = $name; }
+        foreach ($q("SHOW FULL TABLES") as [$name, $type]) {
+            if ($prefix !== '' && !str_starts_with($name, $prefix)) continue;
+            if ($type === 'VIEW') $views[] = $name; else $tables[] = $name;
+        }
         foreach ($tables as $t) {
             $create = $q("SHOW CREATE TABLE " . $id($t))[0][1];
             $w("--\n-- Table " . $t . "\n--\nDROP TABLE IF EXISTS " . $id($t) . ";\n" . $create . ";\n");
@@ -163,6 +169,7 @@ function backup_dump_php(string $gzFile): void
             $create = preg_replace('/\sDEFINER=`[^`]*`@`[^`]*`/', '', $q("SHOW CREATE VIEW " . $id($v))[0][1]);
             $w("DROP VIEW IF EXISTS " . $id($v) . ";\n" . $create . ";\n\n");
         }
+        if ($tail !== '') $w($tail . "\n\n");
         $w("/*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;\n/*!40101 SET SQL_MODE=@OLD_SQL_MODE */;\n/*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;\n\n"
          . "-- Dump completed on " . date('Y-m-d H:i:s') . "\n");
         $pdo->exec("COMMIT");

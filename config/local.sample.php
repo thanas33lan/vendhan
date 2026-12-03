@@ -53,3 +53,6 @@ defined('ANTHROPIC_API_KEY') || define('ANTHROPIC_API_KEY', '');
 // defined('BILLORA_DB_USER') || define('BILLORA_DB_USER', '<billora database user>');
 // defined('BILLORA_DB_PASS') || define('BILLORA_DB_PASS', '<password>');
 // defined('BILLORA_URL') || define('BILLORA_URL', 'https://billora.codewemedia.com/');
+// (Licence Customers → delete a Billora company also moves its folders next to the backup)
+// defined('BILLORA_DIR') || define('BILLORA_DIR', '/home/<user>/domains/<domain>/public_html/billora');
+// defined('BILLORA_BILL_STORAGE_BASE') || define('BILLORA_BILL_STORAGE_BASE', '/home/<user>/vendhan-data/billora/bill-photos');

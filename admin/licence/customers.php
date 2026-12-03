@@ -6,6 +6,9 @@
  *   Billora:       companies registered on the multi-company copy (billora.codewemedia.com) with trial / licence state
  *                  and activity, plus sign-ups still waiting for their email code. Read from that copy's database:
  *                  BILLORA_DB_NAME, BILLORA_DB_USER, BILLORA_DB_PASS (BILLORA_DB_HOST, BILLORA_URL) in config/local.php.
+ *                  Delete a company (type its code to confirm): its tables + companies row are first saved to
+ *                  BACKUP_DIR/billora-deleted/<code>_<time>.sql.gz, then dropped; its folders (BILLORA_DIR assets/uploads/c/<code>,
+ *                  bills/c/<code>, BILLORA_BILL_STORAGE_BASE/c/<code>) are moved next to that backup, not deleted.
  */
 $PAGE_TITLE = 'Licence Customers';
 $NAV = 'licence_customers';
@@ -17,6 +20,80 @@ if (!licence_manager_allowed()) {
        . '<h4 class="mt-3 mb-1">Licence Customers</h4><p class="text-muted mb-0">Only the <strong>' . e(LICENCE_ADMIN_USER) . '</strong> login on the licence server can open this page.</p></div></div>';
     require __DIR__ . '/../../includes/footer.php';
     exit;
+}
+
+/** The billora copy's database (null + $err when not set up / not reachable). */
+function billora_pdo(?string &$err = null): ?PDO
+{
+    if (!defined('BILLORA_DB_NAME') || BILLORA_DB_NAME === '') { $err = 'Add BILLORA_DB_NAME, BILLORA_DB_USER and BILLORA_DB_PASS (the billora copy\'s database) to config/local.php of this site.'; return null; }
+    try {
+        return new PDO(sprintf('mysql:host=%s;dbname=%s;charset=utf8mb4', billora_db_cfg()['host'], BILLORA_DB_NAME), billora_db_cfg()['user'], billora_db_cfg()['pass'],
+                       [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+    } catch (Throwable $e) { $err = 'Could not read the billora database: ' . $e->getMessage(); return null; }
+}
+function billora_db_cfg(): array
+{
+    return ['host' => defined('BILLORA_DB_HOST') ? BILLORA_DB_HOST : 'localhost', 'port' => 3306, 'name' => BILLORA_DB_NAME,
+            'user' => defined('BILLORA_DB_USER') ? BILLORA_DB_USER : '', 'pass' => defined('BILLORA_DB_PASS') ? BILLORA_DB_PASS : ''];
+}
+
+/** Delete one billora company: backup → drop tables → forget it → move its folders to the backup. Returns a message. */
+function billora_company_delete(PDO $bdb, string $code): string
+{
+    require_once APP_ROOT . '/includes/backup.php';
+    if (!preg_match('/^[a-z0-9]{3,20}$/', $code)) throw new RuntimeException('Bad company code.');
+    $st = $bdb->prepare("SELECT * FROM companies WHERE code = ?"); $st->execute([$code]);
+    $row = $st->fetch();
+    if (!$row) throw new RuntimeException("No company with the code \"$code\".");
+    $stamp = date('Y-m-d_His');
+    $dir = rtrim(BACKUP_DIR, '/') . '/billora-deleted';
+    if (!is_dir($dir) && !@mkdir($dir, 0700, true)) throw new RuntimeException("Cannot make the backup folder $dir — nothing was deleted.");
+    // 1. backup: the company's tables + its companies row (restore = gunzip -c file | mysql … billora database)
+    $cols = implode(', ', array_map(fn($c) => '`' . str_replace('`', '', $c) . '`', array_keys($row)));
+    $vals = implode(', ', array_map(fn($v) => $v === null ? 'NULL' : $bdb->quote((string) $v), $row));
+    $file = "$dir/{$code}_$stamp.sql.gz";
+    backup_dump_php($file, billora_db_cfg(), 'c_' . $code . '_', "-- the company's row\nREPLACE INTO `companies` ($cols) VALUES ($vals);");
+    clearstatcache();
+    if (!is_file($file) || filesize($file) < 200) throw new RuntimeException('The backup could not be made — nothing was deleted.');
+    // 2. drop its tables, forget the company and its sign-ups (the code can be registered again)
+    $like = 'c\\_' . $code . '\\_%';
+    $t = $bdb->prepare("SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name LIKE ?"); $t->execute([$like]);
+    $tables = $t->fetchAll(PDO::FETCH_COLUMN);
+    $bdb->exec("SET FOREIGN_KEY_CHECKS = 0");
+    foreach ($tables as $tn) $bdb->exec('DROP TABLE IF EXISTS `' . str_replace('`', '', $tn) . '`');
+    $bdb->exec("SET FOREIGN_KEY_CHECKS = 1");
+    $bdb->prepare("DELETE FROM companies WHERE code = ?")->execute([$code]);
+    try { $bdb->prepare("DELETE FROM company_signups WHERE code = ?")->execute([$code]); } catch (PDOException $e) { /* no sign-ups table */ }
+    // 3. its folders: moved next to the backup (bill PDFs, logo / uploads, bill photos)
+    $moved = 0;
+    $from = [];
+    if (defined('BILLORA_DIR') && BILLORA_DIR !== '') {
+        $from['uploads'] = rtrim(BILLORA_DIR, '/') . '/assets/uploads/c/' . $code;
+        $from['bills'] = rtrim(BILLORA_DIR, '/') . '/bills/c/' . $code;
+    }
+    if (defined('BILLORA_BILL_STORAGE_BASE') && BILLORA_BILL_STORAGE_BASE !== '') $from['bill-photos'] = rtrim(BILLORA_BILL_STORAGE_BASE, '/') . '/c/' . $code;
+    foreach ($from as $name => $src) {
+        if (!is_dir($src)) continue;
+        $to = "$dir/{$code}_$stamp/$name";
+        @mkdir(dirname($to), 0700, true);
+        if (@rename($src, $to)) $moved++;
+    }
+    return '<strong>' . e($row['name']) . '</strong> (/' . e($code) . ') deleted: ' . count($tables) . ' tables removed'
+         . ($moved ? ", $moved folder" . ($moved > 1 ? 's' : '') . ' moved to the backup' : '')
+         . '. Backup: <code>' . e($file) . '</code>';
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'delete_company') {
+    $code = strtolower(trim((string) post('code')));
+    if ($code === '' || strtolower(trim((string) post('confirm_code'))) !== $code) {
+        flash('Not deleted — the code you typed did not match.', 'warning');
+    } elseif (!($bdb = billora_pdo($err))) {
+        flash($err, 'danger');
+    } else {
+        try { flash(billora_company_delete($bdb, $code), 'success'); }
+        catch (Throwable $e) { flash('Not deleted: ' . e($e->getMessage()), 'danger'); }
+    }
+    redirect('admin/licence/customers.php?tab=billora');
 }
 
 $tab = get('tab') === 'billora' ? 'billora' : 'shops';
@@ -55,13 +132,10 @@ if ($tab === 'shops') {
 $bErr = ''; $companies = $pending = [];
 $bUrl = rtrim(defined('BILLORA_URL') ? BILLORA_URL : 'https://billora.codewemedia.com/', '/') . '/';
 if ($tab === 'billora') {
-    if (!defined('BILLORA_DB_NAME') || BILLORA_DB_NAME === '') {
-        $bErr = 'Add BILLORA_DB_NAME, BILLORA_DB_USER and BILLORA_DB_PASS (the billora copy\'s database) to config/local.php of this site.';
+    if (!($bdb = billora_pdo($bErr))) {
+        // $bErr says why
     } else {
         try {
-            $bdb = new PDO(sprintf('mysql:host=%s;dbname=%s;charset=utf8mb4', defined('BILLORA_DB_HOST') ? BILLORA_DB_HOST : 'localhost', BILLORA_DB_NAME),
-                           defined('BILLORA_DB_USER') ? BILLORA_DB_USER : '', defined('BILLORA_DB_PASS') ? BILLORA_DB_PASS : '',
-                           [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
             $has = fn(string $t) => (bool) $bdb->query("SHOW TABLES LIKE " . $bdb->quote($t))->fetchColumn();
             if ($has('companies')) {
                 $trialDays = max(1, (int) (defined('BILLORA_TRIAL_DAYS') ? BILLORA_TRIAL_DAYS : 14));
@@ -181,7 +255,7 @@ $count = fn(array $rows, string $state) => count(array_filter($rows, fn($c) => (
   <div class="card-body text-muted">No company has registered yet.</div>
 <?php else: ?>
 <div class="table-responsive"><table class="table table-sm align-middle mb-0">
-  <thead><tr><th>Company</th><th>Owner</th><th>Email</th><th>Type</th><th>Registered</th><th>Trial / licence</th><th class="text-end">Bills</th><th class="text-end">Products</th><th class="text-end">Users</th><th>Last bill</th><th>App last used</th></tr></thead>
+  <thead><tr><th>Company</th><th>Owner</th><th>Email</th><th>Type</th><th>Registered</th><th>Trial / licence</th><th class="text-end">Bills</th><th class="text-end">Products</th><th class="text-end">Users</th><th>Last bill</th><th>App last used</th><th></th></tr></thead>
   <tbody>
   <?php foreach ($companies as $c): ?>
     <tr class="<?= $c['status'] !== 'active' ? 'text-muted' : '' ?>">
@@ -203,6 +277,9 @@ $count = fn(array $rows, string $state) => count(array_filter($rows, fn($c) => (
       <td class="text-end"><?= (int) ($c['users'] ?? 0) ?></td>
       <td class="small text-nowrap"><?= $when($c['last_bill'] ?? null) ?></td>
       <td class="small text-nowrap"><?= $ago($c['last_app'] ?? null) ?></td>
+      <td><form method="post" class="m-0" onsubmit="var t = prompt('Delete <?= e(addslashes($c['name'])) ?> for ever?\n\nIts bills, products, customers and users are removed (a backup is kept on the server).\n\nType the company code  <?= e($c['code']) ?>  to confirm:'); if (t === null) return false; this.confirm_code.value = t; return true;">
+        <?= csrf_field() ?><input type="hidden" name="action" value="delete_company"><input type="hidden" name="code" value="<?= e($c['code']) ?>"><input type="hidden" name="confirm_code" value="">
+        <button class="btn btn-sm btn-outline-danger" title="Delete this company"><i class="bi bi-trash"></i></button></form></td>
     </tr>
   <?php endforeach; ?>
   </tbody></table></div>
