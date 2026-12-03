@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.8.2';
+const APP_VERSION = '1.9.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -66,6 +66,9 @@ const ICONS = {
   send: '<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/>', draft: '<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/>', trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
   x: '<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>', image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.8"/><path d="M21 15l-5-5L5 21"/>',
   bell: '<path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/>',
+  share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>',
+  pin: '<path d="M12 22s7-6.2 7-12a7 7 0 10-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/>',
+  camera: '<path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13" r="4"/>',
   sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', shop: '<path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v2a3 3 0 01-6 0 3 3 0 01-6 0 3 3 0 01-6 0z"/><path d="M5 13v8h14v-8"/>',
 };
 const ic = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
@@ -261,14 +264,15 @@ const TA_PIC = {
 let picLang = 'en';   // language of the picture being drawn
 const tr = s => picLang === 'ta' ? (TA_PIC[s] ?? s) : s;
 
-/** Bill or receipt PDF to WhatsApp: the app attaches the file (customer's chat when their number is known). */
+/** Bill or receipt PDF: the app attaches the file and opens the phone's share menu (WhatsApp, Gmail, Drive, Bluetooth…). */
 function shareBill(id, fmt, btn) { askLang(lang => shareBillIn(id, fmt, btn, lang)); }
 async function shareBillIn(id, fmt, btn, lang) {
   busy(btn, true, 'Preparing…');
   try {
     const r = await post('bill_share', { id, fmt, lang });
-    if (window.BilloraNative) { window.BilloraNative.sharePdf(r.url, r.file, r.text, r.phone || ''); toast('Opening WhatsApp…'); }
-    else window.open('https://wa.me/' + (r.phone || '') + '?text=' + encodeURIComponent(r.text + '\n' + r.url), '_system');   // browser: link instead of file
+    if (window.BilloraNative) { window.BilloraNative.sharePdf(r.url, r.file, r.text, r.phone || ''); toast('Opening share…'); }
+    else if (navigator.share) { try { await navigator.share({ text: r.text, url: r.url }); } catch (e) { } }   // browser: the link instead of the file
+    else window.open('https://wa.me/' + (r.phone || '') + '?text=' + encodeURIComponent(r.text + '\n' + r.url), '_system');
   } catch (e) { toast(e.message); }
   setTimeout(() => busy(btn, false), 1200);
 }
@@ -366,7 +370,7 @@ async function receiptPicture(r) {
   return P.done(y + 18);
 }
 
-/** Receipt as a picture: preview, then WhatsApp (the customer's chat when the number is known). Receipts never go as PDF on WhatsApp. */
+/** Receipt as a picture: preview, then the share menu. Receipts never go as PDF. */
 function receiptImageSheet(id, btn) { askLang(lang => receiptImageIn(id, btn, lang)); }
 async function receiptImageIn(id, btn, lang) {
   busy(btn, true, 'Preparing…');
@@ -379,13 +383,13 @@ async function receiptImageIn(id, btn, lang) {
   busy(btn, false);
   const file = sh.file.replace(/\.pdf$/i, '') + '.png';
   const card = sheet(`<h3>${lang === 'ta' ? 'ரசீது படம்' : 'Receipt picture'}</h3><img class="pic" src="${url}" alt="Receipt ${esc(r.bill.no)}">
-    <div class="sheet-acts"><button class="btn wa" id="si">${ic('chat')}Send picture on WhatsApp</button></div>`);
+    <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share picture</button></div>`);
   $('#si', card).onclick = () => sharePicture(url, file, sh.text, sh.phone);
 }
 
-/** Hands a picture to WhatsApp (app) — in a browser: the share menu, else download + wa.me. */
+/** Hands a picture to the phone's share menu (app or browser), else download + wa.me. */
 async function sharePicture(dataUrl, file, text, phone) {
-  if (window.BilloraNative && window.BilloraNative.shareImage) { window.BilloraNative.shareImage(dataUrl, file, text || '', phone || ''); toast('Opening WhatsApp…'); return; }
+  if (window.BilloraNative && window.BilloraNative.shareImage) { window.BilloraNative.shareImage(dataUrl, file, text || '', phone || ''); toast('Opening share…'); return; }
   try {
     const blob = await (await fetch(dataUrl)).blob(), f = new File([blob], file, { type: 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], text }); return; }
@@ -492,13 +496,13 @@ async function statementPicture(d) {
 /** Statement picture for WhatsApp: last 7 days by default, other periods / own dates on top; PDF of the same period below. */
 function statementSheet(c) {
   let period = '7', seq = 0, cur = null, lang = sendLang().def;
-  const card = sheet(`<h3>Due reminder</h3><p class="small muted" style="margin:-8px 0 10px">A picture of the account for WhatsApp: pending, each day's sales and payments, balance due.</p>
+  const card = sheet(`<h3>Due reminder</h3><p class="small muted" style="margin:-8px 0 10px">A picture of the account to share: pending, each day's sales and payments, balance due.</p>
     <div class="chips">${chipGroup('sp', [['1', 'Today'], ['3', '3 days'], ['7', '7 days'], ['30', '30 days'], ['month', 'This month'], ['last', 'Last month'], ['all', 'All'], ['custom', 'Dates…']], period)}</div>
     <div class="chips" style="margin-top:6px">${chipGroup('sl', [['en', 'English'], ['ta', 'தமிழ்']], lang)}</div>
     <div class="dates" id="cus" hidden><label class="field"><span>From</span><input type="date" id="f1" data-nofocus="1"></label>
       <label class="field"><span>To</span><input type="date" id="f2" data-nofocus="1" max="${ymd(new Date())}"></label></div>
     <div id="pv" class="pv"><div class="spin"></div></div>
-    <div class="sheet-acts"><button class="btn wa" id="si" disabled>${ic('chat')}Send on WhatsApp</button>
+    <div class="sheet-acts"><button class="btn wa" id="si" disabled>${ic('share')}Share picture</button>
     <button class="btn light" id="sp">${ic('file')}Statement PDF (same dates)</button></div>`);
   const range = () => {
     const n = new Date(), t = ymd(n);
@@ -1063,17 +1067,65 @@ routes.customers = async (arg) => {
 };
 
 function customerForm(c) {
+  const hasLoc = c && c.lat != null && c.lng != null;
   const card = sheet(`<h3>${c ? 'Edit customer' : 'New customer'}</h3><form>
     <label class="field"><span>Name</span><input name="name" required value="${esc(c?.name || '')}"></label>
     <label class="field"><span>Phone</span><input name="phone" inputmode="tel" value="${esc(c?.phone || '')}"></label>
     <div class="field"><span>Type</span>${chipGroup('type', [['retail', 'Retail'], ['dealer', 'Dealer / Wholesale']], c?.type || 'retail')}</div>
     <label class="field"><span>GSTIN (optional)</span><input name="gstin" autocapitalize="characters" value="${esc(c?.gstin || '')}"></label>
     <label class="field"><span>Address</span><textarea name="address" rows="2">${esc(c?.address || '')}</textarea></label>
+    <div class="field"><span>Shop photo</span><div class="shoppic">
+      <img id="spimg" alt="Shop photo" ${c?.photo ? `src="${c.photo}"` : 'hidden'}>
+      <div class="btns"><label class="btn light">${ic('camera')}Take photo<input type="file" accept="image/*" capture="environment" hidden data-sp></label>
+        <label class="btn light">${ic('image')}Gallery<input type="file" accept="image/*" hidden data-sp></label>
+        <button type="button" class="btn light" id="sprm" ${c?.photo ? '' : 'hidden'}>${ic('trash')}Remove</button></div></div></div>
+    ${!c || c.geo_ok ? `<div class="field"><span>Shop location</span>
+      <button type="button" class="btn light" id="here">${ic('pin')}Use current location</button>
+      <div class="latlng"><input name="latitude" inputmode="decimal" placeholder="Latitude" value="${hasLoc ? c.lat : ''}"><input name="longitude" inputmode="decimal" placeholder="Longitude" value="${hasLoc ? c.lng : ''}"></div>
+      <small class="muted" id="geonote">At the customer's shop tap <b>Use current location</b>, or type the latitude and longitude.</small></div>` : ''}
     <label class="field"><span>Opening balance (old dues before this software)</span><input name="opening_balance" inputmode="decimal" value="${c ? esc(c.opening_balance) : ''}" placeholder="0"></label>
     <button class="btn" type="submit">Save</button></form>`);
   wireChips(card);
-  sheetForm(card, 'customer_save', r => { toast('Customer saved'); c ? routes.customer(String(c.id)) : (location.hash = '#/customer/' + r.id); }, () => (c ? { id: c.id } : {}));
+  let photo = '', photoRemove = false;
+  const img = $('#spimg', card), rm = $('#sprm', card);
+  card.querySelectorAll('[data-sp]').forEach(inp => inp.onchange = async () => {
+    const f = inp.files[0]; inp.value = ''; if (!f) return;
+    try { photo = await shrinkPhoto(f); } catch (e) { return toast('This photo could not be read'); }
+    img.src = photo; img.hidden = false; rm.hidden = false; photoRemove = false;
+  });
+  rm.onclick = () => { photo = ''; photoRemove = !!c?.photo; img.hidden = true; img.removeAttribute('src'); rm.hidden = true; };
+  const here = $('#here', card);
+  if (here) here.onclick = () => {
+    const note = $('#geonote', card), form = $('form', card);
+    if (!navigator.geolocation) { note.textContent = 'This phone cannot tell the location — type the latitude and longitude.'; return; }
+    busy(here, true, 'Finding location…');
+    navigator.geolocation.getCurrentPosition(p => {
+      busy(here, false);
+      form.latitude.value = p.coords.latitude.toFixed(7); form.longitude.value = p.coords.longitude.toFixed(7);
+      note.textContent = 'Location set · accuracy about ' + Math.round(p.coords.accuracy) + ' m. Saved when you tap Save.';
+    }, e => {
+      busy(here, false);
+      note.textContent = (e.code === 1 ? 'Location permission was refused (allow it in the phone settings)' : 'Could not find the location — is GPS on?') + ' · or type the latitude and longitude.';
+    }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  };
+  sheetForm(card, 'customer_save', r => { toast(r.warn || 'Customer saved'); c ? routes.customer(String(c.id)) : (location.hash = '#/customer/' + r.id); },
+    () => ({ ...(c ? { id: c.id } : {}), ...(photo ? { photo } : {}), ...(photoRemove ? { photo_remove: 1 } : {}) }));
 }
+/** A photo from the camera / gallery → JPEG data URL, longest side 1600 px (phone photos are 3–6 MB). */
+function shrinkPhoto(f) {
+  return new Promise((res, rej) => {
+    const img = new Image(), u = URL.createObjectURL(f);
+    img.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(img.width, img.height)), cv = document.createElement('canvas');
+      cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+      const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height);
+      URL.revokeObjectURL(u); res(cv.toDataURL('image/jpeg', 0.82));
+    };
+    img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('bad image')); };
+    img.src = u;
+  });
+}
+const mapUrl = (lat, lng) => 'https://www.google.com/maps/search/?api=1&query=' + lat + ',' + lng;
 
 function periodRange(p) {
   const n = new Date(), y = n.getFullYear(), m = n.getMonth();
@@ -1100,10 +1152,14 @@ routes.customer = async (id, tabArg) => {
       ${can('customers.edit') ? `<button class="btn light" id="ed">${ic('edit')}Edit</button>` : ''}
     </div>
     ${can('payments.receive') ? `<button class="btn" id="pay" style="margin-top:8px">${ic('cash')}Receive payment</button>` : ''}
+    ${c.photo || c.lat != null ? `<div class="card shopcard">${c.photo ? `<img src="${c.photo}" alt="Shop photo" id="shopimg">` : ''}
+      <div class="grow"><b>${ic('pin', 'sm')}Shop</b>${c.lat != null ? `<a class="btn light" href="${mapUrl(c.lat, c.lng)}" target="_blank">${ic('pin')}Open in Maps</a>
+        <small class="muted num">${c.lat}, ${c.lng}</small>` : '<small class="muted">No location yet</small>'}</div></div>` : ''}
     <div class="chips" style="margin-top:14px">${chipGroup('tab', [...(can('bills.view') ? [['bills', 'Bills']] : []), ['ledger', 'Ledger']], tab)}</div>
     <div id="pane"></div>`;
   wireChips(main, (k, v) => { if (k === 'tab') { tab = v; pane(); } });
   if ($('#ed')) $('#ed').onclick = () => customerForm(c);
+  if ($('#shopimg')) $('#shopimg').onclick = () => sheet(`<h3>${esc(c.name)} · shop</h3><img class="pic" src="${c.photo}" alt="Shop photo">`);
   $('#stpic').onclick = () => statementSheet(c);
   if ($('#pay')) $('#pay').onclick = () => paymentForm(c, r.bills);
   const pane = async () => {
@@ -1111,11 +1167,11 @@ routes.customer = async (id, tabArg) => {
     if (tab === 'bills') {
       el.innerHTML = r.bills.length ? `<div class="list">${r.bills.map(b => `<button class="row" data-bill="${b.id}"><span class="grow"><div class="t">${esc(b.invoice_no)}</div><div class="d">${dmy(b.invoice_date)}</div></span>
         <span class="right"><div class="b num">${inr2(b.total)}</div>${b.due > 0.5 ? `<span class="badge out">due ${inr2(b.due)}</span>` : '<span class="badge ok">paid</span>'}</span></button>`).join('')}</div>
-        <p class="small muted" style="text-align:center">Tap a bill to see its details, PDF and WhatsApp</p>` : '<div class="card empty">No bills yet</div>';
+        <p class="small muted" style="text-align:center">Tap a bill to see its details, PDF and sharing</p>` : '<div class="card empty">No bills yet</div>';
       el.querySelectorAll('[data-bill]').forEach(b => b.onclick = () => go('#/billview/' + b.dataset.bill));
       return;
     }
-    el.innerHTML = `<button class="btn wa" id="remind" style="margin:4px 0 10px">${ic('chat')}Send due reminder (picture)</button>
+    el.innerHTML = `<button class="btn wa" id="remind" style="margin:4px 0 10px">${ic('share')}Share due reminder (picture)</button>
       <div class="chips">${chipGroup('period', [['month', 'This month'], ['last', 'Last month'], ['fy', 'This year'], ['all', 'All']], period)}</div><div id="lg"><div class="spin"></div></div>`;
     $('#remind').onclick = () => statementSheet(c);
     wireChips(el, (k, v) => { period = v; ledger(); });
@@ -1475,7 +1531,7 @@ routes.bills = async () => {
           <span class="grow"><div class="t">${esc(b.no)} <span class="badge ${b.type === 'gst' ? 'ed' : ''}">${b.type === 'gst' ? 'GST' : 'Cash'}</span></div>
           <div class="d">${esc(b.customer)} · ${dmy(b.date)}</div></span>
           <span class="right"><div class="b num">${inr2(b.total)}</div><span class="badge ${b.status === 'paid' ? 'ok' : 'out'}">${b.status}</span></span></button>`).join('')}</div>
-        <p class="small muted" style="text-align:center">Tap a bill to see its details, PDF and WhatsApp</p>` : '<div class="empty">No bills yet</div>';
+        <p class="small muted" style="text-align:center">Tap a bill to see its details, PDF and sharing</p>` : '<div class="empty">No bills yet</div>';
       el.querySelectorAll('[data-bill]').forEach(b => b.onclick = () => go('#/billview/' + b.dataset.bill));
     } catch (e) { showError(el, e, load); }
   };
@@ -1705,7 +1761,7 @@ routes.bill = async (kind, opt) => {
           ${r.balance !== null && r.balance !== undefined ? `<div class="kv b"><span>${r.balance < -0.5 ? 'Advance with us' : 'Balance amount (all bills)'}</span><span class="${r.balance > 0.5 ? 'due' : ''}">${inr2(Math.abs(r.balance))}</span></div>` : ''}</div>
         ${r.notes.map(n => `<div class="err" style="text-align:left">${esc(n)}</div>`).join('')}</div>
       ${can('bills.view') ? `<div class="acts">
-        ${kind === 'cash' || r.receipt ? '' : `<button class="btn wa" data-a="wa">${ic('chat')}WhatsApp GST bill</button>`}<button class="btn wa" data-a="wa-r">${ic('image')}WhatsApp receipt</button>
+        ${kind === 'cash' || r.receipt ? '' : `<button class="btn wa" data-a="wa">${ic('share')}Share GST bill</button>`}<button class="btn wa" data-a="wa-r">${ic('share')}Share receipt</button>
         <button class="btn light" data-a="open">${ic('file')}Bill PDF</button><button class="btn light" data-a="open-r">${ic('bill')}Receipt</button></div>` : ''}
       ${can('bills.view') ? `<a class="btn light" href="#/billview/${r.id}" style="margin-bottom:8px">${ic('file')}View bill details</a>` : ''}
       <div class="btns"><a class="btn light" href="#/bill/${kind === 'cash' ? 'cash' : 'gst'}" id="again">${ic('plus')}New bill</a><a class="btn light" href="#/bills">Done</a></div>`;
@@ -1757,7 +1813,7 @@ routes.buy = async (supArg, editId) => {
           <div class="t" style="white-space:normal">${esc(l.name)}</div>
           <div class="d">${inr2(l.rate)} + GST ${+l.gst}%${l.free ? ' · ' + qty(l.free) + ' free' : ''}</div></button>
           <span class="right"><div class="b num">${inr2(l.qty * l.rate * (1 + l.gst / 100))}</div>
-          <div class="step"><button data-dec="${i}" aria-label="Less">${ic(l.qty <= 1 ? 'trash' : 'minus')}</button><span class="num">${qty(l.qty)}</span><button data-inc="${i}" aria-label="More">${ic('plus')}</button></div></span></div>`).join('')
+          <div class="step"><button data-dec="${i}" aria-label="Less">${ic(l.qty <= 1 ? 'trash' : 'minus')}</button><input class="num" data-pq="${i}" inputmode="decimal" value="${qty(l.qty)}" aria-label="Quantity"><button data-inc="${i}" aria-label="More">${ic('plus')}</button></div></span></div>`).join('')
         || '<div class="empty">No products yet</div>'}</div>
       <button class="btn light" id="addp">${ic('plus')}Add product</button>
       ${P.lines.length ? `<div class="card">
@@ -1773,6 +1829,11 @@ routes.buy = async (supArg, editId) => {
     $('#bdt').onchange = e => { P.date = e.target.value || ymd(new Date()); };
     main.querySelectorAll('[data-inc]').forEach(b => b.onclick = () => { P.lines[+b.dataset.inc].qty++; draw(); });
     main.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => { const l = P.lines[+b.dataset.dec]; if (l.qty <= 1) P.lines.splice(+b.dataset.dec, 1); else l.qty--; draw(); });
+    main.querySelectorAll('[data-pq]').forEach(q => {   // type the quantity straight in (e.g. 40) instead of pressing + forty times
+      q.onfocus = () => q.select();
+      q.onkeydown = e => { if (e.key === 'Enter') q.blur(); };
+      q.onchange = () => { const v = parseFloat(q.value), l = P.lines[+q.dataset.pq]; if (v > 0) l.qty = Math.round(v * 1000) / 1000; else toast('Quantity must be more than 0 · use − to remove'); draw(); };
+    });
     main.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editLine(+b.dataset.edit));
     wireChips(main, (k, v) => { if (k === 'mode') P.mode = v; });
     const pd = $('#paid'); if (pd) pd.oninput = () => { P.paid = pd.value; };
@@ -1904,8 +1965,8 @@ routes.billview = async (id) => {
     <div class="small muted" style="margin:14px 2px 6px;font-weight:600">Download</div>
     <div class="dl2"><button class="btn" data-a="open">${ic('file')}${esc(a4)} PDF<small>A4 page</small></button>
       <button class="btn" data-a="open-r">${ic('bill')}Receipt PDF<small>Small slip</small></button></div>
-    <div class="dl2">${gst && !b.receipt ? `<button class="btn wa" data-a="wa">${ic('chat')}WhatsApp GST bill<small>PDF</small></button>` : ''}
-      <button class="btn wa" data-a="wa-r">${ic('image')}WhatsApp receipt<small>Picture</small></button></div>
+    <div class="dl2">${gst && !b.receipt ? `<button class="btn wa" data-a="wa">${ic('share')}Share GST bill<small>PDF</small></button>` : ''}
+      <button class="btn wa" data-a="wa-r">${ic('share')}Share receipt<small>Picture</small></button></div>
     <div class="card" style="margin-top:14px"><h2>Items (${r.lines.length})</h2>
       ${r.lines.map(l => `<div class="kv" style="align-items:flex-start"><span style="color:var(--text);min-width:0"><div style="white-space:normal">${esc(l.name)}</div>
         <div class="small muted">${l.hsn && gst ? 'HSN ' + esc(l.hsn) + ' · ' : ''}${qty(l.qty)} ${esc(l.unit || '')} × ${inr2(l.rate)}${l.disc ? ' − ' + inr2(l.disc) : ''}${gst ? ' · GST ' + (+l.gst) + '%' : ''}</div></span>

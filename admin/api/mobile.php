@@ -16,6 +16,7 @@ require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/functions.php';
 require_once __DIR__ . '/../../includes/credit_notes.php';
 require_once __DIR__ . '/../../includes/customer_ledger.php';
+require_once __DIR__ . '/../../includes/party_files.php';     // customer's shop photo + location
 require_once __DIR__ . '/../../includes/daily_brief.php';
 require_once __DIR__ . '/../../includes/send_lang.php';   // English / தமிழ் for what is sent to customers   // customers_sql(), suppliers_sql(), the morning brief, own reminders
 
@@ -137,6 +138,20 @@ function session_info(array $u): array
 }
 
 function fnum($v): float { return round((float) $v, 2); }
+
+/** The customer's shop photo for the app, as a data URI (the app has no session cookie for an <img> link), at most 900 px; null = none. */
+function mobile_shop_photo(int $id): ?string
+{
+    $p = party_shop_photo('customer', $id);
+    if (!$p) return null;
+    $data = (string) scalar("SELECT data FROM party_files WHERE id = ?", [$p['id']]);
+    if (max((int) $p['width'], (int) $p['height']) > 900 && ($img = @imagecreatefromstring($data))) {
+        $k = 900 / max(imagesx($img), imagesy($img));
+        $t = imagescale($img, max(1, (int) round(imagesx($img) * $k)), -1, IMG_BICUBIC);
+        ob_start(); imagejpeg($t ?: $img, null, 78); $data = (string) ob_get_clean();
+    }
+    return 'data:image/jpeg;base64,' . base64_encode($data);
+}
 function fqty($v): float { return round((float) $v, 3); }
 
 /** Stock state of an item: out (nothing left), low (at / below its low-stock level), ok. */
@@ -492,6 +507,7 @@ try {
         $id = (int) in('id');
         $c = one("SELECT * FROM (" . customers_sql() . ") x WHERE id = ?", [$id]);
         if (!$c) fail('Customer not found.', 404);
+        $geo = customer_geo_ready() ? one("SELECT latitude, longitude FROM customers WHERE id = ?", [$id]) : null;
         $bills = can('bills.view') ? all("SELECT i.id, i.invoice_no, i.invoice_date, i.total, i.status,
                 ROUND(i.total - i.paid_amount - COALESCE((SELECT SUM(amount) FROM customer_payments cp WHERE cp.invoice_id = i.id), 0), 2) AS due
              FROM invoices i WHERE i.customer_id = ? ORDER BY i.invoice_date DESC, i.id DESC LIMIT 200", [$id]) : [];
@@ -502,6 +518,8 @@ try {
             'phone' => $c['phone'], 'whatsapp' => $c['whatsapp'], 'gstin' => $c['gstin'], 'address' => $c['address'],
             'opening_balance' => fnum($c['opening_balance']), 'balance' => fnum($c['balance']), 'bills' => (int) $c['bills'],
             'wa' => $c['whatsapp'] || $c['phone'] ? wa_link($c['whatsapp'] ?: $c['phone'], '') : null,
+            'geo_ok' => customer_geo_ready(), 'lat' => isset($geo['latitude']) ? (float) $geo['latitude'] : null, 'lng' => isset($geo['longitude']) ? (float) $geo['longitude'] : null,
+            'photo' => mobile_shop_photo($id),
         ], 'bills' => $bills]);
 
     case 'ledger':
@@ -543,6 +561,10 @@ try {
         if ($old) foreach (['customer_type' => 'type', 'phone' => 'phone', 'gstin' => 'gstin', 'address' => 'address', 'opening_balance' => 'opening_balance'] as $col => $k) {
             if (in($k, null) === null) $data[$col] = $old[$col];   // not sent: keep what is there
         }
+        if (customer_geo_ready() && in('latitude', null) !== null) {   // shop location (V044): only when the app sends it
+            try { [$data['latitude'], $data['longitude']] = geo_clean(in('latitude'), in('longitude')); }
+            catch (RuntimeException $e) { fail($e->getMessage()); }
+        }
         $phone = $data['phone']; $gstin = $data['gstin']; $type = $data['customer_type'];
         if ($gstin && strlen($gstin) >= 2 && ctype_digit(substr($gstin, 0, 2))) $data['state_code'] = substr($gstin, 0, 2);
         if (!$old || !$old['whatsapp'] || $old['whatsapp'] === $old['phone']) $data['whatsapp'] = $phone;
@@ -556,7 +578,13 @@ try {
         } else {
             $id = insert('customers', $data + ['active' => 1]);
         }
-        out(['ok' => true, 'id' => $id]);
+        $warn = '';   // shop photo: a picture the app already shrank, as a data URL; the customer is saved even if it fails
+        if (in('photo_remove')) party_shop_photo_delete('customer', $id);
+        if (is_string($pic = in('photo', null)) && $pic !== '') {
+            try { party_shop_photo_set_data('customer', $id, $pic, (int) $U['id']); }
+            catch (Throwable $e) { $warn = 'Shop photo not saved: ' . $e->getMessage(); }
+        }
+        out(['ok' => true, 'id' => $id, 'warn' => $warn]);
 
     case 'payment':
         mobile_need('payments.receive');

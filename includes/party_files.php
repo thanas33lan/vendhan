@@ -163,3 +163,138 @@ function party_files_input_html(string $type, int $id): string
     </script>
     <?php return (string) ob_get_clean();
 }
+
+// ------------------------------------------------------------------ customer's shop: one photo + where it is (map)
+
+/** The customer's shop photo (party_files kind 'shop', the newest one) without the image data, or null. */
+function party_shop_photo(string $type, int $id): ?array
+{
+    if (!party_files_ready() || $id <= 0) return null;
+    return one("SELECT id, width, height, bytes, created_at FROM party_files WHERE party_type = ? AND party_id = ? AND kind = 'shop' ORDER BY id DESC LIMIT 1",
+               [$type, $id]) ?: null;
+}
+
+/** Saves a photo file as the shop photo (the old one goes). Throws a readable message. */
+function party_shop_photo_set(string $type, int $id, string $tmp, int $userId): int
+{
+    if (!party_files_ready()) throw new RuntimeException('Shop photos need a database update: run php tools/migrate.php.');
+    $j = party_file_jpeg($tmp);
+    q("DELETE FROM party_files WHERE party_type = ? AND party_id = ? AND kind = 'shop'", [$type, $id]);
+    return insert('party_files', ['party_type' => $type, 'party_id' => $id, 'kind' => 'shop', 'title' => 'shop-photo.jpg', 'mime' => 'image/jpeg',
+                                  'width' => $j['width'], 'height' => $j['height'], 'bytes' => strlen($j['data']), 'data' => $j['data'], 'created_by' => $userId]);
+}
+
+/** Saves a "data:image/…;base64,…" picture (from the app) as the shop photo. */
+function party_shop_photo_set_data(string $type, int $id, string $dataUrl, int $userId): int
+{
+    if (!preg_match('#^data:image/(jpeg|png|webp);base64,#', $dataUrl, $m)) throw new RuntimeException('The shop photo did not arrive — try again.');
+    $bin = base64_decode(substr($dataUrl, strlen($m[0])), true);
+    if ($bin === false || $bin === '') throw new RuntimeException('The shop photo did not arrive — try again.');
+    $tmp = tempnam(sys_get_temp_dir(), 'shop');
+    try { file_put_contents($tmp, $bin); return party_shop_photo_set($type, $id, $tmp, $userId); }
+    finally { @unlink($tmp); }
+}
+
+function party_shop_photo_delete(string $type, int $id): void
+{
+    if (party_files_ready()) q("DELETE FROM party_files WHERE party_type = ? AND party_id = ? AND kind = 'shop'", [$type, $id]);
+}
+
+/** customers.latitude / longitude exist (V044)? Until then the location is simply not shown or saved. */
+function customer_geo_ready(): bool
+{
+    static $ok = null;
+    if ($ok === null) {
+        try { q("SELECT latitude, longitude FROM customers LIMIT 0"); $ok = true; } catch (PDOException $e) { $ok = false; }
+    }
+    return $ok;
+}
+
+/** Latitude / longitude typed or picked → [lat, lng] (both null = no location). Throws on a wrong value. Accepts "lat, lng" in the first box. */
+function geo_clean($lat, $lng): array
+{
+    $lat = trim((string) $lat); $lng = trim((string) $lng);
+    if ($lng === '' && preg_match('/^(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)$/', $lat, $m)) [$lat, $lng] = [$m[1], $m[2]];   // pasted "11.0168, 76.9558"
+    if ($lat === '' && $lng === '') return [null, null];
+    if (!is_numeric($lat) || !is_numeric($lng) || abs((float) $lat) > 90 || abs((float) $lng) > 180 || ((float) $lat == 0 && (float) $lng == 0)) {
+        throw new RuntimeException('Location: enter latitude (−90 to 90) and longitude (−180 to 180), e.g. 11.0168 and 76.9558.');
+    }
+    return [round((float) $lat, 7), round((float) $lng, 7)];
+}
+
+/** Google Maps link for a location. */
+function geo_map_url($lat, $lng): string
+{
+    return 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode(rtrim(rtrim((string) $lat, '0'), '.') . ',' . rtrim(rtrim((string) $lng, '0'), '.'));
+}
+
+/** The "Shop photo" + "Shop location" boxes for the website's customer form (form needs enctype="multipart/form-data"). */
+function customer_shop_fields_html(int $id, array $c): string
+{
+    $photo = party_shop_photo('customer', $id);
+    $geo = customer_geo_ready();
+    ob_start(); ?>
+    <div class="col-md-6">
+      <label class="form-label">Shop photo</label>
+      <div class="d-flex align-items-center gap-2 flex-wrap" data-shop-photo>
+        <?php if ($photo): $src = url('admin/party/file.php?id=' . $photo['id']); ?>
+          <a href="<?= e($src) ?>" target="_blank" data-sp-old><img src="<?= e($src) ?>&thumb=1" alt="Shop photo" style="height:72px;border-radius:8px;border:1px solid #ddd"></a>
+        <?php endif; ?>
+        <img alt="" data-sp-new style="height:72px;border-radius:8px;border:1px solid #ddd;display:none">
+        <label class="btn btn-sm btn-outline-primary mb-0"><i class="bi bi-camera"></i> <?= $photo ? 'Change photo' : 'Add shop photo' ?>
+          <input type="file" name="shop_photo" accept="image/*" capture="environment" class="d-none"></label>
+        <?php if ($photo): ?><label class="small text-muted mb-0"><input type="checkbox" name="shop_photo_remove" value="1"> Remove</label><?php endif; ?>
+      </div>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label">Shop location</label>
+      <?php if (!$geo): ?>
+        <div class="small text-muted"><i class="bi bi-geo-alt"></i> Shop location needs a database update: run <code>php tools/migrate.php</code>.</div>
+      <?php else: ?>
+        <div class="input-group input-group-sm" data-shop-geo>
+          <input class="form-control" name="latitude" inputmode="decimal" placeholder="Latitude e.g. 11.0168" value="<?= e((string) ($c['latitude'] ?? '')) ?>">
+          <input class="form-control" name="longitude" inputmode="decimal" placeholder="Longitude e.g. 76.9558" value="<?= e((string) ($c['longitude'] ?? '')) ?>">
+          <button class="btn btn-outline-primary" type="button" data-geo-here title="Use where this phone / computer is now"><i class="bi bi-crosshair"></i> Current location</button>
+        </div>
+        <div class="small text-muted mt-1" data-geo-note>
+          <?php if (!empty($c['latitude'])): ?><a href="<?= e(geo_map_url($c['latitude'], $c['longitude'])) ?>" target="_blank"><i class="bi bi-map"></i> Open in Maps</a> · <?php endif; ?>
+          At the customer's shop press <b>Current location</b>, or type / paste the latitude and longitude.</div>
+      <?php endif; ?>
+    </div>
+    <script>
+    (() => {
+      const root = document.currentScript.parentElement;
+      const inp = root.querySelector('input[name="shop_photo"]'), prev = root.querySelector('[data-sp-new]');
+      inp && inp.addEventListener('change', () => {   // shrink phone photos in the browser first (the server takes 2 MB a file)
+        const f = inp.files[0]; if (!f || !/^image\//.test(f.type)) return;
+        const img = new Image(), u = URL.createObjectURL(f);
+        img.onload = () => {
+          const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+          c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+          const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(u);
+          c.toBlob(b => {
+            if (b) { try { const dt = new DataTransfer(); dt.items.add(new File([b], 'shop.jpg', { type: 'image/jpeg' })); inp.files = dt.files; } catch (e) {} }
+            prev.src = URL.createObjectURL(b || f); prev.style.display = '';
+            const old = root.querySelector('[data-sp-old]'); if (old) old.style.display = 'none';
+          }, 'image/jpeg', 0.82);
+        };
+        img.src = u;
+      });
+      const here = root.querySelector('[data-geo-here]');
+      here && here.addEventListener('click', () => {
+        const note = root.querySelector('[data-geo-note]'), la = root.querySelector('[name="latitude"]'), lo = root.querySelector('[name="longitude"]');
+        if (!navigator.geolocation) { note.textContent = 'This browser cannot tell the location — type the latitude and longitude.'; return; }
+        here.disabled = true; note.textContent = 'Finding the current location…';
+        navigator.geolocation.getCurrentPosition(p => {
+          la.value = p.coords.latitude.toFixed(7); lo.value = p.coords.longitude.toFixed(7); here.disabled = false;
+          note.innerHTML = 'Location set (accuracy about ' + Math.round(p.coords.accuracy) + ' m) — saved when you press Save. <a target="_blank" href="https://www.google.com/maps/search/?api=1&query=' + la.value + ',' + lo.value + '">Check on map</a>';
+        }, e => {
+          here.disabled = false;
+          note.textContent = (e.code === 1 ? 'Location permission was refused' : 'Could not find the location') + ' — type the latitude and longitude instead.';
+        }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+      });
+    })();
+    </script>
+    <?php return (string) ob_get_clean();
+}

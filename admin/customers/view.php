@@ -307,6 +307,20 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
       </div>
     </div>
 
+    <?php $shopPic = party_shop_photo('customer', $id); $hasGeo = customer_geo_ready() && $c['latitude'] !== null && $c['longitude'] !== null;
+    if ($shopPic || $hasGeo || can('customers.edit')): ?>
+    <div class="card mb-3"><div class="card-header d-flex justify-content-between align-items-center"><span><i class="bi bi-shop"></i> Shop</span>
+      <?php if (can('customers.edit')): ?><a class="small" href="<?= url('admin/customers/edit.php?id=' . $id) ?>"><?= $shopPic || $hasGeo ? 'Change' : 'Add photo / location' ?></a><?php endif; ?></div>
+      <div class="card-body py-2 d-flex gap-3 align-items-center flex-wrap">
+        <?php if ($shopPic): $src = url('admin/party/file.php?id=' . $shopPic['id']); ?>
+          <a href="<?= e($src) ?>" target="_blank"><img src="<?= e($src) ?>&thumb=1" alt="Shop photo" style="max-height:110px;max-width:100%;border-radius:8px;border:1px solid #ddd"></a>
+        <?php endif; ?>
+        <div class="small">
+          <?php if ($hasGeo): ?><a class="btn btn-sm btn-outline-primary" href="<?= e(geo_map_url($c['latitude'], $c['longitude'])) ?>" target="_blank"><i class="bi bi-geo-alt"></i> Open in Maps</a>
+            <div class="text-muted mt-1"><?= e(rtrim(rtrim($c['latitude'], '0'), '.') . ', ' . rtrim(rtrim($c['longitude'], '0'), '.')) ?></div>
+          <?php elseif (!$shopPic): ?><span class="text-muted">No shop photo or location yet.</span><?php endif; ?>
+        </div></div></div>
+    <?php endif; ?>
     <?php $oldRecs = party_files('customer', $id); if ($oldRecs || (float) $c['opening_balance'] != 0): ?>
     <div class="card mb-3"><div class="card-header d-flex justify-content-between align-items-center"><span><i class="bi bi-images"></i> Old records</span>
       <?php if (can('customers.edit')): ?><a class="small" href="<?= url('admin/customers/edit.php?id=' . $id) ?>"><?= $oldRecs ? 'Add / remove' : 'Add photos' ?></a><?php endif; ?></div>

@@ -28,12 +28,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'opening_balance' => num(post('opening_balance')),
         'active'        => 1,
     ];
+    $geoErr = null;
+    if (customer_geo_ready()) {   // shop location (V044)
+        try { [$data['latitude'], $data['longitude']] = geo_clean(post('latitude'), post('longitude')); }
+        catch (RuntimeException $ex) { $geoErr = $ex->getMessage(); $data['latitude'] = post('latitude'); $data['longitude'] = post('longitude'); }
+    }
     if ($data['name'] === '') {
         flash('Name is required.', 'danger');
     } elseif ($data['customer_type'] === 'dealer' && $data['legal_name'] === null) {
         flash('Legal name is required for a dealer (the name registered with GST).', 'danger');
     } elseif ($data['day_bill'] && $data['gstin'] !== null) {
         flash('A customer with a GSTIN needs their own GST bill (B2B) — untick "Bill under DIRECT CUSTOMERS day bill" or remove the GSTIN.', 'danger');
+    } elseif ($geoErr) {
+        flash(e($geoErr), 'danger');
     } else {
         if ($id) {
             // the customer's bills / quotations that still show the old name & phone get the new ones
@@ -58,6 +65,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         [$added, $bad] = party_files_save_upload('customer', $id, 'opening_files', (int) $U['id']);
         if ($added || $gone) flash(($added ? $added . ' photo' . ($added > 1 ? 's' : '') . ' of old records added. ' : '') . ($gone ? $gone . ' removed.' : ''), 'info');
         foreach ($bad as $m) flash(e($m), 'warning');
+        // the shop photo (one; a new one replaces the old)
+        if (post('shop_photo_remove')) party_shop_photo_delete('customer', $id);
+        $sp = $_FILES['shop_photo'] ?? null;
+        if ($sp && ($sp['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+            try {
+                if ($sp['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($sp['tmp_name'])) throw new RuntimeException('the upload failed — try again.');
+                party_shop_photo_set('customer', $id, $sp['tmp_name'], (int) $U['id']);
+            } catch (Throwable $ex) { flash(e('Shop photo: ' . $ex->getMessage()), 'warning'); }
+        }
         redirect('admin/customers/view.php?id=' . $id);
     }
     $c = $data + ['id' => $id];
@@ -93,6 +109,7 @@ $v = fn($k, $d = '') => e($c[$k] ?? $d);
       <?= vehicles_input_html($vehicles) ?></div>
     <?php else: foreach ($vehicles as $vh): ?><input type="hidden" name="vehicle_no[]" value="<?= e($vh['vehicle_no']) ?>"><input type="hidden" name="vehicle_model[]" value="<?= e($vh['model']) ?>"><?php endforeach; endif; ?>
     <div class="col-12"><label class="form-label">Address</label><textarea class="form-control" name="address" rows="2"><?= $v('address') ?></textarea></div>
+    <?= customer_shop_fields_html((int) $id, $c ?? []) ?>
     <div class="col-md-3"><label class="form-label">Opening Balance (₹)</label><input class="form-control num" name="opening_balance" value="<?= $v('opening_balance', '0') ?>">
       <small class="text-muted">+ve = customer owes you</small></div>
     <div class="col-md-9"><label class="form-label">Old records <span class="fw-normal text-muted">(photos behind the opening balance)</span></label>

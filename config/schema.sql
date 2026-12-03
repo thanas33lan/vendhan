@@ -105,6 +105,8 @@ CREATE TABLE IF NOT EXISTS customers (
   opening_balance DECIMAL(12,2) NOT NULL DEFAULT 0,   -- +ve = they owe us
   active          TINYINT(1) NOT NULL DEFAULT 1,
   created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  latitude        DECIMAL(10,7) NULL DEFAULT NULL,    -- V044: where the customer's shop is (photo: party_files kind 'shop')
+  longitude       DECIMAL(10,7) NULL DEFAULT NULL,
   INDEX (name), INDEX (phone), INDEX (vehicle_no)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

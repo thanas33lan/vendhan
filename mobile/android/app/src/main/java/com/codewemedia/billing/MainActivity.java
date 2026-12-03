@@ -1,7 +1,6 @@
 package com.codewemedia.billing;
 
 import android.Manifest;
-import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.os.Build;
 import android.net.Uri;
@@ -24,8 +23,8 @@ import org.json.JSONObject;
 /**
  * - The phone's back button goes to the app (appBack() in www/app.js): it closes an open sheet, steps back one screen,
  *   or from a tab goes to Home. Only on Home, pressed twice, does it leave the app.
- * - BilloraNative.sharePdf(): downloads a bill / receipt PDF and hands it to WhatsApp (the customer's chat when the
- *   number is known), else to the phone's share menu. The result comes back through window.shareDone(ok, message).
+ * - BilloraNative.sharePdf(): downloads a bill / receipt PDF and opens the phone's share menu (WhatsApp, Gmail,
+ *   Drive, Bluetooth…); WhatsApp opens the customer's chat when the number is known. The result comes back through window.shareDone(ok, message).
  * - BilloraNative.shareImage(): the same for a picture the app drew itself (receipt / statement image), sent as base64 PNG.
  * - BilloraNative.setMorningBrief() / notifyAllowed() / askNotify() / takeOpen(): the morning notification (MorningBrief).
  *   Tapping it opens the app on Reminders of that shop: takeOpen() on a cold start, window.openFromNotice() otherwise.
@@ -170,13 +169,8 @@ public class MainActivity extends BridgeActivity {
         it.putExtra(Intent.EXTRA_STREAM, uri);
         if (text != null && !text.isEmpty()) it.putExtra(Intent.EXTRA_TEXT, text);
         it.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        if (phone != null && !phone.isEmpty()) it.putExtra("jid", phone + "@s.whatsapp.net");   // opens that customer's chat
-        for (String pkg : new String[]{"com.whatsapp", "com.whatsapp.w4b"}) {
-            try { it.setPackage(pkg); startActivity(it); reply(true, ""); return; } catch (ActivityNotFoundException ignored) { }
-        }
-        it.setPackage(null);
-        it.removeExtra("jid");
-        try { startActivity(Intent.createChooser(it, "Share bill")); reply(true, ""); }
+        if (phone != null && !phone.isEmpty()) it.putExtra("jid", phone + "@s.whatsapp.net");   // if WhatsApp is picked: that customer's chat
+        try { startActivity(Intent.createChooser(it, "Share")); reply(true, ""); }   // always the share menu: the user picks the app
         catch (Exception e) { reply(false, "No app found to share it."); }
     }
 }
