@@ -7,6 +7,9 @@ DirectoryIndex index.php
 
 <IfModule mod_rewrite.c>
   RewriteEngine On
+  # robots.txt and sitemap.xml are made per site (robots.php, sitemap.php)
+  RewriteRule ^robots\.txt$ robots.php [L]
+  RewriteRule ^sitemap\.xml$ sitemap.php [L]
   # Many companies on one copy (MULTI_COMPANY in config/local.php, includes/tenant.php): /<code>/x serves x.
   # PHP reads <code> from REQUEST_URI. Only paths that are not real files / folders are mapped.
   RewriteCond %{REQUEST_FILENAME} !-f

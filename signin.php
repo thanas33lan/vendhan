@@ -6,6 +6,7 @@
 require_once __DIR__ . '/config/config.php';
 if (!multi_company()) { header('Location: ' . BASE_URL . 'admin/login.php', true, 302); exit; }
 require_once __DIR__ . '/includes/companies.php';
+require_once __DIR__ . '/includes/seo.php';
 
 $q = strtolower(trim((string) ($_POST['q'] ?? $_GET['q'] ?? '')));
 $sent = false; $error = '';
@@ -32,10 +33,9 @@ $host = preg_replace('#^https?://#', '', rtrim(company_url(''), '/'));
 ?><!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sign in to your company · <?= e(APP_NAME) ?> GST Billing</title>
-<meta name="description" content="Sign in to your <?= e(APP_NAME) ?> company with its company code, or get your sign-in links by email.">
-<meta name="robots" content="noindex, follow">
-<meta name="theme-color" content="#1d4ed8">
-<link rel="icon" type="image/png" href="<?= url('assets/img/favicon-32.png') ?>">
+<?= seo_head(['title' => 'Sign in to your company · ' . APP_NAME . ' GST Billing', 'path' => 'signin.php', 'icons' => true, 'index' => false,
+    'keywords' => APP_NAME . ' login, billing software login, GST billing sign in',
+    'description' => 'Sign in to your ' . APP_NAME . ' company with its company code, or get your sign-in links by email. GST billing, stock and payments on the web and the Android app.']) ?>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 <link href="<?= url('assets/css/company.css') . '?v=' . @filemtime(APP_ROOT . '/assets/css/company.css') ?>" rel="stylesheet">
 </head><body>

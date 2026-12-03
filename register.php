@@ -9,6 +9,7 @@
 require_once __DIR__ . '/config/config.php';
 if (!multi_company()) { http_response_code(404); exit('Not found'); }
 require_once __DIR__ . '/includes/companies.php';
+require_once __DIR__ . '/includes/seo.php';
 require_once __DIR__ . '/includes/invoice_pdf.php';   // GST_STATES
 
 // ------------------------------------------------------------------ JSON for the mobile app
@@ -83,10 +84,9 @@ $host = preg_replace('#^https?://#', '', rtrim(company_url(''), '/'));
 ?><!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Register your business — free <?= trial_days() ?>-day trial · <?= e(APP_NAME) ?> GST Billing</title>
-<meta name="description" content="Create your <?= e(APP_NAME) ?> account in two minutes: GST invoices, stock, customers, payments and GST reports on the web and the Android app. Free for <?= trial_days() ?> days, no card needed.">
-<meta name="robots" content="index, follow">
-<meta name="theme-color" content="#1d4ed8">
-<link rel="icon" type="image/png" href="<?= url('assets/img/favicon-32.png') ?>">
+<?= seo_head(['title' => 'Register your business — free ' . trial_days() . '-day trial · ' . APP_NAME . ' GST Billing', 'path' => 'register.php', 'icons' => true,
+    'keywords' => 'free GST billing software trial, register billing software, create GST invoice account, free invoice app sign up',
+    'description' => 'Create your ' . APP_NAME . ' account in two minutes: GST invoices, stock, customers, payments and GST reports on the web and the Android app. Free for ' . trial_days() . ' days, no card needed.']) ?>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 <link href="<?= url('assets/css/company.css') . '?v=' . @filemtime(APP_ROOT . '/assets/css/company.css') ?>" rel="stylesheet">
 </head><body>

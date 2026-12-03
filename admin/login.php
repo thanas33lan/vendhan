@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/captcha.php';
+require_once __DIR__ . '/../includes/seo.php';
 require_once __DIR__ . '/../includes/site.php';   // the login page wears the website's theme (Admin → Website → Theme)
 lang_start();
 
@@ -29,8 +30,12 @@ $gear = fn(int $teeth, float $ro, float $ri) => '<svg viewBox="0 0 300 300" aria
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
 <title>Sign In &middot; <?= e(company_name()) ?></title>
+<?php // a shop's own sign-in page: not for search engines, but a shared link shows a proper card; no software brand on shop copies
+echo seo_head(['title' => 'Sign in · ' . company_name(), 'path' => 'admin/login.php', 'index' => false, 'brand' => multi_company(),
+    'image' => setting('company_logo', '') !== '' && is_file(APP_ROOT . '/' . ltrim((string) setting('company_logo', ''), '/')) ? site_origin() . url(ltrim((string) setting('company_logo', ''), '/')) : null,
+    'keywords' => company_name() . ' sign in, billing login',
+    'description' => 'Sign in to ' . company_name() . ' billing: GST bills, stock, customers, payments and reports.']); ?>
 <?= favicon_tags() ?>
 <?= site_theme_head() ?>
 <?= lang_head() ?>
