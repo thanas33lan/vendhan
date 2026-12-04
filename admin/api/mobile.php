@@ -54,7 +54,17 @@ function mobile_del(string $kind, int $id): ?array
     require_once APP_ROOT . '/includes/delete_requests.php';
     if (!delreq_can_ask($kind)) return null;
     $d = delreq_pending($kind, $id);
-    return ['pending' => $d ? ['id' => (int) $d['id'], 'at' => $d['requested_at'], 'by' => $d['asked_by'], 'reason' => $d['reason']] : null];
+    return ['pending' => $d ? ['id' => (int) $d['id'], 'at' => $d['requested_at'], 'by' => $d['asked_by'], 'reason' => $d['reason']] : null,
+            'direct' => $kind !== 'purchase'];   // app 1.14+: only a purchase waits for review; the rest is deleted (or hidden when used) at once
+}
+
+/** Who may see / delete this record from the app (limited logins: only their own parties). */
+function mobile_del_guard(string $kind, int $rid): void
+{
+    if ($kind === 'customer' || $kind === 'supplier') party_guard($kind, $rid);
+    if ($kind === 'purchase') party_guard_purchase(one("SELECT * FROM purchases WHERE id = ?", [$rid]) ?: null);
+    if ($kind === 'cpay') party_guard('customer', (int) scalar("SELECT customer_id FROM customer_payments WHERE id = ?", [$rid]));
+    if ($kind === 'spay') party_guard('supplier', (int) scalar("SELECT supplier_id FROM supplier_payments WHERE id = ?", [$rid]));
 }
 
 /** May this payment be changed from the app? null = no right; ['locked' => why, 'bills' => bills it can be against]. */
@@ -913,15 +923,31 @@ try {
         if (!isset(DELREQ_KINDS[$kind])) fail('This can\'t be deleted from the app.');
         if (!delreq_ready()) fail('Ask the shop to update the website first (delete requests).');
         mobile_need(DELREQ_KINDS[$kind][2]);
-        if ($kind === 'customer' || $kind === 'supplier') party_guard($kind, $rid);
-        if ($kind === 'purchase') party_guard_purchase(one("SELECT * FROM purchases WHERE id = ?", [$rid]) ?: null);
-        if ($kind === 'cpay') party_guard('customer', (int) scalar("SELECT customer_id FROM customer_payments WHERE id = ?", [$rid]));
-        if ($kind === 'spay') party_guard('supplier', (int) scalar("SELECT supplier_id FROM supplier_payments WHERE id = ?", [$rid]));
+        mobile_del_guard($kind, $rid);
         try {
             if ($a === 'delete_request') delreq_create($kind, $rid, (int) $U['id'], (string) in('reason'), 'app');
             else delreq_cancel($kind, $rid);
         } catch (RuntimeException $e) { fail($e->getMessage()); }
         out(['ok' => true, 'del' => mobile_del($kind, $rid)]);
+
+    case 'delete_plan':   // app 1.14+: what "Delete" will do to this customer / supplier / product / payment (shown before confirming)
+    case 'delete_now':    // … and do it: deleted for good, or hidden when it is already used; kept in the website's delete log
+        require_once APP_ROOT . '/includes/delete_requests.php';
+        $kind = (string) in('kind'); $rid = (int) in('id');
+        if (!isset(DELREQ_KINDS[$kind]) || $kind === 'purchase') fail('This can\'t be deleted at once from the app.');
+        if (!delreq_ready()) fail('Ask the shop to update the website first (delete requests).');
+        mobile_need(DELREQ_KINDS[$kind][2]);
+        mobile_del_guard($kind, $rid);
+        $plan = delreq_plan($kind, $rid);
+        if ($a === 'delete_plan') out(['ok' => true, 'do' => $plan['do'], 'why' => $plan['why']]);
+        if ($plan['do'] === 'gone') fail('It is no longer there.', 404);
+        if ($plan['do'] === 'none') fail($plan['why']);
+        try {
+            delreq_cancel($kind, $rid);   // an older request for it is answered by this
+            $req = delreq_create($kind, $rid, (int) $U['id'], (string) in('reason'), 'app');
+            $msg = delreq_review($req, 'confirm', (int) $U['id'], 'Deleted from the app');
+        } catch (RuntimeException $e) { fail($e->getMessage()); }
+        out(['ok' => true, 'done' => $plan['do'] === 'hide' ? 'hidden' : 'deleted', 'message' => $msg]);
 
     case 'purchase_update':   // change a saved purchase (supplier stays); stock moves by the difference
     case 'purchase_delete':
@@ -1190,7 +1216,7 @@ try {
                      FROM items WHERE " . implode(' AND ', $w) . " ORDER BY $order LIMIT 300", $P);
         require_once APP_ROOT . '/includes/delete_requests.php';
         $delAsk = delreq_can_ask('item'); $delIds = $delAsk ? delreq_pending_ids('item') : [];
-        out(['ok' => true, 'counts' => stock_counts(), 'del_ok' => $delAsk, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'part' => $r['part_number'], 'name' => $r['name'], 'del_asked' => isset($delIds[(int) $r['id']]),
+        out(['ok' => true, 'counts' => stock_counts(), 'del_ok' => $delAsk, 'del_direct' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'part' => $r['part_number'], 'name' => $r['name'], 'del_asked' => isset($delIds[(int) $r['id']]),
             'brand' => $r['brand'], 'unit' => $r['unit'], 'qty' => fqty($r['stock_qty']), 'low_at' => fqty($r['reorder_level']), 'state' => $r['state'],
             'price' => with_gst($r['sale_price'], $r['gst_rate']), 'mrp' => fnum($r['mrp']), 'rack' => $r['rack_location'], 'gst' => fnum($r['gst_rate']),
             'cost' => can('items.cost') ? with_gst($r['purchase_price'], $r['gst_rate']) : null], $rows)]);

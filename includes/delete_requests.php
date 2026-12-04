@@ -1,6 +1,9 @@
 <?php
 /**
- * Delete requests (migration V045). The mobile app never deletes a purchase, customer, supplier or product at once:
+ * Delete requests (migration V045). Since app 1.14 only a PURCHASE waits for review; customers, suppliers, products and
+ * payments (cpay / spay) are deleted from the app at once (API delete_now: the same plan — deleted, or hidden when used —
+ * logged here as a request answered by the same login). Apps before 1.14 still only ask, as described below.
+ * The mobile app never deletes a purchase at once:
  * "Ask to delete" leaves the record exactly as it is (stock, dues, bills unchanged) and marks it "Delete requested"
  * on the website. The top bar shows reviewers (privilege deletions.review) how many are waiting; on the review page
  * (admin/deletions/index.php) they:

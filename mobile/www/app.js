@@ -1319,7 +1319,7 @@ routes.customer = async (id, tabArg) => {
         <small class="muted num">${c.lat}, ${c.lng}</small>` : '<small class="muted">No location yet</small>'}</div></div>` : ''}
     <div class="chips" style="margin-top:14px">${chipGroup('tab', [...(can('bills.view') ? [['bills', 'Bills']] : []), ['ledger', 'Ledger']], tab)}</div>
     <div id="pane"></div>${delHtml(c.del, 'customer')}`;
-  delWire(main, 'customer', c.id, 'customer', () => routes.customer(id, tab));
+  delWire(main, 'customer', c.id, 'customer', () => routes.customer(id, tab), () => go('#/customers'));
   wireChips(main, (k, v) => { if (k === 'tab') { tab = v; pane(); } });
   if ($('#ed')) $('#ed').onclick = () => customerForm(c);
   if ($('#shopimg')) $('#shopimg').onclick = () => sheet(`<h3>${esc(c.name)} · shop</h3><img class="pic" src="${c.photo}" alt="Shop photo">`);
@@ -1404,7 +1404,7 @@ routes.stock = async (f) => {
         <div class="d">${esc([it.part, it.brand, it.rack ? 'Rack ' + it.rack : ''].filter(Boolean).join(' · '))}</div></span>
         <span class="right"><div class="b num">${qty(it.qty)} <span class="small muted">${esc(it.unit)}</span></div><span class="badge ${st[it.state][0]}">${st[it.state][1]}${it.low_at > 0 ? ' · alert ' + qty(it.low_at) : ''}</span>${it.del_asked ? '<span class="badge out">delete asked</span>' : ''}</span></button>`).join('')}</div>
         ${r.rows.length >= 300 ? '<p class="small muted" style="text-align:center">First 300 shown — search to find more</p>' : ''}` : '<div class="card empty">Nothing here</div>';
-      res.querySelectorAll('[data-i]').forEach(b => b.onclick = () => itemSheet({ ...r.rows[+b.dataset.i], del_ok: !!r.del_ok }, load));
+      res.querySelectorAll('[data-i]').forEach(b => b.onclick = () => itemSheet({ ...r.rows[+b.dataset.i], del_ok: !!r.del_ok, del_direct: !!r.del_direct }, load));
     } catch (e) { showError(res, e, load); }
   };
   $('#q').oninput = debounce(e => { q = e.target.value.trim(); load(); });
@@ -1416,12 +1416,29 @@ routes.stock = async (f) => {
 // del (from the server): null = this login may not ask; {pending: null | {at, by, reason}}
 function delHtml(del, what) {
   if (!del) return '';
+  if (del.direct) return `<button class="btn light" data-delnow style="margin-top:14px;color:var(--bad)">${ic('trash')}Delete this ${esc(what)}</button>`
+    + (del.pending ? `<p class="small muted" style="margin:6px 2px 0">An older delete request is waiting on the website; deleting here answers it.</p>` : '');
   if (del.pending) return `<div class="card delreq"><div class="locked" style="margin:0 0 10px;color:var(--bad)">${ic('trash')}<span><b>Delete requested</b> ${del.pending.by ? 'by ' + esc(del.pending.by) + ' ' : ''}${del.pending.at ? 'on ' + dmy(del.pending.at.slice(0, 10)) + ' ' : ''}· waiting for review on the website. Nothing has changed yet.</span></div>
     <button class="btn light" data-delcancel>Cancel the request</button></div>`;
   return `<button class="btn light" data-delask style="margin-top:14px;color:var(--bad)">${ic('trash')}Ask to delete this ${esc(what)}</button>`;
 }
-function delWire(root, kind, id, what, reload) {
-  const ask = $('[data-delask]', root), cancel = $('[data-delcancel]', root);
+function delWire(root, kind, id, what, reload, gone) {
+  const ask = $('[data-delask]', root), cancel = $('[data-delcancel]', root), now = $('[data-delnow]', root);
+  if (now) now.onclick = async () => {   // customer / supplier / product / payment: at once (a used one is hidden instead)
+    const card = sheet(`<h3>Delete this ${esc(what)}?</h3><div id="dplan"><div class="spin"></div></div>`);
+    let plan;
+    try { plan = await api('delete_plan', { kind, id }); } catch (err) { $('#dplan', card).innerHTML = `<div class="err">${esc(err.message)}</div>`; return; }
+    const can = plan.do === 'delete' || plan.do === 'hide';
+    $('#dplan', card).innerHTML = `<p style="margin:-6px 0 12px">${esc(plan.why)}</p>
+      ${can ? `<button class="btn danger" id="yes">${ic('trash')}${plan.do === 'hide' ? 'Hide it' : 'Yes, delete'}</button>` : ''}
+      <button class="btn light" data-close style="margin-top:8px">Keep it</button>`;
+    if (!can) return;
+    $('#yes', card).onclick = async e => {
+      busy(e.currentTarget, true, plan.do === 'hide' ? 'Hiding…' : 'Deleting…');
+      try { const r = await post('delete_now', { kind, id }); await closeSheet(); toast(r.done === 'hidden' ? 'Hidden · old records keep it' : 'Deleted'); (gone || reload)(r); }
+      catch (err) { toast(err.message); busy(e.currentTarget, false); }
+    };
+  };
   if (cancel) cancel.onclick = async e => {
     busy(e.currentTarget, true, 'Cancelling…');
     try { await post('delete_request_cancel', { kind, id }); toast('Request cancelled'); reload(); } catch (err) { toast(err.message); busy(e.currentTarget, false); }
@@ -1459,7 +1476,7 @@ function itemSheet(it, reload) {
       <button class="btn light" type="submit">${ic('edit')}Save prices</button></form>` : ''}
     ${can('items.edit') ? `<form id="lvl" style="margin-top:16px"><label class="field"><span>Alert me when stock falls to</span><input name="level" inputmode="decimal" value="${qty(it.low_at)}" data-nofocus="1"></label>
       <button class="btn light" type="submit">Save alert level</button></form>` : ''}
-    ${it.del_ok ? delHtml({ pending: it.del_asked ? {} : null }, 'product') : ''}`);
+    ${it.del_ok ? delHtml({ pending: it.del_asked ? {} : null, direct: !!it.del_direct }, 'product') : ''}`);
   wireChips(card);
   delWire(card, 'item', it.id, 'product', async () => { await closeSheet(); reload(); });
   if ($('#pedit', card)) $('#pedit', card).onclick = async () => { await closeSheet(); productForm(() => reload(), '', it.id); };
@@ -1628,7 +1645,7 @@ routes.supplier = async (id, tabArg) => {
     ${can('suppliers.pay') ? `<button class="btn" id="pay" style="margin-top:8px;width:100%">${ic('cash')}Pay supplier</button>` : ''}
     <div class="card" style="padding-bottom:4px"><h2>Purchases · last 6 months</h2>${barChart(lastSix(r.purchases), 'Purchases')}</div>
     <div class="chips" style="margin-top:14px">${chipGroup('tab', [['bills', 'Purchases'], ['ledger', 'Ledger']], tab)}</div><div id="pane"></div>${delHtml(s.del, 'supplier')}`;
-  delWire(main, 'supplier', s.id, 'supplier', () => routes.supplier(id, tab));
+  delWire(main, 'supplier', s.id, 'supplier', () => routes.supplier(id, tab), () => go('#/purchases'));
   if ($('#pay')) $('#pay').onclick = () => supplierPayForm(s, r.open || []);
   wireChips(main, (k, v) => { if (k === 'tab') { tab = v; pane(); } });
   const pane = () => {
