@@ -935,6 +935,20 @@ test('attach, replace and remove a bill on a purchase', function () use ($supA, 
     ok(purchase_remove_bill($pid) && purchase_bill_file($pid) === null && !bill_image_path($b['image_file']), 'removed with its file');
     ok(!purchase_remove_bill($pid), 'nothing left to remove');
 });
+test('a PDF this server cannot draw is still kept with the purchase (with a "PDF bill" card)', function () use ($supA, $itOil) {
+    db()->beginTransaction();
+    $pid = create_purchase(['supplier_id' => $supA, 'bill_no' => 'ATT-2', 'bill_date' => '2026-12-04',
+        'lines' => [['item_id' => $itOil, 'pn' => '', 'name' => 'Oil Filter', 'qty' => 1, 'rate' => 10, 'gst' => 18]]], 1);
+    db()->commit();
+    $pdf = "%PDF-1.4\n<< /Type /Page >> not drawable %%EOF";   // the photo entry refuses this one (test above)
+    purchase_attach_bill($pid, tmp_file($pdf), 1, false);
+    $a = purchase_bill_file($pid);
+    ok($a && bill_pdf_path($a['image_file']), 'kept');
+    eq(file_get_contents(bill_pdf_path($a['image_file'])), $pdf, 'the PDF as uploaded');
+    [$w, $h] = getimagesize(bill_image_path($a['image_file']));
+    ok($w === 1240 && $h === 1754, 'page-shaped card as its picture');
+    purchase_remove_bill($pid);
+});
 
 echo "\nSupplier payment receipt / purchase bill slip\n";
 test('receipt: old balance, paid, balance now; purchase slip: lines, totals, paid, returned, due', function () use ($itOil) {

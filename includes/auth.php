@@ -210,6 +210,14 @@ function check_csrf(): void
         if (!hash_equals($_SESSION['csrf'] ?? '', $_POST['_csrf'] ?? '')) {
             require_once __DIR__ . '/error_page.php';
             $here = (string) ($_SERVER['REQUEST_URI'] ?? BASE_URL);
+            // PHP drops the whole form when it is larger than post_max_size (a big photo / PDF): say so, not "expired"
+            $toBytes = fn(string $v): int => (int) $v * match (strtolower(substr(trim($v), -1))) { 'g' => 1 << 30, 'm' => 1 << 20, 'k' => 1 << 10, default => 1 };
+            $limit = $toBytes((string) ini_get('post_max_size'));
+            if (!$_POST && $limit > 0 && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > $limit) {
+                error_page(413, 'The file is too large', 'The photo or PDF you chose is larger than this server accepts (' . round($limit / 1048576, 1)
+                    . ' MB), so nothing was saved. Choose a smaller file — a photo taken at a lower resolution, or only the bill pages of the PDF.',
+                    [['Open the page again', $here, true], ['Go back', 'back']], 'file-earmark-x');
+            }
             error_page(419, 'Your session has expired', 'For your safety this form was not saved. Open the page again and repeat the change.',
                 [['Open the page again', $here, true], ['Sign in', BASE_URL . 'admin/login'], ['Go back', 'back']], 'clock');
         }

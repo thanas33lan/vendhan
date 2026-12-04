@@ -25,7 +25,7 @@ defined('ANTHROPIC_API_KEY') || define('ANTHROPIC_API_KEY', '');
 // defined('BILL_STORAGE_DIR') || define('BILL_STORAGE_DIR', '/var/lib/vendhan/bills');
 
 // Optional: model used to read bills.
-// defined('BILL_OCR_MODEL') || define('BILL_OCR_MODEL', 'claude-opus-5-5');
+// defined('BILL_OCR_MODEL') || define('BILL_OCR_MODEL', 'claude-haiku-5-5');   // cheapest; claude-sonnet-5-5 / claude-opus-5-5 read hard bills better
 
 // ---- Licence (Demo / Professional / Enterprise — includes/licence.php)
 // Address of the licence server; licence keys are checked there.

@@ -3,6 +3,7 @@ $PAGE_TITLE = 'New Purchase';
 $NAV = 'purchases';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/purchase.php';
+require_once __DIR__ . '/../../includes/bill_scan.php';   // the supplier's bill (photo / PDF) kept with the purchase
 
 $suppliers = all("SELECT id, name FROM suppliers WHERE active = 1 AND " . party_sql('supplier', 'id') . " ORDER BY " . supplier_last_activity_sql() . " DESC, name");   // recently active first
 $preSup = (int) get('supplier_id');
@@ -61,7 +62,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('Purchase recorded. Stock updated.' . ($PO ? ' Purchase order ' . e($PO['po_no']) . ' updated.' : ''));
             // the supplier's bill (photo / PDF), if one was chosen: kept with the purchase; a bad file doesn't undo the purchase
             if (($_FILES['bill_file']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
-                require_once __DIR__ . '/../../includes/bill_scan.php';
                 try {
                     purchase_attach_bill($purchaseId, $_FILES['bill_file'], (int) $U['id']);
                 } catch (BillUploadError $ex) {
@@ -114,7 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <div class="col-md-6">
       <label class="form-label">Notes</label><textarea class="form-control" name="notes" rows="2"></textarea>
       <label class="form-label mt-3"><i class="bi bi-paperclip"></i> Supplier's bill <span class="text-muted small">(photo or PDF, optional — kept with the purchase)</span></label>
-      <input type="file" class="form-control" name="bill_file" accept="image/jpeg,image/png,image/webp,application/pdf,.pdf">
+      <input type="file" class="form-control" name="bill_file" accept="image/*,application/pdf,.pdf" data-bill-file data-max-bytes="<?= (int) bill_effective_max_bytes() ?>">
     </div>
     <div class="col-md-6">
       <table class="table table-sm">
@@ -207,4 +207,5 @@ function calc() {
 addRow(); addRow();
 <?php endif; ?>
 </script>
+<script src="<?= url('assets/js/bill-file.js') ?>"></script>
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>

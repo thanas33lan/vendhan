@@ -43,8 +43,8 @@ $billMaxMb = round(bill_effective_max_bytes() / 1048576, 1);
     <?php if ($canBill): ?>
     <form method="post" enctype="multipart/form-data" class="d-inline" id="billAttachForm">
       <?= csrf_field() ?><input type="hidden" name="action" value="attach_bill">
-      <input type="file" name="bill_file" id="billAttachFile" class="d-none" accept="image/jpeg,image/png,image/webp,application/pdf,.pdf"
-             onchange="if (this.files.length) { if (this.files[0].size > <?= (int) round($billMaxMb * 1048576) ?>) { alert('That file is larger than <?= $billMaxMb ?> MB.'); this.value = ''; return; } <?= $billPhotoId ? "if (!confirm('Replace the bill photo kept with this purchase?')) { this.value = ''; return; }" : '' ?> this.form.submit(); }">
+      <input type="file" name="bill_file" id="billAttachFile" class="d-none" accept="image/*,application/pdf,.pdf"
+             data-bill-file data-autosubmit data-msg="billAttachMsg" data-max-bytes="<?= (int) bill_effective_max_bytes() ?>"<?= $billPhotoId ? ' data-confirm="Replace the bill kept with this purchase?"' : '' ?>>
       <button type="button" class="btn btn-outline-primary" onclick="document.getElementById('billAttachFile').click()" title="Photo (JPG, PNG, WEBP) or PDF of the supplier's bill, up to <?= $billMaxMb ?> MB">
         <i class="bi bi-<?= $billPhotoId ? 'arrow-repeat' : 'paperclip' ?>"></i> <?= $billPhotoId ? 'Replace bill' : 'Attach bill' ?></button>
     </form>
@@ -60,6 +60,7 @@ $billMaxMb = round(bill_effective_max_bytes() / 1048576, 1);
     <a href="<?= url('admin/suppliers/view.php?id=' . $p['supplier_id']) ?>" class="btn btn-light">Supplier Ledger →</a>
   </div>
 </div>
+<div id="billAttachMsg" class="bill-file-msg small mb-2 text-end"></div>
 <?php
 $pc = all("SELECT c.*, i.name, i.gst_rate, i.price_includes_gst FROM item_price_changes c JOIN items i ON i.id = c.item_id
            WHERE c.source = 'purchase' AND c.ref_id = ? ORDER BY c.id", [$id]);
@@ -115,4 +116,5 @@ if ($pc): $unseen = count(array_filter($pc, fn($c) => !$c['seen_at'])); ?>
   <?php endif; ?>
   <?php if ($p['notes']): ?><p class="text-muted"><strong>Notes:</strong> <?= e($p['notes']) ?></p><?php endif; ?>
 </div></div>
+<script src="<?= url('assets/js/bill-file.js') ?>"></script>
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>

@@ -65,7 +65,7 @@ function bill_effective_max_bytes(): int
  * the PDF itself is what the bill reader gets. The hash is of the PDF then, so the same file twice is still caught.
  * Returns ['file' => name, 'sha256' => hash, 'pdf' => bool].
  */
-function bill_store_upload(?array $up, bool $requireUploadedFile = true): array
+function bill_store_upload(?array $up, bool $requireUploadedFile = true, bool $pdfWithoutPicture = false): array
 {
     if (!$up || ($up['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
         throw new BillUploadError('Choose or take a photo of the bill first.');
@@ -86,7 +86,7 @@ function bill_store_upload(?array $up, bool $requireUploadedFile = true): array
     if ($size > BILL_MAX_BYTES) throw new BillUploadError('The photo is larger than ' . (BILL_MAX_BYTES >> 20) . ' MB.');
 
     $mime = (new finfo(FILEINFO_MIME_TYPE))->file($tmp) ?: '';
-    if ($mime === 'application/pdf') return bill_store_pdf($tmp);
+    if ($mime === 'application/pdf') return bill_store_pdf($tmp, $pdfWithoutPicture);
     $info = @getimagesize($tmp);
     if (!isset(BILL_IMAGE_MIME[$mime]) || !$info || $info[2] !== BILL_IMAGE_MIME[$mime]) {
         throw new BillUploadError('That file is not a JPG, PNG or WEBP photo or a PDF. (iPhone HEIC photos: take the photo from this page, or set the camera to "Most Compatible".)');
@@ -125,8 +125,12 @@ function bill_store_upload(?array $up, bool $requireUploadedFile = true): array
     return ['file' => $name, 'sha256' => hash_file('sha256', $dest), 'pdf' => false];
 }
 
-/** Store an uploaded PDF bill: the PDF as it is, plus a JPEG of its pages (stacked) for the screen. */
-function bill_store_pdf(string $tmp): array
+/**
+ * Store an uploaded PDF bill: the PDF as it is, plus a JPEG of its pages (stacked) for the screen.
+ * $withoutPicture: a server that cannot turn PDFs into pictures (no pdftoppm, Imagick barred from PDFs) still keeps
+ * the PDF — with a plain "PDF bill" card as its picture. For a bill kept with a purchase; the photo entry needs the pages.
+ */
+function bill_store_pdf(string $tmp, bool $withoutPicture = false): array
 {
     $pdf = (string) file_get_contents($tmp);
     if (!str_starts_with(ltrim(substr($pdf, 0, 1024)), '%PDF-')) throw new BillUploadError('That PDF could not be opened. It may be damaged.');
@@ -134,12 +138,13 @@ function bill_store_pdf(string $tmp): array
     if ($pages > BILL_PDF_MAX_PAGES) throw new BillUploadError('That PDF has ' . $pages . ' pages; up to ' . BILL_PDF_MAX_PAGES . ' can be read. Upload only the bill pages.');
     try {
         $png = pdf_to_png_bytes($pdf, 150);
+        $img = @imagecreatefromstring($png);
+        if (!$img) throw new RuntimeException('the picture of the PDF could not be read');
     } catch (Throwable $e) {
         error_log('bill_scan: PDF render failed: ' . $e->getMessage());
-        throw new BillUploadError('That PDF could not be turned into a picture on this server (it may be password-protected or damaged). Take a photo or screenshot of the bill instead.');
+        if (!$withoutPicture) throw new BillUploadError('That PDF could not be turned into a picture on this server (it may be password-protected or damaged). Take a photo or screenshot of the bill instead.');
+        $img = bill_pdf_card($pages);
     }
-    $img = @imagecreatefromstring($png);
-    if (!$img) throw new BillUploadError('That PDF could not be turned into a picture. Take a photo or screenshot of the bill instead.');
     // keep pages readable on screen: limit the width, allow a tall stack of pages
     $w = imagesx($img); $h = imagesy($img);
     $scale = min(1, 1700 / $w, 16000 / $h);
@@ -162,6 +167,29 @@ function bill_store_pdf(string $tmp): array
     @chmod("$dir/$stem.jpg", 0640);
     @chmod("$dir/$stem.pdf", 0640);
     return ['file' => "$stem.jpg", 'sha256' => hash('sha256', $pdf), 'pdf' => true];
+}
+
+/** Stand-in picture for a PDF bill this server cannot draw: a page-shaped card saying "PDF bill". */
+function bill_pdf_card(int $pages): GdImage
+{
+    $img = imagecreatetruecolor(1240, 1754);
+    imagefill($img, 0, 0, imagecolorallocate($img, 255, 255, 255));
+    $navy = imagecolorallocate($img, 30, 41, 82); $grey = imagecolorallocate($img, 110, 117, 135); $red = imagecolorallocate($img, 200, 40, 40); $white = imagecolorallocate($img, 255, 255, 255);
+    imagerectangle($img, 40, 40, 1199, 1713, $grey);
+    imagefilledrectangle($img, 470, 560, 770, 900, $red);   // a simple PDF file icon
+    $font = APP_ROOT . '/vendor/dompdf/dompdf/lib/fonts/DejaVuSans-Bold.ttf';
+    $lines = [[72, $white, 'PDF', 760],
+              [64, $navy, 'Supplier\'s bill (PDF)', 1060], [36, $grey, $pages . ' page' . ($pages === 1 ? '' : 's') . ' — open the PDF to see it', 1140]];
+    foreach ($lines as [$size, $color, $text, $y]) {
+        if (is_file($font) && function_exists('imagettftext')) {
+            $box = imagettfbbox($size, 0, $font, $text);
+            imagettftext($img, $size, 0, (int) ((1240 - ($box[2] - $box[0])) / 2), $y, $color, $font, $text);
+        } else {
+            $text = str_replace('—', '-', $text);
+            imagestring($img, 5, (int) ((1240 - imagefontwidth(5) * strlen($text)) / 2), $y - 15, $text, $color);
+        }
+    }
+    return $img;
 }
 
 /** The original PDF kept beside a stored bill image (uploaded as a PDF), or null. */
@@ -204,7 +232,7 @@ function purchase_bill_file(int $purchaseId): ?array
 function purchase_attach_bill(int $purchaseId, ?array $upload, ?int $userId, bool $requireUploadedFile = true): int
 {
     if (!one("SELECT id FROM purchases WHERE id = ?", [$purchaseId])) throw new BillUploadError('Purchase not found.');
-    $st = bill_store_upload($upload, $requireUploadedFile);
+    $st = bill_store_upload($upload, $requireUploadedFile, true);   // a PDF is kept even where it can't be drawn
     try {
         $old = all("SELECT id, image_file FROM purchase_bill_drafts WHERE purchase_id = ? AND status = 'saved'", [$purchaseId]);
         $id = (int) insert('purchase_bill_drafts', [
@@ -329,17 +357,18 @@ function bill_call_claude(string $bytes, string $mediaType = 'image/jpeg'): arra
     require_once $autoload;
 
     $client = new Anthropic\Client(apiKey: ANTHROPIC_API_KEY, requestOptions: ['timeout' => 120, 'maxRetries' => 2]);
+    // If a safety classifier declines the request, Anthropic retries it on a fallback model. Haiku has no such fallback
+    // (the request would be refused), so it is asked for only on the larger models.
+    $fallback = str_contains(BILL_OCR_MODEL, 'haiku') ? [] : ['fallbacks' => 'default', 'betas' => ['server-side-fallback-2026-07-01']];
     try {
         $msg = $client->beta->messages->create(
+            ...$fallback,
             model: BILL_OCR_MODEL,
             maxTokens: 16000,
             outputConfig: [
                 'effort' => 'medium',
                 'format' => ['type' => 'json_schema', 'schema' => bill_extraction_schema()],
             ],
-            // If the request is declined by a safety classifier, Anthropic retries it on a fallback model.
-            fallbacks: 'default',
-            betas: ['server-side-fallback-2026-07-01'],
             messages: [[
                 'role' => 'user',
                 'content' => [
@@ -357,7 +386,10 @@ function bill_call_claude(string $bytes, string $mediaType = 'image/jpeg'): arra
         error_log('bill_scan: Anthropic busy ' . get_class($e));
         throw new BillExtractError('The bill-reading service is busy right now. Wait a minute and press Retry.');
     } catch (Anthropic\Core\Exceptions\APIStatusException $e) {
-        error_log('bill_scan: Anthropic API status error ' . get_class($e) . ' ' . $e->getCode());
+        error_log('bill_scan: Anthropic API status error ' . get_class($e) . ' ' . $e->getCode() . ' ' . substr(preg_replace('/\s+/', ' ', $e->getMessage()), 0, 400));
+        if (stripos($e->getMessage(), 'credit balance') !== false) {   // the Anthropic account has run out of credit
+            throw new BillExtractError('Automatic bill reading is paused: the Anthropic account that reads bills has no credit left. Ask the administrator to add credit (console.anthropic.com → Plans & Billing). Until then, enter the bill by hand beside the photo.');
+        }
         throw new BillExtractError('The bill-reading service returned an error. Press Retry, or enter the bill by hand.');
     } catch (Anthropic\Core\Exceptions\APIException $e) {
         error_log('bill_scan: Anthropic connection error ' . get_class($e));
