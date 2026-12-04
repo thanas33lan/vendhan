@@ -914,6 +914,28 @@ test('filed months: late bill reported in the month it was entered; the filed mo
     save_setting('gst_filed_upto', '');
 });
 
+echo "\nBill kept with a saved purchase\n";
+test('attach, replace and remove a bill on a purchase', function () use ($supA, $itOil) {
+    db()->beginTransaction();
+    $pid = create_purchase(['supplier_id' => $supA, 'bill_no' => 'ATT-1', 'bill_date' => '2026-12-03',
+        'lines' => [['item_id' => $itOil, 'pn' => '', 'name' => 'Oil Filter', 'qty' => 1, 'rate' => 10, 'gst' => 18]]], 1);
+    db()->commit();
+    ok(purchase_bill_file($pid) === null, 'none at first');
+    throws(BillUploadError::class, fn() => purchase_attach_bill($pid, tmp_file('not a picture'), 1, false), 'not a JPG');
+    ok(purchase_bill_file($pid) === null, 'bad file: nothing kept');
+    throws(BillUploadError::class, fn() => purchase_attach_bill(999999, tmp_file(png_bytes(800, 600)), 1, false), 'not found');
+    purchase_attach_bill($pid, tmp_file(pdf_bill_bytes(1)), 1, false);
+    $a = purchase_bill_file($pid);
+    ok($a && bill_image_path($a['image_file']) && bill_pdf_path($a['image_file']), 'PDF kept with its picture');
+    purchase_attach_bill($pid, tmp_file(png_bytes(800, 600)), 1, false);
+    $b = purchase_bill_file($pid);
+    ok($b['id'] !== $a['id'] && bill_image_path($b['image_file']) && !bill_pdf_path($b['image_file']), 'replaced by the photo');
+    ok(!bill_image_path($a['image_file']) && !bill_pdf_path($a['image_file']), 'old files deleted');
+    eq((int) scalar("SELECT COUNT(*) FROM purchase_bill_drafts WHERE purchase_id = ? AND status = 'saved'", [$pid]), 1, 'one bill per purchase');
+    ok(purchase_remove_bill($pid) && purchase_bill_file($pid) === null && !bill_image_path($b['image_file']), 'removed with its file');
+    ok(!purchase_remove_bill($pid), 'nothing left to remove');
+});
+
 /* ---------------------------------------------------------------- cleanup */
 exec('rm -rf ' . escapeshellarg(INVOICE_PDF_DIR));
 @rmdir(sys_get_temp_dir() . '/vendhan_exports_' . substr(sha1(APP_ROOT), 0, 12));   // export jobs folder (empty by now)

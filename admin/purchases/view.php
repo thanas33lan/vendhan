@@ -12,16 +12,49 @@ $items = all("SELECT * FROM purchase_items WHERE purchase_id = ?", [$id]);
 $returns = all("SELECT * FROM purchase_returns WHERE purchase_id = ? ORDER BY return_date DESC, id DESC", [$id]);   // newest first
 $retTotal = array_sum(array_column($returns, 'total'));
 $hasExp = (bool) array_filter($items, fn($i) => $i['expiry_date'] || $i['batch_no']);
-$billPhoto = one("SELECT id, image_file FROM purchase_bill_drafts WHERE purchase_id = ? AND status = 'saved' ORDER BY id DESC LIMIT 1", [$id]);
+require_once __DIR__ . '/../../includes/bill_scan.php';
+// keep the supplier's bill (photo or PDF) with this purchase: attach, replace or remove
+$canBill = can('purchases.create') || can('purchases.edit');
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array(post('action'), ['attach_bill', 'remove_bill'], true)) {
+    if (!$canBill) {
+        flash('You are not allowed to change the bill of a purchase.', 'danger');
+    } elseif (post('action') === 'remove_bill') {
+        flash(purchase_remove_bill($id) ? 'Bill photo removed from this purchase.' : 'This purchase has no bill photo.', 'success');
+    } else {
+        try {
+            purchase_attach_bill($id, $_FILES['bill_file'] ?? null, (int) $U['id']);
+            flash('Bill saved with this purchase.');
+        } catch (BillUploadError $ex) {
+            flash($ex->getMessage(), 'danger');
+        }
+    }
+    redirect('admin/purchases/view.php?id=' . $id);
+}
+$billPhoto = purchase_bill_file($id);
 $billPhotoId = $billPhoto['id'] ?? null;
-if ($billPhoto) require_once __DIR__ . '/../../includes/bill_scan.php';
 $billIsPdf = $billPhoto && bill_pdf_path($billPhoto['image_file']);
+$billMaxMb = round(bill_effective_max_bytes() / 1048576, 1);
 ?>
 <?= delreq_banner('purchase', $id) ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h4 class="mb-0">Purchase <?= e($p['bill_no'] ?: '#' . $p['id']) ?> <span class="text-muted fs-6">· <?= e($p['sup']) ?></span></h4>
   <div class="d-flex gap-2">
     <?php if ($billPhotoId): ?><a href="<?= url('admin/purchases/bill_image.php?' . ($billIsPdf ? 'pdf=1&' : '') . 'id=' . $billPhotoId) ?>" target="_blank" rel="noopener" class="btn btn-outline-secondary"><i class="bi bi-<?= $billIsPdf ? 'file-earmark-pdf' : 'image' ?>"></i> Bill <?= $billIsPdf ? 'PDF' : 'photo' ?></a><?php endif; ?>
+    <?php if ($canBill): ?>
+    <form method="post" enctype="multipart/form-data" class="d-inline" id="billAttachForm">
+      <?= csrf_field() ?><input type="hidden" name="action" value="attach_bill">
+      <input type="file" name="bill_file" id="billAttachFile" class="d-none" accept="image/jpeg,image/png,image/webp,application/pdf,.pdf"
+             onchange="if (this.files.length) { if (this.files[0].size > <?= (int) round($billMaxMb * 1048576) ?>) { alert('That file is larger than <?= $billMaxMb ?> MB.'); this.value = ''; return; } <?= $billPhotoId ? "if (!confirm('Replace the bill photo kept with this purchase?')) { this.value = ''; return; }" : '' ?> this.form.submit(); }">
+      <button type="button" class="btn btn-outline-primary" onclick="document.getElementById('billAttachFile').click()" title="Photo (JPG, PNG, WEBP) or PDF of the supplier's bill, up to <?= $billMaxMb ?> MB">
+        <i class="bi bi-<?= $billPhotoId ? 'arrow-repeat' : 'paperclip' ?>"></i> <?= $billPhotoId ? 'Replace bill' : 'Attach bill' ?></button>
+    </form>
+    <?php if ($billPhotoId): ?>
+    <form method="post" class="d-inline" onsubmit="return confirm('Remove the bill photo from this purchase? The file is deleted.')">
+      <?= csrf_field() ?><input type="hidden" name="action" value="remove_bill">
+      <button class="btn btn-outline-danger" title="Remove the bill photo"><i class="bi bi-x-lg"></i></button>
+    </form>
+    <?php endif; ?>
+    <?php endif; ?>
     <?php if (can('purchases.return')): ?><a href="<?= url('admin/purchases/return.php?purchase_id=' . $id) ?>" class="btn btn-outline-danger"><i class="bi bi-arrow-return-left"></i> Return goods</a><?php endif; ?>
     <a href="<?= url('admin/suppliers/view.php?id=' . $p['supplier_id']) ?>" class="btn btn-light">Supplier Ledger →</a>
   </div>

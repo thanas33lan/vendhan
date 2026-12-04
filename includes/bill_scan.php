@@ -188,6 +188,51 @@ function bill_image_path(string $file): ?string
     return is_file($p) ? $p : null;
 }
 
+/* ------------------------------------------------------------------ bill kept with a saved purchase */
+
+/** The bill photo / PDF kept with a purchase (row of purchase_bill_drafts, status 'saved'), or null. */
+function purchase_bill_file(int $purchaseId): ?array
+{
+    return one("SELECT id, image_file FROM purchase_bill_drafts WHERE purchase_id = ? AND status = 'saved' ORDER BY id DESC LIMIT 1", [$purchaseId]) ?: null;
+}
+
+/**
+ * Keep an uploaded bill photo or PDF with a saved purchase (entered by hand, or before this option existed).
+ * Same private storage and checks as the photo entry; a bill already kept with the purchase is replaced (its files deleted).
+ * Throws BillUploadError with a message for the user.
+ */
+function purchase_attach_bill(int $purchaseId, ?array $upload, ?int $userId, bool $requireUploadedFile = true): int
+{
+    if (!one("SELECT id FROM purchases WHERE id = ?", [$purchaseId])) throw new BillUploadError('Purchase not found.');
+    $st = bill_store_upload($upload, $requireUploadedFile);
+    try {
+        $old = all("SELECT id, image_file FROM purchase_bill_drafts WHERE purchase_id = ? AND status = 'saved'", [$purchaseId]);
+        $id = (int) insert('purchase_bill_drafts', [
+            'image_file' => $st['file'], 'image_sha256' => $st['sha256'], 'status' => 'saved',
+            'purchase_id' => $purchaseId, 'created_by' => $userId,
+        ]);
+    } catch (Throwable $e) {
+        bill_delete_files($st['file']);
+        throw $e;
+    }
+    foreach ($old as $o) {
+        update('purchase_bill_drafts', ['status' => 'discarded', 'purchase_id' => null], 'id = :id', ['id' => $o['id']]);
+        bill_delete_files($o['image_file']);
+    }
+    return $id;
+}
+
+/** Take the kept bill photo / PDF off a purchase and delete its files. False = it had none. */
+function purchase_remove_bill(int $purchaseId): bool
+{
+    $rows = all("SELECT id, image_file FROM purchase_bill_drafts WHERE purchase_id = ? AND status = 'saved'", [$purchaseId]);
+    foreach ($rows as $o) {
+        update('purchase_bill_drafts', ['status' => 'discarded', 'purchase_id' => null], 'id = :id', ['id' => $o['id']]);
+        bill_delete_files($o['image_file']);
+    }
+    return (bool) $rows;
+}
+
 /* ------------------------------------------------------------------ extraction */
 
 function bill_extraction_schema(): array

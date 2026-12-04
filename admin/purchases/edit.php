@@ -59,6 +59,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($PO) po_receive($poId, $purchaseId);   // the order's lines: received
             $pdo->commit();
             flash('Purchase recorded. Stock updated.' . ($PO ? ' Purchase order ' . e($PO['po_no']) . ' updated.' : ''));
+            // the supplier's bill (photo / PDF), if one was chosen: kept with the purchase; a bad file doesn't undo the purchase
+            if (($_FILES['bill_file']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+                require_once __DIR__ . '/../../includes/bill_scan.php';
+                try {
+                    purchase_attach_bill($purchaseId, $_FILES['bill_file'], (int) $U['id']);
+                } catch (BillUploadError $ex) {
+                    flash('The bill photo was not saved: ' . $ex->getMessage() . ' Use "Attach bill" on the purchase to try again.', 'warning');
+                }
+            }
             redirect('admin/purchases/view.php?id=' . $purchaseId);
         } catch (Throwable $ex) {
             $pdo->rollBack();
@@ -73,7 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <h4 class="mb-0">New Purchase Entry<?= $PO ? ' <span class="text-muted fs-6">· receiving order <a href="' . url('admin/purchases/order.php?id=' . $poId) . '">' . e($PO['po_no']) . '</a></span>' : '' ?></h4>
   <?php if (can('purchases.scan')): ?><a href="<?= url('admin/purchases/scan.php' . ($preSup ? '?supplier_id=' . $preSup : '')) ?>" class="btn btn-outline-primary"><i class="bi bi-camera"></i> Upload bill photo</a><?php endif; ?>
 </div>
-<form method="post" class="card"><div class="card-body">
+<form method="post" enctype="multipart/form-data" class="card"><div class="card-body">
   <?= csrf_field() ?><?php if ($PO): ?><input type="hidden" name="po_id" value="<?= $poId ?>"><?php endif; ?>
   <div class="row g-3 mb-3">
     <div class="col-md-4"><label class="form-label required">Supplier</label>
@@ -104,6 +113,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <div class="row g-3 mt-2">
     <div class="col-md-6">
       <label class="form-label">Notes</label><textarea class="form-control" name="notes" rows="2"></textarea>
+      <label class="form-label mt-3"><i class="bi bi-paperclip"></i> Supplier's bill <span class="text-muted small">(photo or PDF, optional — kept with the purchase)</span></label>
+      <input type="file" class="form-control" name="bill_file" accept="image/jpeg,image/png,image/webp,application/pdf,.pdf">
     </div>
     <div class="col-md-6">
       <table class="table table-sm">
