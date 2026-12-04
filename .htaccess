@@ -45,6 +45,10 @@ DirectoryIndex index.php
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteRule ^([a-z0-9]{3,20})$ %{REQUEST_URI}/ [R=301,L]
+  # /<code>/admin → /<code>/admin/ before the code is taken off (Hostinger adds a top folder's slash itself, without the code)
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule ^([a-z0-9]{3,20})/admin$ %{REQUEST_URI}/ [R=301,L]
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteRule ^([a-z0-9]{3,20})/$ index.php [L]
