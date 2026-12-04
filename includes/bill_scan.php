@@ -265,7 +265,9 @@ function purchase_remove_bill(int $purchaseId): bool
 
 function bill_extraction_schema(): array
 {
-    $str = ['type' => ['string', 'null']];
+    // The API allows at most 16 nullable (union-typed) fields in a schema: text uses "" for "not on the bill"
+    // (bill_str() reads "" as missing), only the numbers keep null — 14 of them.
+    $str = ['type' => 'string'];
     $numN = ['type' => ['number', 'null']];
     $conf = ['type' => 'string', 'enum' => ['high', 'medium', 'low']];
     return [
@@ -275,7 +277,7 @@ function bill_extraction_schema(): array
             'cgst', 'sgst', 'igst', 'tax_total', 'other_charges', 'round_off', 'bill_total', 'confidence', 'notes'],
         'properties' => [
             'readable' => ['type' => 'boolean', 'description' => 'false if this is not a supplier bill/invoice or is too blurred/dark/cut off to read'],
-            'problem'  => $str + ['description' => 'Short reason when readable is false, else null'],
+            'problem'  => $str + ['description' => 'Short reason when readable is false, else ""'],
             'supplier' => [
                 'type' => 'object', 'additionalProperties' => false,
                 'required' => ['name', 'gstin', 'phone', 'address'],
@@ -323,7 +325,7 @@ function bill_extraction_schema(): array
 const BILL_EXTRACT_PROMPT = <<<TXT
 This is a photo (or PDF) of a supplier's purchase bill (tax invoice) for an Indian shop (any trade: spare parts, groceries, hardware, electricals, mobiles, textiles …). Read it and fill in the schema.
 
-- Copy values exactly as printed. Never guess: if a value is missing, cut off or unreadable, use null and set the related confidence to "low".
+- Copy values exactly as printed. Never guess: if a value is missing, cut off or unreadable, use "" for text or null for a number, and set the related confidence to "low".
 - Part numbers: copy character for character (keep dashes/spaces). Do not invent one from the description.
 - Numbers: plain numbers without currency symbols or thousands separators. Quantities as counts (e.g. 2, not "2 Nos").
 - Dates are day-first on Indian bills (05/11/26 = 5 November 2026). Return YYYY-MM-DD.
