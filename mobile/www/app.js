@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.14.0';
+const APP_VERSION = '1.15.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -1273,14 +1273,14 @@ function customerForm(c) {
     () => ({ ...(c ? { id: c.id } : {}), ...(photo ? { photo } : {}), ...(photoRemove ? { photo_remove: 1 } : {}) }));
 }
 /** A photo from the camera / gallery → JPEG data URL, longest side 1600 px (phone photos are 3–6 MB). */
-function shrinkPhoto(f) {
+function shrinkPhoto(f, side = 1600, quality = 0.82) {
   return new Promise((res, rej) => {
     const img = new Image(), u = URL.createObjectURL(f);
     img.onload = () => {
-      const k = Math.min(1, 1600 / Math.max(img.width, img.height)), cv = document.createElement('canvas');
+      const k = Math.min(1, side / Math.max(img.width, img.height)), cv = document.createElement('canvas');
       cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
       const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height);
-      URL.revokeObjectURL(u); res(cv.toDataURL('image/jpeg', 0.82));
+      URL.revokeObjectURL(u); res(cv.toDataURL('image/jpeg', quality));
     };
     img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('bad image')); };
     img.src = u;
@@ -1873,7 +1873,9 @@ routes.purchase = async (id) => {
       : `<div class="btns" style="margin:0 0 10px">${p.can_edit ? `<a class="btn" href="#/buyedit/${p.id}">${ic('edit')}Edit</a>` : ''}
           ${p.can_delete && !p.no_delete ? `<button class="btn danger" id="pdel">${ic('trash')}Delete</button>` : ''}</div>
         ${p.can_delete && p.no_delete ? `<div class="locked" style="margin:-2px 2px 12px">${ic('lock')}${esc(p.no_delete)}</div>` : ''}`) : ''}
+    ${p.bill ? '<div id="pbill"></div>' : ''}
     <a class="btn light" href="#/supplier/${p.supplier_id}">All bills of ${esc(p.supplier)}</a>${delHtml(p.del, 'purchase bill')}`;
+  if (p.bill) purchaseBillCard($('#pbill', main), p.id, p.bill);
   delWire(main, 'purchase', p.id, 'purchase bill', () => routes.purchase(id));
   if ($('#pdel')) $('#pdel').onclick = () => {
     const card = sheet(`<h3>Delete this purchase?</h3>
@@ -1893,6 +1895,57 @@ routes.purchase = async (id) => {
   };
 };
 routes.buyedit = id => routes.buy(null, id);
+
+/**
+ * "Supplier's bill" card of a purchase: view the bill kept with it (picture in a sheet, PDF in the phone's viewer),
+ * take a photo with the camera, pick a photo / PDF from the phone, or remove it. b = API bill block {has, pdf, can, max_mb}.
+ */
+function purchaseBillCard(el, pid, b) {
+  if (!b.has && !b.can) { el.innerHTML = ''; return; }
+  el.innerHTML = `<div class="card"><h2>${ic(b.pdf ? 'file' : 'image')}Supplier's bill</h2>
+    ${b.has ? `<p class="small muted" style="margin:0 0 10px">A ${b.pdf ? 'PDF' : 'photo'} of the bill is kept with this purchase.</p>
+      <button class="btn light" id="pbview" style="margin-bottom:8px">${ic(b.pdf ? 'file' : 'image')}View bill${b.pdf ? ' PDF' : ''}</button>`
+    : `<p class="small muted" style="margin:0 0 10px">Keep a photo or PDF of the supplier's bill with this purchase.</p>`}
+    ${b.can ? `<div class="btns"><label class="btn light">${ic('camera')}${b.has ? 'New photo' : 'Take photo'}<input type="file" accept="image/*" capture="environment" hidden data-pb></label>
+        <label class="btn light">${ic('image')}Photo / PDF<input type="file" accept="image/*,application/pdf,.pdf" hidden data-pb></label></div>
+      ${b.has ? `<button class="btn light" id="pbrm" style="margin-top:8px">${ic('trash')}Remove bill</button>` : ''}` : ''}</div>`;
+  const view = $('#pbview', el);
+  if (view) view.onclick = async () => {
+    busy(view, true, 'Opening…');
+    try {
+      if (b.pdf) { const r = await api('purchase_bill', { id: pid, pdf: 1 }); window.open(r.url, '_system'); }
+      else { const r = await api('purchase_bill', { id: pid }); sheet(`<h3>Supplier's bill</h3><img class="pic" src="${r.pic}" alt="Supplier's bill">`); }
+    } catch (e) { toast(e.message); }
+    finally { busy(view, false); }
+  };
+  el.querySelectorAll('[data-pb]').forEach(inp => inp.onchange = async () => {
+    const f = inp.files[0]; inp.value = '';
+    if (!f) return;
+    if (b.has && !confirm('Replace the bill kept with this purchase?')) return;
+    const lbl = inp.closest('label');
+    let file;
+    try {
+      if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
+        const max = (b.max_mb || 2) * 0.7 * 1048576;   // sent as text (base64): a third bigger on the way
+        if (f.size > max) return toast('That PDF is too big (up to ' + (max / 1048576).toFixed(1) + ' MB). Take a photo instead.');
+        file = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).replace(/^data:[^;,]*/, 'data:application/pdf')); fr.onerror = rej; fr.readAsDataURL(f); });
+      } else file = await shrinkPhoto(f, 2400, 0.85);   // bills need small print readable
+    } catch (e) { return toast('This file could not be read'); }
+    lbl.classList.add('busy'); toast('Saving the bill…');
+    try {
+      const r = await post('purchase_bill_save', { id: pid, file });
+      toast('Bill saved with the purchase');
+      purchaseBillCard(el, pid, r.bill);
+    } catch (e) { toast(e.message); lbl.classList.remove('busy'); }
+  });
+  const rm = $('#pbrm', el);
+  if (rm) rm.onclick = async () => {
+    if (!confirm('Remove the bill from this purchase? The file is deleted.')) return;
+    busy(rm, true, 'Removing…');
+    try { await post('purchase_bill_remove', { id: pid }); toast('Bill removed'); purchaseBillCard(el, pid, { ...b, has: false, pdf: false }); }
+    catch (e) { toast(e.message); busy(rm, false); }
+  };
+}
 
 // ---------- settings: company details, look, shops
 routes.settings = async () => {
@@ -2446,8 +2499,10 @@ routes.buy = async (supArg, editId) => {
             <div class="kv"><span>Paid now</span><span>${inr2(r.paid)}</span></div>
             <div class="kv b"><span>We owe ${esc(P.sup.name)} (all bills)</span><span class="${r.balance > 0.5 ? 'due' : ''}">${inr2(r.balance)}</span></div></div>
           <p class="small muted" style="margin:10px 0 0">Stock is updated for ${P.lines.length} product${P.lines.length === 1 ? '' : 's'}.</p></div>
+        ${r.bill && r.bill.can ? '<div id="pbill"></div>' : ''}
         <a class="btn light" href="#/purchase/${r.id}" style="margin-bottom:8px">${ic('file')}View purchase</a>
         <div class="btns"><a class="btn light" href="#/buy" id="again">${ic('plus')}New purchase</a><a class="btn light" href="#/purchases">Done</a></div>`;
+      if (r.bill && r.bill.can) purchaseBillCard($('#pbill', main), r.id, r.bill);
       $('#again').onclick = e => { e.preventDefault(); stack.pop(); go('#/buy'); };
     } catch (e) { toast(e.message); busy(btn, false); }
   }

@@ -358,3 +358,4 @@ html.dark .dupl { color: var(--warn); }
 .dupl .btn { padding: 6px 14px; font-size: 13px; width: auto; flex: none; }
 .shoppic [hidden], .ctbtn[hidden], #agst[hidden], #ctp[hidden], .dup[hidden] { display: none !important; }
 .dupl .i { flex: none; width: 18px; height: 18px; }
+.btn.light#pbrm { color: var(--bad); }

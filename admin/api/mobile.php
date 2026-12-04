@@ -243,10 +243,22 @@ function pdf_url(string $what, int $id, int $tid, string $from = '', string $to 
 {
     $exp = time() + MOBILE_PDF_MINUTES * 60;
     $receipt = $receipt && $what === 'bill';
-    $key = $what === 'stmt' ? "stmt:$id:$from:$to" : "bill:$id" . ($receipt ? ':receipt' : '');
+    $key = $what === 'stmt' ? "stmt:$id:$from:$to" : ($what === 'pbill' ? "pbill:$id" : "bill:$id" . ($receipt ? ':receipt' : ''));
     $qs = ['a' => 'pdf', 'w' => $what, 'id' => $id, 'tid' => $tid, 'exp' => $exp] + ($what === 'stmt' ? ['from' => $from, 'to' => $to] : [])
         + ($receipt ? ['fmt' => 'receipt'] : []) + ($lang === 'ta' || $lang === 'en' ? ['lang' => $lang] : []) + ['sig' => pdf_sig($key, $tid, $exp)];
     return self_base() . 'admin/api/mobile.php?' . http_build_query($qs);
+}
+
+/** The supplier's bill kept with a purchase, for the app: null = none, else whether it is a PDF and whether this login may change it. */
+function mobile_purchase_bill(int $pid): array
+{
+    $can = can('purchases.create') || can('purchases.edit');
+    try {
+        require_once APP_ROOT . '/includes/bill_scan.php';
+        $b = purchase_bill_file($pid);
+    } catch (PDOException $e) { return ['has' => false, 'can' => false]; }   // no bill-photo table on this copy
+    return ['has' => (bool) ($b && bill_image_path($b['image_file'])), 'pdf' => (bool) ($b && bill_pdf_path($b['image_file'])), 'can' => $can,
+            'max_mb' => round(bill_effective_max_bytes() / 1048576, 1)];
 }
 
 function clean_date($v): string { return preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) && strtotime((string) $v) ? (string) $v : ''; }
@@ -382,13 +394,28 @@ try {
         $tid = (int) get('tid'); $exp = (int) get('exp'); $what = (string) get('w'); $id = (int) get('id');
         $from = clean_date(get('from')); $to = clean_date(get('to'));
         $fmt = get('fmt') === 'receipt' ? 'receipt' : '';
-        $key = $what === 'stmt' ? "stmt:$id:$from:$to" : "bill:$id" . ($fmt ? ':receipt' : '');
+        $key = $what === 'stmt' ? "stmt:$id:$from:$to" : ($what === 'pbill' ? "pbill:$id" : "bill:$id" . ($fmt ? ':receipt' : ''));
         if ($exp < time() || !hash_equals(pdf_sig($key, $tid, $exp), (string) get('sig'))) { require_once APP_ROOT . '/includes/error_page.php'; $_SERVER['SCRIPT_NAME'] = 'pdf'; error_page(403, 'This link has expired', 'For safety, these links work for 10 minutes. Open the bill again from the app.', [], 'link'); }
         $uid = (int) scalar("SELECT t.user_id FROM mobile_tokens t JOIN users u ON u.id = t.user_id AND u.active = 1 WHERE t.id = ?", [$tid]);
         if (!$uid) { require_once APP_ROOT . '/includes/error_page.php'; $_SERVER['SCRIPT_NAME'] = 'pdf'; error_page(403, 'Please sign in again', 'Sign in again in the app, then open the bill again.', [], 'lock'); }
         sign_in_as($uid);
         licence_json_block();
         $_GET = ['id' => (string) $id] + (in_array(get('lang'), ['ta', 'en'], true) ? ['lang' => get('lang')] : []);
+        if ($what === 'pbill') {   // the supplier's bill PDF kept with a purchase
+            mobile_need('purchases.view');
+            $p = one("SELECT * FROM purchases WHERE id = ?", [$id]);
+            party_guard_purchase($p ?: null);
+            require_once APP_ROOT . '/includes/bill_scan.php';
+            $b = $p ? purchase_bill_file($id) : null;
+            $pdf = $b ? bill_pdf_path($b['image_file']) : null;
+            if (!$pdf) { require_once APP_ROOT . '/includes/error_page.php'; $_SERVER['SCRIPT_NAME'] = 'pdf'; error_page(404, 'No PDF for this bill', 'This purchase has no PDF bill kept with it.', [], 'search'); }
+            header('Content-Type: application/pdf');
+            header('Content-Length: ' . filesize($pdf));
+            header('Content-Disposition: inline; filename="purchase-bill-' . $id . '.pdf"');
+            header('X-Content-Type-Options: nosniff');
+            readfile($pdf);
+            exit;
+        }
         if ($what === 'stmt') {
             mobile_need('customers.view');
             $_GET += ['from' => $from, 'to' => $to];
@@ -912,9 +939,43 @@ try {
                 'subtotal' => fnum($p['subtotal']), 'gst' => fnum($p['gst_amount']), 'other' => fnum($p['other_charges']), 'total' => fnum($p['total']), 'notes' => $p['notes'],
                 'paid_now' => $pay ? fnum($pay['amount']) : 0.0, 'mode' => $pay['mode'] ?? 'Cash',
                 'can_edit' => $canEdit, 'can_delete' => can('purchases.create') && can('purchases.delete'), 'locked' => purchase_locked_reason((int) $p['id']),
-                'no_delete' => purchase_delete_blocked((int) $p['id']), 'del' => mobile_del('purchase', (int) $p['id'])],
+                'no_delete' => purchase_delete_blocked((int) $p['id']), 'del' => mobile_del('purchase', (int) $p['id']),
+                'bill' => mobile_purchase_bill((int) $p['id'])],   // app 1.15+: the supplier's bill kept with it
              'lines' => array_map(fn($l) => ['item_id' => (int) $l['item_id'], 'name' => $l['item_name'] ?: $l['description'], 'part' => $l['part_number'], 'qty' => fqty($l['qty']), 'free' => fqty($l['free_qty']),
                 'unit' => $l['unit'], 'rate' => $cost ? fnum($l['rate']) : null, 'gst' => fnum($l['gst_rate']), 'amount' => $cost ? fnum($l['amount']) : null], $lines)]);
+
+    case 'purchase_bill':          // the supplier's bill kept with a purchase: the picture (data URI), or a signed link to the PDF
+    case 'purchase_bill_save':     // attach / replace it: a photo the app shrank, or a PDF, as a data URL
+    case 'purchase_bill_remove':
+        mobile_need('purchases.view');
+        $pid = (int) in('id');
+        $p = one("SELECT * FROM purchases WHERE id = ?", [$pid]);
+        if (!$p) fail('Purchase not found.', 404);
+        party_guard_purchase($p);
+        require_once APP_ROOT . '/includes/bill_scan.php';
+        if ($a === 'purchase_bill') {
+            $b = purchase_bill_file($pid);
+            $path = $b ? bill_image_path($b['image_file']) : null;
+            if (!$path) fail('No bill is kept with this purchase.', 404);
+            if (in('pdf') && bill_pdf_path($b['image_file'])) out(['ok' => true, 'url' => pdf_url('pbill', $pid, (int) $U['tid'])]);
+            out(['ok' => true, 'pic' => 'data:image/jpeg;base64,' . base64_encode((string) file_get_contents($path)), 'pdf' => (bool) bill_pdf_path($b['image_file'])]);
+        }
+        if (!can('purchases.create') && !can('purchases.edit')) fail('You are not allowed to change the bill of a purchase.', 403);
+        if ($a === 'purchase_bill_remove') {
+            purchase_remove_bill($pid);
+            out(['ok' => true, 'bill' => null]);
+        }
+        $file = (string) in('file');
+        if (!preg_match('#^data:(image/(?:jpeg|png|webp)|application/pdf);base64,#', $file, $m)) fail('The bill did not arrive — try again.');
+        $bin = base64_decode(substr($file, strlen($m[0])), true);
+        if ($bin === false || $bin === '') fail('The bill did not arrive — try again.');
+        $tmp = tempnam(sys_get_temp_dir(), 'pbill');
+        try {
+            file_put_contents($tmp, $bin);
+            purchase_attach_bill($pid, ['tmp_name' => $tmp, 'error' => UPLOAD_ERR_OK], (int) $U['id'], false);
+        } catch (BillUploadError $e) { fail($e->getMessage()); }
+        finally { @unlink($tmp); }
+        out(['ok' => true, 'bill' => mobile_purchase_bill($pid)]);
 
     case 'delete_request':          // "Ask to delete" a purchase / customer / supplier / product: nothing changes until reviewed
     case 'delete_request_cancel':   // changed their mind
@@ -1040,7 +1101,7 @@ try {
             $pdo->commit();
         } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
         $p = one("SELECT total, paid_amount FROM purchases WHERE id = ?", [$pid]);
-        out(['ok' => true, 'id' => (int) $pid, 'total' => fnum($p['total']), 'paid' => fnum($p['paid_amount']), 'balance' => fnum(supplier_balance($supId))]);
+        out(['ok' => true, 'id' => (int) $pid, 'total' => fnum($p['total']), 'paid' => fnum($p['paid_amount']), 'balance' => fnum(supplier_balance($supId)), 'bill' => mobile_purchase_bill((int) $pid)]);
 
     // ------------------------------------------------------------------------- stock
     case 'item_meta':   // lists for the New / Edit product form
