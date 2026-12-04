@@ -359,3 +359,40 @@ html.dark .dupl { color: var(--warn); }
 .shoppic [hidden], .ctbtn[hidden], #agst[hidden], #ctp[hidden], .dup[hidden] { display: none !important; }
 .dupl .i { flex: none; width: 18px; height: 18px; }
 .btn.light#pbrm { color: var(--bad); }
+
+/* ---- app 1.18: Scan bill (AI) ---- */
+.nb.scan { background: linear-gradient(135deg, #7c3aed, #2563eb 60%, #06b6d4); grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 12px; }
+.nb.scan svg.i { margin: 0; } .nb.scan b { margin-right: auto; }
+.scanbox { border: 1px solid rgba(124, 58, 237, .35); background: linear-gradient(135deg, rgba(124, 58, 237, .08), rgba(6, 182, 212, .06)), var(--card); }
+.scanbox .sb-h { display: flex; align-items: center; gap: 8px; } .scanbox .sb-h svg.i { color: #7c3aed; }
+.scanbox .todo { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px solid var(--line); }
+.scanbox .todo .t { font-weight: 600; font-size: 14px; } .scanbox .todo .d { font-size: 12px; color: var(--muted); }
+.btn.sm { width: auto; padding: 8px 12px; font-size: 13px; }
+.warnline { display: flex; gap: 6px; align-items: center; color: var(--due); font-size: 13px; margin: 6px 0; }
+.scanning { position: fixed; inset: 0; z-index: 60; background: rgba(5, 6, 13, .92); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; color: #fff; }
+.scan-orb { width: 120px; height: 120px; border-radius: 50%; background: conic-gradient(from 0deg, #7c3aed, #2563eb, #06b6d4, #7c3aed);
+  filter: blur(2px); animation: orbspin 1.6s linear infinite, orbpulse 1.6s ease-in-out infinite; box-shadow: 0 0 60px rgba(99, 102, 241, .6); }
+.scan-text { text-align: center; display: flex; flex-direction: column; gap: 4px; } .scan-text span { opacity: .7; font-size: 13px; }
+@keyframes orbspin { to { transform: rotate(360deg); } }
+@keyframes orbpulse { 50% { box-shadow: 0 0 90px rgba(6, 182, 212, .7); } }
+
+/* ---- app 1.18: voice assistant ---- */
+.micbtn { color: var(--brand); }
+#vmode { position: fixed; inset: 0; z-index: 70; color: #fff; background: #05060d; animation: vmin .25s ease-out; touch-action: manipulation; }
+#vmode.out { animation: vmout .25s ease-in forwards; }
+@keyframes vmin { from { opacity: 0; transform: scale(1.03); } }
+@keyframes vmout { to { opacity: 0; transform: scale(.98); } }
+#vmode canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#vmode .vm-top { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; padding: calc(14px + env(safe-area-inset-top)) 16px 0; }
+#vmode .vm-lang { background: rgba(255, 255, 255, .1); color: #fff; border: 1px solid rgba(255, 255, 255, .18); border-radius: 999px; padding: 8px 16px; font-size: 14px; backdrop-filter: blur(8px); }
+#vmode .vm-x { background: rgba(255, 255, 255, .1); border: 0; color: #fff; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; }
+#vmode .vm-x svg.i { width: 20px; height: 20px; }
+#vmode .vm-mid { position: absolute; left: 20px; right: 20px; top: 66%; transform: translateY(-50%); text-align: center; pointer-events: none; }
+#vmode .vm-heard { font-size: 15px; opacity: .65; min-height: 20px; }
+#vmode .vm-say { font-size: 21px; font-weight: 600; line-height: 1.35; margin-top: 10px; text-shadow: 0 2px 20px rgba(80, 100, 255, .5); }
+#vmode .vm-act { margin-top: 14px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; pointer-events: auto; }
+#vmode .vm-btn { background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .25); color: #fff; border-radius: 999px; padding: 10px 18px; font-size: 14px; }
+#vmode .vm-bot { position: absolute; left: 0; right: 0; bottom: calc(26px + env(safe-area-inset-bottom)); text-align: center; padding: 0 20px; }
+#vmode .vm-state { display: inline-block; font-size: 15px; letter-spacing: .3px; padding: 10px 22px; border-radius: 999px; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .14); }
+#vmode[data-state="listening"] .vm-state { background: rgba(37, 99, 235, .35); border-color: rgba(120, 160, 255, .6); }
+#vmode .vm-hint { font-size: 12px; opacity: .45; margin-top: 12px; line-height: 1.5; }

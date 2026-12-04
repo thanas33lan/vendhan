@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.17.0';
+const APP_VERSION = '1.18.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -75,6 +75,8 @@ const ICONS = {
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
   pin: '<path d="M12 22s7-6.2 7-12a7 7 0 10-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/>',
   camera: '<path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13" r="4"/>',
+  mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v4M8 22h8"/>',
+  spark: '<path d="M12 2l2.2 6.3L20 10l-5.8 1.7L12 18l-2.2-6.3L4 10l5.8-1.7z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/>',
   sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', shop: '<path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v2a3 3 0 01-6 0 3 3 0 01-6 0 3 3 0 01-6 0z"/><path d="M5 13v8h14v-8"/>',
 };
 const ic = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
@@ -199,7 +201,7 @@ function normaliseBase(s) {
   return s + '/';
 }
 async function refreshMe() {   // privileges / edition / name may have changed on the web
-  try { const r = await api('me'); Object.assign(S(), { shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, themes: r.themes, send_lang: r.send_lang, biz: r.biz }); saveShops(); applyLook(); } catch (e) { /* offline: keep */ }
+  try { const r = await api('me'); Object.assign(S(), { shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, themes: r.themes, send_lang: r.send_lang, biz: r.biz, ai: r.ai || {} }); saveShops(); applyLook(); } catch (e) { /* offline: keep */ }
 }
 
 // ------------------------------------------------------------------ page frame
@@ -222,7 +224,8 @@ function frame(tab, { title, sub, back, action } = {}) {
     ? `<button class="icon-btn" onclick="appBack()" aria-label="Back">${ic('back')}</button><h1>${esc(title)}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</h1>`
     : `${logoHtml(s.shop)}<h1>${esc(title || s.shop.name)}<span class="sub">${esc(sub ?? s.user.name + ' · ' + edLabel(s.edition))}</span></h1>`;
   const gear = back || tab === 'settings' ? '' : `<a class="icon-btn" href="#/settings" aria-label="Settings">${ic('gear')}</a>`;
-  app.innerHTML = `<header class="top">${head}${action || ''}${gear}</header><main id="main"><div class="spin"></div></main>
+  const mic = voiceOk() && tab !== 'settings' ? `<button class="icon-btn micbtn" onclick="voiceMode()" aria-label="Voice assistant">${ic('mic')}</button>` : '';
+  app.innerHTML = `<header class="top">${head}${action || ''}${mic}${gear}</header><main id="main"><div class="spin"></div></main>
     <nav class="tabs">${TABS.filter(t => t[3]()).map(t => `<a href="#/${t[0]}" class="${t[0] === tab ? 'on' : ''}">${ic(t[2])}${t[1]}</a>`).join('')}</nav>`;
   return $('#main');
 }
@@ -682,7 +685,7 @@ const routes = {};
 
 /** Signed in: keep the shop on this phone and open it. */
 function loginDone(base, r) {
-  const entry = { base, token: r.token, shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, themes: r.themes, send_lang: r.send_lang, biz: r.biz };
+  const entry = { base, token: r.token, shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, themes: r.themes, send_lang: r.send_lang, biz: r.biz, ai: r.ai || {} };
   const i = shops.findIndex(s => s.base === base && s.user?.username === r.user.username);
   if (i >= 0) { shops[i] = entry; cur = i; } else { shops.push(entry); cur = shops.length - 1; }
   saveShops(); applyLook();
@@ -1501,6 +1504,7 @@ routes.purchases = async () => {
   let sort = 'bought', q = '';
   const newBtns = (can('purchases.create') || can('suppliers.create')) ? `<div class="newbill">
       ${can('purchases.create') ? `<a class="nb gst" href="#/buy">${ic('truck')}<b>New purchase</b><span>Supplier bill · stock in</span></a>` : ''}
+      ${aiScan() ? `<button class="nb scan" id="scanb" style="border:0;text-align:left">${ic('spark')}<b>Scan bill</b><span>Photo / PDF · AI fills it in</span></button>` : ''}
       ${can('suppliers.create') ? `<button class="nb cash" id="nsup" style="border:0;text-align:left">${ic('users')}<b>New supplier</b><span>Name, phone, GSTIN</span></button>` : ''}</div>` : '';
   main.innerHTML = `${newBtns}<div class="search">${ic('search')}<input id="q" type="search" placeholder="Supplier name, phone or GSTIN"></div>
     <div class="chips">${chipGroup('sort', [['bought', 'Most bought'], ['due', 'We owe most'], ['name', 'A – Z']], sort)}</div><div id="res"><div class="spin"></div></div>`;
@@ -1517,6 +1521,7 @@ routes.purchases = async () => {
   };
   $('#q').oninput = debounce(e => { q = e.target.value.trim(); load(); });
   if ($('#nsup')) $('#nsup').onclick = () => supplierForm(r => { toast('Supplier added'); go('#/supplier/' + r.id); });
+  if ($('#scanb')) $('#scanb').onclick = scanBill;
   load();
 };
 
@@ -2231,6 +2236,11 @@ routes.bill = async (kind, opt) => {
   let fromDraft = false;
   const useDraft = () => { const d = draftGet(type); if (d) { Object.assign(B, d); delete B.at; fromDraft = true; } };
   if (opt === 'draft') useDraft();
+  const V = voiceBill; voiceBill = null;   // app 1.18: a bill spoken to the voice assistant
+  if (V) {
+    if (V.customer) B.cust = V.customer;
+    if (V.payment && (start.modes || []).includes(V.payment)) B.mode = V.payment;
+  }
   let warnAt = 0;
   leaveGuard = () => {
     if (!B.lines.length || Date.now() - warnAt < 2500) return true;
@@ -2459,12 +2469,177 @@ routes.bill = async (kind, opt) => {
     if (send) { const sb = main.querySelector('[data-a="wa"]') || main.querySelector('[data-a="wa-r"]'); if (sb) sb.click(); }   // Save & Send
   }
   draw();
+  if (V && V.lines && V.lines.length) {   // the spoken products, at this customer's price (or the price that was said)
+    try {
+      const r = await api('bill_items', { ids: V.lines.map(l => l.id).join(','), ctype: B.cust && B.cust.type === 'dealer' ? 'dealer' : 'retail' });
+      for (const l of V.lines) { const it = r.rows.find(x => x.id === l.id); if (it) addItem(it, l.rate != null ? +l.rate : null, l.qty || 1); }
+      draw();
+    } catch (e) { toast(e.message); }
+  }
 };
+
+// ------------------------------------------------------------------ voice assistant (app 1.18, Premium)
+// The phone listens (MainActivity: Android's speech recogniser, Tamil / English) → the shop's website understands it
+// (the free reader first, the AI only as backup) → the app speaks the answer and does it: fill a bill, open a screen.
+let voiceBill = null;
+const voiceOk = () => !!(S() && S().ai && S().ai.voice) && nativeHas('listen');
+const VOICE_ROUTES = { quick: '#/bill/gst', dashboard: '#/home', invoices: '#/bills', daybills: '#/bills', quotations: '#/bills', items: '#/stock',
+  purchases: '#/purchases', new_purchase: '#/buy', returns: '#/purchases', suppliers: '#/purchases', customers: '#/customers',
+  expenses: '#/expenses', reminders: '#/reminders', settings: '#/settings' };
+function voiceMode() {
+  if ($('#vmode')) return;
+  let lang = store.get('voiceLang', 'en-IN'), state = 'idle', level = 0, shown = 0, alive = true, heard = '', autoAgain = false;
+  const el = document.createElement('div');
+  el.id = 'vmode';
+  el.innerHTML = `<canvas></canvas>
+    <div class="vm-top"><button class="vm-lang" id="vml">${lang === 'ta-IN' ? 'தமிழ்' : 'English'}</button><button class="vm-x" id="vmx" aria-label="Close">${ic('close')}</button></div>
+    <div class="vm-mid"><div class="vm-heard" id="vmh"></div><div class="vm-say" id="vms"></div><div class="vm-act" id="vma"></div></div>
+    <div class="vm-bot"><div class="vm-state" id="vmst">Tap to speak</div>
+      <div class="vm-hint">“2 Amaron 35Ah for Ravi, UPI” · “Ravi balance” · “today's sales” · “open stock”</div></div>`;
+  document.body.appendChild(el);
+  const cv = $('canvas', el), g = cv.getContext('2d');
+  const fit = () => { const d = window.devicePixelRatio || 1; cv.width = innerWidth * d; cv.height = innerHeight * d; g.setTransform(d, 0, 0, d, 0, 0); };
+  fit(); addEventListener('resize', fit);
+  // the sphere: points spread evenly over a ball (golden spiral), turning slowly; the voice makes it swell and ripple
+  const N = 520, pts = [];
+  for (let i = 0; i < N; i++) { const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), t = i * 2.39996; pts.push([Math.cos(t) * r, y, Math.sin(t) * r, Math.random()]); }
+  const t0 = performance.now();
+  const frameFn = now => {
+    if (!alive) return;
+    const t = (now - t0) / 1000, W = innerWidth, H = innerHeight;
+    shown += (level - shown) * 0.18;   // smooth the microphone level
+    const busyPulse = state === 'thinking' ? 0.25 + 0.15 * Math.sin(t * 6) : state === 'speaking' ? 0.2 + 0.2 * Math.abs(Math.sin(t * 9)) : 0;
+    const e = Math.max(shown, busyPulse);
+    g.fillStyle = '#05060d'; g.fillRect(0, 0, W, H);
+    // aurora: big soft colour clouds drifting behind
+    const blobs = [[0.25, 0.3, '64,94,255'], [0.75, 0.35, '0,200,190'], [0.5, 0.78, '150,70,255'], [0.15, 0.8, '0,140,255']];
+    blobs.forEach(([bx, by, c], k) => {
+      const x = W * (bx + 0.12 * Math.sin(t * 0.21 + k * 1.7)), y = H * (by + 0.08 * Math.cos(t * 0.17 + k)), r = Math.max(W, H) * (0.42 + 0.06 * Math.sin(t * 0.3 + k) + e * 0.12);
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, `rgba(${c},${0.20 + e * 0.18})`); gr.addColorStop(1, `rgba(${c},0)`);
+      g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    });
+    // the glowing ball of dots
+    const cx = W / 2, cy = H * 0.42, R = Math.min(W, H) * (0.24 + e * 0.07), ry = t * 0.35, rx = 0.35 + 0.1 * Math.sin(t * 0.4);
+    const cyR = Math.cos(ry), syR = Math.sin(ry), cxR = Math.cos(rx), sxR = Math.sin(rx);
+    const glow = g.createRadialGradient(cx, cy, 0, cx, cy, R * 1.6);
+    glow.addColorStop(0, `rgba(120,160,255,${0.22 + e * 0.35})`); glow.addColorStop(0.5, `rgba(80,60,255,${0.08 + e * 0.15})`); glow.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = glow; g.fillRect(cx - R * 2, cy - R * 2, R * 4, R * 4);
+    for (const [px, py, pz, ph] of pts) {
+      const wob = 1 + e * 0.22 * Math.sin(t * 7 + ph * 12 + py * 5);   // ripples while you talk
+      let x = px * cyR - pz * syR, z = px * syR + pz * cyR, y = py * cxR - z * sxR; z = py * sxR + z * cxR;
+      const d = (z + 2.2) / 3.2, sx = cx + x * R * wob, sy = cy + y * R * wob;
+      g.globalAlpha = Math.max(0.08, d * d) * (0.75 + 0.25 * Math.sin(t * 2 + ph * 6));
+      g.fillStyle = z > 0 ? '#bfe3ff' : '#7f8cff';
+      g.beginPath(); g.arc(sx, sy, 0.6 + d * 1.5 + e * 1.2, 0, 6.283); g.fill();
+    }
+    g.globalAlpha = 1;
+    requestAnimationFrame(frameFn);
+  };
+  requestAnimationFrame(frameFn);
+  const setState = (st, text) => { state = st; $('#vmst', el).textContent = text; el.dataset.state = st; };
+  const close = () => {
+    alive = false; removeEventListener('resize', fit);
+    try { window.BilloraNative.stopListening(); window.BilloraNative.stopSpeaking(); } catch (e) {}
+    window.voiceEvent = null; el.classList.add('out'); setTimeout(() => el.remove(), 250);
+  };
+  window.voiceClose = close;
+  const listen = () => {
+    if (!alive) return;
+    heard = ''; $('#vmh', el).textContent = ''; $('#vma', el).innerHTML = '';
+    try { window.BilloraNative.stopSpeaking(); } catch (e) {}
+    if (!window.BilloraNative.voiceAllowed()) { setState('idle', 'Allow the microphone…'); window.voiceState = ok => { if (ok) listen(); else setState('idle', 'Microphone not allowed — allow it in the phone\'s settings'); }; window.BilloraNative.askVoice(); return; }
+    setState('listening', lang === 'ta-IN' ? 'கேட்கிறேன்…' : 'Listening…');
+    window.BilloraNative.listen(lang);
+  };
+  const act = r => {
+    const box = $('#vma', el), btn = (label, fn) => { const b = document.createElement('button'); b.className = 'vm-btn'; b.textContent = label; b.onclick = fn; box.appendChild(b); };
+    autoAgain = false;
+    if (r.do === 'bill' && can('bills.create')) {
+      voiceBill = { lines: r.lines, customer: r.customer, payment: r.payment };
+      setTimeout(() => { close(); go('#/bill/gst'); }, 900);
+    } else if (r.do === 'go') {
+      const h = VOICE_ROUTES[r.page];
+      if (h) setTimeout(() => { close(); go(h); }, 700); else btn('That page is on the website', () => {});
+    } else if (r.customer_id && can('customers.view')) {
+      btn('Open customer', () => { close(); go('#/customer/' + r.customer_id); }); autoAgain = true;
+    } else if (r.item_id && can('items.view')) {
+      btn('Open stock', () => { close(); go('#/stock'); }); autoAgain = true;
+    } else autoAgain = true;
+  };
+  const ask = async text => {
+    setState('thinking', lang === 'ta-IN' ? 'யோசிக்கிறேன்…' : 'Thinking…');
+    try {
+      const r = await post('voice', { text, lang, page: (location.hash.replace(/^#\/?/, '').split('/')[0] || 'home') });
+      $('#vms', el).textContent = r.say || '';
+      act(r);
+      if (r.say) { setState('speaking', ''); window.BilloraNative.speak(r.say, lang); } else setState('idle', 'Tap to speak');
+    } catch (e) { $('#vms', el).textContent = e.message; setState('idle', 'Tap to speak'); }
+  };
+  window.voiceEvent = ev => {
+    if (!alive || !ev) return;
+    if (ev.type === 'level') level = ev.v;
+    else if (ev.type === 'partial') { heard = ev.text || heard; $('#vmh', el).textContent = heard; }
+    else if (ev.type === 'end') level = 0;
+    else if (ev.type === 'final') { level = 0; heard = ev.text || heard; $('#vmh', el).textContent = heard; if (heard) ask(heard); else setState('idle', 'Tap to speak'); }
+    else if (ev.type === 'error') {
+      level = 0;
+      if (heard && ev.code === 'nomatch') return ask(heard);
+      setState('idle', ev.code === 'nomatch' ? (lang === 'ta-IN' ? 'கேட்கவில்லை — மீண்டும் தட்டுங்கள்' : 'Didn\'t hear that — tap to speak') : ev.code === 'network' ? 'No internet for speech — check the connection' : ev.message || 'Tap to speak');
+    }
+    else if (ev.type === 'spoken') { if (state === 'speaking') { setState('idle', 'Tap to speak'); if (autoAgain && alive) setTimeout(listen, 400); } }
+  };
+  cv.onclick = () => { if (state === 'listening') { window.BilloraNative.stopListening(); setState('idle', 'Tap to speak'); } else listen(); };
+  $('#vmst', el).onclick = cv.onclick;
+  $('#vmx', el).onclick = close;
+  $('#vml', el).onclick = () => { lang = lang === 'ta-IN' ? 'en-IN' : 'ta-IN'; store.set('voiceLang', lang); $('#vml', el).textContent = lang === 'ta-IN' ? 'தமிழ்' : 'English'; if (state === 'listening') listen(); };
+  listen();
+}
 
 
 /** New purchase (supplier bill): supplier, bill no. and date, products with qty × rate before GST, paid now. Stock goes up on save. */
+// ------------------------------------------------------------------ Scan bill (app 1.18): photo / PDF → AI reads it → New purchase, filled in
+const aiScan = () => can('purchases.create') && !!(S() && S().ai && S().ai.scan);
+let scanned = null;   // what the AI read, until the New purchase screen takes it
+function scanBill() {
+  const off = S().ai && S().ai.off;
+  const card = sheet(`<h3>${ic('spark')}Scan supplier's bill</h3>
+    <p class="small muted" style="margin:0 0 12px">The AI reads the supplier, bill number, date and every line, and fills in a New purchase. You check it before saving — nothing is saved until then.</p>
+    ${off ? `<div class="card empty" style="box-shadow:none;border:1px solid var(--line)">${ic('alert')}<p>${esc(off)}</p></div>` : `
+    <div class="btns"><label class="btn">${ic('camera')}Take photo<input type="file" accept="image/*" capture="environment" hidden data-sb></label>
+      <label class="btn light">${ic('image')}Photo / PDF<input type="file" accept="image/*,application/pdf,.pdf" hidden data-sb></label></div>
+    <p class="small muted" style="margin:10px 0 0">Lay the bill flat, in good light, the whole page in the picture.</p>`}`);
+  card.querySelectorAll('[data-sb]').forEach(inp => inp.onchange = async () => {
+    const f = inp.files[0]; inp.value = '';
+    if (!f) return;
+    let file;
+    try {
+      if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
+        if (f.size > 5 * 1048576) return toast('That PDF is too big (up to 5 MB). Take a photo instead.');
+        file = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).replace(/^data:[^;,]*/, 'data:application/pdf')); fr.onerror = rej; fr.readAsDataURL(f); });
+      } else file = await shrinkPhoto(f, 2400, 0.85);
+    } catch (e) { return toast('This file could not be read'); }
+    await closeSheet();
+    const ov = document.createElement('div');
+    ov.className = 'scanning';
+    ov.innerHTML = `<div class="scan-orb"></div><div class="scan-text"><b>Reading the bill…</b><span>Supplier, date and every line · up to a minute</span></div>`;
+    document.body.appendChild(ov);
+    try {
+      scanned = await post('bill_read', { file });
+      ov.remove();
+      if (location.hash === '#/buy') route(); else go('#/buy');
+    } catch (e) {
+      ov.remove();
+      sheet(`<h3>Could not read the bill</h3><div class="card empty" style="box-shadow:none">${ic('alert')}<p>${esc(e.message)}</p></div>
+        <div class="btns"><button class="btn light" id="sagain">${ic('camera')}Try again</button><a class="btn light" href="#/buy" data-close>Enter by hand</a></div>`, c => { $('#sagain', c).onclick = async () => { await closeSheet(); scanBill(); }; });
+    }
+  });
+}
+
 routes.buy = async (supArg, editId) => {
-  const main = frame('purchases', { back: true, title: editId ? 'Edit purchase' : 'New purchase', sub: editId ? '' : dmy(ymd(new Date())) });
+  const main = frame('purchases', { back: true, title: editId ? 'Edit purchase' : 'New purchase', sub: editId ? '' : dmy(ymd(new Date())),
+    action: !editId && aiScan() ? `<button class="icon-btn" id="scanhere" aria-label="Scan bill">${ic('spark')}</button>` : '' });
+  if ($('#scanhere')) $('#scanhere').onclick = scanBill;
   if (!can('purchases.create')) return showError(main, new Error('Your login may not enter purchases. Ask the admin.'));
   const P = { sup: null, billNo: '', date: ymd(new Date()), lines: [], paid: '', mode: 'Cash' };
   if (editId) {
@@ -2477,7 +2652,15 @@ routes.buy = async (supArg, editId) => {
     $('.top h1').innerHTML = 'Edit purchase' + `<span class="sub">${esc(x.bill_no || '#' + x.id)} · ${esc(x.supplier)}</span>`;
   }
   if (supArg) { try { const r = await api('supplier', { id: supArg }); P.sup = { id: r.supplier.id, name: r.supplier.name }; } catch (e) { /* choose it below */ } }
-  const startLines = JSON.stringify(P.lines);
+  const R = !editId && scanned ? scanned : null;   // a bill the AI just read: fill the purchase in, the person checks it
+  scanned = null;
+  if (R) {
+    Object.assign(P, { sup: R.supplier, billNo: R.bill_no || '', date: R.bill_date || P.date, draft: R.draft_id,
+      lines: R.lines.filter(l => l.item_id).map(l => ({ item_id: l.item_id, name: l.name, qty: l.qty || 1, free: 0, rate: l.rate || 0, gst: l.gst, warn: l.warn })),
+      todo: R.lines.filter(l => !l.item_id) });
+    $('.top h1').innerHTML = 'Check the scanned bill' + `<span class="sub">${esc(R.bill_no ? 'Bill ' + R.bill_no : 'Read by AI')}</span>`;
+  }
+  const startLines = R ? '' : JSON.stringify(P.lines);
   let warnAt = 0;
   leaveGuard = () => {
     if (!P.lines.length || JSON.stringify(P.lines) === startLines || Date.now() - warnAt < 2500) return true;
@@ -2488,16 +2671,29 @@ routes.buy = async (supArg, editId) => {
     const sub = P.lines.reduce((t, l) => t + l.qty * l.rate, 0), gst = P.lines.reduce((t, l) => t + l.qty * l.rate * l.gst / 100, 0);
     return { sub: r2(sub), gst: r2(gst), total: r2(sub + gst) };
   };
+  const scanCard = () => {
+    if (!R) return '';
+    const t = totals(), diff = R.bill_total !== null ? Math.round((R.bill_total - t.total - (R.other_charges || 0)) * 100) / 100 : null;
+    return `<div class="card scanbox"><div class="sb-h">${ic('spark')}<b>Read from the bill — check every line</b></div>
+      ${R.duplicate ? `<p class="warnline">${ic('alert')}This supplier's bill ${esc(R.bill_no)} is already entered. <a href="#/purchase/${R.duplicate}">Open it</a></p>` : ''}
+      ${!P.sup && R.new_supplier && R.new_supplier.name ? `<p class="small" style="margin:6px 0">Supplier on the bill: <b>${esc(R.new_supplier.name)}</b>${R.new_supplier.gstin ? ' · ' + esc(R.new_supplier.gstin) : ''}</p>
+        ${can('suppliers.create') ? `<button class="btn light" id="newsupscan" style="margin-bottom:6px">${ic('plus')}Add ${esc(R.new_supplier.name)} as a new supplier</button>` : ''}` : ''}
+      ${P.todo.length ? `<p class="small muted" style="margin:8px 0 6px">${P.todo.length} line${P.todo.length === 1 ? '' : 's'} not matched to your products — pick each one, or add it as new:</p>
+        ${P.todo.map((u, i) => `<div class="todo"><div class="grow"><div class="t">${esc(u.bill_name || u.name)}</div><div class="d">${qty(u.qty)} × ${inr2(u.rate)} + GST ${+u.gst}%</div></div>
+          <button class="btn light sm" data-tpick="${i}">Pick</button>${can('items.create') ? `<button class="btn light sm" data-tnew="${i}">New</button>` : ''}<button class="icon-btn" data-tskip="${i}" aria-label="Skip">${ic('close')}</button></div>`).join('')}` : ''}
+      ${diff !== null && P.lines.length && !P.todo.length ? `<p class="small ${Math.abs(diff) > 1 ? 'due' : 'muted'}" style="margin:8px 0 0">Bill total ${inr2(R.bill_total)} · ${Math.abs(diff) > 1 ? 'differs by ' + inr2(Math.abs(diff)) + ' — check the rates and GST' : 'matches ✓'}</p>` : ''}
+      ${(R.notes || []).length ? `<p class="small muted" style="margin:8px 0 0">${R.notes.map(esc).join(' · ')}</p>` : ''}</div>`;
+  };
   const draw = () => {
     const t = totals();
-    main.innerHTML = `<button class="card custpick" id="sup" ${editId ? 'disabled' : ''}><span class="av">${P.sup ? esc(initials(P.sup.name)) : ic('truck')}</span>
+    main.innerHTML = `${scanCard()}<button class="card custpick" id="sup" ${editId ? 'disabled' : ''}><span class="av">${P.sup ? esc(initials(P.sup.name)) : ic('truck')}</span>
         <span class="grow"><span class="l">Supplier</span><b>${P.sup ? esc(P.sup.name) : 'Choose supplier'}</b></span>${editId ? '' : '<span class="muted small">Change</span>'}</button>
       <div class="card" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding-bottom:2px">
         <label class="field"><span>Supplier bill no.</span><input id="bno" value="${esc(P.billNo)}" placeholder="Optional"></label>
         <label class="field"><span>Bill date</span><input id="bdt" type="date" value="${P.date}" max="${ymd(new Date())}"></label></div>
       <div class="list" id="lines">${P.lines.map((l, i) => `<div class="row bl"><button data-edit="${i}" style="all:unset;flex:1;min-width:0">
           <div class="t" style="white-space:normal">${esc(l.name)}</div>
-          <div class="d">${inr2(l.rate)} + GST ${+l.gst}%${l.free ? ' · ' + qty(l.free) + ' free' : ''}</div></button>
+          <div class="d">${inr2(l.rate)} + GST ${+l.gst}%${l.free ? ' · ' + qty(l.free) + ' free' : ''}${l.warn && l.warn.length ? ' · <span class="due">check</span>' : ''}</div></button>
           <span class="right"><div class="b num">${inr2(l.qty * l.rate * (1 + l.gst / 100))}</div>
           <div class="step"><button data-dec="${i}" aria-label="Less">${ic(l.qty <= 1 ? 'trash' : 'minus')}</button><input class="num" data-pq="${i}" inputmode="decimal" value="${qty(l.qty)}" aria-label="Quantity"><button data-inc="${i}" aria-label="More">${ic('plus')}</button></div></span></div>`).join('')
         || '<div class="empty">No products yet</div>'}</div>
@@ -2524,7 +2720,37 @@ routes.buy = async (supArg, editId) => {
     wireChips(main, (k, v) => { if (k === 'mode') P.mode = v; });
     const pd = $('#paid'); if (pd) pd.oninput = () => { P.paid = pd.value; };
     const sv = $('#save'); if (sv) sv.onclick = save;
+    if (R) {
+      const ns = $('#newsupscan'); if (ns) ns.onclick = () => supplierForm(x => { P.sup = { id: x.id, name: x.name }; toast('Supplier added'); draw(); }, R.new_supplier.name);
+      main.querySelectorAll('[data-tpick]').forEach(b => b.onclick = () => pickFor(+b.dataset.tpick));
+      main.querySelectorAll('[data-tnew]').forEach(b => b.onclick = () => { const u = P.todo[+b.dataset.tnew];
+        productForm(it => { takeTodo(+b.dataset.tnew, it); }, u.name); });
+      main.querySelectorAll('[data-tskip]').forEach(b => b.onclick = () => { P.todo.splice(+b.dataset.tskip, 1); draw(); });
+    }
   };
+  function takeTodo(i, it) {   // a line the AI read, now a product of the shop: keep the bill's quantity, rate and GST
+    const u = P.todo[i];
+    if (!u) return;
+    P.todo.splice(i, 1);
+    P.lines.push({ item_id: it.id, name: it.name, qty: u.qty || 1, free: 0, rate: u.rate || it.rate || 0, gst: u.gst ?? it.gst });
+    draw();
+  }
+  function pickFor(i) {
+    const u = P.todo[i];
+    const card = sheet(`<h3>Which product is this?</h3><p class="small muted" style="margin:0 0 8px">On the bill: <b>${esc(u.bill_name || u.name)}</b></p>
+      <div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="fq" type="search" value="${esc(u.name.split(/\s+/).slice(0, 2).join(' '))}"></div><div id="fr"><div class="spin"></div></div>`);
+    const load = async q => {
+      const el = $('#fr', card);
+      try {
+        const r = await api('purchase_items', { q });
+        el.innerHTML = r.rows.length ? `<div class="list" style="box-shadow:none;margin:8px 0 0">${r.rows.map((it, k) => `<button class="row" data-k="${k}" style="padding-left:2px;padding-right:2px">
+          <span class="grow"><div class="t">${esc(it.name)}</div><div class="d">${esc([it.part, it.brand].filter(Boolean).join(' · '))}</div></span></button>`).join('')}</div>` : '<div class="empty">No product found — try fewer words</div>';
+        el.querySelectorAll('[data-k]').forEach(b => b.onclick = async () => { await closeSheet(); takeTodo(i, r.rows[+b.dataset.k]); });
+      } catch (e) { showError(el, e, () => load(q)); }
+    };
+    $('#fq', card).oninput = debounce(e => load(e.target.value.trim()));
+    load($('#fq', card).value.trim());
+  }
   function pickSupplier() {
     const card = sheet(`<h3>Supplier</h3>${can('suppliers.create') ? `<button class="row pickrow" id="newsup">${ic('plus')}<span class="grow"><div class="t">New supplier</div><div class="d">Add one that is not in the list</div></span></button>` : ''}
       <div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="sq" type="search" placeholder="Supplier name, phone or GSTIN"></div><div id="sr"></div>`);
@@ -2617,7 +2843,8 @@ routes.buy = async (supArg, editId) => {
       return;
     }
     try {
-      const r = await post('purchase_save', { supplier_id: P.sup.id, bill_no: P.billNo, bill_date: P.date, mode: P.mode, paid: P.paid,
+      if (P.todo && P.todo.length && !confirm(P.todo.length + ' line(s) from the bill are not matched to a product and will be left out. Save anyway?')) { busy(btn, false); return; }
+      const r = await post('purchase_save', { supplier_id: P.sup.id, bill_no: P.billNo, bill_date: P.date, mode: P.mode, paid: P.paid, draft_id: P.draft || 0,
         lines: P.lines.map(l => ({ item_id: l.item_id, qty: l.qty, free: l.free, rate: l.rate, gst: l.gst })) });
       leaveGuard = null;
       main.innerHTML = `<div class="card saved">${ic('check', 'big')}<h2>Purchase saved</h2><div class="v">${inr2(r.total)}</div>
@@ -2633,7 +2860,7 @@ routes.buy = async (supArg, editId) => {
     } catch (e) { toast(e.message); busy(btn, false); }
   }
   draw();
-  if (!P.sup && !editId) pickSupplier();
+  if (!P.sup && !editId && !R) pickSupplier();
 };
 
 /** One bill: what was sold, totals, paid / pending, then download the GST bill or the receipt, or send either on WhatsApp. */
@@ -2700,6 +2927,7 @@ function route() {
 }
 /** Called by the Android back button. true = handled here; false = leave the app. */
 window.appBack = function () {
+  if ($('#vmode') && window.voiceClose) { window.voiceClose(); return true; }   // the voice screen closes first
   if (!$('#sheet').hidden) { closeSheet(); return true; }
   if (leaveGuard && !leaveGuard()) return true;
   if (stack.length > 1) { stack.pop(); backing = true; go(stack[stack.length - 1]); return true; }

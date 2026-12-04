@@ -223,3 +223,23 @@ details.mine { border-style: dashed; border-color: #f3c95a; background: #fffcf3;
 .footin { display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
 .receipt .to { display: block; }
 @media (min-width: 961px) { .phone { margin-right: 150px; } .float.wa { top: 250px; left: auto; right: 0; } }
+
+/* editions */
+.eds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; align-items: stretch; }
+.ed { position: relative; background: var(--bg); border: 1px solid var(--line); border-radius: 20px; padding: 24px 20px; transition: .2s; }
+.ed:hover { transform: translateY(-3px); box-shadow: 0 16px 36px rgba(15, 23, 42, .08); }
+.ed .ico { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--soft); color: var(--b); font-size: 21px; }
+.ed h3 { margin: 12px 0 4px; font-size: 21px; color: var(--navy); }
+.ed .ed-line { color: var(--mut); font-size: 14px; margin: 0 0 14px; min-height: 42px; }
+.ed ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 7px; font-size: 14px; }
+.ed li { display: flex; gap: 8px; align-items: flex-start; } .ed li i { color: #16a34a; margin-top: 2px; }
+.ed li.no { color: #94a3b8; } .ed li.no i { color: #cbd5e1; }
+.ed-enterprise { border: 2px solid var(--b); background: #fff; }
+.ed-premium { background: linear-gradient(160deg, #0b1d51, #312e81 60%, #4c1d95); color: #e0e7ff; border: 0; }
+.ed-premium h3 { color: #fff; } .ed-premium .ed-line { color: #c7d2fe; } .ed-premium .ico { background: rgba(255, 255, 255, .12); color: var(--gold); }
+.ed-premium li i { color: var(--gold); }
+.ed-tag { position: absolute; top: -12px; right: 16px; background: var(--b); color: #fff; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
+.ed-tag.ai { background: linear-gradient(90deg, #7c3aed, #06b6d4); }
+.ed-note { text-align: center; margin: 22px auto 0; max-width: 680px; }
+@media (max-width: 1000px) { .eds { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 600px) { .eds { grid-template-columns: 1fr; } }

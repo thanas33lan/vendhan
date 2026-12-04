@@ -63,4 +63,11 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- New customer / supplier: search the phone's contacts and fill the name and number (only read, never sent anywhere) -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- app 1.18: voice assistant — the microphone, and Android 11+ must be allowed to see the speech recogniser / text-to-speech -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <queries>
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+    </queries>
 </manifest>

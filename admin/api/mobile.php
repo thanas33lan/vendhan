@@ -32,7 +32,7 @@ const MOBILE_PDF_MINUTES = 10;      // signed PDF links stay valid this long
 const MOBILE_PERMS = ['dashboard.view', 'bills.view', 'bills.create', 'customers.view', 'customers.create', 'customers.edit', 'payments.receive',
                       'purchases.view', 'suppliers.view', 'items.view', 'items.adjust', 'items.edit', 'items.cost', 'settings.company',
                       'suppliers.create', 'purchases.create', 'items.create', 'purchases.edit', 'purchases.delete',
-                      'reminders.view', 'reminders.send', 'suppliers.pay'];
+                      'reminders.view', 'reminders.send', 'suppliers.pay', 'purchases.scan'];
 
 function out(array $data, int $code = 200): never
 {
@@ -181,6 +181,9 @@ function session_info(array $u): array
         'themes'  => edition_has('themes'),
         'send_lang' => ['def' => send_lang_default(), 'ask' => send_lang_ask(), 'can_edit' => can('settings.company')],
         'perms'   => $perms,
+        // app 1.18+: AI bill reading (Enterprise / Premium / a Billora trial) and the voice assistant (Premium)
+        'ai'      => ['scan' => can('purchases.scan') && can('purchases.create') && defined('ANTHROPIC_API_KEY') && ANTHROPIC_API_KEY !== '',
+                      'voice' => edition_has('voice'), 'off' => mobile_ai_off()],
         // the shop's own words and switches (Settings → Company → Features): the app names and hides things the same way
         'biz'     => ['words' => ['code' => biz('code'), 'dealer' => biz('dealer'), 'dealer_price' => biz('dealer_price'), 'item' => biz('item')],
                       'features' => array_combine(array_keys(BIZ_FEATURES), array_map('feature_on', array_keys(BIZ_FEATURES)))],
@@ -188,6 +191,13 @@ function session_info(array $u): array
 }
 
 function fnum($v): float { return round((float) $v, 2); }
+
+/** Why the AI can't be used now (provider switched it off, monthly limit used), or null. */
+function mobile_ai_off(): ?string
+{
+    require_once APP_ROOT . '/includes/ai.php';
+    return ai_blocked_reason();
+}
 
 /** The customer's shop photo for the app, as a data URI (the app has no session cookie for an <img> link), at most 900 px; null = none. */
 function mobile_shop_photo(int $id): ?string
@@ -1109,10 +1119,82 @@ try {
             $pid = create_purchase(['supplier_id' => $supId, 'bill_no' => mb_substr(trim((string) in('bill_no')), 0, 50), 'bill_date' => $date,
                 'other_charges' => max(0, num(in('other_charges'))), 'paid_amount' => max(0, num(in('paid'))), 'pay_mode' => $mode,
                 'notes' => mb_substr(trim((string) in('notes')), 0, 500), 'lines' => $lines], (int) $U['id'], false);
+            if ($draftId = (int) in('draft_id')) {   // app 1.18+: the bill the app read is kept with this purchase (like the website's bill-photo entry)
+                q("UPDATE purchase_bill_drafts SET status = 'saved', purchase_id = ? WHERE id = ? AND purchase_id IS NULL AND status IN ('uploaded', 'extracted', 'failed')",
+                  [$pid, $draftId]);
+            }
             $pdo->commit();
         } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
         $p = one("SELECT total, paid_amount FROM purchases WHERE id = ?", [$pid]);
         out(['ok' => true, 'id' => (int) $pid, 'total' => fnum($p['total']), 'paid' => fnum($p['paid_amount']), 'balance' => fnum(supplier_balance($supId)), 'bill' => mobile_purchase_bill((int) $pid)]);
+
+    case 'bill_read':   // app 1.18+: a photo / PDF of the supplier's bill → read by the AI → a New purchase to check (nothing saved yet)
+        mobile_need('purchases.create');
+        mobile_need('purchases.scan');
+        require_once APP_ROOT . '/includes/bill_scan.php';
+        if (!bill_ocr_configured()) fail('Automatic bill reading is not set up on this shop\'s website.');
+        if ($why = ai_blocked_reason()) fail($why);
+        $file = (string) in('file');
+        if (!preg_match('#^data:(image/(?:jpeg|png|webp)|application/pdf);base64,#', $file, $m)) fail('The bill did not arrive — try again.');
+        $bin = base64_decode(substr($file, strlen($m[0])), true);
+        if ($bin === false || $bin === '') fail('The bill did not arrive — try again.');
+        $tmp = tempnam(sys_get_temp_dir(), 'pread');
+        try {
+            file_put_contents($tmp, $bin);
+            try { $st = bill_store_upload(['tmp_name' => $tmp, 'error' => UPLOAD_ERR_OK], false); } catch (BillUploadError $e) { fail($e->getMessage()); }
+        } finally { @unlink($tmp); }
+        $draftId = (int) insert('purchase_bill_drafts', ['image_file' => $st['file'], 'image_sha256' => $st['sha256'], 'status' => 'uploaded', 'created_by' => $U['id']]);
+        @set_time_limit(180);
+        try {
+            $data = bill_extract(bill_image_path($st['file']), null, $draftId);
+            update('purchase_bill_drafts', ['status' => 'extracted', 'extracted_json' => json_encode($data, JSON_UNESCAPED_UNICODE), 'error' => null], 'id = :id', ['id' => $draftId]);
+        } catch (BillExtractError $e) {
+            update('purchase_bill_drafts', ['status' => 'failed', 'error' => mb_substr($e->getMessage(), 0, 400)], 'id = :id', ['id' => $draftId]);
+            fail($e->getMessage());
+        }
+        if (empty($data['readable'])) {
+            update('purchase_bill_drafts', ['status' => 'failed', 'error' => 'Not readable'], 'id = :id', ['id' => $draftId]);
+            fail('The bill could not be read' . (!empty($data['problem']) ? ': ' . $data['problem'] : '') . '. Take the photo again, closer and in good light.');
+        }
+        $f = bill_review_form_from_draft(load_bill_draft($draftId));
+        $sup = $f['supplier_choice'] !== '' ? one("SELECT id, name FROM suppliers WHERE id = ?", [(int) $f['supplier_choice']]) : null;
+        if ($sup && !party_allowed('supplier', (int) $sup['id'])) $sup = null;
+        $lines = [];
+        foreach ($f['lines'] as $l) {
+            if (trim((string) $l['name']) === '' && trim((string) $l['pn']) === '') continue;
+            $it = $l['match'] !== '' ? one("SELECT id, name, gst_rate FROM items WHERE id = ? AND active = 1", [(int) $l['match']]) : null;
+            $lines[] = ['item_id' => $it ? (int) $it['id'] : null, 'name' => $it ? $it['name'] : (string) $l['name'], 'bill_name' => trim($l['pn'] . ' ' . $l['name']),
+                        'qty' => fqty($l['qty'] ?: 1), 'rate' => fnum($l['rate'] ?? 0), 'gst' => fnum($l['gst'] ?? ($it['gst_rate'] ?? 18)),
+                        'warn' => array_values(array_filter(array_map('strval', (array) ($l['flags'] ?? []))))];
+        }
+        $date = $f['bill_date'] !== '' && $f['bill_date'] <= today() ? $f['bill_date'] : today();
+        $dup = $sup && $f['bill_no'] !== '' ? one("SELECT id FROM purchases WHERE supplier_id = ? AND bill_no = ? LIMIT 1", [$sup['id'], $f['bill_no']]) : null;
+        out(['ok' => true, 'draft_id' => $draftId, 'supplier' => $sup ? ['id' => (int) $sup['id'], 'name' => $sup['name']] : null,
+             'new_supplier' => $f['new_supplier'], 'bill_no' => $f['bill_no'], 'bill_date' => $date, 'lines' => $lines,
+             'bill_total' => $f['bill_total'] !== null ? fnum($f['bill_total']) : null, 'other_charges' => fnum($f['other_charges']),
+             'duplicate' => $dup ? (int) $dup['id'] : null, 'notes' => array_slice((array) ($data['notes'] ?? []), 0, 5)]);
+
+    case 'voice':   // app 1.18+: a spoken sentence → what the app does (the free reader first, the AI as backup) — Premium
+        if (!edition_has('voice')) fail('The voice assistant comes with the Premium edition.');
+        require_once APP_ROOT . '/includes/voice.php';
+        $text = trim((string) in('text'));
+        if ($text === '') fail('Nothing was heard.');
+        $lang = in('lang') === 'ta-IN' ? 'ta-IN' : 'en-IN';
+        try { $cmd = voice_interpret($text, $lang, mb_substr(preg_replace('/[^a-z_]/', '', (string) in('page')), 0, 30)); }
+        catch (RuntimeException $e) { fail($e->getMessage()); }
+        $res = voice_resolve($cmd, $lang === 'ta-IN');
+        $app = ['ok' => true, 'heard' => $text, 'do' => $res['do'], 'say' => (string) ($res['say'] ?? '')];
+        if ($res['do'] === 'go') $app['page'] = (string) ($cmd['page'] ?? '');
+        if ($res['do'] === 'search') $app['text'] = (string) ($res['text'] ?? '');
+        if (!empty($res['customer_id'])) $app['customer_id'] = (int) $res['customer_id'];
+        if (!empty($res['item'])) $app['item_id'] = (int) $res['item']['id'];
+        if ($res['do'] === 'bill') {
+            $app['lines'] = array_map(fn($l) => ['id' => (int) $l['item']['id'], 'qty' => (float) $l['qty'], 'rate' => $l['rate']], $res['lines']);
+            $c = $res['customer'] ? one("SELECT id, name, customer_type, state_code FROM customers WHERE id = ?", [(int) $res['customer']['id']]) : null;
+            $app['customer'] = $c ? ['id' => (int) $c['id'], 'name' => $c['name'], 'type' => $c['customer_type'], 'state' => (string) ($c['state_code'] ?? '')] : null;
+            $app['payment'] = $res['payment'];
+        }
+        out($app);
 
     // ------------------------------------------------------------------------- stock
     case 'item_meta':   // lists for the New / Edit product form

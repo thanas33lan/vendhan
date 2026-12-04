@@ -467,7 +467,7 @@ function voice_resolve(array $c, bool $ta): array
             $cu = voice_find_customer($subj);
             if (!$cu) return ['do' => 'answer', 'say' => ($ta ? 'வாடிக்கையாளர் கிடைக்கவில்லை: ' : 'No customer found for ') . $subj];
             $bal = customer_balance((int) $cu['id']);
-            return ['do' => 'answer', 'url' => url('admin/customers/view.php?id=' . $cu['id']),
+            return ['do' => 'answer', 'url' => url('admin/customers/view.php?id=' . $cu['id']), 'customer_id' => (int) $cu['id'],
                     'say' => $cu['name'] . ($bal > 0.005 ? ($ta ? ' தர வேண்டியது ' : ' owes ') . $rs($bal) : ($ta ? ' — பாக்கி இல்லை' : ' has nothing due') . ($bal < -0.005 ? ($ta ? ' (முன்பணம் ' : ' (advance ') . $rs(-$bal) . ')' : ''))];
         }
         if ($q === 'sales_today' || $q === 'sales_month') {

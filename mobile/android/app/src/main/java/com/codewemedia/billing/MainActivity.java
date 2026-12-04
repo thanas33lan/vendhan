@@ -8,6 +8,13 @@ import android.provider.ContactsContract;
 import android.os.Build;
 import android.net.Uri;
 import android.os.Bundle;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import java.util.ArrayList;
+import java.util.Locale;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
@@ -35,9 +42,16 @@ import org.json.JSONObject;
  *   Tapping it opens the app on Reminders of that shop: takeOpen() on a cold start, window.openFromNotice() otherwise.
  * - BilloraNative.contactsAllowed() / askContacts() / contacts(): the phone's contacts for New customer / New supplier
  *   (name + number, read on the phone only). The permission answer comes back through window.contactsState(ok).
+ * - Voice assistant (app 1.18): BilloraNative.voiceAllowed() / askVoice() (microphone permission → window.voiceState(ok)),
+ *   listen(lang) / stopListening(): the phone's own speech recogniser (ta-IN / en-IN); everything it hears comes back
+ *   through window.voiceEvent({type: level|partial|final|error|end, …}) — "level" (0–1) drives the animated screen.
+ *   speak(text, lang) / stopSpeaking(): the phone's text-to-speech; window.voiceEvent({type:"spoken"}) when it is done.
  */
 public class MainActivity extends BridgeActivity {
-    private String pendingOpen = "";   // {"open":"#/reminders","base":"…"} from a tapped notification, until the page asks
+    private String pendingOpen = "";
+    private SpeechRecognizer recognizer;
+    private TextToSpeech tts;
+    private boolean ttsReady = false;   // {"open":"#/reminders","base":"…"} from a tapped notification, until the page asks
 
     private void keepOpen(Intent it) {
         if (it == null || it.getStringExtra("open") == null) return;
@@ -65,6 +79,7 @@ public class MainActivity extends BridgeActivity {
         if (w == null) return;
         if (code == 41) w.evaluateJavascript("window.notifyState&&window.notifyState(" + MorningBrief.allowed(this) + ")", null);
         if (code == 42) w.evaluateJavascript("window.contactsState&&window.contactsState(" + contactsOk() + ")", null);
+        if (code == 43) w.evaluateJavascript("window.voiceState&&window.voiceState(" + micOk() + ")", null);
     }
 
     @Override
@@ -141,6 +156,29 @@ public class MainActivity extends BridgeActivity {
             return out.toString();
         }
 
+        @JavascriptInterface
+        public boolean voiceAllowed() { return micOk(); }
+
+        /** Asks for the microphone; the answer comes back via window.voiceState(ok). */
+        @JavascriptInterface
+        public void askVoice() {
+            if (micOk()) { voiceEvent("perm", "ok", true); runOnUiThread(() -> { WebView w = getBridge() != null ? getBridge().getWebView() : null;
+                if (w != null) w.evaluateJavascript("window.voiceState&&window.voiceState(true)", null); }); return; }
+            runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.RECORD_AUDIO}, 43));
+        }
+
+        @JavascriptInterface
+        public void listen(String lang) { runOnUiThread(() -> startListening("ta-IN".equals(lang) ? "ta-IN" : "en-IN")); }
+
+        @JavascriptInterface
+        public void stopListening() { runOnUiThread(() -> { if (recognizer != null) recognizer.cancel(); }); }
+
+        @JavascriptInterface
+        public void speak(String text, String lang) { runOnUiThread(() -> say(text == null ? "" : text, lang)); }
+
+        @JavascriptInterface
+        public void stopSpeaking() { runOnUiThread(() -> { if (tts != null) tts.stop(); }); }
+
         /** Shows today's notification now (to try it), whatever the time. */
         @JavascriptInterface
         public void testBrief() { new Thread(() -> MorningBrief.run(MainActivity.this, 0, true)).start(); }
@@ -182,6 +220,83 @@ public class MainActivity extends BridgeActivity {
                 }
             }).start();
         }
+    }
+
+    private boolean micOk() {
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** window.voiceEvent(json) on the page. */
+    private void voiceEvent(JSONObject o) {
+        runOnUiThread(() -> {
+            WebView w = getBridge() != null ? getBridge().getWebView() : null;
+            if (w != null) w.evaluateJavascript("window.voiceEvent&&window.voiceEvent(" + o.toString() + ")", null);
+        });
+    }
+    private void voiceEvent(String type, String key, Object val) {
+        try { JSONObject o = new JSONObject().put("type", type); if (key != null) o.put(key, val); voiceEvent(o); } catch (Exception ignored) { }
+    }
+
+    private void startListening(String lang) {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) { voiceEvent("error", "message", "This phone has no speech recognition (install or update the Google app)."); return; }
+        if (recognizer == null) {
+            recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            recognizer.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle b) { voiceEvent("ready", null, null); }
+                @Override public void onBeginningOfSpeech() { voiceEvent("begin", null, null); }
+                @Override public void onRmsChanged(float db) { voiceEvent("level", "v", Math.max(0, Math.min(1, (db + 2) / 12.0))); }
+                @Override public void onBufferReceived(byte[] buf) { }
+                @Override public void onEndOfSpeech() { voiceEvent("end", null, null); }
+                @Override public void onError(int err) {
+                    String m = err == SpeechRecognizer.ERROR_NO_MATCH || err == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ? "nomatch"
+                             : err == SpeechRecognizer.ERROR_NETWORK || err == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ? "network"
+                             : err == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ? "permission" : "error" + err;
+                    voiceEvent("error", "code", m);
+                }
+                @Override public void onResults(Bundle b) { voiceEvent("final", "text", first(b)); }
+                @Override public void onPartialResults(Bundle b) { voiceEvent("partial", "text", first(b)); }
+                @Override public void onEvent(int t, Bundle b) { }
+                private String first(Bundle b) {
+                    ArrayList<String> r = b == null ? null : b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    return r == null || r.isEmpty() ? "" : r.get(0);
+                }
+            });
+        }
+        Intent it = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        it.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        it.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
+        it.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang);
+        it.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        it.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        it.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L);
+        recognizer.startListening(it);
+    }
+
+    private void say(String text, String lang) {
+        if (tts == null) {
+            tts = new TextToSpeech(this, st -> {
+                ttsReady = st == TextToSpeech.SUCCESS;
+                if (ttsReady) say(text, lang); else voiceEvent("spoken", null, null);
+            });
+            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override public void onStart(String id) { }
+                @Override public void onDone(String id) { voiceEvent("spoken", null, null); }
+                @Override public void onError(String id) { voiceEvent("spoken", null, null); }
+            });
+            return;
+        }
+        if (!ttsReady) return;
+        Locale loc = "ta-IN".equals(lang) ? new Locale("ta", "IN") : new Locale("en", "IN");
+        if (tts.isLanguageAvailable(loc) < TextToSpeech.LANG_AVAILABLE) loc = Locale.ENGLISH;
+        tts.setLanguage(loc);
+        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "billora");
+    }
+
+    @Override
+    public void onDestroy() {
+        if (recognizer != null) recognizer.destroy();
+        if (tts != null) tts.shutdown();
+        super.onDestroy();
     }
 
     private boolean contactsOk() {

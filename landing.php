@@ -7,6 +7,7 @@
 require_once __DIR__ . '/config/config.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/licence.php';
+require_once __DIR__ . '/includes/ai.php';
 require_once __DIR__ . '/includes/captcha.php';
 require_once __DIR__ . '/includes/site_questions.php';   // visitors' questions: asked here, answered on the licence server
 if (!multi_company()) { header('Location: ' . BASE_URL, true, 302); exit; }
@@ -89,7 +90,7 @@ $ld = ['@context' => 'https://schema.org', '@graph' => [
     <a class="logo" href="#top"><img src="<?= $logo ?>" alt="Billora logo" width="36" height="36"><b>Billora</b></a>
     <nav class="links" id="links">
       <a href="#features">Features</a><a href="#web">Website</a><a href="#app">Mobile app</a>
-      <a href="#how">How it works</a><a href="#trial">Free trial</a><a href="#faq">FAQ</a>
+      <a href="#how">How it works</a><a href="#editions">Editions</a><a href="#trial">Free trial</a><a href="#faq">FAQ</a>
     </nav>
     <div class="navbtn">
       <a class="btn ghost" href="<?= $signin ?>">Sign in</a>
@@ -272,6 +273,30 @@ $ld = ['@context' => 'https://schema.org', '@graph' => [
       <div class="card"><em>03</em><h3>Bill everywhere</h3><p>Sign in on the website and in the app with the same username and password. Add your products and make the first bill.</p></div>
     </div>
     <div class="cta center"><a class="btn big" href="<?= $signup ?>"><?= $ic('person-plus') ?> Register my business</a></div>
+  </div>
+</section>
+
+<!-- ================================================================ editions (same lists as the activate page: EDITION_POINTS) -->
+<section class="sec alt" id="editions">
+  <div class="wrap">
+    <div class="head"><span class="kick"><?= $ic('stars') ?> Editions</span><h2>Pick the edition that fits your shop.</h2>
+      <p>Every edition runs on the web and the Android app. The free trial opens everything, so you can try AI bill reading and the voice assistant before you choose.</p></div>
+    <div class="eds">
+      <?php foreach (EDITIONS as $ek => [$eName, $eLine, $eIcon]): ?>
+      <div class="ed ed-<?= $ek ?>">
+        <?php if ($ek === 'enterprise'): ?><span class="ed-tag">Most popular</span><?php elseif ($ek === 'premium'): ?><span class="ed-tag ai"><?= $ic('mic-fill') ?> Voice + AI</span><?php endif; ?>
+        <span class="ico"><i class="bi <?= e($eIcon) ?>"></i></span>
+        <h3><?= e($eName) ?></h3>
+        <p class="ed-line"><?= e($eLine) ?></p>
+        <ul>
+          <?php foreach (EDITION_POINTS[$ek] as [$t, $yes]): ?>
+          <li class="<?= $yes ? '' : 'no' ?>"><i class="bi <?= $yes ? 'bi-check-circle-fill' : 'bi-dash-circle' ?>"></i><?= e($t) ?></li>
+          <?php endforeach; ?>
+        </ul>
+      </div>
+      <?php endforeach; ?>
+    </div>
+    <p class="muted small ed-note"><?= $ic('info-circle') ?> AI bill reading on Billora: up to <?= AI_MONTHLY_LIMIT ?> supplier bills a month are included. Your bills are read only to fill in your purchase — nobody else sees them.</p>
   </div>
 </section>
 
