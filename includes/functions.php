@@ -19,6 +19,8 @@ function inr($n): string
     return '₹' . money($n);
 }
 
+require_once __DIR__ . '/error_page.php';   // designed not-found / not-allowed pages
+
 function url(string $path = ''): string
 {
     return BASE_URL . clean_path(ltrim($path, '/'));

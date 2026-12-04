@@ -171,9 +171,8 @@ function tenant_gate(): void
     $script = basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''));
     $dir = basename(dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '')));
     $root = trim(dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '')), '/\\') === trim(rtrim(BASE_URL, '/'), '/');
-    if ($root && in_array($script, ['index.php', 'register.php', 'signin.php', 'captcha.php', 'app.php', 'robots.php', 'sitemap.php', 'site_ask.php', 'find.php'], true)) return;
-    http_response_code(404);
-    header('Content-Type: text/html; charset=utf-8');
-    exit('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Not found</title>'
-        . '<p style="font:16px system-ui;text-align:center;margin-top:20vh">Page not found. <a href="' . htmlspecialchars(BASE_URL) . 'signin">Sign in to your company</a></p>');
+    if ($root && in_array($script, ['index.php', 'register.php', 'signin.php', 'captcha.php', 'app.php', 'robots.php', 'sitemap.php', 'site_ask.php', 'find.php', '404.php'], true)) return;
+    require_once __DIR__ . '/error_page.php';
+    error_page(404, 'Page not found', 'This address has no page. Your company’s pages are at its own address — find it with your company code or email.',
+        [['Sign in to your company', BASE_URL . 'signin', true], ['Register your business', BASE_URL . 'register'], ['Go to the home page', BASE_URL]]);
 }

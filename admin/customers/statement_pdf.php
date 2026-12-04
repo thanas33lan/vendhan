@@ -9,7 +9,7 @@ need_page();   // role privilege for this page (permissions.pages)
 $id = (int) get('id');
 if (!one("SELECT id FROM customers WHERE id = ?", [$id])) {
     http_response_code(404);
-    exit('Customer not found.');
+    error_page(404, 'Customer not found', 'It may have been deleted, or the link is old.', [['Go back', 'back', true], ['Dashboard', url('admin/')]]);
 }
 require_once __DIR__ . '/../../includes/pdf_lang.php';
 bill_lang_force((string) get('lang'));

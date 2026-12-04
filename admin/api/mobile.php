@@ -348,9 +348,9 @@ try {
         $from = clean_date(get('from')); $to = clean_date(get('to'));
         $fmt = get('fmt') === 'receipt' ? 'receipt' : '';
         $key = $what === 'stmt' ? "stmt:$id:$from:$to" : "bill:$id" . ($fmt ? ':receipt' : '');
-        if ($exp < time() || !hash_equals(pdf_sig($key, $tid, $exp), (string) get('sig'))) { http_response_code(403); exit('This link has expired. Open it again from the app.'); }
+        if ($exp < time() || !hash_equals(pdf_sig($key, $tid, $exp), (string) get('sig'))) { require_once APP_ROOT . '/includes/error_page.php'; $_SERVER['SCRIPT_NAME'] = 'pdf'; error_page(403, 'This link has expired', 'For safety, these links work for 10 minutes. Open the bill again from the app.', [], 'link'); }
         $uid = (int) scalar("SELECT t.user_id FROM mobile_tokens t JOIN users u ON u.id = t.user_id AND u.active = 1 WHERE t.id = ?", [$tid]);
-        if (!$uid) { http_response_code(403); exit('Please sign in again in the app.'); }
+        if (!$uid) { require_once APP_ROOT . '/includes/error_page.php'; $_SERVER['SCRIPT_NAME'] = 'pdf'; error_page(403, 'Please sign in again', 'Sign in again in the app, then open the bill again.', [], 'lock'); }
         sign_in_as($uid);
         licence_json_block();
         $_GET = ['id' => (string) $id] + (in_array(get('lang'), ['ta', 'en'], true) ? ['lang' => get('lang')] : []);

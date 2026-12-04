@@ -7,7 +7,7 @@
  * The mobile app uses the same steps as JSON: register.php?api=start | verify | resend | check (POST JSON, any origin).
  */
 require_once __DIR__ . '/config/config.php';
-if (!multi_company()) { http_response_code(404); exit('Not found'); }
+if (!multi_company()) { require_once __DIR__ . '/includes/error_page.php'; error_page(404, 'Page not found', 'Registering a new business is not offered on this site.', [['Sign in', BASE_URL . 'admin/login', true], ['Go to the home page', BASE_URL]]); }
 require_once __DIR__ . '/includes/companies.php';
 require_once __DIR__ . '/includes/seo.php';
 require_once __DIR__ . '/includes/invoice_pdf.php';   // GST_STATES

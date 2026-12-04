@@ -15,7 +15,7 @@ if ($needSetup) redirect('install.php');
 $S = licence_state();
 if (!$S['locked']) {
     if (!current_user()) redirect('admin/login.php');
-    if (!is_admin()) { http_response_code(403); exit('Only the admin can change the licence.'); }
+    if (!is_admin()) error_page(403, 'Only the admin can do this', 'The licence can only be changed by the admin login.', [['Go back', 'back', true], ['Dashboard', url('admin/')]], 'lock');
 }
 
 $error = null; $ok = null;

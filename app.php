@@ -6,6 +6,6 @@
 require_once __DIR__ . '/config/config.php';
 require_once __DIR__ . '/includes/functions.php';
 $u = app_apk_url();
-if ($u === null) { http_response_code(404); exit('The app is not available here.'); }
+if ($u === null) { require_once __DIR__ . '/includes/error_page.php'; error_page(404, 'App not available here', 'This site does not offer the Android app download.', [['Go to the home page', BASE_URL, true]]); }
 header('Cache-Control: no-store');
 header('Location: ' . $u, true, 302);

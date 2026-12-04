@@ -11,12 +11,12 @@ $d = one("SELECT image_file FROM purchase_bill_drafts WHERE id = ?", [(int) get(
 $path = $d ? bill_image_path($d['image_file']) : null;
 if (!$path) {
     http_response_code(404);
-    exit('Bill photo not found.');
+    error_page(404, 'Bill photo not found', 'The photo of this bill is not kept any more.', [['Go back', 'back', true], ['Purchases', url('admin/purchases/index.php')]]);
 }
 $pdf = get('pdf') ? bill_pdf_path($d['image_file']) : null;
 if (get('pdf') && !$pdf) {
     http_response_code(404);
-    exit('This bill was not uploaded as a PDF.');
+    error_page(404, 'No PDF for this bill', 'This bill was saved as a photo, not as a PDF.', [['Go back', 'back', true], ['Purchases', url('admin/purchases/index.php')]]);
 }
 if ($pdf) $path = $pdf;
 header('Content-Type: ' . ($pdf ? 'application/pdf' : 'image/jpeg'));

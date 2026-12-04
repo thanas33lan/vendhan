@@ -10,7 +10,7 @@ need_page();   // role privilege for this page (permissions.pages)
 $db = one("SELECT * FROM day_bills WHERE id = ?", [(int) get('id')]);
 if (!$db || !scalar("SELECT COUNT(*) FROM invoices WHERE day_bill_id = ?", [$db['id']])) {
     http_response_code(404);
-    exit('Day bill not found or has no receipts.');
+    error_page(404, 'Day bill not found', 'It may have been deleted, or it has no receipts yet.', [['Go back', 'back', true], ['Dashboard', url('admin/')]]);
 }
 [$path, $bytes] = day_bill_pdf_bytes((int) $db['id']);
 header('Content-Type: application/pdf');

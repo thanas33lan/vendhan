@@ -33,9 +33,12 @@ function company_check(PDO $pdo): void
     http_response_code(404);
     $json = str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json') || str_contains($_SERVER['SCRIPT_NAME'] ?? '', '/api/');
     if ($json) { header('Content-Type: application/json'); exit(json_encode(['ok' => false, 'error' => $status === false ? 'No company with this address. Check the code after the /.' : 'This company is closed. Contact your software provider.'])); }
-    header('Content-Type: text/html; charset=utf-8');
-    exit('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Not found</title><p style="font:16px system-ui;text-align:center;margin-top:20vh">'
-        . ($status === false ? 'No company with this address.' : 'This company is closed.') . ' <a href="' . htmlspecialchars(substr(BASE_URL, 0, -strlen(TENANT) - 1)) . 'signin">Find your company</a></p>');
+    require_once __DIR__ . '/error_page.php';
+    $site = substr(BASE_URL, 0, -strlen(TENANT) - 1);
+    if ($status === false) error_page(404, 'No company at this address', 'Check the company code after the “/” in the address. Your sign-in email can also find it.',
+        [['Find your company', $site . 'signin', true], ['Register your business', $site . 'register'], ['Go to the home page', $site]], 'shop');
+    error_page(403, 'This company is closed', 'Its billing is not available any more. If it is yours, contact your software provider to open it again.',
+        [['Find your company', $site . 'signin', true], ['Go to the home page', $site]], 'shop');
 }
 
 function q(string $sql, array $params = []): PDOStatement

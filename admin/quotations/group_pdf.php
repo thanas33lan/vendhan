@@ -8,7 +8,7 @@ need_feature('group_quotes', 'Group Quotations');   // Enterprise only
 need('quotes.view');
 
 $G = gq_ready() ? gq_load((int) get('id')) : null;
-if (!$G) { http_response_code(404); exit('Group quotation not found.'); }
+if (!$G) error_page(404, 'Group quotation not found', 'It may have been deleted, or the link is old.', [['Go back', 'back', true], ['Dashboard', url('admin/')]]);
 $gst = get('gst', '1') !== '0';
 $bytes = gq_pdf_bytes($G, $gst);
 header('Content-Type: application/pdf');

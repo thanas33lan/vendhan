@@ -9,7 +9,7 @@ need('suppliers.view');
 $g = supplier_goods_doc((int) get('id'));
 if (!$g) {
     http_response_code(404);
-    exit('Goods entry not found.');
+    error_page(404, 'Goods entry not found', 'It may have been deleted, or the link is old.', [['Go back', 'back', true], ['Dashboard', url('admin/')]]);
 }
 $bytes = supplier_goods_pdf_bytes($g);
 header('Content-Type: application/pdf');

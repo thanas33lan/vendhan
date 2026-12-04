@@ -1,5 +1,8 @@
 Options -Indexes -MultiViews
 DirectoryIndex index.php
+# designed not-found / forbidden page (404.php, includes/error_page.php)
+ErrorDocument 404 /404.php
+ErrorDocument 403 /404.php
 
 <FilesMatch "\.(sql|md)$">
   Require all denied

@@ -120,7 +120,10 @@ function need(string $perm): void
         exit(json_encode(['ok' => false, 'error' => edition_denies($perm) ? perm_label($perm) . ' is not in the ' . edition_label() . ' edition.'
                                                                            : 'You are not allowed to: ' . perm_label($perm) . '. Ask the admin.']));
     }
-    exit(edition_denies($perm) ? perm_label($perm) . ' is not in the ' . edition_label() . ' edition.' : 'Not allowed: ' . perm_label($perm) . '. Ask the admin to allow it for your role.');
+    require_once __DIR__ . '/error_page.php';
+    error_page(403, edition_denies($perm) ? 'Not in your edition' : 'Not allowed',
+        edition_denies($perm) ? perm_label($perm) . ' is not in the ' . edition_label() . ' edition.' : perm_label($perm) . ' is not allowed for your login. Ask the admin to allow it for your role.',
+        [['Go back', 'back', true], ['Dashboard', BASE_URL . 'admin/']], 'lock');
 }
 
 /** The privilege that opens this PHP page (permissions.pages), or null when the page has no page-level privilege. */
@@ -205,8 +208,10 @@ function check_csrf(): void
 {
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!hash_equals($_SESSION['csrf'] ?? '', $_POST['_csrf'] ?? '')) {
-            http_response_code(419);
-            exit('Session expired. Please go back and try again.');
+            require_once __DIR__ . '/error_page.php';
+            $here = (string) ($_SERVER['REQUEST_URI'] ?? BASE_URL);
+            error_page(419, 'Your session has expired', 'For your safety this form was not saved. Open the page again and repeat the change.',
+                [['Open the page again', $here, true], ['Sign in', BASE_URL . 'admin/login'], ['Go back', 'back']], 'clock');
         }
     }
 }

@@ -6,7 +6,7 @@ require_once __DIR__ . '/../../includes/party_files.php';
 require_login();
 
 $f = party_files_ready() ? one("SELECT * FROM party_files WHERE id = ?", [(int) get('id')]) : null;
-if (!$f) { http_response_code(404); exit('Photo not found.'); }
+if (!$f) error_page(404, 'Photo not found', 'It may have been removed.', [['Go back', 'back', true], ['Dashboard', url('admin/')]]);
 need($f['party_type'] === 'customer' ? 'customers.view' : 'suppliers.view');
 
 $data = $f['data'];

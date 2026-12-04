@@ -12,7 +12,7 @@ $sid = (int) get('supplier_id');
 $cid = $sid ? supplier_customer_id($sid) : null;
 if (!$cid) {
     http_response_code(404);
-    exit('This supplier is not linked to a customer.');
+    error_page(404, 'Not linked', 'This supplier is not linked to a customer, so there is no joint statement.', [['Go back', 'back', true], ['Dashboard', url('admin/')]]);
 }
 $R = date_range('all');
 $L = party_ledger($cid, $sid, $R['from'], $R['to']);

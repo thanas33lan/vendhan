@@ -18,7 +18,7 @@ $id = (int) get('id');
 $inv = one("SELECT * FROM invoices WHERE id = ?", [$id]);
 if (!$inv) {
     http_response_code(404);
-    exit('Bill not found.');
+    error_page(404, 'Bill not found', 'It may have been deleted or cancelled, or the link is old.', [['Go back', 'back', true], ['Dashboard', url('admin/')]]);
 }
 
 $receipt = get('fmt') === 'receipt';
