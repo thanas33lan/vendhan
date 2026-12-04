@@ -113,7 +113,7 @@ test('register Acme: code emailed, wrong code refused, right code makes the comp
     ok($good['ok'], json_encode($good));
     $made[] = 'acme';
     eq($good['company'], 'acme');
-    eq($good['url'], 'https://billora.example.com' . BASE_URL . 'acme/admin/login.php');
+    eq($good['url'], 'https://billora.example.com' . BASE_URL . 'acme/admin/login');
     eq($good['app_site'], 'billora.example.com' . BASE_URL . 'acme');
     ok(!signup_verify($r['token'], last_otp())['ok'], 'second use refused');
     eq(company_code_problem('acme'), 'This code is taken. Choose another.');

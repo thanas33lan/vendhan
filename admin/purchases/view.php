@@ -16,6 +16,7 @@ $billPhotoId = $billPhoto['id'] ?? null;
 if ($billPhoto) require_once __DIR__ . '/../../includes/bill_scan.php';
 $billIsPdf = $billPhoto && bill_pdf_path($billPhoto['image_file']);
 ?>
+<?= delreq_banner('purchase', $id) ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h4 class="mb-0">Purchase <?= e($p['bill_no'] ?: '#' . $p['id']) ?> <span class="text-muted fs-6">· <?= e($p['sup']) ?></span></h4>
   <div class="d-flex gap-2">

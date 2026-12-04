@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.11.0';
+const APP_VERSION = '1.12.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -71,6 +71,8 @@ const ICONS = {
   x: '<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>', image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.8"/><path d="M21 15l-5-5L5 21"/>',
   bell: '<path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/>',
   share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
   pin: '<path d="M12 22s7-6.2 7-12a7 7 0 10-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/>',
   camera: '<path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13" r="4"/>',
   sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', shop: '<path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v2a3 3 0 01-6 0 3 3 0 01-6 0 3 3 0 01-6 0z"/><path d="M5 13v8h14v-8"/>',
@@ -672,7 +674,89 @@ function stockBlock(c) {
 // ------------------------------------------------------------------ screens
 const routes = {};
 
-routes.login = () => {
+/** Signed in: keep the shop on this phone and open it. */
+function loginDone(base, r) {
+  const entry = { base, token: r.token, shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, themes: r.themes, send_lang: r.send_lang, biz: r.biz };
+  const i = shops.findIndex(s => s.base === base && s.user?.username === r.user.username);
+  if (i >= 0) { shops[i] = entry; cur = i; } else { shops.push(entry); cur = shops.length - 1; }
+  saveShops(); applyLook();
+  go('#/home');
+  if (notify.on && nativeHas('askNotify') && !store.get('notifyAsked', false)) { store.set('notifyAsked', true); setTimeout(() => window.BilloraNative.askNotify(), 1500); }
+}
+const shopPills = () => shops.some(s => s.token) ? `<div class="shops">${shops.map((s, i) => s.token ? `<button class="shop-pill" data-i="${i}">${logoHtml(s.shop)}${esc(s.shop.name)}</button>` : '').join('')}</div>` : '';
+const wirePills = () => app.querySelectorAll('.shop-pill').forEach(b => b.onclick = () => { cur = +b.dataset.i; saveShops(); applyLook(); go('#/home'); });
+
+/**
+ * Sign in with email (default): 1. the email → the sign-in directory (REG_BASE find.php) says which shop it belongs to;
+ * 2. password + that shop's captcha → the shop checks them. "Shop address" = the older way (website + username).
+ */
+routes.login = (how) => {
+  if (how === 'site' || store.get('loginHow', '') === 'site' && how !== 'email') return loginSite();
+  store.set('loginHow', 'email');
+  app.innerHTML = `<div class="login">
+    <div class="brandmark"><img src="img/logo.png" alt=""><b>${APP_NAME}</b></div>
+    <h1>Sign in</h1><p class="lead">Your email and password.</p>
+    ${shopPills()}
+    <form id="ef" autocomplete="on">
+      <label class="field"><span>Email</span><input name="email" type="email" inputmode="email" autocapitalize="off" autocorrect="off" autocomplete="username" required value="${esc(store.get('lastEmail', ''))}"></label>
+      <div id="step2" hidden>
+        <div class="card found-shop" style="display:flex;gap:10px;align-items:center;padding:10px 12px;margin:0 0 12px"><span class="grow"><div class="small muted">Signing in to</div><b id="shopName"></b></span>
+          <button type="button" class="btn light" id="chg" style="width:auto;padding:6px 12px;margin:0">Change</button></div>
+        <label class="field"><span>Password</span><input name="password" type="password" autocomplete="current-password"></label>
+        ${capHtml()}
+      </div>
+      <button class="btn" type="submit">Next</button>
+    </form>
+    <button class="btn light" id="bysite" style="margin-top:4px">${ic('shop')}Sign in with shop address and username</button>
+    <a class="btn light reg-link" href="#/register">${ic('shop')}New business? Register free</a>
+    ${creditHtml()}<p class="small muted" style="text-align:center;margin:0">Version ${APP_VERSION}</p></div>`;
+  wirePills();
+  const f = $('#ef'), step2 = $('#step2'), btn = $('button[type=submit]', f);
+  const cap = capWire(f);
+  let base = '';
+  const reset = () => { base = ''; step2.hidden = true; f.password.required = false; btn.textContent = 'Next'; cap.load(''); };
+  f.email.oninput = () => { if (base) reset(); };
+  $('#chg').onclick = () => { reset(); f.email.focus(); };
+  $('#bysite').onclick = () => { store.set('loginHow', 'site'); loginSite(); };
+  f.onsubmit = async e => {
+    e.preventDefault();
+    $('.err', f)?.remove();
+    const email = f.email.value.trim().toLowerCase();
+    const err = m => f.insertAdjacentHTML('afterbegin', `<div class="err">${esc(m)}</div>`);
+    if (!base) {   // step 1: which shop?
+      busy(btn, true, 'Finding your shop…');
+      let d;
+      loadBar(1);
+      try {
+        const res = await fetch(REG_BASE + 'find.php?a=find&email=' + encodeURIComponent(email), { headers: { Accept: 'application/json' }, cache: 'no-store' });
+        d = await res.json();
+      } catch (x) { d = { ok: false, error: 'No connection. Check the internet and try again.' }; }
+      finally { loadBar(-1); }
+      busy(btn, false);
+      if (!d.ok || !d.shops || !d.shops.length) return err(d.error || 'No shop signs in with this email.');
+      base = d.shops[0].base;
+      $('#shopName').textContent = d.shops[0].name;
+      step2.hidden = false; f.password.required = true; btn.textContent = 'Sign in';
+      store.set('lastEmail', email);
+      await cap.load(base);
+      f.password.focus();
+      return;
+    }
+    if (base !== cap.base()) await cap.load(base);
+    busy(btn, true, 'Signing in…');
+    try {
+      const r = await call(base, 'login', { username: email, password: f.password.value, device: navigator.userAgent.slice(0, 100), ...cap.fields() });
+      loginDone(base, r);
+    } catch (x) {
+      err(x.message);
+      busy(btn, false);
+      cap.load();   // each picture is good for one try
+    }
+  };
+  if (f.email.value) f.email.focus();
+};
+
+function loginSite() {
   const known = shops.filter(s => s.token);
   const last = S();
   app.innerHTML = `<div class="login">
@@ -686,10 +770,12 @@ routes.login = () => {
       ${capHtml()}
       <button class="btn" type="submit">Sign in</button>
     </form>
+    <button class="btn light" id="byemail" style="margin-top:4px">${ic('mail')}Sign in with email</button>
     <a class="btn light reg-link" href="#/register">${ic('shop')}New business? Register free</a>
     <p class="small muted" style="text-align:center;margin:8px 0 14px">Registered with us? Your shop website is <b>${esc(REG_BASE.replace(/^https:\/\//, '').replace(/\/$/, ''))}/yourcode</b></p>
     ${creditHtml()}<p class="small muted" style="text-align:center;margin:0">Version ${APP_VERSION}</p></div>`;
-  app.querySelectorAll('.shop-pill').forEach(b => b.onclick = () => { cur = +b.dataset.i; saveShops(); applyLook(); go('#/home'); });
+  wirePills();
+  $('#byemail').onclick = () => { store.set('loginHow', 'email'); routes.login('email'); };
   const f = $('#lf');
   const cap = capWire(f);
   let ct = 0;
@@ -705,12 +791,7 @@ routes.login = () => {
     const btn = $('button[type=submit]', f); busy(btn, true, 'Signing in…');
     try {
       const r = await call(base, 'login', { username: f.username.value.trim(), password: f.password.value, device: navigator.userAgent.slice(0, 100), ...cap.fields() });
-      const entry = { base, token: r.token, shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, themes: r.themes, send_lang: r.send_lang, biz: r.biz };
-      const i = shops.findIndex(s => s.base === base && s.user?.username === r.user.username);
-      if (i >= 0) { shops[i] = entry; cur = i; } else { shops.push(entry); cur = shops.length - 1; }
-      saveShops(); applyLook();
-      go('#/home');
-      if (notify.on && nativeHas('askNotify') && !store.get('notifyAsked', false)) { store.set('notifyAsked', true); setTimeout(() => window.BilloraNative.askNotify(), 1500); }
+      loginDone(base, r);
     } catch (err) {
       f.insertAdjacentHTML('afterbegin', `<div class="err">${esc(err.message)}</div>`);
       busy(btn, false);
@@ -1160,7 +1241,8 @@ routes.customer = async (id, tabArg) => {
       <div class="grow"><b>${ic('pin', 'sm')}Shop</b>${c.lat != null ? `<a class="btn light" href="${mapUrl(c.lat, c.lng)}" target="_blank">${ic('pin')}Open in Maps</a>
         <small class="muted num">${c.lat}, ${c.lng}</small>` : '<small class="muted">No location yet</small>'}</div></div>` : ''}
     <div class="chips" style="margin-top:14px">${chipGroup('tab', [...(can('bills.view') ? [['bills', 'Bills']] : []), ['ledger', 'Ledger']], tab)}</div>
-    <div id="pane"></div>`;
+    <div id="pane"></div>${delHtml(c.del, 'customer')}`;
+  delWire(main, 'customer', c.id, 'customer', () => routes.customer(id, tab));
   wireChips(main, (k, v) => { if (k === 'tab') { tab = v; pane(); } });
   if ($('#ed')) $('#ed').onclick = () => customerForm(c);
   if ($('#shopimg')) $('#shopimg').onclick = () => sheet(`<h3>${esc(c.name)} · shop</h3><img class="pic" src="${c.photo}" alt="Shop photo">`);
@@ -1232,15 +1314,42 @@ routes.stock = async (f) => {
       const st = { ok: ['ok', 'In stock'], low: ['low', 'Low'], out: ['out', 'Out'] };
       res.innerHTML = r.rows.length ? `<div class="list">${r.rows.map((it, i) => `<button class="row" data-i="${i}"><span class="grow"><div class="t">${esc(it.name)}</div>
         <div class="d">${esc([it.part, it.brand, it.rack ? 'Rack ' + it.rack : ''].filter(Boolean).join(' · '))}</div></span>
-        <span class="right"><div class="b num">${qty(it.qty)} <span class="small muted">${esc(it.unit)}</span></div><span class="badge ${st[it.state][0]}">${st[it.state][1]}${it.low_at > 0 ? ' · alert ' + qty(it.low_at) : ''}</span></span></button>`).join('')}</div>
+        <span class="right"><div class="b num">${qty(it.qty)} <span class="small muted">${esc(it.unit)}</span></div><span class="badge ${st[it.state][0]}">${st[it.state][1]}${it.low_at > 0 ? ' · alert ' + qty(it.low_at) : ''}</span>${it.del_asked ? '<span class="badge out">delete asked</span>' : ''}</span></button>`).join('')}</div>
         ${r.rows.length >= 300 ? '<p class="small muted" style="text-align:center">First 300 shown — search to find more</p>' : ''}` : '<div class="card empty">Nothing here</div>';
-      res.querySelectorAll('[data-i]').forEach(b => b.onclick = () => itemSheet(r.rows[+b.dataset.i], load));
+      res.querySelectorAll('[data-i]').forEach(b => b.onclick = () => itemSheet({ ...r.rows[+b.dataset.i], del_ok: !!r.del_ok }, load));
     } catch (e) { showError(res, e, load); }
   };
   $('#q').oninput = debounce(e => { q = e.target.value.trim(); load(); });
   if ($('#addp')) $('#addp').onclick = () => productForm(it => { q = it.name; $('#q').value = it.name; filter = ''; load(); });
   load();
 };
+
+// ---------- delete = a request: the record stays until the admin reviews it on the website (delete / hide / keep)
+// del (from the server): null = this login may not ask; {pending: null | {at, by, reason}}
+function delHtml(del, what) {
+  if (!del) return '';
+  if (del.pending) return `<div class="card delreq"><div class="locked" style="margin:0 0 10px;color:var(--bad)">${ic('trash')}<span><b>Delete requested</b> ${del.pending.by ? 'by ' + esc(del.pending.by) + ' ' : ''}${del.pending.at ? 'on ' + dmy(del.pending.at.slice(0, 10)) + ' ' : ''}· waiting for review on the website. Nothing has changed yet.</span></div>
+    <button class="btn light" data-delcancel>Cancel the request</button></div>`;
+  return `<button class="btn light" data-delask style="margin-top:14px;color:var(--bad)">${ic('trash')}Ask to delete this ${esc(what)}</button>`;
+}
+function delWire(root, kind, id, what, reload) {
+  const ask = $('[data-delask]', root), cancel = $('[data-delcancel]', root);
+  if (cancel) cancel.onclick = async e => {
+    busy(e.currentTarget, true, 'Cancelling…');
+    try { await post('delete_request_cancel', { kind, id }); toast('Request cancelled'); reload(); } catch (err) { toast(err.message); busy(e.currentTarget, false); }
+  };
+  if (ask) ask.onclick = () => {
+    const card = sheet(`<h3>Ask to delete this ${esc(what)}?</h3>
+      <p style="margin:-6px 0 12px">Nothing changes now. The admin reviews it on the website: deletes it, or hides it when it is already used on bills or payments, or keeps it.</p>
+      <label class="field"><span>Reason (optional)</span><input name="reason" maxlength="250" placeholder="Entered twice, wrong entry…"></label>
+      <button class="btn danger" id="yes">${ic('trash')}Send delete request</button><button class="btn light" data-close style="margin-top:8px">Keep it</button>`);
+    $('#yes', card).onclick = async e => {
+      busy(e.currentTarget, true, 'Sending…');
+      try { await post('delete_request', { kind, id, reason: $('[name=reason]', card).value.trim() }); await closeSheet(); toast('Delete request sent · confirm it on the website'); reload(); }
+      catch (err) { toast(err.message); busy(e.currentTarget, false); }
+    };
+  };
+}
 
 function itemSheet(it, reload) {
   const card = sheet(`<h3>${esc(it.name)}</h3>
@@ -1260,8 +1369,10 @@ function itemSheet(it, reload) {
         ${it.cost != null ? `<label class="field"><span>Purchase price (with GST)</span><input name="purchase" inputmode="decimal" value="${it.cost}" data-nofocus="1"></label>` : ''}</div>
       <button class="btn light" type="submit">${ic('edit')}Save prices</button></form>` : ''}
     ${can('items.edit') ? `<form id="lvl" style="margin-top:16px"><label class="field"><span>Alert me when stock falls to</span><input name="level" inputmode="decimal" value="${qty(it.low_at)}" data-nofocus="1"></label>
-      <button class="btn light" type="submit">Save alert level</button></form>` : ''}`);
+      <button class="btn light" type="submit">Save alert level</button></form>` : ''}
+    ${it.del_ok ? delHtml({ pending: it.del_asked ? {} : null }, 'product') : ''}`);
   wireChips(card);
+  delWire(card, 'item', it.id, 'product', async () => { await closeSheet(); reload(); });
   const wire = (sel, action, msg) => {
     const f = $(sel, card); if (!f) return;
     f.onsubmit = async e => {
@@ -1418,7 +1529,8 @@ routes.supplier = async (id, tabArg) => {
       ${can('purchases.create') ? `<a class="btn ${can('suppliers.pay') ? 'light' : ''}" href="#/buy/${s.id}">${ic('plus')}New purchase</a>` : ''}</div>
     ${can('suppliers.pay') ? `<button class="btn" id="pay" style="margin-top:8px;width:100%">${ic('cash')}Pay supplier</button>` : ''}
     <div class="card" style="padding-bottom:4px"><h2>Purchases · last 6 months</h2>${barChart(lastSix(r.purchases), 'Purchases')}</div>
-    <div class="chips" style="margin-top:14px">${chipGroup('tab', [['bills', 'Purchases'], ['ledger', 'Ledger']], tab)}</div><div id="pane"></div>`;
+    <div class="chips" style="margin-top:14px">${chipGroup('tab', [['bills', 'Purchases'], ['ledger', 'Ledger']], tab)}</div><div id="pane"></div>${delHtml(s.del, 'supplier')}`;
+  delWire(main, 'supplier', s.id, 'supplier', () => routes.supplier(id, tab));
   if ($('#pay')) $('#pay').onclick = () => supplierPayForm(s, r.open || []);
   wireChips(main, (k, v) => { if (k === 'tab') { tab = v; pane(); } });
   const pane = () => {
@@ -1553,11 +1665,14 @@ routes.purchase = async (id) => {
     <div class="card">${p.subtotal ? `<div class="kv"><span>Before GST</span><span>${inr2(p.subtotal)}</span></div><div class="kv"><span>GST</span><span>${inr2(p.gst)}</span></div>` : ''}
       ${p.other ? `<div class="kv"><span>Other charges</span><span>${inr2(p.other)}</span></div>` : ''}<div class="kv b"><span>Total</span><span>${inr2(p.total)}</span></div>
       ${p.notes ? `<p class="small muted">${esc(p.notes)}</p>` : ''}</div>
-    ${p.can_edit || p.can_delete ? (p.locked ? `<div class="locked" style="margin:0 2px 10px">${ic('lock')}${esc(p.locked)}</div>`
+    ${p.del !== undefined ? `${p.can_edit ? (p.locked ? `<div class="locked" style="margin:0 2px 10px">${ic('lock')}${esc(p.locked)}</div>`
+        : `<a class="btn" href="#/buyedit/${p.id}" style="margin:0 0 10px">${ic('edit')}Edit</a>`) : ''}` /* website with delete requests (V045): delete only asks */
+    : p.can_edit || p.can_delete ? (p.locked ? `<div class="locked" style="margin:0 2px 10px">${ic('lock')}${esc(p.locked)}</div>`
       : `<div class="btns" style="margin:0 0 10px">${p.can_edit ? `<a class="btn" href="#/buyedit/${p.id}">${ic('edit')}Edit</a>` : ''}
           ${p.can_delete && !p.no_delete ? `<button class="btn danger" id="pdel">${ic('trash')}Delete</button>` : ''}</div>
         ${p.can_delete && p.no_delete ? `<div class="locked" style="margin:-2px 2px 12px">${ic('lock')}${esc(p.no_delete)}</div>` : ''}`) : ''}
-    <a class="btn light" href="#/supplier/${p.supplier_id}">All bills of ${esc(p.supplier)}</a>`;
+    <a class="btn light" href="#/supplier/${p.supplier_id}">All bills of ${esc(p.supplier)}</a>${delHtml(p.del, 'purchase bill')}`;
+  delWire(main, 'purchase', p.id, 'purchase bill', () => routes.purchase(id));
   if ($('#pdel')) $('#pdel').onclick = () => {
     const card = sheet(`<h3>Delete this purchase?</h3>
       <p style="margin:-6px 0 14px">${esc(p.bill_no || 'Purchase')} · ${esc(p.supplier)} · ${dmy(p.date)} · <b>${inr2(p.total)}</b></p>
@@ -1583,6 +1698,8 @@ routes.settings = async () => {
   const s = S(), themed = s.themes !== false;
   main.innerHTML = `<div class="card" style="display:flex;gap:12px;align-items:center">${logoHtml(s.shop)}<div style="min-width:0"><div class="b">${esc(s.shop.name)}</div>
       <div class="small muted">${esc(s.user.name)} (${esc(s.user.username)}) · <span class="badge ed">${esc(edLabel(s.edition))}</span></div></div></div>
+    <div class="card"><h2>${ic('globe')}Website</h2><p class="small muted" style="margin:0 0 10px">${esc(s.base.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</p>
+      <div class="btns"><button class="btn light" data-web="">${ic('globe')}Shop website</button><button class="btn light" data-web="admin/login">${ic('lock')}Billing on the web</button></div></div>
     <div class="card" id="co"><h2>Company details</h2><div class="spin"></div></div>
     <div class="card"><h2>Look of the app</h2>
       <div class="field"><span>Mode</span>${chipGroup('mode', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], look.mode)}</div>
@@ -1607,6 +1724,7 @@ routes.settings = async () => {
       <span class="grow"><div class="t">${esc(x.shop.name)}</div><div class="d">${esc(x.base.replace(/^https?:\/\//, '').replace(/\/$/, ''))} · ${esc(x.user?.username || '')}${x.token ? '' : ' · signed out'}</div></span>${i === cur ? ic('check') : ''}</button>`).join('')}</div>
       <div class="btns"><a class="btn light" href="#/login" id="addshop">${ic('plus')}Add shop</a><button class="btn light" id="out">${ic('logout')}Sign out</button></div></div>
     ${creditHtml()}<p class="small muted" style="text-align:center;margin:0">Version ${APP_VERSION}</p>`;
+  main.querySelectorAll('[data-web]').forEach(b => b.onclick = () => window.open(s.base + b.dataset.web, '_system'));   // the phone's browser
   wireChips(main, (k, v) => {
     if (k === 'mode') { look.mode = v; store.set('look', look); applyLook(); }
     if (k === 'slDef' || k === 'slAsk') {

@@ -19,7 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (login_attempt(trim(post('username')), post('password'))) {
         redirect(home_path());
     } else {
-        $error = 'Invalid username or password.';
+        $error = 'Wrong username / email or password.';
     }
 }
 $theme = site_content()['theme'];
@@ -58,7 +58,7 @@ echo seo_head(['title' => 'Sign in · ' . company_name(), 'path' => 'admin/login
     <?php if ($error): ?><div class="auth-err" role="alert"><i class="bi bi-exclamation-octagon-fill"></i><?= e($error) ?></div><?php endif; ?>
 
     <div class="inp">
-      <label for="username">Username</label>
+      <label for="username">Username or email</label>
       <div class="box"><i class="bi bi-person-fill"></i>
         <input type="text" id="username" name="username" value="<?= e(trim((string) ($_POST['username'] ?? get('u')))) ?>" autocomplete="username" autocapitalize="none" spellcheck="false" <?= get('u') ? '' : 'autofocus' ?> required></div>
     </div>

@@ -1,4 +1,4 @@
-Options -Indexes
+Options -Indexes -MultiViews
 DirectoryIndex index.php
 
 <FilesMatch "\.(sql|md)$">
@@ -10,6 +10,37 @@ DirectoryIndex index.php
   # robots.txt and sitemap.xml are made per site (robots.php, sitemap.php)
   RewriteRule ^robots\.txt$ robots.php [L]
   RewriteRule ^sitemap\.xml$ sitemap.php [L]
+
+  # Clean addresses: no ".php" in the address bar (url() in includes/functions.php writes links without it).
+  # 1. An old link to a page (GET, opened in the browser) moves to the clean address: /admin/login.php → /admin/login,
+  #    /admin/index.php → /admin/. Form posts, JSON calls, the app's API (…/api/…) and the endpoints other servers
+  #    or the app call by name are left alone. The query string is kept.
+  RewriteCond %{REQUEST_METHOD} =GET
+  RewriteCond %{HTTP:Accept} !application/json
+  RewriteCond %{THE_REQUEST} !/api/
+  RewriteCond %{THE_REQUEST} !/(captcha|find|licence_api|licence_chat|licence_notify|site_ask|robots|sitemap|install)\.php
+  RewriteCond %{QUERY_STRING} !(^|&)api=
+  RewriteCond %{THE_REQUEST} \s(/(?:[^?\s]*/)?)index\.php[?\s]
+  RewriteRule ^ %1 [R=301,L,NE]
+  RewriteCond %{REQUEST_METHOD} =GET
+  RewriteCond %{HTTP:Accept} !application/json
+  RewriteCond %{THE_REQUEST} !/api/
+  RewriteCond %{THE_REQUEST} !/(captcha|find|licence_api|licence_chat|licence_notify|site_ask|robots|sitemap|install)\.php
+  RewriteCond %{QUERY_STRING} !(^|&)api=
+  RewriteCond %{THE_REQUEST} \s(/[^?\s]+)\.php[?\s]
+  RewriteRule ^ %1 [R=301,L,NE]
+  # /<code>/admin (a folder, no closing slash): after the company code is taken off (second pass) Apache would add
+  # the slash to the address WITHOUT the code; add it here to the address as typed, so it stays inside the company
+  RewriteCond %{ENV:REDIRECT_STATUS} =200
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteCond %{THE_REQUEST} \s(/[^?\s]*[^/?\s])[?\s]
+  RewriteRule [^/]$ %1/ [R=301,L,NE]
+  # 2. A clean address runs its .php file: admin/login → admin/login.php
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteCond %{REQUEST_FILENAME}.php -f
+  RewriteRule ^(.+?)/?$ $1.php [L]
+
   # Many companies on one copy (MULTI_COMPANY in config/local.php, includes/tenant.php): /<code>/x serves x.
   # PHP reads <code> from REQUEST_URI. Only paths that are not real files / folders are mapped.
   RewriteCond %{REQUEST_FILENAME} !-f

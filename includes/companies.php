@@ -129,6 +129,11 @@ function signup_start(array $in): array
     if ($f['company_name'] === '' || mb_strlen($f['company_name']) > 150) $err['company_name'] = 'Enter your company or shop name.';
     if ($f['owner_name'] === '' || mb_strlen($f['owner_name']) > 100) $err['owner_name'] = 'Enter your name.';
     if (!filter_var($f['email'], FILTER_VALIDATE_EMAIL)) $err['email'] = 'Enter a working email address — the code is sent there.';
+    else {   // one email signs in to one shop (includes/login_directory.php)
+        require_once __DIR__ . '/login_directory.php';
+        try { if ($other = login_dir_taken_here($f['email'], '')) $err['email'] = 'This email already signs in to ' . $other . '. Use another email, or sign in there.'; }
+        catch (Throwable $e) { /* directory trouble: don't stop the sign-up */ }
+    }
     if (!preg_match('/^\+?\d{10,13}$/', $f['phone'])) $err['phone'] = 'Enter a 10-digit mobile number.';
     if ($f['code'] === '') $f['code'] = company_code_suggest($f['company_name']);
     if ($p = company_code_problem($f['code'])) $err['code'] = $p;
@@ -217,11 +222,11 @@ function signup_verify(string $token, string $otp): array
     }
     send_mail($d['email'], 'Welcome to ' . APP_NAME . ' — ' . $d['company_name'],
         "Hello {$d['owner_name']},\n\n{$d['company_name']} is ready. Your free trial runs for " . trial_days() . " days.\n\n"
-        . "Website:  " . company_url($d['code'], 'admin/login.php') . "\nUsername: {$d['username']}\n\n"
+        . "Website:  " . company_url($d['code'], 'admin/login') . "\nUsername: {$d['username']}\n\n"
         . "Mobile app: sign in with\n  Shop website: " . preg_replace('#^https?://#', '', rtrim(company_url($d['code']), '/')) . "\n  Username: {$d['username']}\n\n"
         . "Keep this email — it has your company's address.\n\n— " . APP_NAME);
     return ['ok' => true, 'company' => $d['code'], 'name' => $d['company_name'], 'username' => $d['username'],
-            'url' => company_url($d['code'], 'admin/login.php'), 'app_site' => preg_replace('#^https?://#', '', rtrim(company_url($d['code']), '/'))];
+            'url' => company_url($d['code'], 'admin/login'), 'app_site' => preg_replace('#^https?://#', '', rtrim(company_url($d['code']), '/'))];
 }
 
 /** Make the company: its tables (c_<code>_…), settings, owner login and folders. Undone completely when anything fails. */
@@ -243,11 +248,14 @@ function company_create(array $d): void
                   'pdf_settings_ts' => (string) time()] as $k => $v) save_setting($k, (string) $v);
         save_setting('item_code_prefix', substr(strlen($prefix) >= 2 ? $prefix : 'INV', 0, 4));
         apply_business_defaults('general');
-        insert('users', ['name' => $d['owner_name'], 'username' => $d['username'], 'password_hash' => $d['password'], 'role' => 'admin']);
+        require_once __DIR__ . '/login_directory.php';
+        insert('users', ['name' => $d['owner_name'], 'username' => $d['username'], 'password_hash' => $d['password'], 'role' => 'admin']
+            + (users_email_ready() && !login_dir_taken_here($d['email'], '') ? ['email' => strtolower($d['email'])] : []));   // the owner signs in with the email too
         foreach (['assets/uploads/c/' . $code, 'bills/c/' . $code] as $dir) if (!is_dir(APP_ROOT . '/' . $dir)) @mkdir(APP_ROOT . '/' . $dir, 0775, true);
         tenant_use_none($was);
         insert('companies', ['code' => $code, 'name' => mb_substr($d['company_name'], 0, 150), 'owner_name' => mb_substr($d['owner_name'], 0, 100),
             'email' => $d['email'], 'phone' => $d['phone'], 'business_type' => 'general', 'signup_ip' => client_ip()]);
+        try { login_dir_check($d['email'], company_url($code)); } catch (Throwable $e) { /* listed later by tools/login_directory_sync.php */ }
     } catch (Throwable $e) {
         tenant_use_none($was);
         company_drop_tables($code);
@@ -292,7 +300,7 @@ function companies_mail_links(string $email): void
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) return;
     $rows = all("SELECT code, name FROM companies WHERE email = ? AND status = 'active' ORDER BY id", [$email]);
     if (!$rows) return;
-    $lines = array_map(fn($r) => "{$r['name']}\n  Website: " . company_url($r['code'], 'admin/login.php')
+    $lines = array_map(fn($r) => "{$r['name']}\n  Website: " . company_url($r['code'], 'admin/login')
         . "\n  Mobile app shop website: " . preg_replace('#^https?://#', '', rtrim(company_url($r['code']), '/')), $rows);
     send_mail($email, 'Your ' . APP_NAME . ' sign-in links', "Hello,\n\nHere are your companies on " . APP_NAME . ":\n\n" . implode("\n\n", $lines) . "\n\n— " . APP_NAME);
 }

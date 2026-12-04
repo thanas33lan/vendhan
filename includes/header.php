@@ -67,6 +67,8 @@ require_once __DIR__ . '/purchase_orders.php';
 if (!purchase_orders_ready()) unset($links['porders']);   // until migration V038
 require_once __DIR__ . '/godowns.php';
 if (!godowns_ready()) unset($links['godowns']);   // until migration V039
+require_once __DIR__ . '/delete_requests.php';
+$DELREQ_WAIT = delreq_can_review() ? delreq_pending_count() : 0;   // deletes asked from the app, waiting for review (V045)
 
 // Keyboard shortcuts: "G then <key>" opens a menu page, "N then <key>" starts something new.
 // Shown as badges in the side menu and listed in the Ctrl+K page finder (assets/js/shortcuts.js).
@@ -138,6 +140,7 @@ $SUPPORT_CLIENT = support_api_url() !== '';      // every customer copy (all edi
 $SUPPORT_SERVER = licence_manager_allowed() && support_ready();   // the provider: alerts for new customer messages
 if (licence_manager_allowed()) support_provider_touch();   // shops see the provider "Online now" while a page is open
 if (licence_manager_allowed()) $finder[] = ['group' => 'Pages', 'label' => 'Licence Customers', 'href' => url('admin/licence/customers.php'), 'icon' => 'bi-person-badge', 'keys' => '', 'kw' => 'customers licence requests registered billora companies trial'];
+if (delreq_can_review()) $finder[] = ['group' => 'Pages', 'label' => 'Delete requests', 'href' => url('admin/deletions/index.php'), 'icon' => 'bi-trash3', 'keys' => '', 'kw' => 'delete requests app review remove hide'];
 if (licence_manager_allowed()) $finder[] = ['group' => 'Pages', 'label' => 'Support Inbox', 'href' => url('admin/licence/messages.php'), 'icon' => 'bi-chat-dots', 'keys' => '', 'kw' => 'messages chat customers support'];
 $NO_KEYS = !edition_has('shortcuts');
 if ($NO_KEYS) foreach ($finder as &$f) $f['keys'] = '';
@@ -340,6 +343,9 @@ document.addEventListener('DOMContentLoaded', () => {
           </i>
         </div>
         <?= feature_on('vehicles') ? reminder_ticker_html() : (is_demo() ? '<a class="rem-ticker-label rem-ticker-demo demo-pill d-none d-md-inline-flex" href="' . url('activate.php') . '"><i class="bi bi-rocket-takeoff-fill"></i> ' . e(demo_badge_text()) . '</a>' : '') ?>
+        <?php if ($DELREQ_WAIT): /* small screens: the top bar list is folded away, so the alert sits here */ ?>
+        <a class="btn btn-sm btn-danger rounded-pill d-lg-none ms-auto me-2" href="<?= url('admin/deletions/index.php') ?>" title="Delete requests waiting for review"><i class="bi bi-trash3-fill"></i> <?= $DELREQ_WAIT ?></a>
+        <?php endif; ?>
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarTop" aria-controls="navbarTop" aria-expanded="false" aria-label="Toggle navigation">
           <span class="navbar-toggler-icon">
             <span class="mt-2 navbar-toggler-bar bar1"></span>
@@ -349,6 +355,12 @@ document.addEventListener('DOMContentLoaded', () => {
         </button>
         <div class="collapse navbar-collapse" id="navbarTop">
           <ul class="mb-2 navbar-nav ms-auto align-items-center navbar-list mb-lg-0">
+            <?php if ($DELREQ_WAIT): ?>
+            <li class="nav-item me-2">
+              <a class="btn btn-sm btn-danger rounded-pill d-flex align-items-center gap-1 delreq-alert" href="<?= url('admin/deletions/index.php') ?>" title="Deletes asked from the app — review and confirm">
+                <i class="bi bi-trash3-fill"></i><span><?= $DELREQ_WAIT ?> delete request<?= $DELREQ_WAIT === 1 ? '' : 's' ?></span><span class="d-none d-xl-inline">· review</span></a>
+            </li>
+            <?php endif; ?>
             <?php if ($SUPPORT_CLIENT): $licUnread = (int) setting('licence_chat_unread', '0'); ?>
             <li class="nav-item me-2" id="licMsgNav">
               <a class="nav-link position-relative" href="#support" data-support-open title="Chat with your software provider">

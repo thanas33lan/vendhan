@@ -264,7 +264,7 @@ $count = fn(array $rows, string $state) => count(array_filter($rows, fn($c) => (
   <tbody>
   <?php foreach ($companies as $c): ?>
     <tr class="<?= $c['status'] !== 'active' ? 'text-muted' : '' ?>">
-      <td><strong><?= e($c['name']) ?></strong><br><a class="small" href="<?= e($bUrl . $c['code'] . '/admin/login.php') ?>" target="_blank" rel="noopener">/<?= e($c['code']) ?></a>
+      <td><strong><?= e($c['name']) ?></strong><br><a class="small" href="<?= e($bUrl . $c['code'] . '/admin/login') ?>" target="_blank" rel="noopener">/<?= e($c['code']) ?></a>
         <?= $c['status'] !== 'active' ? ' <span class="badge bg-soft-secondary text-secondary">Closed</span>' : '' ?></td>
       <td><?= e($c['owner_name']) ?><br><small><?= $tel($c['phone']) ?></small></td>
       <td class="small"><a href="mailto:<?= e($c['email']) ?>"><?= e($c['email']) ?></a></td>

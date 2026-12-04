@@ -22,6 +22,7 @@ foreach ($rows as $c) {
     $list[] = $c + ['bal' => $bal];
 }
 $totalPending = array_sum(array_map(fn($c) => max(0, $c['bal']), $list));
+$DELREQ_IDS = delreq_pending_ids('customer');   // records the app asked to delete (V045)
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h4 class="mb-0">Customers <span class="text-muted fs-6" data-live="sum">· pending shown <?= inr($totalPending) ?></span></h4>
@@ -50,7 +51,7 @@ $totalPending = array_sum(array_map(fn($c) => max(0, $c['bal']), $list));
     <tbody>
     <?php foreach ($list as $c): ?>
       <tr>
-        <td><a href="<?= url('admin/customers/view.php?id=' . $c['id']) ?>" class="fw-semibold"><?= e($c['name']) ?></a> <?= customer_type_badge($c['customer_type']) ?><?php if (trim((string) $c['legal_name']) !== '' && strcasecmp(trim($c['legal_name']), $c['name']) !== 0): ?><br><small class="text-muted"><?= e($c['legal_name']) ?></small><?php endif; ?></td>
+        <td><a href="<?= url('admin/customers/view.php?id=' . $c['id']) ?>" class="fw-semibold"><?= e($c['name']) ?></a> <?= customer_type_badge($c['customer_type']) ?><?= isset($DELREQ_IDS[(int) $c['id']]) ? delreq_badge() : '' ?><?php if (trim((string) $c['legal_name']) !== '' && strcasecmp(trim($c['legal_name']), $c['name']) !== 0): ?><br><small class="text-muted"><?= e($c['legal_name']) ?></small><?php endif; ?></td>
         <td><?= e($c['phone']) ?></td>
         <?php $vs = $vehMap[(int) $c['id']] ?? []; ?>
         <?php if ($VEH): ?><td><?= e($c['vehicle_no']) ?> <span class="text-muted small"><?= e($c['vehicle_model']) ?></span><?php if (count($vs) > 1): ?> <span class="badge bg-soft-primary text-primary" title="<?= e(implode(', ', $vs)) ?>">+<?= count($vs) - 1 ?> more</span><?php endif; ?></td><?php endif; ?>

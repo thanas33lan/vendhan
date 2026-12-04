@@ -23,7 +23,7 @@ const TENANT_CODE_RE = '/^[a-z0-9]{3,20}$/';
 /** Codes nobody can register: real folders and files of the app, and words that would confuse. */
 const TENANT_RESERVED = ['admin', 'api', 'app', 'assets', 'bills', 'config', 'downloads', 'includes', 'lang', 'mobile', 'tests',
     'tools', 'vendor', 'billora', 'www', 'mail', 'ftp', 'login', 'logout', 'register', 'signin', 'signup', 'support', 'help', 'demo',
-    'test', 'root', 'system', 'codewemedia', 'licence', 'license', 'share', 'install', 'activate', 'index', 'static', 'cdn', 'img'];
+    'test', 'root', 'system', 'codewemedia', 'licence', 'license', 'share', 'install', 'activate', 'index', 'static', 'cdn', 'img', 'landing', 'captcha', 'robots', 'sitemap', 'find'];
 
 function multi_company(): bool { return defined('MULTI_COMPANY') && MULTI_COMPANY; }
 
@@ -174,5 +174,5 @@ function tenant_gate(): void
     http_response_code(404);
     header('Content-Type: text/html; charset=utf-8');
     exit('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Not found</title>'
-        . '<p style="font:16px system-ui;text-align:center;margin-top:20vh">Page not found. <a href="' . htmlspecialchars(BASE_URL) . 'signin.php">Sign in to your company</a></p>');
+        . '<p style="font:16px system-ui;text-align:center;margin-top:20vh">Page not found. <a href="' . htmlspecialchars(BASE_URL) . 'signin">Sign in to your company</a></p>');
 }

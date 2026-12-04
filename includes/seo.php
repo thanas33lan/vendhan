@@ -24,7 +24,7 @@ const SEO_KEYWORDS = 'GST billing software, GST invoice app, billing software fo
 function seo_head(array $o): string
 {
     $origin = site_origin();
-    $url = $origin . BASE_URL . ltrim((string) ($o['path'] ?? ''), '/');
+    $url = $origin . BASE_URL . (function_exists('clean_path') ? clean_path(ltrim((string) ($o['path'] ?? ''), '/')) : ltrim((string) ($o['path'] ?? ''), '/'));
     $img = $o['image'] ?? $origin . url('assets/img/og-billora.jpg');
     $title = (string) $o['title']; $desc = (string) $o['description'];
     $brand = $o['brand'] ?? true;

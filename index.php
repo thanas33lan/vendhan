@@ -16,6 +16,7 @@ if (multi_company() && TENANT === '') {   // many companies on this copy: the ro
     exit;
 }
 require_once __DIR__ . '/includes/site.php';
+require_once __DIR__ . '/includes/captcha.php';
 require_once __DIR__ . '/includes/licence.php';
 licence_guard();   // demo time over / licence invalid: "Site under construction"
 lang_start();   // Tamil / English (includes/lang.php)
@@ -339,6 +340,7 @@ function sec_contact(array $S, callable $x, array $c): void
       <?php [$pLbl, $pData, $pPh] = ['grocery' => ['Your list', 'List', 'e.g. Ponni rice 25 KG ×1, Toor dal 1 KG ×2, Sunflower oil 1 LTR ×3'], 'spares' => ['Part you need', 'Part', 'Part name, part number, or what is the problem'],
                                        'general' => ['What you need', 'Need', 'Product name, quantity, or your question']][business_type()]; ?>
       <div class="field"><label for="eqPart"><?= $pLbl ?></label><textarea id="eqPart" name="part" rows="3" required data-label="<?= $pData ?>" placeholder="<?= $pPh ?>"></textarea></div>
+      <?= captcha_html('', 'field') ?>
       <button class="btn btn-wa" type="submit"><i class="bi bi-whatsapp"></i>Send on WhatsApp</button>
     </form>
     <?php endif; ?>

@@ -61,7 +61,10 @@ date_default_timezone_set('Asia/Kolkata');
 // SUPPORT_SERVER_URL: where every copy (also Demo, without a key) messages the software provider — the licence
 // server's folder. A licensed copy uses the server written in its key instead. '' = no support chat.
 foreach (['ANTHROPIC_API_KEY' => '', 'BILL_STORAGE_DIR' => '/var/lib/vendhan/bills', 'BILL_OCR_MODEL' => 'claude-opus-5-5',
-          'LICENCE_SERVER_URL' => '', 'SUPPORT_SERVER_URL' => 'https://vendhan.codewemedia.com/'] as $k => $def) {
+          'LICENCE_SERVER_URL' => '', 'SUPPORT_SERVER_URL' => 'https://vendhan.codewemedia.com/',
+          // LOGIN_DIRECTORY_URL: the copy that knows which shop each sign-in email belongs to (includes/login_directory.php);
+          // LOGIN_DIRECTORY_HOSTS: the only hosts (and their sub-domains) it lists shops of
+          'LOGIN_DIRECTORY_URL' => 'https://billora.codewemedia.com/', 'LOGIN_DIRECTORY_HOSTS' => 'codewemedia.com'] as $k => $def) {
     if (!defined($k)) {
         $env = getenv($k);
         define($k, $env !== false && $env !== '' ? $env : $def);

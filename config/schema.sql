@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS users (
   id            INT AUTO_INCREMENT PRIMARY KEY,
   name          VARCHAR(100) NOT NULL,
   username      VARCHAR(50)  NOT NULL UNIQUE,
+  email         VARCHAR(150) NULL DEFAULT NULL UNIQUE,    -- V046: sign in with email (includes/login_directory.php)
   password_hash VARCHAR(255) NOT NULL,
   role          VARCHAR(40) NOT NULL DEFAULT 'staff',     -- roles.slug
   active        TINYINT(1) NOT NULL DEFAULT 1,
@@ -1067,3 +1068,28 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   fails         INT NOT NULL DEFAULT 0,
   INDEX (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- V045 Delete requests: the app asks, the website reviews (delete for good, hide when used, or keep).
+CREATE TABLE IF NOT EXISTS delete_requests (
+  id            INT AUTO_INCREMENT PRIMARY KEY,
+  kind          VARCHAR(20) NOT NULL,                       -- purchase, customer, supplier, item
+  record_id     BIGINT NOT NULL,
+  label         VARCHAR(200) NOT NULL,                      -- what it was when asked
+  reason        VARCHAR(250) NULL DEFAULT NULL,
+  via           VARCHAR(10) NOT NULL DEFAULT 'app',
+  requested_by  INT NULL DEFAULT NULL,
+  requested_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  status        VARCHAR(12) NOT NULL DEFAULT 'pending',     -- pending, deleted, hidden, kept, cancelled
+  reviewed_by   INT NULL DEFAULT NULL,
+  reviewed_at   DATETIME NULL DEFAULT NULL,
+  review_note   VARCHAR(250) NULL DEFAULT NULL,
+  INDEX (status),
+  INDEX (kind, record_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT INTO permissions (perm, module, module_label, module_icon, label, description, kind, pages, sort) VALUES
+  ('deletions.review', 'settings', 'Settings', 'bi-sliders', 'Review delete requests', 'See what the app asked to delete; delete for good, hide or keep', 'action', NULL, 1215)
+ON DUPLICATE KEY UPDATE module = VALUES(module), module_label = VALUES(module_label), module_icon = VALUES(module_icon), label = VALUES(label),
+  description = VALUES(description), kind = VALUES(kind), pages = VALUES(pages), sort = VALUES(sort);
+INSERT IGNORE INTO role_permissions (role_id, perm, allowed)
+SELECT r.id, p.perm, 0 FROM roles r JOIN permissions p ON p.perm = 'deletions.review' WHERE r.slug = 'staff';

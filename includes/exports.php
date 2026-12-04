@@ -301,7 +301,7 @@ function export_shares(int $uid): array
 function export_share_url(array $s): string
 {
     $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
-    return ($https ? 'https' : 'http') . '://' . (string) ($_SERVER['HTTP_HOST'] ?? 'localhost') . BASE_URL . 'share.php?t=' . $s['token'];
+    return ($https ? 'https' : 'http') . '://' . (string) ($_SERVER['HTTP_HOST'] ?? 'localhost') . BASE_URL . 'share?t=' . $s['token'];
 }
 
 function export_share_public(array $s): array

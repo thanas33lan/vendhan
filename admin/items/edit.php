@@ -108,6 +108,7 @@ if (!$supId && $id && $_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 $suppliers = all("SELECT id, name, phone FROM suppliers WHERE active = 1 OR id = ? ORDER BY name", [$supId]);
 ?>
+<?= $id ? delreq_banner('item', $id) : '' ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h4 class="mb-0"><?= $id ? 'Edit Item' : ($cloneOf ? 'New Item (clone)' : 'New Item') ?></h4>
   <?php if ($id && can('items.create')): ?><a class="btn btn-outline-secondary" href="<?= url('admin/items/edit.php?clone=' . $id) ?>"><i class="bi bi-copy"></i> Clone</a><?php endif; ?>

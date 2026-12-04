@@ -14,6 +14,7 @@ $rows = all("SELECT * FROM suppliers WHERE " . implode(' AND ', $where) . " ORDE
 $list = [];
 foreach ($rows as $s) $list[] = $s + ['bal' => supplier_balance((int) $s['id'])];
 $totalDue = array_sum(array_map(fn($s) => max(0, $s['bal']), $list));
+$DELREQ_IDS = delreq_pending_ids('supplier');   // records the app asked to delete (V045)
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h4 class="mb-0">Suppliers <span class="text-muted fs-6">· total dues <?= inr($totalDue) ?></span></h4>
@@ -29,7 +30,7 @@ $totalDue = array_sum(array_map(fn($s) => max(0, $s['bal']), $list));
     <tbody>
     <?php foreach ($list as $s): ?>
       <tr>
-        <td><a href="<?= url('admin/suppliers/view.php?id=' . $s['id']) ?>" class="fw-semibold"><?= e($s['name']) ?></a></td>
+        <td><a href="<?= url('admin/suppliers/view.php?id=' . $s['id']) ?>" class="fw-semibold"><?= e($s['name']) ?></a><?= isset($DELREQ_IDS[(int) $s['id']]) ? delreq_badge() : '' ?></td>
         <td><?= e($s['phone']) ?><?= !empty($s['phone2']) ? '<br><span class="small text-muted">' . e($s['phone2']) . '</span>' : '' ?></td><td><?= e($s['gstin']) ?></td>
         <td class="num <?= $s['bal'] > 0.5 ? 'text-danger fw-semibold' : '' ?>"><?= money($s['bal']) ?></td>
         <td class="text-end text-nowrap">

@@ -102,6 +102,7 @@ $timeline = customer_timeline($id, $R['from'], $rTo);
 $timeline['all'] = !$R['from'];   // "All dates": pending = account opening balance
 $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => company_name(), '{amount}' => money(max(0, $bal)), '{phone}' => setting('company_phone', '')]);
 ?>
+<?= delreq_banner('customer', $id) ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
   <div><h4 class="mb-0"><?= e($c['name']) ?> <?= customer_type_badge($c['customer_type']) ?><?php if (!empty($c['day_bill'])): ?> <span class="badge badge-soft-warning fs-6" title="GST bills go as receipts of the DIRECT CUSTOMERS day bill">Day bill</span><?php endif; ?> <span class="text-muted fs-6"><?= e($c['phone']) ?></span></h4>
     <?php $vehicles = customer_vehicles($id); if ($vehicles): ?><div class="veh-chips"><?php foreach ($vehicles as $vh): ?><span class="veh-chip" title="<?= e($vh['model']) ?>"><i class="bi bi-<?= 'bus-front' ?>"></i> <?= e($vh['vehicle_no']) ?><?= $vh['model'] ? ' <small>' . e($vh['model']) . '</small>' : '' ?></span><?php endforeach; ?>

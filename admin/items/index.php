@@ -22,6 +22,7 @@ $items = all("SELECT * FROM items WHERE " . implode(' AND ', $where) . ($G ? " O
 $priceNew = array_flip(array_map('intval', array_column(all("SELECT DISTINCT item_id FROM item_price_changes WHERE seen_at IS NULL"), 'item_id')));
 $seeCost = can('items.cost');
 $stockValue = (float) scalar("SELECT COALESCE(SUM(stock_qty * purchase_price),0) FROM items WHERE active = 1");
+$DELREQ_IDS = delreq_pending_ids('item');   // records the app asked to delete (V045)
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h4 class="mb-0"><?= $G ? 'Products &amp; Stock' : 'Stock / Items' ?> <?php if ($seeCost): ?><span class="text-muted fs-6" data-live="sum">· stock value <?= inr($stockValue) ?></span><?php endif; ?></h4>
@@ -59,7 +60,7 @@ $stockValue = (float) scalar("SELECT COALESCE(SUM(stock_qty * purchase_price),0)
       <?php foreach ($items as $it): ?>
         <tr class="<?= $it['stock_qty'] <= $it['reorder_level'] ? 'table-warning' : '' ?>">
           <td class="fw-semibold text-nowrap"><?= e($it['part_number']) ?><?php if ($it['mfr_part_no']): ?><br><small class="text-muted fw-normal">Mfr: <?= e($it['mfr_part_no']) ?></small><?php endif; ?></td>
-          <td><?= e($G && $it['base_name'] ? $it['base_name'] : $it['name']) ?><?= $seeCost && isset($priceNew[(int) $it['id']]) ? ' <a href="' . url('admin/items/edit.php?id=' . $it['id']) . '" class="pa-dot" title="New price from supplier"><i class="bi bi-bell-fill"></i></a>' : '' ?><?= $it['active'] ? '' : ' <span class="badge bg-secondary">inactive</span>' ?><?php if (trim((string) $it['hsn_code']) !== ''): ?><br><small class="text-muted">HSN <?= e($it['hsn_code']) ?></small><?php endif; ?></td>
+          <td><?= e($G && $it['base_name'] ? $it['base_name'] : $it['name']) ?><?= $seeCost && isset($priceNew[(int) $it['id']]) ? ' <a href="' . url('admin/items/edit.php?id=' . $it['id']) . '" class="pa-dot" title="New price from supplier"><i class="bi bi-bell-fill"></i></a>' : '' ?><?= $it['active'] ? '' : ' <span class="badge bg-secondary">inactive</span>' ?><?= isset($DELREQ_IDS[(int) $it['id']]) ? delreq_badge() : '' ?><?php if (trim((string) $it['hsn_code']) !== ''): ?><br><small class="text-muted">HSN <?= e($it['hsn_code']) ?></small><?php endif; ?></td>
           <?php if ($G): ?><td class="text-nowrap fw-semibold"><?= e($it['pack_size']) ?></td><?php endif; ?>
           <td><?= e($it['brand']) ?></td>
           <td><?= e($it['category']) ?></td>

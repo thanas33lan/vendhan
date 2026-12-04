@@ -8,6 +8,7 @@ $rows = all("SELECT p.*, s.name sup FROM purchases p JOIN suppliers s ON s.id = 
              WHERE p.bill_date BETWEEN ? AND ? ORDER BY p.bill_date DESC, p.id DESC", [$R['sql_from'], $R['sql_to']]);
 $tot = array_sum(array_column($rows, 'total'));
 $due = array_sum(array_map(fn($r) => $r['total'] - $r['paid_amount'], $rows));
+$DELREQ_IDS = delreq_pending_ids('purchase');   // records the app asked to delete (V045)
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h4 class="mb-0">Purchases</h4>
@@ -27,7 +28,7 @@ $due = array_sum(array_map(fn($r) => $r['total'] - $r['paid_amount'], $rows));
     <tbody>
     <?php foreach ($rows as $r): ?>
       <tr>
-        <td><a href="<?= url('admin/purchases/view.php?id=' . $r['id']) ?>"><?= e($r['bill_no'] ?: '#' . $r['id']) ?></a></td>
+        <td><a href="<?= url('admin/purchases/view.php?id=' . $r['id']) ?>"><?= e($r['bill_no'] ?: '#' . $r['id']) ?></a><?= isset($DELREQ_IDS[(int) $r['id']]) ? delreq_badge() : '' ?></td>
         <td><?= date('d-M-Y', strtotime($r['bill_date'])) ?></td>
         <td><?= e($r['sup']) ?></td>
         <td class="num"><?= money($r['subtotal']) ?></td>

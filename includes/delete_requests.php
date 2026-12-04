@@ -1,0 +1,256 @@
+<?php
+/**
+ * Delete requests (migration V045). The mobile app never deletes a purchase, customer, supplier or product at once:
+ * "Ask to delete" leaves the record exactly as it is (stock, dues, bills unchanged) and marks it "Delete requested"
+ * on the website. The top bar shows reviewers (privilege deletions.review) how many are waiting; on the review page
+ * (admin/deletions/index.php) they:
+ *   - Delete for good   — only when nothing else points at the record;
+ *   - Hide              — when it is already used (on bills, payments, stock moves …): active = 0, so it leaves the
+ *                         lists and pickers while old bills, ledgers and reports keep working (no broken links);
+ *   - Keep it           — the request is closed, the record stays.
+ * A purchase whose goods are already sold (or that has returns / serial numbers / came from an order) can't be deleted:
+ * it is edited from the app instead, or kept. Statuses: pending → deleted / hidden / kept, or cancelled by the asker.
+ */
+
+const DELREQ_KINDS = [   // kind => [label, icon, privilege needed to ask]
+    'purchase' => ['Purchase bill', 'bi-truck',     'purchases.delete'],
+    'customer' => ['Customer',      'bi-person',    'customers.edit'],
+    'supplier' => ['Supplier',      'bi-shop',      'suppliers.edit'],
+    'item'     => ['Product',       'bi-box-seam',  'items.edit'],
+];
+
+/** True once migration V045 made the table. */
+function delreq_ready(): bool
+{
+    static $ok = [];
+    $k = defined('TENANT') ? (string) TENANT : '';
+    if (!isset($ok[$k])) {
+        try { scalar("SELECT 1 FROM delete_requests LIMIT 1"); $ok[$k] = true; } catch (PDOException $e) { $ok[$k] = false; }
+    }
+    return $ok[$k];
+}
+
+function delreq_can_review(): bool
+{
+    return delreq_ready() && can('deletions.review');
+}
+
+/** May the signed-in user ask to delete this kind? */
+function delreq_can_ask(string $kind): bool
+{
+    return isset(DELREQ_KINDS[$kind]) && delreq_ready() && can(DELREQ_KINDS[$kind][2]);
+}
+
+function delreq_pending_count(): int
+{
+    if (!delreq_ready()) return 0;
+    try { return (int) scalar("SELECT COUNT(*) FROM delete_requests WHERE status = 'pending'"); } catch (PDOException $e) { return 0; }
+}
+
+/** The waiting request of one record (with the asker's name), or null. */
+function delreq_pending(string $kind, int $id): ?array
+{
+    if (!delreq_ready()) return null;
+    return one("SELECT d.*, u.name asked_by FROM delete_requests d LEFT JOIN users u ON u.id = d.requested_by
+                WHERE d.kind = ? AND d.record_id = ? AND d.status = 'pending' ORDER BY d.id DESC LIMIT 1", [$kind, $id]) ?: null;
+}
+
+/** [record_id => true] of every waiting request of a kind (for list pages). */
+function delreq_pending_ids(string $kind): array
+{
+    if (!delreq_ready()) return [];
+    $out = [];
+    foreach (all("SELECT record_id FROM delete_requests WHERE kind = ? AND status = 'pending'", [$kind]) as $r) $out[(int) $r['record_id']] = true;
+    return $out;
+}
+
+/** The record as it is now, or null when it is gone. */
+function delreq_record(string $kind, int $id): ?array
+{
+    $sql = [
+        'purchase' => "SELECT p.*, s.name supplier FROM purchases p LEFT JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = ?",
+        'customer' => "SELECT * FROM customers WHERE id = ?",
+        'supplier' => "SELECT * FROM suppliers WHERE id = ?",
+        'item'     => "SELECT * FROM items WHERE id = ?",
+    ][$kind] ?? null;
+    return $sql ? (one($sql, [$id]) ?: null) : null;
+}
+
+/** Short text naming the record (kept on the request, so it still reads well after the record is gone). */
+function delreq_label(string $kind, array $r): string
+{
+    switch ($kind) {
+        case 'purchase': return trim(($r['bill_no'] ?: 'Purchase #' . $r['id']) . ' · ' . ($r['supplier'] ?? '') . ' · ' . date('d-M-Y', strtotime($r['bill_date'])) . ' · ₹' . money($r['total']), ' ·');
+        case 'customer': return $r['name'] . (trim((string) $r['phone']) !== '' ? ' · ' . $r['phone'] : '');
+        case 'supplier': return $r['name'] . (trim((string) $r['phone']) !== '' ? ' · ' . $r['phone'] : '');
+        case 'item':     return $r['name'] . (trim((string) $r['part_number']) !== '' ? ' · ' . $r['part_number'] : '');
+    }
+    return '#' . ($r['id'] ?? '');
+}
+
+function delreq_url(string $kind, int $id): string
+{
+    return url([
+        'purchase' => 'admin/purchases/view.php?id=',
+        'customer' => 'admin/customers/view.php?id=',
+        'supplier' => 'admin/suppliers/view.php?id=',
+        'item'     => 'admin/items/ledger.php?id=',
+    ][$kind] . $id);
+}
+
+/**
+ * What still points at the record: ['3 bills', '2 payments', …]. [] = nothing, it may be deleted for good.
+ * Tables an older copy doesn't have yet are skipped.
+ */
+function delreq_uses(string $kind, int $id): array
+{
+    $checks = [
+        'customer' => [['invoices', 'customer_id', 'bill'], ['quotations', 'customer_id', 'quotation / challan'], ['customer_payments', 'customer_id', 'payment'],
+                       ['credit_notes', 'customer_id', 'sales return'], ['customer_goods', 'customer_id', 'goods entry'], ['stock_issues', 'customer_id', 'stock issue'],
+                       ['group_quote_parties', 'customer_id', 'group quote'], ['task_reminders', 'customer_id', 'reminder']],
+        'supplier' => [['purchases', 'supplier_id', 'purchase bill'], ['supplier_payments', 'supplier_id', 'payment'], ['purchase_returns', 'supplier_id', 'purchase return'],
+                       ['purchase_orders', 'supplier_id', 'purchase order'], ['supplier_goods', 'supplier_id', 'goods entry'], ['task_reminders', 'supplier_id', 'reminder']],
+        'item'     => [['invoice_items', 'item_id', 'bill line'], ['purchase_items', 'item_id', 'purchase line'], ['quotation_items', 'item_id', 'quotation line'],
+                       ['credit_note_items', 'item_id', 'sales return line'], ['purchase_return_items', 'item_id', 'purchase return line'],
+                       ['purchase_order_items', 'item_id', 'purchase order line'], ['customer_goods_items', 'item_id', 'goods entry line'],
+                       ['supplier_goods_items', 'item_id', 'goods entry line'], ['stock_issue_items', 'item_id', 'stock issue line'],
+                       ['stock_transfer_items', 'item_id', 'stock transfer line'], ['item_serials', 'item_id', 'serial number'],
+                       ['group_quote_lines', 'item_id', 'group quote line'], ['stock_movements', 'item_id', 'stock move']],
+    ][$kind] ?? [];
+    $uses = [];
+    foreach ($checks as [$table, $col, $what]) {
+        try { $n = (int) scalar("SELECT COUNT(*) FROM `$table` WHERE `$col` = ?", [$id]); } catch (PDOException $e) { continue; }   // table not in this copy yet
+        if ($n) $uses[] = $n . ' ' . $what . ($n === 1 ? '' : 's');
+    }
+    $r = delreq_record($kind, $id);
+    if ($r && in_array($kind, ['customer', 'supplier'], true) && abs((float) ($r['opening_balance'] ?? 0)) > 0.004) $uses[] = 'an opening balance';
+    if ($r && $kind === 'item' && abs((float) $r['stock_qty']) > 0.0005) $uses[] = qty_fmt($r['stock_qty']) . ' ' . ($r['unit'] ?? '') . ' in stock';
+    return $uses;
+}
+
+/**
+ * What the reviewer can do now: ['do' => 'delete' | 'hide' | 'none' | 'gone', 'why' => text].
+ * purchase: delete, or none (with the reason) — a purchase is never hidden.
+ */
+function delreq_plan(string $kind, int $id): array
+{
+    $r = delreq_record($kind, $id);
+    if (!$r) return ['do' => 'gone', 'why' => 'It is no longer there (deleted another way).'];
+    if ($kind === 'purchase') {
+        require_once __DIR__ . '/purchase.php';
+        $why = purchase_delete_blocked($id);
+        return $why ? ['do' => 'none', 'why' => str_replace(' Edit it instead.', '', $why) . ' Lower the quantities with Edit in the app, or keep it.']
+                    : ['do' => 'delete', 'why' => 'Nothing from it is sold yet. Deleting takes its stock back out and removes it from the supplier\'s account.'];
+    }
+    $uses = delreq_uses($kind, $id);
+    if ($uses) return ['do' => 'hide', 'why' => 'Already used: ' . implode(', ', $uses) . '. It will be hidden (made inactive) so old records keep working.'];
+    return ['do' => 'delete', 'why' => 'Not used anywhere — it can be deleted for good.'];
+}
+
+/** New request from the app (or the website). Returns its id; one waiting request per record. */
+function delreq_create(string $kind, int $id, int $userId, string $reason = '', string $via = 'app'): int
+{
+    if (!isset(DELREQ_KINDS[$kind])) throw new RuntimeException('This can\'t be deleted from here.');
+    $r = delreq_record($kind, $id);
+    if (!$r) throw new RuntimeException(DELREQ_KINDS[$kind][0] . ' not found.');
+    if ($old = delreq_pending($kind, $id)) return (int) $old['id'];
+    return (int) insert('delete_requests', ['kind' => $kind, 'record_id' => $id, 'label' => mb_substr(delreq_label($kind, $r), 0, 200),
+        'reason' => mb_substr(trim($reason), 0, 250) ?: null, 'requested_by' => $userId ?: null, 'via' => $via, 'status' => 'pending']);
+}
+
+/** The asker changes their mind. */
+function delreq_cancel(string $kind, int $id): void
+{
+    q("UPDATE delete_requests SET status = 'cancelled', reviewed_at = NOW() WHERE kind = ? AND record_id = ? AND status = 'pending'", [$kind, $id]);
+}
+
+/**
+ * Reviewer's answer. $action: 'confirm' (delete for good, or hide when used — whatever delreq_plan() says) or 'keep'.
+ * Returns a message for the page. MUST run outside a transaction (it opens its own).
+ */
+function delreq_review(int $reqId, string $action, int $userId, string $note = ''): string
+{
+    $d = one("SELECT * FROM delete_requests WHERE id = ?", [$reqId]);
+    if (!$d) throw new RuntimeException('Request not found.');
+    if ($d['status'] !== 'pending') throw new RuntimeException('This request was already handled.');
+    $kind = $d['kind']; $id = (int) $d['record_id'];
+    $close = fn(string $st) => q("UPDATE delete_requests SET status = ?, reviewed_by = ?, reviewed_at = NOW(), review_note = ? WHERE id = ?",
+        [$st, $userId ?: null, mb_substr(trim($note), 0, 250) ?: null, $reqId]);
+    if ($action === 'keep') { $close('kept'); return 'Kept: ' . $d['label'] . '. The request is closed.'; }
+    if ($action !== 'confirm') throw new RuntimeException('Choose delete or keep.');
+
+    $plan = delreq_plan($kind, $id);
+    if ($plan['do'] === 'gone') { $close('deleted'); return 'It was already gone — request closed.'; }
+    if ($plan['do'] === 'none') throw new RuntimeException($plan['why']);
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        if ($plan['do'] === 'hide') {
+            q("UPDATE " . ['customer' => 'customers', 'supplier' => 'suppliers', 'item' => 'items'][$kind] . " SET active = 0 WHERE id = ?", [$id]);
+            $close('hidden');
+            $msg = 'Hidden: ' . $d['label'] . '. Its old bills and records stay as they were.';
+        } else {
+            delreq_delete_record($kind, $id);
+            $close('deleted');
+            $msg = 'Deleted for good: ' . $d['label'] . '.';
+        }
+        q("UPDATE delete_requests SET status = 'cancelled', reviewed_at = NOW() WHERE kind = ? AND record_id = ? AND status = 'pending' AND id <> ?", [$kind, $id, $reqId]);
+        $pdo->commit();
+    } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
+    return $msg;
+}
+
+/** Removes an unused record and its own small rows (photos, vehicles, price history). Inside a transaction. */
+function delreq_delete_record(string $kind, int $id): void
+{
+    $try = function (string $sql, array $p) { try { q($sql, $p); } catch (PDOException $e) { /* table not in this copy yet */ } };
+    switch ($kind) {
+        case 'purchase':
+            require_once __DIR__ . '/purchase.php';
+            delete_purchase($id);
+            return;
+        case 'customer':
+            if (delreq_uses('customer', $id)) throw new RuntimeException('This customer is used now — hide instead.');
+            $try("DELETE FROM party_files WHERE party_type = 'customer' AND party_id = ?", [$id]);
+            $try("DELETE FROM service_reminders WHERE customer_id = ?", [$id]);
+            $try("DELETE FROM reminder_log WHERE customer_id = ?", [$id]);
+            $try("DELETE FROM customer_vehicles WHERE customer_id = ?", [$id]);
+            $try("UPDATE suppliers SET customer_id = NULL WHERE customer_id = ?", [$id]);
+            q("DELETE FROM customers WHERE id = ?", [$id]);
+            return;
+        case 'supplier':
+            if (delreq_uses('supplier', $id)) throw new RuntimeException('This supplier is used now — hide instead.');
+            $try("DELETE FROM party_files WHERE party_type = 'supplier' AND party_id = ?", [$id]);
+            $try("UPDATE items SET supplier_id = NULL WHERE supplier_id = ?", [$id]);
+            $try("UPDATE item_price_changes SET supplier_id = NULL WHERE supplier_id = ?", [$id]);
+            q("DELETE FROM suppliers WHERE id = ?", [$id]);
+            return;
+        case 'item':
+            if (delreq_uses('item', $id)) throw new RuntimeException('This product is used now — hide instead.');
+            $try("DELETE FROM offers WHERE item_id = ?", [$id]);
+            $try("DELETE FROM item_price_changes WHERE item_id = ?", [$id]);
+            $try("DELETE FROM godown_stock WHERE item_id = ?", [$id]);
+            q("DELETE FROM items WHERE id = ?", [$id]);
+            return;
+    }
+    throw new RuntimeException('Unknown kind.');
+}
+
+/** Red "Delete requested" mark for list pages. */
+function delreq_badge(): string
+{
+    return ' <span class="badge bg-danger-subtle text-danger border border-danger-subtle" title="Asked to delete from the app — waiting for review"><i class="bi bi-trash3"></i> Delete requested</span>';
+}
+
+/** Warning strip on a record's own page while a request waits. */
+function delreq_banner(string $kind, int $id): string
+{
+    $d = delreq_pending($kind, $id);
+    if (!$d) return '';
+    $who = trim((string) ($d['asked_by'] ?? '')) ?: 'someone';
+    return '<div class="alert alert-danger d-flex flex-wrap align-items-center gap-2 py-2"><i class="bi bi-trash3-fill"></i><div class="flex-grow-1">'
+        . '<b>Delete requested</b> by ' . e($who) . ' from the ' . ($d['via'] === 'web' ? 'website' : 'app') . ' on ' . date('d-M-Y h:i A', strtotime($d['requested_at']))
+        . ($d['reason'] ? ' — “' . e($d['reason']) . '”' : '') . '. Nothing is changed until it is reviewed.</div>'
+        . (delreq_can_review() ? '<a class="btn btn-sm btn-danger" href="' . url('admin/deletions/index.php#req' . (int) $d['id']) . '">Review</a>' : '')
+        . '</div>';
+}

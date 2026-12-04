@@ -35,7 +35,7 @@ function company_check(PDO $pdo): void
     if ($json) { header('Content-Type: application/json'); exit(json_encode(['ok' => false, 'error' => $status === false ? 'No company with this address. Check the code after the /.' : 'This company is closed. Contact your software provider.'])); }
     header('Content-Type: text/html; charset=utf-8');
     exit('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Not found</title><p style="font:16px system-ui;text-align:center;margin-top:20vh">'
-        . ($status === false ? 'No company with this address.' : 'This company is closed.') . ' <a href="' . htmlspecialchars(substr(BASE_URL, 0, -strlen(TENANT) - 1)) . 'signin.php">Find your company</a></p>');
+        . ($status === false ? 'No company with this address.' : 'This company is closed.') . ' <a href="' . htmlspecialchars(substr(BASE_URL, 0, -strlen(TENANT) - 1)) . 'signin">Find your company</a></p>');
 }
 
 function q(string $sql, array $params = []): PDOStatement

@@ -3,7 +3,7 @@
  * Register a new company on a multi-company copy (MULTI_COMPANY — includes/tenant.php, includes/companies.php).
  *   1. Form: company, owner, email, mobile, state, GSTIN (optional), what the shop sells, company code (its address),
  *      username and password → a 6-digit code is emailed.
- *   2. The code → the company is made with a free trial (TRIAL_DAYS) and the owner signs in at /<code>/admin/login.php.
+ *   2. The code → the company is made with a free trial (TRIAL_DAYS) and the owner signs in at /<code>/admin/login.
  * The mobile app uses the same steps as JSON: register.php?api=start | verify | resend | check (POST JSON, any origin).
  */
 require_once __DIR__ . '/config/config.php';

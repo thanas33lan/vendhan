@@ -52,6 +52,7 @@ $paidOut = array_sum(array_filter(array_column($payments, 'amount'), fn($a) => $
 $paidIn = -array_sum(array_filter(array_column($payments, 'amount'), fn($a) => $a < 0));
 $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to']);
 ?>
+<?= delreq_banner('supplier', $id) ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <h4 class="mb-0"><?= e($s['name']) ?> <span class="text-muted fs-6"><?= e(supplier_phones($s)) ?><?= $s['gstin'] ? ' · ' . e($s['gstin']) : '' ?></span></h4>
   <div class="d-flex flex-wrap gap-2">

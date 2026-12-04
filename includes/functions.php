@@ -21,7 +21,20 @@ function inr($n): string
 
 function url(string $path = ''): string
 {
-    return BASE_URL . ltrim($path, '/');
+    return BASE_URL . clean_path(ltrim($path, '/'));
+}
+
+/**
+ * Clean addresses (.htaccess): page links without ".php" — admin/login.php → admin/login, admin/index.php → admin/.
+ * Endpoints the app and other servers call by name (…/api/…, captcha.php, licence_*.php, site_ask.php, install.php)
+ * keep their name. CLEAN_URLS = false in config/local.php turns it off (a server that ignores .htaccess).
+ */
+function clean_path(string $path): string
+{
+    if ((defined('CLEAN_URLS') && !CLEAN_URLS) || !str_contains($path, '.php')) return $path;
+    $file = (string) preg_replace('/[?#].*$/s', '', $path);
+    if (str_contains($file, 'api/') || preg_match('~(^|/)(captcha|find|licence_api|licence_chat|licence_notify|site_ask|install|robots|sitemap)\.php$~', $file)) return $path;
+    return (string) preg_replace(['~(^|/)index\.php(?=$|[?#])~', '~\.php(?=$|[?#])~'], ['$1', ''], $path, 1);
 }
 
 function redirect(string $path): void

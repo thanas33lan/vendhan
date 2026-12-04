@@ -119,6 +119,29 @@
     lines.push((f.part.getAttribute('data-label') === 'List' ? 'My list: ' : 'Part needed: ') + f.part.value.trim());
     var url = 'https://wa.me/' + num + '?text=' + encodeURIComponent(lines.join('\n'));
     if (!num) { alert('WhatsApp number is not set yet. Please call the shop.'); return; }
-    window.open(url, '_blank', 'noopener');
+    var cap = form.querySelector('.capt');
+    if (!cap) { window.open(url, '_blank', 'noopener'); return; }
+    // captcha: the server checks the letters first (captcha.php, each picture is good once)
+    var btn = form.querySelector('[type=submit]'), inp = f.captcha, newBtn = cap.querySelector('.captnew');
+    var err = cap.querySelector('.er');
+    if (!err) { err = document.createElement('small'); err.className = 'er'; cap.appendChild(err); }
+    err.textContent = ''; inp.classList.remove('bad');
+    var fresh = function (d) {   // new picture after any try
+      if (d && d.image) { cap.querySelector('img').src = d.image; f.captcha_token.value = d.token; inp.value = ''; }
+      else if (newBtn) newBtn.click();
+    };
+    var body = new FormData();
+    body.append('check', '1'); body.append('captcha_token', f.captcha_token.value); body.append('captcha', inp.value);
+    btn.disabled = true;
+    fetch(newBtn.getAttribute('data-u'), { method: 'POST', body: body, cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        btn.disabled = false;
+        if (!d.ok) { err.textContent = d.error || 'The letters did not match.'; inp.classList.add('bad'); fresh(d); inp.focus(); return; }
+        fresh(null);   // used up: the next enquiry needs a new picture
+        var w = window.open(url, '_blank');
+        if (w) w.opener = null; else location.href = url;   // pop-up blocked: open WhatsApp here
+      })
+      .catch(function () { btn.disabled = false; err.textContent = 'Could not check the letters. Check the internet and try again.'; });
   });
 })();

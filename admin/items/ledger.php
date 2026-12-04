@@ -9,6 +9,7 @@ if (!$item) { flash('Item not found', 'danger'); redirect('admin/items/index.php
 
 $moves = all("SELECT * FROM stock_movements WHERE item_id = ? ORDER BY id DESC LIMIT 300", [$id]);
 ?>
+<?= delreq_banner('item', $id) ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h4 class="mb-0">Movement History — <?= e($item['part_number']) ?> <span class="text-muted fs-6"><?= e($item['name']) ?></span></h4>
   <a href="<?= url('admin/items/index.php') ?>" class="btn btn-light">← Back</a>

@@ -467,3 +467,13 @@ html[lang="ta"] .sec-head h2, html[lang="ta"] .about h2 { font-size: clamp(1.6re
 
 /* software provider's credit in the website footer: links to codewemedia.com */
 a.credit, a.credit:hover { color: inherit; text-decoration: none; }
+
+/* captcha on the enquiry form (includes/captcha.php) */
+.capt > span { display: block; font-size: .85rem; font-weight: 600; margin-bottom: 6px; }
+.captrow { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.captimg { border-radius: 12px; border: 1px solid var(--card-border); background: #f4f7fe; max-width: 100%; height: auto; }
+.captnew { border: 1px solid var(--card-border); background: var(--card); color: var(--p); border-radius: 12px; width: 44px; height: 44px; font-size: 18px; cursor: pointer; flex: none; }
+.field input.captin { letter-spacing: .25em; text-transform: uppercase; }
+.field input.captin.bad { border-color: #dc3545; }
+.capt .er { display: block; color: #dc3545; font-size: .82rem; margin-top: 5px; }
+.capt .er:empty { display: none; }

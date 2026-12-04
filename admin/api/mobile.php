@@ -44,6 +44,19 @@ function out(array $data, int $code = 200): never
 }
 function fail(string $msg, int $code = 400): never { out(['ok' => false, 'error' => $msg], $code); }
 
+/**
+ * Delete from the app = a request (includes/delete_requests.php, V045): null when this user may not ask (or the
+ * website is not updated yet), else ['pending' => null | {id, at, by, reason}] — the app shows "Ask to delete" or
+ * "Delete requested · waiting for review".
+ */
+function mobile_del(string $kind, int $id): ?array
+{
+    require_once APP_ROOT . '/includes/delete_requests.php';
+    if (!delreq_can_ask($kind)) return null;
+    $d = delreq_pending($kind, $id);
+    return ['pending' => $d ? ['id' => (int) $d['id'], 'at' => $d['requested_at'], 'by' => $d['asked_by'], 'reason' => $d['reason']] : null];
+}
+
 /** JSON body (the app) or form fields. */
 function in(string $k, $default = '')
 {
@@ -313,11 +326,12 @@ try {
         require_once __DIR__ . '/../../includes/captcha.php';
         if (in('captcha_token', null) === null) fail('Please update the Billora app to sign in (version 1.8 or newer): ' . self_base() . 'app.php', 426);
         if (!captcha_check((string) in('captcha_token'), (string) in('captcha'))) out(['error' => 'The letters did not match. Type the new picture.', 'captcha' => true], 400);
-        $u = one("SELECT * FROM users WHERE username = ? AND active = 1", [trim((string) in('username'))]);
+        require_once APP_ROOT . '/includes/login_directory.php';
+        $u = user_for_login((string) in('username'));   // username or email (V046)
         if (!$u || !password_verify((string) in('password'), $u['password_hash'])) {
             insert('mobile_login_fails', ['ip' => $ip]);
             usleep(400000);
-            fail('Wrong username or password.', 401);
+            fail(str_contains((string) in('username'), '@') ? 'Wrong email or password.' : 'Wrong username or password.', 401);
         }
         sign_in_as((int) $u['id']);
         if (!can('mobile.use')) fail('Your login may not use the mobile app. Ask the admin.', 403);
@@ -541,6 +555,7 @@ try {
             'wa' => $c['whatsapp'] || $c['phone'] ? wa_link($c['whatsapp'] ?: $c['phone'], '') : null,
             'geo_ok' => customer_geo_ready(), 'lat' => isset($geo['latitude']) ? (float) $geo['latitude'] : null, 'lng' => isset($geo['longitude']) ? (float) $geo['longitude'] : null,
             'photo' => mobile_shop_photo($id),
+            'del' => mobile_del('customer', $id),
         ], 'bills' => $bills]);
 
     case 'ledger':
@@ -745,7 +760,7 @@ try {
                 ROUND(p.total - p.paid_amount - COALESCE((SELECT SUM(r.total) FROM purchase_returns r WHERE r.purchase_id = p.id), 0), 2) AS due
              FROM purchases p WHERE p.supplier_id = ? HAVING due > 0.5 ORDER BY p.bill_date, p.id LIMIT 100", [$id]) : [];
         out(['ok' => true, 'supplier' => ['id' => (int) $s['id'], 'name' => $s['name'], 'phone' => $s['phone'], 'gstin' => $s['gstin'], 'address' => $s['address'],
-                'balance' => fnum($s['balance']), 'purchased' => fnum($s['purchased']), 'bills' => (int) $s['bills']],
+                'balance' => fnum($s['balance']), 'purchased' => fnum($s['purchased']), 'bills' => (int) $s['bills'], 'del' => mobile_del('supplier', $id)],
              'purchases' => array_map(fn($b) => ['id' => (int) $b['id'], 'bill_no' => $b['bill_no'], 'date' => $b['bill_date'], 'total' => fnum($b['total']), 'lines' => (int) $b['lines_n']], $bills),
              'open' => array_map(fn($b) => ['id' => (int) $b['id'], 'bill_no' => $b['bill_no'], 'date' => $b['bill_date'], 'due' => fnum($b['due'])], $open)]);
 
@@ -808,9 +823,22 @@ try {
                 'subtotal' => fnum($p['subtotal']), 'gst' => fnum($p['gst_amount']), 'other' => fnum($p['other_charges']), 'total' => fnum($p['total']), 'notes' => $p['notes'],
                 'paid_now' => $pay ? fnum($pay['amount']) : 0.0, 'mode' => $pay['mode'] ?? 'Cash',
                 'can_edit' => $canEdit, 'can_delete' => can('purchases.create') && can('purchases.delete'), 'locked' => purchase_locked_reason((int) $p['id']),
-                'no_delete' => purchase_delete_blocked((int) $p['id'])],
+                'no_delete' => purchase_delete_blocked((int) $p['id']), 'del' => mobile_del('purchase', (int) $p['id'])],
              'lines' => array_map(fn($l) => ['item_id' => (int) $l['item_id'], 'name' => $l['item_name'] ?: $l['description'], 'part' => $l['part_number'], 'qty' => fqty($l['qty']), 'free' => fqty($l['free_qty']),
                 'unit' => $l['unit'], 'rate' => $cost ? fnum($l['rate']) : null, 'gst' => fnum($l['gst_rate']), 'amount' => $cost ? fnum($l['amount']) : null], $lines)]);
+
+    case 'delete_request':          // "Ask to delete" a purchase / customer / supplier / product: nothing changes until reviewed
+    case 'delete_request_cancel':   // changed their mind
+        require_once APP_ROOT . '/includes/delete_requests.php';
+        $kind = (string) in('kind'); $rid = (int) in('id');
+        if (!isset(DELREQ_KINDS[$kind])) fail('This can\'t be deleted from the app.');
+        if (!delreq_ready()) fail('Ask the shop to update the website first (delete requests).');
+        mobile_need(DELREQ_KINDS[$kind][2]);
+        try {
+            if ($a === 'delete_request') delreq_create($kind, $rid, (int) $U['id'], (string) in('reason'), 'app');
+            else delreq_cancel($kind, $rid);
+        } catch (RuntimeException $e) { fail($e->getMessage()); }
+        out(['ok' => true, 'del' => mobile_del($kind, $rid)]);
 
     case 'purchase_update':   // change a saved purchase (supplier stays); stock moves by the difference
     case 'purchase_delete':
@@ -820,6 +848,10 @@ try {
         $pid = (int) in('id');
         $p = one("SELECT * FROM purchases WHERE id = ?", [$pid]);
         if (!$p) fail('Purchase not found.', 404);
+        if ($a === 'purchase_delete') {   // apps before 1.12 still call this: it only asks now (reviewed on the website)
+            require_once APP_ROOT . '/includes/delete_requests.php';
+            if (delreq_ready()) { delreq_create('purchase', $pid, (int) $U['id']); fail('Sent for review: the delete is confirmed on the website. The bill stays until then.'); }
+        }
         if ($why = $a === 'purchase_delete' ? purchase_delete_blocked($pid) : purchase_locked_reason($pid)) fail($why);
         $pdo = db();
         $pdo->beginTransaction();
@@ -987,7 +1019,9 @@ try {
         $order = $f === 'low' || $f === 'out' ? 'stock_qty - reorder_level, name' : item_last_used_sql() . ' DESC, id DESC';   // recently used first
         $rows = all("SELECT id, part_number, name, brand, unit, stock_qty, reorder_level, sale_price, purchase_price, gst_rate, mrp, rack_location, " . STOCK_STATE_SQL . " state
                      FROM items WHERE " . implode(' AND ', $w) . " ORDER BY $order LIMIT 300", $P);
-        out(['ok' => true, 'counts' => stock_counts(), 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'part' => $r['part_number'], 'name' => $r['name'],
+        require_once APP_ROOT . '/includes/delete_requests.php';
+        $delAsk = delreq_can_ask('item'); $delIds = $delAsk ? delreq_pending_ids('item') : [];
+        out(['ok' => true, 'counts' => stock_counts(), 'del_ok' => $delAsk, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'part' => $r['part_number'], 'name' => $r['name'], 'del_asked' => isset($delIds[(int) $r['id']]),
             'brand' => $r['brand'], 'unit' => $r['unit'], 'qty' => fqty($r['stock_qty']), 'low_at' => fqty($r['reorder_level']), 'state' => $r['state'],
             'price' => with_gst($r['sale_price'], $r['gst_rate']), 'mrp' => fnum($r['mrp']), 'rack' => $r['rack_location'], 'gst' => fnum($r['gst_rate']),
             'cost' => can('items.cost') ? with_gst($r['purchase_price'], $r['gst_rate']) : null], $rows)]);

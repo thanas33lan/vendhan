@@ -2,6 +2,7 @@
 $PAGE_TITLE = 'Settings';
 $NAV = 'settings';
 require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/login_directory.php';   // users' sign-in email (V046)
 // page: privilege settings.view (checked by header.php); each tab / action has its own privilege
 const SETTINGS_TABS = ['tc' => 'settings.company', 'tm' => 'settings.messages', 'tcat' => 'settings.categories', 'tl' => 'settings.language', 'tu' => 'settings.users'];
 
@@ -148,15 +149,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('Category removed.');
     } elseif ($act === 'user_add') {
         $un = trim(post('username'));
+        $em = users_email_ready() ? login_email_norm((string) post('email')) : '';
         if ($lim = edition_limit_msg('users')) { flash($lim, 'danger'); redirect('admin/settings/index.php#tu'); }   // edition's number of logins
+        if ($why = login_email_problem($em)) { flash(e($why), 'danger'); redirect('admin/settings/index.php#tu'); }
         if (strlen($un) >= 3 && strlen(post('password')) >= 4 && !one("SELECT id FROM users WHERE username = ?", [$un])) {
             $role = scalar("SELECT slug FROM roles WHERE slug = ?", [post('role')]) ?: 'staff';
             insert('users', ['name' => trim(post('name')) ?: $un, 'username' => $un,
-                'password_hash' => password_hash(post('password'), PASSWORD_DEFAULT), 'role' => $role]);
+                'password_hash' => password_hash(post('password'), PASSWORD_DEFAULT), 'role' => $role] + ($em !== '' ? ['email' => $em] : []));
+            if ($em !== '') login_dir_sync($em);
             flash('User created.');
         } else flash('Invalid or duplicate username / short password.', 'danger');
+    } elseif ($act === 'user_email' && users_email_ready()) {   // V046: sign in with this email (the app finds the shop from it)
+        $id = (int) post('id');
+        $old = (string) scalar("SELECT email FROM users WHERE id = ?", [$id]);
+        $em = login_email_norm((string) post('email'));
+        if ($why = login_email_problem($em, $id)) flash(e($why), 'danger');
+        else {
+            q("UPDATE users SET email = ? WHERE id = ?", [$em !== '' ? $em : null, $id]);
+            if ($old !== '' && $old !== $em) login_dir_sync($old);
+            if ($em !== '') login_dir_sync($em);
+            flash($em !== '' ? 'Email saved — this login can sign in with ' . e($em) . '.' : 'Email removed.');
+        }
     } elseif ($act === 'user_toggle') {
         q("UPDATE users SET active = 1 - active WHERE id = ? AND id <> ?", [(int) post('id'), $U['id']]);
+        if (users_email_ready() && ($em = (string) scalar("SELECT email FROM users WHERE id = ?", [(int) post('id')])) !== '') login_dir_sync($em);
         flash('User updated.');
     } elseif ($act === 'user_role') {
         $role = scalar("SELECT slug FROM roles WHERE slug = ?", [post('role')]);
@@ -451,6 +467,7 @@ $roleName = array_column($roles, 'name', 'slug');
         <form method="post" class="row g-2"><?= csrf_field() ?><input type="hidden" name="action" value="user_add">
           <div class="col-12"><label class="form-label">Full Name</label><input class="form-control" name="name"></div>
           <div class="col-12"><label class="form-label">Username</label><input class="form-control" name="username" required></div>
+          <?php if (users_email_ready()): ?><div class="col-12"><label class="form-label">Email <small class="text-muted">(optional — sign in with it, also in the app)</small></label><input class="form-control" type="email" name="email" autocomplete="off"></div><?php endif; ?>
           <div class="col-7"><label class="form-label">Password</label><input class="form-control" name="password" required></div>
           <div class="col-5"><label class="form-label">Role</label><select class="form-select" name="role">
             <?php foreach ($roles as $ro): ?><option value="<?= e($ro['slug']) ?>" <?= $ro['slug'] === 'staff' ? 'selected' : '' ?>><?= e($ro['name']) ?></option><?php endforeach; ?></select></div>
@@ -458,11 +475,15 @@ $roleName = array_column($roles, 'name', 'slug');
         </form>
       </div></div></div>
       <div class="col-md-7"><div class="card"><div class="table-responsive"><table class="table table-sm mb-0">
-        <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th class="no-sort text-nowrap">Action</th></tr></thead>
+        <thead><tr><th>Name</th><th>Username<?= users_email_ready() ? ' / email' : '' ?></th><th>Role</th><th>Status</th><th class="no-sort text-nowrap">Action</th></tr></thead>
         <tbody>
         <?php foreach ($users as $u): ?>
           <tr>
-            <td><?= e($u['name']) ?></td><td><?= e($u['username']) ?></td>
+            <td><?= e($u['name']) ?></td><td><?= e($u['username']) ?>
+              <?php if (users_email_ready()): ?><br><a href="#" class="small <?= $u['email'] ? '' : 'text-muted' ?>" data-bs-toggle="collapse" data-bs-target="#em<?= $u['id'] ?>" title="Sign in with this email"><i class="bi bi-envelope"></i> <?= $u['email'] ? e($u['email']) : 'add email' ?></a>
+              <form method="post" class="collapse mt-1" id="em<?= $u['id'] ?>"><?= csrf_field() ?><input type="hidden" name="action" value="user_email"><input type="hidden" name="id" value="<?= $u['id'] ?>">
+                <div class="input-group input-group-sm"><input class="form-control" type="email" name="email" value="<?= e($u['email'] ?? '') ?>" placeholder="name@example.com"><button class="btn btn-primary">Save</button></div>
+                <small class="text-muted">Leave empty to remove. Each email signs in to one shop only.</small></form><?php endif; ?></td>
             <td><?php if ($u['id'] == $U['id']): ?><span class="badge bg-primary" title="You cannot change your own role"><?= e($roleName[$u['role']] ?? $u['role']) ?></span>
               <?php else: ?><form method="post" class="m-0"><?= csrf_field() ?><input type="hidden" name="action" value="user_role"><input type="hidden" name="id" value="<?= $u['id'] ?>">
                 <select class="form-select form-select-sm role-pick" name="role" onchange="this.form.submit()" title="Change role">

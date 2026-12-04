@@ -41,7 +41,7 @@ function require_login(): array
 {
     $u = current_user();
     if (!$u) {
-        header('Location: ' . BASE_URL . 'admin/login.php');
+        header('Location: ' . BASE_URL . 'admin/login');
         exit;
     }
     return $u;
@@ -171,7 +171,8 @@ function no_access_html(string $perm): string
 
 function login_attempt(string $username, string $password): bool
 {
-    $u = one("SELECT * FROM users WHERE username = ? AND active = 1", [$username]);
+    require_once __DIR__ . '/login_directory.php';
+    $u = user_for_login($username);   // the username, or the login's email (V046)
     if ($u && password_verify($password, $u['password_hash'])) {
         session_regenerate_id(true);
         $_SESSION['uid'] = $u['id'];
