@@ -2094,3 +2094,6 @@ and upload it here. Format the	பின் இங்கே பதிவேற�
 Total paid	மொத்தம் செலுத்தியது
 Balance amount	மீதித் தொகை
 (all bills)	(அனைத்து பில்களும்)
+This bill due	இந்த பில் நிலுவை
+Previous balance	முந்தைய நிலுவை
+Previous advance	முந்தைய முன்பணம்

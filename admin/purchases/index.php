@@ -5,7 +5,7 @@ require_once __DIR__ . '/../../includes/header.php';
 
 $R = date_range('all');
 $rows = all("SELECT p.*, s.name sup FROM purchases p JOIN suppliers s ON s.id = p.supplier_id
-             WHERE p.bill_date BETWEEN ? AND ? ORDER BY p.bill_date DESC, p.id DESC", [$R['sql_from'], $R['sql_to']]);
+             WHERE p.bill_date BETWEEN ? AND ? AND " . party_purchase_sql('p.') . " ORDER BY p.bill_date DESC, p.id DESC", [$R['sql_from'], $R['sql_to']]);
 $tot = array_sum(array_column($rows, 'total'));
 $due = array_sum(array_map(fn($r) => $r['total'] - $r['paid_amount'], $rows));
 $DELREQ_IDS = delreq_pending_ids('purchase');   // records the app asked to delete (V045)

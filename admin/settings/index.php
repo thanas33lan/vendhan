@@ -170,6 +170,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($em !== '') login_dir_sync($em);
             flash($em !== '' ? 'Email saved — this login can sign in with ' . e($em) . '.' : 'Email removed.');
         }
+    } elseif ($act === 'user_parties' && party_scope_ready()) {   // V047: login limited to its own customers / suppliers
+        $id = (int) post('id');
+        $u2 = one("SELECT id, role, name FROM users WHERE id = ?", [$id]);
+        if (!$u2 || $u2['role'] === 'admin') flash('The owner (Admin) always sees everything.', 'danger');
+        else {
+            q("UPDATE users SET party_scope = ? WHERE id = ?", [post('party_scope') ? 1 : 0, $id]);
+            party_set_for_user($id, 'customer', (array) ($_POST['customers'] ?? []));
+            party_set_for_user($id, 'supplier', (array) ($_POST['suppliers'] ?? []));
+            flash(post('party_scope') ? e($u2['name']) . ' now sees only ' . count(party_ids('customer', $id)) . ' customer(s) and ' . count(party_ids('supplier', $id)) . ' supplier(s).' : e($u2['name']) . ' sees all customers and suppliers.');
+        }
     } elseif ($act === 'user_toggle') {
         q("UPDATE users SET active = 1 - active WHERE id = ? AND id <> ?", [(int) post('id'), $U['id']]);
         if (users_email_ready() && ($em = (string) scalar("SELECT email FROM users WHERE id = ?", [(int) post('id')])) !== '') login_dir_sync($em);
@@ -194,6 +204,9 @@ $tabs = array_filter(SETTINGS_TABS, 'can');
 $s = fn($k, $d = '') => e(setting($k, $d));
 $cats = all("SELECT * FROM expense_categories ORDER BY name");
 $users = all("SELECT * FROM users ORDER BY id");
+$PS = party_scope_ready();   // V047: map logins to their customers / suppliers
+$psCust = $PS ? all("SELECT id, name, phone FROM customers WHERE active = 1 ORDER BY name") : [];
+$psSup = $PS ? all("SELECT id, name FROM suppliers WHERE active = 1 ORDER BY name") : [];
 $roles = all("SELECT r.*, (SELECT COUNT(*) FROM users u WHERE u.role = r.slug) AS n FROM roles r ORDER BY r.is_system DESC, r.name");
 $roleName = array_column($roles, 'name', 'slug');
 ?>
@@ -495,6 +508,21 @@ $roleName = array_column($roles, 'name', 'slug');
               <form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="action" value="user_toggle"><input type="hidden" name="id" value="<?= $u['id'] ?>"><button class="btn btn-sm btn-outline-secondary"><?= $u['active'] ? 'Disable' : 'Enable' ?></button></form>
               <?php endif; ?>
               <button class="btn btn-sm btn-outline-primary" data-bs-toggle="collapse" data-bs-target="#pw<?= $u['id'] ?>">Reset PW</button>
+              <?php if ($PS && $u['role'] !== 'admin'): $myC = party_ids('customer', (int) $u['id']); $myS = party_ids('supplier', (int) $u['id']); ?>
+              <button class="btn btn-sm <?= $u['party_scope'] ? 'btn-warning' : 'btn-outline-secondary' ?>" data-bs-toggle="collapse" data-bs-target="#ps<?= $u['id'] ?>" title="Customers and suppliers this login sees">
+                <i class="bi bi-people"></i> <?= $u['party_scope'] ? count($myC) . ' cust · ' . count($myS) . ' sup' : 'Sees all' ?></button>
+              <form method="post" class="collapse mt-2 text-start" id="ps<?= $u['id'] ?>"><?= csrf_field() ?><input type="hidden" name="action" value="user_parties"><input type="hidden" name="id" value="<?= $u['id'] ?>">
+                <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" name="party_scope" value="1" id="psOn<?= $u['id'] ?>" <?= $u['party_scope'] ? 'checked' : '' ?>>
+                  <label class="form-check-label small" for="psOn<?= $u['id'] ?>">Only their own customers &amp; suppliers <span class="text-muted">(nothing picked = sees none; what they add becomes theirs)</span></label></div>
+                <label class="form-label small mb-0">Customers</label>
+                <select class="form-select form-select-sm js-search mb-2" name="customers[]" multiple data-placeholder="Pick customers">
+                  <?php foreach ($psCust as $pc): ?><option value="<?= $pc['id'] ?>" <?= isset($myC[(int) $pc['id']]) ? 'selected' : '' ?>><?= e($pc['name']) ?><?= $pc['phone'] ? ' · ' . e($pc['phone']) : '' ?></option><?php endforeach; ?></select>
+                <label class="form-label small mb-0 mt-2">Suppliers</label>
+                <select class="form-select form-select-sm js-search mb-2" name="suppliers[]" multiple data-placeholder="Pick suppliers">
+                  <?php foreach ($psSup as $ps): ?><option value="<?= $ps['id'] ?>" <?= isset($myS[(int) $ps['id']]) ? 'selected' : '' ?>><?= e($ps['name']) ?></option><?php endforeach; ?></select>
+                <button class="btn btn-sm btn-primary mt-2">Save</button>
+              </form>
+              <?php endif; ?>
               <form method="post" class="collapse mt-1" id="pw<?= $u['id'] ?>"><?= csrf_field() ?><input type="hidden" name="action" value="user_pw"><input type="hidden" name="id" value="<?= $u['id'] ?>">
                 <div class="input-group input-group-sm"><input class="form-control" name="password" placeholder="new password"><button class="btn btn-primary">Set</button></div>
               </form>

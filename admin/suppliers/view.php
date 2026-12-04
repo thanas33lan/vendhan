@@ -7,6 +7,7 @@ require_once __DIR__ . '/../../includes/party.php';   // also a customer: one ac
 require_once __DIR__ . '/../../includes/party_files.php';
 
 $id = (int) get('id');
+party_guard('supplier', $id);
 $s  = one("SELECT * FROM suppliers WHERE id = ?", [$id]);
 if (!$s) { flash('Supplier not found', 'danger'); redirect('admin/suppliers/index.php'); }
 

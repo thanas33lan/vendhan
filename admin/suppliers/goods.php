@@ -15,6 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'delete') {
 }
 
 $sid = (int) (get('supplier_id') ?: post('supplier_id'));
+party_guard('supplier', $sid);
 $s = one("SELECT * FROM suppliers WHERE id = ?", [$sid]);
 if (!$s) { flash('Supplier not found', 'danger'); redirect('admin/suppliers/index.php'); }
 

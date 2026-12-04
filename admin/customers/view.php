@@ -9,6 +9,7 @@ require_once __DIR__ . '/../../includes/party_files.php';
 require_once __DIR__ . '/../../includes/upi.php';   // pay QR on the due reminder picture
 
 $id = (int) get('id');
+party_guard('customer', $id);
 $c  = one("SELECT * FROM customers WHERE id = ?", [$id]);
 if (!$c) { flash('Customer not found', 'danger'); redirect('admin/customers/index.php'); }
 
@@ -21,7 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $invId = $out ? null : ((int) post('invoice_id') ?: null);
             $paidOn = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) post('paid_on')) && strtotime(post('paid_on')) ? post('paid_on') : today();
             $paidAt = preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', (string) post('paid_time')) ? post('paid_time') . ':00' : date('H:i:s');
-            insert('customer_payments', [
+            $payId = insert('customer_payments', [
                 'customer_id' => $id,
                 'invoice_id'  => $invId,
                 'amount'      => $out ? -$amt : $amt,
@@ -35,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 refresh_invoice_status($invId);
                 q("UPDATE invoices SET updated_at = NOW() WHERE id = ?", [$invId]);   // a back-dated time must still rebuild the saved bill PDF
             }
-            flash(($out ? 'Payment of ' . inr($amt) . ' to the customer' : 'Payment of ' . inr($amt)) . ' recorded.');
+            flash(($out ? 'Payment of ' . inr($amt) . ' to the customer' : 'Payment of ' . inr($amt)) . ' recorded. <a class="fw-semibold" target="_blank" href="' . url('admin/customers/receipt.php?id=' . (int) $payId) . '"><i class="bi bi-receipt"></i> Print / send the receipt</a>');
         }
     } elseif (post('action') === 'delete_payment') {
         need('payments.delete');
@@ -111,6 +112,7 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
     <?php elseif ($c['customer_type'] === 'dealer'): ?><div class="small text-danger"><i class="bi bi-exclamation-circle"></i> Legal name missing — <a href="<?= url('admin/customers/edit.php?id=' . $c['id']) ?>">add it</a> for GST bills.</div><?php endif; ?></div>
   <div>
     <?php if (can('customers.edit')): ?><a class="btn btn-outline-primary" href="<?= url('admin/customers/edit.php?id=' . $id) ?>"><i class="bi bi-pencil"></i> Edit</a><?php endif; ?>
+    <?php if (can('reminders.send')): $dueNow = customer_balance($id); ?><a class="btn btn-outline-warning" href="<?= url('admin/reminders/index.php?tab=todo&kind=payment&party=c:' . $id . ($dueNow > 0.5 ? '&amount=' . round($dueNow, 2) : '')) ?>" title="Remind me to collect from this customer on a date and time"><i class="bi bi-alarm"></i> Due reminder</a><?php endif; ?>
     <?php if (can('goods.create')): ?><a class="btn btn-outline-success" href="<?= url('admin/customers/goods.php?customer_id=' . $id) ?>" title="Customer gave us goods — add them to stock and credit their account"><i class="bi bi-box-arrow-in-down"></i> Goods from Customer</a><?php endif; ?>
     <?php if (can('creditnotes.create') && function_exists('credit_notes_ready') && credit_notes_ready()): ?><a class="btn btn-outline-warning" href="<?= url('admin/invoices/credit_note.php?customer_id=' . $id) ?>" title="Customer brought goods back — credit note"><i class="bi bi-arrow-counterclockwise"></i> Sales Return</a><?php endif; ?>
     <?php if (can('bills.create')): ?><a class="btn btn-primary" href="<?= url('admin/invoices/edit.php?customer_id=' . $id) ?>"><i class="bi bi-receipt"></i> New Bill</a><?php endif; ?>
@@ -209,7 +211,8 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
               $pt = !$p['account_only'] && substr((string) $p['created_at'], 0, 10) === $p['paid_on'] && substr((string) $p['created_at'], 11) !== '00:00:00'
                   ? date('h:i A', strtotime($p['created_at'])) : ''; ?>
           <tr><td data-sort="<?= e($p['paid_on'] . ' ' . substr((string) $p['created_at'], 11)) ?>"><?= date('d-M-Y', strtotime($p['paid_on'])) ?><?php if ($pt): ?> <small class="text-muted text-nowrap"><?= $pt ?></small><?php endif; ?></td>
-          <td><?= $out ? '<span class="badge badge-soft-danger"><i class="bi bi-arrow-up-right"></i> Paid to customer</span>' : '<span class="badge badge-soft-success"><i class="bi bi-arrow-down-left"></i> Received</span>' ?></td>
+          <td><?= $out ? '<span class="badge badge-soft-danger"><i class="bi bi-arrow-up-right"></i> Paid to customer</span>' : '<span class="badge badge-soft-success"><i class="bi bi-arrow-down-left"></i> Received</span>' ?>
+            <a class="small ms-1 text-nowrap" target="_blank" href="<?= url('admin/customers/receipt.php?id=' . (int) $p['id']) ?>" title="Receipt: old balance, received, balance now"><i class="bi bi-receipt"></i> Receipt</a></td>
           <td class="num <?= $out ? 'text-danger' : '' ?>"><?= money(abs((float) $p['amount'])) ?></td>
           <td><?= e($p['mode']) ?></td>
           <td><?= $p['invoice_id'] ? '<a href="' . url('admin/invoices/view.php?id=' . $p['invoice_id']) . '">' . e($p['invoice_no'] ?: 'Bill #' . $p['invoice_id']) . '</a>' : '—' ?></td><td><?= e($p['note']) ?></td>

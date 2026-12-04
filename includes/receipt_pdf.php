@@ -229,7 +229,10 @@ function receipt_pdf_html_en(int $id, float $pageH = 0, bool $noGst = false): st
   <table>
     <tr><td>Payment</td><td class="r"><?= $due <= 0.009 ? e($inv['payment_mode'] ?: 'Cash') : ($paid > 0 ? 'Part paid' : 'Credit') ?></td></tr>
     <tr><td>Total paid</td><td class="r"><?= $m($paid) ?></td></tr>
-    <tr><td class="b">Pending amount</td><td class="r b"><?= $m($due) ?></td></tr>
+    <tr><td class="b">This bill due</td><td class="r b"><?= $m($due) ?></td></tr>
+    <?php if ($balAll !== null && abs($balAll - $due) > 0.5): /* the customer's other bills and payments */ ?>
+      <tr><td><?= $balAll - $due < 0 ? 'Previous advance' : 'Previous balance' ?></td><td class="r"><?= $m(abs($balAll - $due)) ?></td></tr>
+    <?php endif; ?>
     <?php if ($balAll !== null): ?>
       <tr class="grand"><td><?= $balAll < -0.009 ? 'Advance with us' : 'Balance amount' ?> <span class="small" style="font-weight:normal">(all bills)</span></td><td class="r">Rs. <?= $m(abs($balAll)) ?></td></tr>
     <?php endif; ?>

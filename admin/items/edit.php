@@ -60,7 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $data['supplier_id'] = (int) $sup;
     }
     if (!$errors && $newSupplier !== null) {
-        $data['supplier_id'] = insert('suppliers', ['name' => $newSupplier]);
+        $data['supplier_id'] = insert('suppliers', ['name' => $newSupplier]); party_map_new('supplier', (int) $data['supplier_id']);
         flash('New supplier added: <strong>' . e($newSupplier) . '</strong> — add phone / GSTIN on the <a href="' . url('admin/suppliers/edit.php?id=' . $data['supplier_id']) . '">supplier page</a>.', 'info');
     }
 
@@ -106,7 +106,7 @@ if (!$supId && $id && $_SERVER['REQUEST_METHOD'] !== 'POST') {
                             WHERE pi.item_id = ? ORDER BY p.bill_date DESC, p.id DESC LIMIT 1", [$id]);
     $supFromPurchase = $supId > 0;
 }
-$suppliers = all("SELECT id, name, phone FROM suppliers WHERE active = 1 OR id = ? ORDER BY name", [$supId]);
+$suppliers = all("SELECT id, name, phone FROM suppliers WHERE ((active = 1 AND " . party_sql('supplier', 'id') . ") OR id = ?) ORDER BY name", [$supId]);
 ?>
 <?= $id ? delreq_banner('item', $id) : '' ?>
 <div class="d-flex justify-content-between align-items-center mb-3">

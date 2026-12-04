@@ -389,18 +389,18 @@ function voice_find_customer(string $said): ?array
     if ($said === '') return null;
     $digits = preg_replace('/\D/', '', $said);
     if (strlen($digits) >= 6) {
-        $c = one("SELECT id, name FROM customers WHERE active = 1 AND (REPLACE(phone, ' ', '') LIKE ? OR REPLACE(whatsapp, ' ', '') LIKE ?) LIMIT 1", ['%' . $digits, '%' . $digits]);
+        $c = one("SELECT id, name FROM customers WHERE active = 1 AND " . party_sql('customer', 'id') . " AND (REPLACE(phone, ' ', '') LIKE ? OR REPLACE(whatsapp, ' ', '') LIKE ?) LIMIT 1", ['%' . $digits, '%' . $digits]);
         if ($c) return $c;
     }
-    $c = one("SELECT id, name FROM customers WHERE active = 1 AND name = ? LIMIT 1", [$said]);
+    $c = one("SELECT id, name FROM customers WHERE active = 1 AND " . party_sql('customer', 'id') . " AND name = ? LIMIT 1", [$said]);
     if ($c) return $c;
     $words = array_values(array_filter(preg_split('/\s+/', mb_strtolower($said)), fn($w) => mb_strlen($w) >= 2));
     if (!$words) return null;
     $w = []; $p = [];
     foreach ($words as $i => $word) { $w[] = "(CASE WHEN name LIKE :w$i THEN 1 ELSE 0 END)"; $p["w$i"] = '%' . $word . '%'; }
-    $c = one("SELECT id, name, (" . implode(' + ', $w) . ") AS hits FROM customers WHERE active = 1 HAVING hits >= " . max(1, (int) ceil(count($words) / 2)) . " ORDER BY hits DESC, CHAR_LENGTH(name) LIMIT 1", $p);
+    $c = one("SELECT id, name, (" . implode(' + ', $w) . ") AS hits FROM customers WHERE active = 1 AND " . party_sql('customer', 'id') . " HAVING hits >= " . max(1, (int) ceil(count($words) / 2)) . " ORDER BY hits DESC, CHAR_LENGTH(name) LIMIT 1", $p);
     if ($c) return $c;
-    $id = voice_sound_match($words, all("SELECT id, name AS t FROM customers WHERE active = 1"));   // by sound: "ravi mottars" → Ravi Motors
+    $id = voice_sound_match($words, all("SELECT id, name AS t FROM customers WHERE active = 1 AND " . party_sql('customer', 'id')));   // by sound: "ravi mottars" → Ravi Motors
     return $id ? one("SELECT id, name FROM customers WHERE id = ?", [$id]) : null;
 }
 

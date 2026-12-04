@@ -97,6 +97,9 @@ public class MainActivity extends BridgeActivity {
         public void setMorningBrief(String json) { MorningBrief.configure(MainActivity.this, json); }
 
         @JavascriptInterface
+        public void setAlarms(String base, String json) { ReminderAlarm.set(MainActivity.this, base, json); }
+
+        @JavascriptInterface
         public boolean notifyAllowed() { return MorningBrief.allowed(MainActivity.this); }
 
         /** Android 13+: asks for the notification permission (the answer comes back via window.notifyState). */

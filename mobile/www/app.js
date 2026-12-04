@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.12.0';
+const APP_VERSION = '1.13.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -257,7 +257,8 @@ function askLang(cb) {
 const TA_PIC = {
   'RECEIPT': 'ரசீது', 'TAX INVOICE': 'வரி விலைப்பட்டியல்', 'CASH BILL': 'ரொக்க பில்', 'No: ': 'எண்: ', 'To: ': 'பெறுநர்: ', 'ITEM': 'பொருள்',
   'AMOUNT': 'தொகை', 'Discount': 'தள்ளுபடி', 'Taxable value': 'வரிக்குரிய மதிப்பு', 'Round off': 'முழுமையாக்கல்', 'TOTAL': 'மொத்தம்',
-  'Total paid': 'செலுத்தியது', 'Pending amount': 'நிலுவைத் தொகை', 'Balance amount (all bills)': 'மொத்த நிலுவை (அனைத்து பில்கள்)',
+  'Total paid': 'செலுத்தியது', 'Pending amount': 'நிலுவைத் தொகை', 'This bill due': 'இந்த பில் நிலுவை',
+  'Previous balance': 'முந்தைய நிலுவை', 'Previous advance': 'முந்தைய முன்பணம்', 'Balance amount (all bills)': 'மொத்த நிலுவை (அனைத்து பில்கள்)',
   'Advance with us': 'எங்களிடம் முன்பணம்', 'Pay by UPI: ': 'UPI மூலம் செலுத்த: ', 'Thank you! Visit again.': 'நன்றி! மீண்டும் வருக.',
   'Generated ': 'உருவாக்கியது ', 'Generated on ': 'உருவாக்கிய நாள் ', 'Ph: ': 'போன்: ', 'Today': 'இன்று', 'Yesterday': 'நேற்று',
   'Account update': 'கணக்கு விவரம்', 'Opening balance': 'தொடக்க நிலுவை', 'No sales or payments in this period': 'இந்தக் காலத்தில் விற்பனை / வரவு இல்லை',
@@ -266,6 +267,9 @@ const TA_PIC = {
   'No balance due': 'நிலுவை இல்லை', 'No balance due. Thank you!': 'நிலுவை எதுவும் இல்லை. நன்றி!',
   'Kindly pay the balance at the earliest.': 'மீதித் தொகையை விரைவில் செலுத்தவும்.', 'Thank you for your business!': 'உங்கள் வணிகத்திற்கு நன்றி!',
   'CGST': 'CGST', 'SGST': 'SGST', 'IGST': 'IGST', 'GST ': 'GST ',
+  'PAYMENT RECEIPT': 'பணம் பெற்ற ரசீது', 'From: ': 'பெயர்: ', 'Old balance': 'முந்தைய நிலுவை', 'Old advance': 'முந்தைய முன்பணம்',
+  'AMOUNT RECEIVED': 'பெற்ற தொகை', 'AMOUNT REFUNDED': 'திருப்பிய தொகை', 'Paid by': 'செலுத்திய முறை', 'Against bill': 'பில்', 'Note': 'குறிப்பு',
+  'Balance now': 'இப்போது நிலுவை', 'Advance now': 'இப்போது முன்பணம்', 'Account': 'கணக்கு', 'Settled ✓': 'முடிந்தது ✓', 'Thank you!': 'நன்றி!',
 };
 let picLang = 'en';   // language of the picture being drawn
 const tr = s => picLang === 'ta' ? (TA_PIC[s] ?? s) : s;
@@ -367,7 +371,9 @@ async function receiptPicture(r) {
   font('700', 18); text(tr('TOTAL'), X + 18, y + 35, 'left', '#fff'); font('800', 26); text(picMoney(b.total, 2), W - X - 18, y + 37, 'right', '#fff');
   y += 58;
   kv(tr('Total paid') + (b.mode && b.mode !== 'Credit' && b.paid > 0 ? ' (' + (b.mode === 'Bank Transfer' ? 'Bank' : b.mode) + ')' : ''), picMoney(b.paid, 2), C.green);
-  kv(tr('Pending amount'), picMoney(b.due, 2), b.due > 0.5 ? C.red : C.ink);
+  kv(tr('This bill due'), picMoney(b.due, 2), b.due > 0.5 ? C.red : C.ink);
+  const prev = b.balance !== null && b.balance !== undefined ? b.balance - b.due : 0;   // the customer's other bills / payments
+  if (Math.abs(prev) > 0.5) kv(tr(prev < 0 ? 'Previous advance' : 'Previous balance'), picMoney(Math.abs(prev), 2), prev > 0 ? C.red : C.green);
   if (b.balance !== null && b.balance !== undefined) kv(tr(b.balance < -0.5 ? 'Advance with us' : 'Balance amount (all bills)'), picMoney(Math.abs(b.balance), 2), b.balance > 0.5 ? C.red : C.green, true);
   y += 16; rule(X, W - X, y, '#cbd5e1', true);
   if (b.due > 0.5 && shop.upi) { y += 26; font('600', 14); text(tr('Pay by UPI: ') + shop.upi, W / 2, y, 'center', C.ink); }
@@ -931,6 +937,7 @@ routes.home = async () => {
   let h = `<p class="muted small" style="margin:4px 0 0">Good ${hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening'}, ${esc(S().user.name)} · ${dmy(d.today)}</p>`;
   h += '<div id="brief"></div>';
   if (can('bills.create')) h += `<div class="btns quick"><a class="btn light" href="#/bill/gst">${ic('bill')}GST bill</a><a class="btn light" href="#/bill/cash">${ic('cash')}Cash bill</a></div>`;
+  if (can('expenses.view') || can('expenses.add')) h += `<div class="btns quick"><a class="btn light" href="#/expenses">${ic('cash')}Expenses</a>${can('expenses.add') ? `<a class="btn light" href="#/expenses/add">${ic('plus')}Add expense</a>` : ''}</div>`;
   h += `<div class="chips period">${DASH_PERIODS.map(([k, l]) => `<button class="chip ${dashPeriod.p === k ? 'on' : ''}" data-p="${k}">${k === 'custom' ? ic('cal', 'sm') : ''}${l}</button>`).join('')}</div>
     <div class="small muted" style="margin:2px 2px 0">${ic('cal', 'sm')} ${esc(plabel)}${R.from ? '' : ' · update the shop\'s website for period charts'}</div>`;
   h += '<div class="tiles">';
@@ -943,7 +950,7 @@ routes.home = async () => {
   if (d.pending) h += `<a class="tile" href="#/customers/due"><div class="l">Pending dues</div><div class="v due">${short(d.pending.total)}</div><div class="s">${d.pending.customers} customers</div></a>`;
   if (R.purchases) h += `<a class="tile" href="#/purchases"><div class="l">Purchases</div><div class="v">${short(R.purchases.total)}</div><div class="s">${esc(plabel)}</div></a>`;
   else if (d.purchases) h += `<a class="tile" href="#/purchases"><div class="l">Purchases this month</div><div class="v">${short(d.purchases.month)}</div><div class="s">from suppliers</div></a>`;
-  if (R.expenses) h += `<div class="tile"><div class="l">Expenses</div><div class="v">${short(R.expenses.total)}</div><div class="s">${esc(plabel)}</div></div>`;
+  if (R.expenses) h += `<a class="tile" href="#/expenses"><div class="l">Expenses</div><div class="v">${short(R.expenses.total)}</div><div class="s">${esc(plabel)}</div></a>`;
   if (d.stock) h += `<a class="tile" href="#/stock/low"><div class="l">Running low</div><div class="v" style="color:#b07800">${d.stock.low}</div><div class="s">products</div></a>
                      <a class="tile" href="#/stock/out"><div class="l">Out of stock</div><div class="v" style="color:var(--bad)">${d.stock.out}</div><div class="s">products</div></a>`;
   h += '</div>';
@@ -1013,8 +1020,9 @@ routes.reminders = async () => {
   try { [b, t] = await Promise.all([api('brief'), can('reminders.view') ? api('tasks').catch(e => ({ error: e.message })) : null]); }
   catch (e) { return showError(main, e, routes.reminders); }
   const rows = t && t.rows ? t.rows : [];
+  if (t && t.rows) syncAlarms(rows);
   const item = r => `<button class="row" data-t="${r.id}">${ic(KIND_ICON[r.kind] || 'bell')}<span class="grow"><div class="t">${esc(r.text)}</div>
-      <div class="d ${r.days < 0 ? 'due' : ''}">${dmy(r.date)} · ${esc(r.when)}${r.repeat !== 'none' ? ' · every ' + (r.repeat === 'week' ? 'week' : 'month') : ''}${r.note ? ' · ' + esc(r.note) : ''}</div></span>
+      <div class="d ${r.days < 0 ? 'due' : ''}">${dmy(r.date)}${r.time ? ' ' + esc(r.time) : ''} · ${esc(r.when)}${r.repeat !== 'none' ? ' · every ' + (r.repeat === 'week' ? 'week' : 'month') : ''}${r.note ? ' · ' + esc(r.note) : ''}</div></span>
       ${add ? `<span class="badge ok" data-done="${r.id}">${ic('check', 'sm')}Done</span>` : ''}</button>`;
   const showing = rows.filter(r => r.showing), later = rows.filter(r => !r.showing);
   let h = '';
@@ -1047,11 +1055,61 @@ routes.reminders = async () => {
   });
 };
 
+// ---------- expenses (the website's Expense Tracker): this month / last month / this year, by category, add, delete
+routes.expenses = async (arg) => {
+  const main = frame('home', { back: true, title: 'Expenses', sub: 'Shop spending', action: can('expenses.add') ? `<button class="icon-btn" id="eadd" aria-label="Add expense">${ic('plus')}</button>` : '' });
+  let period = 'month';
+  main.innerHTML = `<div class="chips" style="margin-top:8px">${chipGroup('period', [['month', 'This month'], ['last', 'Last month'], ['fy', 'This year'], ['all', 'All']], period)}</div><div id="ex"><div class="spin"></div></div>`;
+  wireChips(main, (k, v) => { period = v; load(); });
+  let cats = [];
+  const load = async () => {
+    const el = $('#ex'), [from, to] = periodRange(period);
+    try {
+      const r = await api('expenses', { from: from || '2000-01-01', to: to || ymd(new Date()) });
+      cats = r.categories;
+      const max = Math.max(1, ...r.by.map(x => x.v));
+      el.innerHTML = `<div class="tile hero" style="margin-top:8px"><div class="l">Spent</div><div class="v">${inr2(r.total)}</div><div class="s">${r.rows.length} entr${r.rows.length === 1 ? 'y' : 'ies'} · ${dmy(r.from)} – ${dmy(r.to)}</div></div>
+        ${r.can_add ? `<button class="btn" id="eadd2" style="margin:10px 0">${ic('plus')}Add expense</button>` : ''}
+        ${r.by.length ? `<div class="card"><h2>By category</h2>${r.by.map(x => `<div class="kv"><span>${esc(x.name)}</span><span class="b">${inr2(x.v)}</span></div>
+          <div style="height:6px;border-radius:4px;background:var(--line);margin:-2px 0 8px"><div style="height:6px;border-radius:4px;background:var(--brand);width:${Math.round(x.v / max * 100)}%"></div></div>`).join('')}</div>` : ''}
+        <div class="list">${r.rows.map(x => `<div class="row"><span class="grow"><div class="t">${esc(x.category)}${x.paid_to ? ' · ' + esc(x.paid_to) : ''}</div>
+          <div class="d">${dmy(x.date)} · ${esc(x.mode)}${x.note ? ' · ' + esc(x.note) : ''}${x.by ? ' · by ' + esc(x.by) : ''}</div></span>
+          <span class="right"><div class="b num">${inr2(x.amount)}</div>${r.can_delete ? `<button class="badge out" data-edel="${x.id}" style="border:0">${ic('trash', 'sm')}</button>` : ''}</span></div>`).join('') || '<div class="row muted">No expenses in this period</div>'}</div>`;
+      if ($('#eadd2')) $('#eadd2').onclick = () => expenseForm(cats, load);
+      el.querySelectorAll('[data-edel]').forEach(b => b.onclick = async () => {
+        const x = r.rows.find(y => y.id === +b.dataset.edel);
+        if (!confirm(`Delete ${x.category} ${inr2(x.amount)} of ${dmy(x.date)}?`)) return;
+        try { await post('expense_delete', { id: x.id }); toast('Expense deleted'); load(); } catch (e) { toast(e.message); }
+      });
+    } catch (e) { showError(el, e, load); }
+  };
+  if ($('#eadd')) $('#eadd').onclick = () => expenseForm(cats, load);
+  await load();
+  if (arg === 'add' && can('expenses.add')) expenseForm(cats, load);
+};
+function expenseForm(cats, done) {
+  const common = ['Tea / snacks', 'Transport', 'Salary', 'Rent', 'Electricity', 'Fuel', 'Repairs', 'Stationery'];
+  const list = [...new Set([...cats, ...common])];
+  const card = sheet(`<h3>Add expense</h3><form>
+    <label class="field"><span>Amount ₹</span><input name="amount" inputmode="decimal" required placeholder="₹"></label>
+    <label class="field"><span>Category</span><input name="category" list="ecats" required placeholder="Tea, transport, salary…" data-nofocus="1"><datalist id="ecats">${list.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
+    <div class="chips" style="margin:-4px 0 10px">${cats.slice(0, 6).map(c => `<button type="button" class="chip" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+    <div class="field"><span>Paid by</span>${chipGroup('mode', [['Cash', 'Cash'], ['UPI', 'UPI'], ['Bank Transfer', 'Bank'], ['Card', 'Card']], 'Cash')}</div>
+    <label class="field"><span>Date</span><input name="spent_on" type="date" value="${ymd(new Date())}" max="${ymd(new Date())}" data-nofocus="1"></label>
+    <label class="field"><span>Paid to (optional)</span><input name="paid_to" maxlength="150" data-nofocus="1"></label>
+    <label class="field"><span>Note (optional)</span><input name="note" maxlength="300" data-nofocus="1"></label>
+    <button class="btn" type="submit">Save expense</button></form>`);
+  wireChips(card);
+  card.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { $('[name=category]', card).value = b.dataset.cat; card.querySelectorAll('[data-cat]').forEach(x => x.classList.toggle('on', x === b)); });
+  sheetForm(card, 'expense_save', () => { toast('Expense saved'); done(); });
+}
+
 /** New / change reminder (sheet). r = a row from API tasks, or null. */
 let taskLists = null;
-async function taskForm(r) {
+async function taskForm(r, preset) {
   if (!taskLists) { try { taskLists = await api('tasks', { lists: 1 }); } catch (e) { return toast(e.message); } }
-  const v = r || { kind: 'cheque', party_key: '', title: '', amount: null, date: '', cheque_no: '', bank_name: '', remind_before: 1, repeat: 'none', note: '' };
+  const v = r || Object.assign({ kind: 'cheque', party_key: '', title: '', amount: null, date: '', time: '', cheque_no: '', bank_name: '', remind_before: 1, repeat: 'none', note: '' }, preset || {});
+  const timeOk = !!taskLists.time_ok;   // server with V047: a time of day, the phone rings then
   const opt = (val, label) => `<option value="${val}" ${v.party_key === val ? 'selected' : ''}>${esc(label)}</option>`;
   const before = [[0, 'On the day'], [1, '1 day before'], [2, '2 days before'], [3, '3 days before'], [7, '1 week before']];
   const card = sheet(`<h3>${r ? 'Change reminder' : 'New reminder'}</h3><form>
@@ -1064,6 +1122,7 @@ async function taskForm(r) {
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <label class="field"><span>Amount ₹</span><input name="amount" inputmode="decimal" value="${v.amount ?? ''}"></label>
       <label class="field"><span id="tdl">Date</span><input type="date" name="date" required value="${esc(v.date)}"></label></div>
+    ${timeOk ? `<label class="field"><span>Time (optional · the phone rings then)</span><input type="time" name="time" value="${esc(v.time || '')}"></label>` : ''}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px" id="tchq">
       <label class="field"><span>Cheque no.</span><input name="cheque_no" maxlength="30" value="${esc(v.cheque_no || '')}" inputmode="numeric"></label>
       <label class="field"><span>Bank</span><input name="bank_name" maxlength="80" value="${esc(v.bank_name || '')}"></label></div>
@@ -1082,7 +1141,23 @@ async function taskForm(r) {
     else $('#thint', card).textContent = '';
   };
   wireChips(card, sync); f.addEventListener('input', sync); f.addEventListener('change', sync); sync();
-  sheetForm(card, 'task_save', () => { toast(r ? 'Saved' : 'Reminder added'); routes.reminders(); });
+  sheetForm(card, 'task_save', () => {
+    toast(r ? 'Saved' : 'Reminder added' + (f.time && f.time.value ? ' · rings ' + dmy(f.date.value) + ' ' + f.time.value : ''));
+    if (f.time && f.time.value && nativeHas('askNotify') && !window.BilloraNative.notifyAllowed()) window.BilloraNative.askNotify();
+    if (preset && preset.back) go(preset.back); else routes.reminders();
+    syncAlarms();
+  });
+}
+
+/** Reminders with a time: the phone rings at that time (native alarm, per shop). Called on start, on Reminders and after a save. */
+async function syncAlarms(rows) {
+  if (!nativeHas('setAlarms') || !S() || !can('reminders.view')) return;
+  try { if (!rows) rows = (await api('tasks')).rows || []; } catch (e) { return; }
+  const now = Date.now(), sh = shops[cur];
+  const list = rows.filter(r => r.time).map(r => ({ id: r.id, at: new Date(r.date + 'T' + r.time + ':00').getTime(),
+    title: (r.kind === 'payment' && r.party_key && r.party_key[0] === 'c' ? 'Collect: ' : '') + r.text, text: S().shop.name + ' · ' + dmy(r.date) + ' ' + r.time,
+    open: r.party_key && r.party_key[0] === 'c' ? '#/customer/' + r.party_key.slice(2) : '#/reminders' })).filter(x => x.at > now).slice(0, 40);
+  try { window.BilloraNative.setAlarms(sh.base, JSON.stringify(list)); } catch (e) { /* older app shell */ }
 }
 
 /** Tapped morning notification: that shop's Reminders. */
@@ -1167,7 +1242,8 @@ function customerForm(c) {
       <button type="button" class="btn light" id="here">${ic('pin')}Use current location</button>
       <div class="latlng"><input name="latitude" inputmode="decimal" placeholder="Latitude" value="${hasLoc ? c.lat : ''}"><input name="longitude" inputmode="decimal" placeholder="Longitude" value="${hasLoc ? c.lng : ''}"></div>
       <small class="muted" id="geonote">At the customer's shop tap <b>Use current location</b>, or type the latitude and longitude.</small></div>` : ''}
-    <label class="field"><span>Opening balance (old dues before this software)</span><input name="opening_balance" inputmode="decimal" value="${c ? esc(c.opening_balance) : ''}" placeholder="0"></label>
+    <div class="field"><span>Opening balance (before this software)</span>${chipGroup('ob_kind', [['owe', 'They owe us'], ['adv', 'Advance (they paid us)']], c && c.opening_balance < 0 ? 'adv' : 'owe')}
+      <input name="opening_balance" inputmode="decimal" value="${c && c.opening_balance ? esc(Math.abs(c.opening_balance)) : ''}" placeholder="0" style="margin-top:8px"></div>
     <button class="btn" type="submit">Save</button></form>`);
   wireChips(card);
   contactTools(card, 'customer', c?.id || 0);
@@ -1234,6 +1310,7 @@ routes.customer = async (id, tabArg) => {
       ${c.phone ? `<a class="btn light" href="tel:${esc(c.phone)}">${ic('phone')}Call</a>` : ''}
       ${c.wa ? `<a class="btn light" href="${esc(c.wa + encodeURIComponent(msg))}" target="_blank">${ic('chat')}WhatsApp</a>` : ''}
       <button class="btn light" id="stpic">${ic('image')}Reminder</button>
+      ${can('reminders.send') ? `<button class="btn light" id="duer">${ic('bell')}Due date</button>` : ''}
       ${can('customers.edit') ? `<button class="btn light" id="ed">${ic('edit')}Edit</button>` : ''}
     </div>
     ${can('payments.receive') ? `<button class="btn" id="pay" style="margin-top:8px">${ic('cash')}Receive payment</button>` : ''}
@@ -1247,6 +1324,8 @@ routes.customer = async (id, tabArg) => {
   if ($('#ed')) $('#ed').onclick = () => customerForm(c);
   if ($('#shopimg')) $('#shopimg').onclick = () => sheet(`<h3>${esc(c.name)} · shop</h3><img class="pic" src="${c.photo}" alt="Shop photo">`);
   $('#stpic').onclick = () => statementSheet(c);
+  if ($('#duer')) $('#duer').onclick = () => { const t = new Date(); t.setDate(t.getDate() + 1);
+    taskForm(null, { kind: 'payment', party_key: 'c:' + c.id, title: 'Collect payment', amount: c.balance > 0.5 ? c.balance : null, date: ymd(t), time: '10:00', remind_before: 0, back: '#/customer/' + c.id }); };
   if ($('#pay')) $('#pay').onclick = () => paymentForm(c, r.bills);
   const pane = async () => {
     const el = $('#pane');
@@ -1268,13 +1347,18 @@ routes.customer = async (id, tabArg) => {
         const amt = r2 => r2.debit ? `<div class="b num due">+${inr2(r2.debit)}</div>` : `<div class="b num adv">−${inr2(r2.credit)}</div>`;
         lg.innerHTML = `<div class="list ledger">
           <div class="row sum"><span class="grow">Opening balance${from ? ' · ' + dmy(from) : ''}</span><span class="num">${inr2(L.opening)}</span></div>
-          ${L.rows.map(x => `<${x.invoice_id && x.type === 'bill' ? `button data-bill="${x.invoice_id}"` : 'div'} class="row"><span class="grow"><div class="t" style="white-space:normal">${esc(x.text)}</div>
-            <div class="d">${dmy(x.date)}${x.ref ? ' · ' + esc(x.ref) : ''}</div></span><span class="amt">${amt(x)}<div class="bal">bal ${inr2(x.balance)}</div></span></${x.invoice_id && x.type === 'bill' ? 'button' : 'div'}>`).join('')
+          ${L.rows.map(x => { const slip = x.type === 'payment' && x.id, tag = x.invoice_id && x.type === 'bill' ? `button data-bill="${x.invoice_id}"` : slip ? `button data-slip="${x.id}"` : 'div';
+            return `<${tag} class="row"><span class="grow"><div class="t" style="white-space:normal">${esc(x.text)}</div>
+            <div class="d">${dmy(x.date)}${x.ref ? ' · ' + esc(x.ref) : ''}${slip ? ' · tap for the receipt' : ''}</div></span><span class="amt">${amt(x)}<div class="bal">bal ${inr2(x.balance)}</div></span></${tag.split(' ')[0]}>`; }).join('')
             || '<div class="row muted">No entries in this period</div>'}
           <div class="row sum"><span class="grow">Bills ${inr2(L.debit)} · Received ${inr2(L.credit)}</span></div>
           <div class="row sum"><span class="grow">Closing balance</span><span class="num ${L.closing > 0.5 ? 'due' : ''}">${inr2(L.closing)}</span></div></div>
           <button class="btn light" id="stmt">${ic('file')}Statement PDF · this period</button>`;
         lg.querySelectorAll('[data-bill]').forEach(b => b.onclick = () => can('bills.view') && go('#/billview/' + b.dataset.bill));
+        lg.querySelectorAll('[data-slip]').forEach(b => b.onclick = async () => {
+          busy(b, true);
+          try { const res = await api('customer_slip', { id: b.dataset.slip }); busy(b, false); custSlipSheet(res.slip); } catch (e) { busy(b, false); toast(e.message); }
+        });
         $('#stmt').onclick = e => openPdf('stmt', +id, from, to, e.currentTarget);
       } catch (e) { showError(lg, e, ledger); }
     };
@@ -1294,7 +1378,11 @@ function paymentForm(c, bills) {
     <label class="field"><span>Note (optional)</span><input name="note"></label>
     <button class="btn" type="submit">Save payment</button></form>`);
   wireChips(card);
-  sheetForm(card, 'payment', r => { toast('Payment saved · balance ' + inr2(r.balance)); routes.customer(String(c.id)); }, () => ({ customer_id: c.id }));
+  sheetForm(card, 'payment', async r => {
+    toast('Payment saved · balance ' + inr2(r.balance));
+    await routes.customer(String(c.id), 'ledger');
+    if (r.slip) custSlipSheet(r.slip);   // the receipt: old balance, received, balance now (server 1.13+)
+  }, () => ({ customer_id: c.id }));
 }
 
 // ---------- stock
@@ -1360,6 +1448,7 @@ function itemSheet(it, reload) {
     ${it.cost !== null && it.cost !== undefined ? `<div class="kv"><span>Purchase price (with GST)</span><span>${inr2(it.cost)}</span></div>` : ''}
     ${it.mrp > 0 ? `<div class="kv"><span>MRP</span><span>${inr2(it.mrp)}</span></div>` : ''}
     ${it.rack ? `<div class="kv"><span>Rack</span><span>${esc(it.rack)}</span></div>` : ''}
+    ${can('items.edit') ? `<button class="btn light" id="pedit" style="margin-top:12px">${ic('edit')}Edit product · name, brand, GST, prices</button>` : ''}
     ${can('items.adjust') ? `<form id="adj" style="margin-top:16px"><div class="field"><span>Change stock</span>${chipGroup('mode', [['in', 'Add +'], ['out', 'Remove −'], ['set', 'Set count']], 'in')}</div>
       <label class="field"><span>Quantity</span><input name="qty" inputmode="decimal" required data-nofocus="1"></label>
       <label class="field"><span>Reason (optional)</span><input name="note" placeholder="Damaged, counted again…"></label>
@@ -1373,6 +1462,7 @@ function itemSheet(it, reload) {
     ${it.del_ok ? delHtml({ pending: it.del_asked ? {} : null }, 'product') : ''}`);
   wireChips(card);
   delWire(card, 'item', it.id, 'product', async () => { await closeSheet(); reload(); });
+  if ($('#pedit', card)) $('#pedit', card).onclick = async () => { await closeSheet(); productForm(() => reload(), '', it.id); };
   const wire = (sel, action, msg) => {
     const f = $(sel, card); if (!f) return;
     f.onsubmit = async e => {
@@ -1489,31 +1579,39 @@ function contactTools(card, kind, selfId) {
   btn.onclick = open;
 }
 
-/** New product: name, brand, category, unit, GST, prices with GST, opening stock. onSaved(item) */
-async function productForm(onSaved, name = '') {
-  const card = sheet(`<h3>New product</h3><div id="pf"><div class="spin"></div></div>`);
-  let m;
-  try { m = await api('item_meta'); } catch (e) { return showError($('#pf', card), e); }
-  const dl = (id, list) => `<datalist id="${id}">${list.map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
+/** New product (editId 0): name, brand, category, unit, GST, prices with GST, opening stock. onSaved(item)
+ *  Edit product (editId): the same fields without opening stock (stock changes go through "Change stock"), plus rack. */
+async function productForm(onSaved, name = '', editId = 0) {
+  const card = sheet(`<h3>${editId ? 'Edit product' : 'New product'}</h3><div id="pf"><div class="spin"></div></div>`);
+  let m, it = null;
+  try { [m, it] = await Promise.all([api('item_meta'), editId ? api('item_get', { id: editId }).then(r => r.item) : null]); } catch (e) { return showError($('#pf', card), e); }
+  const v = it || { name, brand: '', category: '', unit: m.units[0] || 'Nos', gst: m.gst, sale: '', purchase: '', mrp: '', low: '', hsn: '', rack: '' };
+  const units = m.units.includes(v.unit) || !v.unit ? m.units : [...m.units, v.unit];
+  const rates = m.rates.map(Number).includes(+v.gst) ? m.rates : [...m.rates, +v.gst];
+  const dl = (id, list) => `<datalist id="${id}">${list.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`;
+  const val = x => x === null || x === undefined || x === 0 && editId === 0 ? '' : esc(String(x));
   $('#pf', card).innerHTML = `<form>
-    <label class="field"><span>Product name</span><input name="name" required value="${esc(name)}"></label>
+    ${it ? `<input type="hidden" name="id" value="${it.id}"><p class="small muted" style="margin:-8px 0 10px">${esc(W('code'))} ${esc(it.part || '—')} · in stock ${qty(it.qty)} ${esc(it.unit || '')}</p>` : ''}
+    <label class="field"><span>Product name</span><input name="name" required value="${esc(v.name)}"></label>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-      <label class="field"><span>Brand</span><input name="brand" list="dlb" data-nofocus="1">${dl('dlb', m.brands)}</label>
-      <label class="field"><span>Category</span><input name="category" list="dlc" data-nofocus="1">${dl('dlc', m.categories)}</label></div>
-    <div class="field"><span>Unit</span>${chipGroup('unit', m.units.map(u => [u, u]), m.units[0] || 'Nos')}</div>
-    <div class="field"><span>GST</span>${chipGroup('gst', m.rates.map(r => [String(r), r + '%']), String(m.gst))}</div>
+      <label class="field"><span>Brand</span><input name="brand" list="dlb" value="${esc(v.brand)}" data-nofocus="1">${dl('dlb', m.brands)}</label>
+      <label class="field"><span>Category</span><input name="category" list="dlc" value="${esc(v.category)}" data-nofocus="1">${dl('dlc', m.categories)}</label></div>
+    <div class="field"><span>Unit</span>${chipGroup('unit', units.map(u => [u, u]), v.unit || units[0] || 'Nos')}</div>
+    <div class="field"><span>GST</span>${chipGroup('gst', rates.map(r => [String(r), r + '%']), String(+v.gst))}</div>
     <div style="display:grid;grid-template-columns:${m.cost ? '1fr 1fr' : '1fr'};gap:10px">
-      <label class="field"><span>Selling price (with GST)</span><input name="sale" inputmode="decimal" required data-nofocus="1"></label>
-      ${m.cost ? '<label class="field"><span>Purchase price (with GST)</span><input name="purchase" inputmode="decimal" data-nofocus="1"></label>' : ''}</div>
+      <label class="field"><span>Selling price (with GST)</span><input name="sale" inputmode="decimal" required value="${val(v.sale)}" data-nofocus="1"></label>
+      ${m.cost ? `<label class="field"><span>Purchase price (with GST)</span><input name="purchase" inputmode="decimal" value="${val(v.purchase)}" data-nofocus="1"></label>` : ''}</div>
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
-      <label class="field"><span>Stock now</span><input name="opening" inputmode="decimal" placeholder="0" data-nofocus="1"></label>
-      <label class="field"><span>Low alert at</span><input name="low" inputmode="decimal" placeholder="0" data-nofocus="1"></label>
-      <label class="field"><span>MRP</span><input name="mrp" inputmode="decimal" placeholder="—" data-nofocus="1"></label></div>
-    <label class="field"><span>HSN code (optional)</span><input name="hsn" inputmode="numeric" data-nofocus="1"></label>
-    <button class="btn" type="submit">Save product</button></form>`;
+      ${it ? `<label class="field"><span>Rack</span><input name="rack" value="${esc(v.rack)}" data-nofocus="1"></label>`
+        : '<label class="field"><span>Stock now</span><input name="opening" inputmode="decimal" placeholder="0" data-nofocus="1"></label>'}
+      <label class="field"><span>Low alert at</span><input name="low" inputmode="decimal" placeholder="0" value="${val(v.low)}" data-nofocus="1"></label>
+      <label class="field"><span>MRP</span><input name="mrp" inputmode="decimal" placeholder="—" value="${v.mrp > 0 ? esc(String(v.mrp)) : ''}" data-nofocus="1"></label></div>
+    <label class="field"><span>HSN code (optional)</span><input name="hsn" inputmode="numeric" value="${esc(v.hsn)}" data-nofocus="1"></label>
+    <button class="btn" type="submit">${editId ? 'Save changes' : 'Save product'}</button></form>`;
   wireChips(card);
-  $('input[name=name]', card).focus();
-  sheetForm(card, 'item_save', r => { toast(r.item.name + ' added · ' + r.item.part); onSaved(r.item); });
+  if (!editId) $('input[name=name]', card).focus();
+  if (editId) sheetForm(card, 'item_update', r => { toast('Saved · ' + r.part + (r.renamed ? ' · name changed on ' + r.renamed + ' old line' + (r.renamed > 1 ? 's' : '') : '')); onSaved(r); });
+  else sheetForm(card, 'item_save', r => { toast(r.item.name + ' added · ' + r.item.part); onSaved(r.item); });
 }
 
 routes.supplier = async (id, tabArg) => {
@@ -1644,6 +1742,60 @@ async function paySlipPicture(sl) {
   y += 16; rule(X, W - X, y, '#cbd5e1', true);
   y += 28; font('600', 16); text('Thank you!', W / 2, y, 'center', C.ink);
   y += 20; font('400', 11); text('Generated ' + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', '#9ca3af');
+  return P.done(y + 18);
+}
+/** Customer payment receipt: the language, then the picture (old balance → received → balance now) and the share menu. */
+function custSlipSheet(sl) { askLang(lang => custSlipIn(sl, lang)); }
+async function custSlipIn(sl, lang) {
+  let url;
+  try { picLang = lang; url = await custSlipPicture(sl); } catch (e) { return toast('Could not draw the receipt'); } finally { picLang = 'en'; }
+  const r2 = n => 'Rs. ' + Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const ta = lang === 'ta';
+  const bal = n => n > 0.5 ? (ta ? 'நிலுவை: ' : 'balance due: ') + r2(n) : n < -0.5 ? (ta ? 'முன்பணம்: ' : 'advance with us: ') + r2(n) : (ta ? 'கணக்கு முடிந்தது ✓' : 'account settled ✓');
+  const text = ta ? `அன்புள்ள ${sl.customer},\n${sl.shop.name} — பணம் பெற்ற ரசீது ${sl.no}\n${dlong(sl.date)} ${sl.time || ''}\nமுந்தைய ${bal(sl.before)}\nபெற்றது: ${r2(sl.amount)} (${sl.mode})\nஇப்போது ${bal(sl.balance)}\nநன்றி!`
+    : `Dear ${sl.customer},\n${sl.shop.name} — payment receipt ${sl.no}\n${dlong(sl.date)} ${sl.time || ''}\nOld ${bal(sl.before)}\n${sl.refund ? 'Refunded' : 'Received'}: ${r2(sl.amount)} (${sl.mode})${sl.bill_no ? ' against ' + sl.bill_no : ''}\nNow ${bal(sl.balance)}\nThank you!`;
+  const card = sheet(`<h3>${ta ? 'பணம் பெற்ற ரசீது' : 'Payment receipt'}</h3><img class="pic" src="${url}" alt="Receipt ${esc(sl.no)}">
+    <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share receipt</button></div>`);
+  $('#si', card).onclick = () => sharePicture(url, 'receipt-' + sl.no + '.png', text, sl.wa);
+}
+async function custSlipPicture(sl) {
+  const shop = sl.shop || { name: S().shop.name }, W = 560, X = 26;
+  const P = painter(W, 1000), { g, font, text, fit, wrap, rrect, rule } = P, C = { ink: '#111827', mute: '#6b7280', brand: accentHex(), red: '#dc2626', green: '#15803d' };
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, 1e5);
+  g.fillStyle = C.brand; g.fillRect(0, 0, W, 8);
+  let y = 26;
+  const logo = await loadImg(shop.logo);
+  if (logo) { const hh = 62, ww = Math.min(170, logo.width * hh / logo.height); g.drawImage(logo, (W - ww) / 2, y, ww, hh); y += hh + 6; }
+  font('800', 24); y += 26; text(fit(shop.name, W - 2 * X), W / 2, y, 'center', C.ink);
+  font('400', 13);
+  for (const l of shop.address ? wrap(shop.address, W - 2 * X, 2) : []) { y += 19; text(l, W / 2, y, 'center', C.mute); }
+  const contact = [shop.phone && tr('Ph: ') + shop.phone, shop.gstin && 'GSTIN: ' + shop.gstin].filter(Boolean).join('  ·  ');
+  if (contact) { y += 19; text(fit(contact, W - 2 * X), W / 2, y, 'center', C.mute); }
+  y += 18; rule(X, W - X, y, '#cbd5e1', true);
+  font('700', 15); y += 26; text(tr('PAYMENT RECEIPT'), W / 2, y, 'center', C.brand);
+  y += 26; font('600', 15); text(tr('No: ') + sl.no, X, y, 'left', C.ink);
+  font('400', 14); text(dlong(sl.date) + (sl.time ? ' · ' + sl.time : ''), W - X, y, 'right', C.mute);
+  y += 22; font('600', 15); text(fit(tr('From: ') + sl.customer, W - 2 * X - (sl.phone ? 150 : 0)), X, y, 'left', C.ink);
+  if (sl.phone) { font('400', 14); text(sl.phone, W - X, y, 'right', C.mute); }
+  const kv = (l, v, color = C.ink, bold) => { y += 26; font(bold ? '700' : '400', 15); text(l, X, y, 'left', bold ? C.ink : C.mute); font(bold ? '700' : '600', 15); text(fit(v, W - 2 * X - 170), W - X, y, 'right', color); };
+  y += 6;
+  if (sl.before > 0.5) kv(tr('Old balance'), picMoney(sl.before, 2), C.red);
+  else if (sl.before < -0.5) kv(tr('Old advance'), picMoney(-sl.before, 2), C.green);
+  else kv(tr('Old balance'), picMoney(0, 2));
+  y += 14; rrect(X, y, W - 2 * X, 64, 12, C.brand);
+  font('700', 17); text(tr(sl.refund ? 'AMOUNT REFUNDED' : 'AMOUNT RECEIVED'), X + 18, y + 39, 'left', '#fff');
+  font('800', 28); text(picMoney(sl.amount, 2), W - X - 18, y + 42, 'right', '#fff');
+  y += 66;
+  kv(tr('Paid by'), sl.mode || 'Cash');
+  if (sl.bill_no) kv(tr('Against bill'), sl.bill_no);
+  if (sl.note && sl.note !== 'Against ' + sl.bill_no) kv(tr('Note'), sl.note);
+  y += 10; rule(X, W - X, y);
+  if (sl.balance > 0.5) kv(tr('Balance now'), picMoney(sl.balance, 2), C.red, true);
+  else if (sl.balance < -0.5) kv(tr('Advance now'), picMoney(-sl.balance, 2), C.green, true);
+  else kv(tr('Account'), tr('Settled ✓'), C.green, true);
+  y += 16; rule(X, W - X, y, '#cbd5e1', true);
+  y += 28; font('600', 16); text(tr('Thank you!'), W / 2, y, 'center', C.ink);
+  y += 20; font('400', 11); text(tr('Generated ') + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', '#9ca3af');
   return P.done(y + 18);
 }
 function lastSix(list) {
@@ -1904,7 +2056,8 @@ routes.bill = async (kind, opt) => {
         <div class="kv total"><span>Total Amount</span><span class="num">${inr(t.total)}</span></div>
         ${type === 'gst' ? '<p class="small muted" style="margin:4px 0 0">Rates include GST</p>' : ''}</div>
       <div class="card"><div class="field"><span>Payment</span>${chipGroup('mode', start.modes.map(m => [m, m === 'Bank Transfer' ? 'Bank' : m]), B.mode)}</div>
-        ${B.mode === 'Credit' ? `<p class="small muted" style="margin:0">Nothing paid now · ${inr(t.total)} goes to the customer's dues.</p>`
+        ${B.mode === 'Credit' ? `<p class="small muted" style="margin:0">${B.cust?.balance < -0.5 ? `Taken from the advance ${inr(-B.cust.balance)}${t.total > -B.cust.balance + 0.5 ? ` · ${inr(t.total + B.cust.balance)} goes to the customer's dues` : ` · ${inr(-B.cust.balance - t.total)} advance left`}.`
+          : `Nothing paid now · ${inr(t.total)} goes to the customer's dues.`}</p>`
           : `<label class="field" style="margin:0"><span>Amount paid now</span><input id="paid" inputmode="decimal" placeholder="${t.total}" value="${esc(B.paid)}"></label>`}
         <label class="field" style="margin:12px 0 0"><span>Note on the bill (optional)</span><input id="notes" value="${esc(B.notes)}"></label></div>` : ''}
       <div class="billbar"><button class="btn light" id="draft"${B.lines.length ? '' : ' disabled'}>${ic('draft')}Save draft</button>
@@ -2019,8 +2172,8 @@ routes.bill = async (kind, opt) => {
         const r = await api('customers', { q, sort: 'name' });
         el.innerHTML = r.rows.length ? `<div class="list" style="box-shadow:none;margin:8px 0 0">${r.rows.slice(0, 60).map((c, i) => `<button class="row" data-i="${i}" style="padding-left:2px;padding-right:2px"><span class="av">${esc(initials(c.name))}</span>
           <span class="grow"><div class="t">${esc(c.name)}</div><div class="d">${esc(c.phone || '')}${c.type === 'dealer' ? ' · ' + esc(W('dealer')) : ''}</div></span>
-          ${c.balance > 0.5 ? `<span class="small due num">due ${inr(c.balance)}</span>` : ''}</button>`).join('')}</div>` : '<div class="empty">No customer found</div>';
-        el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const c = r.rows[+b.dataset.i]; setCust({ id: c.id, name: c.name, type: c.type, state: c.state || '' }); });
+          ${c.balance > 0.5 ? `<span class="small due num">due ${inr(c.balance)}</span>` : c.balance < -0.5 ? `<span class="small adv num">advance ${inr(-c.balance)}</span>` : ''}</button>`).join('')}</div>` : '<div class="empty">No customer found</div>';
+        el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const c = r.rows[+b.dataset.i]; setCust({ id: c.id, name: c.name, type: c.type, state: c.state || '', balance: c.balance }); });
       } catch (e) { showError(el, e, () => load(q)); }
     };
     $('#cq', card).oninput = debounce(e => load(e.target.value.trim()));
@@ -2030,6 +2183,7 @@ routes.bill = async (kind, opt) => {
     const was = B.cust?.type || 'retail';
     B.cust = c;
     await closeSheet();
+    if (c && c.balance < -0.5 && B.mode !== 'Credit') { B.mode = 'Credit'; toast('Advance ' + inr(-c.balance) + ' · this bill is taken from it'); }   // not paid in cash again
     if (B.lines.length && (c?.type || 'retail') !== was) {   // dealer / retail prices differ: price the bill again
       try {
         const r = await api('bill_items', { ids: B.lines.map(l => l.item_id).join(','), ctype: c?.type });
@@ -2059,7 +2213,8 @@ routes.bill = async (kind, opt) => {
     main.innerHTML = `<div class="card saved">${ic('check', 'big')}<h2>${r.receipt ? 'Receipt' : 'Bill'} ${esc(r.no)} saved</h2>
         <div class="v">${inr(r.total)}</div>
         <div class="sums"><div class="kv"><span>Total paid</span><span>${inr2(r.paid)}</span></div>
-          <div class="kv"><span>Pending amount</span><span class="${due > 0.5 ? 'due' : ''}">${inr2(due)}</span></div>
+          <div class="kv"><span>This bill due</span><span class="${due > 0.5 ? 'due' : ''}">${inr2(due)}</span></div>
+          ${r.balance !== null && r.balance !== undefined && Math.abs(r.balance - due) > 0.5 ? `<div class="kv"><span>${r.balance - due < 0 ? 'Previous advance' : 'Previous balance'}</span><span class="${r.balance - due > 0.5 ? 'due' : ''}">${inr2(Math.abs(r.balance - due))}</span></div>` : ''}
           ${r.balance !== null && r.balance !== undefined ? `<div class="kv b"><span>${r.balance < -0.5 ? 'Advance with us' : 'Balance amount (all bills)'}</span><span class="${r.balance > 0.5 ? 'due' : ''}">${inr2(Math.abs(r.balance))}</span></div>` : ''}</div>
         ${r.notes.map(n => `<div class="err" style="text-align:left">${esc(n)}</div>`).join('')}</div>
       ${can('bills.view') ? `<div class="acts">
@@ -2280,7 +2435,8 @@ routes.billview = async (id) => {
       ${Math.abs(b.round) > 0.004 ? `<div class="kv"><span>Round off</span><span>${(b.round > 0 ? '+' : '−') + inr2(Math.abs(b.round))}</span></div>` : ''}
       <div class="kv total"><span>Total</span><span>${inr2(b.total)}</span></div>
       <div class="kv"><span>Total paid${b.mode && b.mode !== 'Credit' ? ' · ' + esc(b.mode === 'Bank Transfer' ? 'Bank' : b.mode) : ''}</span><span>${inr2(b.paid)}</span></div>
-      <div class="kv"><span>Pending amount</span><span class="${b.due > 0.5 ? 'due' : ''}">${inr2(b.due)}</span></div>
+      <div class="kv"><span>This bill due</span><span class="${b.due > 0.5 ? 'due' : ''}">${inr2(b.due)}</span></div>
+      ${b.balance !== null && b.balance !== undefined && Math.abs(b.balance - b.due) > 0.5 ? `<div class="kv"><span>${b.balance - b.due < 0 ? 'Previous advance' : 'Previous balance'}</span><span class="${b.balance - b.due > 0.5 ? 'due' : ''}">${inr2(Math.abs(b.balance - b.due))}</span></div>` : ''}
       ${b.balance !== null ? `<div class="kv b"><span>${b.balance < -0.5 ? 'Advance with us' : 'Balance amount (all bills)'}</span><span class="${b.balance > 0.5 ? 'due' : ''}">${inr2(Math.abs(b.balance))}</span></div>` : ''}
       ${r.payments.length ? `<h2 style="margin-top:12px">Payments after the bill</h2>${r.payments.map(p => `<div class="kv"><span>${dmy(p.date)} · ${esc(p.mode)}${p.note ? ' · ' + esc(p.note) : ''}</span><span>${inr2(p.amount)}</span></div>`).join('')}` : ''}
       ${b.notes ? `<p class="small muted" style="margin:8px 0 0">${esc(b.notes)}</p>` : ''}</div>`;
@@ -2335,6 +2491,7 @@ try { const o = nativeHas('takeOpen') ? window.BilloraNative.takeOpen() : ''; if
 route();
 if (S() && S().token) refreshMe();
 syncBrief();   // keeps the native alarm in step (also after an update of the app)
+if (S() && S().token) setTimeout(() => syncAlarms(), 3000);   // reminders with a time: ring on this phone
 if (notify.on && nativeHas('askNotify') && !window.BilloraNative.notifyAllowed() && !store.get('notifyAsked', false) && shops.some(x => x.token)) {
   store.set('notifyAsked', true); setTimeout(() => window.BilloraNative.askNotify(), 1500);
 }

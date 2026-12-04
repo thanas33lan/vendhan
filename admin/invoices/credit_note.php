@@ -125,13 +125,14 @@ if (($billNo = trim((string) get('bill'))) !== '') {
 }
 $invId = (int) get('invoice_id');
 $inv = $invId ? one("SELECT * FROM invoices WHERE id = ?", [$invId]) : null;
+party_guard_bill($inv ?: null);
 if ($invId && !$inv) { flash('Bill not found', 'danger'); redirect('admin/invoices/credit_notes.php'); }
 $cid = $inv ? (int) $inv['customer_id'] : (int) get('customer_id');
 $cust = $cid ? one("SELECT * FROM customers WHERE id = ?", [$cid]) : null;
 $walkin = !$inv && !$cust && get('walkin');
 $left = $inv ? invoice_returnable($invId) : [];
 $recent = !$inv && $cust ? all("SELECT id, invoice_no, invoice_date, total FROM invoices WHERE customer_id = ? ORDER BY invoice_date DESC, id DESC LIMIT 40", [$cid]) : [];
-$customers = !$inv && !$cust ? all("SELECT id, name, phone FROM customers WHERE active = 1 ORDER BY name LIMIT 3000") : [];
+$customers = !$inv && !$cust ? all("SELECT id, name, phone FROM customers WHERE active = 1 AND " . party_sql('customer', 'id') . " ORDER BY name LIMIT 3000") : [];
 $snItems = serials_ready() ? array_column(all("SELECT id FROM items WHERE has_serial = 1"), 'id', 'id') : [];
 $gstOn = $inv ? $inv['invoice_type'] === 'gst' : true;
 $canAccount = (bool) $cid;

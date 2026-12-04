@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../includes/party_files.php';   // photos of old rec
 
 $id = (int) get('id');
 need($id ? 'suppliers.edit' : 'suppliers.create');
+if ($id) party_guard('supplier', $id);
 $s  = $id ? one("SELECT * FROM suppliers WHERE id = ?", [$id]) : null;
 if ($id && !$s) { flash('Supplier not found', 'danger'); redirect('admin/suppliers/index.php'); }
 
@@ -25,7 +26,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     elseif ($data['gstin'] && $own !== '' && norm_key_gstin($data['gstin']) === $own) flash('GSTIN ' . e($data['gstin']) . ' is your own shop\'s GSTIN, not the supplier\'s. Enter the supplier\'s GSTIN or leave it empty.', 'danger');
     else {
         if ($id) { update('suppliers', $data, 'id = :id', ['id' => $id]); flash('Supplier updated.'); }
-        else { $id = insert('suppliers', $data); flash('Supplier added.'); }
+        else { $id = insert('suppliers', $data); party_map_new('supplier', $id); flash('Supplier added.'); }
+        if (post('party_users_sent') && can('settings.users')) party_set_users('supplier', (int) $id, (array) ($_POST['party_users'] ?? []));   // V047
         $gone = party_files_delete('supplier', $id, (array) post('remove_file', []));
         [$added, $bad] = party_files_save_upload('supplier', $id, 'opening_files', (int) $U['id']);
         if ($added || $gone) flash(($added ? $added . ' photo' . ($added > 1 ? 's' : '') . ' of old records added. ' : '') . ($gone ? $gone . ' removed.' : ''), 'info');
@@ -53,6 +55,11 @@ $v = fn($k, $d = '') => e($s[$k] ?? $d);
       <?= party_files_input_html('supplier', (int) $id) ?></div>
     <div class="col-12"><label class="form-label">Address</label><textarea class="form-control" name="address" rows="2"><?= $v('address') ?></textarea></div>
   </div>
+<?php $psUsers = can('settings.users') ? party_scoped_users() : []; if ($psUsers): $psOn = array_flip($s ? party_users_of('supplier', (int) $s['id']) : []); ?>
+  <div class="mb-3"><label class="form-label">Logins that see this supplier <small class="text-muted">(logins limited to their own customers &amp; suppliers)</small></label>
+    <select class="form-select js-search" name="party_users[]" multiple data-placeholder="Pick logins"><?php foreach ($psUsers as $pu): ?><option value="<?= $pu['id'] ?>" <?= isset($psOn[(int) $pu['id']]) ? 'selected' : '' ?>><?= e($pu['name']) ?> (<?= e($pu['username']) ?>)</option><?php endforeach; ?></select>
+    <input type="hidden" name="party_users_sent" value="1"></div>
+  <?php endif; ?>
   <hr><button class="btn btn-primary">Save</button>
   <a href="<?= url('admin/suppliers/index.php') ?>" class="btn btn-light">Cancel</a>
 </div></form>

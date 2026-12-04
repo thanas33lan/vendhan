@@ -16,6 +16,7 @@ need_page();   // role privilege for this page (permissions.pages)
 
 $id = (int) get('id');
 $inv = one("SELECT * FROM invoices WHERE id = ?", [$id]);
+party_guard_bill($inv ?: null);
 if (!$inv) {
     http_response_code(404);
     error_page(404, 'Bill not found', 'It may have been deleted or cancelled, or the link is old.', [['Go back', 'back', true], ['Dashboard', url('admin/')]]);

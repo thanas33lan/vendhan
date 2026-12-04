@@ -291,6 +291,7 @@ function makeSearchable(sel) {
   if (!window.TomSelect || sel.tomselect) return;
   new TomSelect(sel, {
     allowEmptyOption: true,          // keep "Walk-in / New", "General / On account" etc. selectable
+    plugins: sel.multiple ? ['remove_button'] : [],   // pick many (Settings → Users → customers / suppliers): × on each
     maxOptions: null,                // show every match, not just the first 50
     // data-create="supplier": a name not in the list can be added — sent as "new:<name>", the server creates it
     create: sel.dataset.create ? input => ({ value: 'new:' + input.trim(), text: input.trim() + ' (new ' + sel.dataset.create + ')' }) : false,

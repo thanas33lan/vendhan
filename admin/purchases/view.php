@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../includes/stock_ops.php';
 
 $id = (int) get('id');
 $p  = one("SELECT p.*, s.name sup, s.phone sup_phone FROM purchases p JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = ?", [$id]);
+party_guard_purchase($p ?: null);
 if (!$p) { flash('Purchase not found', 'danger'); redirect('admin/purchases/index.php'); }
 $items = all("SELECT * FROM purchase_items WHERE purchase_id = ?", [$id]);
 $returns = all("SELECT * FROM purchase_returns WHERE purchase_id = ? ORDER BY return_date DESC, id DESC", [$id]);   // newest first

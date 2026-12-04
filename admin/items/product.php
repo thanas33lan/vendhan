@@ -47,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($sname !== '') {
             $found = scalar("SELECT id FROM suppliers WHERE UPPER(TRIM(name)) = UPPER(?) ORDER BY active DESC, id LIMIT 1", [$sname]);
             if ($found) $common['supplier_id'] = (int) $found;
-            elseif (can('suppliers.create')) $common['supplier_id'] = insert('suppliers', ['name' => $sname]);
+            elseif (can('suppliers.create')) { $common['supplier_id'] = insert('suppliers', ['name' => $sname]); party_map_new('supplier', (int) $common['supplier_id']); }
             else $errors[] = 'You are not allowed to add suppliers — pick one from the list.';
         }
     } elseif ((int) $sup) {
@@ -143,7 +143,7 @@ if (!$sizes) $sizes = [['id' => 0, 'pack_size' => '', 'unit' => 'Pkt', 'active' 
 $units = biz_units();
 foreach (all("SELECT DISTINCT unit FROM items WHERE unit <> '' ORDER BY unit") as $u) if (!in_array($u['unit'], $units, true)) $units[] = $u['unit'];
 $supId = (int) ($head['supplier_id'] ?? 0);
-$suppliers = all("SELECT id, name, phone FROM suppliers WHERE active = 1 OR id = ? ORDER BY name", [$supId]);
+$suppliers = all("SELECT id, name, phone FROM suppliers WHERE ((active = 1 AND " . party_sql('supplier', 'id') . ") OR id = ?) ORDER BY name", [$supId]);
 $cats = array_values(array_unique(array_merge(array_column(all("SELECT DISTINCT category FROM items WHERE category <> '' ORDER BY category"), 'category'), GROCERY_CATEGORIES)));
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">

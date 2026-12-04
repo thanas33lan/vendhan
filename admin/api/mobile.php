@@ -382,12 +382,14 @@ try {
     case 'pdf_link':
         $what = in('w') === 'stmt' ? 'stmt' : 'bill';
         mobile_need($what === 'stmt' ? 'customers.view' : 'bills.view');
+        if ($what === 'stmt') party_guard('customer', (int) in('id')); else party_guard_bill(one("SELECT * FROM invoices WHERE id = ?", [(int) in('id')]) ?: null);
         out(['ok' => true, 'url' => pdf_url($what, (int) in('id'), (int) $U['tid'], clean_date(in('from')), clean_date(in('to')), in('fmt') === 'receipt', (string) in('lang'))]);
 
     case 'bill_share':   // a bill / receipt to send on WhatsApp: PDF link (the app attaches the file), message and phone
         mobile_need('bills.view');
         $inv = one("SELECT * FROM invoices WHERE id = ?", [(int) in('id')]);
         if (!$inv) fail('Bill not found.', 404);
+        party_guard_bill($inv);
         require_once APP_ROOT . '/includes/day_bill.php';
         $receipt = in('fmt') === 'receipt';
         $paid = invoice_paid_total((int) $inv['id']);
@@ -406,7 +408,8 @@ try {
                       ($receipt ? 'ரசீது' : 'பில்') . ' ' . $inv['invoice_no'] . ' · ' . date('d-M-Y', strtotime($inv['invoice_date'])),
                       'பில் தொகை: ' . $rs($inv['total']),
                       'செலுத்தியது: ' . $rs($paid),
-                      'நிலுவைத் தொகை: ' . $rs($due)];
+                      'இந்த பில் நிலுவை: ' . $rs($due)];
+            if ($bal !== null && abs($bal - $due) > 0.5) $lines[] = ($bal - $due < 0 ? 'முந்தைய முன்பணம்: ' : 'முந்தைய நிலுவை: ') . $rs(abs($bal - $due));
             if ($bal !== null) $lines[] = ($bal < -0.009 ? 'எங்களிடம் முன்பணம்: ' : 'மொத்த நிலுவை (அனைத்து பில்கள்): ') . $rs(abs($bal));
         } else {
             $lines = [($walkin ? 'Dear Customer' : 'Dear ' . $inv['customer_name']) . ',',
@@ -414,7 +417,8 @@ try {
                       ($receipt ? 'Receipt' : 'Bill') . ' ' . $inv['invoice_no'] . ' · ' . date('d-M-Y', strtotime($inv['invoice_date'])),
                       'Bill total: ' . $rs($inv['total']),
                       'Total paid: ' . $rs($paid),
-                      'Pending amount: ' . $rs($due)];
+                      'This bill due: ' . $rs($due)];
+            if ($bal !== null && abs($bal - $due) > 0.5) $lines[] = ($bal - $due < 0 ? 'Previous advance: ' : 'Previous balance: ') . $rs(abs($bal - $due));
             if ($bal !== null) $lines[] = ($bal < -0.009 ? 'Advance with us: ' : 'Balance amount (all bills): ') . $rs(abs($bal));
         }
         out(['ok' => true, 'lang' => $lang, 'url' => pdf_url('bill', (int) $inv['id'], (int) $U['tid'], '', '', $receipt, $lang),
@@ -426,6 +430,7 @@ try {
         mobile_need('bills.view');
         $inv = one("SELECT * FROM invoices WHERE id = ?", [(int) in('id')]);
         if (!$inv) fail('Bill not found.', 404);
+        party_guard_bill($inv);
         require_once APP_ROOT . '/includes/day_bill.php';
         $paid = invoice_paid_total((int) $inv['id']);
         $cid = (int) $inv['customer_id'];
@@ -491,13 +496,13 @@ try {
         };
         if (can('dashboard.view') || can('bills.view')) {
             $d['sales'] = [
-                'today'  => fnum(scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE account_only = 0 AND invoice_date = CURDATE()")),
-                'bills_today' => (int) scalar("SELECT COUNT(*) FROM invoices WHERE account_only = 0 AND invoice_date = CURDATE()"),
-                'month'  => fnum(scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE account_only = 0 AND invoice_date >= ?", [date('Y-m-01')])),
-                'chart'  => $series("SELECT DATE_FORMAT(invoice_date,'%Y-%m') ym, SUM(total) v FROM invoices WHERE account_only = 0 AND invoice_date >= ? GROUP BY ym"),
+                'today'  => fnum(scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE account_only = 0 AND " . party_bill_sql() . " AND invoice_date = CURDATE()")),
+                'bills_today' => (int) scalar("SELECT COUNT(*) FROM invoices WHERE account_only = 0 AND " . party_bill_sql() . " AND invoice_date = CURDATE()"),
+                'month'  => fnum(scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE account_only = 0 AND " . party_bill_sql() . " AND invoice_date >= ?", [date('Y-m-01')])),
+                'chart'  => $series("SELECT DATE_FORMAT(invoice_date,'%Y-%m') ym, SUM(total) v FROM invoices WHERE account_only = 0 AND " . party_bill_sql() . " AND invoice_date >= ? GROUP BY ym"),
                 'collected' => $series("SELECT ym, SUM(v) v FROM (
-                        SELECT DATE_FORMAT(paid_on,'%Y-%m') ym, amount v FROM customer_payments WHERE account_only = 0 AND amount > 0 AND paid_on >= ?
-                        UNION ALL SELECT DATE_FORMAT(invoice_date,'%Y-%m'), paid_amount FROM invoices WHERE account_only = 0 AND invoice_date >= ?) x GROUP BY ym", 2),
+                        SELECT DATE_FORMAT(paid_on,'%Y-%m') ym, amount v FROM customer_payments WHERE account_only = 0 AND " . party_sql('customer', 'customer_id') . " AND amount > 0 AND paid_on >= ?
+                        UNION ALL SELECT DATE_FORMAT(invoice_date,'%Y-%m'), paid_amount FROM invoices WHERE account_only = 0 AND " . party_bill_sql() . " AND invoice_date >= ?) x GROUP BY ym", 2),
             ];
         }
         if (can('customers.view')) {
@@ -510,11 +515,11 @@ try {
         }
         if (can('purchases.view')) {
             $d['purchases'] = [
-                'month' => fnum(scalar("SELECT COALESCE(SUM(total),0) FROM purchases WHERE bill_date >= ?", [date('Y-m-01')])),
-                'chart' => $series("SELECT DATE_FORMAT(bill_date,'%Y-%m') ym, SUM(total) v FROM purchases WHERE bill_date >= ? GROUP BY ym"),
+                'month' => fnum(scalar("SELECT COALESCE(SUM(total),0) FROM purchases WHERE " . party_purchase_sql() . " AND bill_date >= ?", [date('Y-m-01')])),
+                'chart' => $series("SELECT DATE_FORMAT(bill_date,'%Y-%m') ym, SUM(total) v FROM purchases WHERE " . party_purchase_sql() . " AND bill_date >= ? GROUP BY ym"),
                 'suppliers' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'v' => fnum($r['v'])],
                     all("SELECT s.id, s.name, SUM(p.total) v FROM purchases p JOIN suppliers s ON s.id = p.supplier_id
-                         WHERE p.bill_date >= ? GROUP BY s.id, s.name ORDER BY v DESC LIMIT 5", [$first])),
+                         WHERE p.bill_date >= ? AND " . party_purchase_sql('p.') . " GROUP BY s.id, s.name ORDER BY v DESC LIMIT 5", [$first])),
             ];
         }
         if (can('items.view')) $d['stock'] = stock_counts();
@@ -561,14 +566,16 @@ try {
     case 'ledger':
         mobile_need('customers.view');
         $from = clean_date(in('from')); $to = clean_date(in('to'));
+        party_guard('customer', (int) in('id'));
         $L = customer_ledger((int) in('id'), $from, $to);
         out(['ok' => true, 'from' => $from, 'to' => $to, 'opening' => $L['opening'], 'debit' => $L['debit'], 'credit' => $L['credit'], 'closing' => $L['closing'],
-             'rows' => array_map(fn($r) => ['date' => $r['date'], 'type' => $r['type'], 'ref' => $r['ref'], 'text' => $r['particulars'],
+             'rows' => array_map(fn($r) => ['date' => $r['date'], 'type' => $r['type'], 'id' => $r['id'], 'ref' => $r['ref'], 'text' => $r['particulars'],
                                             'invoice_id' => $r['invoice_id'], 'debit' => fnum($r['debit']), 'credit' => fnum($r['credit']), 'balance' => fnum($r['balance'])], $L['rows'])]);
 
     case 'timeline':   // the WhatsApp statement picture (same as the website's due reminder): pending, each day's sales and payments, balance
         mobile_need('customers.view');
         $id = (int) in('id');
+        party_guard('customer', $id);
         $c = one("SELECT id, name, phone, whatsapp FROM customers WHERE id = ?", [$id]);
         if (!$c) fail('Customer not found.', 404);
         $to = clean_date(in('to')) ?: today();
@@ -584,6 +591,7 @@ try {
     case 'customer_save':
         $id = (int) in('id');
         mobile_need($id ? 'customers.edit' : 'customers.create');
+        if ($id) party_guard('customer', $id);
         $old = $id ? one("SELECT * FROM customers WHERE id = ?", [$id]) : null;
         if ($id && !$old) fail('Customer not found.', 404);
         $name = trim((string) in('name'));
@@ -593,7 +601,9 @@ try {
         $phone = trim((string) in('phone')) ?: null;
         // only the fields the app shows; everything else (vehicles, legal name, day bill …) stays as the web set it
         $data = ['name' => $name, 'customer_type' => $type, 'phone' => $phone, 'gstin' => $gstin,
-                 'address' => trim((string) in('address')) ?: null, 'opening_balance' => num(in('opening_balance'))];
+                 'address' => trim((string) in('address')) ?: null,
+                 // app 1.12.1+: amount + ob_kind owe / adv (an advance is kept as a minus balance); older apps send the signed number
+                 'opening_balance' => in('ob_kind') === 'adv' ? -abs(num(in('opening_balance'))) : (in('ob_kind') === 'owe' ? abs(num(in('opening_balance'))) : num(in('opening_balance')))];
         if ($old) foreach (['customer_type' => 'type', 'phone' => 'phone', 'gstin' => 'gstin', 'address' => 'address', 'opening_balance' => 'opening_balance'] as $col => $k) {
             if (in($k, null) === null) $data[$col] = $old[$col];   // not sent: keep what is there
         }
@@ -613,6 +623,7 @@ try {
             catch (Throwable $e) { db()->rollBack(); throw $e; }
         } else {
             $id = insert('customers', $data + ['active' => 1]);
+            party_map_new('customer', (int) $id);
         }
         $warn = '';   // shop photo: a picture the app already shrank, as a data URL; the customer is saved even if it fails
         if (in('photo_remove')) party_shop_photo_delete('customer', $id);
@@ -625,6 +636,7 @@ try {
     case 'payment':
         mobile_need('payments.receive');
         $id = (int) in('customer_id');
+        party_guard('customer', $id);
         if (!one("SELECT id FROM customers WHERE id = ?", [$id])) fail('Customer not found.', 404);
         $amt = num(in('amount'));
         if ($amt <= 0) fail('Enter the amount received.');
@@ -636,7 +648,15 @@ try {
         $pid = insert('customer_payments', ['customer_id' => $id, 'invoice_id' => $invId, 'amount' => $amt, 'mode' => $mode, 'paid_on' => $paidOn,
             'note' => mb_substr(trim((string) in('note')), 0, 255) ?: null, 'created_by' => $U['id'], 'created_at' => $paidOn . ' ' . date('H:i:s')]);
         if ($invId) { refresh_invoice_status($invId); q("UPDATE invoices SET updated_at = NOW() WHERE id = ?", [$invId]); }
-        out(['ok' => true, 'id' => $pid, 'balance' => customer_balance($id)]);
+        $slip = customer_payment_slip((int) $pid);   // the receipt picture: old balance, received, balance now
+        out(['ok' => true, 'id' => $pid, 'balance' => customer_balance($id), 'slip' => $slip ? $slip + ['shop' => share_shop()] : null]);
+
+    case 'customer_slip':   // the receipt of an earlier payment (from the customer's ledger)
+        mobile_need('customers.view');
+        $slip = customer_payment_slip((int) in('id'));
+        if (!$slip) fail('Payment not found.', 404);
+        party_guard('customer', $slip['customer_id']);
+        out(['ok' => true, 'slip' => $slip + ['shop' => share_shop()]]);
 
     // ------------------------------------------------------------------------- billing (new GST / cash bill)
     case 'bill_start':   // what the new-bill screen needs: the walk-in customer, the shop's state, recent bills
@@ -649,7 +669,7 @@ try {
              'gstin' => (string) setting('company_gstin', ''), 'modes' => ['Cash', 'UPI', 'Card', 'Bank Transfer', 'Credit'],
              'recent' => can('bills.view') ? array_map(fn($b) => ['id' => (int) $b['id'], 'no' => $b['invoice_no'], 'date' => $b['invoice_date'], 'type' => $b['invoice_type'],
                     'customer' => $b['customer_name'], 'total' => fnum($b['total']), 'status' => $b['status']],
-                all("SELECT id, invoice_no, invoice_date, invoice_type, customer_name, total, status FROM invoices WHERE account_only = 0 ORDER BY id DESC LIMIT 30")) : []]);
+                all("SELECT id, invoice_no, invoice_date, invoice_type, customer_name, total, status FROM invoices WHERE account_only = 0 AND " . party_bill_sql() . " ORDER BY id DESC LIMIT 30")) : []]);
 
     case 'bill_items':   // product search for a bill: price for this customer's type, including GST
         mobile_need('bills.create');
@@ -690,6 +710,7 @@ try {
         }
         if (!$lines) fail('Add at least one product.');
         $custId = (int) in('customer_id') ?: null;
+        if ($custId) party_guard('customer', $custId);
         $c = $custId ? one("SELECT * FROM customers WHERE id = ?", [$custId]) : null;
         if ($custId && !$c) fail('Customer not found.', 404);
         $custName = $c ? $c['name'] : (mb_substr(trim((string) in('customer_name')), 0, 150) ?: 'Walk-in');
@@ -768,6 +789,7 @@ try {
         if (!can('suppliers.view')) mobile_need('purchases.view');
         require_once APP_ROOT . '/includes/stock_ops.php';
         $from = clean_date(in('from')); $to = clean_date(in('to'));
+        party_guard('supplier', (int) in('id'));
         try { $L = supplier_ledger((int) in('id'), $from, $to); } catch (RuntimeException $e) { fail('Supplier not found.', 404); }
         out(['ok' => true, 'from' => $from, 'to' => $to, 'opening' => $L['opening'], 'debit' => $L['debit'], 'credit' => $L['credit'], 'closing' => $L['closing'],
              'rows' => array_map(fn($r) => ['date' => $r['date'], 'type' => $r['type'], 'id' => $r['id'], 'ref' => $r['ref'], 'text' => $r['particulars'],
@@ -776,6 +798,7 @@ try {
     case 'supplier_payment':   // money given to the supplier (or, direction=in, money the supplier gave us) — same as the website's Supplier → Payment
         mobile_need('suppliers.pay');
         $sid = (int) in('supplier_id');
+        party_guard('supplier', $sid);
         if (!one("SELECT id FROM suppliers WHERE id = ?", [$sid])) fail('Supplier not found.', 404);
         $amt = round(num(in('amount')), 2);
         if ($amt <= 0) fail('Enter the amount.');
@@ -799,14 +822,15 @@ try {
         mobile_need('suppliers.pay');
         $slip = supplier_slip((int) in('id'));
         if (!$slip) fail('Payment not found.', 404);
+        party_guard('supplier', (int) scalar("SELECT supplier_id FROM supplier_payments WHERE id = ?", [(int) in('id')]));
         out(['ok' => true, 'slip' => $slip]);
 
     case 'phone_check':   // a phone number picked from contacts / typed in a new customer or supplier: who already has it
         $ph = substr(preg_replace('/\D+/', '', (string) in('phone')), -10);
         if (strlen($ph) < 10) out(['ok' => true, 'customers' => [], 'suppliers' => []]);
         $norm = fn($col) => "RIGHT(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE($col, ' ', ''), '-', ''), '+', ''), '(', ''), ')', ''), 10)";
-        $cus = can('customers.view') ? all("SELECT id, name, phone FROM customers WHERE active = 1 AND ({$norm('phone')} = ? OR {$norm('whatsapp')} = ?) ORDER BY id LIMIT 5", [$ph, $ph]) : [];
-        $sup = can('suppliers.view') || can('purchases.view') ? all("SELECT id, name, phone FROM suppliers WHERE active = 1 AND {$norm('phone')} = ? ORDER BY id LIMIT 5", [$ph]) : [];
+        $cus = can('customers.view') ? all("SELECT id, name, phone FROM customers WHERE active = 1 AND " . party_sql('customer', 'id') . " AND ({$norm('phone')} = ? OR {$norm('whatsapp')} = ?) ORDER BY id LIMIT 5", [$ph, $ph]) : [];
+        $sup = can('suppliers.view') || can('purchases.view') ? all("SELECT id, name, phone FROM suppliers WHERE active = 1 AND " . party_sql('supplier', 'id') . " AND {$norm('phone')} = ? ORDER BY id LIMIT 5", [$ph]) : [];
         $map = fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'phone' => $r['phone']];
         out(['ok' => true, 'customers' => array_map($map, $cus), 'suppliers' => array_map($map, $sup)]);
 
@@ -814,6 +838,7 @@ try {
         mobile_need('purchases.view');
         $p = one("SELECT p.*, s.name supplier FROM purchases p LEFT JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = ?", [(int) in('id')]);
         if (!$p) fail('Purchase not found.', 404);
+        party_guard_purchase($p);
         require_once APP_ROOT . '/includes/purchase.php';
         $canEdit = can('purchases.create') && can('purchases.edit');
         $cost = can('items.cost') || $canEdit;   // editing needs the rates
@@ -834,6 +859,8 @@ try {
         if (!isset(DELREQ_KINDS[$kind])) fail('This can\'t be deleted from the app.');
         if (!delreq_ready()) fail('Ask the shop to update the website first (delete requests).');
         mobile_need(DELREQ_KINDS[$kind][2]);
+        if ($kind === 'customer' || $kind === 'supplier') party_guard($kind, $rid);
+        if ($kind === 'purchase') party_guard_purchase(one("SELECT * FROM purchases WHERE id = ?", [$rid]) ?: null);
         try {
             if ($a === 'delete_request') delreq_create($kind, $rid, (int) $U['id'], (string) in('reason'), 'app');
             else delreq_cancel($kind, $rid);
@@ -848,6 +875,7 @@ try {
         $pid = (int) in('id');
         $p = one("SELECT * FROM purchases WHERE id = ?", [$pid]);
         if (!$p) fail('Purchase not found.', 404);
+        party_guard_purchase($p);
         if ($a === 'purchase_delete') {   // apps before 1.12 still call this: it only asks now (reviewed on the website)
             require_once APP_ROOT . '/includes/delete_requests.php';
             if (delreq_ready()) { delreq_create('purchase', $pid, (int) $U['id']); fail('Sent for review: the delete is confirmed on the website. The bill stays until then.'); }
@@ -889,6 +917,7 @@ try {
         $sid = insert('suppliers', ['name' => mb_substr($name, 0, 150), 'phone' => mb_substr(trim((string) in('phone')), 0, 30) ?: null, 'gstin' => $gstin,
             'state_code' => $gstin && ctype_digit(substr($gstin, 0, 2)) ? substr($gstin, 0, 2) : null,
             'address' => trim((string) in('address')) ?: null, 'opening_balance' => num(in('opening_balance')), 'active' => 1]);
+        party_map_new('supplier', (int) $sid);
         out(['ok' => true, 'id' => (int) $sid, 'name' => $name]);
 
     case 'purchase_items':   // product search for a purchase: last purchase rate (before GST) and GST %
@@ -906,6 +935,7 @@ try {
         require_once APP_ROOT . '/includes/purchase.php';
         $supId = (int) in('supplier_id');
         if (!$supId || !one("SELECT id FROM suppliers WHERE id = ?", [$supId])) fail('Choose the supplier.');
+        party_guard('supplier', $supId);
         $lines = [];
         foreach ((array) in('lines', []) as $l) {
             $it = one("SELECT * FROM items WHERE id = ?", [(int) ($l['item_id'] ?? 0)]);
@@ -931,12 +961,54 @@ try {
         out(['ok' => true, 'id' => (int) $pid, 'total' => fnum($p['total']), 'paid' => fnum($p['paid_amount']), 'balance' => fnum(supplier_balance($supId))]);
 
     // ------------------------------------------------------------------------- stock
-    case 'item_meta':   // lists for the New product form
-        mobile_need('items.create');
+    case 'item_meta':   // lists for the New / Edit product form
+        if (!can('items.edit')) mobile_need('items.create');
         $col = fn($c) => array_column(all("SELECT DISTINCT $c v FROM items WHERE $c IS NOT NULL AND $c <> '' ORDER BY $c LIMIT 300"), 'v');
         $units = array_values(array_unique([...biz_units(), ...$col('unit')]));
         out(['ok' => true, 'brands' => $col('brand'), 'categories' => $col('category'), 'units' => array_slice($units, 0, 8),
              'gst' => biz_default_gst(), 'rates' => [0, 5, 12, 18, 28], 'cost' => can('items.cost')]);
+
+    case 'item_get':   // one product for the Edit product form (prices including GST)
+        mobile_need('items.edit');
+        $r = one("SELECT * FROM items WHERE id = ?", [(int) in('id')]);
+        if (!$r) fail('Product not found.', 404);
+        $g = (float) $r['gst_rate'];
+        out(['ok' => true, 'item' => ['id' => (int) $r['id'], 'name' => $r['name'], 'part' => $r['part_number'], 'brand' => (string) $r['brand'], 'category' => (string) $r['category'],
+             'unit' => (string) $r['unit'], 'gst' => fnum($g), 'hsn' => (string) $r['hsn_code'], 'sale' => with_gst($r['sale_price'], $g), 'mrp' => fnum($r['mrp']),
+             'purchase' => can('items.cost') ? with_gst($r['purchase_price'], $g) : null, 'low' => fqty($r['reorder_level']), 'qty' => fqty($r['stock_qty']), 'rack' => (string) $r['rack_location']]]);
+
+    case 'item_update':   // change a product: name, brand, category, unit, GST, HSN, prices (with GST), low alert, rack — same as the website's Edit item
+        mobile_need('items.edit');
+        $id = (int) in('id');
+        $old = one("SELECT * FROM items WHERE id = ?", [$id]);
+        if (!$old) fail('Product not found.', 404);
+        $name = trim(preg_replace('/\s+/', ' ', (string) in('name')));
+        if ($name === '') fail('Enter the product name.');
+        if (one("SELECT id FROM items WHERE active = 1 AND id <> ? AND UPPER(TRIM(name)) = UPPER(?) LIMIT 1", [$id, $name])) fail('Another product already has this name.');
+        $g = num(in('gst'));
+        if (!in_array($g, [0, 0.25, 3, 5, 12, 18, 28])) fail('Choose the GST rate.');
+        $sale = num(in('sale'));
+        if ($sale < 0) fail('Enter the selling price.');
+        $data = ['name' => mb_substr($name, 0, 200), 'brand' => mb_substr(trim((string) in('brand')), 0, 100) ?: null,
+                 'category' => mb_substr(trim((string) in('category')), 0, 100) ?: null, 'unit' => mb_substr(trim((string) in('unit')), 0, 20) ?: 'Nos',
+                 'hsn_code' => mb_substr(trim((string) in('hsn')), 0, 20) ?: null, 'gst_rate' => $g,
+                 'sale_price' => without_gst($sale, $g), 'mrp' => max(0, num(in('mrp'))), 'reorder_level' => max(0, num(in('low'))),
+                 'rack_location' => mb_substr(trim((string) in('rack')), 0, 50) ?: null];
+        // a dealer price was kept before GST at the old rate: keep the same price with GST at the new rate
+        if ((float) $old['dealer_price'] > 0 && abs($g - (float) $old['gst_rate']) > 0.001) $data['dealer_price'] = without_gst(with_gst($old['dealer_price'], $old['gst_rate']), $g);
+        if (can('items.cost') && in('purchase', null) !== null && in('purchase') !== '') $data['purchase_price'] = without_gst(max(0, num(in('purchase'))), $g);
+        elseif (abs($g - (float) $old['gst_rate']) > 0.001) $data['purchase_price'] = without_gst(with_gst($old['purchase_price'], $old['gst_rate']), $g);
+        $pdo = db();
+        $pdo->beginTransaction();
+        try {
+            update('items', $data, 'id = :id', ['id' => $id]);
+            log_price_changes($id, ['purchase_price' => $old['purchase_price'], 'sale_price' => $old['sale_price'], 'dealer_price' => $old['dealer_price'], 'mrp' => $old['mrp']],
+                array_intersect_key($data, PRICE_FIELDS), 'manual', null, null, true);
+            $pn = sync_item_code($id);
+            $renamed = function_exists('sync_item_name') ? sync_item_name($id, (string) $old['name'], $data['name']) : 0;
+            $pdo->commit();
+        } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+        out(['ok' => true, 'part' => $pn, 'renamed' => (int) $renamed, 'name' => $data['name']]);
 
     case 'item_save':   // new product; prices are typed including GST like everywhere in the app
         mobile_need('items.create');
@@ -969,6 +1041,47 @@ try {
              'qty' => fqty($r['stock_qty']), 'gst' => fnum($r['gst_rate']), 'price' => with_gst($r['sale_price'], $r['gst_rate']),
              'rate' => can('items.cost') ? round((float) $r['purchase_price'], 2) : null]]);
 
+    // ------------------------------------------------------------------------- expenses (same table as the website's Expense Tracker)
+    case 'expenses':
+        mobile_need('expenses.view');
+        $from = clean_date(in('from')) ?: date('Y-m-01'); $to = clean_date(in('to')) ?: today();
+        if ($from > $to) [$from, $to] = [$to, $from];
+        $mine = party_scoped() ? ' AND created_by = ' . (int) $U['id'] : '';   // a login limited to its own parties: only its own expenses
+        $rows = all("SELECT e.*, u.name by_name FROM expenses e LEFT JOIN users u ON u.id = e.created_by WHERE e.spent_on BETWEEN ? AND ?" . str_replace('created_by', 'e.created_by', $mine) . " ORDER BY e.spent_on DESC, e.id DESC LIMIT 500", [$from, $to]);
+        $by = [];
+        foreach ($rows as $r) $by[$r['category']] = ($by[$r['category']] ?? 0) + (float) $r['amount'];
+        arsort($by);
+        $cats = array_values(array_unique([...array_column(all("SELECT name FROM expense_categories ORDER BY name"), 'name'),
+                                           ...array_column(all("SELECT DISTINCT category FROM expenses ORDER BY category LIMIT 100"), 'category')]));
+        out(['ok' => true, 'from' => $from, 'to' => $to, 'total' => fnum(array_sum(array_column($rows, 'amount'))),
+             'by' => array_map(fn($k, $v) => ['name' => $k, 'v' => fnum($v)], array_keys($by), array_values($by)),
+             'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'date' => $r['spent_on'], 'category' => $r['category'], 'amount' => fnum($r['amount']),
+                 'paid_to' => (string) $r['paid_to'], 'mode' => $r['mode'], 'note' => (string) $r['note'], 'by' => (string) $r['by_name']], $rows),
+             'categories' => $cats, 'can_add' => can('expenses.add'), 'can_delete' => can('expenses.delete')]);
+
+    case 'expense_save':
+        mobile_need('expenses.add');
+        $amt = round(num(in('amount')), 2);
+        $cat = mb_substr(trim((string) in('category')), 0, 80);
+        if ($cat === '') fail('Choose or type a category.');
+        if ($amt <= 0) fail('Enter the amount.');
+        $on = clean_date(in('spent_on')) ?: today();
+        if ($on > today()) fail('The date is in the future.');
+        $mode = in_array(in('mode'), ['Cash', 'UPI', 'Bank Transfer', 'Card'], true) ? in('mode') : 'Cash';
+        $eid = insert('expenses', ['category' => $cat, 'amount' => $amt, 'spent_on' => $on, 'paid_to' => mb_substr(trim((string) in('paid_to')), 0, 150) ?: null,
+            'mode' => $mode, 'note' => mb_substr(trim((string) in('note')), 0, 300) ?: null, 'created_by' => $U['id']]);
+        q("INSERT IGNORE INTO expense_categories (name) VALUES (?)", [$cat]);   // the website's category list learns it too
+        out(['ok' => true, 'id' => (int) $eid]);
+
+    case 'expense_delete':
+        mobile_need('expenses.delete');
+        $eid = (int) in('id');
+        $e = one("SELECT * FROM expenses WHERE id = ?", [$eid]);
+        if (!$e) fail('Expense not found.', 404);
+        if (party_scoped() && (int) $e['created_by'] !== (int) $U['id']) fail('Expense not found.', 404);
+        q("DELETE FROM expenses WHERE id = ?", [$eid]);
+        out(['ok' => true]);
+
     // ------------------------------------------------------------------------- morning brief + own reminders (includes/daily_brief.php)
     case 'brief':   // the morning notification (the app asks for it once a day by itself) and the Reminders screen header
         out(['ok' => true, 'shop' => company_name()] + daily_brief());
@@ -979,13 +1092,13 @@ try {
         $map = fn($r) => ['id' => (int) $r['id'], 'kind' => $r['kind'], 'title' => $r['title'], 'text' => task_reminder_text($r),
             'party' => $r['party'], 'party_key' => $r['supplier_id'] ? 's:' . $r['supplier_id'] : ($r['customer_id'] ? 'c:' . $r['customer_id'] : ''),
             'amount' => $r['amount'] === null ? null : fnum($r['amount']), 'cheque_no' => $r['cheque_no'], 'bank_name' => $r['bank_name'],
-            'date' => $r['due_date'], 'days' => $r['days'], 'when' => $r['when'], 'remind_before' => (int) $r['remind_before'],
+            'date' => $r['due_date'], 'time' => $r['due_time'], 'days' => $r['days'], 'when' => $r['when'], 'remind_before' => (int) $r['remind_before'],
             'repeat' => $r['repeat_every'], 'note' => $r['note'],
             'showing' => strtotime($r['due_date'] . ' -' . (int) $r['remind_before'] . ' days') <= strtotime(today())];
-        $res = ['ok' => true, 'rows' => array_map($map, task_reminders_open()), 'due_days' => supplier_due_days()];
+        $res = ['ok' => true, 'rows' => array_map($map, task_reminders_open()), 'due_days' => supplier_due_days(), 'time_ok' => task_reminder_time_ready()];
         if (in('lists')) {
-            $res['suppliers'] = array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name']], all("SELECT id, name FROM suppliers WHERE active = 1 ORDER BY name"));
-            $res['customers'] = array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'phone' => (string) $r['phone']], all("SELECT id, name, phone FROM customers WHERE active = 1 ORDER BY name"));
+            $res['suppliers'] = array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name']], all("SELECT id, name FROM suppliers WHERE active = 1 AND " . party_sql('supplier', 'id') . " ORDER BY name"));
+            $res['customers'] = array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'phone' => (string) $r['phone']], all("SELECT id, name, phone FROM customers WHERE active = 1 AND " . party_sql('customer', 'id') . " ORDER BY name"));
         }
         out($res);
 
@@ -993,7 +1106,7 @@ try {
         mobile_need('reminders.send');
         try { $id = task_reminder_save([
                 'kind' => in('kind'), 'party' => in('party'), 'title' => in('title'), 'amount' => in('amount'), 'cheque_no' => in('cheque_no'),
-                'bank_name' => in('bank_name'), 'due_date' => in('date'), 'remind_before' => in('remind_before', 1), 'repeat_every' => in('repeat'), 'note' => in('note'),
+                'bank_name' => in('bank_name'), 'due_date' => in('date'), 'due_time' => in('time'), 'remind_before' => in('remind_before', 1), 'repeat_every' => in('repeat'), 'note' => in('note'),
             ], (int) in('id'), (int) $U['id']); }
         catch (RuntimeException $e) { fail($e->getMessage()); }
         out(['ok' => true, 'id' => $id]);

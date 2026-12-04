@@ -318,3 +318,40 @@ function customer_statement_pdf_bytes(array $L): string
     $canvas->page_text($canvas->get_width() - 98, $canvas->get_height() - 24, 'Page {PAGE_NUM} of {PAGE_COUNT}', $font, 6.5, [0.42, 0.45, 0.5]);
     return $pdf->output();
 }
+
+/**
+ * One customer payment for its receipt (app picture + website print): what they owed before it, what was received,
+ * and what is left after it — the ledger's running balance at that payment. Null when not found.
+ * Balance: + = still to pay us, − = advance with us.
+ */
+function customer_payment_slip(int $payId): ?array
+{
+    $p = one("SELECT p.*, c.name customer, c.phone, c.whatsapp, i.invoice_no FROM customer_payments p JOIN customers c ON c.id = p.customer_id
+              LEFT JOIN invoices i ON i.id = p.invoice_id WHERE p.id = ?", [$payId]);
+    if (!$p) return null;
+    $after = null;
+    foreach (customer_ledger((int) $p['customer_id'], '', '')['rows'] as $r) if ($r['type'] === 'payment' && $r['id'] === (int) $p['id']) { $after = round((float) $r['balance'], 2); break; }
+    $after = $after ?? round(customer_balance((int) $p['customer_id']), 2);
+    $amt = round((float) $p['amount'], 2);
+    $wa = preg_replace('/\D+/', '', (string) ($p['whatsapp'] ?: $p['phone']));
+    if (strlen($wa) === 10) $wa = '91' . $wa;
+    $time = $p['created_at'] ? date('h:i A', strtotime($p['created_at'])) : '';
+    return ['id' => (int) $p['id'], 'no' => 'RC-' . $p['id'], 'date' => $p['paid_on'], 'time' => $time, 'amount' => abs($amt), 'refund' => $amt < 0,
+            'mode' => (string) $p['mode'], 'bill_no' => (string) ($p['invoice_no'] ?? ''), 'note' => (string) $p['note'],
+            'customer_id' => (int) $p['customer_id'], 'customer' => $p['customer'], 'phone' => (string) ($p['whatsapp'] ?: $p['phone']),
+            'wa' => strlen($wa) >= 11 ? $wa : '', 'before' => round($after + $amt, 2), 'balance' => $after];
+}
+
+/** WhatsApp text of a payment receipt (English / Tamil). */
+function customer_payment_slip_text(array $sl, string $shop, string $lang = 'en'): string
+{
+    $rs = fn($n) => 'Rs. ' . money(abs($n));
+    $bal = fn($n, $ta) => $n > 0.5 ? ($ta ? 'நிலுவை: ' : 'Balance due: ') . $rs($n) : ($n < -0.5 ? ($ta ? 'எங்களிடம் முன்பணம்: ' : 'Advance with us: ') . $rs($n) : ($ta ? 'கணக்கு முடிந்தது ✓' : 'Account settled ✓'));
+    if ($lang === 'ta') return implode("\n", ['அன்புள்ள ' . $sl['customer'] . ',', $shop . ' — பணம் பெற்ற ரசீது ' . $sl['no'],
+        date('d-M-Y', strtotime($sl['date'])) . ($sl['time'] ? ' ' . $sl['time'] : ''),
+        'முந்தைய ' . $bal($sl['before'], true), 'பெற்றது: ' . $rs($sl['amount']) . ' (' . $sl['mode'] . ')', 'இப்போது ' . $bal($sl['balance'], true), 'நன்றி!']);
+    return implode("\n", ['Dear ' . $sl['customer'] . ',', $shop . ' — payment receipt ' . $sl['no'],
+        date('d-M-Y', strtotime($sl['date'])) . ($sl['time'] ? ' ' . $sl['time'] : ''),
+        'Old ' . lcfirst($bal($sl['before'], false)), ($sl['refund'] ? 'Refunded: ' : 'Received: ') . $rs($sl['amount']) . ' (' . $sl['mode'] . ')' . ($sl['bill_no'] ? ' against ' . $sl['bill_no'] : ''),
+        'Now ' . lcfirst($bal($sl['balance'], false)), 'Thank you!']);
+}

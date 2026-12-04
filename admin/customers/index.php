@@ -7,7 +7,7 @@ $search = trim(get('q'));
 $filter = get('filter');
 $ctype = get('type');
 $sort = in_array(get('sort'), ['name', 'new'], true) ? get('sort') : 'recent';   // default: recently active first (latest bill / payment), old inactive last
-$where = ['1=1']; $params = [];
+$where = [party_sql('customer', 'id')]; $params = [];
 if (in_array($ctype, ['retail', 'dealer'], true)) { $where[] = 'customer_type = :ct'; $params['ct'] = $ctype; }
 require_once APP_ROOT . '/includes/vehicles.php';
 if ($search !== '') { $where[] = '(name LIKE :s1 OR phone LIKE :s2 OR whatsapp LIKE :s3 OR vehicle_no LIKE :s4 OR legal_name LIKE :s5' . vehicle_search_sql('customers', ':s6') . ')'; $params['s1'] = $params['s2'] = $params['s3'] = $params['s4'] = $params['s5'] = "%$search%"; if (vehicles_ready()) $params['s6'] = "%$search%"; }

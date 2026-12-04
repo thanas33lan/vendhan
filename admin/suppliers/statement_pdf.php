@@ -7,6 +7,7 @@ require_login();
 need_page();   // role privilege for this page (permissions.pages)
 
 $id = (int) get('id');
+party_guard('supplier', $id);
 if (!one("SELECT id FROM suppliers WHERE id = ?", [$id])) {
     http_response_code(404);
     error_page(404, 'Supplier not found', 'It may have been deleted, or the link is old.', [['Go back', 'back', true], ['Dashboard', url('admin/')]]);

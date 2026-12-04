@@ -8,6 +8,7 @@
  */
 function error_page(int $code, string $title, string $text, array $links = [], string $icon = 'search'): never
 {
+    if (PHP_SAPI !== 'cli') while (ob_get_level() > 0) ob_end_clean();   // a page that already began (header.php buffers): show only this
     if (!headers_sent()) http_response_code($code);
     $json = str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json') || str_contains($_SERVER['SCRIPT_NAME'] ?? '', '/api/');
     if ($json) {

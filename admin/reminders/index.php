@@ -90,7 +90,7 @@ $horizon = (int) get('days', 14);
   </table></div></div>
 
 <?php elseif ($tab === 'due'):
-  $custs = all("SELECT * FROM customers WHERE active = 1");
+  $custs = all("SELECT * FROM customers WHERE active = 1 AND " . party_sql('customer', 'id'));
   $list = [];
   foreach ($custs as $c) { $b = customer_balance((int) $c['id']); if ($b > 0.5) $list[] = $c + ['bal' => $b]; }
   usort($list, fn($a, $b) => $b['bal'] <=> $a['bal']);
@@ -127,15 +127,15 @@ $horizon = (int) get('days', 14);
   <?php else:
   $edit = (int) get('edit') ? one("SELECT * FROM task_reminders WHERE id = ?", [(int) get('edit')]) : null;
   $f = $edit ?: ['kind' => in_array(get('kind'), array_keys(TASK_KINDS), true) ? get('kind') : 'cheque', 'title' => '', 'amount' => get('amount'), 'cheque_no' => '', 'bank_name' => '',
-                 'due_date' => '', 'remind_before' => 1, 'repeat_every' => 'none', 'note' => '', 'supplier_id' => null, 'customer_id' => null];
+                 'due_date' => '', 'due_time' => '', 'remind_before' => 1, 'repeat_every' => 'none', 'note' => '', 'supplier_id' => null, 'customer_id' => null];
   $fParty = $edit ? ($edit['supplier_id'] ? 's:' . $edit['supplier_id'] : ($edit['customer_id'] ? 'c:' . $edit['customer_id'] : '')) : (string) get('party');
   $open = task_reminders_open();
   $showing = array_values(array_filter($open, fn($r) => strtotime($r['due_date'] . ' -' . (int) $r['remind_before'] . ' days') <= strtotime(today())));
   $later = array_values(array_filter($open, fn($r) => !in_array($r, $showing, true)));
   $closed = array_map('task_reminder_decorate', all("SELECT t.*, s.name sname, s.phone sphone, c.name cname, c.phone cphone FROM task_reminders t
               LEFT JOIN suppliers s ON s.id = t.supplier_id LEFT JOIN customers c ON c.id = t.customer_id WHERE t.status <> 'open' ORDER BY t.updated_at DESC LIMIT 50"));
-  $sups = all("SELECT id, name FROM suppliers WHERE active = 1 OR id = ? ORDER BY name", [(int) ($f['supplier_id'] ?? 0)]);
-  $custs = all("SELECT id, name, phone FROM customers WHERE active = 1 OR id = ? ORDER BY name", [(int) ($f['customer_id'] ?? 0)]);
+  $sups = all("SELECT id, name FROM suppliers WHERE ((active = 1 AND " . party_sql('supplier', 'id') . ") OR id = ?) ORDER BY name", [(int) ($f['supplier_id'] ?? 0)]);
+  $custs = all("SELECT id, name, phone FROM customers WHERE ((active = 1 AND " . party_sql('customer', 'id') . ") OR id = ?) ORDER BY name", [(int) ($f['customer_id'] ?? 0)]);
   $canEdit = can('reminders.send');
   $kindIcon = ['cheque' => 'bi-card-heading', 'payment' => 'bi-currency-rupee', 'task' => 'bi-check2-square'];
 ?>
@@ -164,6 +164,8 @@ $horizon = (int) get('days', 14);
           <input class="form-control num" name="amount" inputmode="decimal" value="<?= e($f['amount'] ?? '') ?>"></div>
         <div class="col-6"><label class="form-label" data-date-label>Date</label>
           <input type="date" class="form-control" name="due_date" required value="<?= e($f['due_date']) ?>"></div>
+        <?php if (task_reminder_time_ready()): ?><div class="col-6"><label class="form-label">Time <span class="text-muted small">(optional — the app rings then)</span></label>
+          <input type="time" class="form-control" name="due_time" value="<?= e(substr((string) ($f['due_time'] ?? ''), 0, 5)) ?>"></div><?php endif; ?>
         <div class="col-6 task-chq"><label class="form-label">Cheque no.</label><input class="form-control" name="cheque_no" maxlength="30" value="<?= e($f['cheque_no'] ?? '') ?>"></div>
         <div class="col-6 task-chq"><label class="form-label">Bank</label><input class="form-control" name="bank_name" maxlength="80" value="<?= e($f['bank_name'] ?? '') ?>"></div>
         <div class="col-6"><label class="form-label">Remind me</label>

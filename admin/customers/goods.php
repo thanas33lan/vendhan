@@ -13,6 +13,7 @@ if ($gid && !$g) { flash('Goods entry not found', 'danger'); redirect('admin/cus
 need($g ? 'goods.edit' : 'goods.create');
 
 $cid = $g ? (int) $g['customer_id'] : (int) (get('customer_id') ?: post('customer_id'));
+party_guard('customer', $cid);
 $c = one("SELECT id, name, phone, customer_type FROM customers WHERE id = ?", [$cid]);
 if (!$c) { flash('Customer not found', 'danger'); redirect('admin/customers/index.php'); }
 

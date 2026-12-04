@@ -6,7 +6,7 @@ require_once __DIR__ . '/../../includes/header.php';
 $R = date_range('fy');   // default: this financial year; empty from/to = all dates
 $status = get('status');
 $search = trim(get('q'));
-$w = ['invoice_date BETWEEN :f AND :t']; $p = ['f' => $R['sql_from'], 't' => $R['sql_to']];
+$w = ['invoice_date BETWEEN :f AND :t', party_bill_sql()]; $p = ['f' => $R['sql_from'], 't' => $R['sql_to']];
 if ($status && in_array($status, ['paid', 'partial', 'unpaid'])) { $w[] = 'status = :st'; $p['st'] = $status; }
 if ($search === '') $w[] = 'account_only = 0';   // credit-book account entries: on the customer's page (or search by number)
 if ($search !== '') { $w[] = '(invoice_no LIKE :q1 OR customer_name LIKE :q2 OR customer_phone LIKE :q3)'; $p['q1'] = $p['q2'] = $p['q3'] = "%$search%"; }

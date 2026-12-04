@@ -5,6 +5,7 @@ require_once __DIR__ . '/../../includes/header.php';
 
 $id = (int) get('id');
 $inv = one("SELECT * FROM invoices WHERE id = ?", [$id]);
+party_guard_bill($inv ?: null);
 if (!$inv) { flash('Bill not found', 'danger'); redirect('admin/invoices/index.php'); }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

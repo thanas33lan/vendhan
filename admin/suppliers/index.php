@@ -4,7 +4,7 @@ $NAV = 'suppliers';
 require_once __DIR__ . '/../../includes/header.php';
 
 $search = trim(get('q'));
-$where = ['1=1']; $params = [];
+$where = [party_sql('supplier', 'id')]; $params = [];
 if ($search !== '') {
     $where[] = '(name LIKE :s1 OR phone LIKE :s2 OR gstin LIKE :s3' . (supplier_phone2_ready() ? ' OR phone2 LIKE :s4' : '') . ')';
     $params['s1'] = $params['s2'] = $params['s3'] = "%$search%";

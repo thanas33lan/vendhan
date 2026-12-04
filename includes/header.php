@@ -6,6 +6,12 @@ require_once __DIR__ . '/reminder_ticker.php';
 // emitted — pages handle their POST after including this file.
 lang_start();   // also translates the finished page when Tamil is on (includes/lang.php)
 $U = require_login();
+// V047: a login limited to its own customers / suppliers sees no shop-wide figures (reports, books, GST); its home is its customers
+if (party_scoped($U)) {
+    $cpp = current_page_path();
+    if (preg_match('~^admin/(reports|books)/~', $cpp)) party_guard_shop_wide();
+    if ($cpp === 'admin/index.php') redirect(can('customers.view') ? 'admin/customers/index.php' : 'admin/invoices/index.php');
+}
 check_csrf();
 // Role privileges: the page's own privilege (permissions.pages) is checked here; actions are checked in the pages.
 $DENY_PERM = (($pp = page_perm(current_page_path())) && !can($pp)) ? $pp : null;

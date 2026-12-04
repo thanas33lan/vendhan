@@ -68,7 +68,7 @@ if ($check === null) {
 $conf = $data['confidence'] ?? ['supplier' => 'low', 'bill_no' => 'low', 'bill_date' => 'low', 'totals' => 'low'];
 $supMatch = match_supplier($data['supplier'] ?? ['name' => null, 'gstin' => null, 'phone' => null]);
 $supIds = array_column($supMatch['candidates'], 'id');
-$suppliers = all("SELECT id, name, gstin FROM suppliers WHERE active = 1 ORDER BY " . supplier_last_activity_sql() . " DESC, name");   // recently active first
+$suppliers = all("SELECT id, name, gstin FROM suppliers WHERE active = 1 AND " . party_sql('supplier', 'id') . " ORDER BY " . supplier_last_activity_sql() . " DESC, name");   // recently active first
 $snItems = serials_ready() ? array_map('intval', array_column(all("SELECT id FROM items WHERE has_serial = 1"), 'id')) : [];   // battery …: ask the serial numbers
 
 // Field state: '' fine, 'check' uncertain, 'missing' empty

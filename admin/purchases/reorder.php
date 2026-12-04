@@ -47,7 +47,7 @@ foreach ($rows as $r) {
 }
 $names = $sups ? array_column(all("SELECT id, name FROM suppliers WHERE id IN (" . implode(',', array_map('intval', array_keys($sups))) . ")"), 'name', 'id') : [];
 uksort($sups, fn($a, $b) => ($a === 0) <=> ($b === 0) ?: strcasecmp($names[$a] ?? '', $names[$b] ?? ''));   // "no supplier yet" last
-$allSup = isset($sups[0]) ? all("SELECT id, name FROM suppliers WHERE active = 1 ORDER BY " . supplier_last_activity_sql() . " DESC, name") : [];
+$allSup = isset($sups[0]) ? all("SELECT id, name FROM suppliers WHERE active = 1 AND " . party_sql('supplier', 'id') . " ORDER BY " . supplier_last_activity_sql() . " DESC, name") : [];
 $qn = fn($v) => rtrim(rtrim(number_format((float) $v, 3, '.', ''), '0'), '.');
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">

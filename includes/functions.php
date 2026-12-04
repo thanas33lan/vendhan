@@ -20,6 +20,7 @@ function inr($n): string
 }
 
 require_once __DIR__ . '/error_page.php';   // designed not-found / not-allowed pages
+require_once __DIR__ . '/party_scope.php';  // logins limited to their own customers / suppliers (V047)
 
 function url(string $path = ''): string
 {

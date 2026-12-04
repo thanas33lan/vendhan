@@ -7,6 +7,7 @@ require_once __DIR__ . '/../../includes/party_files.php';   // photos of old rec
 
 $id = (int) get('id');
 need($id ? 'customers.edit' : 'customers.create');
+if ($id) party_guard('customer', $id);
 $c  = $id ? one("SELECT * FROM customers WHERE id = ?", [$id]) : null;
 if ($id && !$c) { flash('Customer not found', 'danger'); redirect('admin/customers/index.php'); }
 
@@ -25,7 +26,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'address'       => trim(post('address')) ?: null,
         'vehicle_no'    => $vehicles[0]['vehicle_no'] ?? null,   // the first vehicle; all of them go to customer_vehicles
         'vehicle_model' => $vehicles[0]['model'] ?? null,
-        'opening_balance' => num(post('opening_balance')),
+        // typed as a positive amount + "they owe us" / "advance (they paid us)"; an advance is kept as a minus balance
+        'opening_balance' => post('ob_kind') === 'adv' ? -abs(num(post('opening_balance'))) : (post('ob_kind') === 'owe' ? abs(num(post('opening_balance'))) : num(post('opening_balance'))),
         'active'        => 1,
     ];
     $geoErr = null;
@@ -59,7 +61,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                   $synced['quotes'] ? $synced['quotes'] . ' quotation' . ($synced['quotes'] > 1 ? 's' : '') : '']);
             flash('Customer updated.' . ($more ? ' Name / phone also updated on ' . implode(' and ', $more) . '.' : ''));
         }
-        else { $id = insert('customers', $data); save_customer_vehicles($id, $vehicles); flash('Customer added.'); }
+        else { $id = insert('customers', $data); party_map_new('customer', $id); save_customer_vehicles($id, $vehicles); flash('Customer added.'); }
+        if (post('party_users_sent') && can('settings.users')) party_set_users('customer', (int) $id, (array) ($_POST['party_users'] ?? []));   // V047
         // photos of old records behind the opening balance
         $gone = party_files_delete('customer', $id, (array) post('remove_file', []));
         [$added, $bad] = party_files_save_upload('customer', $id, 'opening_files', (int) $U['id']);
@@ -110,12 +113,21 @@ $v = fn($k, $d = '') => e($c[$k] ?? $d);
     <?php else: foreach ($vehicles as $vh): ?><input type="hidden" name="vehicle_no[]" value="<?= e($vh['vehicle_no']) ?>"><input type="hidden" name="vehicle_model[]" value="<?= e($vh['model']) ?>"><?php endforeach; endif; ?>
     <div class="col-12"><label class="form-label">Address</label><textarea class="form-control" name="address" rows="2"><?= $v('address') ?></textarea></div>
     <?= customer_shop_fields_html((int) $id, $c ?? []) ?>
-    <div class="col-md-3"><label class="form-label">Opening Balance (₹)</label><input class="form-control num" name="opening_balance" value="<?= $v('opening_balance', '0') ?>">
-      <small class="text-muted">+ve = customer owes you</small></div>
+    <?php $ob = isset($_POST['opening_balance']) ? (post('ob_kind') === 'adv' ? -abs(num(post('opening_balance'))) : abs(num(post('opening_balance')))) : (float) ($c['opening_balance'] ?? 0);   // typed values stay after an error ?>
+    <div class="col-md-3"><label class="form-label">Opening Balance (₹)</label>
+      <div class="input-group"><input class="form-control num" name="opening_balance" value="<?= e(rtrim(rtrim(number_format(abs($ob), 2, '.', ''), '0'), '.')) ?>">
+        <select class="form-select" name="ob_kind" style="max-width:52%" title="Old dues, or money they paid before">
+          <option value="owe" <?= $ob >= 0 ? 'selected' : '' ?>>They owe us</option><option value="adv" <?= $ob < 0 ? 'selected' : '' ?>>Advance (they paid us)</option></select></div>
+      <small class="text-muted">Before this software: dues they owe, or an advance they paid.</small></div>
     <div class="col-md-9"><label class="form-label">Old records <span class="fw-normal text-muted">(photos behind the opening balance)</span></label>
       <?= party_files_input_html('customer', (int) $id) ?></div>
   </div>
   <hr>
+<?php $psUsers = can('settings.users') ? party_scoped_users() : []; if ($psUsers): $psOn = array_flip($c ? party_users_of('customer', (int) $c['id']) : []); ?>
+  <div class="mb-3"><label class="form-label">Logins that see this customer <small class="text-muted">(logins limited to their own customers &amp; suppliers)</small></label>
+    <select class="form-select js-search" name="party_users[]" multiple data-placeholder="Pick logins"><?php foreach ($psUsers as $pu): ?><option value="<?= $pu['id'] ?>" <?= isset($psOn[(int) $pu['id']]) ? 'selected' : '' ?>><?= e($pu['name']) ?> (<?= e($pu['username']) ?>)</option><?php endforeach; ?></select>
+    <input type="hidden" name="party_users_sent" value="1"></div>
+  <?php endif; ?>
   <button class="btn btn-primary">Save</button>
   <a href="<?= url('admin/customers/index.php') ?>" class="btn btn-light">Cancel</a>
 </div></form>

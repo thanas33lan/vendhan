@@ -50,7 +50,7 @@ foreach ($lineRows as $l) $byIssue[(int) $l['issue_id']][] = $l;
 $totCost = array_sum(array_column($rows, 'total_cost'));
 $totQty = array_sum(array_column($lineRows, 'qty'));
 $seeCost = can('items.cost');
-$customers = all("SELECT id, name, phone FROM customers WHERE active = 1 ORDER BY name");
+$customers = all("SELECT id, name, phone FROM customers WHERE active = 1 AND " . party_sql('customer', 'id') . " ORDER BY name");
 $usedReasons = array_column(all("SELECT DISTINCT reason FROM stock_issues WHERE kind = ? ORDER BY reason", [$kind]), 'reason');
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">

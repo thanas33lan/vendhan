@@ -7,8 +7,18 @@ require_once __DIR__ . '/../../includes/invoice_calc.php';
 require_once __DIR__ . '/../../includes/serials.php';
 need($id ? 'bills.edit' : 'bills.create');
 
-$customers = all("SELECT id, name, customer_type, day_bill, phone, whatsapp, gstin, state_code, vehicle_no FROM customers WHERE active = 1 ORDER BY " . customer_last_activity_sql() . " DESC, name");   // recently active first
+$customers = all("SELECT id, name, customer_type, day_bill, phone, whatsapp, gstin, state_code, vehicle_no FROM customers WHERE active = 1 AND " . party_sql('customer', 'id') . " ORDER BY " . customer_last_activity_sql() . " DESC, name");   // recently active first
 $preCust = (int) get('customer_id');
+// customers with an advance (they paid us before): a new bill is taken from it, not paid again in cash
+require_once APP_ROOT . '/includes/credit_notes.php';
+$advances = array_column(all("SELECT c.id, -ROUND(c.opening_balance + COALESCE(i.billed, 0) - COALESCE(i.paid, 0) - COALESCE(p.paid, 0) - COALESCE(g.goods, 0) - COALESCE(cn.cn, 0), 2) AS adv
+    FROM customers c
+    LEFT JOIN (SELECT customer_id, SUM(total) billed, SUM(paid_amount) paid FROM invoices GROUP BY customer_id) i ON i.customer_id = c.id
+    LEFT JOIN (SELECT customer_id, SUM(amount) paid FROM customer_payments GROUP BY customer_id) p ON p.customer_id = c.id
+    LEFT JOIN (SELECT customer_id, SUM(total) goods FROM customer_goods GROUP BY customer_id) g ON g.customer_id = c.id
+    " . credit_notes_join_sql() . "
+    WHERE c.active = 1
+    HAVING adv > 0.5"), 'adv', 'id');
 $companyStateCode = setting('company_state_code', '33');
 require_once __DIR__ . '/../../includes/day_bill.php';
 $directId = direct_customer_id();
@@ -16,6 +26,7 @@ if ($n = close_stale_day_bills(today(), (int) $U['id'])) flash("Closed $n earlie
 
 // Edit: bill number, date, customer and bill type stay as they are; lines, discounts, notes and payment can change.
 $edit = $id ? one("SELECT * FROM invoices WHERE id = ?", [$id]) : null;
+party_guard_bill($edit ?: null);
 if ($id && !$edit) { flash('Bill not found', 'danger'); redirect('admin/invoices/index.php'); }
 $editDayBill = $edit && $edit['day_bill_id'] ? one("SELECT * FROM day_bills WHERE id = ?", [$edit['day_bill_id']]) : null;
 $editLater = $edit ? (float) scalar("SELECT COALESCE(SUM(amount),0) FROM customer_payments WHERE invoice_id = ?", [$id]) : 0;   // collected after billing
@@ -69,6 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'customer_type' => post('new_dealer') ? 'dealer' : 'retail',
                 'legal_name' => trim(post('customer_legal_name')) ?: null,
             ]);
+            party_map_new('customer', (int) $custId);
         }
         if ($custId) {
             $c = one("SELECT * FROM customers WHERE id = ?", [$custId]);
@@ -301,7 +313,7 @@ if ($edit && serials_ready()) {   // serial numbers of the saved lines (products
         <?php endif; ?>
         <?php require_once APP_ROOT . '/includes/vehicles.php'; $vehMap = customer_vehicles_map(array_column($customers, 'id')); ?>
         <?php foreach ($customers as $c): ?>
-          <option value="<?= $c['id'] ?>" data-vehicles="<?= e(implode('|', $vehMap[(int) $c['id']] ?? [])) ?>" data-phone="<?= e($c['whatsapp'] ?: $c['phone']) ?>" data-state="<?= e($c['state_code']) ?>" data-vehicle="<?= e($c['vehicle_no']) ?>" data-type="<?= e($c['customer_type']) ?>" data-daybill="<?= $c['day_bill'] && trim((string) $c['gstin']) === '' ? 1 : 0 ?>" <?= $preCust === (int) $c['id'] ? 'selected' : '' ?>>
+          <option value="<?= $c['id'] ?>" data-vehicles="<?= e(implode('|', $vehMap[(int) $c['id']] ?? [])) ?>" data-phone="<?= e($c['whatsapp'] ?: $c['phone']) ?>" data-state="<?= e($c['state_code']) ?>" data-vehicle="<?= e($c['vehicle_no']) ?>" data-type="<?= e($c['customer_type']) ?>" data-daybill="<?= $c['day_bill'] && trim((string) $c['gstin']) === '' ? 1 : 0 ?>" data-adv="<?= (float) ($advances[(int) $c['id']] ?? 0) ?>" <?= $preCust === (int) $c['id'] ? 'selected' : '' ?>>
             <?= e($c['name']) ?><?= $c['customer_type'] === 'dealer' ? ' [' . biz('dealer') . ']' : '' ?><?= $c['phone'] ? ' · ' . e($c['phone']) : '' ?>
           </option>
         <?php endforeach; ?>
@@ -378,9 +390,10 @@ if ($edit && serials_ready()) {   // serial numbers of the saved lines (products
         <tr class="fw-bold fs-6"><td>Total</td><td class="num" id="t_total">0.00</td></tr>
         <?php if ($edit && $editLater > 0): ?><tr><td>Collected later</td><td class="num"><?= money($editLater) ?></td></tr><?php endif; ?>
         <tr><td><?= $edit ? 'Paid at billing ₹' : 'Paid Now ₹' ?></td><td class="num"><input class="form-control form-control-sm num" name="paid_amount" id="paidNow" value="<?= $edit ? money($edit['paid_amount']) : 0 ?>"></td></tr>
-        <tr><td>Mode</td><td><select class="form-select form-select-sm" name="payment_mode">
+        <tr><td>Mode</td><td><select class="form-select form-select-sm" name="payment_mode" id="payMode">
           <?php foreach (['Cash', 'UPI', 'Card', 'Bank Transfer', 'Credit'] as $pm): ?><option<?= $edit && $edit['payment_mode'] === $pm ? ' selected' : '' ?>><?= $pm ?></option><?php endforeach; ?></select></td></tr>
       </table>
+      <div class="alert alert-info py-1 px-2 small mb-2 d-none" id="advNote"></div>
       <button type="button" class="btn btn-sm btn-outline-success w-100 mb-2" onclick="document.getElementById('paidNow').value=Math.max(0, parseFloat(document.getElementById('t_total').textContent.replace(/,/g,'')) - <?= json_encode(round($editLater, 2)) ?>).toFixed(2)">Mark Fully Paid</button>
     </div>
   </div>
@@ -593,6 +606,18 @@ function syncNewLegal() {
 }
 ['newDealer', 'saveCust'].forEach(id => document.getElementById(id).addEventListener('change', syncNewLegal));
 custSelect.addEventListener('change', syncNewLegal);
+// a customer with an advance: this bill is taken from it (Credit, nothing paid now)
+function showAdvance() {
+  const opt = custSelect.selectedOptions[0], adv = opt ? parseFloat(opt.dataset.adv || 0) : 0, note = document.getElementById('advNote');
+  note.classList.toggle('d-none', !(adv > 0.5));
+  if (!(adv > 0.5)) return;
+  note.textContent = 'Advance ₹' + adv.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' with us — this bill is taken from it.';
+  if (EDIT) return;
+  document.getElementById('payMode').value = 'Credit';
+  document.getElementById('paidNow').value = 0;
+}
+custSelect.addEventListener('change', showAdvance);
+showAdvance();
 function toggleNewCust() {
   const isNew = !custSelect.value && !EDIT;
   document.querySelectorAll('.newcust').forEach(el => el.style.display = isNew ? '' : 'none');

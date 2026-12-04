@@ -17,7 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else flash('Enter category and amount.', 'danger');
     } elseif (post('action') === 'delete') {
         need('expenses.delete');
-        q("DELETE FROM expenses WHERE id = ?", [(int) post('id')]);
+        q("DELETE FROM expenses WHERE id = ?" . (party_scoped() ? ' AND created_by = ' . (int) $U['id'] : ''), [(int) post('id')]);
         flash('Expense deleted.');
     }
     redirect('admin/expenses/index.php?' . http_build_query(['from' => get('from'), 'to' => get('to')]));
@@ -25,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $R = date_range('month');
 $cats = all("SELECT name FROM expense_categories ORDER BY name");
-$rows = all("SELECT * FROM expenses WHERE spent_on BETWEEN ? AND ? ORDER BY spent_on DESC, id DESC", [$R['sql_from'], $R['sql_to']]);
+$rows = all("SELECT * FROM expenses WHERE spent_on BETWEEN ? AND ?" . (party_scoped() ? ' AND created_by = ' . (int) $U['id'] : '') . " ORDER BY spent_on DESC, id DESC", [$R['sql_from'], $R['sql_to']]);   // V047: a limited login sees its own
 $total = array_sum(array_column($rows, 'amount'));
 $byCat = [];
 foreach ($rows as $r) $byCat[$r['category']] = ($byCat[$r['category']] ?? 0) + $r['amount'];

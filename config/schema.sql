@@ -20,8 +20,19 @@ CREATE TABLE IF NOT EXISTS users (
   email         VARCHAR(150) NULL DEFAULT NULL UNIQUE,    -- V046: sign in with email (includes/login_directory.php)
   password_hash VARCHAR(255) NOT NULL,
   role          VARCHAR(40) NOT NULL DEFAULT 'staff',     -- roles.slug
+  party_scope   TINYINT(1) NOT NULL DEFAULT 0,            -- V047: 1 = sees only its own customers / suppliers (user_parties)
   active        TINYINT(1) NOT NULL DEFAULT 1,
   created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- V047: customers / suppliers a login with party_scope = 1 may see (includes/party_scope.php)
+CREATE TABLE IF NOT EXISTS user_parties (
+  user_id    INT NOT NULL,
+  party_type ENUM('customer','supplier') NOT NULL,
+  party_id   INT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, party_type, party_id),
+  INDEX (party_type, party_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS settings (
@@ -1043,6 +1054,7 @@ CREATE TABLE IF NOT EXISTS task_reminders (
   cheque_no     VARCHAR(30) NULL DEFAULT NULL,
   bank_name     VARCHAR(80) NULL DEFAULT NULL,
   due_date      DATE NOT NULL,
+  due_time      TIME NULL DEFAULT NULL,                   -- V047: ring at this time (the app)
   remind_before TINYINT UNSIGNED NOT NULL DEFAULT 1,      -- days before due_date it starts showing
   repeat_every  ENUM('none','week','month') NOT NULL DEFAULT 'none',
   note          VARCHAR(255) NULL DEFAULT NULL,

@@ -98,9 +98,10 @@ if ($id = (int) get('id')) {
 need('purchases.return');
 $pid = (int) get('purchase_id');
 $p = $pid ? one("SELECT p.*, s.name AS sup FROM purchases p JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = ?", [$pid]) : null;
+party_guard_purchase($p ?: null);
 if ($pid && !$p) { flash('Purchase not found', 'danger'); redirect('admin/purchases/index.php'); }
 $sid = $p ? (int) $p['supplier_id'] : (int) get('supplier_id');
-$suppliers = all("SELECT id, name FROM suppliers WHERE active = 1 OR id = ? ORDER BY " . supplier_last_activity_sql() . " DESC, name", [$sid]);
+$suppliers = all("SELECT id, name FROM suppliers WHERE ((active = 1 AND " . party_sql('supplier', 'id') . ") OR id = ?) ORDER BY " . supplier_last_activity_sql() . " DESC, name", [$sid]);
 $bills = $sid ? all("SELECT id, bill_no, bill_date, total FROM purchases WHERE supplier_id = ? ORDER BY bill_date DESC, id DESC LIMIT 60", [$sid]) : [];
 $left = $p ? purchase_returnable($pid) : [];
 $snItems = serials_returns_ready() ? array_column(all("SELECT id FROM items WHERE has_serial = 1"), 'id', 'id') : [];   // battery …: pick the serials going back

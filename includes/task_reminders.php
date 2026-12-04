@@ -18,13 +18,22 @@ function task_reminders_ready(): bool
     return $ok;
 }
 
+/** Has task_reminders.due_time (migration V047: a time of day; the app rings then)? */
+function task_reminder_time_ready(): bool
+{
+    static $ok = [];
+    $k = function_exists('tenant_prefix') ? tenant_prefix() : '';
+    if (!isset($ok[$k])) { try { scalar("SELECT due_time FROM task_reminders LIMIT 1"); $ok[$k] = true; } catch (Throwable $e) { $ok[$k] = false; } }
+    return $ok[$k];
+}
+
 /** Open reminders with party name / phone, by date. $dueOnly = only those showing today (date − remind_before ≤ today). */
 function task_reminders_open(bool $dueOnly = false, int $limit = 500): array
 {
     if (!task_reminders_ready()) return [];
     $rows = all("SELECT t.*, s.name sname, s.phone sphone, c.name cname, COALESCE(NULLIF(c.whatsapp, ''), c.phone) cphone
                  FROM task_reminders t LEFT JOIN suppliers s ON s.id = t.supplier_id LEFT JOIN customers c ON c.id = t.customer_id
-                 WHERE t.status = 'open'" . ($dueOnly ? " AND DATE_SUB(t.due_date, INTERVAL t.remind_before DAY) <= ?" : '') . "
+                 WHERE t.status = 'open'" . (party_scoped() ? " AND (" . party_sql('customer', 't.customer_id') . " OR " . party_sql('supplier', 't.supplier_id') . " OR t.created_by = " . (int) current_user()['id'] . ")" : '') . ($dueOnly ? " AND DATE_SUB(t.due_date, INTERVAL t.remind_before DAY) <= ?" : '') . "
                  ORDER BY t.due_date, t.id LIMIT " . (int) $limit, $dueOnly ? [today()] : []);
     return array_map('task_reminder_decorate', $rows);
 }
@@ -37,6 +46,8 @@ function task_reminder_decorate(array $r): array
     $r['link']  = $r['supplier_id'] ? 'admin/suppliers/view.php?id=' . $r['supplier_id'] : ($r['customer_id'] ? 'admin/customers/view.php?id=' . $r['customer_id'] : '');
     $r['days']  = (int) round((strtotime($r['due_date']) - strtotime(today())) / 86400);
     $r['when']  = $r['days'] === 0 ? 'today' : ($r['days'] === 1 ? 'tomorrow' : ($r['days'] < 0 ? 'overdue ' . date('d-M', strtotime($r['due_date'])) : 'on ' . date('d-M', strtotime($r['due_date']))));
+    $r['due_time'] = !empty($r['due_time']) ? substr((string) $r['due_time'], 0, 5) : null;   // V047: "HH:MM" or null
+    if ($r['due_time']) $r['when'] .= ' ' . date('h:i A', strtotime('2000-01-01 ' . $r['due_time']));
     return $r;
 }
 
@@ -90,6 +101,11 @@ function task_reminder_save(array $d, int $id, int $userId): int
         'repeat_every' => array_key_exists($d['repeat_every'] ?? '', TASK_REPEATS) ? $d['repeat_every'] : 'none',
         'note' => mb_substr(trim((string) ($d['note'] ?? '')), 0, 255) ?: null,
     ];
+    if (task_reminder_time_ready()) {   // V047: optional time of day
+        $tm = trim((string) ($d['due_time'] ?? ''));
+        if ($tm !== '' && !preg_match('/^([01]?\d|2[0-3]):[0-5]\d$/', $tm)) throw new RuntimeException('Pick a time like 10:30.');
+        $row['due_time'] = $tm === '' ? null : $tm . ':00';
+    }
     if ($id) {
         if (!one("SELECT id FROM task_reminders WHERE id = ?", [$id])) throw new RuntimeException('Reminder not found.');
         update('task_reminders', $row, 'id = :id', ['id' => $id]);

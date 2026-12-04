@@ -23,6 +23,7 @@ define('CUST_SQL', "SELECT c.id, c.name, c.legal_name, c.customer_type, c.day_bi
 
 $id = (int) get('id');
 if ($id) {
+    party_guard('customer', $id);
     $c = one(CUST_SQL . " WHERE c.id = ?", [$id]);
     if (!$c) { http_response_code(404); echo '{}'; exit; }
     // open bills, oldest first, with what is still owed on each
@@ -48,10 +49,10 @@ if ($id) {
 $term = trim(get('q'));
 if ($term === '') {
     // &skip=<id>: leave out the default DIRECT CUSTOMERS account (its "dues" are walk-in day bills)
-    $rows = all(CUST_SQL . " WHERE c.active = 1 AND c.id <> ? HAVING balance > 0.5 ORDER BY balance DESC LIMIT 8", [(int) get('skip')]);
+    $rows = all(CUST_SQL . " WHERE c.active = 1 AND " . party_sql('customer', 'c.id') . " AND c.id <> ? HAVING balance > 0.5 ORDER BY balance DESC LIMIT 8", [(int) get('skip')]);
 } else {
     $like = '%' . $term . '%';
-    $rows = all(CUST_SQL . " WHERE c.active = 1 AND (c.name LIKE :a OR c.legal_name LIKE :b OR c.phone LIKE :c OR c.whatsapp LIKE :d OR c.vehicle_no LIKE :e" . vehicle_search_sql('c', ':f') . ")
+    $rows = all(CUST_SQL . " WHERE c.active = 1 AND " . party_sql('customer', 'c.id') . " AND (c.name LIKE :a OR c.legal_name LIKE :b OR c.phone LIKE :c OR c.whatsapp LIKE :d OR c.vehicle_no LIKE :e" . vehicle_search_sql('c', ':f') . ")
         ORDER BY (c.name LIKE :starts) DESC, " . customer_last_activity_sql('c') . " DESC, c.name LIMIT 12",
         ['a' => $like, 'b' => $like, 'c' => $like, 'd' => $like, 'e' => $like, 'starts' => $term . '%'] + (vehicles_ready() ? ['f' => $like] : []));
     $vm = customer_vehicles_map(array_column($rows, 'id'));

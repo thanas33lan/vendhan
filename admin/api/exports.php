@@ -11,6 +11,7 @@ require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/functions.php';
 require_once __DIR__ . '/../../includes/exports.php';
 $U = require_login();
+party_guard_shop_wide();   // V047: shop-wide exports
 check_csrf();
 $uid = (int) $U['id'];
 $a = (string) ($_POST['a'] ?? get('a'));

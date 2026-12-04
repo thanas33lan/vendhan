@@ -901,6 +901,7 @@ function bill_review_save(int $draftId, array $f, int $userId): int
                 'gstin' => $ns['gstin'] ?: null, 'state_code' => $ns['gstin'] ? substr($ns['gstin'], 0, 2) : null,
                 'address' => $ns['address'] ?: null,
             ]);
+            party_map_new('supplier', (int) $supplierId);
         }
         $notes = trim($f['notes'] . ' [Entered from bill photo #' . $draftId . ']');
         $purchaseId = create_purchase([
