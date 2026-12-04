@@ -169,6 +169,34 @@ test('trial over: locked, with the trial message', function () {
     eq(demo_left_text($s), '0 days');
     tenant_use_none('');
 });
+test('AI: each company counts its own readings; monthly limit and provider switches', function () {
+    require_once APP_ROOT . '/includes/ai.php';
+    tenant_use('acme');
+    licence_state(true);   // the previous test left beta's (expired) state cached
+    ok(edition_denies('purchases.scan') === false, 'a company on its free trial may try bill reading');
+    ok(ai_blocked_reason() === null, 'allowed at first');
+    for ($i = 0; $i < AI_MONTHLY_LIMIT; $i++) ai_log_use('bill_read', 'claude-haiku-5-5', (object) ['inputTokens' => 5000, 'outputTokens' => 2000]);
+    eq(ai_uses_this_month(), AI_MONTHLY_LIMIT);
+    ok(str_contains((string) ai_blocked_reason(), 'used up'), 'limit reached');
+    eq(ai_limit_state(), [AI_MONTHLY_LIMIT, AI_MONTHLY_LIMIT]);
+    tenant_use('beta');
+    eq(ai_uses_this_month(), 0, 'beta does not see acme\'s use');
+    ok(ai_blocked_reason() === null, 'beta still allowed');
+    tenant_use_none('');
+    ai_company_table(db());
+    q("INSERT INTO company_ai (code, monthly_limit) VALUES ('acme', 100)");
+    q("INSERT INTO company_ai (code, ai_off) VALUES ('beta', 1)");
+    tenant_use('acme');
+    ok(ai_blocked_reason() === null, 'a higher limit set by the provider lets acme go on');
+    tenant_use('beta');
+    ok(str_contains((string) ai_blocked_reason(), 'switched off'), 'beta switched off by the provider');
+    tenant_use_none('');
+    q("UPDATE company_ai SET ai_off = 0 WHERE code = 'beta'");
+    q("INSERT INTO company_ai (code, ai_off) VALUES ('*', 1)");
+    tenant_use('beta');
+    ok(str_contains((string) ai_blocked_reason(), 'switched off'), 'all companies switched off');
+    tenant_use_none('');
+});
 test('rate limit: at most 6 registrations an hour from one network', function () {
     $n = (int) scalar("SELECT COUNT(*) FROM company_signups WHERE ip = ?", ['203.0.113.9']);
     for ($i = $n; $i < SIGNUP_PER_IP_HOUR; $i++) q("INSERT INTO company_signups (token, email, code, data, otp_hash, sent_at, expires_at, ip) VALUES (?, 'x@y.z', ?, '{}', '', NOW(), NOW(), ?)", [bin2hex(random_bytes(16)), 'zz' . $i, '203.0.113.9']);

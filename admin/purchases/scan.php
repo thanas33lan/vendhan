@@ -31,7 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$problems) {
         if ($ocrReady) {
             @set_time_limit(180);
             try {
-                $data = bill_extract(bill_image_path($stored['file']));
+                $data = bill_extract(bill_image_path($stored['file']), null, (int) $draftId);
                 update('purchase_bill_drafts', [
                     'status' => 'extracted',
                     'extracted_json' => json_encode($data, JSON_UNESCAPED_UNICODE),
@@ -77,7 +77,9 @@ $maxMb = round(bill_effective_max_bytes() / 1048576, 1);
 <?php if (!$ocrReady): ?>
 <div class="alert alert-info small">Automatic reading is not set up (no Anthropic API key in <code>config/local.php</code>). You can still upload the photo and type the bill beside it.</div>
 <?php else: ?>
-<div class="alert alert-light border small mb-3"><i class="bi bi-info-circle"></i> The photo is sent to Anthropic's Claude service to read the bill. Nothing is saved to purchases or stock until you check the details and confirm.</div>
+<div class="alert alert-light border small mb-3"><i class="bi bi-info-circle"></i> The photo is sent to Anthropic's Claude service to read the bill. Nothing is saved to purchases or stock until you check the details and confirm.
+  <?php [$aiUsed, $aiLimit] = ai_limit_state(); if ($aiLimit !== null): ?><br><i class="bi bi-stars"></i> AI readings this month: <strong><?= $aiUsed ?> of <?= $aiLimit ?></strong><?php endif; ?></div>
+<?php if ($aiWhy = ai_blocked_reason()): ?><div class="alert alert-warning small"><i class="bi bi-pause-circle"></i> <?= e($aiWhy) ?> You can still upload the photo and type the bill beside it.</div><?php endif; ?>
 <?php endif; ?>
 
 <form method="post" enctype="multipart/form-data" class="card" id="scanForm"><div class="card-body">

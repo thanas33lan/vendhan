@@ -79,21 +79,24 @@ const EDITION_LIMITS = [
 /** What each edition card lists in the installer and on the licence page: [text, included?] */
 const EDITION_POINTS = [
     'demo' => [['Quick Bill, bills, stock, purchases & customers', true], ['Works for 1 hour', true], ['Data is cleared every night', true], ['Bills & quotations: first 2 each', true],
-               ['1 login', true], ['Chat with your software provider', true], ['Report downloads', false], ['Modern theme & keyboard shortcuts', false]],
+               ['1 login', true], ['Chat with your software provider', true], ['Report downloads', false], ['Modern theme & keyboard shortcuts', false],
+               ['AI reads supplier bills (photo / PDF)', false], ['Voice assistant', false]],
     'professional' => [['Unlimited bills, quotations & proforma invoices', true], ['Sales returns (credit notes), delivery challans', true],
                ['Stock, godowns, purchases, purchase orders, returns', true], ['GST Monthly, GSTR-1 & GSTR-3B files', true],
                ['Cash & bank books, cheques, day book, profit & loss', true],
                ['Business summary & Sales report', true], ['WhatsApp reminders, website, downloads', true], ['Up to 3 logins', true], ['Chat with your software provider', true],
-               ['Roles & privileges', false], ['Stock, Purchase, Expense & Customer reports', false], ['Bill-photo purchase entry, offers', false],
-               ['Group quotations', false]],
+               ['Roles & privileges', false], ['Stock, Purchase, Expense & Customer reports', false], ['Offers (buy N get M free)', false],
+               ['AI reads supplier bills (photo / PDF)', false], ['Group quotations', false], ['Voice assistant', false]],
     'enterprise' => [['Everything in Professional', true], ['Roles & privileges for your staff', true],
                ['Stock, Purchase, Expense & Customer reports', true],
-               ['Purchase entry from a bill photo', true], ['Offers (buy N get M free)', true],
+               ['AI reads supplier bills: photo or PDF → purchase, kept with it', true], ['AI usage page: what each reading cost', true],
+               ['Offers (buy N get M free)', true],
                ['Group quotations (one price list, many customers)', true], ['Unlimited logins', true],
-               ['Chat with your software provider', true], ['Voice control & AI', false]],
+               ['Chat with your software provider', true], ['Voice assistant', false]],
     'premium' => [['Everything in Enterprise', true], ['Voice control on every page (Tamil & English)', true],
                ['Speak a whole bill: "2 Amaron 35Ah for Ravi, UPI"', true], ['Ask by voice: stock, price, dues, today\'s sales', true],
-               ['Spoken answers', true], ['No running cost — no AI subscription needed', true]],
+               ['Spoken answers', true], ['Free voice reader first, AI helps when it does not understand', true],
+               ['No AI subscription for you — included', true]],
 ];
 // ---------------------------------------------------------------- the edition of this copy
 
@@ -212,6 +215,8 @@ function is_demo(): bool { return edition() === 'demo'; }
 /** Is this privilege missing from the edition (not the role)? */
 function edition_denies(string $perm): bool
 {
+    // a Billora company on its free trial may try AI bill reading (its monthly AI limit applies — includes/ai.php)
+    if ($perm === 'purchases.scan' && multi_company() && licence_state()['status'] === 'demo' && !licence_state()['locked']) return false;
     return in_array($perm, EDITION_DENY[edition()] ?? [], true);
 }
 
@@ -743,6 +748,8 @@ function support_auth_fields(): array
 function licence_apply_status(array $r): bool
 {
     if (empty($r['ok']) || !isset($r['status'])) return false;
+    require_once __DIR__ . '/ai.php';
+    ai_apply_server_answer($r);   // the provider switched the AI off / on for this copy
     if (isset($r['unread'])) save_setting('licence_chat_unread', (string) max(0, (int) $r['unread']));
     if (array_key_exists('provider_ago', $r))   // when the provider was last online (kept as this copy's own clock time)
         save_setting('provider_seen_at', $r['provider_ago'] === null ? '0' : (string) (time() - max(0, (int) $r['provider_ago'])));
@@ -766,10 +773,13 @@ function licence_remote_check(int $maxAge = LICENCE_CHECK_EVERY): bool
 {
     try {
         $u = support_api_url();
-        if ($u === '' || (licence_client_auth() === null && setting('support_thread', '') !== '1')) return false;
+        require_once __DIR__ . '/ai.php';
+        // a copy that uses the AI on its own key also checks in: it reports its AI use and learns the provider's switch
+        if ($u === '' || (licence_client_auth() === null && setting('support_thread', '') !== '1' && !ai_reports_usage())) return false;
         if ($maxAge > 0 && time() - (int) setting('licence_checked_at', '0') < $maxAge) return false;
         save_setting('licence_checked_at', (string) time());   // also when there is no answer: try again later, not on every page
-        return licence_apply_status(licence_server_call($u, ['action' => 'check'] + support_auth_fields(), 6));
+        return licence_apply_status(licence_server_call($u, ['action' => 'check'] + support_auth_fields()
+                                                        + (ai_reports_usage() ? ['ai_usage' => ai_usage_report()] : []), 6));
     } catch (Throwable $e) {
         return false;   // never stop the shop because of the check
     }
@@ -947,8 +957,11 @@ function licence_server_check(array $req): array
         $app = mb_substr(trim((string) ($req['app_url'] ?? '')), 0, 190);   // where the copy runs now (it may have moved)
         if (preg_match('#^https?://[^\s/]+/#', $app) && $app !== (string) $k['used_host']) q("UPDATE licence_keys SET used_host = ? WHERE id = ?", [$app, $k['id']]);
     }
-    $t = support_thread_of($req);
-    return ['ok' => true, 'status' => !$k ? 'unknown' : ($k['status'] === 'revoked' ? 'revoked' : 'active'), 'reason' => (string) ($k['revoked_reason'] ?? ''),
+    require_once __DIR__ . '/ai.php';
+    $t = support_thread_of($req, isset($req['ai_usage']));   // a copy reporting its AI use is made known (numbers only)
+    ai_server_store_report($req, $t ?: ($k ? ['company' => $k['used_company'], 'app_url' => $k['used_host']] : null));
+    $iid = (string) ($req['install_id'] ?? '');
+    return ['ok' => true, 'ai_off' => ($t || $k) && preg_match('/^[a-f0-9]{32}$/', $iid) && ai_server_off_for($iid), 'status' => !$k ? 'unknown' : ($k['status'] === 'revoked' ? 'revoked' : 'active'), 'reason' => (string) ($k['revoked_reason'] ?? ''),
             'revoked_at' => (string) ($k['revoked_at'] ?? ''), 'unread' => $t ? licence_unread('customer', (int) $t['id']) : 0,
             'provider_ago' => support_provider_ago()];
 }

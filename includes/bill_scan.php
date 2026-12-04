@@ -6,6 +6,7 @@
  */
 require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/purchase.php';
+require_once __DIR__ . '/ai.php';   // cost log, provider switches, monthly limit
 
 const BILL_MAX_BYTES  = 8 * 1024 * 1024;   // our own cap; PHP's upload_max_filesize may be lower
 const BILL_MAX_SIDE   = 2400;              // px; larger photos are scaled down on save
@@ -339,18 +340,19 @@ TXT;
  * that PDF (every page, and its text when it has one) instead of the picture made from it.
  * $caller lets tests replace the API call: fn(string $bytes, string $mediaType): array (raw decoded JSON).
  */
-function bill_extract(string $absPath, ?callable $caller = null): array
+function bill_extract(string $absPath, ?callable $caller = null, ?int $draftId = null): array
 {
     $pdf = substr($absPath, 0, -4) . '.pdf';
     [$absPath, $type] = str_ends_with($absPath, '.jpg') && is_file($pdf) ? [$pdf, 'application/pdf'] : [$absPath, 'image/jpeg'];
     $bytes = @file_get_contents($absPath);
     if ($bytes === false) throw new BillExtractError('The stored bill photo could not be read.');
-    $raw = $caller ? $caller($bytes, $type) : bill_call_claude($bytes, $type);
+    $raw = $caller ? $caller($bytes, $type) : bill_call_claude($bytes, $type, $draftId);
     return bill_normalize($raw);
 }
 
-function bill_call_claude(string $bytes, string $mediaType = 'image/jpeg'): array
+function bill_call_claude(string $bytes, string $mediaType = 'image/jpeg', ?int $draftId = null): array
 {
+    if ($why = ai_blocked_reason()) throw new BillExtractError($why . ' Until then, enter the bill by hand beside the photo.');
     if (!bill_ocr_configured()) {
         throw new BillExtractError('Bill reading is not set up (no Anthropic API key). You can still enter the bill by hand beside the photo.');
     }
@@ -398,6 +400,7 @@ function bill_call_claude(string $bytes, string $mediaType = 'image/jpeg'): arra
         throw new BillExtractError('Could not reach the bill-reading service (network problem). Press Retry, or enter the bill by hand.');
     }
 
+    ai_log_use('bill_read', BILL_OCR_MODEL, $msg->usage ?? null, $draftId);   // an answer was given: it is paid for
     if ($msg->stopReason === 'refusal') {
         throw new BillExtractError('The bill-reading service declined this image. Please enter the bill by hand.');
     }

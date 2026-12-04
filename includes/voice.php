@@ -12,8 +12,9 @@
  *                           → what the page should do: fill a bill, open a page, show and say an answer.
  */
 require_once __DIR__ . '/functions.php';
+require_once __DIR__ . '/ai.php';   // cost log, provider switches
 
-defined('VOICE_AI_MODEL') || define('VOICE_AI_MODEL', 'claude-opus-5-5');
+defined('VOICE_AI_MODEL') || define('VOICE_AI_MODEL', 'claude-haiku-5-5');   // short commands: the cheapest model is enough
 /** AI calls one licence may make per day through the provider's server (protects the provider's AI bill). */
 const VOICE_DAILY_LIMIT = 400;
 /** Pages voice can open: key => [path, words people say (English / Tamil)]. */
@@ -90,8 +91,11 @@ mistakes — guess the most likely meaning for a shop counter.
 Never invent products, prices or customers that were not said.
 TXT;
 
-/** Ask the AI model (only on the licence server, with the provider's key). Returns the command array. */
-function voice_ai_call(string $text, string $lang, string $page): array
+/**
+ * Ask the AI model (only on the licence server, with the provider's key). Returns the command array.
+ * $for: the copy it is asked for (install_id, company) — kept with the cost in ai_log; [] = this site.
+ */
+function voice_ai_call(string $text, string $lang, string $page, array $for = []): array
 {
     if (!defined('ANTHROPIC_API_KEY') || ANTHROPIC_API_KEY === '') throw new RuntimeException('AI is not set up on the software provider\'s server yet.');
     $autoload = APP_ROOT . '/vendor/autoload.php';
@@ -100,15 +104,14 @@ function voice_ai_call(string $text, string $lang, string $page): array
     $client = new Anthropic\Client(apiKey: ANTHROPIC_API_KEY, requestOptions: ['timeout' => 30, 'maxRetries' => 1]);
     try {
         $msg = $client->beta->messages->create(
+            // if a safety classifier declines, Anthropic retries on a fallback model — not on Haiku, which has none
+            ...(str_contains(VOICE_AI_MODEL, 'haiku') ? [] : ['fallbacks' => 'default', 'betas' => ['server-side-fallback-2026-07-01']]),
             model: VOICE_AI_MODEL,
             maxTokens: 2000,
             outputConfig: [
                 'effort' => 'low',   // short commands: answer fast
                 'format' => ['type' => 'json_schema', 'schema' => voice_schema()],
             ],
-            // if a safety classifier declines, Anthropic retries on a fallback model
-            fallbacks: 'default',
-            betas: ['server-side-fallback-2026-07-01'],
             system: VOICE_PROMPT,
             messages: [['role' => 'user', 'content' => "Screen: $page\nLanguage setting: $lang\nThe user said: \"" . mb_substr($text, 0, 500) . '"']],
         );
@@ -121,6 +124,7 @@ function voice_ai_call(string $text, string $lang, string $page): array
         error_log('voice: AI connection error ' . get_class($e));
         throw new RuntimeException('Could not reach the AI (network). Try again.');
     }
+    ai_log_use('voice', VOICE_AI_MODEL, $msg->usage ?? null, null, $for);
     if ($msg->stopReason === 'refusal') return ['intent' => 'unknown', 'reply' => 'Sorry, I can\'t help with that.'];
     foreach ($msg->content as $block) {
         if ($block->type === 'text' && is_array($j = json_decode($block->text, true))) return $j;
@@ -132,7 +136,7 @@ function voice_ai_call(string $text, string $lang, string $page): array
 // The built-in command reader: shop-counter phrases in English, Tanglish and Tamil → the same command shape the AI
 // would give. Runs on this copy, costs nothing. The paid AI (above) is used only when VOICE_USE_AI is switched on.
 
-defined('VOICE_USE_AI') || define('VOICE_USE_AI', false);
+defined('VOICE_USE_AI') || define('VOICE_USE_AI', true);   // free reader first, the AI only as backup (provider's choice 2026-12-04)
 
 /** Tamil letters → English letters (rough, for matching names: "அமரான்" → "amaraan"). */
 function voice_translit(string $s): string
@@ -299,6 +303,7 @@ function voice_interpret(string $text, string $lang, string $page): array
     $c = voice_parse_local($text, $lang);
     if ($c['intent'] !== 'unknown' || !VOICE_USE_AI) return $c;
     // optional paid AI (switched off unless VOICE_USE_AI is set): only for sentences the free reader did not understand
+    if (ai_blocked_reason() !== null) return $c;   // the provider switched the AI off: the free reader's answer stands
     if (licence_is_server()) {
         if (!voice_usage_take(0)) throw new RuntimeException('Today\'s voice limit is used up.');
         return voice_ai_call($text, $lang, $page);
@@ -315,9 +320,12 @@ function voice_server_answer(array $req): array
     $k = licence_server_key_of($req);
     if (!$k || $k['edition'] !== 'premium') return ['ok' => false, 'error' => 'Voice control comes with the Premium edition.'];
     if ($k['status'] === 'revoked') return ['ok' => false, 'error' => 'The licence of this copy is cancelled.'];
+    if (ai_server_off_for((string) $req['install_id']))
+        return ['ok' => false, 'error' => 'AI is switched off for this shop by the software provider.'];
     if (!voice_usage_take((int) $k['id'])) return ['ok' => false, 'error' => 'Today\'s voice limit is used up — it starts again tomorrow.'];
     try {
-        return ['ok' => true, 'command' => voice_ai_call((string) ($req['text'] ?? ''), (string) ($req['lang'] ?? 'en-IN'), (string) ($req['page'] ?? ''))];
+        return ['ok' => true, 'command' => voice_ai_call((string) ($req['text'] ?? ''), (string) ($req['lang'] ?? 'en-IN'), (string) ($req['page'] ?? ''),
+                                                         ['install_id' => (string) $req['install_id'], 'company' => (string) ($k['used_company'] ?: ($req['company'] ?? ''))])];
     } catch (RuntimeException $e) {
         return ['ok' => false, 'error' => $e->getMessage()];
     }

@@ -186,6 +186,7 @@ $count = fn(array $rows, string $state) => count(array_filter($rows, fn($c) => (
 <ul class="nav nav-tabs mb-3">
   <li class="nav-item"><a class="nav-link <?= $tab === 'shops' ? 'active' : '' ?>" href="<?= url('admin/licence/customers.php') ?>"><i class="bi bi-shop"></i> Licence shops</a></li>
   <li class="nav-item"><a class="nav-link <?= $tab === 'billora' ? 'active' : '' ?>" href="<?= url('admin/licence/customers.php?tab=billora') ?>"><i class="bi bi-buildings"></i> Billora companies</a></li>
+  <li class="nav-item"><a class="nav-link" href="<?= url('admin/licence/ai.php') ?>"><i class="bi bi-stars"></i> AI usage</a></li>
 </ul>
 
 <?php if ($tab === 'shops'): ?>

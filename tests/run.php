@@ -1000,6 +1000,59 @@ test('statement slip: opening, entries with running balance, totals, closing for
 /* ---------------------------------------------------------------- cleanup */
 exec('rm -rf ' . escapeshellarg(INVOICE_PDF_DIR));
 @rmdir(sys_get_temp_dir() . '/vendhan_exports_' . substr(sha1(APP_ROOT), 0, 12));   // export jobs folder (empty by now)
+echo "\nAI usage: cost log, switches\n";
+require_once APP_ROOT . '/includes/ai.php';
+test('cost per model family', function () {
+    eq(ai_cost_usd('claude-haiku-5-5', 1_000_000, 0), 0.10);
+    eq(ai_cost_usd('claude-haiku-5-5', 4000, 2000), 0.0014);
+    eq(ai_cost_usd('claude-opus-5-5', 1_000_000, 1_000_000), 24.0);
+    eq(ai_cost_usd('something-new', 1_000_000, 0), 4.0, 'unknown model counted at the Opus price');
+});
+test('each answer is logged with its cost, numbers only', function () {
+    $before = (int) scalar("SELECT COUNT(*) FROM ai_log");
+    ai_log_use('bill_read', 'claude-haiku-5-5', (object) ['inputTokens' => 5000, 'outputTokens' => 3000], 77);
+    $r = one("SELECT * FROM ai_log ORDER BY id DESC LIMIT 1");
+    eq((int) scalar("SELECT COUNT(*) FROM ai_log"), $before + 1);
+    eq([$r['feature'], (int) $r['input_tokens'], (int) $r['output_tokens'], (int) $r['ref_id']], ['bill_read', 5000, 3000, 77]);
+    eq((float) $r['cost_usd'], 0.002, 'Haiku: 5000 in + 3000 out');
+    ok($r['install_id'] === null, 'this site');
+    $t = ai_month_totals(1)[date('Y-m')]['bill_read'];
+    ok($t['uses'] >= 1 && $t['usd'] >= 0.002, 'month totals');
+    ai_log_use('voice', 'claude-haiku-5-5', (object) ['inputTokens' => 100, 'outputTokens' => 50], null, ['install_id' => str_repeat('a', 32), 'company' => 'Other Shop']);
+    eq(ai_month_totals(1)[date('Y-m')]['voice'] ?? null, null, 'AI run for another copy is not this site\'s own use');
+});
+test('provider switch: a copy told "off" stops using the AI', function () {
+    ok(ai_blocked_reason() === null, 'on by default');
+    ai_apply_server_answer(['ai_off' => true]);
+    ok(str_contains((string) ai_blocked_reason(), 'switched off'), 'off');
+    ai_apply_server_answer(['status' => 'unknown']);   // an answer without the switch changes nothing
+    ok(ai_blocked_reason() !== null, 'still off');
+    ai_apply_server_answer(['ai_off' => false]);
+    ok(ai_blocked_reason() === null, 'on again');
+});
+test('licence server: reports stored per copy, switches per copy and for all', function () {
+    $iid = str_repeat('b', 32);
+    ai_server_store_report(['install_id' => $iid, 'ai_usage' => json_encode([date('Y-m') => ['bill_read' => ['uses' => 3, 'in' => 9000, 'out' => 6000, 'usd' => 0.0039], 'hack' => ['uses' => 9]]])],
+                           ['company' => 'Phoenix', 'app_url' => 'https://phoenix.example/']);
+    $r = one("SELECT * FROM ai_remote_usage WHERE install_id = ?", [$iid]);
+    eq([(int) $r['uses'], $r['company']], [3, 'Phoenix']);
+    eq((int) scalar("SELECT COUNT(*) FROM ai_remote_usage WHERE install_id = ?", [$iid]), 1, 'unknown features ignored');
+    ai_server_store_report(['install_id' => $iid, 'ai_usage' => json_encode([date('Y-m') => ['bill_read' => ['uses' => 4, 'usd' => 0.005]]])], ['company' => 'Phoenix']);
+    eq((int) scalar("SELECT uses FROM ai_remote_usage WHERE install_id = ?", [$iid]), 4, 'a newer report replaces the total');
+    ai_server_store_report(['install_id' => str_repeat('c', 32), 'ai_usage' => '{}'], null);
+    eq((int) scalar("SELECT COUNT(*) FROM ai_remote_usage WHERE install_id = ?", [str_repeat('c', 32)]), 0, 'a copy that did not prove itself is ignored');
+    ok(!ai_server_off_for($iid));
+    q("INSERT INTO ai_blocked (install_id) VALUES (?)", [$iid]);
+    ok(ai_server_off_for($iid) && !ai_server_off_for(str_repeat('d', 32)), 'one copy off');
+    save_setting('ai_off_all', '1');
+    ok(ai_server_off_for(str_repeat('d', 32)), 'all off');
+    save_setting('ai_off_all', '');
+});
+test('bill reading is refused (no charge) while the provider has it off', function () {
+    save_setting('ai_off_provider', '1');
+    try { throws(BillExtractError::class, fn() => bill_extract(__FILE__, null), 'switched off'); } finally { save_setting('ai_off_provider', ''); }
+});
+
 array_map('unlink', glob(BILL_STORAGE_DIR . '/*') ?: []);
 @rmdir(BILL_STORAGE_DIR);
 db()->exec('DROP DATABASE IF EXISTS vendhan_test');

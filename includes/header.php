@@ -104,6 +104,7 @@ foreach ($links as $k => [$href, $label, $icon]) {
     $finder[] = ['group' => 'Pages', 'label' => $label, 'href' => url($href), 'icon' => $icon, 'keys' => isset($NAV_KEYS[$k]) ? 'G ' . $NAV_KEYS[$k] : ''];
 }
 if (can('settings.view')) $finder[] = ['group' => 'Pages', 'label' => 'Settings', 'href' => url('admin/settings/index.php'), 'icon' => 'bi-sliders', 'keys' => 'G A'];
+if (can('settings.view')) $finder[] = ['group' => 'Pages', 'label' => 'AI usage', 'href' => url('admin/settings/ai_usage.php'), 'icon' => 'bi-stars', 'keys' => '', 'kw' => 'ai cost tokens bill reading voice usage'];
 foreach ([
     ['New Bill (full form)',        'admin/invoices/edit.php',     'bi-receipt',             'N B', 'invoice create',         'bills.create'],
     ['New Quotation',               'admin/quotations/edit.php',   'bi-file-earmark-plus',   'N O', 'estimate quote',         'quotes.create'],
@@ -145,6 +146,7 @@ $LIC_CLIENT = licence_client_auth() !== null;   // licensed customer copy: watch
 $SUPPORT_CLIENT = support_api_url() !== '';      // every customer copy (all editions): chat button to the software provider
 $SUPPORT_SERVER = licence_manager_allowed() && support_ready();   // the provider: alerts for new customer messages
 if (licence_manager_allowed()) support_provider_touch();   // shops see the provider "Online now" while a page is open
+if (licence_manager_allowed()) $finder[] = ['group' => 'Pages', 'label' => 'AI usage (all companies)', 'href' => url('admin/licence/ai.php'), 'icon' => 'bi-stars', 'keys' => '', 'kw' => 'ai cost tokens switch off billora limit'];
 if (licence_manager_allowed()) $finder[] = ['group' => 'Pages', 'label' => 'Licence Customers', 'href' => url('admin/licence/customers.php'), 'icon' => 'bi-person-badge', 'keys' => '', 'kw' => 'customers licence requests registered billora companies trial'];
 if (delreq_can_review()) $finder[] = ['group' => 'Pages', 'label' => 'Delete requests', 'href' => url('admin/deletions/index.php'), 'icon' => 'bi-trash3', 'keys' => '', 'kw' => 'delete requests app review remove hide'];
 if (licence_manager_allowed()) $finder[] = ['group' => 'Pages', 'label' => 'Support Inbox', 'href' => url('admin/licence/messages.php'), 'icon' => 'bi-chat-dots', 'keys' => '', 'kw' => 'messages chat customers support'];

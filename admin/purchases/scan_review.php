@@ -23,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($path = bill_image_path($draft['image_file'])) {
             @set_time_limit(180);
             try {
-                $new = bill_extract($path);
+                $new = bill_extract($path, null, $id);
                 update('purchase_bill_drafts', ['status' => 'extracted', 'extracted_json' => json_encode($new, JSON_UNESCAPED_UNICODE), 'error' => null], 'id = :id', ['id' => $id]);
                 flash('Bill read again. Please check the details.');
             } catch (BillExtractError $ex) {

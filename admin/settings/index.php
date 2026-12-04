@@ -210,7 +210,8 @@ $psSup = $PS ? all("SELECT id, name FROM suppliers WHERE active = 1 ORDER BY nam
 $roles = all("SELECT r.*, (SELECT COUNT(*) FROM users u WHERE u.role = r.slug) AS n FROM roles r ORDER BY r.is_system DESC, r.name");
 $roleName = array_column($roles, 'name', 'slug');
 ?>
-<h4 class="mb-3">Settings</h4>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><h4 class="mb-0">Settings</h4>
+  <a class="btn btn-outline-primary" href="<?= url('admin/settings/ai_usage.php') ?>"><i class="bi bi-stars"></i> AI usage</a></div>
 <?php if (is_admin()): $LS = licence_state(); /* edition + licence of this copy */ ?>
 <a class="lic-strip lic-<?= e($LS['edition']) ?> mb-3" href="<?= url('activate.php') ?>">
   <span class="lic-strip-ico"><i class="bi <?= EDITIONS[$LS['edition']][2] ?>"></i></span>
