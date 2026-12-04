@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.13.1';
+const APP_VERSION = '1.14.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -1704,8 +1704,9 @@ async function slipSheet(sl) {
   const text = sl.in ? `Received ${inr2(sl.amount)} from you on ${dlong(sl.date)} (${sl.mode}). Thank you. — ${sl.shop.name}`
     : `Payment of ${inr2(sl.amount)} given on ${dlong(sl.date)} by ${sl.mode}${sl.bill_no ? ' against bill ' + sl.bill_no : ''}. — ${sl.shop.name}`;
   const card = sheet(`<h3>Payment slip</h3><img class="pic" src="${url}" alt="Payment slip ${esc(sl.no)}">
-    <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share slip</button></div>${delHtml(sl.del, 'payment')}`);
+    <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share slip</button></div>${payEditHtml(sl.edit)}${delHtml(sl.del, 'payment')}`);
   $('#si', card).onclick = () => sharePicture(url, 'payment-' + sl.no + '.png', text, sl.wa);
+  if ($('#pedit', card)) $('#pedit', card).onclick = async () => { await closeSheet(); payEditForm('spay', sl); };
   delWire(card, 'spay', sl.id, 'payment', async () => { await closeSheet(); if (sl.supplier_id) routes.supplier(String(sl.supplier_id), 'ledger'); else route(); });
 }
 
@@ -1745,6 +1746,35 @@ async function paySlipPicture(sl) {
   y += 20; font('400', 11); text('Generated ' + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', '#9ca3af');
   return P.done(y + 18);
 }
+/** "Edit payment" under a receipt / slip: edit = null (no right) | {locked, bills, out} from the server. */
+function payEditHtml(edit) {
+  if (!edit) return '';
+  if (edit.locked) return `<div class="locked" style="margin:12px 2px 0">${ic('lock')}${esc(edit.locked)}</div>`;
+  return `<button class="btn light" id="pedit" style="margin-top:12px">${ic('edit')}Edit payment</button>`;
+}
+/** Change a saved payment: amount, mode, date, bill, note. kind cpay (customer) | spay (supplier); sl = its receipt / slip. */
+function payEditForm(kind, sl) {
+  const e = sl.edit || { bills: [] }, cust = kind === 'cpay';
+  const cur = cust ? sl.invoice_id : sl.purchase_id;
+  const modes = [['Cash', 'Cash'], ['UPI', 'UPI'], ['Card', 'Card'], ['Bank', 'Bank'], ['Cheque', 'Cheque']];
+  if (!modes.some(m => m[0] === sl.mode) && sl.mode) modes.push([sl.mode, sl.mode]);
+  const card = sheet(`<h3>Edit payment</h3><p class="muted small" style="margin:-8px 0 14px">${esc(sl.no)} · ${esc(cust ? sl.customer : sl.supplier)} · ${cust ? (sl.refund ? 'paid to them' : 'received') : (sl.in ? 'they paid us' : 'paid to them')}</p><form>
+    <input type="hidden" name="id" value="${sl.id}">
+    <label class="field"><span>Amount</span><input name="amount" inputmode="decimal" required value="${sl.amount}"></label>
+    <div class="field"><span>Paid by</span>${chipGroup('mode', modes, sl.mode || 'Cash')}</div>
+    ${e.bills.length ? `<label class="field"><span>Against bill</span><select name="${cust ? 'invoice_id' : 'purchase_id'}"><option value="">On account (no single bill)</option>
+      ${e.bills.map(b => `<option value="${b.id}" ${b.id === cur ? 'selected' : ''}>${esc(b.no)} · ${dmy(b.date)} · due ${inr2(b.due)}</option>`).join('')}</select></label>` : ''}
+    <label class="field"><span>Date</span><input name="paid_on" type="date" value="${esc(sl.date)}" max="${ymd(new Date())}" data-nofocus="1"></label>
+    <label class="field"><span>Note (optional)</span><input name="note" maxlength="255" value="${esc(cust ? sl.note : (sl.note_raw ?? sl.note) || '')}"></label>
+    <button class="btn" type="submit">Save changes</button></form>`);
+  wireChips(card);
+  sheetForm(card, cust ? 'payment_update' : 'supplier_payment_update', async r => {
+    toast('Payment changed · ' + (cust ? 'balance ' + inr2(r.balance) : (r.balance < -0.5 ? 'they owe us ' + inr2(-r.balance) : 'we owe ' + inr2(Math.max(0, r.balance)))));
+    if (cust) { await routes.customer(String(sl.customer_id), 'ledger'); custSlipSheet(r.slip); }
+    else { await routes.supplier(String(sl.supplier_id), 'ledger'); slipSheet(r.slip); }
+  });
+}
+
 /** Customer payment receipt: the language, then the picture (old balance → received → balance now) and the share menu. */
 function custSlipSheet(sl) { askLang(lang => custSlipIn(sl, lang)); }
 async function custSlipIn(sl, lang) {
@@ -1756,8 +1786,9 @@ async function custSlipIn(sl, lang) {
   const text = ta ? `அன்புள்ள ${sl.customer},\n${sl.shop.name} — பணம் பெற்ற ரசீது ${sl.no}\n${dlong(sl.date)} ${sl.time || ''}\nமுந்தைய ${bal(sl.before)}\nபெற்றது: ${r2(sl.amount)} (${sl.mode})\nஇப்போது ${bal(sl.balance)}\nநன்றி!`
     : `Dear ${sl.customer},\n${sl.shop.name} — payment receipt ${sl.no}\n${dlong(sl.date)} ${sl.time || ''}\nOld ${bal(sl.before)}\n${sl.refund ? 'Refunded' : 'Received'}: ${r2(sl.amount)} (${sl.mode})${sl.bill_no ? ' against ' + sl.bill_no : ''}\nNow ${bal(sl.balance)}\nThank you!`;
   const card = sheet(`<h3>${ta ? 'பணம் பெற்ற ரசீது' : 'Payment receipt'}</h3><img class="pic" src="${url}" alt="Receipt ${esc(sl.no)}">
-    <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share receipt</button></div>${delHtml(sl.del, 'payment')}`);
+    <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share receipt</button></div>${payEditHtml(sl.edit)}${delHtml(sl.del, 'payment')}`);
   $('#si', card).onclick = () => sharePicture(url, 'receipt-' + sl.no + '.png', text, sl.wa);
+  if ($('#pedit', card)) $('#pedit', card).onclick = async () => { await closeSheet(); payEditForm('cpay', sl); };
   delWire(card, 'cpay', sl.id, 'payment', async () => { await closeSheet(); routes.customer(String(sl.customer_id), 'ledger'); });
 }
 async function custSlipPicture(sl) {

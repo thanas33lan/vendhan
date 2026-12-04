@@ -57,6 +57,30 @@ function mobile_del(string $kind, int $id): ?array
     return ['pending' => $d ? ['id' => (int) $d['id'], 'at' => $d['requested_at'], 'by' => $d['asked_by'], 'reason' => $d['reason']] : null];
 }
 
+/** May this payment be changed from the app? null = no right; ['locked' => why, 'bills' => bills it can be against]. */
+function mobile_pay_edit(string $kind, int $id): ?array
+{
+    require_once APP_ROOT . '/includes/payment_edit.php';
+    if (!payments_can_edit()) return null;
+    if ($kind === 'cpay') {
+        $p = one("SELECT * FROM customer_payments WHERE id = ?", [$id]);
+        if (!$p) return null;
+        $bills = (float) $p['amount'] < 0 ? [] : all("SELECT i.id, i.invoice_no no, i.invoice_date date,
+                ROUND(i.total - i.paid_amount - COALESCE((SELECT SUM(amount) FROM customer_payments cp WHERE cp.invoice_id = i.id AND cp.id <> ?), 0), 2) AS due
+             FROM invoices i WHERE i.customer_id = ? AND (i.status <> 'paid' OR i.id = ?) ORDER BY i.invoice_date DESC, i.id DESC LIMIT 60", [$id, $p['customer_id'], (int) $p['invoice_id']]);
+        return ['locked' => customer_payment_locked($p), 'out' => (float) $p['amount'] < 0,
+                'bills' => array_map(fn($b) => ['id' => (int) $b['id'], 'no' => $b['no'], 'date' => $b['date'], 'due' => fnum($b['due'])], $bills)];
+    }
+    $p = one("SELECT * FROM supplier_payments WHERE id = ?", [$id]);
+    if (!$p) return null;
+    $bills = (float) $p['amount'] < 0 ? [] : all("SELECT p.id, p.bill_no no, p.bill_date date,
+            ROUND(p.total - p.paid_amount - COALESCE((SELECT SUM(r.total) FROM purchase_returns r WHERE r.purchase_id = p.id), 0) + IF(p.id = ?, ?, 0), 2) AS due
+         FROM purchases p WHERE p.supplier_id = ? HAVING due > 0.5 OR id = ? ORDER BY p.bill_date DESC, p.id DESC LIMIT 60",
+        [(int) $p['purchase_id'], (float) $p['amount'], $p['supplier_id'], (int) $p['purchase_id']]);
+    return ['locked' => supplier_payment_locked($p), 'out' => (float) $p['amount'] > 0,
+            'bills' => array_map(fn($b) => ['id' => (int) $b['id'], 'no' => $b['no'] ?: 'No bill no.', 'date' => $b['date'], 'due' => fnum($b['due'])], $bills)];
+}
+
 /** JSON body (the app) or form fields. */
 function in(string $k, $default = '')
 {
@@ -184,7 +208,8 @@ function supplier_slip(int $payId): ?array
     return ['id' => (int) $p['id'], 'no' => 'SP-' . $p['id'], 'date' => $p['paid_on'], 'amount' => fnum(abs((float) $p['amount'])), 'in' => (float) $p['amount'] < 0,
             'mode' => (string) $p['mode'], 'bill_no' => (string) ($p['bill_no'] ?? ''), 'note' => $p['note'] === 'Paid with purchase entry' ? '' : (string) $p['note'],
             'supplier' => $p['supplier'], 'phone' => (string) $p['phone'], 'wa' => strlen($wa) >= 11 ? $wa : '',
-            'balance' => $after ?? fnum(supplier_balance((int) $p['supplier_id'])), 'shop' => share_shop(), 'supplier_id' => (int) $p['supplier_id']];
+            'balance' => $after ?? fnum(supplier_balance((int) $p['supplier_id'])), 'shop' => share_shop(), 'supplier_id' => (int) $p['supplier_id'],
+            'purchase_id' => $p['purchase_id'] ? (int) $p['purchase_id'] : null, 'note_raw' => (string) $p['note']];
 }
 
 /** Stock state of an item: out (nothing left), low (at / below its low-stock level), ok. */
@@ -652,14 +677,26 @@ try {
             'note' => mb_substr(trim((string) in('note')), 0, 255) ?: null, 'created_by' => $U['id'], 'created_at' => $paidOn . ' ' . date('H:i:s')]);
         if ($invId) { refresh_invoice_status($invId); q("UPDATE invoices SET updated_at = NOW() WHERE id = ?", [$invId]); }
         $slip = customer_payment_slip((int) $pid);   // the receipt picture: old balance, received, balance now
-        out(['ok' => true, 'id' => $pid, 'balance' => customer_balance($id), 'slip' => $slip ? $slip + ['shop' => share_shop(), 'del' => mobile_del('cpay', (int) $pid)] : null]);
+        out(['ok' => true, 'id' => $pid, 'balance' => customer_balance($id), 'slip' => $slip ? $slip + ['shop' => share_shop(), 'del' => mobile_del('cpay', (int) $pid), 'edit' => mobile_pay_edit('cpay', (int) $pid)] : null]);
 
     case 'customer_slip':   // the receipt of an earlier payment (from the customer's ledger)
         mobile_need('customers.view');
         $slip = customer_payment_slip((int) in('id'));
         if (!$slip) fail('Payment not found.', 404);
         party_guard('customer', $slip['customer_id']);
-        out(['ok' => true, 'slip' => $slip + ['shop' => share_shop(), 'del' => mobile_del('cpay', (int) $slip['id'])]]);
+        out(['ok' => true, 'slip' => $slip + ['shop' => share_shop(), 'del' => mobile_del('cpay', (int) $slip['id']), 'edit' => mobile_pay_edit('cpay', (int) $slip['id'])]]);
+
+    case 'payment_update':   // change a customer payment: amount, mode, date, note, bill (direction stays)
+        require_once APP_ROOT . '/includes/payment_edit.php';
+        if (!payments_can_edit()) fail('Your role may not change payments. Ask the admin.', 403);
+        $id = (int) in('id');
+        $cid = (int) scalar("SELECT customer_id FROM customer_payments WHERE id = ?", [$id]);
+        if (!$cid) fail('Payment not found.', 404);
+        party_guard('customer', $cid);
+        try { customer_payment_update($id, ['amount' => in('amount'), 'mode' => in('mode'), 'paid_on' => in('paid_on'), 'note' => in('note'), 'invoice_id' => in('invoice_id')]); }
+        catch (RuntimeException $e) { fail($e->getMessage()); }
+        $slip = customer_payment_slip($id);
+        out(['ok' => true, 'balance' => customer_balance($cid), 'slip' => $slip + ['shop' => share_shop(), 'del' => mobile_del('cpay', $id), 'edit' => mobile_pay_edit('cpay', $id)]]);
 
     // ------------------------------------------------------------------------- billing (new GST / cash bill)
     case 'bill_start':   // what the new-bill screen needs: the walk-in customer, the shop's state, recent bills
@@ -822,14 +859,25 @@ try {
             if ($pid) q("UPDATE purchases SET paid_amount = paid_amount + ? WHERE id = ?", [$amt, $pid]);
             $pdo->commit();
         } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
-        out(['ok' => true, 'id' => (int) $payId, 'balance' => fnum(supplier_balance($sid)), 'slip' => supplier_slip((int) $payId) + ['del' => mobile_del('spay', (int) $payId)]]);
+        out(['ok' => true, 'id' => (int) $payId, 'balance' => fnum(supplier_balance($sid)), 'slip' => supplier_slip((int) $payId) + ['del' => mobile_del('spay', (int) $payId), 'edit' => mobile_pay_edit('spay', (int) $payId)]]);
 
     case 'supplier_slip':   // the "payment given" picture of an earlier payment (from the supplier's ledger)
         mobile_need('suppliers.pay');
         $slip = supplier_slip((int) in('id'));
         if (!$slip) fail('Payment not found.', 404);
         party_guard('supplier', (int) scalar("SELECT supplier_id FROM supplier_payments WHERE id = ?", [(int) in('id')]));
-        out(['ok' => true, 'slip' => $slip + ['del' => mobile_del('spay', (int) $slip['id'])]]);
+        out(['ok' => true, 'slip' => $slip + ['del' => mobile_del('spay', (int) $slip['id']), 'edit' => mobile_pay_edit('spay', (int) $slip['id'])]]);
+
+    case 'supplier_payment_update':   // change a supplier payment: amount, mode, date, note, bill (direction stays)
+        require_once APP_ROOT . '/includes/payment_edit.php';
+        if (!payments_can_edit()) fail('Your role may not change payments. Ask the admin.', 403);
+        $id = (int) in('id');
+        $sid = (int) scalar("SELECT supplier_id FROM supplier_payments WHERE id = ?", [$id]);
+        if (!$sid) fail('Payment not found.', 404);
+        party_guard('supplier', $sid);
+        try { supplier_payment_update($id, ['amount' => in('amount'), 'mode' => in('mode'), 'paid_on' => in('paid_on'), 'note' => in('note'), 'purchase_id' => in('purchase_id')]); }
+        catch (RuntimeException $e) { fail($e->getMessage()); }
+        out(['ok' => true, 'balance' => fnum(supplier_balance($sid)), 'slip' => supplier_slip($id) + ['del' => mobile_del('spay', $id), 'edit' => mobile_pay_edit('spay', $id)]]);
 
     case 'phone_check':   // a phone number picked from contacts / typed in a new customer or supplier: who already has it
         $ph = substr(preg_replace('/\D+/', '', (string) in('phone')), -10);

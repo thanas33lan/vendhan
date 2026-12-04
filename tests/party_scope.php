@@ -139,6 +139,31 @@ test('payment delete requests (app): customer payment → bill due again; suppli
     eq((float) scalar("SELECT paid_amount FROM purchases WHERE id = ?", [$pu]), 0.0);
 });
 
+test('edit a payment: customer bill status follows; supplier purchase paid amounts move; purchase-entry payment locked', function () use ($owner, $c1, $s1) {
+    require_once APP_ROOT . '/includes/payment_edit.php';
+    login_as($owner);
+    ok(payments_can_edit(), 'owner may edit');
+    $b1 = insert('invoices', ['invoice_no' => 'E/1', 'invoice_date' => today(), 'customer_id' => $c1, 'customer_name' => 'ALPHA', 'total' => 300, 'status' => 'unpaid', 'created_by' => $owner]);
+    $b2 = insert('invoices', ['invoice_no' => 'E/2', 'invoice_date' => today(), 'customer_id' => $c1, 'customer_name' => 'ALPHA', 'total' => 100, 'status' => 'unpaid', 'created_by' => $owner]);
+    $cp = insert('customer_payments', ['customer_id' => $c1, 'invoice_id' => $b1, 'amount' => 300, 'mode' => 'Cash', 'paid_on' => today(), 'created_by' => $owner, 'created_at' => today() . ' 10:20:00']);
+    refresh_invoice_status($b1);
+    eq(scalar("SELECT status FROM invoices WHERE id = ?", [$b1]), 'paid');
+    $yday = date('Y-m-d', strtotime('-1 day'));
+    $r = customer_payment_update($cp, ['amount' => '100', 'mode' => 'UPI', 'paid_on' => $yday, 'note' => 'fixed', 'invoice_id' => $b2]);
+    eq([(float) $r['amount'], $r['mode'], $r['paid_on'], (int) $r['invoice_id'], substr($r['created_at'], 11)], [100.0, 'UPI', $yday, $b2, '10:20:00']);
+    eq(scalar("SELECT status FROM invoices WHERE id = ?", [$b1]), 'unpaid');
+    eq(scalar("SELECT status FROM invoices WHERE id = ?", [$b2]), 'paid');
+    try { customer_payment_update($cp, ['amount' => '0', 'paid_on' => today()]); throw new Exception('zero accepted'); } catch (RuntimeException $e) { ok(str_contains($e->getMessage(), 'amount')); }
+
+    $p1 = insert('purchases', ['supplier_id' => $s1, 'bill_no' => 'Q1', 'bill_date' => today(), 'total' => 500, 'paid_amount' => 200, 'created_by' => $owner]);
+    $p2 = insert('purchases', ['supplier_id' => $s1, 'bill_no' => 'Q2', 'bill_date' => today(), 'total' => 500, 'paid_amount' => 0, 'created_by' => $owner]);
+    $sp = insert('supplier_payments', ['supplier_id' => $s1, 'purchase_id' => $p1, 'amount' => 200, 'mode' => 'Cash', 'paid_on' => today(), 'created_by' => $owner]);
+    supplier_payment_update($sp, ['amount' => '250', 'mode' => 'Bank', 'paid_on' => today(), 'purchase_id' => $p2]);
+    eq([(float) scalar("SELECT paid_amount FROM purchases WHERE id = ?", [$p1]), (float) scalar("SELECT paid_amount FROM purchases WHERE id = ?", [$p2])], [0.0, 250.0]);
+    $pe = insert('supplier_payments', ['supplier_id' => $s1, 'purchase_id' => $p1, 'amount' => 50, 'mode' => 'Cash', 'paid_on' => today(), 'note' => 'Paid with purchase entry']);
+    try { supplier_payment_update($pe, ['amount' => '60', 'paid_on' => today()]); throw new Exception('locked accepted'); } catch (RuntimeException $e) { ok(str_contains($e->getMessage(), 'purchase')); }
+});
+
 $root->exec('DROP DATABASE IF EXISTS vendhan_test_ps');
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

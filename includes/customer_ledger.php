@@ -337,7 +337,7 @@ function customer_payment_slip(int $payId): ?array
     if (strlen($wa) === 10) $wa = '91' . $wa;
     $time = $p['created_at'] ? date('h:i A', strtotime($p['created_at'])) : '';
     return ['id' => (int) $p['id'], 'no' => 'RC-' . $p['id'], 'date' => $p['paid_on'], 'time' => $time, 'amount' => abs($amt), 'refund' => $amt < 0,
-            'mode' => (string) $p['mode'], 'bill_no' => (string) ($p['invoice_no'] ?? ''), 'note' => (string) $p['note'],
+            'mode' => (string) $p['mode'], 'bill_no' => (string) ($p['invoice_no'] ?? ''), 'invoice_id' => $p['invoice_id'] ? (int) $p['invoice_id'] : null, 'note' => (string) $p['note'],
             'customer_id' => (int) $p['customer_id'], 'customer' => $p['customer'], 'phone' => (string) ($p['whatsapp'] ?: $p['phone']),
             'wa' => strlen($wa) >= 11 ? $wa : '', 'before' => round($after + $amt, 2), 'balance' => $after];
 }

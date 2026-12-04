@@ -475,6 +475,7 @@ INSERT INTO permissions (perm, module, module_label, module_icon, label, descrip
   ('payments.receive',   'customers', 'Customers',  'bi-people',          'Receive payments', 'From the customer page and the bill page', 'action', NULL, 703),
   ('payments.pay',       'customers', 'Customers',  'bi-people',          'Pay money to a customer', NULL, 'action', NULL, 704),
   ('payments.delete',    'customers', 'Customers',  'bi-people',          'Delete received / paid amounts', NULL, 'action', NULL, 705),
+  ('payments.edit',      'customers', 'Customers',  'bi-people',          'Change received / paid amounts', 'Amount, mode, date, note and bill of a saved payment (customers and suppliers)', 'action', NULL, 706),
   ('goods.create',       'customers', 'Customers',  'bi-people',          'Record goods from a customer', NULL, 'action', NULL, 706),
   ('goods.edit',         'customers', 'Customers',  'bi-people',          'Edit goods entries', NULL, 'action', NULL, 707),
   ('goods.delete',       'customers', 'Customers',  'bi-people',          'Delete goods entries', NULL, 'action', NULL, 708),
@@ -507,7 +508,7 @@ ON DUPLICATE KEY UPDATE module = VALUES(module), module_label = VALUES(module_la
 -- Staff keeps exactly what it could do before roles existed (these were admin-only).
 INSERT IGNORE INTO role_permissions (role_id, perm, allowed)
 SELECT r.id, p.perm, 0 FROM roles r JOIN permissions p
-WHERE r.slug = 'staff' AND p.perm IN ('bills.edit', 'bills.delete', 'purchases.edit', 'purchases.delete', 'payments.delete', 'goods.edit', 'goods.delete', 'expenses.delete',
+WHERE r.slug = 'staff' AND p.perm IN ('bills.edit', 'bills.delete', 'purchases.edit', 'purchases.delete', 'payments.delete', 'payments.edit', 'goods.edit', 'goods.delete', 'expenses.delete',
   'settings.view', 'settings.company', 'settings.messages', 'settings.categories', 'settings.users', 'site.manage');
 
 -- V018 grocery mode / stock control
