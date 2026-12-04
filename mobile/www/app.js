@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.13.0';
+const APP_VERSION = '1.13.1';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -1349,7 +1349,7 @@ routes.customer = async (id, tabArg) => {
           <div class="row sum"><span class="grow">Opening balance${from ? ' · ' + dmy(from) : ''}</span><span class="num">${inr2(L.opening)}</span></div>
           ${L.rows.map(x => { const slip = x.type === 'payment' && x.id, tag = x.invoice_id && x.type === 'bill' ? `button data-bill="${x.invoice_id}"` : slip ? `button data-slip="${x.id}"` : 'div';
             return `<${tag} class="row"><span class="grow"><div class="t" style="white-space:normal">${esc(x.text)}</div>
-            <div class="d">${dmy(x.date)}${x.ref ? ' · ' + esc(x.ref) : ''}${slip ? ' · tap for the receipt' : ''}</div></span><span class="amt">${amt(x)}<div class="bal">bal ${inr2(x.balance)}</div></span></${tag.split(' ')[0]}>`; }).join('')
+            <div class="d">${dmy(x.date)}${x.ref ? ' · ' + esc(x.ref) : ''}${slip ? ' · tap for the receipt' : ''}${x.asked ? ' · <span class="due">delete requested</span>' : ''}</div></span><span class="amt">${amt(x)}<div class="bal">bal ${inr2(x.balance)}</div></span></${tag.split(' ')[0]}>`; }).join('')
             || '<div class="row muted">No entries in this period</div>'}
           <div class="row sum"><span class="grow">Bills ${inr2(L.debit)} · Received ${inr2(L.credit)}</span></div>
           <div class="row sum"><span class="grow">Closing balance</span><span class="num ${L.closing > 0.5 ? 'due' : ''}">${inr2(L.closing)}</span></div></div>
@@ -1651,7 +1651,7 @@ routes.supplier = async (id, tabArg) => {
         lg.innerHTML = `<div class="list ledger">
           <div class="row sum"><span class="grow">Opening balance${from ? ' · ' + dmy(from) : ''}</span><span class="num">${inr2(L.opening)}</span></div>
           ${L.rows.map((x, i) => `<${tap(x) ? `button data-i="${i}"` : 'div'} class="row"><span class="grow"><div class="t" style="white-space:normal">${esc(x.text)}</div>
-            <div class="d">${dmy(x.date)}${x.ref ? ' · ' + esc(x.ref) : ''}${x.type === 'payment' && tap(x) ? ' · tap for the slip' : ''}</div></span><span class="amt">${amt(x)}<div class="bal">bal ${inr2(x.balance)}</div></span></${tap(x) ? 'button' : 'div'}>`).join('')
+            <div class="d">${dmy(x.date)}${x.ref ? ' · ' + esc(x.ref) : ''}${x.type === 'payment' && tap(x) ? ' · tap for the slip' : ''}${x.asked ? ' · <span class="due">delete requested</span>' : ''}</div></span><span class="amt">${amt(x)}<div class="bal">bal ${inr2(x.balance)}</div></span></${tap(x) ? 'button' : 'div'}>`).join('')
             || '<div class="row muted">No entries in this period</div>'}
           <div class="row sum"><span class="grow">Purchases ${inr2(L.credit)} · Paid / returned ${inr2(L.debit)}</span></div>
           <div class="row sum"><span class="grow">${L.closing < -0.5 ? 'Supplier owes us' : 'We owe · closing'}</span><span class="num ${L.closing > 0.5 ? 'due' : ''}">${inr2(Math.abs(L.closing))}</span></div></div>`;
@@ -1704,8 +1704,9 @@ async function slipSheet(sl) {
   const text = sl.in ? `Received ${inr2(sl.amount)} from you on ${dlong(sl.date)} (${sl.mode}). Thank you. — ${sl.shop.name}`
     : `Payment of ${inr2(sl.amount)} given on ${dlong(sl.date)} by ${sl.mode}${sl.bill_no ? ' against bill ' + sl.bill_no : ''}. — ${sl.shop.name}`;
   const card = sheet(`<h3>Payment slip</h3><img class="pic" src="${url}" alt="Payment slip ${esc(sl.no)}">
-    <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share slip</button></div>`);
+    <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share slip</button></div>${delHtml(sl.del, 'payment')}`);
   $('#si', card).onclick = () => sharePicture(url, 'payment-' + sl.no + '.png', text, sl.wa);
+  delWire(card, 'spay', sl.id, 'payment', async () => { await closeSheet(); if (sl.supplier_id) routes.supplier(String(sl.supplier_id), 'ledger'); else route(); });
 }
 
 async function paySlipPicture(sl) {
@@ -1755,8 +1756,9 @@ async function custSlipIn(sl, lang) {
   const text = ta ? `அன்புள்ள ${sl.customer},\n${sl.shop.name} — பணம் பெற்ற ரசீது ${sl.no}\n${dlong(sl.date)} ${sl.time || ''}\nமுந்தைய ${bal(sl.before)}\nபெற்றது: ${r2(sl.amount)} (${sl.mode})\nஇப்போது ${bal(sl.balance)}\nநன்றி!`
     : `Dear ${sl.customer},\n${sl.shop.name} — payment receipt ${sl.no}\n${dlong(sl.date)} ${sl.time || ''}\nOld ${bal(sl.before)}\n${sl.refund ? 'Refunded' : 'Received'}: ${r2(sl.amount)} (${sl.mode})${sl.bill_no ? ' against ' + sl.bill_no : ''}\nNow ${bal(sl.balance)}\nThank you!`;
   const card = sheet(`<h3>${ta ? 'பணம் பெற்ற ரசீது' : 'Payment receipt'}</h3><img class="pic" src="${url}" alt="Receipt ${esc(sl.no)}">
-    <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share receipt</button></div>`);
+    <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share receipt</button></div>${delHtml(sl.del, 'payment')}`);
   $('#si', card).onclick = () => sharePicture(url, 'receipt-' + sl.no + '.png', text, sl.wa);
+  delWire(card, 'cpay', sl.id, 'payment', async () => { await closeSheet(); routes.customer(String(sl.customer_id), 'ledger'); });
 }
 async function custSlipPicture(sl) {
   const shop = sl.shop || { name: S().shop.name }, W = 560, X = 26;

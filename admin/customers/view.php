@@ -206,13 +206,13 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
       <div class="table-responsive"><table class="table table-sm mb-0">
         <thead><tr><th>Date</th><th>Type</th><th class="num">Amount</th><th>Mode</th><th>Against</th><th>Note</th><?php if (can('payments.delete')): ?><th class="no-sort text-nowrap">Action</th><?php endif; ?></tr></thead>
         <tbody>
-        <?php foreach ($payments as $p): $out = (float) $p['amount'] < 0;
+        <?php $cpayAsk = delreq_pending_ids('cpay'); foreach ($payments as $p): $out = (float) $p['amount'] < 0;
               // time of day: only for payments entered here (imported credit-book rows have none)
               $pt = !$p['account_only'] && substr((string) $p['created_at'], 0, 10) === $p['paid_on'] && substr((string) $p['created_at'], 11) !== '00:00:00'
                   ? date('h:i A', strtotime($p['created_at'])) : ''; ?>
           <tr><td data-sort="<?= e($p['paid_on'] . ' ' . substr((string) $p['created_at'], 11)) ?>"><?= date('d-M-Y', strtotime($p['paid_on'])) ?><?php if ($pt): ?> <small class="text-muted text-nowrap"><?= $pt ?></small><?php endif; ?></td>
           <td><?= $out ? '<span class="badge badge-soft-danger"><i class="bi bi-arrow-up-right"></i> Paid to customer</span>' : '<span class="badge badge-soft-success"><i class="bi bi-arrow-down-left"></i> Received</span>' ?>
-            <a class="small ms-1 text-nowrap" target="_blank" href="<?= url('admin/customers/receipt.php?id=' . (int) $p['id']) ?>" title="Receipt: old balance, received, balance now"><i class="bi bi-receipt"></i> Receipt</a></td>
+            <a class="small ms-1 text-nowrap" target="_blank" href="<?= url('admin/customers/receipt.php?id=' . (int) $p['id']) ?>" title="Receipt: old balance, received, balance now"><i class="bi bi-receipt"></i> Receipt</a><?= isset($cpayAsk[(int) $p['id']]) ? delreq_badge() : '' ?></td>
           <td class="num <?= $out ? 'text-danger' : '' ?>"><?= money(abs((float) $p['amount'])) ?></td>
           <td><?= e($p['mode']) ?></td>
           <td><?= $p['invoice_id'] ? '<a href="' . url('admin/invoices/view.php?id=' . $p['invoice_id']) . '">' . e($p['invoice_no'] ?: 'Bill #' . $p['invoice_id']) . '</a>' : '—' ?></td><td><?= e($p['note']) ?></td>

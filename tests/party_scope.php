@@ -114,6 +114,31 @@ test('a wrong reminder time is refused', function () {
     catch (RuntimeException $e) { ok(str_contains($e->getMessage(), 'time')); }
 });
 
+test('payment delete requests (app): customer payment → bill due again; supplier payment → purchase paid back; keep leaves it', function () use ($owner, $c1, $s1) {
+    require_once APP_ROOT . '/includes/delete_requests.php';
+    login_as($owner);
+    $inv = insert('invoices', ['invoice_no' => 'T/9', 'invoice_date' => today(), 'customer_id' => $c1, 'customer_name' => 'ALPHA', 'total' => 200, 'paid_amount' => 0, 'status' => 'unpaid', 'created_by' => $owner]);
+    $cp = insert('customer_payments', ['customer_id' => $c1, 'invoice_id' => $inv, 'amount' => 200, 'mode' => 'Cash', 'paid_on' => today(), 'created_by' => $owner]);
+    refresh_invoice_status($inv);
+    eq(scalar("SELECT status FROM invoices WHERE id = ?", [$inv]), 'paid');
+    ok(str_contains(delreq_label('cpay', delreq_record('cpay', $cp)), 'Received from ALPHA'));
+    eq(delreq_plan('cpay', $cp)['do'], 'delete');
+    $r1 = delreq_create('cpay', $cp, $owner, 'typed twice');
+    ok(isset(delreq_pending_ids('cpay')[$cp]));
+    delreq_review($r1, 'confirm', $owner);
+    ok(!one("SELECT id FROM customer_payments WHERE id = ?", [$cp]), 'payment deleted');
+    eq(scalar("SELECT status FROM invoices WHERE id = ?", [$inv]), 'unpaid');
+
+    $pu = insert('purchases', ['supplier_id' => $s1, 'bill_no' => 'P1', 'bill_date' => today(), 'total' => 500, 'paid_amount' => 300, 'created_by' => $owner]);
+    $sp = insert('supplier_payments', ['supplier_id' => $s1, 'purchase_id' => $pu, 'amount' => 300, 'mode' => 'Cash', 'paid_on' => today(), 'created_by' => $owner]);
+    $r2 = delreq_create('spay', $sp, $owner);
+    delreq_review($r2, 'keep', $owner);
+    ok((bool) one("SELECT id FROM supplier_payments WHERE id = ?", [$sp]), 'kept');
+    delreq_review(delreq_create('spay', $sp, $owner), 'confirm', $owner);
+    ok(!one("SELECT id FROM supplier_payments WHERE id = ?", [$sp]), 'deleted');
+    eq((float) scalar("SELECT paid_amount FROM purchases WHERE id = ?", [$pu]), 0.0);
+});
+
 $root->exec('DROP DATABASE IF EXISTS vendhan_test_ps');
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

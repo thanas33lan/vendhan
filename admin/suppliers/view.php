@@ -164,8 +164,8 @@ $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to
 
     <?php else: ?>
       <div class="table-responsive"><table class="table table-sm mb-0" data-pager><thead><tr><th>Date</th><th class="num">Amount</th><th>Mode</th><th>Against</th><th>Note</th><th class="no-sort text-nowrap">Action</th></tr></thead><tbody>
-      <?php foreach ($payments as $p): ?>
-        <tr><td data-sort="<?= e($p['paid_on']) ?>"><?= date('d-M-Y', strtotime($p['paid_on'])) ?></td>
+      <?php $spayAsk = delreq_pending_ids('spay'); foreach ($payments as $p): ?>
+        <tr><td data-sort="<?= e($p['paid_on']) ?>"><?= date('d-M-Y', strtotime($p['paid_on'])) ?><?= isset($spayAsk[(int) $p['id']]) ? delreq_badge() : '' ?></td>
         <td class="num <?= $p['amount'] < 0 ? 'text-success' : '' ?>"><?= $p['amount'] < 0 ? 'Received ' . money(-$p['amount']) : money($p['amount']) ?></td>
         <td><?= e($p['mode']) ?></td><td><?= $p['purchase_id'] ? 'Bill ' . e($p['bill_no'] ?: '#' . $p['purchase_id']) : '—' ?></td><td class="small"><?= e($p['note']) ?></td>
         <td class="text-end"><?php if (can('payments.delete')): ?><form method="post" onsubmit="return confirm('Delete this payment entry?')"><?= csrf_field() ?>

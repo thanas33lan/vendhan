@@ -184,7 +184,7 @@ function supplier_slip(int $payId): ?array
     return ['id' => (int) $p['id'], 'no' => 'SP-' . $p['id'], 'date' => $p['paid_on'], 'amount' => fnum(abs((float) $p['amount'])), 'in' => (float) $p['amount'] < 0,
             'mode' => (string) $p['mode'], 'bill_no' => (string) ($p['bill_no'] ?? ''), 'note' => $p['note'] === 'Paid with purchase entry' ? '' : (string) $p['note'],
             'supplier' => $p['supplier'], 'phone' => (string) $p['phone'], 'wa' => strlen($wa) >= 11 ? $wa : '',
-            'balance' => $after ?? fnum(supplier_balance((int) $p['supplier_id'])), 'shop' => share_shop()];
+            'balance' => $after ?? fnum(supplier_balance((int) $p['supplier_id'])), 'shop' => share_shop(), 'supplier_id' => (int) $p['supplier_id']];
 }
 
 /** Stock state of an item: out (nothing left), low (at / below its low-stock level), ok. */
@@ -568,9 +568,12 @@ try {
         $from = clean_date(in('from')); $to = clean_date(in('to'));
         party_guard('customer', (int) in('id'));
         $L = customer_ledger((int) in('id'), $from, $to);
+        require_once APP_ROOT . '/includes/delete_requests.php';
+        $asked = delreq_pending_ids('cpay');
         out(['ok' => true, 'from' => $from, 'to' => $to, 'opening' => $L['opening'], 'debit' => $L['debit'], 'credit' => $L['credit'], 'closing' => $L['closing'],
              'rows' => array_map(fn($r) => ['date' => $r['date'], 'type' => $r['type'], 'id' => $r['id'], 'ref' => $r['ref'], 'text' => $r['particulars'],
-                                            'invoice_id' => $r['invoice_id'], 'debit' => fnum($r['debit']), 'credit' => fnum($r['credit']), 'balance' => fnum($r['balance'])], $L['rows'])]);
+                                            'invoice_id' => $r['invoice_id'], 'debit' => fnum($r['debit']), 'credit' => fnum($r['credit']), 'balance' => fnum($r['balance']),
+                                            'asked' => $r['type'] === 'payment' && isset($asked[(int) $r['id']])], $L['rows'])]);
 
     case 'timeline':   // the WhatsApp statement picture (same as the website's due reminder): pending, each day's sales and payments, balance
         mobile_need('customers.view');
@@ -649,14 +652,14 @@ try {
             'note' => mb_substr(trim((string) in('note')), 0, 255) ?: null, 'created_by' => $U['id'], 'created_at' => $paidOn . ' ' . date('H:i:s')]);
         if ($invId) { refresh_invoice_status($invId); q("UPDATE invoices SET updated_at = NOW() WHERE id = ?", [$invId]); }
         $slip = customer_payment_slip((int) $pid);   // the receipt picture: old balance, received, balance now
-        out(['ok' => true, 'id' => $pid, 'balance' => customer_balance($id), 'slip' => $slip ? $slip + ['shop' => share_shop()] : null]);
+        out(['ok' => true, 'id' => $pid, 'balance' => customer_balance($id), 'slip' => $slip ? $slip + ['shop' => share_shop(), 'del' => mobile_del('cpay', (int) $pid)] : null]);
 
     case 'customer_slip':   // the receipt of an earlier payment (from the customer's ledger)
         mobile_need('customers.view');
         $slip = customer_payment_slip((int) in('id'));
         if (!$slip) fail('Payment not found.', 404);
         party_guard('customer', $slip['customer_id']);
-        out(['ok' => true, 'slip' => $slip + ['shop' => share_shop()]]);
+        out(['ok' => true, 'slip' => $slip + ['shop' => share_shop(), 'del' => mobile_del('cpay', (int) $slip['id'])]]);
 
     // ------------------------------------------------------------------------- billing (new GST / cash bill)
     case 'bill_start':   // what the new-bill screen needs: the walk-in customer, the shop's state, recent bills
@@ -791,9 +794,12 @@ try {
         $from = clean_date(in('from')); $to = clean_date(in('to'));
         party_guard('supplier', (int) in('id'));
         try { $L = supplier_ledger((int) in('id'), $from, $to); } catch (RuntimeException $e) { fail('Supplier not found.', 404); }
+        require_once APP_ROOT . '/includes/delete_requests.php';
+        $asked = delreq_pending_ids('spay');
         out(['ok' => true, 'from' => $from, 'to' => $to, 'opening' => $L['opening'], 'debit' => $L['debit'], 'credit' => $L['credit'], 'closing' => $L['closing'],
              'rows' => array_map(fn($r) => ['date' => $r['date'], 'type' => $r['type'], 'id' => $r['id'], 'ref' => $r['ref'], 'text' => $r['particulars'],
-                                            'debit' => fnum($r['debit']), 'credit' => fnum($r['credit']), 'balance' => fnum($r['balance'])], $L['rows'])]);
+                                            'debit' => fnum($r['debit']), 'credit' => fnum($r['credit']), 'balance' => fnum($r['balance']),
+                                            'asked' => $r['type'] === 'payment' && isset($asked[(int) $r['id']])], $L['rows'])]);
 
     case 'supplier_payment':   // money given to the supplier (or, direction=in, money the supplier gave us) — same as the website's Supplier → Payment
         mobile_need('suppliers.pay');
@@ -816,14 +822,14 @@ try {
             if ($pid) q("UPDATE purchases SET paid_amount = paid_amount + ? WHERE id = ?", [$amt, $pid]);
             $pdo->commit();
         } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
-        out(['ok' => true, 'id' => (int) $payId, 'balance' => fnum(supplier_balance($sid)), 'slip' => supplier_slip((int) $payId)]);
+        out(['ok' => true, 'id' => (int) $payId, 'balance' => fnum(supplier_balance($sid)), 'slip' => supplier_slip((int) $payId) + ['del' => mobile_del('spay', (int) $payId)]]);
 
     case 'supplier_slip':   // the "payment given" picture of an earlier payment (from the supplier's ledger)
         mobile_need('suppliers.pay');
         $slip = supplier_slip((int) in('id'));
         if (!$slip) fail('Payment not found.', 404);
         party_guard('supplier', (int) scalar("SELECT supplier_id FROM supplier_payments WHERE id = ?", [(int) in('id')]));
-        out(['ok' => true, 'slip' => $slip]);
+        out(['ok' => true, 'slip' => $slip + ['del' => mobile_del('spay', (int) $slip['id'])]]);
 
     case 'phone_check':   // a phone number picked from contacts / typed in a new customer or supplier: who already has it
         $ph = substr(preg_replace('/\D+/', '', (string) in('phone')), -10);
@@ -861,6 +867,8 @@ try {
         mobile_need(DELREQ_KINDS[$kind][2]);
         if ($kind === 'customer' || $kind === 'supplier') party_guard($kind, $rid);
         if ($kind === 'purchase') party_guard_purchase(one("SELECT * FROM purchases WHERE id = ?", [$rid]) ?: null);
+        if ($kind === 'cpay') party_guard('customer', (int) scalar("SELECT customer_id FROM customer_payments WHERE id = ?", [$rid]));
+        if ($kind === 'spay') party_guard('supplier', (int) scalar("SELECT supplier_id FROM supplier_payments WHERE id = ?", [$rid]));
         try {
             if ($a === 'delete_request') delreq_create($kind, $rid, (int) $U['id'], (string) in('reason'), 'app');
             else delreq_cancel($kind, $rid);

@@ -17,6 +17,8 @@ const DELREQ_KINDS = [   // kind => [label, icon, privilege needed to ask]
     'customer' => ['Customer',      'bi-person',    'customers.edit'],
     'supplier' => ['Supplier',      'bi-shop',      'suppliers.edit'],
     'item'     => ['Product',       'bi-box-seam',  'items.edit'],
+    'cpay'     => ['Customer payment', 'bi-cash-coin', 'payments.delete'],   // money received from a customer (its receipt)
+    'spay'     => ['Supplier payment', 'bi-cash-stack', 'payments.delete'],  // money given to (or got from) a supplier
 ];
 
 /** True once migration V045 made the table. */
@@ -72,6 +74,8 @@ function delreq_record(string $kind, int $id): ?array
         'customer' => "SELECT * FROM customers WHERE id = ?",
         'supplier' => "SELECT * FROM suppliers WHERE id = ?",
         'item'     => "SELECT * FROM items WHERE id = ?",
+        'cpay'     => "SELECT p.*, c.name party, i.invoice_no bill_no FROM customer_payments p LEFT JOIN customers c ON c.id = p.customer_id LEFT JOIN invoices i ON i.id = p.invoice_id WHERE p.id = ?",
+        'spay'     => "SELECT p.*, s.name party, pu.bill_no FROM supplier_payments p LEFT JOIN suppliers s ON s.id = p.supplier_id LEFT JOIN purchases pu ON pu.id = p.purchase_id WHERE p.id = ?",
     ][$kind] ?? null;
     return $sql ? (one($sql, [$id]) ?: null) : null;
 }
@@ -84,12 +88,22 @@ function delreq_label(string $kind, array $r): string
         case 'customer': return $r['name'] . (trim((string) $r['phone']) !== '' ? ' · ' . $r['phone'] : '');
         case 'supplier': return $r['name'] . (trim((string) $r['phone']) !== '' ? ' · ' . $r['phone'] : '');
         case 'item':     return $r['name'] . (trim((string) $r['part_number']) !== '' ? ' · ' . $r['part_number'] : '');
+        case 'cpay':
+        case 'spay':
+            return trim(($kind === 'cpay' ? ((float) $r['amount'] < 0 ? 'Paid to ' : 'Received from ') : ((float) $r['amount'] < 0 ? 'Received from ' : 'Paid to '))
+                . ($r['party'] ?? '') . ' · ₹' . money(abs((float) $r['amount'])) . ' ' . $r['mode'] . ' · ' . date('d-M-Y', strtotime($r['paid_on']))
+                . ($r['bill_no'] ? ' · ' . $r['bill_no'] : ''), ' ·');
     }
     return '#' . ($r['id'] ?? '');
 }
 
 function delreq_url(string $kind, int $id): string
 {
+    if ($kind === 'cpay' || $kind === 'spay') {   // the party's page (payments are listed there)
+        $r = delreq_record($kind, $id);
+        if (!$r) return url($kind === 'cpay' ? 'admin/customers/index.php' : 'admin/suppliers/index.php');
+        return $kind === 'cpay' ? url('admin/customers/view.php?id=' . $r['customer_id']) : url('admin/suppliers/view.php?id=' . $r['supplier_id'] . '&tab=payments');
+    }
     return url([
         'purchase' => 'admin/purchases/view.php?id=',
         'customer' => 'admin/customers/view.php?id=',
@@ -142,6 +156,13 @@ function delreq_plan(string $kind, int $id): array
         return $why ? ['do' => 'none', 'why' => str_replace(' Edit it instead.', '', $why) . ' Lower the quantities with Edit in the app, or keep it.']
                     : ['do' => 'delete', 'why' => 'Nothing from it is sold yet. Deleting takes its stock back out and removes it from the supplier\'s account.'];
     }
+    if ($kind === 'cpay') {
+        require_once __DIR__ . '/credit_notes.php';
+        if (credit_notes_ready() && ($cn = scalar("SELECT note_no FROM credit_notes WHERE refund_payment_id = ?", [$id])))
+            return ['do' => 'none', 'why' => 'This is the refund of sales return ' . $cn . ' — delete that credit note on the website instead, or keep it.'];
+        return ['do' => 'delete', 'why' => 'Deleting it puts ₹' . money(abs((float) $r['amount'])) . ' back on ' . ($r['party'] ?? 'the customer') . '\'s balance' . ($r['bill_no'] ? ' and bill ' . $r['bill_no'] . ' is due again' : '') . '.'];
+    }
+    if ($kind === 'spay') return ['do' => 'delete', 'why' => 'Deleting it changes what we owe ' . ($r['party'] ?? 'the supplier') . ' by ₹' . money(abs((float) $r['amount'])) . ($r['bill_no'] ? ' (bill ' . $r['bill_no'] . ')' : '') . '.'];
     $uses = delreq_uses($kind, $id);
     if ($uses) return ['do' => 'hide', 'why' => 'Already used: ' . implode(', ', $uses) . '. It will be hidden (made inactive) so old records keep working.'];
     return ['do' => 'delete', 'why' => 'Not used anywhere — it can be deleted for good.'];
@@ -224,6 +245,16 @@ function delreq_delete_record(string $kind, int $id): void
             $try("UPDATE items SET supplier_id = NULL WHERE supplier_id = ?", [$id]);
             $try("UPDATE item_price_changes SET supplier_id = NULL WHERE supplier_id = ?", [$id]);
             q("DELETE FROM suppliers WHERE id = ?", [$id]);
+            return;
+        case 'cpay':   // same as the website's Delete on the customer's Payments tab
+            $p = one("SELECT * FROM customer_payments WHERE id = ?", [$id]);
+            q("DELETE FROM customer_payments WHERE id = ?", [$id]);
+            if ($p && $p['invoice_id']) { refresh_invoice_status((int) $p['invoice_id']); q("UPDATE invoices SET updated_at = NOW() WHERE id = ?", [$p['invoice_id']]); }
+            return;
+        case 'spay':   // same as the website's Delete on the supplier's Payments tab
+            $p = one("SELECT * FROM supplier_payments WHERE id = ?", [$id]);
+            if ($p && $p['purchase_id'] && $p['amount'] > 0) q("UPDATE purchases SET paid_amount = GREATEST(0, paid_amount - ?) WHERE id = ?", [$p['amount'], $p['purchase_id']]);
+            q("DELETE FROM supplier_payments WHERE id = ?", [$id]);
             return;
         case 'item':
             if (delreq_uses('item', $id)) throw new RuntimeException('This product is used now — hide instead.');

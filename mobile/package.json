@@ -1,7 +1,7 @@
 {
   "name": "billing-mobile",
   "private": true,
-  "version": "1.13.0",
+  "version": "1.13.1",
   "description": "Android app for the billing software: dashboard, customers, stock, purchases, company settings",
   "scripts": {
     "sync": "cap sync android",
