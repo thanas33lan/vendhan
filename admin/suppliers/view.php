@@ -17,13 +17,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'pay') {
     $in = post('direction') === 'in';   // money the supplier paid us (refund / for goods they took)
     if ($amt > 0) {
         $pid = $in ? 0 : (int) post('purchase_id');
-        insert('supplier_payments', [
+        $payId = insert('supplier_payments', [
             'supplier_id' => $id, 'purchase_id' => $pid ?: null, 'amount' => $in ? -$amt : $amt,
             'mode' => post('mode') ?: 'Cash', 'paid_on' => post('paid_on') ?: today(),
             'note' => trim(post('note')) ?: null, 'created_by' => $U['id'],
         ]);
         if ($pid) q("UPDATE purchases SET paid_amount = paid_amount + ? WHERE id = ?", [$amt, $pid]);
-        flash(($in ? 'Received ' . inr($amt) . ' from the supplier.' : 'Payment of ' . inr($amt) . ' recorded.'));
+        flash(($in ? 'Received ' . inr($amt) . ' from the supplier.' : 'Payment of ' . inr($amt) . ' recorded.')
+            . ' <a class="fw-semibold" target="_blank" href="' . url('admin/suppliers/receipt.php?id=' . (int) $payId) . '"><i class="bi bi-receipt"></i> Print / send the receipt</a>');
     }
     redirect('admin/suppliers/view.php?id=' . $id);
 }
@@ -128,7 +129,8 @@ $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to
         <td data-sort="<?= e($p['bill_date']) ?>"><?= date('d-M-Y', strtotime($p['bill_date'])) ?></td>
         <td class="num"><?= money($p['total']) ?></td><td class="num"><?= $p['returned'] > 0 ? money($p['returned']) : '' ?></td><td class="num"><?= money($p['paid_amount']) ?></td>
         <td class="num <?= $due > 0.5 ? 'text-danger' : '' ?>"><?= money($due) ?></td>
-        <td class="text-end"><?php if (can('purchases.return')): ?><a class="btn btn-sm btn-outline-danger" href="<?= url('admin/purchases/return.php?purchase_id=' . $p['id']) ?>" title="Return goods from this bill"><i class="bi bi-arrow-return-left"></i></a><?php endif; ?></td></tr>
+        <td class="text-end text-nowrap"><a class="btn btn-sm btn-outline-secondary" target="_blank" href="<?= url('admin/purchases/receipt.php?id=' . $p['id']) ?>" title="Bill slip to print / send"><i class="bi bi-receipt"></i></a>
+          <?php if (can('purchases.return')): ?><a class="btn btn-sm btn-outline-danger" href="<?= url('admin/purchases/return.php?purchase_id=' . $p['id']) ?>" title="Return goods from this bill"><i class="bi bi-arrow-return-left"></i></a><?php endif; ?></td></tr>
       <?php endforeach; ?>
       <?php if (!$purchases): ?><tr><td colspan="7" class="text-muted text-center py-3">No purchases</td></tr><?php endif; ?>
       </tbody></table></div>
@@ -168,7 +170,8 @@ $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to
         <tr><td data-sort="<?= e($p['paid_on']) ?>"><?= date('d-M-Y', strtotime($p['paid_on'])) ?><?= isset($spayAsk[(int) $p['id']]) ? delreq_badge() : '' ?></td>
         <td class="num <?= $p['amount'] < 0 ? 'text-success' : '' ?>"><?= $p['amount'] < 0 ? 'Received ' . money(-$p['amount']) : money($p['amount']) ?></td>
         <td><?= e($p['mode']) ?></td><td><?= $p['purchase_id'] ? 'Bill ' . e($p['bill_no'] ?: '#' . $p['purchase_id']) : '—' ?></td><td class="small"><?= e($p['note']) ?></td>
-        <td class="text-end"><?php if (can('payments.delete')): ?><form method="post" onsubmit="return confirm('Delete this payment entry?')"><?= csrf_field() ?>
+        <td class="text-end text-nowrap"><a class="btn btn-sm btn-outline-secondary" target="_blank" href="<?= url('admin/suppliers/receipt.php?id=' . (int) $p['id']) ?>" title="Receipt: old balance, paid, balance now"><i class="bi bi-receipt"></i></a>
+          <?php if (can('payments.delete')): ?><form method="post" onsubmit="return confirm('Delete this payment entry?')"><?= csrf_field() ?>
           <input type="hidden" name="action" value="del_pay"><input type="hidden" name="pid" value="<?= $p['id'] ?>"><button class="btn btn-sm btn-icon btn-outline-danger"><i class="bi bi-trash"></i></button></form><?php endif; ?></td></tr>
       <?php endforeach; ?>
       <?php if (!$payments): ?><tr><td colspan="6" class="text-muted text-center py-3">No payments</td></tr><?php endif; ?>

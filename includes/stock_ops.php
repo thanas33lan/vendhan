@@ -389,6 +389,76 @@ function supplier_ledger(int $supplierId, string $from, string $to): array
             'debit' => round($dr, 2), 'credit' => round($cr, 2), 'closing' => round($bal, 2)];
 }
 
+/* ================================================================ supplier payment receipt / purchase bill slip */
+
+/** Supplier's phone as a WhatsApp number (91 + 10 digits), '' when there is none. */
+function supplier_wa(string $phone): string
+{
+    $wa = preg_replace('/\D+/', '', $phone);
+    if (strlen($wa) === 10) $wa = '91' . $wa;
+    return strlen($wa) >= 11 ? $wa : '';
+}
+
+/**
+ * One supplier payment as a receipt (website admin/suppliers/receipt.php and the app's picture): what we owed before it,
+ * the amount, what we owe after it (the statement's running balance at its row). in = money the supplier paid us.
+ * Balance: + = we owe the supplier, - = they owe us.
+ */
+function supplier_payment_slip(int $payId): ?array
+{
+    $p = one("SELECT sp.*, s.name supplier, s.phone, pu.bill_no FROM supplier_payments sp JOIN suppliers s ON s.id = sp.supplier_id
+              LEFT JOIN purchases pu ON pu.id = sp.purchase_id WHERE sp.id = ?", [$payId]);
+    if (!$p) return null;
+    $after = null;
+    foreach (supplier_ledger((int) $p['supplier_id'], '', '')['rows'] as $r) if ($r['type'] === 'payment' && $r['id'] === (int) $p['id']) { $after = round((float) $r['balance'], 2); break; }
+    $after = $after ?? supplier_balance((int) $p['supplier_id']);
+    $amt = round((float) $p['amount'], 2);
+    $time = $p['created_at'] && substr((string) $p['created_at'], 0, 10) === $p['paid_on'] ? date('h:i A', strtotime($p['created_at'])) : '';
+    return ['id' => (int) $p['id'], 'no' => 'SP-' . $p['id'], 'date' => $p['paid_on'], 'time' => $time, 'amount' => abs($amt), 'in' => $amt < 0,
+            'mode' => (string) $p['mode'], 'bill_no' => (string) ($p['bill_no'] ?? ''), 'purchase_id' => $p['purchase_id'] ? (int) $p['purchase_id'] : null,
+            'note' => $p['note'] === 'Paid with purchase entry' ? '' : (string) $p['note'], 'note_raw' => (string) $p['note'],
+            'supplier_id' => (int) $p['supplier_id'], 'supplier' => $p['supplier'], 'phone' => (string) $p['phone'], 'wa' => supplier_wa((string) $p['phone']),
+            'before' => round($after + $amt, 2), 'balance' => round($after, 2)];
+}
+
+/** WhatsApp text of a supplier payment receipt (English / Tamil). */
+function supplier_payment_slip_text(array $sl, string $shop, string $lang = 'en'): string
+{
+    $rs = fn($n) => 'Rs. ' . money(abs($n));
+    $ta = $lang === 'ta';
+    $bal = fn($n) => $n > 0.5 ? ($ta ? 'நாங்கள் தர வேண்டியது: ' : 'balance payable to you: ') . $rs($n)
+        : ($n < -0.5 ? ($ta ? 'நீங்கள் தர வேண்டியது: ' : 'balance you owe us: ') . $rs($n) : ($ta ? 'கணக்கு முடிந்தது ✓' : 'account settled ✓'));
+    $when = date('d-M-Y', strtotime($sl['date'])) . ($sl['time'] ? ' ' . $sl['time'] : '');
+    if ($ta) return implode("\n", ['அன்புள்ள ' . $sl['supplier'] . ',', $shop . ' — ' . ($sl['in'] ? 'பணம் பெற்ற ரசீது ' : 'பணம் செலுத்திய ரசீது ') . $sl['no'], $when,
+        'முந்தைய ' . $bal($sl['before']), ($sl['in'] ? 'பெற்றது: ' : 'செலுத்தியது: ') . $rs($sl['amount']) . ' (' . $sl['mode'] . ')' . ($sl['bill_no'] ? ' — பில் ' . $sl['bill_no'] : ''),
+        'இப்போது ' . $bal($sl['balance']), 'நன்றி!']);
+    return implode("\n", ['Dear ' . $sl['supplier'] . ',', $shop . ' — ' . ($sl['in'] ? 'receipt ' : 'payment receipt ') . $sl['no'], $when,
+        'Old ' . $bal($sl['before']), ($sl['in'] ? 'Received: ' : 'Paid: ') . $rs($sl['amount']) . ' (' . $sl['mode'] . ')' . ($sl['bill_no'] ? ' against bill ' . $sl['bill_no'] : ''),
+        'Now ' . $bal($sl['balance']), 'Thank you!']);
+}
+
+/**
+ * One purchase bill as a small slip (website admin/purchases/receipt.php and the app's picture): lines, totals,
+ * paid, returned, due on this bill, and what we owe the supplier on all bills now.
+ */
+function purchase_slip(int $pid): ?array
+{
+    $p = one("SELECT p.*, s.name supplier, s.phone, s.gstin FROM purchases p JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = ?", [$pid]);
+    if (!$p) return null;
+    $returned = round((float) scalar("SELECT COALESCE(SUM(total),0) FROM purchase_returns WHERE purchase_id = ?", [$pid]), 2);
+    $lines = all("SELECT pi.*, i.name item_name, i.unit, i.hsn_code FROM purchase_items pi LEFT JOIN items i ON i.id = pi.item_id WHERE pi.purchase_id = ? ORDER BY pi.id", [$pid]);
+    return ['id' => (int) $p['id'], 'bill_no' => (string) ($p['bill_no'] ?: '#' . $p['id']), 'date' => $p['bill_date'],
+            'supplier_id' => (int) $p['supplier_id'], 'supplier' => $p['supplier'], 'phone' => (string) $p['phone'], 'gstin' => (string) $p['gstin'],
+            'wa' => supplier_wa((string) $p['phone']),
+            'lines' => array_map(fn($l) => ['name' => (string) ($l['item_name'] ?: $l['description']), 'hsn' => (string) ($l['hsn_code'] ?? ''),
+                'qty' => round((float) $l['qty'], 3), 'free' => round((float) $l['free_qty'], 3), 'unit' => (string) ($l['unit'] ?? ''),
+                'rate' => round((float) $l['rate'], 2), 'gst' => round((float) $l['gst_rate'], 2), 'amount' => round((float) $l['amount'], 2)], $lines),
+            'subtotal' => round((float) $p['subtotal'], 2), 'gst' => round((float) $p['gst_amount'], 2), 'other' => round((float) $p['other_charges'], 2),
+            'total' => round((float) $p['total'], 2), 'paid' => round((float) $p['paid_amount'], 2), 'returned' => $returned,
+            'due' => round((float) $p['total'] - (float) $p['paid_amount'] - $returned, 2), 'balance' => supplier_balance((int) $p['supplier_id']),
+            'notes' => (string) ($p['notes'] ?? '')];
+}
+
 /** Supplier balance text: "1,234.50 Cr" = we owe them, "Dr" = they owe us. */
 function crdr($n): string
 {

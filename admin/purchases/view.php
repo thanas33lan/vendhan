@@ -55,6 +55,7 @@ $billMaxMb = round(bill_effective_max_bytes() / 1048576, 1);
     </form>
     <?php endif; ?>
     <?php endif; ?>
+    <a href="<?= url('admin/purchases/receipt.php?id=' . $id) ?>" target="_blank" class="btn btn-outline-secondary" title="Bill slip to print or send to the supplier"><i class="bi bi-receipt"></i> Receipt</a>
     <?php if (can('purchases.return')): ?><a href="<?= url('admin/purchases/return.php?purchase_id=' . $id) ?>" class="btn btn-outline-danger"><i class="bi bi-arrow-return-left"></i> Return goods</a><?php endif; ?>
     <a href="<?= url('admin/suppliers/view.php?id=' . $p['supplier_id']) ?>" class="btn btn-light">Supplier Ledger →</a>
   </div>

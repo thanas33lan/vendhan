@@ -936,6 +936,32 @@ test('attach, replace and remove a bill on a purchase', function () use ($supA, 
     ok(!purchase_remove_bill($pid), 'nothing left to remove');
 });
 
+echo "\nSupplier payment receipt / purchase bill slip\n";
+test('receipt: old balance, paid, balance now; purchase slip: lines, totals, paid, returned, due', function () use ($itOil) {
+    require_once APP_ROOT . '/includes/stock_ops.php';
+    $sid = insert('suppliers', ['name' => 'Slip Supplier', 'phone' => '98765 43210', 'opening_balance' => 500]);
+    db()->beginTransaction();
+    $pid = create_purchase(['supplier_id' => $sid, 'bill_no' => 'SL-1', 'bill_date' => '2026-12-01', 'other_charges' => 0.4, 'paid_amount' => 100, 'pay_mode' => 'Cash',
+        'lines' => [['item_id' => $itOil, 'pn' => '', 'name' => 'Oil Filter', 'qty' => 2, 'free' => 1, 'rate' => 100, 'gst' => 18]]], 1);
+    db()->commit();
+    $pay = insert('supplier_payments', ['supplier_id' => $sid, 'purchase_id' => $pid, 'amount' => 50, 'mode' => 'UPI', 'paid_on' => '2026-12-02']);
+    q("UPDATE purchases SET paid_amount = paid_amount + 50 WHERE id = ?", [$pid]);
+    $back = insert('supplier_payments', ['supplier_id' => $sid, 'amount' => -20, 'mode' => 'Cash', 'paid_on' => '2026-12-03']);   // money they gave us
+    $a = supplier_payment_slip($pay);
+    eq($a['before'], 500 + 236.4 - 100, 'old balance = opening + bill - paid with it');
+    eq([$a['amount'], $a['balance'], $a['in'], $a['bill_no'], $a['wa']], [50.0, 586.4, false, 'SL-1', '919876543210'], 'paid, now, bill, WhatsApp');
+    $b = supplier_payment_slip($back);
+    eq([$b['in'], $b['amount'], $b['before'], $b['balance']], [true, 20.0, 586.4, 606.4], 'money from the supplier raises what we owe');
+    $first = (int) scalar("SELECT id FROM supplier_payments WHERE purchase_id = ? AND note = 'Paid with purchase entry'", [$pid]);
+    eq(supplier_payment_slip($first)['note'], '', 'purchase-entry payment: no note');
+    ok(supplier_payment_slip(999999) === null, 'missing payment');
+    ok(str_contains(supplier_payment_slip_text($a, 'Shop', 'en'), 'Old balance payable to you: Rs. 636.40') && str_contains(supplier_payment_slip_text($a, 'Shop', 'ta'), 'செலுத்தியது'), 'WhatsApp text');
+    $s = purchase_slip($pid);
+    eq([$s['subtotal'], $s['gst'], $s['other'], $s['total'], $s['paid'], $s['due'], $s['balance']], [200.0, 36.0, 0.4, 236.4, 150.0, 86.4, 606.4], 'totals, paid, due, balance');
+    eq([$s['lines'][0]['qty'], $s['lines'][0]['free'], $s['lines'][0]['amount']], [2.0, 1.0, 200.0], 'line');
+    ok(purchase_slip(999999) === null, 'missing purchase');
+});
+
 /* ---------------------------------------------------------------- cleanup */
 exec('rm -rf ' . escapeshellarg(INVOICE_PDF_DIR));
 @rmdir(sys_get_temp_dir() . '/vendhan_exports_' . substr(sha1(APP_ROOT), 0, 12));   // export jobs folder (empty by now)

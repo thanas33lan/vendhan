@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.15.0';
+const APP_VERSION = '1.16.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -1668,7 +1668,7 @@ routes.supplier = async (id, tabArg) => {
         lg.innerHTML = `<div class="list ledger">
           <div class="row sum"><span class="grow">Opening balance${from ? ' · ' + dmy(from) : ''}</span><span class="num">${inr2(L.opening)}</span></div>
           ${L.rows.map((x, i) => `<${tap(x) ? `button data-i="${i}"` : 'div'} class="row"><span class="grow"><div class="t" style="white-space:normal">${esc(x.text)}</div>
-            <div class="d">${dmy(x.date)}${x.ref ? ' · ' + esc(x.ref) : ''}${x.type === 'payment' && tap(x) ? ' · tap for the slip' : ''}${x.asked ? ' · <span class="due">delete requested</span>' : ''}</div></span><span class="amt">${amt(x)}<div class="bal">bal ${inr2(x.balance)}</div></span></${tap(x) ? 'button' : 'div'}>`).join('')
+            <div class="d">${dmy(x.date)}${x.ref ? ' · ' + esc(x.ref) : ''}${x.type === 'payment' && tap(x) ? ' · tap for the receipt' : ''}${x.asked ? ' · <span class="due">delete requested</span>' : ''}</div></span><span class="amt">${amt(x)}<div class="bal">bal ${inr2(x.balance)}</div></span></${tap(x) ? 'button' : 'div'}>`).join('')
             || '<div class="row muted">No entries in this period</div>'}
           <div class="row sum"><span class="grow">Purchases ${inr2(L.credit)} · Paid / returned ${inr2(L.debit)}</span></div>
           <div class="row sum"><span class="grow">${L.closing < -0.5 ? 'Supplier owes us' : 'We owe · closing'}</span><span class="num ${L.closing > 0.5 ? 'due' : ''}">${inr2(Math.abs(L.closing))}</span></div></div>`;
@@ -1717,19 +1717,22 @@ function supplierPayForm(s, open) {
 /** The "payment given / received" picture for the supplier: preview, then the share menu. */
 async function slipSheet(sl) {
   let url;
-  try { url = await paySlipPicture(sl); } catch (e) { return toast('Could not draw the slip'); }
-  const text = sl.in ? `Received ${inr2(sl.amount)} from you on ${dlong(sl.date)} (${sl.mode}). Thank you. — ${sl.shop.name}`
-    : `Payment of ${inr2(sl.amount)} given on ${dlong(sl.date)} by ${sl.mode}${sl.bill_no ? ' against bill ' + sl.bill_no : ''}. — ${sl.shop.name}`;
-  const card = sheet(`<h3>Payment slip</h3><img class="pic" src="${url}" alt="Payment slip ${esc(sl.no)}">
-    <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share slip</button></div>${payEditHtml(sl.edit)}${delHtml(sl.del, 'payment')}`);
+  try { url = await paySlipPicture(sl); } catch (e) { return toast('Could not draw the receipt'); }
+  const r2 = n => 'Rs. ' + Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const bal = n => n > 0.5 ? 'balance payable to you: ' + r2(n) : n < -0.5 ? 'balance you owe us: ' + r2(n) : 'account settled ✓';
+  const text = [`Dear ${sl.supplier},`, `${sl.shop.name} — ${sl.in ? 'receipt' : 'payment receipt'} ${sl.no}`, dlong(sl.date) + (sl.time ? ' ' + sl.time : ''),
+    sl.before !== undefined ? 'Old ' + bal(sl.before) : '',
+    `${sl.in ? 'Received' : 'Paid'}: ${r2(sl.amount)} (${sl.mode || 'Cash'})${sl.bill_no ? ' against bill ' + sl.bill_no : ''}`, 'Now ' + bal(sl.balance), 'Thank you!'].filter(Boolean).join('\n');
+  const card = sheet(`<h3>Payment receipt</h3><img class="pic" src="${url}" alt="Payment receipt ${esc(sl.no)}">
+    <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share receipt</button></div>${payEditHtml(sl.edit)}${delHtml(sl.del, 'payment')}`);
   $('#si', card).onclick = () => sharePicture(url, 'payment-' + sl.no + '.png', text, sl.wa);
   if ($('#pedit', card)) $('#pedit', card).onclick = async () => { await closeSheet(); payEditForm('spay', sl); };
   delWire(card, 'spay', sl.id, 'payment', async () => { await closeSheet(); if (sl.supplier_id) routes.supplier(String(sl.supplier_id), 'ledger'); else route(); });
 }
 
-async function paySlipPicture(sl) {
-  const shop = sl.shop || { name: S().shop.name }, W = 560, X = 26;
-  const P = painter(W, 1000), { g, font, text, fit, wrap, rrect, rule } = P, C = { ink: '#111827', mute: '#6b7280', brand: accentHex(), red: '#dc2626', green: '#15803d' };
+/** Header of the shop's slips (logo, name, address, phone · GSTIN), then the title; returns the next y. */
+async function slipHead(P, shop, W, X, title, C) {
+  const { g, font, text, fit, wrap, rule } = P;
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, 1e5);
   g.fillStyle = C.brand; g.fillRect(0, 0, W, 8);
   let y = 26;
@@ -1741,27 +1744,88 @@ async function paySlipPicture(sl) {
   const contact = [shop.phone && 'Ph: ' + shop.phone, shop.gstin && 'GSTIN: ' + shop.gstin].filter(Boolean).join('  ·  ');
   if (contact) { y += 19; text(fit(contact, W - 2 * X), W / 2, y, 'center', C.mute); }
   y += 18; rule(X, W - X, y, '#cbd5e1', true);
-  font('700', 15); y += 26; text(sl.in ? 'PAYMENT RECEIVED' : 'PAYMENT GIVEN', W / 2, y, 'center', C.brand);
+  font('700', 15); y += 26; text(title, W / 2, y, 'center', C.brand);
+  return y;
+}
+const slipColors = () => ({ ink: '#111827', mute: '#6b7280', brand: accentHex(), red: '#dc2626', green: '#15803d' });
+
+/** Supplier payment receipt: old balance → amount paid (or received from them) → balance now. Balance + = we owe the supplier. */
+async function paySlipPicture(sl) {
+  const shop = sl.shop || { name: S().shop.name }, W = 560, X = 26, C = slipColors();
+  const P = painter(W, 1000), { font, text, fit, rrect, rule } = P;
+  let y = await slipHead(P, shop, W, X, sl.in ? 'RECEIPT FROM SUPPLIER' : 'PAYMENT RECEIPT', C);
   y += 26; font('600', 15); text('No: ' + sl.no, X, y, 'left', C.ink);
-  font('400', 14); text(dlong(sl.date), W - X, y, 'right', C.mute);
-  y += 22; font('600', 15); text(fit((sl.in ? 'From: ' : 'To: ') + sl.supplier, W - 2 * X - (sl.phone ? 150 : 0)), X, y, 'left', C.ink);
+  font('400', 14); text(dlong(sl.date) + (sl.time ? ' · ' + sl.time : ''), W - X, y, 'right', C.mute);
+  y += 22; font('600', 15); text(fit((sl.in ? 'From: ' : 'Paid to: ') + sl.supplier, W - 2 * X - (sl.phone ? 150 : 0)), X, y, 'left', C.ink);
   if (sl.phone) { font('400', 14); text(sl.phone, W - X, y, 'right', C.mute); }
-  y += 18; rrect(X, y, W - 2 * X, 64, 12, C.brand);
+  const kv = (l, v, color = C.ink, bold) => { y += 26; font(bold ? '700' : '400', 15); text(l, X, y, 'left', bold ? C.ink : C.mute); font(bold ? '700' : '600', 15); text(fit(v, W - 2 * X - 200), W - X, y, 'right', color); };
+  const bal = (n, when, bold) => n > 0.5 ? kv(when + ' balance payable', picMoney(n, 2), C.red, bold) : n < -0.5 ? kv(when + ' balance (you owe us)', picMoney(-n, 2), C.green, bold) : kv(when + ' balance', bold ? 'Settled ✓' : picMoney(0, 2), bold ? C.green : C.ink, bold);
+  if (sl.before !== undefined) { y += 6; bal(sl.before, 'Old'); y += 14; } else y += 18;   // servers before 1.16 send no old balance
+  rrect(X, y, W - 2 * X, 64, 12, C.brand);
   font('700', 17); text(sl.in ? 'AMOUNT RECEIVED' : 'AMOUNT PAID', X + 18, y + 39, 'left', '#fff');
   font('800', 28); text(picMoney(sl.amount, 2), W - X - 18, y + 42, 'right', '#fff');
   y += 66;
-  const kv = (l, v, color = C.ink, bold) => { y += 26; font(bold ? '700' : '400', 15); text(l, X, y, 'left', bold ? C.ink : C.mute); font(bold ? '700' : '600', 15); text(fit(v, W - 2 * X - 170), W - X, y, 'right', color); };
   kv('Paid by', sl.mode || 'Cash');
   if (sl.bill_no) kv('Against bill', sl.bill_no);
   if (sl.note) kv('Note', sl.note);
   y += 10; rule(X, W - X, y);
-  if (sl.balance > 0.5) kv('Balance payable to you', picMoney(sl.balance, 2), C.red, true);
-  else if (sl.balance < -0.5) kv('Balance you owe us', picMoney(-sl.balance, 2), C.red, true);
-  else kv('Account', 'Settled ✓', C.green, true);
-  y += 16; rule(X, W - X, y, '#cbd5e1', true);
-  y += 28; font('600', 16); text('Thank you!', W / 2, y, 'center', C.ink);
-  y += 20; font('400', 11); text('Generated ' + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', '#9ca3af');
+  bal(sl.balance, 'Now', true);
+  y += 44; rule(X, X + 200, y, '#9ca3af'); rule(W - X - 200, W - X, y, '#9ca3af');
+  y += 18; font('400', 13); text('Received by', X + 100, y, 'center', C.mute); text(fit('For ' + shop.name, 200), W - X - 100, y, 'center', C.mute);
+  y += 26; font('400', 11); text('Generated ' + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', '#9ca3af');
   return P.done(y + 18);
+}
+
+/** A purchase bill as a picture: supplier, bill no., each product (qty × rate, GST %, HSN), totals, paid, due, what we owe on all bills. */
+async function purchaseSlipPicture(sl) {
+  const shop = sl.shop || { name: S().shop.name }, W = 560, X = 26, C = slipColors();
+  const P = painter(W, 380 + sl.lines.length * 80 + 560), { font, text, fit, wrap, rrect, rule } = P;
+  let y = await slipHead(P, shop, W, X, 'PURCHASE BILL', C);
+  y += 26; font('600', 15); text(fit('Bill No: ' + sl.bill_no, W - 2 * X - 150), X, y, 'left', C.ink);
+  font('400', 14); text(dlong(sl.date), W - X, y, 'right', C.mute);
+  y += 22; font('600', 15); text(fit('Supplier: ' + sl.supplier, W - 2 * X - (sl.phone ? 150 : 0)), X, y, 'left', C.ink);
+  if (sl.phone) { font('400', 14); text(sl.phone, W - X, y, 'right', C.mute); }
+  if (sl.gstin) { y += 19; font('400', 13); text('GSTIN: ' + sl.gstin, X, y, 'left', C.mute); }
+  y += 16; rule(X, W - X, y, '#cbd5e1');
+  y += 18; font('700', 12); text('ITEM', X, y, 'left', C.mute); text('AMOUNT', W - X, y, 'right', C.mute);
+  for (const l of sl.lines) {
+    font('600', 15);
+    const names = wrap(l.name, W - 2 * X - 120, 2);
+    names.forEach((n, i) => { y += i ? 19 : 24; text(n, X, y, 'left', C.ink); if (!i) text(picMoney(l.amount, 2), W - X, y, 'right', C.ink); });
+    y += 19; font('400', 13);
+    text(fit(qty(l.qty) + (l.unit ? ' ' + l.unit : '') + (l.free > 0 ? ' + ' + qty(l.free) + ' free' : '') + ' × ' + picMoney(l.rate, 2) + ' · GST ' + (+l.gst) + '%' + (l.hsn ? ' · HSN ' + l.hsn : ''), W - 2 * X), X, y, 'left', C.mute);
+    y += 10; rule(X, W - X, y, '#e5e7eb', true);
+  }
+  const kv = (l, v, color = C.ink, bold) => { y += 26; font(bold ? '700' : '400', 15); text(l, X, y, 'left', bold ? C.ink : C.mute); font(bold ? '700' : '600', 15); text(fit(v, W - 2 * X - 220), W - X, y, 'right', color); };
+  kv('Before GST', picMoney(sl.subtotal, 2));
+  kv('GST', picMoney(sl.gst, 2));
+  if (Math.abs(sl.other) >= 0.005) kv(Math.abs(sl.other) < 1 ? 'Round off' : 'Other charges', (sl.other < 0 ? '− ' : '') + picMoney(Math.abs(sl.other), 2));
+  y += 16; rrect(X, y, W - 2 * X, 64, 12, C.brand);
+  font('700', 17); text('BILL TOTAL', X + 18, y + 39, 'left', '#fff');
+  font('800', 28); text(picMoney(sl.total, 2), W - X - 18, y + 42, 'right', '#fff');
+  y += 66;
+  kv('Paid', picMoney(sl.paid, 2));
+  if (sl.returned > 0) kv('Goods returned', picMoney(sl.returned, 2));
+  y += 10; rule(X, W - X, y);
+  if (sl.due > 0.5) kv('Due on this bill', picMoney(sl.due, 2), C.red, true); else kv('This bill', 'Settled ✓', C.green, true);
+  if (sl.balance < -0.5) kv('Supplier owes us (all bills)', picMoney(-sl.balance, 2), C.green); else kv('We owe (all bills)', picMoney(Math.max(0, sl.balance), 2), sl.balance > 0.5 ? C.red : C.ink);
+  y += 16; rule(X, W - X, y, '#cbd5e1', true);
+  y += 22; font('400', 11); text('Generated ' + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', '#9ca3af');
+  return P.done(y + 18);
+}
+async function purchaseSlipSheet(id, btn) {
+  busy(btn, true, 'Drawing…');
+  let sl, url;
+  try { sl = (await api('purchase_slip', { id })).slip; url = await purchaseSlipPicture(sl); }
+  catch (e) { return toast(e.message || 'Could not draw the bill'); }
+  finally { busy(btn, false); }
+  const r2 = n => 'Rs. ' + Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const text = [`Dear ${sl.supplier},`, `${sl.shop.name} — purchase bill ${sl.bill_no} dated ${dlong(sl.date)}`,
+    `${sl.lines.length} item${sl.lines.length === 1 ? '' : 's'} · Total ${r2(sl.total)}`, 'Paid ' + r2(sl.paid) + (sl.returned > 0 ? ' · Returned ' + r2(sl.returned) : ''),
+    sl.due > 0.5 ? 'Due on this bill: ' + r2(sl.due) : 'This bill is settled ✓', 'Thank you!'].join('\n');
+  const card = sheet(`<h3>Purchase bill</h3><img class="pic" src="${url}" alt="Purchase bill ${esc(sl.bill_no)}">
+    <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share bill</button></div>`);
+  $('#si', card).onclick = () => sharePicture(url, 'purchase-' + String(sl.bill_no).replace(/[^\w-]+/g, '-') + '.png', text, sl.wa);
 }
 /** "Edit payment" under a receipt / slip: edit = null (no right) | {locked, bills, out} from the server. */
 function payEditHtml(edit) {
@@ -1873,9 +1937,11 @@ routes.purchase = async (id) => {
       : `<div class="btns" style="margin:0 0 10px">${p.can_edit ? `<a class="btn" href="#/buyedit/${p.id}">${ic('edit')}Edit</a>` : ''}
           ${p.can_delete && !p.no_delete ? `<button class="btn danger" id="pdel">${ic('trash')}Delete</button>` : ''}</div>
         ${p.can_delete && p.no_delete ? `<div class="locked" style="margin:-2px 2px 12px">${ic('lock')}${esc(p.no_delete)}</div>` : ''}`) : ''}
+    ${p.slip ? `<button class="btn light" id="pslip" style="margin-bottom:10px">${ic('share')}Bill slip · share</button>` : ''}
     ${p.bill ? '<div id="pbill"></div>' : ''}
     <a class="btn light" href="#/supplier/${p.supplier_id}">All bills of ${esc(p.supplier)}</a>${delHtml(p.del, 'purchase bill')}`;
   if (p.bill) purchaseBillCard($('#pbill', main), p.id, p.bill);
+  if ($('#pslip', main)) $('#pslip', main).onclick = e => purchaseSlipSheet(p.id, e.currentTarget);
   delWire(main, 'purchase', p.id, 'purchase bill', () => routes.purchase(id));
   if ($('#pdel')) $('#pdel').onclick = () => {
     const card = sheet(`<h3>Delete this purchase?</h3>

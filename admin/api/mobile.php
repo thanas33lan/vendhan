@@ -204,22 +204,12 @@ function mobile_shop_photo(int $id): ?string
 }
 function fqty($v): float { return round((float) $v, 3); }
 
-/** One supplier payment for the "payment given" picture: amount, mode, bill, note, what we owe after it, the supplier's WhatsApp number, the shop. */
+/** One supplier payment for the app's receipt picture: old balance, amount, balance now (supplier_payment_slip()) + the shop. */
 function supplier_slip(int $payId): ?array
 {
-    $p = one("SELECT sp.*, s.name supplier, s.phone, pu.bill_no FROM supplier_payments sp JOIN suppliers s ON s.id = sp.supplier_id
-              LEFT JOIN purchases pu ON pu.id = sp.purchase_id WHERE sp.id = ?", [$payId]);
-    if (!$p) return null;
     require_once APP_ROOT . '/includes/stock_ops.php';
-    $after = null;   // balance right after this payment (the ledger's running balance at its row)
-    foreach (supplier_ledger((int) $p['supplier_id'], '', '')['rows'] as $r) if ($r['type'] === 'payment' && $r['id'] === (int) $p['id']) { $after = fnum($r['balance']); break; }
-    $wa = preg_replace('/\D+/', '', (string) $p['phone']);
-    if (strlen($wa) === 10) $wa = '91' . $wa;
-    return ['id' => (int) $p['id'], 'no' => 'SP-' . $p['id'], 'date' => $p['paid_on'], 'amount' => fnum(abs((float) $p['amount'])), 'in' => (float) $p['amount'] < 0,
-            'mode' => (string) $p['mode'], 'bill_no' => (string) ($p['bill_no'] ?? ''), 'note' => $p['note'] === 'Paid with purchase entry' ? '' : (string) $p['note'],
-            'supplier' => $p['supplier'], 'phone' => (string) $p['phone'], 'wa' => strlen($wa) >= 11 ? $wa : '',
-            'balance' => $after ?? fnum(supplier_balance((int) $p['supplier_id'])), 'shop' => share_shop(), 'supplier_id' => (int) $p['supplier_id'],
-            'purchase_id' => $p['purchase_id'] ? (int) $p['purchase_id'] : null, 'note_raw' => (string) $p['note']];
+    $sl = supplier_payment_slip($payId);
+    return $sl ? $sl + ['shop' => share_shop()] : null;
 }
 
 /** Stock state of an item: out (nothing left), low (at / below its low-stock level), ok. */
@@ -905,6 +895,16 @@ try {
         party_guard('supplier', (int) scalar("SELECT supplier_id FROM supplier_payments WHERE id = ?", [(int) in('id')]));
         out(['ok' => true, 'slip' => $slip + ['del' => mobile_del('spay', (int) $slip['id']), 'edit' => mobile_pay_edit('spay', (int) $slip['id'])]]);
 
+    case 'purchase_slip':   // app 1.16+: a purchase bill as a picture to share (lines, totals, paid, due) + the shop
+        mobile_need('purchases.view');
+        if (!can('items.cost') && !(can('purchases.create') && can('purchases.edit'))) fail('Your role does not see purchase rates.', 403);
+        require_once APP_ROOT . '/includes/stock_ops.php';
+        $pid = (int) in('id');
+        party_guard_purchase(one("SELECT * FROM purchases WHERE id = ?", [$pid]) ?: null);
+        $slip = purchase_slip($pid);
+        if (!$slip) fail('Purchase not found.', 404);
+        out(['ok' => true, 'slip' => $slip + ['shop' => share_shop()]]);
+
     case 'supplier_payment_update':   // change a supplier payment: amount, mode, date, note, bill (direction stays)
         require_once APP_ROOT . '/includes/payment_edit.php';
         if (!payments_can_edit()) fail('Your role may not change payments. Ask the admin.', 403);
@@ -938,7 +938,7 @@ try {
         out(['ok' => true, 'purchase' => ['id' => (int) $p['id'], 'bill_no' => $p['bill_no'], 'date' => $p['bill_date'], 'supplier' => $p['supplier'], 'supplier_id' => (int) $p['supplier_id'],
                 'subtotal' => fnum($p['subtotal']), 'gst' => fnum($p['gst_amount']), 'other' => fnum($p['other_charges']), 'total' => fnum($p['total']), 'notes' => $p['notes'],
                 'paid_now' => $pay ? fnum($pay['amount']) : 0.0, 'mode' => $pay['mode'] ?? 'Cash',
-                'can_edit' => $canEdit, 'can_delete' => can('purchases.create') && can('purchases.delete'), 'locked' => purchase_locked_reason((int) $p['id']),
+                'can_edit' => $canEdit, 'slip' => $cost, 'can_delete' => can('purchases.create') && can('purchases.delete'), 'locked' => purchase_locked_reason((int) $p['id']),
                 'no_delete' => purchase_delete_blocked((int) $p['id']), 'del' => mobile_del('purchase', (int) $p['id']),
                 'bill' => mobile_purchase_bill((int) $p['id'])],   // app 1.15+: the supplier's bill kept with it
              'lines' => array_map(fn($l) => ['item_id' => (int) $l['item_id'], 'name' => $l['item_name'] ?: $l['description'], 'part' => $l['part_number'], 'qty' => fqty($l['qty']), 'free' => fqty($l['free_qty']),
