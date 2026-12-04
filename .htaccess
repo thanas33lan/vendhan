@@ -29,9 +29,8 @@ DirectoryIndex index.php
   RewriteCond %{QUERY_STRING} !(^|&)api=
   RewriteCond %{THE_REQUEST} \s(/[^?\s]+)\.php[?\s]
   RewriteRule ^ %1 [R=301,L,NE]
-  # /<code>/admin (a folder, no closing slash): after the company code is taken off (second pass) Apache would add
-  # the slash to the address WITHOUT the code; add it here to the address as typed, so it stays inside the company
-  RewriteCond %{ENV:REDIRECT_STATUS} =200
+  # A folder asked for without the closing slash (/<code>/admin): add the slash to the address AS TYPED. Left to the
+  # server, the slash is added after the company code was taken off (/admin/) and the company is lost.
   RewriteCond %{REQUEST_FILENAME} -d
   RewriteCond %{THE_REQUEST} \s(/[^?\s]*[^/?\s])[?\s]
   RewriteRule [^/]$ %1/ [R=301,L,NE]
