@@ -126,6 +126,7 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
   <div class="col-auto ms-auto">
     <a class="btn btn-outline-danger" target="_blank" href="<?= url('admin/customers/statement_pdf.php?' . $rq) ?>"><i class="bi bi-file-earmark-pdf"></i> Statement PDF</a>
     <a class="btn btn-outline-secondary" href="<?= url('admin/customers/statement_pdf.php?' . $rq . '&dl=1') ?>" title="Download PDF"><i class="bi bi-download"></i></a>
+    <a class="btn btn-outline-primary" target="_blank" href="<?= url('admin/customers/statement_slip.php?' . ($R['from'] || $R['to'] ? $rq : 'id=' . $id)) ?>" title="Receipt-size statement to print or send (this month unless dates are chosen)"><i class="bi bi-receipt"></i> Statement slip</a>
   </div>
 </form></div></div>
 

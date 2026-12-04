@@ -962,6 +962,27 @@ test('receipt: old balance, paid, balance now; purchase slip: lines, totals, pai
     ok(purchase_slip(999999) === null, 'missing purchase');
 });
 
+echo "\nAccount statement slip\n";
+test('statement slip: opening, entries with running balance, totals, closing for customers and suppliers', function () {
+    require_once APP_ROOT . '/includes/account_slip.php';
+    $cid = insert('customers', ['name' => 'Slip Customer', 'phone' => '9894292663', 'opening_balance' => 300]);
+    insert('invoices', ['invoice_no' => 'ST/1', 'customer_id' => $cid, 'invoice_date' => '2026-11-10', 'total' => 100, 'paid_amount' => 0]);   // before the period
+    insert('invoices', ['invoice_no' => 'ST/2', 'customer_id' => $cid, 'invoice_date' => '2026-12-02', 'total' => 850, 'paid_amount' => 200]);
+    insert('customer_payments', ['customer_id' => $cid, 'amount' => 500, 'mode' => 'UPI', 'paid_on' => '2026-12-03']);
+    $c = account_slip('customer', $cid, '2026-12-01', '2026-12-31');
+    eq([$c['opening'], count($c['rows']), $c['up'], $c['down'], $c['closing'], $c['wa']], [400.0, 3, 850.0, 700.0, 550.0, '919894292663'], 'customer figures');
+    eq([$c['rows'][0]['up'], $c['rows'][1]['up'], $c['rows'][2]['balance']], [true, false, 550.0], 'bill raises, payment lowers');
+    eq(account_slip_balance($c, -20)[0], 'Advance with us', 'customer advance words');
+    $sid = insert('suppliers', ['name' => 'Slip Supplier 2', 'opening_balance' => 1000]);
+    insert('purchases', ['supplier_id' => $sid, 'bill_no' => 'PB-1', 'bill_date' => '2026-12-02', 'subtotal' => 1000, 'gst_amount' => 180, 'total' => 1180]);
+    insert('supplier_payments', ['supplier_id' => $sid, 'amount' => 2500, 'mode' => 'Cash', 'paid_on' => '2026-12-03']);
+    $s = account_slip('supplier', $sid, '', '');
+    eq([$s['opening'], $s['up'], $s['down'], $s['closing'], $s['rows'][0]['text']], [1000.0, 1180.0, 2500.0, -320.0, 'Purchase'], 'supplier figures');
+    eq(account_slip_balance($s, $s['closing']), ['Supplier owes us', 'adv', 320.0], 'supplier owes us');
+    ok(str_contains(account_slip_text($s, 'Shop'), 'Closing: Supplier owes us Rs. 320.00'), 'WhatsApp text');
+    ok(account_slip('customer', 999999, '', '') === null, 'missing account');
+});
+
 /* ---------------------------------------------------------------- cleanup */
 exec('rm -rf ' . escapeshellarg(INVOICE_PDF_DIR));
 @rmdir(sys_get_temp_dir() . '/vendhan_exports_' . substr(sha1(APP_ROOT), 0, 12));   // export jobs folder (empty by now)

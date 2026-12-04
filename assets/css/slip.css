@@ -14,3 +14,6 @@ th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#6b7280;te
 .acts a,.acts button{flex:1;min-width:120px;text-align:center;padding:10px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;color:#111827;text-decoration:none;font:600 14px system-ui;cursor:pointer}
 .acts .wa{background:#16a34a;border-color:#16a34a;color:#fff}
 @media print{body{background:#fff}.slip{box-shadow:none;margin:0 auto;border-radius:0}.acts{display:none}}
+.lines td.r+td.r{min-width:84px}
+.pick{margin-top:16px;align-items:center}.pick label{font:600 13px system-ui;color:#374151;display:flex;gap:6px;align-items:center;flex:1 1 140px;min-width:0}
+.pick input{flex:1;min-width:0;width:100%;padding:8px 6px;border:1px solid #cbd5e1;border-radius:8px;font:14px system-ui}.pick button{flex:0 0 auto;min-width:80px;background:#1f3a8a;color:#fff;border-color:#1f3a8a}

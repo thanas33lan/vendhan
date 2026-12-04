@@ -94,6 +94,7 @@ $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to
           <?php if (can('suppliers.statement')): ?>
           <a class="btn btn-outline-danger" target="_blank" href="<?= url('admin/suppliers/statement_pdf.php?' . $qs) ?>"><i class="bi bi-file-earmark-pdf"></i> Statement PDF</a>
           <a class="btn btn-outline-secondary" href="<?= url('admin/suppliers/statement_pdf.php?' . $qs . '&dl=1') ?>" title="Download"><i class="bi bi-download"></i></a>
+          <a class="btn btn-outline-primary" target="_blank" href="<?= url('admin/suppliers/statement_slip.php?' . ($R['from'] || $R['to'] ? $qs : 'id=' . $id)) ?>" title="Receipt-size statement to print or send (this month unless dates are chosen)"><i class="bi bi-receipt"></i> Statement slip</a>
           <?php endif; ?>
         </div>
       </form></div>

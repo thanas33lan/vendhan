@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.16.0';
+const APP_VERSION = '1.17.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -1353,7 +1353,8 @@ routes.customer = async (id, tabArg) => {
             || '<div class="row muted">No entries in this period</div>'}
           <div class="row sum"><span class="grow">Bills ${inr2(L.debit)} · Received ${inr2(L.credit)}</span></div>
           <div class="row sum"><span class="grow">Closing balance</span><span class="num ${L.closing > 0.5 ? 'due' : ''}">${inr2(L.closing)}</span></div></div>
-          <button class="btn light" id="stmt">${ic('file')}Statement PDF · this period</button>`;
+          <div class="btns"><button class="btn light" id="stmt">${ic('file')}Statement PDF</button><button class="btn light" id="stslip">${ic('share')}Statement slip</button></div>`;
+        $('#stslip').onclick = e => accountSlipSheet('customer', id, from, to, e.currentTarget);
         lg.querySelectorAll('[data-bill]').forEach(b => b.onclick = () => can('bills.view') && go('#/billview/' + b.dataset.bill));
         lg.querySelectorAll('[data-slip]').forEach(b => b.onclick = async () => {
           busy(b, true);
@@ -1671,7 +1672,9 @@ routes.supplier = async (id, tabArg) => {
             <div class="d">${dmy(x.date)}${x.ref ? ' · ' + esc(x.ref) : ''}${x.type === 'payment' && tap(x) ? ' · tap for the receipt' : ''}${x.asked ? ' · <span class="due">delete requested</span>' : ''}</div></span><span class="amt">${amt(x)}<div class="bal">bal ${inr2(x.balance)}</div></span></${tap(x) ? 'button' : 'div'}>`).join('')
             || '<div class="row muted">No entries in this period</div>'}
           <div class="row sum"><span class="grow">Purchases ${inr2(L.credit)} · Paid / returned ${inr2(L.debit)}</span></div>
-          <div class="row sum"><span class="grow">${L.closing < -0.5 ? 'Supplier owes us' : 'We owe · closing'}</span><span class="num ${L.closing > 0.5 ? 'due' : ''}">${inr2(Math.abs(L.closing))}</span></div></div>`;
+          <div class="row sum"><span class="grow">${L.closing < -0.5 ? 'Supplier owes us' : 'We owe · closing'}</span><span class="num ${L.closing > 0.5 ? 'due' : ''}">${inr2(Math.abs(L.closing))}</span></div></div>
+          <button class="btn light" id="stslip">${ic('share')}Statement slip · this period</button>`;
+        $('#stslip').onclick = e => accountSlipSheet('supplier', id, from, to, e.currentTarget);
         lg.querySelectorAll('[data-i]').forEach(b => b.onclick = async () => {
           const x = L.rows[+b.dataset.i];
           if (x.type === 'purchase') return go('#/purchase/' + x.id);
@@ -1812,6 +1815,63 @@ async function purchaseSlipPicture(sl) {
   y += 16; rule(X, W - X, y, '#cbd5e1', true);
   y += 22; font('400', 11); text('Generated ' + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', '#9ca3af');
   return P.done(y + 18);
+}
+/** Balance words for a statement slip: customer + = they owe us, supplier + = we owe them. → [label, color key, amount]. */
+function acctBal(type, n) {
+  if (Math.abs(n) < 0.5) return ['Balance', 'ok', 0];
+  if (type === 'customer') return n > 0 ? ['Balance due', 'red', n] : ['Advance with us', 'green', -n];
+  return n > 0 ? ['We owe (payable)', 'red', n] : ['Supplier owes us', 'green', -n];
+}
+/** One account as a receipt-size statement: opening, each entry (+ raises / − lowers the balance) with the running balance, totals, closing. */
+async function accountSlipPicture(sl) {
+  const shop = sl.shop || { name: S().shop.name }, W = 560, X = 26, C = slipColors();
+  const P = painter(W, 420 + sl.rows.length * 66 + 420), { font, text, fit, wrap, rrect, rule } = P;
+  const col = k => k === 'red' ? C.red : k === 'green' ? C.green : C.ink;
+  const money = n => (n < -0.004 ? '−' : '') + picMoney(Math.abs(n), 2);
+  let y = await slipHead(P, shop, W, X, 'ACCOUNT STATEMENT', C);
+  y += 26; font('600', 15); text(fit((sl.type === 'customer' ? 'Customer: ' : 'Supplier: ') + sl.name, W - 2 * X - (sl.phone ? 150 : 0)), X, y, 'left', C.ink);
+  if (sl.phone) { font('400', 14); text(sl.phone, W - X, y, 'right', C.mute); }
+  if (sl.gstin) { y += 19; font('400', 13); text('GSTIN: ' + sl.gstin, X, y, 'left', C.mute); }
+  y += 20; font('400', 13); text('Period: ' + (sl.from ? dlong(sl.from) : 'Start') + ' – ' + dlong(sl.to), X, y, 'left', C.mute);
+  const kv = (l, v, color = C.ink, bold) => { y += 26; font(bold ? '700' : '400', 15); text(l, X, y, 'left', bold ? C.ink : C.mute); font(bold ? '700' : '600', 15); text(fit(v, W - 2 * X - 240), W - X, y, 'right', color); };
+  const [ol, oc, oa] = acctBal(sl.type, sl.opening);
+  y += 4; kv('Opening · ' + ol, picMoney(oa, 2), col(oc));
+  y += 12; rule(X, W - X, y, '#cbd5e1');
+  y += 18; font('700', 12); text('DATE · ENTRY', X, y, 'left', C.mute); text('AMOUNT', W - X - 120, y, 'right', C.mute); text('BALANCE', W - X, y, 'right', C.mute);
+  for (const r of sl.rows) {
+    font('600', 14);
+    const lines = wrap(r.text, W - 2 * X - 250, 2);
+    lines.forEach((l, i) => { y += i ? 18 : 23; text(l, X, y, 'left', C.ink); });
+    const top = y - (lines.length - 1) * 18;
+    font('700', 14); text((r.up ? '+' : '−') + picMoney(r.amount, 2), W - X - 120, top, 'right', r.up ? C.red : C.green);
+    font('600', 14); text(money(r.balance), W - X, top, 'right', C.ink);
+    y += 18; font('400', 12); text(fit(dmy(r.date) + (r.ref ? ' · ' + r.ref : ''), W - 2 * X - 250), X, y, 'left', C.mute);
+    y += 10; rule(X, W - X, y, '#e5e7eb', true);
+  }
+  if (!sl.rows.length) { y += 26; font('400', 14); text('No entries in this period', W / 2, y, 'center', C.mute); y += 10; }
+  kv(sl.up_label, '+' + picMoney(sl.up, 2), C.red);
+  kv(sl.down_label, '−' + picMoney(sl.down, 2), C.green);
+  const [cl, cc, ca] = acctBal(sl.type, sl.closing);
+  y += 16; rrect(X, y, W - 2 * X, 64, 12, C.brand);
+  font('700', 17); text(ca ? cl.toUpperCase() : 'ACCOUNT SETTLED', X + 18, y + 39, 'left', '#fff');
+  font('800', 28); text(picMoney(ca, 2), W - X - 18, y + 42, 'right', '#fff');
+  y += 64 + 26; font('400', 11); text('Generated ' + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', '#9ca3af');
+  return P.done(y + 18);
+}
+async function accountSlipSheet(type, id, from, to, btn) {
+  busy(btn, true, 'Drawing…');
+  let sl, url;
+  try { sl = (await api('account_slip', { type, id, from, to })).slip; url = await accountSlipPicture(sl); }
+  catch (e) { return toast(e.message || 'Could not draw the statement'); }
+  finally { busy(btn, false); }
+  const r2 = n => 'Rs. ' + Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const [ol, , oa] = acctBal(sl.type, sl.opening), [cl, , ca] = acctBal(sl.type, sl.closing);
+  const text = [`Dear ${sl.name},`, `${sl.shop.name} — account statement`, (sl.from ? dlong(sl.from) : 'Start') + ' to ' + dlong(sl.to),
+    'Opening: ' + (oa ? ol + ' ' + r2(oa) : 'nil'), `${sl.up_label}: ${r2(sl.up)} · ${sl.down_label}: ${r2(sl.down)}`,
+    'Closing: ' + (ca ? cl + ' ' + r2(ca) : 'account settled ✓'), 'Thank you!'].join('\n');
+  const card = sheet(`<h3>Statement slip</h3><img class="pic" src="${url}" alt="Statement of ${esc(sl.name)}">
+    <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share statement</button></div>`);
+  $('#si', card).onclick = () => sharePicture(url, (sl.name.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').toLowerCase() || sl.type) + '_statement_' + (sl.from || 'all') + '_to_' + sl.to + '.png', text, sl.wa);
 }
 async function purchaseSlipSheet(id, btn) {
   busy(btn, true, 'Drawing…');

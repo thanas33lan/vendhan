@@ -895,6 +895,17 @@ try {
         party_guard('supplier', (int) scalar("SELECT supplier_id FROM supplier_payments WHERE id = ?", [(int) in('id')]));
         out(['ok' => true, 'slip' => $slip + ['del' => mobile_del('spay', (int) $slip['id']), 'edit' => mobile_pay_edit('spay', (int) $slip['id'])]]);
 
+    case 'account_slip':   // app 1.17+: a customer's / supplier's account as a receipt-size statement picture, for a date range
+        require_once APP_ROOT . '/includes/account_slip.php';
+        $type = in('type') === 'supplier' ? 'supplier' : 'customer';
+        $id = (int) in('id');
+        if ($type === 'customer') mobile_need('customers.view');
+        elseif (!can('suppliers.view')) mobile_need('purchases.view');
+        party_guard($type, $id);
+        $slip = account_slip($type, $id, clean_date(in('from')), clean_date(in('to')));
+        if (!$slip) fail(($type === 'customer' ? 'Customer' : 'Supplier') . ' not found.', 404);
+        out(['ok' => true, 'slip' => $slip + ['shop' => share_shop()]]);
+
     case 'purchase_slip':   // app 1.16+: a purchase bill as a picture to share (lines, totals, paid, due) + the shop
         mobile_need('purchases.view');
         if (!can('items.cost') && !(can('purchases.create') && can('purchases.edit'))) fail('Your role does not see purchase rates.', 403);
