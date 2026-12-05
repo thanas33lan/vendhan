@@ -110,6 +110,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
             $pdo->commit();
+            if (!$gid && $groupId) foreach (item_photos_save_new((int) $groupId) as $er) flash('Photo not saved — ' . e($er), 'warning');
             flash(($gid ? 'Product updated' : 'Product created') . ': <strong>' . e($base) . '</strong> · ' . count($rows) . ' pack size' . (count($rows) > 1 ? 's' : '')
                 . ($gid && $msg ? ' (new: ' . e(implode(', ', $msg)) . ')' : ''));
             redirect('admin/items/index.php?q=' . urlencode($base));
@@ -157,7 +158,7 @@ $cats = array_values(array_unique(array_merge(array_column(all("SELECT DISTINCT 
   </div>
 </div>
 <?= $gid ? price_alert_html($id) : '' ?>
-<form method="post" class="card" id="prodForm"><div class="card-body">
+<form method="post" class="card" id="prodForm" enctype="multipart/form-data"><div class="card-body">
   <?= csrf_field() ?>
   <div class="row g-3">
     <div class="col-md-5"><label class="form-label required">Product name</label>
@@ -216,6 +217,7 @@ $cats = array_values(array_unique(array_merge(array_column(all("SELECT DISTINCT 
   <?php foreach (['50 GM', '100 GM', '250 GM', '500 GM', '1 KG', '5 KG', 'LOOSE (per KG)'] as $q): ?><button type="button" class="btn btn-sm btn-light quick-size" data-size="<?= e($q) ?>"><?= e($q) ?></button><?php endforeach; ?>
   <div class="small text-muted mt-2"><i class="bi bi-info-circle"></i> Each size has its own stock and prices and shows separately when billing.
     Loose goods sold by weight: use size <em>LOOSE (per KG)</em>, unit <em>Kg</em> and bill 0.250 / 1.5 etc. To stop selling a size, untick <em>Active</em>.</div>
+  <?php if (!$gid): ?><div class="row mt-3"><?= item_photos_new_html() ?></div><?php endif; ?>
   <hr>
   <button class="btn btn-primary"><i class="bi bi-check-lg"></i> Save product</button>
   <a href="<?= url('admin/items/index.php') ?>" class="btn btn-light">Cancel</a>

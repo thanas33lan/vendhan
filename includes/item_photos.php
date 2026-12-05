@@ -6,7 +6,7 @@
  * Nothing runs without the table: item_photos_ready() is false and the card stays hidden.
  */
 
-const ITEM_PHOTOS_MAX = 5;
+const ITEM_PHOTOS_MAX = 3;
 const ITEM_THUMB_PX = 240;   // long side of the list thumbnail (<photo>.t.webp next to the photo)
 
 function item_photos_ready(): bool
@@ -174,7 +174,7 @@ function item_photos_handle_post(int $itemId, string $back): void
     redirect($back);
 }
 
-/** The Photos card on the product page. */
+/** The Photos card on the product page: the photos (main first, ☆ = make main, 🗑 = remove), then a + tile until the limit. */
 function item_photos_card_html(int $itemId): string
 {
     if (!$itemId || !item_photos_ready()) return '';
@@ -183,32 +183,77 @@ function item_photos_card_html(int $itemId): string
     ob_start(); ?>
 <div class="card mt-3">
   <div class="card-header py-2 d-flex justify-content-between align-items-center">
-    <h6 class="mb-0"><i class="bi bi-images"></i> Photos</h6><small class="text-muted"><?= count($photos) ?> / <?= ITEM_PHOTOS_MAX ?> · the first is the main photo</small></div>
+    <h6 class="mb-0"><i class="bi bi-images"></i> Photos</h6><small class="text-muted"><?= count($photos) ?> of <?= ITEM_PHOTOS_MAX ?><?= count($photos) > 1 ? ' · the first is the main photo' : '' ?></small></div>
   <div class="card-body">
-    <?php if ($photos): ?>
-    <div class="d-flex flex-wrap gap-3 mb-3">
+    <div class="iphotos">
       <?php foreach ($photos as $n => $p): $src = item_photo_url((string) $p['file']); ?>
-      <div class="text-center" style="width:140px">
-        <a href="<?= e($src) ?>" target="_blank"><img src="<?= e($src) ?>" alt="" loading="lazy" class="rounded border" style="width:140px;height:140px;object-fit:contain;background:#fff"></a>
-        <div class="d-flex justify-content-center gap-1 mt-1">
-          <?php if ($n === 0): ?><span class="badge bg-success align-self-center">Main</span>
-          <?php else: ?><form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="photo_action" value="main"><input type="hidden" name="photo_id" value="<?= (int) $p['id'] ?>">
-            <button class="btn btn-sm btn-outline-secondary py-0" title="Make main photo"><i class="bi bi-star"></i></button></form><?php endif; ?>
-          <form method="post" class="d-inline" onsubmit="return confirm('Remove this photo?')"><?= csrf_field() ?><input type="hidden" name="photo_action" value="del"><input type="hidden" name="photo_id" value="<?= (int) $p['id'] ?>">
-            <button class="btn btn-sm btn-outline-danger py-0" title="Remove"><i class="bi bi-trash"></i></button></form>
+      <div class="iph">
+        <a href="<?= e($src) ?>" target="_blank"><img src="<?= e(item_thumb_url((string) $p['file'])) ?>" alt="" loading="lazy"></a>
+        <?php if ($n === 0 && count($photos) > 1): ?><span class="iph-main">Main</span><?php endif; ?>
+        <div class="iph-btns">
+          <?php if ($n > 0): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="photo_action" value="main"><input type="hidden" name="photo_id" value="<?= (int) $p['id'] ?>">
+            <button class="btn btn-sm btn-light" title="Make main photo"><i class="bi bi-star"></i></button></form><?php endif; ?>
+          <form method="post" onsubmit="return confirm('Remove this photo?')"><?= csrf_field() ?><input type="hidden" name="photo_action" value="del"><input type="hidden" name="photo_id" value="<?= (int) $p['id'] ?>">
+            <button class="btn btn-sm btn-light text-danger" title="Remove"><i class="bi bi-trash"></i></button></form>
         </div>
       </div>
       <?php endforeach; ?>
+      <?php if ($canAdd): ?>
+      <form method="post" enctype="multipart/form-data" class="iph iph-add" title="Add a photo">
+        <?= csrf_field() ?><input type="hidden" name="photo_action" value="add">
+        <label><i class="bi bi-plus-lg"></i><span><?= $photos ? 'Add another' : 'Add photo' ?></span>
+          <input type="file" name="photos[]" accept="image/*" hidden onchange="if (this.files.length) { this.closest('label').classList.add('busy'); this.form.submit(); }"></label>
+      </form>
+      <?php endif; ?>
     </div>
-    <?php else: ?><p class="text-muted small">No photo yet.</p><?php endif; ?>
-    <?php if ($canAdd): ?>
-    <form method="post" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-center">
-      <?= csrf_field() ?><input type="hidden" name="photo_action" value="add">
-      <input type="file" name="photos[]" accept="image/*" multiple class="form-control form-control-sm" style="max-width:320px" required>
-      <button class="btn btn-sm btn-primary"><i class="bi bi-upload"></i> Add photo</button>
-    </form>
-    <?php endif; ?>
   </div>
 </div>
+<?php return (string) ob_get_clean();
+}
+
+/** Photos picked in a New product form (inputs new_photos[]): saved after the product. Returns errors to show. */
+function item_photos_save_new(int $itemId): array
+{
+    $f = $_FILES['new_photos'] ?? null; $errs = [];
+    if (!$f || !item_photos_ready()) return [];
+    foreach ((array) ($f['tmp_name'] ?? []) as $k => $tmp) {
+        if (($f['error'][$k] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) continue;
+        if (($f['error'][$k] ?? 1) !== UPLOAD_ERR_OK || !is_uploaded_file($tmp)) { $errs[] = ($f['name'][$k] ?? 'photo') . ': upload failed'; continue; }
+        if ($err = item_photo_add($itemId, $tmp)) $errs[] = ($f['name'][$k] ?? 'photo') . ': ' . $err;
+    }
+    return $errs;
+}
+
+/** Photo tiles inside a New product form: pick one, it shows, a + tile comes back until the limit (the form needs multipart). */
+function item_photos_new_html(): string
+{
+    if (!item_photos_ready()) return '';
+    ob_start(); ?>
+<div class="col-12">
+  <label class="form-label mb-1"><i class="bi bi-images"></i> Photos <small class="text-muted">— up to <?= ITEM_PHOTOS_MAX ?>, the first is the main photo</small></label>
+  <div class="iphotos" data-newphotos data-max="<?= ITEM_PHOTOS_MAX ?>"></div>
+</div>
+<script>
+(() => {
+  const box = document.currentScript.previousElementSibling.querySelector('[data-newphotos]'), max = +box.dataset.max;
+  const plus = () => {
+    if (box.querySelectorAll('.iph:not(.iph-add)').length >= max || box.querySelector('.iph-add')) return;
+    const t = document.createElement('div'); t.className = 'iph iph-add';
+    t.innerHTML = '<label><i class="bi bi-plus-lg"></i><span>' + (box.children.length ? 'Add another' : 'Add photo') + '</span><input type="file" name="new_photos[]" accept="image/*" hidden></label>';
+    const inp = t.querySelector('input');
+    inp.onchange = () => {
+      if (!inp.files.length) return;
+      t.className = 'iph';
+      t.innerHTML = '<a><img alt=""></a><div class="iph-btns"><button type="button" class="btn btn-sm btn-light text-danger" title="Remove"><i class="bi bi-trash"></i></button></div>';
+      t.appendChild(inp);   // the chosen file goes with the form
+      t.querySelector('img').src = URL.createObjectURL(inp.files[0]);
+      t.querySelector('button').onclick = () => { t.remove(); plus(); };
+      plus();
+    };
+    box.appendChild(t);
+  };
+  plus();
+})();
+</script>
 <?php return (string) ob_get_clean();
 }

@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.23.0';
+const APP_VERSION = '1.24.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -1360,6 +1360,42 @@ function shrinkPhoto(f, side = 1600, quality = 0.82) {
     img.src = u;
   });
 }
+/**
+ * Photo tiles with a + tile until max (product photos). list: [{src, big, id}]; on: {add(dataUrl), del(tile), main(tile)} — async;
+ * tap a photo: see it big, make it the main photo or remove it.
+ */
+function photoTiles(el, list, max, on) {
+  el.innerHTML = list.map((t, i) => `<span class="bph"><img src="${esc(t.src)}" alt="" data-pv="${i}">${i === 0 && list.length > 1 ? '<em class="bph-main">Main</em>' : ''}
+      <button type="button" data-prm="${i}" aria-label="Remove">${ic('close')}</button></span>`).join('')
+    + (list.length < max ? `<label class="bph bph-add">${ic('plus')}<small>${list.length ? 'Add another' : 'Add photo'}</small><input type="file" accept="image/*" hidden></label>` : '');
+  const run = async (fn, t, msg) => { try { await fn(t); } catch (e) { toast(e.message || msg); } };
+  el.querySelectorAll('[data-prm]').forEach(b => b.onclick = () => { if (confirm('Remove this photo?')) run(on.del, list[+b.dataset.prm]); });
+  el.querySelectorAll('[data-pv]').forEach(im => im.onclick = () => {
+    const i = +im.dataset.pv, t = list[i];
+    // over the open form (the sheet keeps what was typed): photo, Make main, Remove, Close
+    const v = document.createElement('div'); v.className = 'pview';
+    v.innerHTML = `<img src="${esc(t.big || t.src)}" alt="Photo"><div class="pv-btns">
+      ${i > 0 ? `<button class="btn light" data-a="main">${ic('check')}Main photo</button>` : ''}
+      <button class="btn light" data-a="del" style="color:var(--bad)">${ic('trash')}Remove</button><button class="btn" data-a="x">Close</button></div>`;
+    v.onclick = e => {
+      const a = e.target.closest('[data-a]')?.dataset.a;
+      if (!a && e.target.tagName === 'IMG') return;
+      v.remove();
+      if (a === 'main') run(on.main, t);
+      if (a === 'del' && confirm('Remove this photo?')) run(on.del, t);
+    };
+    document.body.appendChild(v);
+  });
+  const inp = $('input[type=file]', el);
+  if (inp) inp.onchange = async () => {
+    const f = inp.files[0]; inp.value = ''; if (!f) return;
+    let photo;
+    try { photo = await shrinkPhoto(f, 1600, 0.82); } catch (e) { return toast('This photo could not be read'); }
+    inp.closest('label').classList.add('busy');
+    await run(on.add, photo, 'The photo was not saved');
+    const l = $('.bph-add', el); if (l) l.classList.remove('busy');
+  };
+}
 const mapUrl = (lat, lng) => 'https://www.google.com/maps/search/?api=1&query=' + lat + ',' + lng;
 
 function periodRange(p) {
@@ -1721,15 +1757,29 @@ async function productForm(onSaved, name = '', editId = 0, cloneId = 0) {
       <label class="field"><span>MRP</span><input name="mrp" inputmode="decimal" placeholder="—" value="${v.mrp > 0 ? esc(String(v.mrp)) : ''}" data-nofocus="1"></label></div>
     <label class="field"><span>HSN code (optional)</span><input name="hsn" inputmode="numeric" value="${esc(v.hsn)}" data-nofocus="1"></label>
     ${m.serials ? `<div class="field"><span>Has serial numbers (battery, inverter …) — asked when billing</span>${chipGroup('has_serial', [['0', 'No'], ['1', 'Yes']], v.serial ? '1' : '0')}</div>` : ''}
+    ${m.photo_max ? `<div class="field"><span>Photos · up to ${m.photo_max}, the first is the main photo</span><div class="bphotos ptiles" id="ptiles"></div></div>` : ''}
     <button class="btn" type="submit">${editId ? 'Save changes' : 'Save product'}</button>
     ${editId && can('items.create') ? `<button class="btn light" type="button" id="pclone" style="margin-top:8px">${ic('copy')}Copy as new product</button>` : ''}</form>`;
   wireChips(card);
   const pc = $('#pclone', card);
   if (pc) pc.onclick = async () => { await closeSheet(); productForm(onSaved, '', 0, editId); };
   if (!editId) { const n = $('input[name=name]', card); n.focus(); if (src) n.select(); }
+  const tiles = $('#ptiles', card);
+  if (editId && tiles) {   // a saved product: each photo is saved / removed at once
+    const draw = list => photoTiles(tiles, list.map(p => ({ src: p.thumb, big: p.url, id: p.id })), m.photo_max, {
+      add: async photo => { const r = await post('item_photo_add', { id: editId, photo }); toast('Photo saved'); draw(r.photos); },
+      del: async t => { const r = await post('item_photo_del', { id: editId, photo_id: t.id }); toast('Photo removed'); draw(r.photos); },
+      main: async t => { const r = await post('item_photo_main', { id: editId, photo_id: t.id }); toast('Main photo changed'); draw(r.photos); } });
+    draw(it.photos || []);
+  }
   if (editId) sheetForm(card, 'item_update', r => { toast('Saved · ' + r.part + (r.renamed ? ' · name changed on ' + r.renamed + ' old line' + (r.renamed > 1 ? 's' : '') : '')); onSaved(r); });
   else {
-    let pic = '';   // the photo it was read from: kept as the product's photo
+    let pics = [], label = '';   // photos taken here, sent with Save (the label photo AI read from comes first)
+    const draw = () => tiles && photoTiles(tiles, pics.map(p => ({ src: p, big: p })), m.photo_max, {
+      add: async p => { pics.push(p); draw(); },
+      del: async t => { pics = pics.filter(p => p !== t.src); if (t.src === label) label = ''; draw(); },
+      main: async t => { pics = [t.src, ...pics.filter(p => p !== t.src)]; draw(); } });
+    draw();
     if (!cloneId) photoFillWire(card, 'product', (r, p) => {
       const f = $('form', card);
       setField(f, 'name', r.name); setField(f, 'brand', r.brand); setField(f, 'category', r.category); setField(f, 'mrp', r.mrp);
@@ -1737,10 +1787,11 @@ async function productForm(onSaved, name = '', editId = 0, cloneId = 0) {
       if (r.mrp && !f.sale.value) f.sale.value = r.mrp;   // selling price starts at the MRP — change it if you sell lower
       if (r.gst !== null) setChip(card, 'gst', String(r.gst));
       if (r.unit && m.units.some(u => u.toLowerCase() === r.unit.toLowerCase())) setChip(card, 'unit', m.units.find(u => u.toLowerCase() === r.unit.toLowerCase()));
-      pic = p;
+      if (label) pics = pics.filter(x => x !== label);   // read again: the new label photo replaces the old one
+      label = p; if (pics.length < m.photo_max) pics.unshift(p); draw();
     });
     sheetForm(card, 'item_save', r => { toast(r.item.name + ' added · ' + r.item.part + (r.warn ? ' · photo not kept: ' + r.warn : '')); onSaved(r.item); },
-      () => (pic ? { photo: pic } : {}));
+      () => (pics.length ? { photos: pics } : {}));
   }
 }
 

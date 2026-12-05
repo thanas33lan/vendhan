@@ -231,6 +231,24 @@ function mobile_bill_photos(int $invoiceId): array
     }
     return $out;
 }
+/** A product's photos for the app (app 1.24+): [{id, thumb, url}], main first. Pack sizes share the first size's photos. */
+function mobile_item_photos(int $itemId): array
+{
+    require_once APP_ROOT . '/includes/item_photos.php';
+    return array_map(fn($p) => ['id' => (int) $p['id'], 'thumb' => abs_url(item_thumb_url((string) $p['file'])), 'url' => abs_url(item_photo_url((string) $p['file']))],
+                     item_photos(mobile_item_photo_owner($itemId)));
+}
+/** How many photos a product may have; 0 = the site has no product photos. */
+function mobile_item_photo_max(): int
+{
+    require_once APP_ROOT . '/includes/item_photos.php';
+    return item_photos_ready() ? ITEM_PHOTOS_MAX : 0;
+}
+function mobile_item_photo_owner(int $itemId): int
+{
+    return (int) (scalar("SELECT COALESCE(group_id, id) FROM items WHERE id = ?", [$itemId]) ?: $itemId);
+}
+
 /** Can this login add / remove photos on bills? (null = the site has no bill photos yet: V051 not run). */
 function mobile_bill_photo_rights(): ?array
 {
@@ -1307,7 +1325,7 @@ try {
         $col = fn($c) => array_column(all("SELECT DISTINCT $c v FROM items WHERE $c IS NOT NULL AND $c <> '' ORDER BY $c LIMIT 300"), 'v');
         $units = array_values(array_unique([...biz_units(), ...$col('unit')]));
         out(['ok' => true, 'brands' => $col('brand'), 'categories' => $col('category'), 'units' => array_slice($units, 0, 8),
-             'gst' => biz_default_gst(), 'rates' => [0, 5, 12, 18, 28], 'cost' => can('items.cost'), 'serials' => serials_ready()]);
+             'gst' => biz_default_gst(), 'rates' => [0, 5, 12, 18, 28], 'cost' => can('items.cost'), 'serials' => serials_ready(), 'photo_max' => mobile_item_photo_max()]);
 
     case 'item_get':   // one product for the Edit product form (prices including GST); clone=1: to copy it as a new product
         if (in('clone') && can('items.create')) { /* copying needs only "add products" */ } else mobile_need('items.edit');
@@ -1317,7 +1335,22 @@ try {
         out(['ok' => true, 'item' => ['id' => (int) $r['id'], 'name' => $r['name'], 'part' => $r['part_number'], 'brand' => (string) $r['brand'], 'category' => (string) $r['category'],
              'unit' => (string) $r['unit'], 'gst' => fnum($g), 'hsn' => (string) $r['hsn_code'], 'sale' => with_gst($r['sale_price'], $g), 'mrp' => fnum($r['mrp']),
              'purchase' => can('items.cost') ? with_gst($r['purchase_price'], $g) : null, 'low' => fqty($r['reorder_level']), 'qty' => fqty($r['stock_qty']), 'rack' => (string) $r['rack_location'],
-             'serial' => !empty($r['has_serial'])]]);
+             'serial' => !empty($r['has_serial']),
+             'photos' => in('clone') ? [] : mobile_item_photos((int) $r['id'])], 'photo_max' => mobile_item_photo_max()]);
+
+    case 'item_photo_add':   // app 1.24+: a photo (data URL) on a saved product — Edit product → +
+    case 'item_photo_del':
+    case 'item_photo_main':
+        mobile_need('items.edit');
+        require_once APP_ROOT . '/includes/item_photos.php';
+        if (!item_photos_ready()) fail('Product photos need a website update.');
+        $iid = (int) in('id');
+        if (!scalar("SELECT 1 FROM items WHERE id = ?", [$iid])) fail('Product not found.', 404);
+        $own = mobile_item_photo_owner($iid);
+        if ($a === 'item_photo_add') { $err = item_photo_add_data($own, (string) in('photo')); if ($err) fail(ucfirst($err) . '.'); }
+        elseif ($a === 'item_photo_del') item_photo_delete($own, (int) in('photo_id'));
+        else item_photo_to_front($own, (int) in('photo_id'));
+        out(['ok' => true, 'photos' => mobile_item_photos($iid)]);
 
     case 'item_update':   // change a product: name, brand, category, unit, GST, HSN, prices (with GST), low alert, rack — same as the website's Edit item
         mobile_need('items.edit');
@@ -1389,10 +1422,12 @@ try {
             }
             $pdo->commit();
         } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
-        $phWarn = null;   // app 1.22+: the photo the product was read from becomes its photo (product page → Photos)
-        if (($pic = (string) in('photo')) !== '') {
+        $phWarn = null;   // photos taken in New product (app 1.24+: photos[], up to 3; app 1.22–1.23: the label photo as 'photo')
+        $pics = array_values(array_filter(array_map('strval', (array) in('photos', [])), 'strlen'));
+        if (($pic = (string) in('photo')) !== '') array_unshift($pics, $pic);
+        if ($pics) {
             require_once APP_ROOT . '/includes/item_photos.php';
-            if (item_photos_ready()) $phWarn = item_photo_add_data($iid, $pic);
+            if (item_photos_ready()) foreach (array_slice($pics, 0, ITEM_PHOTOS_MAX) as $pic) { $e = item_photo_add_data($iid, $pic); $phWarn ??= $e; }
         }
         $r = one("SELECT * FROM items WHERE id = ?", [$iid]);
         out(['ok' => true, 'warn' => $phWarn, 'item' => ['id' => (int) $r['id'], 'name' => $r['name'], 'part' => $r['part_number'], 'brand' => $r['brand'], 'unit' => $r['unit'],

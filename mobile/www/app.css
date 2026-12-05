@@ -433,3 +433,14 @@ html.dark .dupl { color: var(--warn); }
 .row .ithumb img { width: 100%; height: 100%; object-fit: contain; }
 .row .ithumb svg { width: 20px; height: 20px; opacity: .5; }
 .iphoto { display: block; width: 100%; max-height: 220px; object-fit: contain; background: #fff; border-radius: 12px; border: 1px solid var(--line); margin: 0 0 12px; }
+/* product photos in New / Edit product: tiles + a "+" tile; the photo viewer over the form */
+.ptiles { margin: 2px 0 0; }
+.bph-main { position: absolute; left: 4px; bottom: 4px; background: var(--good); color: #fff; font-style: normal; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 10px; }
+.bph-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 2px dashed var(--line); background: transparent; color: var(--muted); cursor: pointer; }
+.bph-add svg { width: 26px; height: 26px; }
+.bph-add small { font-size: 11px; }
+.bph-add.busy { opacity: .5; pointer-events: none; }
+.pview { position: fixed; inset: 0; z-index: 9999; background: rgba(0,0,0,.92); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; gap: 14px; }
+.pview img { max-width: 100%; max-height: 72vh; object-fit: contain; border-radius: 8px; background: #fff; }
+.pview .pv-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.pview .pv-btns .btn { width: auto; padding: 10px 16px; }

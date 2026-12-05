@@ -86,6 +86,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $id = $newId;
             flash('Item created · ' . biz('code') . ' ' . $pn);
+            foreach (item_photos_save_new($newId) as $er) flash('Photo not saved — ' . e($er), 'warning');
         }
         redirect('admin/items/index.php?q=' . urlencode($pn));
     }
@@ -121,7 +122,7 @@ $suppliers = all("SELECT id, name, phone FROM suppliers WHERE ((active = 1 AND "
 <div class="alert alert-info py-2"><i class="bi bi-copy"></i> Copied from <strong><?= e($cloneOf['part_number']) ?></strong> — <?= e($cloneOf['name']) ?>.
   Change what differs and save — it gets its own new <?= e(strtolower(biz('code_long'))) ?>. Stock is not copied.</div>
 <?php endif; ?>
-<form method="post" class="card"><div class="card-body">
+<form method="post" class="card" enctype="multipart/form-data"><div class="card-body">
   <?= csrf_field() ?>
   <div class="row g-3">
     <div class="col-md-3"><label class="form-label"><?= e(ucwords(biz('code_long'))) ?> <span class="text-muted small">(auto)</span></label>
@@ -189,6 +190,7 @@ $suppliers = all("SELECT id, name, phone FROM suppliers WHERE ((active = 1 AND "
     <?php if (!$id): ?>
     <div class="col-md-3"><label class="form-label">Opening Stock Qty</label>
       <input class="form-control num" name="opening_qty" value="0"></div>
+    <?= item_photos_new_html() ?>
     <?php else: ?>
     <div class="col-md-3"><label class="form-label">Current Stock</label>
       <input class="form-control" value="<?= rtrim(rtrim($item['stock_qty'], '0'), '.') ?>" disabled>

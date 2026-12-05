@@ -426,3 +426,18 @@ a.app-credit, a.app-credit:hover { color:inherit; text-decoration:none; }
 .ithumb { display:inline-flex; align-items:center; justify-content:center; width:40px; height:40px; border-radius:6px; border:1px solid rgba(0,0,0,.08); background:#fff; overflow:hidden; color:#c3c9d1; text-decoration:none; }
 .ithumb img { width:100%; height:100%; object-fit:contain; }
 html.dark .ithumb { border-color:rgba(255,255,255,.12); }
+/* product page → Photos: tiles, then a + tile (includes/item_photos.php) */
+.iphotos { display:flex; flex-wrap:wrap; gap:12px; }
+.iph { position:relative; width:140px; height:140px; border-radius:10px; border:1px solid rgba(0,0,0,.1); background:#fff; overflow:hidden; margin:0; }
+.iph > a img { width:100%; height:100%; object-fit:contain; display:block; }
+.iph-main { position:absolute; left:6px; top:6px; background:#198754; color:#fff; font-size:11px; font-weight:600; padding:1px 7px; border-radius:20px; }
+.iph-btns { position:absolute; right:4px; bottom:4px; display:flex; gap:4px; }
+.iph-btns form { margin:0; }
+.iph-btns .btn { padding:1px 7px; box-shadow:0 1px 3px rgba(0,0,0,.2); }
+.iph-add { border:2px dashed rgba(0,0,0,.18); background:transparent; }
+.iph-add label { width:100%; height:100%; margin:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; cursor:pointer; color:#6c757d; font-size:13px; }
+.iph-add label i { font-size:30px; }
+.iph-add label:hover { color:var(--bs-primary, #0d6efd); }
+.iph-add label.busy { opacity:.5; pointer-events:none; }
+html.dark .iph { border-color:rgba(255,255,255,.12); }
+html.dark .iph-add { border-color:rgba(255,255,255,.2); }
