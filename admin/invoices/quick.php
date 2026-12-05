@@ -7,6 +7,7 @@ $PAGE_TITLE = 'Quick Bill';
 $NAV = 'quick';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/day_bill.php';
+require_once __DIR__ . '/../../includes/bill_files.php';   // photos on the bill (warranty card …)
 
 if ($n = close_stale_day_bills(today(), (int) $U['id'])) flash("Closed $n earlier day bill" . ($n > 1 ? 's' : '') . ' for direct customers.', 'info');
 
@@ -155,6 +156,7 @@ $todaySale = (float) scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE a
             <button class="btn btn-outline-secondary" type="button" id="qbPaidFull" title="Full amount">Full</button>
           </div>
           <div class="qb-after small mb-3" id="qbAfter"></div>
+          <div class="mb-3"><?= bill_files_input_html('qbForm') ?></div>
 
           <button type="button" class="btn btn-primary btn-lg w-100 qb-save" id="qbSave" disabled>
             <i class="bi bi-check2-circle"></i> Save Bill <span class="small opacity-75">Ctrl+Enter</span>
@@ -206,7 +208,7 @@ $todaySale = (float) scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE a
 </div>
 
 <!-- posted to the normal bill save (invoices/edit.php) -->
-<form method="post" action="<?= url('admin/invoices/edit.php') ?>" id="qbForm" class="d-none"><?= csrf_field() ?><input type="hidden" name="after" value="quick"></form>
+<form method="post" action="<?= url('admin/invoices/edit.php') ?>" id="qbForm" class="d-none" enctype="multipart/form-data"><?= csrf_field() ?><input type="hidden" name="after" value="quick"></form>
 
 <script>
 (() => {

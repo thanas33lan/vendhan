@@ -107,6 +107,15 @@ test('register Acme: code emailed, wrong code refused, right code makes the comp
     eq($r['email'], 'ravi@example.com');
     ok(strlen(last_otp()) === 6, 'code in the email');
     eq(company_code_problem('acme'), 'Someone is registering this code right now. Choose another.');
+    eq(company_code_problem('acme', 'RAVI@example.com '), null, 'same email may start again');
+    // the app was closed while Ravi read his email: he fills the form again with the same email + code
+    $old = $r['token'];
+    ok(signup_get($old) !== null, 'waiting');
+    $r = signup_start(['company_name' => 'Acme Auto Spares', 'owner_name' => 'Ravi', 'email' => 'ravi@example.com', 'phone' => '98765 43210',
+        'code' => 'acme', 'username' => 'ravi', 'password' => 'secret123', 'business_type' => 'spares', 'state_code' => '33', 'gstin' => ''] + cap());
+    ok($r['ok'], 'restart: ' . json_encode($r));
+    eq(signup_get($old), null, 'older waiting one replaced');
+    eq((int) scalar("SELECT COUNT(*) FROM company_signups WHERE code = 'acme' AND done_at IS NULL"), 1);
     $bad = signup_verify($r['token'], '000000' === last_otp() ? '111111' : '000000');
     ok(!$bad['ok'] && str_contains($bad['error'], 'Wrong code'));
     $good = signup_verify($r['token'], last_otp());

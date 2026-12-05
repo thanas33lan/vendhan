@@ -17,6 +17,7 @@ require_once __DIR__ . '/../../includes/functions.php';
 require_once __DIR__ . '/../../includes/credit_notes.php';
 require_once __DIR__ . '/../../includes/customer_ledger.php';
 require_once __DIR__ . '/../../includes/party_files.php';     // customer's shop photo + location
+require_once __DIR__ . '/../../includes/bill_files.php';      // photos on a bill (warranty card …)
 require_once __DIR__ . '/../../includes/daily_brief.php';
 require_once __DIR__ . '/../../includes/send_lang.php';   // English / தமிழ் for what is sent to customers   // customers_sql(), suppliers_sql(), the morning brief, own reminders
 
@@ -211,6 +212,20 @@ function mobile_shop_photo(int $id): ?string
         ob_start(); imagejpeg($t ?: $img, null, 78); $data = (string) ob_get_clean();
     }
     return 'data:image/jpeg;base64,' . base64_encode($data);
+}
+/** Photos on a bill for the app: small previews as data URIs (the app has no session cookie for an <img> link). */
+function mobile_bill_photos(int $invoiceId): array
+{
+    $out = [];
+    foreach (bill_files($invoiceId) as $f) {
+        $out[] = ['id' => (int) $f['id'], 'thumb' => 'data:image/jpeg;base64,' . base64_encode(bill_file_jpeg_bytes((string) scalar("SELECT data FROM invoice_files WHERE id = ?", [$f['id']]), true))];
+    }
+    return $out;
+}
+/** Can this login add / remove photos on bills? (null = the site has no bill photos yet: V051 not run). */
+function mobile_bill_photo_rights(): ?array
+{
+    return bill_files_ready() ? ['add' => can('bills.create') || can('bills.edit'), 'del' => can('bills.edit'), 'max' => BILL_FILES_PER_BILL] : null;
 }
 function fqty($v): float { return round((float) $v, 3); }
 
@@ -514,7 +529,33 @@ try {
                 'gst' => fnum($l['gst_rate']), 'amount' => fnum($l['amount'])], $lines),
              'payments' => array_map(fn($p) => ['amount' => fnum($p['amount']), 'mode' => $p['mode'], 'date' => $p['paid_on'], 'note' => $p['note']], $pays),
              'time' => $inv['created_at'] ? date('h:i A', strtotime($inv['created_at'])) : '',
+             'photos' => mobile_bill_photos((int) $inv['id']), 'photo_rights' => mobile_bill_photo_rights(),   // app 1.20+: warranty card …
              'shop' => in('shop') ? share_shop() : null]);
+
+    case 'bill_photo':   // one photo on a bill, full size (data URI)
+        mobile_need('bills.view');
+        $f = bill_files_ready() ? one("SELECT * FROM invoice_files WHERE id = ?", [(int) in('photo_id')]) : null;
+        $inv = $f ? one("SELECT * FROM invoices WHERE id = ?", [$f['invoice_id']]) : null;
+        if (!$f || !$inv) fail('Photo not found.', 404);
+        party_guard_bill($inv);
+        out(['ok' => true, 'photo' => 'data:image/jpeg;base64,' . base64_encode($f['data'])]);
+
+    case 'bill_photo_add':   // a photo (data URL) on a saved bill
+        if (!can('bills.create') && !can('bills.edit')) mobile_need('bills.edit');
+        $inv = one("SELECT * FROM invoices WHERE id = ?", [(int) in('id')]);
+        if (!$inv) fail('Bill not found.', 404);
+        party_guard_bill($inv);
+        try { bill_file_add_data((int) $inv['id'], (string) in('photo'), (int) $U['id']); }
+        catch (RuntimeException $e) { fail($e->getMessage()); }
+        out(['ok' => true, 'photos' => mobile_bill_photos((int) $inv['id'])]);
+
+    case 'bill_photo_del':
+        mobile_need('bills.edit');
+        $inv = one("SELECT * FROM invoices WHERE id = ?", [(int) in('id')]);
+        if (!$inv) fail('Bill not found.', 404);
+        party_guard_bill($inv);
+        bill_file_delete((int) $inv['id'], (int) in('photo_id'));
+        out(['ok' => true, 'photos' => mobile_bill_photos((int) $inv['id'])]);
 
     case 'item_prices':   // purchase / selling price of a product, typed including GST (same log as the website's item page)
         mobile_need('items.edit');
@@ -744,6 +785,7 @@ try {
         out(['ok' => true, 'direct_id' => $direct ?: null, 'state_code' => (string) setting('company_state_code', '33'),
              'next_no' => ['gst' => next_invoice_no($prefix, today()), 'non_gst' => next_doc_no('invoices', 'invoice_no', $prefix . '/C')], 'today' => today(),
              'gstin' => (string) setting('company_gstin', ''), 'modes' => ['Cash', 'UPI', 'Card', 'Bank Transfer', 'Credit'],
+             'photo_rights' => mobile_bill_photo_rights(),   // app 1.20+: photos with the bill (warranty card …)
              'recent' => can('bills.view') ? array_map(fn($b) => ['id' => (int) $b['id'], 'no' => $b['invoice_no'], 'date' => $b['invoice_date'], 'type' => $b['invoice_type'],
                     'customer' => $b['customer_name'], 'total' => fnum($b['total']), 'status' => $b['status']],
                 all("SELECT id, invoice_no, invoice_date, invoice_type, customer_name, total, status FROM invoices WHERE account_only = 0 AND " . party_bill_sql() . " ORDER BY id DESC LIMIT 30")) : []]);
@@ -829,10 +871,15 @@ try {
         } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
         if (!$dayBill) { try { require_once APP_ROOT . '/includes/invoice_pdf.php'; save_invoice_pdf((int) $invId); } catch (Throwable $e) { /* made on first open */ } }
         $bal = $custId && $custId !== direct_customer_id() ? round(customer_balance($custId), 2) : null;
+        $phBad = [];   // photos taken while billing (warranty card …): after the bill is safe
+        foreach (array_slice((array) in('photos', []), 0, BILL_FILES_PER_BILL) as $ph) {
+            try { bill_file_add_data((int) $invId, (string) $ph, (int) $U['id']); } catch (Throwable $e) { $phBad[] = $e->getMessage(); }
+        }
         out(['ok' => true, 'id' => (int) $invId, 'no' => $invNo, 'total' => fnum($total), 'paid' => fnum($paid), 'receipt' => (bool) $dayBill, 'balance' => $bal,
              'notes' => array_values(array_filter([
                  $warn ? 'Serial numbers: ' . implode(' · ', $warn) : null,
-                 $free ? 'Give free: ' . implode(', ', array_map(fn($f) => $f[0] . ' × ' . qty_fmt($f[1]), $free)) : null]))]);
+                 $free ? 'Give free: ' . implode(', ', array_map(fn($f) => $f[0] . ' × ' . qty_fmt($f[1]), $free)) : null,
+                 $phBad ? 'Photo not saved: ' . $phBad[0] . ' Add it again on the bill.' : null]))]);
 
     // ------------------------------------------------------------------------- suppliers & purchases
     case 'suppliers':

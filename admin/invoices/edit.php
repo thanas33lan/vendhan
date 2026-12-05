@@ -5,6 +5,7 @@ $NAV = 'invoices';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/invoice_calc.php';
 require_once __DIR__ . '/../../includes/serials.php';
+require_once __DIR__ . '/../../includes/bill_files.php';   // photos on the bill (warranty card …)
 need($id ? 'bills.edit' : 'bills.create');
 
 $customers = all("SELECT id, name, customer_type, day_bill, phone, whatsapp, gstin, state_code, vehicle_no FROM customers WHERE active = 1 AND " . party_sql('customer', 'id') . " ORDER BY " . customer_last_activity_sql() . " DESC, name");   // recently active first
@@ -204,6 +205,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $pdo->commit();
+            // photos on the bill (warranty card …): after the bill is safe, so a bad photo never loses the bill
+            require_once APP_ROOT . '/includes/bill_files.php';
+            [$nPh, $badPh] = bill_files_save_upload((int) $invId, 'bill_photos', (int) $U['id']);
+            foreach ($badPh as $b) flash('Photo not added — ' . e($b), 'warning');
             if (!empty($snWarn)) flash('<i class="bi bi-upc-scan"></i> Serial numbers: ' . e(implode(' · ', $snWarn)) . '.', 'warning');
             if ($freeGiven) {
                 flash('<i class="bi bi-gift-fill"></i> Offer — given free: ' . implode(', ', array_map(fn($f) => '<strong>' . e($f[0]) . '</strong> × ' . qty_fmt($f[1]), $freeGiven))
@@ -274,7 +279,7 @@ if ($edit && serials_ready()) {   // serial numbers of the saved lines (products
 <?php else: ?>
 <h4 class="mb-3">New Bill</h4>
 <?php endif; ?>
-<form method="post" class="card" id="billForm"><div class="card-body">
+<form method="post" class="card" id="billForm" enctype="multipart/form-data"><div class="card-body">
   <?= csrf_field() ?>
   <div class="row g-3 mb-2">
     <div class="col-md-3"><label class="form-label">Bill Type</label>
@@ -360,6 +365,7 @@ if ($edit && serials_ready()) {   // serial numbers of the saved lines (products
     <div class="col-md-5">
       <label class="form-label">Notes (on bill)</label>
       <textarea class="form-control" name="notes" rows="2"><?= e($edit['notes'] ?? '') ?></textarea>
+      <div class="mt-2"><?= bill_files_input_html() ?></div>
       <div class="border rounded p-2 mt-2 bg-light<?= $edit || !feature_on('vehicles') ? ' d-none' : '' ?>">
         <label class="form-label">Set Service Reminder (WhatsApp later)</label>
         <div class="row g-2">

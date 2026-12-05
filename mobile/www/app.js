@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.19.0';
+const APP_VERSION = '1.20.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -13,6 +13,10 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('bm.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('bm.' + k, JSON.stringify(v)); } catch (e) { /* private mode: works until closed */ } },
 };
+/** A registration waiting for its emailed code, kept on the phone: Android may close the app while the person reads their
+ *  email, and the code screen must come back when they return ({token, email, username, until}; never the password). */
+const regPending = () => { const p = store.get('regPending', null); return p && p.token && p.until > Date.now() ? p : null; };
+const regLinkHtml = () => `<a class="btn light reg-link" href="#/register">${ic('shop')}${regPending() ? 'Enter the code we emailed you' : 'New business? Register free'}</a>`;
 let shops = store.get('shops', []);          // [{base, token, shop:{name,logo,…}, user, edition, perms, themes}]
 let cur = store.get('cur', 0);
 const S = () => shops[cur] || null;
@@ -717,7 +721,7 @@ routes.login = (how) => {
       <button class="btn" type="submit">Next</button>
     </form>
     <button class="btn light" id="bysite" style="margin-top:4px">${ic('shop')}Sign in with shop address and username</button>
-    <a class="btn light reg-link" href="#/register">${ic('shop')}New business? Register free</a>
+    ${regLinkHtml()}
     ${creditHtml()}<p class="small muted" style="text-align:center;margin:0">Version ${APP_VERSION}</p></div>`;
   wirePills();
   const f = $('#ef'), step2 = $('#step2'), btn = $('button[type=submit]', f);
@@ -780,7 +784,7 @@ function loginSite() {
       <button class="btn" type="submit">Sign in</button>
     </form>
     <button class="btn light" id="byemail" style="margin-top:4px">${ic('mail')}Sign in with email</button>
-    <a class="btn light reg-link" href="#/register">${ic('shop')}New business? Register free</a>
+    ${regLinkHtml()}
     <p class="small muted" style="text-align:center;margin:8px 0 14px">Registered with us? Your shop website is <b>${esc(REG_BASE.replace(/^https:\/\//, '').replace(/\/$/, ''))}/yourcode</b></p>
     ${creditHtml()}<p class="small muted" style="text-align:center;margin:0">Version ${APP_VERSION}</p></div>`;
   wirePills();
@@ -828,6 +832,7 @@ routes.register = async () => {
   try { info = await R('states'); } catch (e) { box.innerHTML = `<div class="err">${esc(e.message)}</div><button class="btn light" onclick="routes.register()">Try again</button><a class="btn light" href="#/login" style="margin-top:8px">Back to sign in</a>`; return; }
   const F = { state_code: '33' };
   const form = () => {
+    store.set('regPending', null);
     box.innerHTML = `<h1>Register your business</h1><p class="lead">Billing, GST bills, stock and dues — free for ${info.trial_days} days.</p>
       <form id="rf" autocomplete="on">
         <label class="field"><span>Company / shop name</span><input name="company_name" required value="${esc(F.company_name || '')}"></label>
@@ -851,7 +856,7 @@ routes.register = async () => {
     const hint = $('#chint');
     const check = async () => {
       try {
-        const r = await fetch(REG_BASE + 'register.php?api=check&code=' + encodeURIComponent(f.code.value) + '&name=' + encodeURIComponent(f.company_name.value)).then(x => x.json());
+        const r = await fetch(REG_BASE + 'register.php?api=check&code=' + encodeURIComponent(f.code.value) + '&name=' + encodeURIComponent(f.company_name.value) + '&email=' + encodeURIComponent(f.email.value.trim())).then(x => x.json());
         if (!typed && r.suggest) f.code.value = r.suggest;
         const p = typed ? r.problem : null;
         hint.textContent = p || 'Your shop website: ' + info.host + '/' + f.code.value; hint.className = 'small ' + (p ? 'due' : 'adv');
@@ -867,6 +872,7 @@ routes.register = async () => {
       try {
         const r = await R('start', { ...F, password: f.password.value, ...cap.fields() });
         F.password = f.password.value;
+        store.set('regPending', { token: r.token, email: r.email, username: F.username, until: Date.now() + 29 * 60000 });
         codeStep(r);
       } catch (err) {
         const errs = Object.entries(err.errors || {});
@@ -881,18 +887,21 @@ routes.register = async () => {
   const codeStep = st => {
     box.innerHTML = `<h1>Check your email</h1><p class="lead">We sent a 6-digit code to <b>${esc(st.email)}</b>. Look in Spam too.</p>
       <form id="cf"><label class="field"><span>Code</span><input name="otp" class="otpin" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label>
+        ${F.password ? '' : `<label class="field"><span>Your password (the one you chose for ${esc(st.username || 'your login')})</span><input name="password" type="password" minlength="6" autocomplete="current-password" required></label>`}
         <button class="btn" type="submit">${ic('check')}Verify and create my company</button></form>
       <button class="btn light" id="resend" style="margin-top:10px">Send a new code</button>
       <button class="btn light" id="edit" style="margin-top:8px">Change details</button>`;
     const f = $('#cf'); f.otp.focus();
     $('#edit').onclick = form;
-    $('#resend').onclick = async () => { const b = $('#resend'); busy(b, true, 'Sending…'); try { await R('resend', { token: st.token }); toast('A new code is on its way'); } catch (e) { toast(e.message); } busy(b, false); };
+    $('#resend').onclick = async () => { const b = $('#resend'); busy(b, true, 'Sending…'); try { await R('resend', { token: st.token }); const p = regPending(); if (p) store.set('regPending', { ...p, until: Date.now() + 29 * 60000 }); toast('A new code is on its way'); } catch (e) { toast(e.message); } busy(b, false); };
     f.onsubmit = async e => {
       e.preventDefault();
       $('.err', f)?.remove();
       const btn = $('button', f); busy(btn, true, 'Setting up your company…');
       try {
+        if (!F.password) F.password = f.password.value;
         const r = await R('verify', { token: st.token, otp: f.otp.value });
+        store.set('regPending', null);
         // the company is ready: sign in to it at once
         const base = normaliseBase(r.app_site);
         const lg = await call(base, 'login', { username: r.username, password: F.password, device: navigator.userAgent.slice(0, 100), captcha_token: r.captcha_token, captcha: r.captcha });
@@ -901,11 +910,21 @@ routes.register = async () => {
         toast(r.name + ' is ready · free trial started');
         go('#/home');
       } catch (err) {
+        if (!regPending()) {   // made, but the sign-in failed (e.g. a mistyped password): sign in by hand
+          toast('Your company is ready — please sign in. (' + err.message + ')'); location.hash = '#/login'; return;
+        }
+        if (/expired|already finished|register again/i.test(err.message)) store.set('regPending', null);
         f.insertAdjacentHTML('afterbegin', `<div class="err">${esc(err.message)}</div>`);
         busy(btn, false);
       }
     };
   };
+  // back from the email app (the app may have been closed meanwhile): straight to the code screen
+  const p = regPending();
+  if (p) {
+    try { const w = await R('pending', { token: p.token }); return codeStep({ token: p.token, email: w.email, username: w.username || p.username }); }
+    catch (e) { if (!/connection|properly/i.test(e.message)) store.set('regPending', null); else return codeStep(p); }
+  }
   form();
 };
 
@@ -2233,6 +2252,8 @@ routes.bill = async (kind, opt) => {
   let start;
   try { start = await api('bill_start'); } catch (e) { return showError(main, e, () => routes.bill(kind, opt)); }
   const B = { cust: null, lines: [], extra: 0, mode: 'Cash', paid: '', notes: '' };   // cust: {id, name, type, state} or null = walk-in
+  const photos = [];   // photos saved with the bill (battery warranty card …): data URLs, never in the draft (too big)
+  const PR = start.photo_rights;   // null = the shop's server has no bill photos yet
   let fromDraft = false;
   const useDraft = () => { const d = draftGet(type); if (d) { Object.assign(B, d); delete B.at; fromDraft = true; } };
   if (opt === 'draft') useDraft();
@@ -2298,7 +2319,11 @@ routes.bill = async (kind, opt) => {
         ${B.mode === 'Credit' ? `<p class="small muted" style="margin:0">${B.cust?.balance < -0.5 ? `Taken from the advance ${inr(-B.cust.balance)}${t.total > -B.cust.balance + 0.5 ? ` · ${inr(t.total + B.cust.balance)} goes to the customer's dues` : ` · ${inr(-B.cust.balance - t.total)} advance left`}.`
           : `Nothing paid now · ${inr(t.total)} goes to the customer's dues.`}</p>`
           : `<label class="field" style="margin:0"><span>Amount paid now</span><input id="paid" inputmode="decimal" placeholder="${t.total}" value="${esc(B.paid)}"></label>`}
-        <label class="field" style="margin:12px 0 0"><span>Note on the bill (optional)</span><input id="notes" value="${esc(B.notes)}"></label></div>` : ''}
+        <label class="field" style="margin:12px 0 0"><span>Note on the bill (optional)</span><input id="notes" value="${esc(B.notes)}"></label></div>
+      ${PR && PR.add ? `<div class="card"><h2>${ic('image')}Photos with the bill</h2><p class="small muted" style="margin:0 0 8px">e.g. the battery's warranty card — saved with the bill.</p>
+        ${photos.length ? `<div class="bphotos">${photos.map((p, i) => `<span class="bph"><img src="${p}" alt=""><button data-phrm="${i}" aria-label="Remove">${ic('close')}</button></span>`).join('')}</div>` : ''}
+        ${photos.length < PR.max ? `<div class="btns"><label class="btn light">${ic('camera')}Take photo<input type="file" accept="image/*" capture="environment" hidden data-bph></label>
+          <label class="btn light">${ic('image')}From gallery<input type="file" accept="image/*" multiple hidden data-bph></label></div>` : ''}</div>` : ''}` : ''}
       <div class="billbar"><button class="btn light" id="draft"${B.lines.length ? '' : ' disabled'}>${ic('draft')}Save draft</button>
         <button class="btn" id="save"${B.lines.length ? '' : ' disabled'}>${ic(B.cust ? 'send' : 'check')}${B.cust ? 'Save &amp; Send' : 'Save bill'}</button></div>`;
     $('#cust').onclick = pickCustomer;
@@ -2314,6 +2339,15 @@ routes.bill = async (kind, opt) => {
     const ex = $('#extra'); if (ex) ex.onchange = () => { B.extra = Math.max(0, parseFloat(ex.value) || 0); draw(); };
     const pd = $('#paid'); if (pd) pd.oninput = () => { B.paid = pd.value; };
     const nt = $('#notes'); if (nt) nt.oninput = () => { B.notes = nt.value; };
+    main.querySelectorAll('[data-phrm]').forEach(b => b.onclick = () => { photos.splice(+b.dataset.phrm, 1); draw(); });
+    main.querySelectorAll('[data-bph]').forEach(inp => inp.onchange = async () => {
+      const files = [...inp.files]; inp.value = '';
+      for (const f of files) {
+        if (photos.length >= PR.max) { toast('At most ' + PR.max + ' photos on a bill'); break; }
+        try { photos.push(await shrinkPhoto(f, 1600, 0.82)); } catch (e) { toast('This photo could not be read'); }
+      }
+      draw();
+    });
     $('#draft').onclick = saveDraft;
     $('#save').onclick = save;
   };
@@ -2441,6 +2475,7 @@ routes.bill = async (kind, opt) => {
         type, customer_id: B.cust ? B.cust.id : (type === 'gst' && start.direct_id ? start.direct_id : ''),
         lines: B.lines.map(l => ({ item_id: l.item_id, qty: l.qty, rate: l.rate, disc: l.disc })),
         extra_discount: B.extra, mode: B.mode, paid: B.mode === 'Credit' ? 0 : (B.paid === '' ? t.total : B.paid), notes: B.notes,
+        photos,
       });
       leaveGuard = null;
       if (fromDraft) draftDel(type);
@@ -3134,12 +3169,42 @@ routes.billview = async (id) => {
       ${b.balance !== null && b.balance !== undefined && Math.abs(b.balance - b.due) > 0.5 ? `<div class="kv"><span>${b.balance - b.due < 0 ? 'Previous advance' : 'Previous balance'}</span><span class="${b.balance - b.due > 0.5 ? 'due' : ''}">${inr2(Math.abs(b.balance - b.due))}</span></div>` : ''}
       ${b.balance !== null ? `<div class="kv b"><span>${b.balance < -0.5 ? 'Advance with us' : 'Balance amount (all bills)'}</span><span class="${b.balance > 0.5 ? 'due' : ''}">${inr2(Math.abs(b.balance))}</span></div>` : ''}
       ${r.payments.length ? `<h2 style="margin-top:12px">Payments after the bill</h2>${r.payments.map(p => `<div class="kv"><span>${dmy(p.date)} · ${esc(p.mode)}${p.note ? ' · ' + esc(p.note) : ''}</span><span>${inr2(p.amount)}</span></div>`).join('')}` : ''}
-      ${b.notes ? `<p class="small muted" style="margin:8px 0 0">${esc(b.notes)}</p>` : ''}</div>`;
+      ${b.notes ? `<p class="small muted" style="margin:8px 0 0">${esc(b.notes)}</p>` : ''}</div>
+    <div id="bphotos"></div>`;
   main.querySelectorAll('[data-a]').forEach(x => x.onclick = () => {
     const a = x.dataset.a, fmt = a.endsWith('-r') ? 'receipt' : '';
     if (a.startsWith('open')) openPdf('bill', b.id, '', '', x, fmt); else if (fmt) receiptImageSheet(b.id, x); else shareBill(b.id, fmt, x);
   });
+  billPhotosCard($('#bphotos', main), b.id, r.photos || [], r.photo_rights);
 };
+
+/** Photos kept with a saved bill (battery warranty card …): view, add, remove. rights null = the server has no bill photos yet. */
+function billPhotosCard(el, billId, list, rights) {
+  if (!rights || (!list.length && !rights.add)) { el.innerHTML = ''; return; }
+  el.innerHTML = `<div class="card"><h2>${ic('image')}Photos with the bill${list.length ? ' (' + list.length + ')' : ''}</h2>
+    ${list.length ? `<div class="bphotos">${list.map(p => `<span class="bph"><img src="${p.thumb}" alt="Bill photo" data-phv="${p.id}">${rights.del ? `<button data-phd="${p.id}" aria-label="Remove">${ic('close')}</button>` : ''}</span>`).join('')}</div>`
+      : '<p class="small muted" style="margin:0 0 8px">e.g. the battery\'s warranty card.</p>'}
+    ${rights.add && list.length < rights.max ? `<div class="btns"><label class="btn light">${ic('camera')}Take photo<input type="file" accept="image/*" capture="environment" hidden data-pha></label>
+      <label class="btn light">${ic('image')}From gallery<input type="file" accept="image/*" hidden data-pha></label></div>` : ''}</div>`;
+  el.querySelectorAll('[data-phv]').forEach(im => im.onclick = async () => {
+    try { const r = await api('bill_photo', { photo_id: im.dataset.phv }); sheet(`<h3>Bill photo</h3><img class="pic" src="${r.photo}" alt="Bill photo">`); }
+    catch (e) { toast(e.message); }
+  });
+  el.querySelectorAll('[data-phd]').forEach(b => b.onclick = async () => {
+    if (!confirm('Remove this photo from the bill?')) return;
+    try { const r = await post('bill_photo_del', { id: billId, photo_id: b.dataset.phd }); toast('Photo removed'); billPhotosCard(el, billId, r.photos, rights); }
+    catch (e) { toast(e.message); }
+  });
+  el.querySelectorAll('[data-pha]').forEach(inp => inp.onchange = async () => {
+    const f = inp.files[0]; inp.value = '';
+    if (!f) return;
+    let photo;
+    try { photo = await shrinkPhoto(f, 1600, 0.82); } catch (e) { return toast('This photo could not be read'); }
+    inp.closest('label').classList.add('busy'); toast('Saving the photo…');
+    try { const r = await post('bill_photo_add', { id: billId, photo }); toast('Photo saved with the bill'); billPhotosCard(el, billId, r.photos, rights); }
+    catch (e) { toast(e.message); inp.closest('label').classList.remove('busy'); }
+  });
+}
 
 // ------------------------------------------------------------------ router
 // The app keeps its own list of screens; the phone's back button (MainActivity -> appBack) walks it:
@@ -3184,6 +3249,7 @@ addEventListener('hashchange', route);
 applyLook();
 // opened by tapping the morning notification: that shop's Reminders
 try { const o = nativeHas('takeOpen') ? window.BilloraNative.takeOpen() : ''; if (o) { const j = JSON.parse(o), i = shops.findIndex(x => x.base === j.base && x.token); if (i >= 0) { cur = i; store.set('cur', cur); } location.hash = j.open || '#/reminders'; } } catch (e) { /* normal start */ }
+if (regPending() && !/^#\/register/.test(location.hash)) location.hash = '#/register';   // a registration waits for its code
 route();
 if (S() && S().token) refreshMe();
 syncBrief();   // keeps the native alarm in step (also after an update of the app)

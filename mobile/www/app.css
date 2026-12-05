@@ -407,3 +407,9 @@ html.dark .dupl { color: var(--warn); }
 #vmode .vm-card .w { color: #ffc46b; font-size: 13px; margin-top: 4px; }
 #vmode .vm-card.practice { text-align: center; }
 #vmode .vm-card .line { font-size: 22px; font-weight: 700; color: #bfe3ff; margin: 4px 0; }
+/* photos kept with a bill (warranty card …) */
+.bphotos { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.bph { position: relative; width: 84px; height: 84px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: #fff; }
+.bph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bph button { position: absolute; top: 3px; right: 3px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; display: grid; place-items: center; padding: 0; }
+.bph button svg { width: 14px; height: 14px; }

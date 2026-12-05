@@ -89,14 +89,14 @@ function company_code_suggest(string $name): string
     return $c;
 }
 
-/** Why this code cannot be used, or null. */
-function company_code_problem(string $code): ?string
+/** Why this code cannot be used, or null. $email: a waiting registration of this code by the same email doesn't count (they start again). */
+function company_code_problem(string $code, string $email = ''): ?string
 {
     if (!preg_match(TENANT_CODE_RE, $code)) return 'Use 3–20 small letters or numbers, no spaces.';
     if (in_array($code, TENANT_RESERVED, true)) return 'This code is reserved. Choose another.';
     companies_ready();
     if (scalar("SELECT 1 FROM companies WHERE code = ?", [$code])) return 'This code is taken. Choose another.';
-    if (scalar("SELECT 1 FROM company_signups WHERE code = ? AND done_at IS NULL AND expires_at > NOW()", [$code])) return 'Someone is registering this code right now. Choose another.';
+    if (scalar("SELECT 1 FROM company_signups WHERE code = ? AND email <> ? AND done_at IS NULL AND expires_at > NOW()", [$code, strtolower(trim($email))])) return 'Someone is registering this code right now. Choose another.';
     return null;
 }
 
@@ -136,7 +136,7 @@ function signup_start(array $in): array
     }
     if (!preg_match('/^\+?\d{10,13}$/', $f['phone'])) $err['phone'] = 'Enter a 10-digit mobile number.';
     if ($f['code'] === '') $f['code'] = company_code_suggest($f['company_name']);
-    if ($p = company_code_problem($f['code'])) $err['code'] = $p;
+    if ($p = company_code_problem($f['code'], $f['email'])) $err['code'] = $p;
     if (!preg_match('/^[A-Za-z0-9._-]{3,30}$/', $f['username'])) $err['username'] = '3–30 letters or numbers, no spaces.';
     if (strlen($f['password']) < 6) $err['password'] = 'Use at least 6 characters.';
     $f['business_type'] = 'general';   // one software for every business (older apps may still send spares / grocery)
@@ -153,6 +153,8 @@ function signup_start(array $in): array
     if ((int) scalar("SELECT COUNT(*) FROM company_signups WHERE ip = ? AND created_at > NOW() - INTERVAL 1 HOUR", [client_ip()]) >= SIGNUP_PER_IP_HOUR) {
         return ['ok' => false, 'errors' => ['_' => 'Too many registrations from this network. Try again in an hour.']];
     }
+    // starting again (e.g. the app was closed while they looked for the code): the older waiting one of this email + code goes
+    q("DELETE FROM company_signups WHERE email = ? AND code = ? AND done_at IS NULL", [$f['email'], $f['code']]);
     $otp = (string) random_int(100000, 999999);
     $token = bin2hex(random_bytes(16));
     $data = $f; $data['password'] = password_hash($f['password'], PASSWORD_DEFAULT);

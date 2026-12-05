@@ -8,7 +8,20 @@ $inv = one("SELECT * FROM invoices WHERE id = ?", [$id]);
 party_guard_bill($inv ?: null);
 if (!$inv) { flash('Bill not found', 'danger'); redirect('admin/invoices/index.php'); }
 
+require_once APP_ROOT . '/includes/bill_files.php';   // photos on the bill (warranty card …)
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (post('action') === 'photo_add') {
+        if (!can('bills.create') && !can('bills.edit')) need('bills.edit');
+        [$n, $bad] = bill_files_save_upload($id, 'bill_photos', (int) $U['id']);
+        if ($n) flash($n . ' photo' . ($n > 1 ? 's' : '') . ' added to the bill.');
+        foreach ($bad as $b) flash(e($b), 'warning');
+        if (!$n && !$bad) flash('Choose a photo first.', 'warning');
+        redirect('admin/invoices/view.php?id=' . $id);
+    } elseif (post('action') === 'photo_del') {
+        need('bills.edit');
+        if (bill_file_delete($id, (int) post('file_id'))) flash('Photo removed from the bill.');
+        redirect('admin/invoices/view.php?id=' . $id);
+    }
     if (post('action') === 'collect') {
         need('payments.receive');
         $amt = num(post('amount'));
@@ -44,6 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         remove_invoice_free($id);   // free goods given with the bill come back too
         require_once __DIR__ . '/../../includes/serials.php';
         serials_release_invoice($id);   // battery … serials back in stock
+        bill_files_drop($id);           // its photos (warranty card …) go with it
         q("DELETE FROM invoice_items WHERE invoice_id = ?", [$id]);
         q("DELETE FROM customer_payments WHERE invoice_id = ?", [$id]);
         q("DELETE FROM invoices WHERE id = ?", [$id]);
@@ -192,6 +206,23 @@ $shareMsgs = ['en' => bill_message($inv, $due, 'en', $pay ?: null), 'ta' => bill
         </div>
       </div>
     </div></div>
+    <?php $billPhotos = bill_files($id); if (bill_files_ready() && ($billPhotos || can('bills.create') || can('bills.edit'))): ?>
+    <div class="card mt-3 d-print-none"><div class="card-body">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2"><strong><i class="bi bi-images"></i> Photos on this bill</strong>
+        <span class="small text-muted">warranty card, fitted part …<?= $billPhotos ? ' · ' . count($billPhotos) : '' ?></span></div>
+      <?php if ($billPhotos): ?><div class="pf-thumbs mb-2">
+        <?php foreach ($billPhotos as $ph): $src = url('admin/invoices/photo.php?id=' . $ph['id']); ?>
+        <div class="pf-thumb">
+          <a href="<?= e($src) ?>" target="_blank" title="<?= e(($ph['title'] ?: 'Photo') . ' · added ' . date('d-M-Y', strtotime($ph['created_at']))) ?>"><img src="<?= e($src) ?>&thumb=1" alt="Bill photo" loading="lazy"></a>
+          <?php if (can('bills.edit')): ?><form method="post" class="pf-del" onsubmit="return confirm('Remove this photo from the bill?')"><?= csrf_field() ?><input type="hidden" name="action" value="photo_del"><input type="hidden" name="file_id" value="<?= (int) $ph['id'] ?>"><button class="btn btn-link btn-sm p-0 text-danger" title="Remove"><i class="bi bi-trash3"></i></button></form><?php endif; ?>
+        </div>
+        <?php endforeach; ?></div><?php endif; ?>
+      <?php if ((can('bills.create') || can('bills.edit')) && count($billPhotos) < BILL_FILES_PER_BILL): ?>
+      <form method="post" enctype="multipart/form-data" class="d-flex flex-wrap align-items-center gap-2"><?= csrf_field() ?><input type="hidden" name="action" value="photo_add">
+        <?= bill_files_input_html() ?><button class="btn btn-sm btn-primary"><i class="bi bi-upload"></i> Save photos</button></form>
+      <?php endif; ?>
+    </div></div>
+    <?php endif; ?>
   </div>
 
 </div>

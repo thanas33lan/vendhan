@@ -4,7 +4,7 @@
  *   1. Form: company, owner, email, mobile, state, GSTIN (optional), what the shop sells, company code (its address),
  *      username and password → a 6-digit code is emailed.
  *   2. The code → the company is made with a free trial (TRIAL_DAYS) and the owner signs in at /<code>/admin/login.
- * The mobile app uses the same steps as JSON: register.php?api=start | verify | resend | check (POST JSON, any origin).
+ * The mobile app uses the same steps as JSON: register.php?api=start | verify | resend | pending | check (POST JSON, any origin).
  */
 require_once __DIR__ . '/config/config.php';
 if (!multi_company()) { require_once __DIR__ . '/includes/error_page.php'; error_page(404, 'Page not found', 'Registering a new business is not offered on this site.', [['Sign in', BASE_URL . 'admin/login', true], ['Go to the home page', BASE_URL]]); }
@@ -32,10 +32,13 @@ if (isset($_GET['api'])) {
                 return $r;
             })(),
             'resend' => signup_resend((string) ($in['token'] ?? '')),
+            // the app was closed while the person looked for the code: is that registration still waiting?
+            'pending' => ($p = signup_get((string) ($in['token'] ?? ''))) ? ['ok' => true, 'email' => $p['email'], 'username' => json_decode($p['data'], true)['username'] ?? ''] : ['ok' => false, 'error' => 'This registration has expired. Please fill in the form again.'],
             'check'  => (function () use ($in) {
                 $c = strtolower(trim((string) ($in['code'] ?? $_GET['code'] ?? '')));
                 $name = (string) ($in['company_name'] ?? $_GET['name'] ?? '');
-                return ['ok' => true, 'problem' => $c !== '' ? company_code_problem($c) : null, 'suggest' => $name !== '' ? company_code_suggest($name) : null];
+                $em = (string) ($in['email'] ?? $_GET['email'] ?? '');
+                return ['ok' => true, 'problem' => $c !== '' ? company_code_problem($c, $em) : null, 'suggest' => $name !== '' ? company_code_suggest($name) : null];
             })(),
             'states' => ['ok' => true, 'states' => GST_STATES, 'business' => array_map(fn($b) => $b[0], BUSINESS_TYPES),   // only "Any business" now (apps up to 1.10 show it as one chip) 'trial_days' => trial_days(),
                          'host' => preg_replace('#^https?://#', '', rtrim(company_url(''), '/'))],
@@ -147,7 +150,7 @@ $host = preg_replace('#^https?://#', '', rtrim(company_url(''), '/'));
   const n = document.getElementById('cname'), c = document.getElementById('ccode'), h = document.getElementById('chint');
   if (!n || !c) return;
   let typed = c.value !== '', t = 0;
-  const check = () => fetch('<?= url('register.php') ?>?api=check&code=' + encodeURIComponent(c.value) + '&name=' + encodeURIComponent(n.value))
+  const check = () => fetch('<?= url('register.php') ?>?api=check&code=' + encodeURIComponent(c.value) + '&name=' + encodeURIComponent(n.value) + '&email=' + encodeURIComponent((document.querySelector('input[name=email]') || {}).value || ''))
     .then(r => r.json()).then(r => {
       if (!typed && r.suggest) { c.value = r.suggest; h.textContent = 'Your address: <?= e($host) ?>/' + r.suggest; h.className = 'hint ok'; return; }
       h.textContent = r.problem || 'Your address: <?= e($host) ?>/' + c.value; h.className = 'hint ' + (r.problem ? 'no' : 'ok');
