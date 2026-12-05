@@ -450,3 +450,8 @@ html.dark .dupl { color: var(--warn); }
 .obbox { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); }
 .obbox .kv { padding: 3px 0; }
 .obbox .btn { width: 100%; }
+/* ledger: 🗑 on a payment row (the row opens the receipt) */
+.ledger .row .ldel { flex: none; display: grid; place-items: center; width: 34px; height: 34px; margin-left: 4px; border-radius: 10px; color: var(--bad); background: rgba(220, 38, 38, .08); }
+.ledger .row .ldel svg { width: 17px; height: 17px; }
+/* New bill (GST / cash) chooser inside a sheet */
+.sheet-card .newbill { margin-top: 4px; }

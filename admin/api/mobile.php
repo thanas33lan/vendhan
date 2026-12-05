@@ -685,6 +685,7 @@ try {
         unset($b);
         out(['ok' => true, 'customer' => [
             'id' => (int) $c['id'], 'name' => $c['name'], 'legal_name' => $c['legal_name'], 'type' => $c['customer_type'],
+            'state' => (string) ($c['state_code'] ?? ''),   // app 1.26+: New bill from the customer screen (IGST or not)
             'phone' => $c['phone'], 'whatsapp' => $c['whatsapp'], 'gstin' => $c['gstin'], 'address' => $c['address'],
             'opening_balance' => fnum($c['opening_balance']), 'balance' => fnum($c['balance']), 'bills' => (int) $c['bills'],
             'wa' => $c['whatsapp'] || $c['phone'] ? wa_link($c['whatsapp'] ?: $c['phone'], '') : null,
@@ -701,6 +702,7 @@ try {
         require_once APP_ROOT . '/includes/delete_requests.php';
         $asked = delreq_pending_ids('cpay');
         out(['ok' => true, 'from' => $from, 'to' => $to, 'opening' => $L['opening'], 'debit' => $L['debit'], 'credit' => $L['credit'], 'closing' => $L['closing'],
+             'del_ok' => delreq_can_ask('cpay'),   // app 1.26+: a 🗑 on payment rows
              'rows' => array_map(fn($r) => ['date' => $r['date'], 'type' => $r['type'], 'id' => $r['id'], 'ref' => $r['ref'], 'text' => $r['particulars'],
                                             'invoice_id' => $r['invoice_id'], 'debit' => fnum($r['debit']), 'credit' => fnum($r['credit']), 'balance' => fnum($r['balance']),
                                             'asked' => $r['type'] === 'payment' && isset($asked[(int) $r['id']])], $L['rows'])]);
@@ -951,6 +953,7 @@ try {
         require_once APP_ROOT . '/includes/delete_requests.php';
         $asked = delreq_pending_ids('spay');
         out(['ok' => true, 'from' => $from, 'to' => $to, 'opening' => $L['opening'], 'debit' => $L['debit'], 'credit' => $L['credit'], 'closing' => $L['closing'],
+             'del_ok' => delreq_can_ask('spay'),   // app 1.26+: a 🗑 on payment rows
              'rows' => array_map(fn($r) => ['date' => $r['date'], 'type' => $r['type'], 'id' => $r['id'], 'ref' => $r['ref'], 'text' => $r['particulars'],
                                             'debit' => fnum($r['debit']), 'credit' => fnum($r['credit']), 'balance' => fnum($r['balance']),
                                             'asked' => $r['type'] === 'payment' && isset($asked[(int) $r['id']])], $L['rows'])]);

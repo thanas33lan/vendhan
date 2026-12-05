@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.25.0';
+const APP_VERSION = '1.26.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -1423,7 +1423,8 @@ routes.customer = async (id, tabArg) => {
       ${can('reminders.send') ? `<button class="btn light" id="duer">${ic('bell')}Due date</button>` : ''}
       ${can('customers.edit') ? `<button class="btn light" id="ed">${ic('edit')}Edit</button>` : ''}
     </div>
-    ${can('payments.receive') ? `<button class="btn" id="pay" style="margin-top:8px">${ic('cash')}Receive payment</button>` : ''}
+    ${can('bills.create') || can('payments.receive') ? `<div class="btns" style="margin-top:8px">${can('bills.create') ? `<button class="btn" id="nbill">${ic('bill')}New bill</button>` : ''}
+      ${can('payments.receive') ? `<button class="btn ${can('bills.create') ? 'light' : ''}" id="pay">${ic('cash')}Receive payment</button>` : ''}</div>` : ''}
     ${c.photo || c.lat != null ? `<div class="card shopcard">${c.photo ? `<img src="${c.photo}" alt="Shop photo" id="shopimg">` : ''}
       <div class="grow"><b>${ic('pin', 'sm')}Shop</b>${c.lat != null ? `<a class="btn light" href="${mapUrl(c.lat, c.lng)}" target="_blank">${ic('pin')}Open in Maps</a>
         <small class="muted num">${c.lat}, ${c.lng}</small>` : '<small class="muted">No location yet</small>'}</div></div>` : ''}
@@ -1437,6 +1438,16 @@ routes.customer = async (id, tabArg) => {
   if ($('#duer')) $('#duer').onclick = () => { const t = new Date(); t.setDate(t.getDate() + 1);
     taskForm(null, { kind: 'payment', party_key: 'c:' + c.id, title: 'Collect payment', amount: c.balance > 0.5 ? c.balance : null, date: ymd(t), time: '10:00', remind_before: 0, back: '#/customer/' + c.id }); };
   if ($('#pay')) $('#pay').onclick = () => paymentForm(c, r.bills);
+  if ($('#nbill')) $('#nbill').onclick = () => {   // a bill for this customer: GST or cash first
+    const card = sheet(`<h3>New bill for ${esc(c.name)}</h3><div class="newbill">
+      <a class="nb gst" href="#/bill/gst" data-t="gst">${ic('bill')}<b>GST bill</b><span>Tax invoice with CGST / SGST</span></a>
+      <a class="nb cash" href="#/bill/cash" data-t="cash">${ic('cash')}<b>Cash bill</b><span>No GST · estimate / cash sale</span></a></div>`);
+    card.querySelectorAll('[data-t]').forEach(a => a.onclick = async e => {
+      e.preventDefault();
+      billFor = { id: c.id, name: c.name, type: c.type, state: c.state || '', balance: c.balance };
+      await closeSheet(); go('#/bill/' + a.dataset.t);
+    });
+  };
   const pane = async () => {
     const el = $('#pane');
     if (tab === 'bills') {
@@ -1459,12 +1470,13 @@ routes.customer = async (id, tabArg) => {
           <div class="row sum"><span class="grow">Opening balance${from ? ' · ' + dmy(from) : ''}</span><span class="num">${inr2(L.opening)}</span></div>
           ${L.rows.map(x => { const slip = x.type === 'payment' && x.id, tag = x.invoice_id && x.type === 'bill' ? `button data-bill="${x.invoice_id}"` : slip ? `button data-slip="${x.id}"` : 'div';
             return `<${tag} class="row"><span class="grow"><div class="t" style="white-space:normal">${esc(x.text)}</div>
-            <div class="d">${dmy(x.date)}${x.ref ? ' · ' + esc(x.ref) : ''}${slip ? ' · tap for the receipt' : ''}${x.asked ? ' · <span class="due">delete requested</span>' : ''}</div></span><span class="amt">${amt(x)}<div class="bal">bal ${inr2(x.balance)}</div></span></${tag.split(' ')[0]}>`; }).join('')
+            <div class="d">${dmy(x.date)}${x.ref ? ' · ' + esc(x.ref) : ''}${slip ? ' · tap for the receipt' : ''}${x.asked ? ' · <span class="due">delete requested</span>' : ''}</div></span><span class="amt">${amt(x)}<div class="bal">bal ${inr2(x.balance)}</div></span>${ledgerDel(slip && L.del_ok, x.id)}</${tag.split(' ')[0]}>`; }).join('')
             || '<div class="row muted">No entries in this period</div>'}
           <div class="row sum"><span class="grow">Bills ${inr2(L.debit)} · Received ${inr2(L.credit)}</span></div>
           <div class="row sum"><span class="grow">Closing balance</span><span class="num ${L.closing > 0.5 ? 'due' : ''}">${inr2(L.closing)}</span></div></div>
           <div class="btns"><button class="btn light" id="stmt">${ic('file')}Statement PDF</button><button class="btn light" id="stslip">${ic('share')}Statement slip</button></div>`;
         $('#stslip').onclick = e => accountSlipSheet('customer', id, from, to, e.currentTarget);
+        ledgerDelWire(lg, 'cpay', () => routes.customer(id, 'ledger'));
         lg.querySelectorAll('[data-bill]').forEach(b => b.onclick = () => can('bills.view') && go('#/billview/' + b.dataset.bill));
         lg.querySelectorAll('[data-slip]').forEach(b => b.onclick = async () => {
           busy(b, true);
@@ -1534,23 +1546,30 @@ function delHtml(del, what) {
     <button class="btn light" data-delcancel>Cancel the request</button></div>`;
   return `<button class="btn light" data-delask style="margin-top:14px;color:var(--bad)">${ic('trash')}Ask to delete this ${esc(what)}</button>`;
 }
+/** Delete at once (customer / supplier / product / payment; a used one is hidden instead): asks the server what will happen, then does it. */
+async function deleteNowSheet(kind, id, what, done) {
+  const card = sheet(`<h3>Delete this ${esc(what)}?</h3><div id="dplan"><div class="spin"></div></div>`);
+  let plan;
+  try { plan = await api('delete_plan', { kind, id }); } catch (err) { $('#dplan', card).innerHTML = `<div class="err">${esc(err.message)}</div>`; return; }
+  const can = plan.do === 'delete' || plan.do === 'hide';
+  $('#dplan', card).innerHTML = `<p style="margin:-6px 0 12px">${esc(plan.why)}</p>
+    ${can ? `<button class="btn danger" id="yes">${ic('trash')}${plan.do === 'hide' ? 'Hide it' : 'Yes, delete'}</button>` : ''}
+    <button class="btn light" data-close style="margin-top:8px">Keep it</button>`;
+  if (!can) return;
+  $('#yes', card).onclick = async e => {
+    busy(e.currentTarget, true, plan.do === 'hide' ? 'Hiding…' : 'Deleting…');
+    try { const r = await post('delete_now', { kind, id }); await closeSheet(); toast(r.done === 'hidden' ? 'Hidden · old records keep it' : 'Deleted'); done(r); }
+    catch (err) { toast(err.message); busy(e.currentTarget, false); }
+  };
+}
+/** 🗑 inside a ledger row (the row itself opens the receipt): data-ldel = payment id. */
+const ledgerDel = (on, id) => on ? `<span class="ldel" role="button" tabindex="0" data-ldel="${id}" aria-label="Delete this payment">${ic('trash')}</span>` : '';
+function ledgerDelWire(root, kind, reload) {
+  root.querySelectorAll('[data-ldel]').forEach(b => b.onclick = e => { e.stopPropagation(); e.preventDefault(); deleteNowSheet(kind, +b.dataset.ldel, 'payment', reload); });
+}
 function delWire(root, kind, id, what, reload, gone) {
   const ask = $('[data-delask]', root), cancel = $('[data-delcancel]', root), now = $('[data-delnow]', root);
-  if (now) now.onclick = async () => {   // customer / supplier / product / payment: at once (a used one is hidden instead)
-    const card = sheet(`<h3>Delete this ${esc(what)}?</h3><div id="dplan"><div class="spin"></div></div>`);
-    let plan;
-    try { plan = await api('delete_plan', { kind, id }); } catch (err) { $('#dplan', card).innerHTML = `<div class="err">${esc(err.message)}</div>`; return; }
-    const can = plan.do === 'delete' || plan.do === 'hide';
-    $('#dplan', card).innerHTML = `<p style="margin:-6px 0 12px">${esc(plan.why)}</p>
-      ${can ? `<button class="btn danger" id="yes">${ic('trash')}${plan.do === 'hide' ? 'Hide it' : 'Yes, delete'}</button>` : ''}
-      <button class="btn light" data-close style="margin-top:8px">Keep it</button>`;
-    if (!can) return;
-    $('#yes', card).onclick = async e => {
-      busy(e.currentTarget, true, plan.do === 'hide' ? 'Hiding…' : 'Deleting…');
-      try { const r = await post('delete_now', { kind, id }); await closeSheet(); toast(r.done === 'hidden' ? 'Hidden · old records keep it' : 'Deleted'); (gone || reload)(r); }
-      catch (err) { toast(err.message); busy(e.currentTarget, false); }
-    };
-  };
+  if (now) now.onclick = () => deleteNowSheet(kind, id, what, gone || reload);
   if (cancel) cancel.onclick = async e => {
     busy(e.currentTarget, true, 'Cancelling…');
     try { await post('delete_request_cancel', { kind, id }); toast('Request cancelled'); reload(); } catch (err) { toast(err.message); busy(e.currentTarget, false); }
@@ -1832,12 +1851,13 @@ routes.supplier = async (id, tabArg) => {
         lg.innerHTML = `<div class="list ledger">
           <div class="row sum"><span class="grow">Opening balance${from ? ' · ' + dmy(from) : ''}</span><span class="num">${inr2(L.opening)}</span></div>
           ${L.rows.map((x, i) => `<${tap(x) ? `button data-i="${i}"` : 'div'} class="row"><span class="grow"><div class="t" style="white-space:normal">${esc(x.text)}</div>
-            <div class="d">${dmy(x.date)}${x.ref ? ' · ' + esc(x.ref) : ''}${x.type === 'payment' && tap(x) ? ' · tap for the receipt' : ''}${x.asked ? ' · <span class="due">delete requested</span>' : ''}</div></span><span class="amt">${amt(x)}<div class="bal">bal ${inr2(x.balance)}</div></span></${tap(x) ? 'button' : 'div'}>`).join('')
+            <div class="d">${dmy(x.date)}${x.ref ? ' · ' + esc(x.ref) : ''}${x.type === 'payment' && tap(x) ? ' · tap for the receipt' : ''}${x.asked ? ' · <span class="due">delete requested</span>' : ''}</div></span><span class="amt">${amt(x)}<div class="bal">bal ${inr2(x.balance)}</div></span>${ledgerDel(x.type === 'payment' && L.del_ok, x.id)}</${tap(x) ? 'button' : 'div'}>`).join('')
             || '<div class="row muted">No entries in this period</div>'}
           <div class="row sum"><span class="grow">Purchases ${inr2(L.credit)} · Paid / returned ${inr2(L.debit)}</span></div>
           <div class="row sum"><span class="grow">${L.closing < -0.5 ? 'Supplier owes us' : 'We owe · closing'}</span><span class="num ${L.closing > 0.5 ? 'due' : ''}">${inr2(Math.abs(L.closing))}</span></div></div>
           <button class="btn light" id="stslip">${ic('share')}Statement slip · this period</button>`;
         $('#stslip').onclick = e => accountSlipSheet('supplier', id, from, to, e.currentTarget);
+        ledgerDelWire(lg, 'spay', () => routes.supplier(id, 'ledger'));
         lg.querySelectorAll('[data-i]').forEach(b => b.onclick = async () => {
           const x = L.rows[+b.dataset.i];
           if (x.type === 'purchase') return go('#/purchase/' + x.id);
@@ -2396,6 +2416,8 @@ routes.bill = async (kind, opt) => {
   let fromDraft = false;
   const useDraft = () => { const d = draftGet(type); if (d) { Object.assign(B, d); delete B.at; fromDraft = true; } };
   if (opt === 'draft') useDraft();
+  const F = opt === 'draft' ? null : billFor; billFor = null;   // app 1.26: New bill from a customer's screen
+  if (F) { B.cust = F; if (F.balance < -0.5) B.mode = 'Credit'; }   // an advance pays this bill (same as choosing the customer)
   const V = voiceBill; voiceBill = null;   // app 1.18: a bill spoken to the voice assistant
   if (V) {
     if (V.customer) B.cust = V.customer;
@@ -2687,6 +2709,7 @@ routes.bill = async (kind, opt) => {
 // and opens only after "yes"; a practice (tutorial) with the shop's own products, customers and suppliers — on first
 // use, from the Practice button, and offered after a few commands in a row were not understood.
 let voiceBill = null;
+let billFor = null;   // app 1.26: the customer a New bill starts with (New bill on the customer screen)
 const voiceOk = () => !!(S() && S().ai && S().ai.voice) && nativeHas('listen');
 const VOICE_ROUTES = { quick: '#/bill/gst', dashboard: '#/home', invoices: '#/bills', daybills: '#/bills', quotations: '#/bills', items: '#/stock',
   purchases: '#/purchases', new_purchase: '#/buy', returns: '#/purchases', suppliers: '#/purchases', customers: '#/customers',
