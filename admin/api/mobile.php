@@ -18,6 +18,7 @@ require_once __DIR__ . '/../../includes/credit_notes.php';
 require_once __DIR__ . '/../../includes/customer_ledger.php';
 require_once __DIR__ . '/../../includes/party_files.php';     // customer's shop photo + location
 require_once __DIR__ . '/../../includes/bill_files.php';      // photos on a bill (warranty card …)
+require_once __DIR__ . '/../../includes/serials.php';         // battery … serial numbers (items.has_serial)
 require_once __DIR__ . '/../../includes/daily_brief.php';
 require_once __DIR__ . '/../../includes/send_lang.php';   // English / தமிழ் for what is sent to customers   // customers_sql(), suppliers_sql(), the morning brief, own reminders
 
@@ -526,7 +527,7 @@ try {
                 'balance' => $walkin ? null : round(customer_balance($cid), 2)],
              'lines' => array_map(fn($l) => ['name' => $l['description'], 'part' => $l['part_number'], 'hsn' => $l['hsn_code'], 'qty' => fqty($l['qty']),
                 'unit' => $l['unit'], 'rate' => $incl ? with_gst($l['rate'], $l['gst_rate']) : fnum($l['rate']), 'disc' => fnum($l['discount']),
-                'gst' => fnum($l['gst_rate']), 'amount' => fnum($l['amount'])], $lines),
+                'gst' => fnum($l['gst_rate']), 'amount' => fnum($l['amount']), 'serials' => serials_parse($l['serials'] ?? null)], $lines),
              'payments' => array_map(fn($p) => ['amount' => fnum($p['amount']), 'mode' => $p['mode'], 'date' => $p['paid_on'], 'note' => $p['note']], $pays),
              'time' => $inv['created_at'] ? date('h:i A', strtotime($inv['created_at'])) : '',
              'photos' => mobile_bill_photos((int) $inv['id']), 'photo_rights' => mobile_bill_photo_rights(),   // app 1.20+: warranty card …
@@ -805,7 +806,12 @@ try {
         out(['ok' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'part' => $r['part_number'], 'brand' => $r['brand'],
             'hsn' => $r['hsn_code'], 'unit' => $r['unit'], 'qty' => fqty($r['stock_qty']), 'gst' => fnum($r['gst_rate']),
             'price' => item_price_for($r, $ctype, true), 'mrp' => fnum($r['mrp']),
+            'serial' => serials_ready() && !empty($r['has_serial']),   // app 1.21+: ask for the serial numbers
             'cost' => can('items.cost') ? with_gst($r['purchase_price'], $r['gst_rate']) : null], $rows)]);
+
+    case 'serials':   // serial numbers of a product in stock, for the bill's serial picker (oldest first)
+        mobile_need('bills.create');
+        out(['ok' => true, 'rows' => serials_in_stock((int) in('item_id'), trim((string) in('q')), 200)]);
 
     case 'bill_save':   // same rules as a new bill on the website (admin/invoices/edit.php), without the extras
         mobile_need('bills.create');
@@ -825,7 +831,8 @@ try {
             if ($desc === '') continue;
             $lines[] = ['item_id' => $it ? (int) $it['id'] : null, 'pn' => (string) ($it['part_number'] ?? ''), 'desc' => mb_substr($desc, 0, 255),
                         'hsn' => (string) ($it['hsn_code'] ?? ''), 'qty' => $qty, 'rate' => max(0, num($l['rate'] ?? 0)),
-                        'disc' => max(0, num($l['disc'] ?? 0)), 'gst' => $it ? (float) $it['gst_rate'] : num($l['gst'] ?? 0)];
+                        'disc' => max(0, num($l['disc'] ?? 0)), 'gst' => $it ? (float) $it['gst_rate'] : num($l['gst'] ?? 0),
+                        'serials' => mb_substr((string) ($l['serials'] ?? ''), 0, 4000)];   // app 1.21+: battery … serial numbers
         }
         if (!$lines) fail('Add at least one product.');
         $custId = (int) in('customer_id') ?: null;
@@ -1260,16 +1267,17 @@ try {
         $col = fn($c) => array_column(all("SELECT DISTINCT $c v FROM items WHERE $c IS NOT NULL AND $c <> '' ORDER BY $c LIMIT 300"), 'v');
         $units = array_values(array_unique([...biz_units(), ...$col('unit')]));
         out(['ok' => true, 'brands' => $col('brand'), 'categories' => $col('category'), 'units' => array_slice($units, 0, 8),
-             'gst' => biz_default_gst(), 'rates' => [0, 5, 12, 18, 28], 'cost' => can('items.cost')]);
+             'gst' => biz_default_gst(), 'rates' => [0, 5, 12, 18, 28], 'cost' => can('items.cost'), 'serials' => serials_ready()]);
 
-    case 'item_get':   // one product for the Edit product form (prices including GST)
-        mobile_need('items.edit');
+    case 'item_get':   // one product for the Edit product form (prices including GST); clone=1: to copy it as a new product
+        if (in('clone') && can('items.create')) { /* copying needs only "add products" */ } else mobile_need('items.edit');
         $r = one("SELECT * FROM items WHERE id = ?", [(int) in('id')]);
         if (!$r) fail('Product not found.', 404);
         $g = (float) $r['gst_rate'];
         out(['ok' => true, 'item' => ['id' => (int) $r['id'], 'name' => $r['name'], 'part' => $r['part_number'], 'brand' => (string) $r['brand'], 'category' => (string) $r['category'],
              'unit' => (string) $r['unit'], 'gst' => fnum($g), 'hsn' => (string) $r['hsn_code'], 'sale' => with_gst($r['sale_price'], $g), 'mrp' => fnum($r['mrp']),
-             'purchase' => can('items.cost') ? with_gst($r['purchase_price'], $g) : null, 'low' => fqty($r['reorder_level']), 'qty' => fqty($r['stock_qty']), 'rack' => (string) $r['rack_location']]]);
+             'purchase' => can('items.cost') ? with_gst($r['purchase_price'], $g) : null, 'low' => fqty($r['reorder_level']), 'qty' => fqty($r['stock_qty']), 'rack' => (string) $r['rack_location'],
+             'serial' => !empty($r['has_serial'])]]);
 
     case 'item_update':   // change a product: name, brand, category, unit, GST, HSN, prices (with GST), low alert, rack — same as the website's Edit item
         mobile_need('items.edit');
@@ -1288,6 +1296,7 @@ try {
                  'hsn_code' => mb_substr(trim((string) in('hsn')), 0, 20) ?: null, 'gst_rate' => $g,
                  'sale_price' => without_gst($sale, $g), 'mrp' => max(0, num(in('mrp'))), 'reorder_level' => max(0, num(in('low'))),
                  'rack_location' => mb_substr(trim((string) in('rack')), 0, 50) ?: null];
+        if (serials_ready() && in('has_serial', null) !== null) $data['has_serial'] = in('has_serial') ? 1 : 0;   // app 1.21+
         // a dealer price was kept before GST at the old rate: keep the same price with GST at the new rate
         if ((float) $old['dealer_price'] > 0 && abs($g - (float) $old['gst_rate']) > 0.001) $data['dealer_price'] = without_gst(with_gst($old['dealer_price'], $old['gst_rate']), $g);
         if (can('items.cost') && in('purchase', null) !== null && in('purchase') !== '') $data['purchase_price'] = without_gst(max(0, num(in('purchase'))), $g);
@@ -1319,6 +1328,14 @@ try {
                  'sale_price' => without_gst($sale, $g), 'mrp' => max(0, num(in('mrp'))),
                  'purchase_price' => can('items.cost') ? without_gst(max(0, num(in('purchase'))), $g) : 0,
                  'reorder_level' => max(0, num(in('low'))), 'price_includes_gst' => 1, 'active' => 1, 'stock_qty' => 0];
+        if (serials_ready() && in('has_serial', null) !== null) $data['has_serial'] = in('has_serial') ? 1 : 0;   // app 1.21+
+        // "Copy as new product" (app 1.21+): what the form doesn't show comes from the copied product, like the website's Clone
+        // (never its codes, barcode, stock or pack group)
+        if (($src = (int) in('clone_of')) && ($from = one("SELECT * FROM items WHERE id = ?", [$src]))) {
+            $keep = array_intersect_key($from, array_flip(['supplier_id', 'dealer_price', 'rack_location', 'has_serial']));
+            if ((float) ($keep['dealer_price'] ?? 0) > 0 && abs($g - (float) $from['gst_rate']) > 0.001) $keep['dealer_price'] = without_gst(with_gst($from['dealer_price'], $from['gst_rate']), $g);
+            $data += $keep;
+        }
         $pdo = db();
         $pdo->beginTransaction();
         try {

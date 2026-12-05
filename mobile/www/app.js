@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.20.0';
+const APP_VERSION = '1.21.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -58,6 +58,8 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 const debounce = (fn, ms = 300) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
 const ICONS = {
+  copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 01-1-1V4a1 1 0 011-1h10a1 1 0 011 1v1"/>',
+  barcode: '<path d="M3 5v14M7 5v14M11 5v14M14 5v14M18 5v14M21 5v14"/>',
   home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
   users: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6"/><path d="M16 4a4 4 0 010 8M22 21c0-3-2-5-4-5.6"/>',
   box: '<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>',
@@ -1489,6 +1491,7 @@ function itemSheet(it, reload) {
     ${it.mrp > 0 ? `<div class="kv"><span>MRP</span><span>${inr2(it.mrp)}</span></div>` : ''}
     ${it.rack ? `<div class="kv"><span>Rack</span><span>${esc(it.rack)}</span></div>` : ''}
     ${can('items.edit') ? `<button class="btn light" id="pedit" style="margin-top:12px">${ic('edit')}Edit product · name, brand, GST, prices</button>` : ''}
+    ${can('items.create') ? `<button class="btn light" id="pclone2" style="margin-top:8px">${ic('copy')}Copy as new product</button>` : ''}
     ${can('items.adjust') ? `<form id="adj" style="margin-top:16px"><div class="field"><span>Change stock</span>${chipGroup('mode', [['in', 'Add +'], ['out', 'Remove −'], ['set', 'Set count']], 'in')}</div>
       <label class="field"><span>Quantity</span><input name="qty" inputmode="decimal" required data-nofocus="1"></label>
       <label class="field"><span>Reason (optional)</span><input name="note" placeholder="Damaged, counted again…"></label>
@@ -1503,6 +1506,7 @@ function itemSheet(it, reload) {
   wireChips(card);
   delWire(card, 'item', it.id, 'product', async () => { await closeSheet(); reload(); });
   if ($('#pedit', card)) $('#pedit', card).onclick = async () => { await closeSheet(); productForm(() => reload(), '', it.id); };
+  if ($('#pclone2', card)) $('#pclone2', card).onclick = async () => { await closeSheet(); productForm(() => reload(), '', 0, it.id); };
   const wire = (sel, action, msg) => {
     const f = $(sel, card); if (!f) return;
     f.onsubmit = async e => {
@@ -1623,17 +1627,23 @@ function contactTools(card, kind, selfId) {
 
 /** New product (editId 0): name, brand, category, unit, GST, prices with GST, opening stock. onSaved(item)
  *  Edit product (editId): the same fields without opening stock (stock changes go through "Change stock"), plus rack. */
-async function productForm(onSaved, name = '', editId = 0) {
-  const card = sheet(`<h3>${editId ? 'Edit product' : 'New product'}</h3><div id="pf"><div class="spin"></div></div>`);
-  let m, it = null;
-  try { [m, it] = await Promise.all([api('item_meta'), editId ? api('item_get', { id: editId }).then(r => r.item) : null]); } catch (e) { return showError($('#pf', card), e); }
-  const v = it || { name, brand: '', category: '', unit: m.units[0] || 'Nos', gst: m.gst, sale: '', purchase: '', mrp: '', low: '', hsn: '', rack: '' };
+/** New / Edit product. cloneId: "Copy as new product" — the form starts filled from that product (not its code, barcode or stock). */
+async function productForm(onSaved, name = '', editId = 0, cloneId = 0) {
+  const card = sheet(`<h3>${editId ? 'Edit product' : cloneId ? 'Copy as new product' : 'New product'}</h3><div id="pf"><div class="spin"></div></div>`);
+  let m, it = null, src = null;
+  try {
+    [m, it, src] = await Promise.all([api('item_meta'), editId ? api('item_get', { id: editId }).then(r => r.item) : null,
+      cloneId ? api('item_get', { id: cloneId, clone: 1 }).then(r => r.item) : null]);
+  } catch (e) { return showError($('#pf', card), e); }
+  const v = it || (src ? { ...src, low: src.low || '', purchase: src.purchase ?? '' } : null)
+    || { name, brand: '', category: '', unit: m.units[0] || 'Nos', gst: m.gst, sale: '', purchase: '', mrp: '', low: '', hsn: '', rack: '', serial: false };
   const units = m.units.includes(v.unit) || !v.unit ? m.units : [...m.units, v.unit];
   const rates = m.rates.map(Number).includes(+v.gst) ? m.rates : [...m.rates, +v.gst];
   const dl = (id, list) => `<datalist id="${id}">${list.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`;
   const val = x => x === null || x === undefined || x === 0 && editId === 0 ? '' : esc(String(x));
   $('#pf', card).innerHTML = `<form>
     ${it ? `<input type="hidden" name="id" value="${it.id}"><p class="small muted" style="margin:-8px 0 10px">${esc(W('code'))} ${esc(it.part || '—')} · in stock ${qty(it.qty)} ${esc(it.unit || '')}</p>` : ''}
+    ${src ? `<input type="hidden" name="clone_of" value="${src.id}"><p class="small muted" style="margin:-8px 0 10px">Copied from ${esc(src.part || '')} · ${esc(src.name)}. Change the name — it gets its own ${esc(W('code'))}; stock starts at what you type below.</p>` : ''}
     <label class="field"><span>Product name</span><input name="name" required value="${esc(v.name)}"></label>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <label class="field"><span>Brand</span><input name="brand" list="dlb" value="${esc(v.brand)}" data-nofocus="1">${dl('dlb', m.brands)}</label>
@@ -1649,9 +1659,13 @@ async function productForm(onSaved, name = '', editId = 0) {
       <label class="field"><span>Low alert at</span><input name="low" inputmode="decimal" placeholder="0" value="${val(v.low)}" data-nofocus="1"></label>
       <label class="field"><span>MRP</span><input name="mrp" inputmode="decimal" placeholder="—" value="${v.mrp > 0 ? esc(String(v.mrp)) : ''}" data-nofocus="1"></label></div>
     <label class="field"><span>HSN code (optional)</span><input name="hsn" inputmode="numeric" value="${esc(v.hsn)}" data-nofocus="1"></label>
-    <button class="btn" type="submit">${editId ? 'Save changes' : 'Save product'}</button></form>`;
+    ${m.serials ? `<div class="field"><span>Has serial numbers (battery, inverter …) — asked when billing</span>${chipGroup('has_serial', [['0', 'No'], ['1', 'Yes']], v.serial ? '1' : '0')}</div>` : ''}
+    <button class="btn" type="submit">${editId ? 'Save changes' : 'Save product'}</button>
+    ${editId && can('items.create') ? `<button class="btn light" type="button" id="pclone" style="margin-top:8px">${ic('copy')}Copy as new product</button>` : ''}</form>`;
   wireChips(card);
-  if (!editId) $('input[name=name]', card).focus();
+  const pc = $('#pclone', card);
+  if (pc) pc.onclick = async () => { await closeSheet(); productForm(onSaved, '', 0, editId); };
+  if (!editId) { const n = $('input[name=name]', card); n.focus(); if (src) n.select(); }
   if (editId) sheetForm(card, 'item_update', r => { toast('Saved · ' + r.part + (r.renamed ? ' · name changed on ' + r.renamed + ' old line' + (r.renamed > 1 ? 's' : '') : '')); onSaved(r); });
   else sheetForm(card, 'item_save', r => { toast(r.item.name + ' added · ' + r.item.part); onSaved(r.item); });
 }
@@ -2298,7 +2312,7 @@ routes.bill = async (kind, opt) => {
         <div class="bt-h"><span>#</span><span>Item</span><span>Qty</span><span>Rate (₹)</span><span>Amount (₹)</span><span></span></div>
         ${B.lines.map((l, i) => `<div class="bt-r" data-edit="${i}">
           <span class="n">${i + 1}</span>
-          <span class="it"><b>${esc(l.name)}</b><small>${l.disc ? 'Disc. ' + n2(l.disc) + ' · ' : ''}${type === 'gst' ? 'GST ' + (+l.gst) + '%' : ''}${l.stock !== null && l.qty > l.stock ? ' · <span class="due">only ' + qty(l.stock) + ' in stock</span>' : ''}</small></span>
+          <span class="it"><b>${esc(l.name)}</b><small>${l.disc ? 'Disc. ' + n2(l.disc) + ' · ' : ''}${type === 'gst' ? 'GST ' + (+l.gst) + '%' : ''}${l.stock !== null && l.qty > l.stock ? ' · <span class="due">only ' + qty(l.stock) + ' in stock</span>' : ''}</small>${snNote(l)}</span>
           <input class="q num" data-q="${i}" inputmode="decimal" value="${qty(l.qty)}" aria-label="Quantity">
           <span class="num">${n2(l.rate)}</span>
           <span class="num b">${n2(lineAmt(l))}</span>
@@ -2360,7 +2374,15 @@ routes.bill = async (kind, opt) => {
   }
   const addItem = (it, price, q) => {
     const rate = price ?? it.price, l = B.lines.find(x => x.item_id === it.id && x.rate === rate);
-    if (l) l.qty += q || 1; else B.lines.push({ item_id: it.id, name: it.name, qty: q || 1, rate, disc: 0, gst: it.gst, stock: it.qty, custom: price != null });
+    if (l) l.qty += q || 1; else B.lines.push({ item_id: it.id, name: it.name, qty: q || 1, rate, disc: 0, gst: it.gst, stock: it.qty, custom: price != null, serial: !!it.serial, serials: '' });
+  };
+  /** Serial numbers typed / picked on a line (battery …): one per line, commas too, no repeats. */
+  const snList = l => [...new Set(String(l.serials || '').split(/[\n,;]+/).map(x => x.trim()).filter(Boolean))];
+  const snNote = l => {
+    if (!l.serial) return '';
+    const n = snList(l), need = Math.ceil(l.qty);
+    return n.length ? `<small class="sn${n.length < need ? ' due' : ''}">${ic('barcode', 'sm')}S/N: ${esc(n.join(', '))}${n.length < need ? ` · ${need - n.length} more` : ''}</small>`
+      : `<small class="sn due">${ic('barcode', 'sm')}Tap to add serial no.${need > 1 ? ' (' + need + ')' : ''}</small>`;
   };
   function pickProduct() {
     const card = sheet(`<h3>Add product</h3><div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="pq" type="search" placeholder="Product, ${esc(codeWord())}, brand or barcode"></div>
@@ -2421,6 +2443,8 @@ routes.bill = async (kind, opt) => {
         <label class="field"><span>Quantity</span><input name="qty" inputmode="decimal" value="${qty(l.qty)}" required></label>
         <label class="field"><span>Rate${type === 'gst' ? ' (with GST)' : ''}</span><input name="rate" inputmode="decimal" value="${l.rate}" required></label></div>
       <label class="field"><span>Discount on this line (₹)</span><input name="disc" inputmode="decimal" value="${l.disc || ''}" placeholder="0"></label>
+      ${l.serial ? `<label class="field"><span>Serial numbers — one per line</span><textarea name="serials" rows="3" autocapitalize="characters" placeholder="Type or tap one below">${esc(l.serials || '')}</textarea></label>
+        <div class="small muted" style="margin:-4px 0 6px">In stock — tap to add</div><div class="chips snpick" id="snpick"><div class="spin"></div></div>` : ''}
       <button class="btn" type="submit">Update</button>
       <button class="btn light" type="button" id="rm" style="margin-top:8px">${ic('trash')}Remove from bill</button></form>`);
     const f = $('form', card);
@@ -2429,8 +2453,24 @@ routes.bill = async (kind, opt) => {
       const q2 = parseFloat(f.qty.value), rt = parseFloat(f.rate.value);
       if (!(q2 > 0) || !(rt >= 0)) { toast('Enter the quantity and rate'); return; }
       Object.assign(l, { custom: l.custom || rt !== l.rate, qty: q2, rate: rt, disc: Math.max(0, parseFloat(f.disc.value) || 0) });
+      if (f.serials) l.serials = snList({ serials: f.serials.value }).join('\n');
       await closeSheet(); draw();
     };
+    if (l.serial) (async () => {   // the product's serials in stock (bought on purchases), not yet on this bill
+      const box = $('#snpick', card);
+      try {
+        const r = await api('serials', { item_id: l.item_id });
+        const used = new Set(B.lines.flatMap(x => x.item_id === l.item_id ? snList(x) : []).map(x => x.toUpperCase()));
+        const free = r.rows.filter(x => !used.has(String(x).toUpperCase()));
+        box.innerHTML = free.length ? free.map(x => `<button type="button" class="chip" data-sn="${esc(x)}">${esc(x)}</button>`).join('') : '<span class="small muted">None in stock — type the number.</span>';
+        box.querySelectorAll('[data-sn]').forEach(b => b.onclick = () => {
+          const cur = snList({ serials: f.serials.value });
+          if (!cur.includes(b.dataset.sn)) cur.push(b.dataset.sn);
+          f.serials.value = cur.join('\n'); b.remove();
+          if (cur.length >= Math.ceil(parseFloat(f.qty.value) || 1)) toast('All ' + cur.length + ' serial number' + (cur.length > 1 ? 's' : '') + ' added');
+        });
+      } catch (e) { box.innerHTML = `<span class="small muted">${esc(e.message)}</span>`; }
+    })();
     $('#rm', card).onclick = async () => { B.lines.splice(i, 1); await closeSheet(); draw(); };
   }
   function pickCustomer() {
@@ -2469,11 +2509,13 @@ routes.bill = async (kind, opt) => {
   async function save() {
     const t = totals();
     if (B.mode === 'Credit' && !B.cust) { toast('Choose the customer for a credit bill'); return pickCustomer(); }
+    const noSn = B.lines.filter(l => l.serial && snList(l).length < Math.ceil(l.qty));
+    if (noSn.length && !confirm('Serial number missing for ' + noSn.map(l => l.name).join(', ') + '.\n\nSave the bill without it? (Tap Cancel, then the product, to add it.)')) return;
     const btn = $('#save'); busy(btn, true, 'Saving bill…');
     try {
       const r = await post('bill_save', {
         type, customer_id: B.cust ? B.cust.id : (type === 'gst' && start.direct_id ? start.direct_id : ''),
-        lines: B.lines.map(l => ({ item_id: l.item_id, qty: l.qty, rate: l.rate, disc: l.disc })),
+        lines: B.lines.map(l => ({ item_id: l.item_id, qty: l.qty, rate: l.rate, disc: l.disc, serials: l.serials || '' })),
         extra_discount: B.extra, mode: B.mode, paid: B.mode === 'Credit' ? 0 : (B.paid === '' ? t.total : B.paid), notes: B.notes,
         photos,
       });
@@ -3156,7 +3198,7 @@ routes.billview = async (id) => {
       <button class="btn wa" data-a="wa-r">${ic('share')}Share receipt<small>Picture</small></button></div>
     <div class="card" style="margin-top:14px"><h2>Items (${r.lines.length})</h2>
       ${r.lines.map(l => `<div class="kv" style="align-items:flex-start"><span style="color:var(--text);min-width:0"><div style="white-space:normal">${esc(l.name)}</div>
-        <div class="small muted">${l.hsn && gst ? 'HSN ' + esc(l.hsn) + ' · ' : ''}${qty(l.qty)} ${esc(l.unit || '')} × ${inr2(l.rate)}${l.disc ? ' − ' + inr2(l.disc) : ''}${gst ? ' · GST ' + (+l.gst) + '%' : ''}</div></span>
+        <div class="small muted">${l.hsn && gst ? 'HSN ' + esc(l.hsn) + ' · ' : ''}${qty(l.qty)} ${esc(l.unit || '')} × ${inr2(l.rate)}${l.disc ? ' − ' + inr2(l.disc) : ''}${gst ? ' · GST ' + (+l.gst) + '%' : ''}</div>${l.serials && l.serials.length ? `<div class="small muted">S/N: ${esc(l.serials.join(', '))}</div>` : ''}</span>
         <span class="num b">${inr2(l.amount)}</span></div>`).join('') || '<div class="empty">No items</div>'}</div>
     <div class="card">
       ${b.discount ? `<div class="kv"><span>Discount</span><span>−${inr2(b.discount)}</span></div>` : ''}

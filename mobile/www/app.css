@@ -413,3 +413,7 @@ html.dark .dupl { color: var(--warn); }
 .bph img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .bph button { position: absolute; top: 3px; right: 3px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; display: grid; place-items: center; padding: 0; }
 .bph button svg { width: 14px; height: 14px; }
+/* serial numbers under a bill line (battery …) */
+.bt-r .it small.sn { display: flex; align-items: center; gap: 4px; margin-top: 2px; white-space: normal; }
+.bt-r .it small.sn svg { width: 12px; height: 12px; flex: none; }
+.snpick { flex-wrap: wrap; margin-bottom: 12px; }
