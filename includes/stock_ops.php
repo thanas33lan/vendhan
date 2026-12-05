@@ -698,6 +698,11 @@ function supplier_row_actions(string $type, int $id): string
         'goods'    => $b('admin/suppliers/goods_pdf.php?id=' . $id, 'bi-file-earmark-pdf', 'Goods note PDF', true) . ' ' . $b('admin/suppliers/goods_pdf.php?id=' . $id . '&dl=1', 'bi-download', 'Download goods note PDF'),
         'purchase' => $b('admin/purchases/view.php?id=' . $id, 'bi-eye', 'Open purchase bill'),
         'return'   => $b('admin/purchases/return.php?id=' . $id, 'bi-eye', 'Open debit note'),
+        // a payment: its receipt, and Delete (same as the Payments tab; handled by admin/suppliers/view.php action=del_pay)
+        'payment'  => $b('admin/suppliers/receipt.php?id=' . $id, 'bi-receipt', 'Receipt: old balance, paid, balance now', true)
+            . (can('payments.delete') ? ' <form method="post" class="d-inline" action="' . e(url('admin/suppliers/view.php?id=' . (int) scalar("SELECT supplier_id FROM supplier_payments WHERE id = ?", [$id]))) . '" onsubmit="return confirm(\'Delete this payment entry?\')">' . csrf_field()
+               . '<input type="hidden" name="action" value="del_pay"><input type="hidden" name="pid" value="' . $id . '"><input type="hidden" name="back" value="statement">'
+               . '<button class="btn btn-sm btn-icon btn-outline-danger" title="Delete this payment"><i class="bi bi-trash"></i></button></form>' : ''),
         default    => '',
     };
 }

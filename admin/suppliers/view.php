@@ -36,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'del_pay') {
         q("DELETE FROM supplier_payments WHERE id = ?", [$p['id']]);
         flash('Payment entry deleted.');
     }
-    redirect('admin/suppliers/view.php?id=' . $id . '&tab=payments');
+    redirect('admin/suppliers/view.php?id=' . $id . '&tab=' . (post('back') === 'statement' ? 'statement' : 'payments'));
 }
 
 $R = date_range('all');
