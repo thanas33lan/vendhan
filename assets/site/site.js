@@ -21,7 +21,7 @@
   // ---------------------------------------------------------------- nav: solid on scroll, progress bar, active link
   var nav = document.querySelector('.nav'), bar = document.querySelector('.progress'), topBtn = document.querySelector('.fab .top');
   var links = Array.prototype.slice.call(document.querySelectorAll('.menu a'));
-  var targets = links.map(function (a) { return document.querySelector(a.getAttribute('href')); });
+  var targets = links.map(function (a) { var h = a.getAttribute('href') || ''; try { return /^#[\w-]+$/.test(h) ? document.querySelector(h) : null; } catch (e) { return null; } });   // shop pages link to other pages
   function onScroll() {
     var y = window.scrollY, h = document.documentElement.scrollHeight - innerHeight;
     nav.classList.toggle('scrolled', y > 20);
