@@ -46,12 +46,14 @@ import org.json.JSONObject;
  *   listen(lang) / stopListening(): the phone's own speech recogniser (ta-IN / en-IN); everything it hears comes back
  *   through window.voiceEvent({type: level|partial|final|error|end, …}) — "level" (0–1) drives the animated screen.
  *   speak(text, lang) / stopSpeaking(): the phone's text-to-speech; window.voiceEvent({type:"spoken"}) when it is done.
+ *   setSpeechRate(rate) (app 1.19): how fast it talks (default 0.85, a little slower than normal).
  */
 public class MainActivity extends BridgeActivity {
     private String pendingOpen = "";
     private SpeechRecognizer recognizer;
     private TextToSpeech tts;
     private boolean ttsReady = false;   // {"open":"#/reminders","base":"…"} from a tapped notification, until the page asks
+    private float speechRate = 0.85f;   // a little slower than the phone's normal: shop owners asked for it (app 1.19)
 
     private void keepOpen(Intent it) {
         if (it == null || it.getStringExtra("open") == null) return;
@@ -179,6 +181,10 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void stopSpeaking() { runOnUiThread(() -> { if (tts != null) tts.stop(); }); }
 
+        /** App 1.19: how fast the assistant talks — 1.0 = the phone's normal; the app asks 0.85 (a little slower) or 0.7 (slow). */
+        @JavascriptInterface
+        public void setSpeechRate(float rate) { speechRate = Math.max(0.5f, Math.min(1.5f, rate)); }
+
         /** Shows today's notification now (to try it), whatever the time. */
         @JavascriptInterface
         public void testBrief() { new Thread(() -> MorningBrief.run(MainActivity.this, 0, true)).start(); }
@@ -289,6 +295,7 @@ public class MainActivity extends BridgeActivity {
         Locale loc = "ta-IN".equals(lang) ? new Locale("ta", "IN") : new Locale("en", "IN");
         if (tts.isLanguageAvailable(loc) < TextToSpeech.LANG_AVAILABLE) loc = Locale.ENGLISH;
         tts.setLanguage(loc);
+        tts.setSpeechRate(speechRate);
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "billora");
     }
 

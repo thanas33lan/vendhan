@@ -1186,15 +1186,26 @@ try {
         $app = ['ok' => true, 'heard' => $text, 'do' => $res['do'], 'say' => (string) ($res['say'] ?? '')];
         if ($res['do'] === 'go') $app['page'] = (string) ($cmd['page'] ?? '');
         if ($res['do'] === 'search') $app['text'] = (string) ($res['text'] ?? '');
+        if (!empty($res['miss'])) $app['miss'] = true;   // app 1.19: nothing / not found — counts towards "shall we practise?"
         if (!empty($res['customer_id'])) $app['customer_id'] = (int) $res['customer_id'];
+        if (!empty($res['supplier_id'])) $app['supplier_id'] = (int) $res['supplier_id'];
         if (!empty($res['item'])) $app['item_id'] = (int) $res['item']['id'];
         if ($res['do'] === 'bill') {
-            $app['lines'] = array_map(fn($l) => ['id' => (int) $l['item']['id'], 'qty' => (float) $l['qty'], 'rate' => $l['rate']], $res['lines']);
+            $app['lines'] = array_map(fn($l) => ['id' => (int) $l['item']['id'], 'name' => (string) $l['item']['name'], 'qty' => (float) $l['qty'], 'rate' => $l['rate']], $res['lines']);
+            $app['missing'] = array_values($res['missing'] ?? []);
             $c = $res['customer'] ? one("SELECT id, name, customer_type, state_code FROM customers WHERE id = ?", [(int) $res['customer']['id']]) : null;
             $app['customer'] = $c ? ['id' => (int) $c['id'], 'name' => $c['name'], 'type' => $c['customer_type'], 'state' => (string) ($c['state_code'] ?? '')] : null;
             $app['payment'] = $res['payment'];
         }
         out($app);
+
+    case 'voice_practice':   // app 1.19+: examples for the voice tutorial — this shop's products, customers, suppliers
+        if (!edition_has('voice')) fail('The voice assistant comes with the Premium edition.');
+        require_once APP_ROOT . '/includes/voice.php';
+        $ex = voice_practice_examples(4);
+        if (!can('customers.view')) $ex['customers'] = [];
+        if (!can('suppliers.view') && !can('purchases.view')) $ex['suppliers'] = [];
+        out(['ok' => true] + $ex);
 
     // ------------------------------------------------------------------------- stock
     case 'item_meta':   // lists for the New / Edit product form

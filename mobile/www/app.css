@@ -396,3 +396,14 @@ html.dark .dupl { color: var(--warn); }
 #vmode .vm-state { display: inline-block; font-size: 15px; letter-spacing: .3px; padding: 10px 22px; border-radius: 999px; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .14); }
 #vmode[data-state="listening"] .vm-state { background: rgba(37, 99, 235, .35); border-color: rgba(120, 160, 255, .6); }
 #vmode .vm-hint { font-size: 12px; opacity: .45; margin-top: 12px; line-height: 1.5; }
+/* voice practice (app 1.19) */
+#vmode .vm-tl { display: flex; gap: 6px; flex-wrap: wrap; max-width: calc(100% - 56px); }
+#vmode .vm-tl .vm-lang { padding: 7px 12px; font-size: 13px; }
+#vmode .vm-mid { top: 52%; bottom: calc(110px + env(safe-area-inset-bottom)); transform: none; overflow-y: auto; pointer-events: auto; }
+#vmode .vm-say { font-size: 19px; }
+#vmode .vm-btn.pri { background: #3b6cff; border-color: #6d90ff; font-weight: 600; }
+#vmode .vm-card { width: 100%; max-width: 420px; margin: 0 auto 4px; text-align: left; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .16); border-radius: 16px; padding: 12px 14px; font-size: 15px; line-height: 1.5; }
+#vmode .vm-card .m { opacity: .7; font-size: 13px; }
+#vmode .vm-card .w { color: #ffc46b; font-size: 13px; margin-top: 4px; }
+#vmode .vm-card.practice { text-align: center; }
+#vmode .vm-card .line { font-size: 22px; font-weight: 700; color: #bfe3ff; margin: 4px 0; }

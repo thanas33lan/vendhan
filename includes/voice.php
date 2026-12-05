@@ -63,8 +63,8 @@ function voice_schema(): array
             'payment'  => ['type' => 'string', 'enum' => ['Cash', 'UPI', 'Card', 'Credit', 'none']],
             'discount' => ['type' => ['number', 'null'], 'description' => 'discount in rupees for the whole bill, if said'],
             'save'     => ['type' => 'boolean', 'description' => 'true only if the user clearly said to save / finish the bill'],
-            'question' => ['type' => 'string', 'enum' => ['stock', 'price', 'customer_due', 'sales_today', 'sales_month', 'purchases_today', 'none']],
-            'subject'  => $str + ['description' => 'the product or customer a question is about'],
+            'question' => ['type' => 'string', 'enum' => ['stock', 'price', 'customer_due', 'supplier_due', 'sales_today', 'sales_month', 'purchases_today', 'none']],
+            'subject'  => $str + ['description' => 'the product, customer or supplier a question is about'],
             'search'   => $str + ['description' => 'text to search for (intent search)'],
             'reply'    => ['type' => 'string', 'description' => 'one short sentence confirming what you understood, in the language the user spoke (Tamil or English)'],
         ],
@@ -83,8 +83,8 @@ mistakes — guess the most likely meaning for a shop counter.
   Payment words: cash/kaasu → Cash; gpay, phonepe, paytm, upi, scan → UPI; card → Card; credit, kadan, later, account → Credit.
   save = true only for "save", "finish", "bill pannu", "print" said as an order.
 - intent "navigate": open a page (use the page list keys).
-- intent "question": stock of a product, price of a product, how much a customer owes (customer_due), today's or this
-  month's sales, today's purchases.
+- intent "question": stock of a product, price of a product, how much a customer owes (customer_due), what we owe a
+  supplier (supplier_due: "supplier X balance", "how much do we owe X"), today's or this month's sales, today's purchases.
 - intent "search": find a product or customer without adding it.
 - Anything else: intent "unknown" and a short polite reply.
 - Fields that do not apply: "none" for page / payment / question, null for text and numbers, [] for items, false for save.
@@ -238,6 +238,11 @@ function voice_parse_local(string $text, string $lang = 'en-IN'): array
     if ($has('price|rate|vilai|mrp|விலை|ரேட்')) {
         return ['intent' => 'question', 'question' => 'price', 'subject' => $strip('price|rate|vilai|mrp|விலை|ரேட்|' . trim($q, '()'))] + $c;
     }
+    if (($has('supplier|suppliers|sapplier|சப்ளையர்|விநியோகஸ்தர்') && $has('balance|due|dues|owe|outstanding|baaki|baki|pending|பாக்கி|நிலுவை|பேலன்ஸ்'))
+        || preg_match('/^how much (?:do |did )?(?:we|i) owe\s/u', $s)) {
+        return ['intent' => 'question', 'question' => 'supplier_due',
+                'subject' => preg_replace('/(\'s|ku|க்கு|ோட|ுடைய)$/u', '', $strip('supplier|suppliers|sapplier|சப்ளையர்|விநியோகஸ்தர்|balance|due|dues|owe|outstanding|baaki|baki|pending|பாக்கி|நிலுவை|பேலன்ஸ்|how much|do|did|we|i|to|' . trim($q, '()')))] + $c;
+    }
     if ($has('balance|due|dues|owes|outstanding|baaki|baki|pending|tharanum|பாக்கி|நிலுவை|பேலன்ஸ்|தரணும்')) {
         return ['intent' => 'question', 'question' => 'customer_due',
                 'subject' => preg_replace('/(\'s|ku|க்கு|ோட|ுடைய)$/u', '', $strip('balance|due|dues|owes|outstanding|baaki|baki|pending|tharanum|பாக்கி|நிலுவை|பேலன்ஸ்|தரணும்|' . trim($q, '()')))] + $c;
@@ -387,7 +392,8 @@ function voice_sound_match(array $words, array $rows): ?int
         }
         if ($score > $bestScore) { $bestScore = $score; $best = (int) $r['id']; }
     }
-    return $bestScore >= max(1, count($spoken) / 2) ? $best : null;
+    // most of what was said must match (app 1.19): one sound-alike word out of two turned chatter into a product
+    return $bestScore >= max(1, ceil(count($spoken) * 0.6)) ? $best : null;
 }
 
 /** Customer for what was said: phone digits, else the closest name. */
@@ -445,7 +451,7 @@ function voice_resolve(array $c, bool $ta): array
         $text = ($say ? ($ta ? 'சேர்த்தேன்: ' : 'Added: ') . implode(', ', $say) . '.' : '')
               . ($missing ? ' ' . ($ta ? 'கிடைக்கவில்லை: ' : 'Not found: ') . implode(', ', $missing) . '.' : '');
         if (!$lines && !$cust && empty($c['payment']) && ($c['discount'] ?? null) === null && empty($c['save'])) {   // nothing usable: not a bill
-            return ['do' => 'none', 'say' => ($ta ? 'புரியவில்லை' : 'Sorry, I did not understand') . ($missing ? ' — ' . ($ta ? 'பொருள் கிடைக்கவில்லை: ' : 'no product called ') . '"' . implode(', ', $missing) . '"' : '') . '.'];
+            return ['do' => 'none', 'miss' => true, 'say' => ($ta ? 'புரியவில்லை' : 'Sorry, I did not understand') . ($missing ? ' — ' . ($ta ? 'பொருள் கிடைக்கவில்லை: ' : 'no product called ') . '"' . implode(', ', $missing) . '"' : '') . '.'];
         }
         return ['do' => 'bill', 'lines' => $lines, 'customer' => $cust, 'payment' => $c['payment'] ?? null,
                 'discount' => $c['discount'] ?? null, 'save' => !empty($c['save']), 'missing' => $missing,
@@ -456,7 +462,7 @@ function voice_resolve(array $c, bool $ta): array
         $subj = (string) ($c['subject'] ?? $c['customer'] ?? '');
         if ($q === 'stock' || $q === 'price') {
             $r = voice_find_item($subj);
-            if (!$r) return ['do' => 'answer', 'say' => ($ta ? 'பொருள் கிடைக்கவில்லை: ' : 'No product found for ') . $subj];
+            if (!$r) return ['do' => 'answer', 'miss' => true, 'say' => ($ta ? 'பொருள் கிடைக்கவில்லை: ' : 'No product found for ') . $subj];
             $incl = fn($p) => (float) $p * (1 + (float) $r['gst_rate'] / 100);
             $say = $q === 'stock'
                 ? $r['name'] . ($ta ? ': கையிருப்பு ' : ': ') . qty_fmt((float) $r['stock_qty']) . ' ' . ($r['unit'] ?: '') . ($ta ? '' : ' in stock')
@@ -465,10 +471,16 @@ function voice_resolve(array $c, bool $ta): array
         }
         if ($q === 'customer_due') {
             $cu = voice_find_customer($subj);
-            if (!$cu) return ['do' => 'answer', 'say' => ($ta ? 'வாடிக்கையாளர் கிடைக்கவில்லை: ' : 'No customer found for ') . $subj];
+            if (!$cu && ($su = voice_find_supplier($subj))) return voice_supplier_due($su, $ta);   // "Sri Traders balance" — a supplier
+            if (!$cu) return ['do' => 'answer', 'miss' => true, 'say' => ($ta ? 'வாடிக்கையாளர் கிடைக்கவில்லை: ' : 'No customer found for ') . $subj];
             $bal = customer_balance((int) $cu['id']);
             return ['do' => 'answer', 'url' => url('admin/customers/view.php?id=' . $cu['id']), 'customer_id' => (int) $cu['id'],
                     'say' => $cu['name'] . ($bal > 0.005 ? ($ta ? ' தர வேண்டியது ' : ' owes ') . $rs($bal) : ($ta ? ' — பாக்கி இல்லை' : ' has nothing due') . ($bal < -0.005 ? ($ta ? ' (முன்பணம் ' : ' (advance ') . $rs(-$bal) . ')' : ''))];
+        }
+        if ($q === 'supplier_due') {
+            $su = voice_find_supplier($subj);
+            if (!$su) return ['do' => 'answer', 'miss' => true, 'say' => ($ta ? 'சப்ளையர் கிடைக்கவில்லை: ' : 'No supplier found for ') . $subj];
+            return voice_supplier_due($su, $ta);
         }
         if ($q === 'sales_today' || $q === 'sales_month') {
             $from = $q === 'sales_today' ? today() : date('Y-m-01');
@@ -481,5 +493,71 @@ function voice_resolve(array $c, bool $ta): array
             return ['do' => 'answer', 'say' => ($ta ? 'இன்றைய கொள்முதல் ' : "Today's purchases ") . $rs($s['t']) . ($ta ? ', ' . (int) $s['n'] . ' பில்கள்' : ' (' . (int) $s['n'] . ')')];
         }
     }
-    return ['do' => 'none', 'say' => $reply ?: ($ta ? 'மன்னிக்கவும், புரியவில்லை. மீண்டும் சொல்லுங்கள்.' : 'Sorry, I did not understand. Please say it again.')];
+    return ['do' => 'none', 'miss' => true, 'say' => $reply ?: ($ta ? 'மன்னிக்கவும், புரியவில்லை. மீண்டும் சொல்லுங்கள்.' : 'Sorry, I did not understand. Please say it again.')];
+}
+
+/** What we owe a supplier, as a voice answer. */
+function voice_supplier_due(array $su, bool $ta): array
+{
+    $bal = supplier_balance((int) $su['id']);
+    $rs = fn($n) => '₹' . number_format((float) $n, 2);
+    return ['do' => 'answer', 'supplier_id' => (int) $su['id'], 'url' => url('admin/suppliers/view.php?id=' . (int) $su['id']),
+            'say' => $su['name'] . ($bal > 0.005 ? ($ta ? ' — நாம் தர வேண்டியது ' : ': we owe ') . $rs($bal)
+                                                 : ($ta ? ' — பாக்கி இல்லை' : ': nothing due') . ($bal < -0.005 ? ($ta ? ' (முன்பணம் ' : ' (advance ') . $rs(-$bal) . ')' : ''))];
+}
+
+/** Supplier for what was said: phone digits, else the closest name (same rules as voice_find_customer). */
+function voice_find_supplier(string $said): ?array
+{
+    $said = trim(voice_translit($said));
+    if ($said === '') return null;
+    $scope = party_sql('supplier', 'id');
+    $digits = preg_replace('/\D/', '', $said);
+    if (strlen($digits) >= 6) {
+        $s = one("SELECT id, name FROM suppliers WHERE active = 1 AND $scope AND REPLACE(phone, ' ', '') LIKE ? LIMIT 1", ['%' . $digits]);
+        if ($s) return $s;
+    }
+    $s = one("SELECT id, name FROM suppliers WHERE active = 1 AND $scope AND name = ? LIMIT 1", [$said]);
+    if ($s) return $s;
+    $words = array_values(array_filter(preg_split('/\s+/', mb_strtolower($said)), fn($w) => mb_strlen($w) >= 2));
+    if (!$words) return null;
+    $w = []; $p = [];
+    foreach ($words as $i => $word) { $w[] = "(CASE WHEN name LIKE :w$i THEN 1 ELSE 0 END)"; $p["w$i"] = '%' . $word . '%'; }
+    $s = one("SELECT id, name, (" . implode(' + ', $w) . ") AS hits FROM suppliers WHERE active = 1 AND $scope HAVING hits >= " . max(1, (int) ceil(count($words) / 2)) . " ORDER BY hits DESC, CHAR_LENGTH(name) LIMIT 1", $p);
+    if ($s) return $s;
+    $id = voice_sound_match($words, all("SELECT id, name AS t FROM suppliers WHERE active = 1 AND $scope"));
+    return $id ? one("SELECT id, name FROM suppliers WHERE id = ?", [$id]) : null;
+}
+
+/**
+ * Practice examples for the voice tutorial (app 1.19): this shop's own products, customers and suppliers, picked at
+ * random, each with the shortest way to say it that the reader still matches back to the same one.
+ * ['items' => [[id, name, say]], 'customers' => [...], 'suppliers' => [...]] — a few of each (fewer when the shop has fewer).
+ */
+function voice_practice_examples(int $each = 4): array
+{
+    $short = function (string $name, callable $find, int $id): ?string {
+        $words = array_values(array_filter(preg_split('/\s+/u', trim(preg_replace('/[^\p{L}\p{N}\s]+/u', ' ', $name))), 'strlen'));
+        for ($n = 1; $n <= min(4, count($words)); $n++) {
+            $say = implode(' ', array_slice($words, 0, $n));
+            if (mb_strlen($say) < 3 || preg_match('/^\d+$/', $say)) continue;
+            $hit = $find($say);
+            if ($hit && (int) $hit['id'] === $id) return $say;
+        }
+        return null;
+    };
+    $pick = function (array $rows, callable $find) use ($short, $each): array {
+        $out = [];
+        foreach ($rows as $r) {
+            if (count($out) >= $each) break;
+            $say = $short((string) $r['name'], $find, (int) $r['id']);
+            if ($say !== null) $out[] = ['id' => (int) $r['id'], 'name' => (string) $r['name'], 'say' => $say];
+        }
+        return $out;
+    };
+    return [
+        'items'     => $pick(all("SELECT id, name FROM items WHERE active = 1 AND CHAR_LENGTH(name) BETWEEN 3 AND 60 ORDER BY stock_qty > 0 DESC, RAND() LIMIT 25"), 'voice_find_item'),
+        'customers' => $pick(all("SELECT id, name FROM customers WHERE active = 1 AND " . party_sql('customer', 'id') . " AND CHAR_LENGTH(name) BETWEEN 3 AND 40 AND name NOT LIKE '%walk%' ORDER BY RAND() LIMIT 25"), 'voice_find_customer'),
+        'suppliers' => $pick(all("SELECT id, name FROM suppliers WHERE active = 1 AND " . party_sql('supplier', 'id') . " AND CHAR_LENGTH(name) BETWEEN 3 AND 40 ORDER BY RAND() LIMIT 25"), 'voice_find_supplier'),
+    ];
 }

@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.18.0';
+const APP_VERSION = '1.19.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -2481,21 +2481,32 @@ routes.bill = async (kind, opt) => {
 // ------------------------------------------------------------------ voice assistant (app 1.18, Premium)
 // The phone listens (MainActivity: Android's speech recogniser, Tamil / English) → the shop's website understands it
 // (the free reader first, the AI only as backup) → the app speaks the answer and does it: fill a bill, open a screen.
+// App 1.19: it always finishes talking (and pauses) before it opens a screen or listens again; a spoken bill is read back
+// and opens only after "yes"; a practice (tutorial) with the shop's own products, customers and suppliers — on first
+// use, from the Practice button, and offered after a few commands in a row were not understood.
 let voiceBill = null;
 const voiceOk = () => !!(S() && S().ai && S().ai.voice) && nativeHas('listen');
 const VOICE_ROUTES = { quick: '#/bill/gst', dashboard: '#/home', invoices: '#/bills', daybills: '#/bills', quotations: '#/bills', items: '#/stock',
   purchases: '#/purchases', new_purchase: '#/buy', returns: '#/purchases', suppliers: '#/purchases', customers: '#/customers',
   expenses: '#/expenses', reminders: '#/reminders', settings: '#/settings' };
+const VOICE_END = '(?=[\\s.,!?]|$)';   // \b does not work after Tamil letters
+const VOICE_YES = new RegExp('^\\s*(yes|yeah|yep|yup|ok|okay|sure|correct|right|make( it| the bill| bill)?|do it|go ahead|open( it)?|haan|ha|aama|aamaa|sari|seri|podu|ஆமா|ஆமாம்|சரி|போடு|ஓகே|ஓக்கே|எஸ்)' + VOICE_END, 'i');
+const VOICE_NO = new RegExp('^\\s*(no|nope|cancel|stop|wrong|not now|later|venda|vendam|venam|illa|illai|வேண்டாம்|வேணாம்|இல்லை|இல்ல|நோ)' + VOICE_END, 'i');
+const VOICE_FAILS_BEFORE_HELP = 3;   // misunderstood commands in a row before it offers the practice
 function voiceMode() {
   if ($('#vmode')) return;
-  let lang = store.get('voiceLang', 'en-IN'), state = 'idle', level = 0, shown = 0, alive = true, heard = '', autoAgain = false;
+  let lang = store.get('voiceLang', 'en-IN'), state = 'idle', level = 0, shown = 0, alive = true, heard = '';
+  let onHeard = null, afterSay = null, sayTimer = 0, waitTimer = 0, fails = 0, P = null;
+  const T = (en, ta) => lang === 'ta-IN' ? ta : en;
+  try { window.BilloraNative.setSpeechRate && window.BilloraNative.setSpeechRate(store.get('voiceRate', 0.85)); } catch (e) {}
   const el = document.createElement('div');
   el.id = 'vmode';
   el.innerHTML = `<canvas></canvas>
-    <div class="vm-top"><button class="vm-lang" id="vml">${lang === 'ta-IN' ? 'தமிழ்' : 'English'}</button><button class="vm-x" id="vmx" aria-label="Close">${ic('close')}</button></div>
+    <div class="vm-top"><div class="vm-tl"><button class="vm-lang" id="vml">${lang === 'ta-IN' ? 'தமிழ்' : 'English'}</button><button class="vm-lang" id="vmp">Practice</button><button class="vm-lang" id="vmr"></button></div>
+      <button class="vm-x" id="vmx" aria-label="Close">${ic('close')}</button></div>
     <div class="vm-mid"><div class="vm-heard" id="vmh"></div><div class="vm-say" id="vms"></div><div class="vm-act" id="vma"></div></div>
     <div class="vm-bot"><div class="vm-state" id="vmst">Tap to speak</div>
-      <div class="vm-hint">“2 Amaron 35Ah for Ravi, UPI” · “Ravi balance” · “today's sales” · “open stock”</div></div>`;
+      <div class="vm-hint" id="vmhint">“2 Amaron 35Ah for Ravi, UPI” · “Ravi balance” · “today's sales” · “open stock”</div></div>`;
   document.body.appendChild(el);
   const cv = $('canvas', el), g = cv.getContext('2d');
   const fit = () => { const d = window.devicePixelRatio || 1; cv.width = innerWidth * d; cv.height = innerHeight * d; g.setTransform(d, 0, 0, d, 0, 0); };
@@ -2520,7 +2531,7 @@ function voiceMode() {
       g.fillStyle = gr; g.fillRect(0, 0, W, H);
     });
     // the glowing ball of dots
-    const cx = W / 2, cy = H * 0.42, R = Math.min(W, H) * (0.24 + e * 0.07), ry = t * 0.35, rx = 0.35 + 0.1 * Math.sin(t * 0.4);
+    const cx = W / 2, cy = H * 0.34, R = Math.min(W, H) * (0.2 + e * 0.06), ry = t * 0.35, rx = 0.35 + 0.1 * Math.sin(t * 0.4);
     const cyR = Math.cos(ry), syR = Math.sin(ry), cxR = Math.cos(rx), sxR = Math.sin(rx);
     const glow = g.createRadialGradient(cx, cy, 0, cx, cy, R * 1.6);
     glow.addColorStop(0, `rgba(120,160,255,${0.22 + e * 0.35})`); glow.addColorStop(0.5, `rgba(80,60,255,${0.08 + e * 0.15})`); glow.addColorStop(1, 'rgba(0,0,0,0)');
@@ -2537,63 +2548,289 @@ function voiceMode() {
     requestAnimationFrame(frameFn);
   };
   requestAnimationFrame(frameFn);
-  const setState = (st, text) => { state = st; $('#vmst', el).textContent = text; el.dataset.state = st; };
+  const idleText = () => P ? T('Tap the ball when you are ready', 'தயாரானதும் பந்தைத் தட்டுங்கள்') : T('Tap to speak', 'பேச தட்டுங்கள்');
+  const setState = (st, text) => { state = st; $('#vmst', el).textContent = text ?? (st === 'idle' ? idleText() : ''); el.dataset.state = st; };
+  const box = () => $('#vma', el);
+  const btn = (label, fn, cls = '') => { const b = document.createElement('button'); b.className = 'vm-btn ' + cls; b.textContent = label; b.onclick = e => { e.stopPropagation(); fn(); }; box().appendChild(b); return b; };
+  const clearTimers = () => { clearTimeout(sayTimer); clearTimeout(waitTimer); };
   const close = () => {
-    alive = false; removeEventListener('resize', fit);
+    alive = false; clearTimers(); removeEventListener('resize', fit);
     try { window.BilloraNative.stopListening(); window.BilloraNative.stopSpeaking(); } catch (e) {}
     window.voiceEvent = null; el.classList.add('out'); setTimeout(() => el.remove(), 250);
   };
   window.voiceClose = close;
+  const rates = [[0.85, 'Speed: normal', 'வேகம்: சாதாரணம்'], [0.7, 'Speed: slow', 'வேகம்: மெதுவாக'], [1, 'Speed: fast', 'வேகம்: வேகமாக']];
+  const rateLabel = () => { const r = store.get('voiceRate', 0.85), x = rates.find(q => q[0] === r) || rates[0]; $('#vmr', el).textContent = T(x[1], x[2]); };
+  if (!nativeHas('setSpeechRate')) $('#vmr', el).hidden = true;
+  rateLabel();
+
+  // ---- talking: always finish the sentence, pause, then go on
+  const doneSaying = () => {
+    if (!alive || state !== 'speaking') return;
+    clearTimeout(sayTimer);
+    const next = afterSay; afterSay = null;
+    setState('idle');
+    if (next) waitTimer = setTimeout(() => { if (alive) next(); }, 700);   // a breath before the next thing
+  };
+  const say = (text, then, display) => {
+    clearTimers();
+    try { window.BilloraNative.stopListening(); } catch (e) {}
+    $('#vms', el).textContent = display ?? text;
+    afterSay = then || null;
+    if (!text) { state = 'speaking'; return doneSaying(); }
+    setState('speaking', T('Speaking… tap to skip', 'பேசுகிறேன்… தவிர்க்க தட்டுங்கள்'));
+    window.BilloraNative.speak(text, lang);
+    sayTimer = setTimeout(doneSaying, 4000 + text.length * 140);   // in case the phone never says it finished
+  };
   const listen = () => {
     if (!alive) return;
-    heard = ''; $('#vmh', el).textContent = ''; $('#vma', el).innerHTML = '';
+    clearTimers();
+    heard = ''; $('#vmh', el).textContent = P ? $('#vmh', el).textContent : '';
     try { window.BilloraNative.stopSpeaking(); } catch (e) {}
     if (!window.BilloraNative.voiceAllowed()) { setState('idle', 'Allow the microphone…'); window.voiceState = ok => { if (ok) listen(); else setState('idle', 'Microphone not allowed — allow it in the phone\'s settings'); }; window.BilloraNative.askVoice(); return; }
-    setState('listening', lang === 'ta-IN' ? 'கேட்கிறேன்…' : 'Listening…');
+    setState('listening', T('Listening…', 'கேட்கிறேன்…'));
     window.BilloraNative.listen(lang);
   };
-  const act = r => {
-    const box = $('#vma', el), btn = (label, fn) => { const b = document.createElement('button'); b.className = 'vm-btn'; b.textContent = label; b.onclick = fn; box.appendChild(b); };
-    autoAgain = false;
-    if (r.do === 'bill' && can('bills.create')) {
-      voiceBill = { lines: r.lines, customer: r.customer, payment: r.payment };
-      setTimeout(() => { close(); go('#/bill/gst'); }, 900);
-    } else if (r.do === 'go') {
-      const h = VOICE_ROUTES[r.page];
-      if (h) setTimeout(() => { close(); go(h); }, 700); else btn('That page is on the website', () => {});
-    } else if (r.customer_id && can('customers.view')) {
-      btn('Open customer', () => { close(); go('#/customer/' + r.customer_id); }); autoAgain = true;
-    } else if (r.item_id && can('items.view')) {
-      btn('Open stock', () => { close(); go('#/stock'); }); autoAgain = true;
-    } else autoAgain = true;
-  };
+  const listenFor = fn => { onHeard = fn; listen(); };
+  const yesNo = (yes, no, other) => t => VOICE_YES.test(t) ? yes() : VOICE_NO.test(t) ? no() : other(t);
+  const normal = () => { P = null; box().innerHTML = ''; $('#vmhint', el).hidden = false; onHeard = ask; };
+  const hereFrom = () => location.hash.replace(/^#\/?/, '').split('/')[0] || 'home';
+
+  // ---- normal use
   const ask = async text => {
-    setState('thinking', lang === 'ta-IN' ? 'யோசிக்கிறேன்…' : 'Thinking…');
-    try {
-      const r = await post('voice', { text, lang, page: (location.hash.replace(/^#\/?/, '').split('/')[0] || 'home') });
-      $('#vms', el).textContent = r.say || '';
-      act(r);
-      if (r.say) { setState('speaking', ''); window.BilloraNative.speak(r.say, lang); } else setState('idle', 'Tap to speak');
-    } catch (e) { $('#vms', el).textContent = e.message; setState('idle', 'Tap to speak'); }
+    onHeard = ask; box().innerHTML = '';
+    setState('thinking', T('Thinking…', 'யோசிக்கிறேன்…'));
+    let r;
+    try { r = await post('voice', { text, lang, page: hereFrom() }); }
+    catch (e) { $('#vms', el).textContent = e.message; return setState('idle'); }
+    if (!alive) return;
+    const missed = !!r.miss || r.do === 'none' || (r.do === 'bill' && !(r.lines || []).length);
+    fails = missed ? fails + 1 : 0;
+    if (missed && fails >= VOICE_FAILS_BEFORE_HELP) { fails = 0; return offerPractice(r.say); }
+    if (r.do === 'bill' && can('bills.create') && (r.lines || []).length) return confirmBill(r);
+    if (r.do === 'go') {
+      const h = VOICE_ROUTES[r.page];
+      if (h) return say(r.say || T('Opening.', 'திறக்கிறேன்.'), () => { close(); go(h); });
+      return say(T('That screen is on the website, not in the app.', 'அந்தப் பக்கம் வெப்சைட்டில் மட்டும் உள்ளது.'), listen);
+    }
+    if (r.customer_id && can('customers.view')) btn(T('Open customer', 'வாடிக்கையாளர் திற'), () => { close(); go('#/customer/' + r.customer_id); });
+    else if (r.supplier_id && (can('suppliers.view') || can('purchases.view'))) btn(T('Open supplier', 'சப்ளையர் திற'), () => { close(); go('#/supplier/' + r.supplier_id); });
+    else if (r.item_id && can('items.view')) btn(T('Open stock', 'ஸ்டாக் திற'), () => { close(); go('#/stock'); });
+    let tip = '';
+    if (missed && fails === VOICE_FAILS_BEFORE_HELP - 1) {
+      tip = ' ' + T('Tip: speak a little slowly, and say the product the way it is written in your stock.', 'குறிப்பு: கொஞ்சம் மெதுவாக, ஸ்டாக்கில் உள்ள பெயரைச் சொல்லுங்கள்.');
+      btn(T('Practice', 'பயிற்சி'), () => startPractice());
+    }
+    say((r.say || '') + tip, listen);
   };
+  // a spoken bill: read it back, open it only after "yes"
+  const confirmBill = r => {
+    const c = box(); c.innerHTML = '';
+    const card = document.createElement('div'); card.className = 'vm-card';
+    card.innerHTML = r.lines.map(l => `<div><b>${esc(qty(l.qty))} ×</b> ${esc(l.name || '')}${l.rate != null ? ' @ ₹' + esc(l.rate) : ''}</div>`).join('')
+      + (r.customer ? `<div class="m">${T('Customer', 'வாடிக்கையாளர்')}: ${esc(r.customer.name)}</div>` : '')
+      + (r.payment ? `<div class="m">${T('Payment', 'பணம்')}: ${esc(r.payment)}</div>` : '')
+      + ((r.missing || []).length ? `<div class="w">${T('Not found', 'கிடைக்கவில்லை')}: ${esc(r.missing.join(', '))}</div>` : '');
+    c.appendChild(card);
+    const make = () => {
+      voiceBill = { lines: r.lines, customer: r.customer, payment: r.payment };
+      say(T('Opening the bill.', 'பில் திறக்கிறேன்.'), () => { close(); go('#/bill/gst'); });
+    };
+    const again = () => { box().innerHTML = ''; say(T('Okay. Say the bill again.', 'சரி. பில்லை மீண்டும் சொல்லுங்கள்.'), () => listenFor(ask)); };
+    btn(T('Make bill', 'பில் போடு'), make, 'pri'); btn(T('Say again', 'மீண்டும் சொல்'), again);
+    say(`${r.say} ${T('Shall I make the bill? Say yes or no.', 'பில் போடவா? ஆமா அல்லது வேண்டாம் என்று சொல்லுங்கள்.')}`,
+        () => listenFor(yesNo(make, again, ask)));
+  };
+  const offerPractice = lastSay => {
+    box().innerHTML = '';
+    const no = () => { box().innerHTML = ''; say(T('Okay. Tap the ball and speak when you are ready.', 'சரி. தயாரானதும் பந்தைத் தட்டிப் பேசுங்கள்.')); onHeard = ask; };
+    btn(T('Start practice', 'பயிற்சி தொடங்கு'), () => startPractice(), 'pri'); btn(T('No thanks', 'வேண்டாம்'), no);
+    say(`${lastSay || ''} ${T('I am finding it hard to understand. Shall I teach you with a short practice? Say yes or no.', 'எனக்குப் புரிவது கடினமாக உள்ளது. ஒரு சிறிய பயிற்சி தரவா? ஆமா அல்லது வேண்டாம் என்று சொல்லுங்கள்.')}`,
+        () => listenFor(yesNo(() => startPractice(), no, ask)));
+  };
+
+  // ---- practice: lessons with this shop's own products, customers, suppliers (new picks every time)
+  const LESSONS = { all: ['All lessons', 'எல்லா பாடங்களும்'], bill: ['Billing', 'பில்'], page: ['Open a screen', 'பக்கம் திறக்க'],
+    party: ['Customers & suppliers', 'வாடிக்கையாளர் & சப்ளையர்'], stock: ['Stock & price', 'ஸ்டாக் & விலை'] };
+  const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const PAGES = [['open stock', 'ஸ்டாக் திற', 'items', 'items.view', 'Stock', 'ஸ்டாக்'], ['open purchases', 'கொள்முதல் திற', 'purchases', 'purchases.view', 'Purchases', 'கொள்முதல்'],
+    ['open customers', 'வாடிக்கையாளர் திற', 'customers', 'customers.view', 'Customers', 'வாடிக்கையாளர்'], ['open expenses', 'செலவு திற', 'expenses', 'expenses.view', 'Expenses', 'செலவு'],
+    ['open bills', 'பில்கள் திற', 'invoices', 'bills.view', 'Bills', 'பில்கள்'], ['open reminders', 'நினைவூட்டல் திற', 'reminders', 'reminders.view', 'Reminders', 'நினைவூட்டல்']];
+  const buildSteps = (ex, only) => {
+    const it = shuffle(ex.items || []), cu = shuffle(ex.customers || []), su = shuffle(ex.suppliers || []), out = [];
+    const want = k => only === 'all' || only === k;
+    const has = (r, item, qty) => (r.lines || []).some(l => l.id === item.id && (qty == null || +l.qty === qty));
+    if (want('bill') && can('bills.create') && it.length) {
+      const a = it[0], b = it[1 % it.length], c2 = it[2 % it.length], d = it[3 % it.length];
+      out.push({ title: T('Billing', 'பில்'), teach: T('To add a product to a bill, say the quantity first, then the product name.', 'பில்லில் பொருள் சேர்க்க, முதலில் எண்ணிக்கை, பிறகு பொருளின் பெயர் சொல்லுங்கள்.'),
+        line: `2 ${a.say}`, check: r => r.do === 'bill' && has(r, a, 2), want: `2 × ${a.name}` });
+      if (cu.length) {
+        const k = cu[0];
+        out.push({ title: T('Billing — customer and payment', 'பில் — வாடிக்கையாளர், பணம்'),
+          teach: T('Add the customer with the word "for", and say how they pay: cash, UPI or credit.', 'வாடிக்கையாளர் பெயருடன் "க்கு" சேர்த்து, முதலில் சொல்லுங்கள். கடைசியில் கேஷ், யுபிஐ அல்லது கடன் சொல்லுங்கள்.'),
+          line: T(`3 ${b.say} for ${k.say} cash`, `${k.say}க்கு 3 ${b.say} கேஷ்`),
+          check: r => r.do === 'bill' && has(r, b, 3) && r.customer && r.customer.id === k.id && r.payment === 'Cash', want: `3 × ${b.name} · ${k.name} · Cash` });
+      } else out.push({ title: T('Billing — payment', 'பில் — பணம்'), teach: T('Say how the customer pays at the end: cash, UPI or credit.', 'கடைசியில் கேஷ், யுபிஐ அல்லது கடன் சொல்லுங்கள்.'),
+          line: T(`3 ${b.say} UPI`, `3 ${b.say} யுபிஐ`), check: r => r.do === 'bill' && has(r, b, 3) && r.payment === 'UPI', want: `3 × ${b.name} · UPI` });
+      if (it.length > 2 && c2.id !== d.id) out.push({ title: T('Billing — two products', 'பில் — இரண்டு பொருட்கள்'),
+          teach: T('For more than one product, join them with "and".', 'ஒன்றுக்கு மேல் பொருட்களை "மற்றும்" சொல்லி இணையுங்கள்.'),
+          line: T(`1 ${c2.say} and 2 ${d.say}`, `1 ${c2.say} மற்றும் 2 ${d.say}`), check: r => r.do === 'bill' && has(r, c2) && has(r, d), want: `${c2.name} + ${d.name}` });
+    }
+    if (want('page')) {
+      shuffle(PAGES.filter(p => can(p[3]))).slice(0, 2).forEach((p, i) => out.push({ title: T('Open a screen', 'பக்கம் திறக்க'),
+        teach: i ? T('One more screen.', 'இன்னொரு பக்கம்.') : T('To open a screen, say "open" and the screen name.', 'ஒரு பக்கத்தைத் திறக்க, பக்கத்தின் பெயருடன் "திற" சொல்லுங்கள்.'),
+        line: T(p[0], p[1]), check: r => r.do === 'go' && r.page === p[2], want: T(p[4], p[5]), good: T(`Correct! That opens ${p[4]}.`, `சரி! அது ${p[5]} பக்கத்தைத் திறக்கும்.`) }));
+    }
+    if (want('party')) {
+      if (cu.length && can('customers.view')) { const k = cu[1 % cu.length];
+        out.push({ title: T('Customer balance', 'வாடிக்கையாளர் பாக்கி'), teach: T('To know what a customer owes, say their name and "balance".', 'வாடிக்கையாளர் எவ்வளவு தர வேண்டும் என்று அறிய, பெயருடன் "பாக்கி" சொல்லுங்கள்.'),
+          line: T(`${k.say} balance`, `${k.say} பாக்கி`), check: r => r.customer_id === k.id, want: k.name }); }
+      if (su.length) { const s = su[0];
+        out.push({ title: T('Supplier balance', 'சப்ளையர் பாக்கி'), teach: T('For a supplier, say "supplier", the name, and "balance".', 'சப்ளையருக்கு, "சப்ளையர்", பெயர், பிறகு "பாக்கி" சொல்லுங்கள்.'),
+          line: T(`supplier ${s.say} balance`, `சப்ளையர் ${s.say} பாக்கி`), check: r => r.supplier_id === s.id, want: s.name }); }
+    }
+    if (want('stock')) {
+      if (it.length) { const a = it[it.length > 4 ? 4 : 0], b = it[it.length > 5 ? 5 : it.length - 1];
+        out.push({ title: T('Stock', 'ஸ்டாக்'), teach: T('To check stock, say the product and "stock".', 'கையிருப்பு அறிய, பொருளின் பெயருடன் "ஸ்டாக்" சொல்லுங்கள்.'),
+          line: T(`${a.say} stock`, `${a.say} ஸ்டாக்`), check: r => r.item_id === a.id && /stock|கையிருப்பு/i.test(r.say || ''), want: a.name });
+        out.push({ title: T('Price', 'விலை'), teach: T('To check a price, say the product and "price".', 'விலை அறிய, பொருளின் பெயருடன் "விலை" சொல்லுங்கள்.'),
+          line: T(`${b.say} price`, `${b.say} விலை`), check: r => r.item_id === b.id && !/stock|கையிருப்பு/i.test(r.say || ''), want: b.name }); }
+      out.push({ title: T("Today's sales", 'இன்றைய விற்பனை'), teach: T("To hear today's sales, say: today's sales.", 'இன்றைய விற்பனையை அறிய, "இன்றைய விற்பனை" என்று சொல்லுங்கள்.'),
+        line: T("today's sales", 'இன்றைய விற்பனை'), check: r => r.do === 'answer' && !r.miss && /sales|விற்பனை/i.test(r.say || ''), want: T("today's sales", 'இன்றைய விற்பனை') });
+    }
+    return out;
+  };
+  const lessonMenu = () => {
+    P = null; onHeard = null; clearTimers(); try { window.BilloraNative.stopListening(); window.BilloraNative.stopSpeaking(); } catch (e) {}
+    box().innerHTML = ''; $('#vmh', el).textContent = T('Practice', 'பயிற்சி'); $('#vmhint', el).hidden = true;
+    Object.entries(LESSONS).forEach(([k, l]) => btn(T(l[0], l[1]), () => startPractice(k), k === 'all' ? 'pri' : ''));
+    btn(T('Back', 'பின்செல்'), () => { normal(); $('#vmh', el).textContent = ''; say(T('Tap the ball and speak.', 'பந்தைத் தட்டிப் பேசுங்கள்.')); });
+    say(T('Choose a lesson. All lessons is best the first time.', 'ஒரு பாடத்தைத் தேர்ந்தெடுங்கள். முதல் முறை எல்லா பாடங்களும் சிறந்தது.'));
+  };
+  const startPractice = async (only = 'all') => {
+    clearTimers(); try { window.BilloraNative.stopListening(); window.BilloraNative.stopSpeaking(); } catch (e) {}
+    onHeard = null; box().innerHTML = ''; $('#vmhint', el).hidden = true; fails = 0;
+    setState('thinking', T('Getting your practice ready…', 'பயிற்சி தயாராகிறது…'));
+    let ex;
+    try { ex = await api('voice_practice'); } catch (e) { $('#vms', el).textContent = e.message; return setState('idle'); }
+    if (!alive) return;
+    const steps = buildSteps(ex, only);
+    if (!steps.length) { normal(); return say(T('There are no products or customers to practise with yet. Add some first.', 'பயிற்சிக்கு பொருட்களோ வாடிக்கையாளர்களோ இல்லை. முதலில் சேர்க்கவும்.')); }
+    P = { ex, only, steps, i: 0, tries: 0, silent: 0, right: 0 };
+    say(T(`A short practice: ${steps.length} things to say. I will tell you a sentence; after I finish, say it back to me. Nothing is saved and no screen opens.`,
+          `சிறிய பயிற்சி: ${steps.length} வாக்கியங்கள். நான் ஒரு வாக்கியம் சொல்வேன்; நான் முடித்த பின் அதைத் திரும்பச் சொல்லுங்கள். எதுவும் சேமிக்கப்படாது.`), runStep);
+  };
+  const stepCard = s => {
+    box().innerHTML = '';
+    const card = document.createElement('div'); card.className = 'vm-card practice';
+    card.innerHTML = `<div class="m">${T('Say', 'சொல்லுங்கள்')}:</div><div class="line">“${esc(s.line)}”</div>`
+      + (P.tries ? `<div class="m">${T('Try', 'முயற்சி')} ${P.tries + 1} / 3</div>` : '');
+    box().appendChild(card);
+    btn(T('Hear again', 'மீண்டும் கேள்'), () => say(`${T('Say:', 'சொல்லுங்கள்:')} ${s.line}`, () => listenFor(tryStep), s.teach));
+    btn(T('Skip', 'தவிர்'), nextStep); btn(T('Stop practice', 'பயிற்சி நிறுத்து'), finishPractice);
+  };
+  const runStep = () => {
+    if (!P) return;
+    const s = P.steps[P.i]; P.tries = 0; P.silent = 0;
+    $('#vmh', el).textContent = `${T('Lesson', 'பாடம்')} ${P.i + 1} / ${P.steps.length} · ${s.title}`;
+    stepCard(s);
+    say(`${s.teach} ${T('Now say:', 'இப்போது சொல்லுங்கள்:')} ${s.line}`, () => listenFor(tryStep), s.teach);
+  };
+  const tryStep = async text => {
+    if (!P) return;
+    const s = P.steps[P.i];
+    if (!text) {   // nothing heard: after twice, wait for a tap instead of asking again and again
+      if (++P.silent >= 2) { $('#vms', el).textContent = T('I could not hear you. Tap the ball, then say:', 'கேட்கவில்லை. பந்தைத் தட்டி, சொல்லுங்கள்:') + ' ' + s.line; onHeard = tryStep; return setState('idle'); }
+      return say(`${T('I did not hear anything. Say:', 'எதுவும் கேட்கவில்லை. சொல்லுங்கள்:')} ${s.line}`, () => listenFor(tryStep));
+    }
+    P.silent = 0;
+    setState('thinking', T('Checking…', 'சரிபார்க்கிறேன்…'));
+    let r;
+    try { r = await post('voice', { text, lang, page: 'practice' }); } catch (e) { $('#vms', el).textContent = e.message; onHeard = tryStep; return setState('idle'); }
+    if (!alive || !P) return;
+    if (s.check(r)) {
+      P.right++;
+      const praise = shuffle([T('Correct!', 'சரி!'), T('Well done!', 'அருமை!'), T('Perfect!', 'மிகச் சரி!')])[0];
+      return say(s.good || `${praise} ${r.say || ''}`, nextStep);
+    }
+    P.tries++;
+    const got = r.say ? T('I understood: ', 'நான் புரிந்தது: ') + r.say + '. ' : '';
+    if (P.tries >= 3) return say(`${got}${T("No problem, let's go to the next one. You can practise this again later.", 'பரவாயில்லை, அடுத்ததுக்குப் போவோம். பிறகு மீண்டும் பயிற்சி செய்யலாம்.')}`, nextStep);
+    stepCard(s);
+    const hint = P.tries === 2 ? T(' Speak slowly and clearly, a little closer to the phone.', ' மெதுவாக, தெளிவாக, போனுக்கு அருகில் பேசுங்கள்.') : '';
+    say(`${got}${T('Not quite. I was expecting', 'சரியாக இல்லை. எதிர்பார்த்தது')} ${s.want}.${hint} ${T('Say it again:', 'மீண்டும் சொல்லுங்கள்:')} ${s.line}`, () => listenFor(tryStep),
+        `${got}${T('Expected', 'எதிர்பார்த்தது')}: ${s.want}`);
+  };
+  const nextStep = () => { if (!P) return; P.i++; if (P.i >= P.steps.length) finishPractice(); else runStep(); };
+  const finishPractice = () => {
+    if (!P) return;
+    const { right, steps, only } = P, n = Math.min(steps.length, P.i), weak = right < Math.ceil(steps.length * 0.6);
+    store.set('voiceTrained', 1);
+    if (n < steps.length) {   // stopped halfway: no score, no nagging
+      normal(); $('#vmh', el).textContent = '';
+      return say(T('Practice stopped. Tap Practice at the top whenever you want to continue.', 'பயிற்சி நிறுத்தப்பட்டது. மேலே உள்ள பயிற்சியைத் தட்டி எப்போது வேண்டுமானாலும் தொடரலாம்.'));
+    }
+    P = null; onHeard = null; box().innerHTML = ''; $('#vmh', el).textContent = T('Practice done', 'பயிற்சி முடிந்தது');
+    const again = () => startPractice(only), use = () => { normal(); $('#vmh', el).textContent = ''; say(T('Great. Tap the ball and speak whenever you are ready.', 'நல்லது. தயாரானதும் பந்தைத் தட்டிப் பேசுங்கள்.')); };
+    btn(T('Practice again', 'மீண்டும் பயிற்சி'), again, weak ? 'pri' : ''); btn(T('Start using voice', 'பயன்படுத்தத் தொடங்கு'), use, weak ? '' : 'pri');
+    const score = n ? T(`You got ${right} of ${steps.length} right.`, `${steps.length}-இல் ${right} சரி.`) : '';
+    if (weak) say(`${score} ${T('Shall we practise once more with different products and customers? Say yes or no.', 'வேறு பொருட்கள், வாடிக்கையாளர்களுடன் மீண்டும் பயிற்சி செய்யலாமா? ஆமா அல்லது வேண்டாம் சொல்லுங்கள்.')}`,
+                  () => listenFor(yesNo(again, use, t => { normal(); ask(t); })));
+    else say(`${score} ${T('You are ready. Tap the ball and speak whenever you want.', 'நீங்கள் தயார். எப்போது வேண்டுமானாலும் பந்தைத் தட்டிப் பேசுங்கள்.')}`, () => { normal(); });
+  };
+
+  // ---- the phone's events
   window.voiceEvent = ev => {
     if (!alive || !ev) return;
     if (ev.type === 'level') level = ev.v;
-    else if (ev.type === 'partial') { heard = ev.text || heard; $('#vmh', el).textContent = heard; }
+    else if (ev.type === 'partial') { heard = ev.text || heard; if (!P) $('#vmh', el).textContent = heard; else $('#vms', el).textContent = '“' + heard + '”'; }
     else if (ev.type === 'end') level = 0;
-    else if (ev.type === 'final') { level = 0; heard = ev.text || heard; $('#vmh', el).textContent = heard; if (heard) ask(heard); else setState('idle', 'Tap to speak'); }
+    else if ((ev.type === 'final' || ev.type === 'error') && state !== 'listening') level = 0;   // late news after it stopped listening: ignore
+    else if (ev.type === 'final' || (ev.type === 'error' && ev.code === 'nomatch' && heard)) {
+      level = 0; heard = ev.text || heard;
+      if (!P) $('#vmh', el).textContent = heard;
+      const fn = onHeard || ask;
+      if (heard) fn(heard); else if (P) tryStep(''); else setState('idle');
+    }
     else if (ev.type === 'error') {
       level = 0;
-      if (heard && ev.code === 'nomatch') return ask(heard);
-      setState('idle', ev.code === 'nomatch' ? (lang === 'ta-IN' ? 'கேட்கவில்லை — மீண்டும் தட்டுங்கள்' : 'Didn\'t hear that — tap to speak') : ev.code === 'network' ? 'No internet for speech — check the connection' : ev.message || 'Tap to speak');
+      if (ev.code === 'nomatch' && onHeard === tryStep) return tryStep('');
+      setState('idle', ev.code === 'nomatch' ? T('Didn\'t hear that — tap to speak', 'கேட்கவில்லை — மீண்டும் தட்டுங்கள்') : ev.code === 'network' ? 'No internet for speech — check the connection' : ev.message || idleText());
     }
-    else if (ev.type === 'spoken') { if (state === 'speaking') { setState('idle', 'Tap to speak'); if (autoAgain && alive) setTimeout(listen, 400); } }
+    else if (ev.type === 'spoken') doneSaying();
   };
-  cv.onclick = () => { if (state === 'listening') { window.BilloraNative.stopListening(); setState('idle', 'Tap to speak'); } else listen(); };
+  cv.onclick = () => {
+    if (state === 'speaking') { try { window.BilloraNative.stopSpeaking(); } catch (e) {} clearTimers(); const next = afterSay; afterSay = null; setState('idle'); if (next) next(); else listen(); }
+    else if (state === 'listening') { window.BilloraNative.stopListening(); setState('idle'); }
+    else if (state === 'idle') { if (!onHeard) onHeard = ask; listen(); }
+  };
   $('#vmst', el).onclick = cv.onclick;
   $('#vmx', el).onclick = close;
-  $('#vml', el).onclick = () => { lang = lang === 'ta-IN' ? 'en-IN' : 'ta-IN'; store.set('voiceLang', lang); $('#vml', el).textContent = lang === 'ta-IN' ? 'தமிழ்' : 'English'; if (state === 'listening') listen(); };
-  listen();
+  $('#vmp', el).onclick = e => { e.stopPropagation(); lessonMenu(); };
+  $('#vmr', el).onclick = e => {
+    e.stopPropagation();
+    const i = rates.findIndex(q => q[0] === store.get('voiceRate', 0.85)), x = rates[(i + 1) % rates.length];
+    store.set('voiceRate', x[0]); window.BilloraNative.setSpeechRate(x[0]); rateLabel();
+    say(T('This is how fast I will talk.', 'நான் இந்த வேகத்தில் பேசுவேன்.'));
+  };
+  $('#vml', el).onclick = e => {
+    e.stopPropagation();
+    lang = lang === 'ta-IN' ? 'en-IN' : 'ta-IN'; store.set('voiceLang', lang); $('#vml', el).textContent = lang === 'ta-IN' ? 'தமிழ்' : 'English'; rateLabel();
+    $('#vmp', el).textContent = T('Practice', 'பயிற்சி');
+    if (P) { P.steps = buildSteps(P.ex, P.only); P.i = Math.min(P.i, P.steps.length - 1); runStep(); }
+    else if (state === 'listening') listen();
+  };
+  $('#vmp', el).textContent = T('Practice', 'பயிற்சி');
+  // first time: teach before anything else
+  if (!store.get('voiceTrained', 0)) {
+    $('#vmhint', el).hidden = true;
+    const skip = () => { store.set('voiceTrained', 1); normal(); say(T('Okay. Tap the ball and speak.', 'சரி. பந்தைத் தட்டிப் பேசுங்கள்.')); };
+    btn(T('Start practice', 'பயிற்சி தொடங்கு'), () => startPractice(), 'pri'); btn(T('Skip', 'தவிர்'), skip);
+    say(T('Welcome to the voice assistant. Before you start, a two minute practice with your own products and customers helps a lot. Shall we start? Say yes or no.',
+          'குரல் உதவியாளருக்கு வரவேற்பு. தொடங்கும் முன், உங்கள் பொருட்கள், வாடிக்கையாளர்களுடன் இரண்டு நிமிட பயிற்சி உதவும். தொடங்கலாமா? ஆமா அல்லது வேண்டாம் சொல்லுங்கள்.'),
+        () => listenFor(yesNo(() => startPractice(), skip, t => { store.set('voiceTrained', 1); normal(); ask(t); })),
+        T('New here? A short practice teaches you what to say — with your own products and customers.', 'புதியவரா? உங்கள் பொருட்களுடன் ஒரு சிறிய பயிற்சி.'));
+  } else { onHeard = ask; listen(); }
 }
 
 
