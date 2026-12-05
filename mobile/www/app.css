@@ -444,3 +444,9 @@ html.dark .dupl { color: var(--warn); }
 .pview img { max-width: 100%; max-height: 72vh; object-fit: contain; border-radius: 8px; background: #fff; }
 .pview .pv-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .pview .pv-btns .btn { width: auto; padding: 10px 16px; }
+/* purchase line: tap the amount to type the amount on the bill (the rate follows) */
+.row .amt { all: unset; display: block; text-align: right; cursor: pointer; border-bottom: 1px dashed var(--muted); }
+/* scanned bill: this bill + old balance (O/B) on the bill, compared with the books */
+.obbox { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); }
+.obbox .kv { padding: 3px 0; }
+.obbox .btn { width: 100%; }

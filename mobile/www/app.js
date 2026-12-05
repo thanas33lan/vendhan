@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.24.0';
+const APP_VERSION = '1.25.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -3121,7 +3121,20 @@ routes.buy = async (supArg, editId) => {
         ${P.todo.map((u, i) => `<div class="todo"><div class="grow"><div class="t">${esc(u.bill_name || u.name)}</div><div class="d">${qty(u.qty)} × ${inr2(u.rate)} + GST ${+u.gst}%</div></div>
           <button class="btn light sm" data-tpick="${i}">Pick</button>${can('items.create') ? `<button class="btn light sm" data-tnew="${i}">New</button>` : ''}<button class="icon-btn" data-tskip="${i}" aria-label="Skip">${ic('close')}</button></div>`).join('')}` : ''}
       ${diff !== null && P.lines.length && !P.todo.length ? `<p class="small ${Math.abs(diff) > 1 ? 'due' : 'muted'}" style="margin:8px 0 0">Bill total ${inr2(R.bill_total)} · ${Math.abs(diff) > 1 ? 'differs by ' + inr2(Math.abs(diff)) + ' — check the rates and GST' : 'matches ✓'}</p>` : ''}
+      ${R.old_balance ? obBlock(t) : ''}
       ${(R.notes || []).length ? `<p class="small muted" style="margin:8px 0 0">${R.notes.map(esc).join(' · ')}</p>` : ''}</div>`;
+  };
+  const obBlock = t => {   // the bill: this bill + old balance (O/B) = what the supplier says we owe; our books before this bill
+    const bill = R.bill_total !== null ? R.bill_total : t.total, ob = P.ob, diff = ob ? Math.round((R.old_balance - ob.balance) * 100) / 100 : 0;
+    return `<div class="obbox"><div class="kv"><span>This bill</span><span>${inr2(bill)}</span></div>
+      <div class="kv"><span>Old balance on the bill (O/B)</span><span>${inr2(R.old_balance)}</span></div>
+      <div class="kv total"><span>Total on the bill</span><span>${inr2(bill + R.old_balance)}</span></div>
+      ${!P.sup ? '<p class="small muted" style="margin:6px 0 0">Choose the supplier to compare the old balance with your books.</p>'
+        : !ob ? '<p class="small muted" style="margin:6px 0 0"><span class="spin sm"></span> Checking your books…</p>'
+        : Math.abs(diff) <= 1 ? `<p class="small adv" style="margin:6px 0 0">${ic('check', 'sm')} Matches your books: you owed ${esc(P.sup.name)} ${inr2(ob.balance)} before this bill.</p>`
+        : `<p class="small due" style="margin:6px 0 0">${ic('alert', 'sm')} Your books say ${inr2(ob.balance)} before this bill — the bill says ${inr2(R.old_balance)} (${diff > 0 ? 'more' : 'less'} by ${inr2(Math.abs(diff))}).</p>
+          ${ob.can_set ? `<button class="btn light" id="obset" style="margin-top:6px">${ic('check')}Set the old balance to ${inr2(R.old_balance)}</button>
+          <p class="small muted" style="margin:4px 0 0">Changes ${esc(P.sup.name)}'s opening balance so the balance before this bill is ${inr2(R.old_balance)}. After saving this purchase you will owe ${inr2(R.old_balance + t.total)}.</p>` : ''}`}</div>`;
   };
   const draw = () => {
     const t = totals();
@@ -3133,7 +3146,7 @@ routes.buy = async (supArg, editId) => {
       <div class="list" id="lines">${P.lines.map((l, i) => `<div class="row bl"><button data-edit="${i}" style="all:unset;flex:1;min-width:0">
           <div class="t" style="white-space:normal">${esc(l.name)}</div>
           <div class="d">${inr2(l.rate)} + GST ${+l.gst}%${l.free ? ' · ' + qty(l.free) + ' free' : ''}${l.warn && l.warn.length ? ' · <span class="due">check</span>' : ''}</div></button>
-          <span class="right"><div class="b num">${inr2(l.qty * l.rate * (1 + l.gst / 100))}</div>
+          <span class="right"><button class="b num amt" data-amt="${i}" aria-label="Change the amount">${inr2(l.qty * l.rate * (1 + l.gst / 100))}</button>
           <div class="step"><button data-dec="${i}" aria-label="Less">${ic(l.qty <= 1 ? 'trash' : 'minus')}</button><input class="num" data-pq="${i}" inputmode="decimal" value="${qty(l.qty)}" aria-label="Quantity"><button data-inc="${i}" aria-label="More">${ic('plus')}</button></div></span></div>`).join('')
         || '<div class="empty">No products yet</div>'}</div>
       <button class="btn light" id="addp">${ic('plus')}Add product</button>
@@ -3156,7 +3169,17 @@ routes.buy = async (supArg, editId) => {
       q.onchange = () => { const v = parseFloat(q.value), l = P.lines[+q.dataset.pq]; if (v > 0) l.qty = Math.round(v * 1000) / 1000; else toast('Quantity must be more than 0 · use − to remove'); draw(); };
     });
     main.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editLine(+b.dataset.edit));
+    main.querySelectorAll('[data-amt]').forEach(b => b.onclick = () => editLine(+b.dataset.amt, 'amount'));
     wireChips(main, (k, v) => { if (k === 'mode') P.mode = v; });
+    if (R && R.old_balance && P.sup && P.obFor !== P.sup.id) {   // what we owe this supplier now, to compare with the bill's old balance
+      P.obFor = P.sup.id; P.ob = null;
+      api('supplier_ob', { id: P.sup.id }).then(x => { P.ob = x; draw(); }).catch(() => {});
+    }
+    const obs = $('#obset'); if (obs) obs.onclick = async () => {
+      busy(obs, true, 'Saving…');
+      try { P.ob = await post('supplier_ob', { id: P.sup.id, amount: R.old_balance, set: 1 }); toast('Old balance set to ' + inr2(R.old_balance)); draw(); }
+      catch (e) { toast(e.message); busy(obs, false); }
+    };
     const pd = $('#paid'); if (pd) pd.oninput = () => { P.paid = pd.value; };
     const sv = $('#save'); if (sv) sv.onclick = save;
     if (R) {
@@ -3245,20 +3268,37 @@ routes.buy = async (supArg, editId) => {
     $('#pq', card).oninput = debounce(e => load(e.target.value.trim()));
     load('');
   }
-  function editLine(i) {
+  function editLine(i, focus) {   // focus 'amount': came from tapping the line's amount — type the amount on the bill, the rate follows
     const l = P.lines[i];
+    const amt = x => Math.round(x.qty * x.rate * (1 + x.gst / 100) * 100) / 100;
     const card = sheet(`<h3>${esc(l.name)}</h3><form>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-        <label class="field"><span>Quantity</span><input name="qty" inputmode="decimal" value="${qty(l.qty)}" required></label>
-        <label class="field"><span>Free (no charge)</span><input name="free" inputmode="decimal" value="${l.free || ''}" placeholder="0"></label></div>
+        <label class="field"><span>Quantity</span><input name="qty" inputmode="decimal" value="${qty(l.qty)}" required data-nofocus="1"></label>
+        <label class="field"><span>Free (no charge)</span><input name="free" inputmode="decimal" value="${l.free || ''}" placeholder="0" data-nofocus="1"></label></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-        <label class="field"><span>Rate before GST</span><input name="rate" inputmode="decimal" value="${l.rate || ''}" required></label>
+        <label class="field"><span>Rate before GST</span><input name="rate" inputmode="decimal" value="${l.rate || ''}" required data-nofocus="1"></label>
         <div class="field"><span>GST</span><select name="gst">${[0, 0.25, 3, 5, 12, 18, 28].map(g => `<option value="${g}" ${+l.gst === g ? 'selected' : ''}>${g}%</option>`).join('')}</select></div></div>
+      <label class="field"><span>Amount with GST (as on the bill)</span><input name="amount" inputmode="decimal" value="${l.rate ? amt(l) : ''}" data-nofocus="1"></label>
+      <p class="small muted" id="amh" style="margin:-4px 0 10px">Type the amount and the rate is worked out. Bill without GST (estimate)? Choose GST 0%.</p>
       <button class="btn" type="submit">Update</button>
       <button class="btn light" type="button" id="rm" style="margin-top:8px">${ic('trash')}Remove</button></form>`);
-    const f = $('form', card);
+    const f = $('form', card), num = el => parseFloat(el.value);
+    const fromAmount = () => {   // amount → rate (2 decimals, as stored), for the quantity and GST chosen
+      const a = num(f.amount), q2 = num(f.qty), g = parseFloat(f.gst.value) || 0;
+      if (!(a >= 0) || !(q2 > 0)) return;
+      const rt = Math.round(a / q2 / (1 + g / 100) * 100) / 100, back = amt({ qty: q2, rate: rt, gst: g });
+      f.rate.value = rt;
+      $('#amh', card).textContent = inr2(rt) + ' each before GST' + (Math.abs(back - a) >= 0.01 ? ' · comes to ' + inr2(back) + ' after rounding the rate' : '');
+    };
+    const fromRate = () => { const q2 = num(f.qty), rt = num(f.rate); if (q2 > 0 && rt >= 0) f.amount.value = amt({ qty: q2, rate: rt, gst: parseFloat(f.gst.value) || 0 }); };
+    let last = focus === 'amount' ? 'amount' : 'rate';   // which one the person typed: changing qty / GST keeps that one
+    f.amount.oninput = () => { last = 'amount'; fromAmount(); };
+    f.rate.oninput = () => { last = 'rate'; fromRate(); };
+    f.qty.oninput = f.gst.onchange = () => (last === 'amount' ? fromAmount() : fromRate());
+    setTimeout(() => { const el = focus === 'amount' ? f.amount : f.qty; el.focus(); el.select(); }, 250);
     f.onsubmit = async e => {
       e.preventDefault();
+      if (last === 'amount') fromAmount();
       const q2 = parseFloat(f.qty.value), rt = parseFloat(f.rate.value);
       if (!(q2 > 0) || !(rt >= 0)) { toast('Enter the quantity and rate'); return; }
       Object.assign(l, { qty: q2, rate: rt, free: Math.max(0, parseFloat(f.free.value) || 0), gst: parseFloat(f.gst.value) || 0 });

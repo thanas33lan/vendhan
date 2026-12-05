@@ -199,6 +199,21 @@ test('round-off folded into other charges with a note', function () {
     eq($d['other_total'], 49.6);
     ok(str_contains(implode(' ', $d['questions']), 'Round-off'));
 });
+test('hand-written estimate: old balance (O/B) kept out of this bill\'s total; GST 0 amounts stay as written', function () {
+    $L = fn($n, $q, $a) => ['description' => $n, 'qty' => $q, 'unit_rate' => $a / $q, 'gst_rate' => 0, 'taxable_amount' => $a, 'line_total' => $a, 'confidence' => 'medium'];
+    $lines = [$L('20/40 350ML', 20, 1300), $L('20/40 1/2 LT', 20, 1840), $L('20/40 1 LT POT', 5, 875), $L('90 GEAR 1 LT', 5, 925),
+              $L('90 GEAR 1/2 LT', 5, 475), $L('2T 1 LT CAN', 5, 950), $L('LOOSE OIL', 50, 7750)];
+    $d = bill_normalize(['readable' => true, 'lines' => $lines, 'bill_total' => 112115, 'old_balance' => 98000]);
+    eq($d['old_balance'], 98000.0); eq($d['bill_total'], 14115.0, 'total read with the O/B in it: O/B taken out');
+    eq($d['lines'][0]['rate'], 65.0); eq($d['lines'][0]['gst'], 0.0); eq($d['lines'][6]['qty'], 50.0);
+    $d = bill_normalize(['readable' => true, 'lines' => $lines, 'bill_total' => 14115, 'old_balance' => 98000]);
+    eq($d['bill_total'], 14115.0, 'total already without the O/B: unchanged');
+    $d = bill_normalize(['readable' => true, 'lines' => $lines, 'bill_total' => 14115, 'old_balance' => 0]);
+    eq($d['old_balance'], null, 'zero = no old balance');
+    $schema = json_encode(bill_extraction_schema());
+    ok(str_contains($schema, 'old_balance'), 'schema asks for it');
+    ok(substr_count($schema, '["number","null"]') <= 16, 'at most 16 nullable fields');
+});
 test('extraction errors propagate as BillExtractError', function () {
     $d = new_draft();
     throws(BillExtractError::class, fn() => bill_extract(bill_image_path($d['image_file']), fn() => throw new BillExtractError('network down')), 'network');

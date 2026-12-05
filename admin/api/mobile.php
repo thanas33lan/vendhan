@@ -1252,7 +1252,20 @@ try {
         out(['ok' => true, 'draft_id' => $draftId, 'supplier' => $sup ? ['id' => (int) $sup['id'], 'name' => $sup['name']] : null,
              'new_supplier' => $f['new_supplier'], 'bill_no' => $f['bill_no'], 'bill_date' => $date, 'lines' => $lines,
              'bill_total' => $f['bill_total'] !== null ? fnum($f['bill_total']) : null, 'other_charges' => fnum($f['other_charges']),
+             'old_balance' => isset($data['old_balance']) && $data['old_balance'] !== null ? fnum($data['old_balance']) : null,   // app 1.25+: O/B written on the bill
              'duplicate' => $dup ? (int) $dup['id'] : null, 'notes' => array_slice((array) ($data['notes'] ?? []), 0, 5)]);
+
+    case 'supplier_ob':   // app 1.25+: what we owe a supplier now; set=1: make it the old balance written on their bill (changes the opening balance)
+        if (!can('suppliers.view') && !can('purchases.create')) mobile_need('suppliers.view');
+        $sid = (int) in('id');
+        if (!scalar("SELECT 1 FROM suppliers WHERE id = ?", [$sid]) || !party_allowed('supplier', $sid)) fail('Supplier not found.', 404);
+        if (in('set')) {
+            mobile_need('suppliers.edit');
+            $want = round(num(in('amount')), 2);
+            $delta = round($want - supplier_balance($sid), 2);
+            if (abs($delta) >= 0.01) q("UPDATE suppliers SET opening_balance = opening_balance + ? WHERE id = ?", [$delta, $sid]);
+        }
+        out(['ok' => true, 'balance' => fnum(supplier_balance($sid)), 'can_set' => can('suppliers.edit')]);
 
     case 'photo_read':   // app 1.22+: a photo → the New supplier / customer / product form filled in (nothing saved here) — Enterprise / Premium
         require_once APP_ROOT . '/includes/photo_read.php';

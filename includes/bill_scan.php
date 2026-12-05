@@ -267,7 +267,7 @@ function purchase_remove_bill(int $purchaseId): bool
 function bill_extraction_schema(): array
 {
     // The API allows at most 16 nullable (union-typed) fields in a schema: text uses "" for "not on the bill"
-    // (bill_str() reads "" as missing), only the numbers keep null — 14 of them.
+    // (bill_str() reads "" as missing), only the numbers keep null — 15 of them.
     $str = ['type' => 'string'];
     $numN = ['type' => ['number', 'null']];
     $conf = ['type' => 'string', 'enum' => ['high', 'medium', 'low']];
@@ -275,7 +275,7 @@ function bill_extraction_schema(): array
         'type' => 'object',
         'additionalProperties' => false,
         'required' => ['readable', 'problem', 'supplier', 'bill_no', 'bill_date', 'lines', 'subtotal',
-            'cgst', 'sgst', 'igst', 'tax_total', 'other_charges', 'round_off', 'bill_total', 'confidence', 'notes'],
+            'cgst', 'sgst', 'igst', 'tax_total', 'other_charges', 'round_off', 'bill_total', 'old_balance', 'confidence', 'notes'],
         'properties' => [
             'readable' => ['type' => 'boolean', 'description' => 'false if this is not a supplier bill/invoice or is too blurred/dark/cut off to read'],
             'problem'  => $str + ['description' => 'Short reason when readable is false, else ""'],
@@ -312,7 +312,8 @@ function bill_extraction_schema(): array
             'tax_total'     => $numN,
             'other_charges' => $numN + ['description' => 'Freight, packing etc. (not round-off)'],
             'round_off'     => $numN,
-            'bill_total'    => $numN + ['description' => 'Grand total / net amount payable'],
+            'bill_total'    => $numN + ['description' => 'Total of THIS bill\'s goods (after GST, round-off) — never including an old / previous balance'],
+            'old_balance'   => $numN + ['description' => 'Old / previous / opening balance carried forward and written on the bill (O/B, Old Bal, Prev. Bal, B/F), else null'],
             'confidence' => [
                 'type' => 'object', 'additionalProperties' => false,
                 'required' => ['supplier', 'bill_no', 'bill_date', 'totals'],
@@ -332,6 +333,8 @@ This is a photo (or PDF) of a supplier's purchase bill (tax invoice) for an Indi
 - Dates are day-first on Indian bills (05/11/26 = 5 November 2026). Return YYYY-MM-DD.
 - GSTIN is 15 characters. Supplier = the seller who issued the bill, not the buyer ("Bill to"/"Consignee").
 - Include every product line; skip sub-total, tax and total rows. Use "medium" or "low" confidence for any line where you had to interpret smudged or ambiguous text, and say why in "note".
+- Hand-written bills and estimates: when the bill shows no GST at all (no GST %, no CGST/SGST/IGST, often titled "Estimate"), the amount written on each line is the final amount: put it in both taxable_amount and line_total, set gst_rate to 0, and unit_rate = amount ÷ qty. Read quantities with their unit carefully ("50 Lt" is 50, not 504).
+- Old balance: many bills add the supplier's previous balance below this bill's total (O/B, Old Bal, Prev. Bal, B/F) and then show the sum. Put that previous balance in old_balance and keep it OUT of bill_total: bill_total is only this bill's goods.
 - If this is not a bill, or it is too blurred, dark or cut off to read, set readable=false and explain in "problem".
 TXT;
 
@@ -466,6 +469,7 @@ function bill_normalize(array $raw): array
         'other_charges' => bill_num($raw['other_charges'] ?? null),
         'round_off' => bill_num($raw['round_off'] ?? null),
         'bill_total' => bill_num($raw['bill_total'] ?? null),
+        'old_balance' => bill_num($raw['old_balance'] ?? null),
         'confidence' => ['supplier' => $c('supplier'), 'bill_no' => $c('bill_no'), 'bill_date' => $c('bill_date'), 'totals' => $c('totals')],
         'notes' => array_values(array_filter(array_map(fn($n) => bill_str($n, 300), (array) ($raw['notes'] ?? [])))),
         'lines' => [],
@@ -508,6 +512,14 @@ function bill_normalize(array $raw): array
             'flags' => $flags,
             'note' => bill_str($l['note'] ?? null, 300),
         ];
+    }
+
+    // The old balance must not be in this bill's total: when the total is the lines + the old balance, take it out.
+    if ($d['old_balance'] !== null && abs($d['old_balance']) < 0.005) $d['old_balance'] = null;
+    if ($d['old_balance'] !== null && $d['bill_total'] !== null && $d['lines']) {
+        $lineSum = 0.0;
+        foreach ($d['lines'] as $l) $lineSum += $l['line_total'] ?? ($l['taxable'] !== null ? $l['taxable'] * (1 + $l['gst'] / 100) : $l['qty'] * $l['rate'] * (1 + $l['gst'] / 100));
+        if (abs($d['bill_total'] - $d['old_balance'] - $lineSum) <= max(2, $lineSum * 0.01)) $d['bill_total'] = round($d['bill_total'] - $d['old_balance'], 2);
     }
 
     // Round-off is folded into "Other charges" because purchases have no round-off column.
