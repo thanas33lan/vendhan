@@ -1,0 +1,214 @@
+<?php
+/**
+ * Product photos (up to ITEM_PHOTOS_MAX per product), shown and managed on the product page (admin/items/edit.php,
+ * product.php) and saved from the app (New product → Fill from a photo keeps the label photo).
+ * Table item_images (made by V050, kept when the online shop was taken out). Files: assets/uploads[/c/<code>]/products/*.webp
+ * Nothing runs without the table: item_photos_ready() is false and the card stays hidden.
+ */
+
+const ITEM_PHOTOS_MAX = 5;
+const ITEM_THUMB_PX = 240;   // long side of the list thumbnail (<photo>.t.webp next to the photo)
+
+function item_photos_ready(): bool
+{
+    static $ok = null;
+    if ($ok === null) { try { $ok = (bool) all("SHOW TABLES LIKE 'item_images'"); } catch (Throwable $e) { $ok = false; } }
+    return $ok;
+}
+
+function item_photo_dir(): string { return UPLOADS_REL . '/products'; }
+
+/** Public URL of a photo file (cache-busted), '' when it is missing. */
+function item_photo_url(string $rel): string
+{
+    if ($rel === '' || str_contains($rel, '..') || !str_starts_with($rel, item_photo_dir() . '/')) return '';
+    $f = APP_ROOT . '/' . $rel;
+    return is_file($f) ? url($rel) . '?v=' . filemtime($f) : '';
+}
+
+/** Thumbnail file of a photo: x.webp → x.t.webp */
+function item_thumb_rel(string $rel): string { return preg_replace('/\.webp$/', '.t.webp', $rel); }
+
+/** URL of a photo's thumbnail; photos saved before thumbnails existed fall back to the photo itself. */
+function item_thumb_url(string $rel): string
+{
+    return item_photo_url(item_thumb_rel($rel)) ?: item_photo_url($rel);
+}
+
+/** Main photo of each of these products: [item_id => file]. Pack sizes share the photos of their first size (group_id). */
+function item_main_photos(array $items): array
+{
+    if (!$items || !item_photos_ready()) return [];
+    $key = fn($it) => (int) (is_array($it) ? (($it['group_id'] ?? null) ?: $it['id']) : $it);
+    $heads = array_values(array_unique(array_map($key, $items)));
+    $first = [];
+    foreach (array_chunk($heads, 500) as $chunk) {
+        foreach (all("SELECT item_id, file FROM item_images WHERE item_id IN (" . implode(',', $chunk) . ") ORDER BY item_id, sort, id") as $r) {
+            $first[(int) $r['item_id']] ??= (string) $r['file'];
+        }
+    }
+    $out = [];
+    foreach ($items as $it) { $k = $key($it); if (isset($first[$k])) $out[is_array($it) ? (int) $it['id'] : (int) $it] = $first[$k]; }
+    return $out;
+}
+
+/** The product's photos, main one first. */
+function item_photos(int $itemId): array
+{
+    return item_photos_ready() ? all("SELECT * FROM item_images WHERE item_id = ? ORDER BY sort, id", [$itemId]) : [];
+}
+
+/**
+ * Re-encode a picture file to WEBP (checked with getimagesize, drawn again with GD: nothing but the picture is kept),
+ * at most $maxPx on the long side. Returns [relative path, null] or [null, error].
+ */
+function item_photo_from_file(string $path, int $maxPx = 1200): array
+{
+    $info = @getimagesize($path);
+    if (!$info || !in_array($info[2], [IMAGETYPE_PNG, IMAGETYPE_JPEG, IMAGETYPE_WEBP, IMAGETYPE_GIF], true)) return [null, 'use a JPG, PNG, WEBP or GIF picture'];
+    if ($info[0] * $info[1] > 40_000_000) return [null, 'picture is too big (over 40 megapixels)'];
+    $src = @imagecreatefromstring((string) file_get_contents($path));
+    if (!$src) return [null, 'that file is not a readable picture'];
+    if ($info[2] === IMAGETYPE_JPEG && function_exists('exif_read_data')) {          // phone photos: honour rotation
+        $or = (int) (@exif_read_data($path)['Orientation'] ?? 1);
+        if ($or === 3) $src = imagerotate($src, 180, 0); elseif ($or === 6) $src = imagerotate($src, -90, 0); elseif ($or === 8) $src = imagerotate($src, 90, 0);
+    }
+    [$w, $h] = [imagesx($src), imagesy($src)];
+    $k = min(1, $maxPx / max($w, $h));
+    $nw = max(1, (int) round($w * $k)); $nh = max(1, (int) round($h * $k));
+    $dst = imagecreatetruecolor($nw, $nh);
+    imagealphablending($dst, false); imagesavealpha($dst, true);
+    imagefill($dst, 0, 0, imagecolorallocatealpha($dst, 255, 255, 255, 127));
+    imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
+    $dir = APP_ROOT . '/' . item_photo_dir();
+    if (!is_dir($dir) && !@mkdir($dir, 0775, true)) return [null, 'could not create ' . item_photo_dir() . ' (is assets/uploads writable?)'];
+    $rel = item_photo_dir() . '/' . date('Ymd-His') . '-' . bin2hex(random_bytes(5)) . '.webp';
+    if (!@imagewebp($dst, APP_ROOT . '/' . $rel, 82)) return [null, 'could not save the picture'];
+    @chmod(APP_ROOT . '/' . $rel, 0644);
+    $tk = min(1, ITEM_THUMB_PX / max($nw, $nh));   // small copy for lists (product list, app's Stock)
+    $tw = max(1, (int) round($nw * $tk)); $th = max(1, (int) round($nh * $tk));
+    $t = imagecreatetruecolor($tw, $th);
+    imagealphablending($t, false); imagesavealpha($t, true);
+    imagefill($t, 0, 0, imagecolorallocatealpha($t, 255, 255, 255, 127));
+    imagecopyresampled($t, $dst, 0, 0, 0, 0, $tw, $th, $nw, $nh);
+    if (@imagewebp($t, APP_ROOT . '/' . item_thumb_rel($rel), 78)) @chmod(APP_ROOT . '/' . item_thumb_rel($rel), 0644);
+    return [$rel, null];
+}
+
+/** Adds a picture file to a product (last place). Returns null or an error to show. */
+function item_photo_add(int $itemId, string $tmp): ?string
+{
+    if (!item_photos_ready()) return 'product photos need a database update';
+    if ((int) scalar("SELECT COUNT(*) FROM item_images WHERE item_id = ?", [$itemId]) >= ITEM_PHOTOS_MAX) return 'at most ' . ITEM_PHOTOS_MAX . ' photos per product';
+    [$rel, $err] = item_photo_from_file($tmp);
+    if (!$rel) return $err;
+    $sort = (int) scalar("SELECT COALESCE(MAX(sort) + 1, 0) FROM item_images WHERE item_id = ?", [$itemId]);
+    insert('item_images', ['item_id' => $itemId, 'file' => $rel, 'sort' => min(120, $sort), 'source' => 'upload']);
+    return null;
+}
+
+/** Adds a "data:image/…;base64,…" picture (from the app). Returns null or an error. */
+function item_photo_add_data(int $itemId, string $dataUrl): ?string
+{
+    if (!preg_match('#^data:image/(jpeg|png|webp);base64,#', $dataUrl, $m)) return 'the photo did not arrive';
+    $bin = base64_decode(substr($dataUrl, strlen($m[0])), true);
+    if ($bin === false || $bin === '') return 'the photo did not arrive';
+    $tmp = tempnam(sys_get_temp_dir(), 'iph');
+    try { file_put_contents($tmp, $bin); return item_photo_add($itemId, $tmp); }
+    finally { @unlink($tmp); }
+}
+
+/** Removes a photo of this product; its file goes too unless another product uses the same file. */
+function item_photo_delete(int $itemId, int $photoId): void
+{
+    $p = one("SELECT * FROM item_images WHERE id = ? AND item_id = ?", [$photoId, $itemId]);
+    if (!$p) return;
+    q("DELETE FROM item_images WHERE id = ?", [$photoId]);
+    if (!scalar("SELECT 1 FROM item_images WHERE file = ? LIMIT 1", [$p['file']])
+        && str_starts_with((string) $p['file'], item_photo_dir() . '/') && !str_contains((string) $p['file'], '..')) {
+        @unlink(APP_ROOT . '/' . $p['file']);
+        @unlink(APP_ROOT . '/' . item_thumb_rel((string) $p['file']));
+    }
+}
+
+/** All photos of a product (the product is deleted). */
+function item_photos_drop(int $itemId): void
+{
+    if (!item_photos_ready()) return;
+    foreach (item_photos($itemId) as $p) item_photo_delete($itemId, (int) $p['id']);
+}
+
+/** Make this photo the product's main (first) picture. */
+function item_photo_to_front(int $itemId, int $photoId): void
+{
+    $ids = array_map('intval', array_column(all("SELECT id FROM item_images WHERE item_id = ? ORDER BY sort, id", [$itemId]), 'id'));
+    if (!in_array($photoId, $ids, true)) return;
+    $ids = array_merge([$photoId], array_values(array_diff($ids, [$photoId])));
+    foreach ($ids as $n => $id) q("UPDATE item_images SET sort = ? WHERE id = ?", [$n, $id]);
+}
+
+/** Handles the Photos card's form (photo_action = add / del / main), then comes back to $back. Call before the page's own POST. */
+function item_photos_handle_post(int $itemId, string $back): void
+{
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !post('photo_action') || !$itemId || !item_photos_ready()) return;
+    $a = (string) post('photo_action');
+    if ($a === 'add') {
+        $f = $_FILES['photos'] ?? null;
+        $n = 0; $errs = [];
+        foreach ((array) ($f['tmp_name'] ?? []) as $k => $tmp) {
+            if (($f['error'][$k] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) continue;
+            if (($f['error'][$k] ?? 1) !== UPLOAD_ERR_OK || !is_uploaded_file($tmp)) { $errs[] = ($f['name'][$k] ?? 'photo') . ': upload failed'; continue; }
+            $err = item_photo_add($itemId, $tmp);
+            if ($err) $errs[] = ($f['name'][$k] ?? 'photo') . ': ' . $err; else $n++;
+        }
+        if ($n) flash($n . ' photo' . ($n > 1 ? 's' : '') . ' added.');
+        foreach ($errs as $er) flash(e($er), 'danger');
+        if (!$n && !$errs) flash('Choose a photo first.', 'warning');
+    } elseif ($a === 'del') {
+        item_photo_delete($itemId, (int) post('photo_id'));
+        flash('Photo removed.');
+    } elseif ($a === 'main') {
+        item_photo_to_front($itemId, (int) post('photo_id'));
+        flash('Main photo changed.');
+    }
+    redirect($back);
+}
+
+/** The Photos card on the product page. */
+function item_photos_card_html(int $itemId): string
+{
+    if (!$itemId || !item_photos_ready()) return '';
+    $photos = item_photos($itemId);
+    $canAdd = count($photos) < ITEM_PHOTOS_MAX;
+    ob_start(); ?>
+<div class="card mt-3">
+  <div class="card-header py-2 d-flex justify-content-between align-items-center">
+    <h6 class="mb-0"><i class="bi bi-images"></i> Photos</h6><small class="text-muted"><?= count($photos) ?> / <?= ITEM_PHOTOS_MAX ?> · the first is the main photo</small></div>
+  <div class="card-body">
+    <?php if ($photos): ?>
+    <div class="d-flex flex-wrap gap-3 mb-3">
+      <?php foreach ($photos as $n => $p): $src = item_photo_url((string) $p['file']); ?>
+      <div class="text-center" style="width:140px">
+        <a href="<?= e($src) ?>" target="_blank"><img src="<?= e($src) ?>" alt="" loading="lazy" class="rounded border" style="width:140px;height:140px;object-fit:contain;background:#fff"></a>
+        <div class="d-flex justify-content-center gap-1 mt-1">
+          <?php if ($n === 0): ?><span class="badge bg-success align-self-center">Main</span>
+          <?php else: ?><form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="photo_action" value="main"><input type="hidden" name="photo_id" value="<?= (int) $p['id'] ?>">
+            <button class="btn btn-sm btn-outline-secondary py-0" title="Make main photo"><i class="bi bi-star"></i></button></form><?php endif; ?>
+          <form method="post" class="d-inline" onsubmit="return confirm('Remove this photo?')"><?= csrf_field() ?><input type="hidden" name="photo_action" value="del"><input type="hidden" name="photo_id" value="<?= (int) $p['id'] ?>">
+            <button class="btn btn-sm btn-outline-danger py-0" title="Remove"><i class="bi bi-trash"></i></button></form>
+        </div>
+      </div>
+      <?php endforeach; ?>
+    </div>
+    <?php else: ?><p class="text-muted small">No photo yet.</p><?php endif; ?>
+    <?php if ($canAdd): ?>
+    <form method="post" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-center">
+      <?= csrf_field() ?><input type="hidden" name="photo_action" value="add">
+      <input type="file" name="photos[]" accept="image/*" multiple class="form-control form-control-sm" style="max-width:320px" required>
+      <button class="btn btn-sm btn-primary"><i class="bi bi-upload"></i> Add photo</button>
+    </form>
+    <?php endif; ?>
+  </div>
+</div>
+<?php return (string) ob_get_clean();
+}

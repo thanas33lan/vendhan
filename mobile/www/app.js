@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.22.0';
+const APP_VERSION = '1.23.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -1475,7 +1475,8 @@ routes.stock = async (f) => {
         .map(([k, l, v, col]) => `<button class="tile" data-f="${k}" style="border:0;text-align:left;${filter === k ? 'box-shadow:0 0 0 2px var(--brand)' : ''}"><div class="l">${l}</div><div class="v" style="font-size:18px;color:${col}">${v}</div></button>`).join('')}</div>`;
       $('#cnt').querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f; load(); });
       const st = { ok: ['ok', 'In stock'], low: ['low', 'Low'], out: ['out', 'Out'] };
-      res.innerHTML = r.rows.length ? `<div class="list">${r.rows.map((it, i) => `<button class="row" data-i="${i}"><span class="grow"><div class="t">${esc(it.name)}</div>
+      const anyPic = r.rows.some(it => it.thumb);   // photos on the website (product page → Photos): a thumbnail on every row
+      res.innerHTML = r.rows.length ? `<div class="list">${r.rows.map((it, i) => `<button class="row" data-i="${i}">${anyPic ? `<span class="ithumb">${it.thumb ? `<img src="${esc(it.thumb)}" alt="" loading="lazy">` : ic('image')}</span>` : ''}<span class="grow"><div class="t">${esc(it.name)}</div>
         <div class="d">${esc([it.part, it.brand, it.rack ? 'Rack ' + it.rack : ''].filter(Boolean).join(' · '))}</div></span>
         <span class="right"><div class="b num">${qty(it.qty)} <span class="small muted">${esc(it.unit)}</span></div><span class="badge ${st[it.state][0]}">${st[it.state][1]}${it.low_at > 0 ? ' · alert ' + qty(it.low_at) : ''}</span>${it.del_asked ? '<span class="badge out">delete asked</span>' : ''}</span></button>`).join('')}</div>
         ${r.rows.length >= 300 ? '<p class="small muted" style="text-align:center">First 300 shown — search to find more</p>' : ''}` : '<div class="card empty">Nothing here</div>';
@@ -1533,6 +1534,7 @@ function delWire(root, kind, id, what, reload, gone) {
 
 function itemSheet(it, reload) {
   const card = sheet(`<h3>${esc(it.name)}</h3>
+    ${it.photo ? `<img class="iphoto" id="iphoto" src="${esc(it.photo)}" alt="Photo of ${esc(it.name)}">` : ''}
     <div class="kv"><span>${esc(W('code'))}</span><span>${esc(it.part || '—')}</span></div>
     ${it.brand ? `<div class="kv"><span>Brand</span><span>${esc(it.brand)}</span></div>` : ''}
     <div class="kv"><span>In stock</span><span class="b">${qty(it.qty)} ${esc(it.unit)}</span></div>
@@ -1555,6 +1557,7 @@ function itemSheet(it, reload) {
     ${it.del_ok ? delHtml({ pending: it.del_asked ? {} : null, direct: !!it.del_direct }, 'product') : ''}`);
   wireChips(card);
   delWire(card, 'item', it.id, 'product', async () => { await closeSheet(); reload(); });
+  if ($('#iphoto', card)) $('#iphoto', card).onclick = () => sheet(`<h3>${esc(it.name)}</h3><img class="pic" src="${esc(it.photo)}" alt="Photo">`);
   if ($('#pedit', card)) $('#pedit', card).onclick = async () => { await closeSheet(); productForm(() => reload(), '', it.id); };
   if ($('#pclone2', card)) $('#pclone2', card).onclick = async () => { await closeSheet(); productForm(() => reload(), '', 0, it.id); };
   const wire = (sel, action, msg) => {
@@ -1726,7 +1729,7 @@ async function productForm(onSaved, name = '', editId = 0, cloneId = 0) {
   if (!editId) { const n = $('input[name=name]', card); n.focus(); if (src) n.select(); }
   if (editId) sheetForm(card, 'item_update', r => { toast('Saved · ' + r.part + (r.renamed ? ' · name changed on ' + r.renamed + ' old line' + (r.renamed > 1 ? 's' : '') : '')); onSaved(r); });
   else {
-    let pic = '';   // the photo it was read from (not kept on the website since the online shop was taken out)
+    let pic = '';   // the photo it was read from: kept as the product's photo
     if (!cloneId) photoFillWire(card, 'product', (r, p) => {
       const f = $('form', card);
       setField(f, 'name', r.name); setField(f, 'brand', r.brand); setField(f, 'category', r.category); setField(f, 'mrp', r.mrp);

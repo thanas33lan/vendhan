@@ -422,3 +422,7 @@ tr.pg-off, tr.pg-filtered { display: none !important; }
 
 /* software provider's credit (footer): a link to codewemedia.com that looks like the text around it */
 a.app-credit, a.app-credit:hover { color:inherit; text-decoration:none; }
+/* product photo thumbnail in the product list (includes/item_photos.php) */
+.ithumb { display:inline-flex; align-items:center; justify-content:center; width:40px; height:40px; border-radius:6px; border:1px solid rgba(0,0,0,.08); background:#fff; overflow:hidden; color:#c3c9d1; text-decoration:none; }
+.ithumb img { width:100%; height:100%; object-fit:contain; }
+html.dark .ithumb { border-color:rgba(255,255,255,.12); }

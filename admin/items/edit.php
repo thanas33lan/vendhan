@@ -3,6 +3,7 @@ $PAGE_TITLE = 'Item';
 $NAV = 'items';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/serials.php';
+require_once __DIR__ . '/../../includes/item_photos.php';
 
 $id   = (int) get('id');
 // pack sizes switched on: one form for the product and all its sizes
@@ -17,6 +18,8 @@ $cloneOf = !$id && get('clone') ? one("SELECT * FROM items WHERE id = ?", [(int)
 if ($cloneOf && $_SERVER['REQUEST_METHOD'] !== 'POST') {
     $item = array_diff_key($cloneOf, array_flip(['id', 'item_no', 'part_number', 'mfr_part_no', 'stock_qty', 'created_at', 'updated_at']));
 }
+
+item_photos_handle_post($id, 'admin/items/edit.php?id=' . $id);   // Photos card
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $data = [
@@ -208,6 +211,7 @@ $suppliers = all("SELECT id, name, phone FROM suppliers WHERE ((active = 1 AND "
   <button class="btn btn-primary"><i class="bi bi-check-lg"></i> Save</button>
   <a href="<?= url('admin/items/index.php') ?>" class="btn btn-light">Cancel</a>
 </div></form>
+<?= item_photos_card_html($id) ?>
 <?php
 $history = $id ? all("SELECT c.*, i.gst_rate, i.price_includes_gst, s.name AS supplier_name, p.bill_no, p.bill_date
                       FROM item_price_changes c JOIN items i ON i.id = c.item_id

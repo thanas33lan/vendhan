@@ -7,6 +7,7 @@
 $PAGE_TITLE = 'Product';
 $NAV = 'items';
 require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/item_photos.php';
 
 $id = (int) get('id');
 need($id ? 'items.edit' : 'items.create');
@@ -23,6 +24,8 @@ if ($cloneOf) {
     $sizes = array_map(fn($r) => array_diff_key($r, array_flip(['id', 'item_no', 'part_number', 'barcode', 'stock_qty'])) + ['stock_qty' => 0],
                        all("SELECT * FROM items WHERE id = ? OR group_id = ? ORDER BY id", [$cg, $cg]));
 }
+
+item_photos_handle_post($gid, 'admin/items/product.php?id=' . $id);   // Photos card (on the product's first size)
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $base = trim(preg_replace('/\s+/', ' ', (string) post('base_name')));
@@ -217,6 +220,7 @@ $cats = array_values(array_unique(array_merge(array_column(all("SELECT DISTINCT 
   <button class="btn btn-primary"><i class="bi bi-check-lg"></i> Save product</button>
   <a href="<?= url('admin/items/index.php') ?>" class="btn btn-light">Cancel</a>
 </div></form>
+<?= item_photos_card_html($gid) ?>
 <datalist id="brands"><?php foreach (all("SELECT DISTINCT brand FROM items WHERE brand<>'' ORDER BY brand") as $b): ?><option value="<?= e($b['brand']) ?>"><?php endforeach; ?></datalist>
 <datalist id="cats"><?php foreach ($cats as $c): ?><option value="<?= e($c) ?>"><?php endforeach; ?></datalist>
 <datalist id="packs"><?php foreach (GROCERY_PACK_SIZES as $p): ?><option value="<?= e($p) ?>"><?php endforeach; ?></datalist>

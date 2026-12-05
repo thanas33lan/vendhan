@@ -265,6 +265,8 @@ function delreq_delete_record(string $kind, int $id): void
             $try("DELETE FROM item_price_changes WHERE item_id = ?", [$id]);
             $try("DELETE FROM godown_stock WHERE item_id = ?", [$id]);
             q("DELETE FROM items WHERE id = ?", [$id]);
+            require_once __DIR__ . '/item_photos.php';
+            item_photos_drop($id);
             return;
     }
     throw new RuntimeException('Unknown kind.');

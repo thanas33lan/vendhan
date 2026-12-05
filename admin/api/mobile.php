@@ -1389,7 +1389,11 @@ try {
             }
             $pdo->commit();
         } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
-        $phWarn = null;   // app 1.22 sends the label photo as 'photo': not kept (the online shop was taken out)
+        $phWarn = null;   // app 1.22+: the photo the product was read from becomes its photo (product page → Photos)
+        if (($pic = (string) in('photo')) !== '') {
+            require_once APP_ROOT . '/includes/item_photos.php';
+            if (item_photos_ready()) $phWarn = item_photo_add_data($iid, $pic);
+        }
         $r = one("SELECT * FROM items WHERE id = ?", [$iid]);
         out(['ok' => true, 'warn' => $phWarn, 'item' => ['id' => (int) $r['id'], 'name' => $r['name'], 'part' => $r['part_number'], 'brand' => $r['brand'], 'unit' => $r['unit'],
              'qty' => fqty($r['stock_qty']), 'gst' => fnum($r['gst_rate']), 'price' => with_gst($r['sale_price'], $r['gst_rate']),
@@ -1484,11 +1488,15 @@ try {
             array_push($P, "%$term%", "%$term%", "%$term%", $term);
         }
         $order = $f === 'low' || $f === 'out' ? 'stock_qty - reorder_level, name' : item_last_used_sql() . ' DESC, id DESC';   // recently used first
-        $rows = all("SELECT id, part_number, name, brand, unit, stock_qty, reorder_level, sale_price, purchase_price, gst_rate, mrp, rack_location, " . STOCK_STATE_SQL . " state
+        $rows = all("SELECT id, group_id, part_number, name, brand, unit, stock_qty, reorder_level, sale_price, purchase_price, gst_rate, mrp, rack_location, " . STOCK_STATE_SQL . " state
                      FROM items WHERE " . implode(' AND ', $w) . " ORDER BY $order LIMIT 300", $P);
         require_once APP_ROOT . '/includes/delete_requests.php';
         $delAsk = delreq_can_ask('item'); $delIds = $delAsk ? delreq_pending_ids('item') : [];
+        require_once APP_ROOT . '/includes/item_photos.php';
+        $pics = item_main_photos($rows);   // app 1.23+: thumbnail in the list, the photo on the product sheet
         out(['ok' => true, 'counts' => stock_counts(), 'del_ok' => $delAsk, 'del_direct' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'part' => $r['part_number'], 'name' => $r['name'], 'del_asked' => isset($delIds[(int) $r['id']]),
+            'thumb' => isset($pics[(int) $r['id']]) ? abs_url(item_thumb_url($pics[(int) $r['id']])) : null,
+            'photo' => isset($pics[(int) $r['id']]) ? abs_url(item_photo_url($pics[(int) $r['id']])) : null,
             'brand' => $r['brand'], 'unit' => $r['unit'], 'qty' => fqty($r['stock_qty']), 'low_at' => fqty($r['reorder_level']), 'state' => $r['state'],
             'price' => with_gst($r['sale_price'], $r['gst_rate']), 'mrp' => fnum($r['mrp']), 'rack' => $r['rack_location'], 'gst' => fnum($r['gst_rate']),
             'cost' => can('items.cost') ? with_gst($r['purchase_price'], $r['gst_rate']) : null], $rows)]);
