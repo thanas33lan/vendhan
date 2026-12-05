@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.21.0';
+const APP_VERSION = '1.22.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -1251,7 +1251,7 @@ routes.customers = async (arg) => {
 
 function customerForm(c) {
   const hasLoc = c && c.lat != null && c.lng != null;
-  const card = sheet(`<h3>${c ? 'Edit customer' : 'New customer'}</h3>${c ? '' : contactBtn()}<form>
+  const card = sheet(`<h3>${c ? 'Edit customer' : 'New customer'}</h3>${c ? '' : photoFillHtml('customer') + contactBtn()}<form>
     <label class="field"><span>Name</span><input name="name" required value="${esc(c?.name || '')}"></label>
     <label class="field"><span>Phone</span><input name="phone" inputmode="tel" value="${esc(c?.phone || '')}"></label><div class="dup" id="dup" hidden></div>
     <div class="field"><span>Type</span>${chipGroup('type', [['retail', 'Retail'], ['dealer', W('dealer') === 'Dealer' ? 'Dealer / Wholesale' : W('dealer')]], c?.type || 'retail')}</div>
@@ -1279,6 +1279,13 @@ function customerForm(c) {
     img.src = photo; img.hidden = false; rm.hidden = false; photoRemove = false;
   });
   rm.onclick = () => { photo = ''; photoRemove = !!c?.photo; img.hidden = true; img.removeAttribute('src'); rm.hidden = true; };
+  if (!c) photoFillWire(card, 'customer', (r, pic) => {
+    const f = $('form', card);
+    setField(f, 'name', r.name); setField(f, 'phone', r.phone); setField(f, 'gstin', r.gstin);
+    setField(f, 'address', [r.owner ? 'Owner: ' + r.owner : '', r.address, r.phone2 ? 'Ph: ' + r.phone2 : '', r.email].filter(Boolean).join(', '));
+    if (!photo) { photo = pic; img.src = pic; img.hidden = false; rm.hidden = false; }   // the board / shop front becomes the shop photo (Remove if it's a card)
+    f.phone.dispatchEvent(new Event('input'));
+  });
   const here = $('#here', card);
   if (here) here.onclick = () => {
     const note = $('#geonote', card), form = $('form', card);
@@ -1295,6 +1302,49 @@ function customerForm(c) {
   };
   sheetForm(card, 'customer_save', r => { toast(r.warn || 'Customer saved'); c ? routes.customer(String(c.id)) : (location.hash = '#/customer/' + r.id); },
     () => ({ ...(c ? { id: c.id } : {}), ...(photo ? { photo } : {}), ...(photoRemove ? { photo_remove: 1 } : {}) }));
+}
+/**
+ * "Fill from photo" on the New supplier / customer / product forms (app 1.22, Enterprise / Premium: S().ai.photo).
+ * kind: supplier (their bill) · customer (shop board, visiting card) · product (the product / its label).
+ * onRead(read, photoDataUrl) fills the form; nothing is saved until the person taps Save.
+ */
+const photoFillOn = () => !!(S() && S().ai && S().ai.photo && !S().ai.off);
+function photoFillHtml(kind) {
+  if (!photoFillOn()) return '';
+  const what = { supplier: 'their bill', customer: 'shop board / visiting card', product: 'the product or its label' }[kind];
+  return `<div class="pfill"><div class="pf-t">${ic('spark')}<span><b>Fill from a photo</b><small>Photo of ${what} — AI fills the form, you check and save</small></span></div>
+    <div class="btns"><label class="btn light">${ic('camera')}Take photo<input type="file" accept="image/*" capture="environment" hidden data-pfill></label>
+      <label class="btn light">${ic('image')}Gallery<input type="file" accept="image/*" hidden data-pfill></label></div><div class="pf-msg" hidden></div></div>`;
+}
+function photoFillWire(card, kind, onRead) {
+  const msg = $('.pf-msg', card);
+  card.querySelectorAll('[data-pfill]').forEach(inp => inp.onchange = async () => {
+    const f = inp.files[0]; inp.value = ''; if (!f) return;
+    let photo;
+    try { photo = await shrinkPhoto(f, 1600, 0.85); } catch (e) { return toast('This photo could not be read'); }
+    const lbl = inp.closest('label'); lbl.classList.add('busy');
+    msg.hidden = false; msg.className = 'pf-msg'; msg.innerHTML = '<span class="spin sm"></span> Reading the photo…';
+    try {
+      const r = await post('photo_read', { kind, photo });
+      onRead(r.read, photo);
+      const link = r.same && kind !== 'product' ? ` <a href="#/${kind}/${r.same.id}" data-close>Open it</a>` : '';
+      msg.className = 'pf-msg ' + (r.same ? 'warn' : 'ok');
+      msg.innerHTML = r.same ? `${ic('alert', 'sm')} Already in your list: <b>${esc(r.same.name)}</b>.${link} Or check the details below and save as new.`
+        : `${ic('check', 'sm')} Filled in — please check the details, then save.`;
+      const a = $('[data-close]', msg); if (a) a.onclick = () => closeSheet();
+    } catch (e) { msg.className = 'pf-msg warn'; msg.textContent = e.message; }
+    finally { lbl.classList.remove('busy'); }
+  });
+}
+/** Sets a field of a sheet form when the photo gave a value (an empty value never wipes what was typed). */
+function setField(form, name, val) { const el = form.elements[name]; if (el && val !== null && val !== undefined && String(val) !== '') el.value = val; }
+/** Picks a chip of a chipGroup (adds the choice if it isn't there). */
+function setChip(card, name, val) {
+  const g = card.querySelector(`[data-chips="${name}"]`), h = card.querySelector(`input[name="${name}"]`);
+  if (!g || !h || val === null || val === undefined || val === '') return;
+  let b = [...g.querySelectorAll('.chip')].find(c => c.dataset.v.toLowerCase() === String(val).toLowerCase());
+  if (!b) { g.insertAdjacentHTML('beforeend', `<button type="button" class="chip" data-v="${esc(String(val))}">${esc(String(val))}</button>`); b = g.lastElementChild; }
+  g.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); h.value = b.dataset.v;
 }
 /** A photo from the camera / gallery → JPEG data URL, longest side 1600 px (phone photos are 3–6 MB). */
 function shrinkPhoto(f, side = 1600, quality = 0.82) {
@@ -1527,8 +1577,8 @@ routes.purchases = async () => {
   let sort = 'bought', q = '';
   const newBtns = (can('purchases.create') || can('suppliers.create')) ? `<div class="newbill">
       ${can('purchases.create') ? `<a class="nb gst" href="#/buy">${ic('truck')}<b>New purchase</b><span>Supplier bill · stock in</span></a>` : ''}
-      ${aiScan() ? `<button class="nb scan" id="scanb" style="border:0;text-align:left">${ic('spark')}<b>Scan bill</b><span>Photo / PDF · AI fills it in</span></button>` : ''}
-      ${can('suppliers.create') ? `<button class="nb cash" id="nsup" style="border:0;text-align:left">${ic('users')}<b>New supplier</b><span>Name, phone, GSTIN</span></button>` : ''}</div>` : '';
+      ${can('suppliers.create') ? `<button class="nb cash" id="nsup" style="border:0;text-align:left">${ic('users')}<b>New supplier</b><span>Name, phone, GSTIN</span></button>` : ''}
+      ${aiScan() ? `<button class="nb scan" id="scanb" style="border:0;text-align:left">${ic('spark')}<b>Scan bill</b><span>Photo / PDF · AI fills it in</span></button>` : ''}</div>` : '';
   main.innerHTML = `${newBtns}<div class="search">${ic('search')}<input id="q" type="search" placeholder="Supplier name, phone or GSTIN"></div>
     <div class="chips">${chipGroup('sort', [['bought', 'Most bought'], ['due', 'We owe most'], ['name', 'A – Z']], sort)}</div><div id="res"><div class="spin"></div></div>`;
   wireChips(main, (k, v) => { sort = v; load(); });
@@ -1550,7 +1600,7 @@ routes.purchases = async () => {
 
 /** New supplier (name, phone, GSTIN, address, old dues). onSaved({id, name}) */
 function supplierForm(onSaved, name = '') {
-  const card = sheet(`<h3>New supplier</h3>${contactBtn()}<form>
+  const card = sheet(`<h3>New supplier</h3>${photoFillHtml('supplier')}${contactBtn()}<form>
     <label class="field"><span>Name</span><input name="name" required value="${esc(name)}"></label>
     <label class="field"><span>Phone</span><input name="phone" inputmode="tel"></label><div class="dup" id="dup" hidden></div>
     <label class="field"><span>GSTIN (optional)</span><input name="gstin" autocapitalize="characters"></label>
@@ -1558,6 +1608,12 @@ function supplierForm(onSaved, name = '') {
     <label class="field"><span>Opening balance (what we owe them from before)</span><input name="opening_balance" inputmode="decimal" placeholder="0"></label>
     <button class="btn" type="submit">Save supplier</button></form>`);
   contactTools(card, 'supplier', 0);
+  photoFillWire(card, 'supplier', r => {
+    const f = $('form', card);
+    setField(f, 'name', r.name); setField(f, 'phone', r.phone); setField(f, 'gstin', r.gstin);
+    setField(f, 'address', [r.address, r.phone2 ? 'Ph: ' + r.phone2 : '', r.email].filter(Boolean).join(', '));
+    f.phone.dispatchEvent(new Event('input'));   // the "already there?" check
+  });
   sheetForm(card, 'supplier_save', onSaved);
 }
 
@@ -1641,7 +1697,9 @@ async function productForm(onSaved, name = '', editId = 0, cloneId = 0) {
   const rates = m.rates.map(Number).includes(+v.gst) ? m.rates : [...m.rates, +v.gst];
   const dl = (id, list) => `<datalist id="${id}">${list.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`;
   const val = x => x === null || x === undefined || x === 0 && editId === 0 ? '' : esc(String(x));
+  if (!editId && !cloneId) $('#pf', card).insertAdjacentHTML('beforebegin', photoFillHtml('product'));
   $('#pf', card).innerHTML = `<form>
+    ${!editId ? '<input type="hidden" name="mfr_part_no"><input type="hidden" name="barcode">' : ''}
     ${it ? `<input type="hidden" name="id" value="${it.id}"><p class="small muted" style="margin:-8px 0 10px">${esc(W('code'))} ${esc(it.part || '—')} · in stock ${qty(it.qty)} ${esc(it.unit || '')}</p>` : ''}
     ${src ? `<input type="hidden" name="clone_of" value="${src.id}"><p class="small muted" style="margin:-8px 0 10px">Copied from ${esc(src.part || '')} · ${esc(src.name)}. Change the name — it gets its own ${esc(W('code'))}; stock starts at what you type below.</p>` : ''}
     <label class="field"><span>Product name</span><input name="name" required value="${esc(v.name)}"></label>
@@ -1667,7 +1725,20 @@ async function productForm(onSaved, name = '', editId = 0, cloneId = 0) {
   if (pc) pc.onclick = async () => { await closeSheet(); productForm(onSaved, '', 0, editId); };
   if (!editId) { const n = $('input[name=name]', card); n.focus(); if (src) n.select(); }
   if (editId) sheetForm(card, 'item_update', r => { toast('Saved · ' + r.part + (r.renamed ? ' · name changed on ' + r.renamed + ' old line' + (r.renamed > 1 ? 's' : '') : '')); onSaved(r); });
-  else sheetForm(card, 'item_save', r => { toast(r.item.name + ' added · ' + r.item.part); onSaved(r.item); });
+  else {
+    let pic = '';   // the photo it was read from: kept as the product's picture
+    if (!cloneId) photoFillWire(card, 'product', (r, p) => {
+      const f = $('form', card);
+      setField(f, 'name', r.name); setField(f, 'brand', r.brand); setField(f, 'category', r.category); setField(f, 'mrp', r.mrp);
+      setField(f, 'hsn', r.hsn); setField(f, 'mfr_part_no', r.part_no); setField(f, 'barcode', r.barcode);
+      if (r.mrp && !f.sale.value) f.sale.value = r.mrp;   // selling price starts at the MRP — change it if you sell lower
+      if (r.gst !== null) setChip(card, 'gst', String(r.gst));
+      if (r.unit && m.units.some(u => u.toLowerCase() === r.unit.toLowerCase())) setChip(card, 'unit', m.units.find(u => u.toLowerCase() === r.unit.toLowerCase()));
+      pic = p;
+    });
+    sheetForm(card, 'item_save', r => { toast(r.item.name + ' added · ' + r.item.part + (r.warn ? ' · photo not kept: ' + r.warn : '')); onSaved(r.item); },
+      () => (pic ? { photo: pic } : {}));
+  }
 }
 
 routes.supplier = async (id, tabArg) => {

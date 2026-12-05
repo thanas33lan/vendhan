@@ -185,7 +185,9 @@ function session_info(array $u): array
         'perms'   => $perms,
         // app 1.18+: AI bill reading (Enterprise / Premium / a Billora trial) and the voice assistant (Premium)
         'ai'      => ['scan' => can('purchases.scan') && can('purchases.create') && defined('ANTHROPIC_API_KEY') && ANTHROPIC_API_KEY !== '',
-                      'voice' => edition_has('voice'), 'off' => mobile_ai_off()],
+                      'voice' => edition_has('voice'), 'off' => mobile_ai_off(),
+                      // app 1.22+: a photo fills New supplier (bill) / New customer (shop board, card) / New product (label) — Enterprise / Premium
+                      'photo' => mobile_photo_read_on()],
         // the shop's own words and switches (Settings → Company → Features): the app names and hides things the same way
         'biz'     => ['words' => ['code' => biz('code'), 'dealer' => biz('dealer'), 'dealer_price' => biz('dealer_price'), 'item' => biz('item')],
                       'features' => array_combine(array_keys(BIZ_FEATURES), array_map('feature_on', array_keys(BIZ_FEATURES)))],
@@ -195,6 +197,12 @@ function session_info(array $u): array
 function fnum($v): float { return round((float) $v, 2); }
 
 /** Why the AI can't be used now (provider switched it off, monthly limit used), or null. */
+function mobile_photo_read_on(): bool
+{
+    require_once APP_ROOT . '/includes/photo_read.php';
+    return photo_read_allowed();
+}
+
 function mobile_ai_off(): ?string
 {
     require_once APP_ROOT . '/includes/ai.php';
@@ -1228,6 +1236,38 @@ try {
              'bill_total' => $f['bill_total'] !== null ? fnum($f['bill_total']) : null, 'other_charges' => fnum($f['other_charges']),
              'duplicate' => $dup ? (int) $dup['id'] : null, 'notes' => array_slice((array) ($data['notes'] ?? []), 0, 5)]);
 
+    case 'photo_read':   // app 1.22+: a photo → the New supplier / customer / product form filled in (nothing saved here) — Enterprise / Premium
+        require_once APP_ROOT . '/includes/photo_read.php';
+        $kind = (string) in('kind');
+        if (!in_array($kind, PHOTO_READ_KINDS, true)) fail('Unknown kind of photo.');
+        mobile_need(['supplier' => 'suppliers.create', 'customer' => 'customers.create', 'product' => 'items.create'][$kind]);
+        if (edition_denies('purchases.scan')) fail('Filling forms from a photo comes with the Enterprise edition.', 403);
+        if (!bill_ocr_configured()) fail('Reading photos is not set up on this shop\'s website.');
+        if ($why = ai_blocked_reason()) fail($why);
+        $pic = (string) in('photo');
+        if (!preg_match('#^data:image/(jpeg|png|webp);base64,#', $pic, $m) || ($bin = base64_decode(substr($pic, strlen($m[0])), true)) === false || $bin === '') fail('The photo did not arrive — try again.');
+        $tmp = tempnam(sys_get_temp_dir(), 'pread');
+        try { file_put_contents($tmp, $bin); $jpeg = party_file_jpeg($tmp)['data']; }
+        catch (RuntimeException $e) { fail($e->getMessage()); }
+        finally { @unlink($tmp); }
+        @set_time_limit(120);
+        try { $r = photo_read($kind, $jpeg); } catch (BillExtractError $e) { fail($e->getMessage()); }
+        if (!$r['readable'] || $r['name'] === '') fail('Nothing could be read' . ($r['problem'] !== '' ? ': ' . $r['problem'] : '') . '. Take the photo again, closer and in good light.');
+        // already in the list? (same GSTIN or phone) — the app offers to open it instead
+        $same = null;
+        if ($kind !== 'product') {
+            $tbl = $kind === 'supplier' ? 'suppliers' : 'customers';
+            $w = []; $p = [];
+            if ($r['gstin'] !== '') { $w[] = 'gstin = ?'; $p[] = $r['gstin']; }
+            if ($r['phone'] !== '') { $w[] = "RIGHT(REPLACE(REPLACE(phone, ' ', ''), '-', ''), 10) = ?"; $p[] = substr($r['phone'], -10); }
+            if ($w && ($row = one("SELECT id, name FROM $tbl WHERE active = 1 AND (" . implode(' OR ', $w) . ") AND " . party_sql($kind, 'id') . " LIMIT 1", $p))) $same = ['id' => (int) $row['id'], 'name' => $row['name']];
+        } elseif ($r['barcode'] !== '' || $r['part_no'] !== '') {
+            $row = one("SELECT id, name FROM items WHERE active = 1 AND (" . ($r['barcode'] !== '' ? 'barcode = ?' : '0') . ' OR ' . ($r['part_no'] !== '' ? 'mfr_part_no = ?' : '0') . ") LIMIT 1",
+                       array_values(array_filter([$r['barcode'], $r['part_no']], fn($x) => $x !== '')));
+            if ($row) $same = ['id' => (int) $row['id'], 'name' => $row['name']];
+        }
+        out(['ok' => true, 'read' => $r, 'same' => $same]);
+
     case 'voice':   // app 1.18+: a spoken sentence → what the app does (the free reader first, the AI as backup) — Premium
         if (!edition_has('voice')) fail('The voice assistant comes with the Premium edition.');
         require_once APP_ROOT . '/includes/voice.php';
@@ -1329,6 +1369,8 @@ try {
                  'purchase_price' => can('items.cost') ? without_gst(max(0, num(in('purchase'))), $g) : 0,
                  'reorder_level' => max(0, num(in('low'))), 'price_includes_gst' => 1, 'active' => 1, 'stock_qty' => 0];
         if (serials_ready() && in('has_serial', null) !== null) $data['has_serial'] = in('has_serial') ? 1 : 0;   // app 1.21+
+        if (($v = mb_substr(trim((string) in('mfr_part_no')), 0, 80)) !== '') $data['mfr_part_no'] = $v;   // app 1.22+: read from the product photo
+        if (($v = preg_replace('/\D/', '', (string) in('barcode'))) !== '' && strlen($v) <= 40 && !scalar("SELECT 1 FROM items WHERE barcode = ?", [$v])) $data['barcode'] = $v;
         // "Copy as new product" (app 1.21+): what the form doesn't show comes from the copied product, like the website's Clone
         // (never its codes, barcode, stock or pack group)
         if (($src = (int) in('clone_of')) && ($from = one("SELECT * FROM items WHERE id = ?", [$src]))) {
@@ -1347,8 +1389,17 @@ try {
             }
             $pdo->commit();
         } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+        $phWarn = null;   // app 1.22+: the photo the product was read from becomes its picture (Online Shop → Photos)
+        if (($pic = (string) in('photo')) !== '') {
+            require_once APP_ROOT . '/includes/shop.php';
+            if (shop_ready() && preg_match('#^data:image/(jpeg|png|webp);base64,#', $pic, $m) && ($bin = base64_decode(substr($pic, strlen($m[0])), true))) {
+                $tmp = tempnam(sys_get_temp_dir(), 'iph');
+                try { file_put_contents($tmp, $bin); [$rel, $err] = shop_image_from_file($tmp); if ($rel) shop_add_photo($iid, $rel); else $phWarn = $err; }
+                finally { @unlink($tmp); }
+            }
+        }
         $r = one("SELECT * FROM items WHERE id = ?", [$iid]);
-        out(['ok' => true, 'item' => ['id' => (int) $r['id'], 'name' => $r['name'], 'part' => $r['part_number'], 'brand' => $r['brand'], 'unit' => $r['unit'],
+        out(['ok' => true, 'warn' => $phWarn, 'item' => ['id' => (int) $r['id'], 'name' => $r['name'], 'part' => $r['part_number'], 'brand' => $r['brand'], 'unit' => $r['unit'],
              'qty' => fqty($r['stock_qty']), 'gst' => fnum($r['gst_rate']), 'price' => with_gst($r['sale_price'], $r['gst_rate']),
              'rate' => can('items.cost') ? round((float) $r['purchase_price'], 2) : null]]);
 

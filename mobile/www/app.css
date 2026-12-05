@@ -417,3 +417,13 @@ html.dark .dupl { color: var(--warn); }
 .bt-r .it small.sn { display: flex; align-items: center; gap: 4px; margin-top: 2px; white-space: normal; }
 .bt-r .it small.sn svg { width: 12px; height: 12px; flex: none; }
 .snpick { flex-wrap: wrap; margin-bottom: 12px; }
+/* "Fill from a photo" (AI) on New supplier / customer / product */
+.pfill { border: 1px solid color-mix(in srgb, #7c3aed 40%, var(--line)); background: linear-gradient(135deg, color-mix(in srgb, #7c3aed 12%, transparent), color-mix(in srgb, #06b6d4 10%, transparent)); border-radius: 14px; padding: 12px; margin: 0 0 14px; }
+.pfill .pf-t { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+.pfill .pf-t svg.i { width: 26px; height: 26px; color: #a78bfa; flex: none; }
+.pfill .pf-t span { display: flex; flex-direction: column; } .pfill .pf-t small { color: var(--muted); font-size: 12px; }
+.pfill .btns { margin: 0; }
+.pf-msg { margin-top: 10px; font-size: 13px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.pf-msg.ok { color: var(--adv); } .pf-msg.warn { color: var(--due); }
+.pf-msg svg.i { width: 16px; height: 16px; }
+.spin.sm { width: 16px; height: 16px; border-width: 2px; margin: 0; display: inline-block; }
