@@ -1389,15 +1389,7 @@ try {
             }
             $pdo->commit();
         } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
-        $phWarn = null;   // app 1.22+: the photo the product was read from becomes its picture (Online Shop → Photos)
-        if (($pic = (string) in('photo')) !== '') {
-            require_once APP_ROOT . '/includes/shop.php';
-            if (shop_ready() && preg_match('#^data:image/(jpeg|png|webp);base64,#', $pic, $m) && ($bin = base64_decode(substr($pic, strlen($m[0])), true))) {
-                $tmp = tempnam(sys_get_temp_dir(), 'iph');
-                try { file_put_contents($tmp, $bin); [$rel, $err] = shop_image_from_file($tmp); if ($rel) shop_add_photo($iid, $rel); else $phWarn = $err; }
-                finally { @unlink($tmp); }
-            }
-        }
+        $phWarn = null;   // app 1.22 sends the label photo as 'photo': not kept (the online shop was taken out)
         $r = one("SELECT * FROM items WHERE id = ?", [$iid]);
         out(['ok' => true, 'warn' => $phWarn, 'item' => ['id' => (int) $r['id'], 'name' => $r['name'], 'part' => $r['part_number'], 'brand' => $r['brand'], 'unit' => $r['unit'],
              'qty' => fqty($r['stock_qty']), 'gst' => fnum($r['gst_rate']), 'price' => with_gst($r['sale_price'], $r['gst_rate']),

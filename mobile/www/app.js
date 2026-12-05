@@ -1726,7 +1726,7 @@ async function productForm(onSaved, name = '', editId = 0, cloneId = 0) {
   if (!editId) { const n = $('input[name=name]', card); n.focus(); if (src) n.select(); }
   if (editId) sheetForm(card, 'item_update', r => { toast('Saved · ' + r.part + (r.renamed ? ' · name changed on ' + r.renamed + ' old line' + (r.renamed > 1 ? 's' : '') : '')); onSaved(r); });
   else {
-    let pic = '';   // the photo it was read from: kept as the product's picture
+    let pic = '';   // the photo it was read from (not kept on the website since the online shop was taken out)
     if (!cloneId) photoFillWire(card, 'product', (r, p) => {
       const f = $('form', card);
       setField(f, 'name', r.name); setField(f, 'brand', r.brand); setField(f, 'category', r.category); setField(f, 'mrp', r.mrp);

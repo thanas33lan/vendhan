@@ -53,8 +53,6 @@ $links = [
     'gstmonth'   => ['admin/reports/gst_month.php',  'GST Monthly', 'bi-file-earmark-spreadsheet'],
     'gstr'       => ['admin/reports/gstr.php',       'GST Returns', 'bi-bank'],   // GSTR-1 / GSTR-3B
     'site'       => ['admin/site/index.php',   'Website',    'bi-globe2'],
-    'shoporders' => ['admin/shop/orders.php',  'Online Orders', 'bi-bag-check'],   // online shop (V050)
-    'shopphotos' => ['admin/shop/photos.php',  'Product Photos', 'bi-images'],
 ];
 
 // menu pages the role may open
@@ -62,8 +60,7 @@ $NAV_PERMS = ['quick' => 'bills.quick', 'dashboard' => 'dashboard.view', 'invoic
               'creditnotes' => 'creditnotes.view', 'quotations' => 'quotes.view', 'proformas' => 'quotes.view', 'challans' => 'quotes.view', 'gquotes' => 'quotes.view', 'items' => 'items.view', 'stockctl' => 'stock.free', 'godowns' => 'stock.godowns', 'purchases' => 'purchases.view', 'returns' => 'purchases.returns_view', 'porders' => 'purchases.orders', 'stockrep' => 'reports.stock', 'customers' => 'customers.view',
               'suppliers' => 'suppliers.view', 'expenses' => 'expenses.view', 'books' => 'books.view', 'pnl' => 'reports.pnl', 'daybook' => 'reports.daybook', 'reminders' => 'reminders.view',
               'reports' => 'reports.view', 'rep_sales' => 'reports.sales', 'rep_cust' => 'reports.customers', 'rep_purch' => 'reports.purchases',
-              'rep_exp' => 'reports.expenses', 'gstmonth' => 'reports.gst', 'gstr' => 'reports.gst', 'site' => 'site.manage',
-              'shoporders' => 'shop.orders', 'shopphotos' => 'shop.photos'];
+              'rep_exp' => 'reports.expenses', 'gstmonth' => 'reports.gst', 'gstr' => 'reports.gst', 'site' => 'site.manage'];
 $links = array_filter($links, fn($k) => can($NAV_PERMS[$k]), ARRAY_FILTER_USE_KEY);
 if (!edition_has('group_quotes')) unset($links['gquotes']);   // Enterprise only
 require_once __DIR__ . '/credit_notes.php';
@@ -76,9 +73,6 @@ require_once __DIR__ . '/purchase_orders.php';
 if (!purchase_orders_ready()) unset($links['porders']);   // until migration V038
 require_once __DIR__ . '/godowns.php';
 if (!godowns_ready()) unset($links['godowns']);   // until migration V039
-require_once __DIR__ . '/shop.php';
-if (!shop_ready()) unset($links['shoporders'], $links['shopphotos']);   // until migration V050
-$SHOP_NEW = isset($links['shoporders']) ? shop_new_orders() : 0;   // online orders waiting for the shop
 require_once __DIR__ . '/delete_requests.php';
 $DELREQ_WAIT = delreq_can_review() ? delreq_pending_count() : 0;   // deletes asked from the app, waiting for review (V045)
 
@@ -97,13 +91,11 @@ $MENU_GROUPS = [
     'purchase'  => ['Purchases', 'bi-truck',           ['purchases', 'porders', 'returns', 'suppliers']],
     'people'    => ['Customers', 'bi-people',          ['customers', 'reminders']],
     'money'     => ['Money',     'bi-wallet2',         ['books', 'expenses']],
-    'shop'      => ['Online Shop', 'bi-cart3',         ['shoporders', 'shopphotos']],
     'reports'   => ['Reports',   'bi-bar-chart-line',  ['reports', 'pnl', 'daybook', 'rep_sales', 'rep_cust', 'rep_purch', 'rep_exp', 'stockrep', 'gstmonth', 'gstr']],
 ];
 // shorter names inside a group (the group already says "Reports" / "Purchases"); the full name stays in titles,
 // breadcrumbs, the Ctrl+K finder and the item's tooltip
-$SUB_LABELS = ['shoporders' => 'Orders' . ($SHOP_NEW ? ' <span class="badge bg-danger rounded-pill ms-1" title="New orders">' . $SHOP_NEW . '</span>' : ''), 'shopphotos' => 'Photos',
-               'creditnotes' => 'Returns', 'proformas' => 'Proforma', 'challans' => 'Challans', 'gquotes' => 'Group Quotes', 'rep_sales' => 'Sales', 'rep_cust' => 'Customers', 'rep_purch' => 'Purchases', 'rep_exp' => 'Expenses',
+$SUB_LABELS = ['creditnotes' => 'Returns', 'proformas' => 'Proforma', 'challans' => 'Challans', 'gquotes' => 'Group Quotes', 'rep_sales' => 'Sales', 'rep_cust' => 'Customers', 'rep_purch' => 'Purchases', 'rep_exp' => 'Expenses',
                'stockrep' => 'Stock', 'returns' => 'Returns', 'pnl' => 'Profit & Loss', 'daybook' => 'Day Book', 'porders' => 'Orders'];
 $inGroup = [];
 foreach ($MENU_GROUPS as $g => [, , $keys]) foreach ($keys as $k) $inGroup[$k] = $g;

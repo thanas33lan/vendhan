@@ -16,7 +16,6 @@ if (multi_company() && TENANT === '') {   // many companies on this copy: the ro
     exit;
 }
 require_once __DIR__ . '/includes/site.php';
-require_once __DIR__ . '/includes/shop.php';
 require_once __DIR__ . '/includes/captcha.php';
 require_once __DIR__ . '/includes/licence.php';
 licence_guard();   // demo time over / licence invalid: "Site under construction"
@@ -28,7 +27,6 @@ if ($needSetup) redirect('install.php');
 
 $S = site_content();
 $T = $S['theme'];
-$SHOP = shop_on();   // online shop (shop.php …, migration V050): menu link, cart, "Browse" goes to the shop
 $shop     = company_name();
 $phone    = trim((string) setting('company_phone', ''));
 $email    = trim((string) setting('company_email', ''));
@@ -65,7 +63,7 @@ function sec_hero(array $S, callable $x, callable $wa, string $telHref): void
       <div class="hero-cta rv" style="--d:3">
         <?php if ($telHref && trim($h['btn1']) !== ''): ?><a class="btn btn-p" href="<?= e($telHref) ?>"><i class="bi bi-telephone-fill"></i><?= $x($h['btn1']) ?></a><?php endif; ?>
         <?php if (trim($h['btn2']) !== ''): ?><a class="btn btn-wa" href="<?= e($wa(__(site_wa_hello()))) ?>" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i><?= $x($h['btn2']) ?></a><?php endif; ?>
-        <a class="btn btn-ghost" href="<?= $GLOBALS['SHOP'] ? url('shop.php') : '#products' ?>"><i class="bi bi-<?= $GLOBALS['SHOP'] ? 'cart3' : 'grid' ?>"></i><?= $GLOBALS['SHOP'] ? (business_type() === 'spares' ? 'Shop parts online' : 'Shop online') : (business_type() === 'spares' ? 'Browse parts' : 'Browse products') ?></a>
+        <a class="btn btn-ghost" href="#products"><i class="bi bi-grid"></i><?= business_type() === 'spares' ? 'Browse parts' : 'Browse products' ?></a>
       </div>
       <?php if ($chips = site_lines($h['chips'])): ?>
       <div class="chips rv" style="--d:4"><?php foreach ($chips as $c): ?><span><i class="bi bi-check-circle-fill"></i><?= $x($c) ?></span><?php endforeach; ?></div>
@@ -199,7 +197,6 @@ function sec_products(array $S, callable $x, callable $wa): void
     </article>
     <?php endforeach; ?>
   </div>
-  <?php if ($GLOBALS['SHOP']): ?><p class="rv" style="text-align:center;margin-top:34px"><a class="btn btn-p" href="<?= url('shop.php') ?>"><i class="bi bi-cart3"></i>See all products &amp; order online</a></p><?php endif; ?>
 </div></section>
 <?php
 }
@@ -379,12 +376,10 @@ function sec_contact(array $S, callable $x, array $c): void
     <?= site_brand_html('#home') ?>
     <ul class="menu" id="menu">
       <?php foreach ($menu as $k => $label): ?><li><a href="#<?= $k ?>"><?= $label ?></a></li><?php endforeach; ?>
-      <?php if ($SHOP): ?><li><a href="<?= url('shop.php') ?>">Shop</a></li><?php endif; ?>
     </ul>
     <div class="nav-actions">
       <?= lang_switch_html('site-lang') ?>
       <?php if (!empty($T['toggle'])): ?><button class="icon-btn" type="button" id="themeBtn" aria-label="Switch light / dark"><i class="bi bi-moon-stars-fill"></i></button><?php endif; ?>
-      <?php if ($SHOP): ?><a class="icon-btn" href="<?= url('cart.php') ?>" aria-label="Cart"><i class="bi bi-cart3"></i></a><?php endif; ?>
       <?php if ($telHref): ?><a class="btn btn-p btn-sm nav-call" href="<?= e($telHref) ?>"><i class="bi bi-telephone-fill"></i><?= e($phoneShow) ?></a><?php endif; ?>
       <button class="icon-btn burger" type="button" id="burger" aria-label="Menu" aria-controls="menu" aria-expanded="false"><i class="bi bi-list"></i></button>
     </div>
@@ -421,8 +416,7 @@ foreach ($S['order'] as $k) {
       </div>
       <div>
         <h4>Quick links</h4>
-        <ul><?php foreach ($menu as $k => $label): ?><li><a href="#<?= $k ?>"><?= $label ?></a></li><?php endforeach; ?>
-          <?php if ($SHOP): ?><li><a href="<?= url('shop.php') ?>">Online shop</a></li><?php endif; ?></ul>
+        <ul><?php foreach ($menu as $k => $label): ?><li><a href="#<?= $k ?>"><?= $label ?></a></li><?php endforeach; ?></ul>
       </div>
       <div>
         <h4>Get in touch</h4>
