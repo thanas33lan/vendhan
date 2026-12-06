@@ -36,7 +36,7 @@ function clean_path(string $path): string
 {
     if ((defined('CLEAN_URLS') && !CLEAN_URLS) || !str_contains($path, '.php')) return $path;
     $file = (string) preg_replace('/[?#].*$/s', '', $path);
-    if (str_contains($file, 'api/') || preg_match('~(^|/)(captcha|find|licence_api|licence_chat|licence_notify|site_ask|install|robots|sitemap)\.php$~', $file)) return $path;
+    if (str_contains($file, 'api/') || preg_match('~(^|/)(captcha|find|licence_api|licence_chat|licence_notify|site_ask|install|robots|sitemap|testimonials)\.php$~', $file)) return $path;
     return (string) preg_replace(['~(^|/)index\.php(?=$|[?#])~', '~\.php(?=$|[?#])~'], ['$1', ''], $path, 1);
 }
 

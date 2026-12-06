@@ -22,7 +22,7 @@
 const TENANT_CODE_RE = '/^[a-z0-9]{3,20}$/';
 /** Codes nobody can register: real folders and files of the app, and words that would confuse. */
 const TENANT_RESERVED = ['admin', 'api', 'app', 'assets', 'bills', 'config', 'downloads', 'includes', 'lang', 'mobile', 'tests',
-    'tools', 'vendor', 'billora', 'www', 'mail', 'ftp', 'login', 'logout', 'register', 'signin', 'signup', 'support', 'help', 'demo',
+    'tools', 'vendor', 'billora', 'www', 'mail', 'ftp', 'login', 'logout', 'register', 'signin', 'signup', 'terms', 'support', 'help', 'demo',
     'test', 'root', 'system', 'codewemedia', 'licence', 'license', 'share', 'install', 'activate', 'index', 'static', 'cdn', 'img', 'landing', 'captcha', 'robots', 'sitemap', 'find'];
 
 function multi_company(): bool { return defined('MULTI_COMPANY') && MULTI_COMPANY; }
@@ -171,7 +171,7 @@ function tenant_gate(): void
     $script = basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''));
     $dir = basename(dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '')));
     $root = trim(dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '')), '/\\') === trim(rtrim(BASE_URL, '/'), '/');
-    if ($root && in_array($script, ['index.php', 'register.php', 'signin.php', 'captcha.php', 'app.php', 'robots.php', 'sitemap.php', 'site_ask.php', 'find.php', '404.php'], true)) return;
+    if ($root && in_array($script, ['index.php', 'register.php', 'signin.php', 'terms.php', 'captcha.php', 'app.php', 'robots.php', 'sitemap.php', 'site_ask.php', 'find.php', '404.php'], true)) return;
     require_once __DIR__ . '/error_page.php';
     error_page(404, 'Page not found', 'This address has no page. Your company’s pages are at its own address — find it with your company code or email.',
         [['Sign in to your company', BASE_URL . 'signin', true], ['Register your business', BASE_URL . 'register'], ['Go to the home page', BASE_URL]]);

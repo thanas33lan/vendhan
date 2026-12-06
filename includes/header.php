@@ -313,6 +313,28 @@ document.addEventListener('DOMContentLoaded', () => {
           </a>
         </li>
         <li class="nav-item">
+          <a class="nav-link <?= $NAV === 'app_messages' ? 'active' : '' ?>" href="<?= url('admin/licence/app_messages.php') ?>">
+            <i class="icon"><i class="bi bi-broadcast"></i></i>
+            <span class="item-name">App Messages</span>
+            <?php $draftWait = 0; try { $draftWait = (int) scalar("SELECT COUNT(*) FROM owner_messages WHERE status = 'draft'"); } catch (PDOException $e) {} ?>
+            <?php if ($draftWait): ?><span class="badge bg-warning text-dark rounded-pill ms-auto" title="Notices waiting for your approval"><?= $draftWait ?></span><?php endif; ?>
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link <?= $NAV === 'editions' ? 'active' : '' ?>" href="<?= url('admin/licence/editions.php') ?>">
+            <i class="icon"><i class="bi bi-toggles"></i></i>
+            <span class="item-name">Edition Features</span>
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link <?= $NAV === 'app_reviews' ? 'active' : '' ?>" href="<?= url('admin/licence/reviews.php') ?>">
+            <i class="icon"><i class="bi bi-star-half"></i></i>
+            <span class="item-name">App Reviews</span>
+            <?php $rvWait = 0; try { $rvWait = (int) scalar("SELECT COUNT(*) FROM app_reviews WHERE status = 'pending'"); } catch (PDOException $e) {} ?>
+            <?php if ($rvWait): ?><span class="badge bg-danger rounded-pill ms-auto" title="Reviews waiting for approval"><?= $rvWait ?></span><?php endif; ?>
+          </a>
+        </li>
+        <li class="nav-item">
           <a class="nav-link <?= $NAV === 'support' ? 'active' : '' ?>" href="<?= url('admin/licence/messages.php') ?>">
             <i class="icon"><i class="bi bi-chat-dots"></i></i>
             <span class="item-name">Support Inbox</span>
@@ -368,6 +390,25 @@ document.addEventListener('DOMContentLoaded', () => {
               <a class="btn btn-sm btn-danger rounded-pill d-flex align-items-center gap-1 delreq-alert" href="<?= url('admin/deletions/index.php') ?>" title="Deletes asked from the app — review and confirm">
                 <i class="bi bi-trash3-fill"></i><span><?= $DELREQ_WAIT ?> delete request<?= $DELREQ_WAIT === 1 ? '' : 's' ?></span><span class="d-none d-xl-inline">· review</span></a>
             </li>
+            <?php endif; ?>
+            <?php require_once APP_ROOT . '/includes/app_messages.php'; if (appmsg_ready()): $noteUnread = appmsg_unread((int) $U['id']); ?>
+            <li class="nav-item me-2" id="noteNav">
+              <a class="nav-link position-relative" href="<?= url('admin/messages/index.php') ?>" title="Messages" aria-label="Messages">
+                <i class="bi bi-bell"></i><span class="lic-msg-badge note-badge<?= $noteUnread ? '' : ' d-none' ?>"><?= $noteUnread ?></span>
+              </a>
+            </li>
+            <script>
+            /* the bell: unread messages for me (admin/api/notes.php — also fetches the software provider's new ones) */
+            document.addEventListener('DOMContentLoaded', () => {
+              const b = document.querySelector('.note-badge'), U = <?= json_encode(url('admin/api/notes.php')) ?>;
+              const tick = () => fetch(U, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(r => r.json()).then(r => {
+                if (!r.ok || !b) return;
+                b.textContent = r.unread; b.classList.toggle('d-none', !r.unread);
+              }).catch(() => {});
+              setInterval(() => { if (!document.hidden) tick(); }, 60000);
+              document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+            });
+            </script>
             <?php endif; ?>
             <?php if ($SUPPORT_CLIENT): $licUnread = (int) setting('licence_chat_unread', '0'); ?>
             <li class="nav-item me-2" id="licMsgNav">

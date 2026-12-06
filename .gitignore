@@ -38,3 +38,8 @@ Thumbs.db
 /billora-logo.png
 /og-billora.jpg
 /default.php
+
+# ---- Firebase (app 1.28+): the app's google-services.json stays on the build machine; the server key never goes in git
+mobile/android/app/google-services.json
+*firebase-adminsdk*.json
+firebase-sa.json

@@ -13,6 +13,9 @@
  *   POST action=chat_file  …, id → the file itself
  *   POST action=ai_voice   …, text, lang, page → {"ok":true,"command":{…}}  Premium licences only (includes/voice.php)
  *   POST action=chat_clear …     → {"ok":true}  the shop no longer sees the history (the provider still does)
+ *   POST action=owner_sync …, users (JSON), receipts (JSON) → {"ok":true,"messages":[…]}  the provider's messages to the
+ *                          shop's users; the shop reports its app users and who received / read (includes/owner_messages.php)
+ *   POST action=review     …, rating, comment, name, city, ver → {"ok":true}  "Rate Billora" from the app (approved by the owner)
  *   GET  ?latest=professional|enterprise&t=<link secret>
  *        → the newest unused key of that edition, as plain text (the "latest key" link in the licence manager).
  * Customer copies find this file from the address encoded in each key (or LICENCE_SERVER_URL for keys without one).
@@ -60,6 +63,10 @@ try {
         $json($r);
     }
     if ($act === 'check') $json(licence_server_check($_POST));
+    if ($act === 'owner_sync' || $act === 'review') {
+        require_once __DIR__ . '/includes/owner_messages.php';
+        $json($act === 'review' ? review_server_take($_POST) : owner_server_sync($_POST));
+    }
     if ($act === 'ai_voice') {   // Premium voice control: the sentence → a command, with the provider's AI key
         require_once __DIR__ . '/includes/voice.php';
         $json(voice_server_answer($_POST));

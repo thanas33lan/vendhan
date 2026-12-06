@@ -107,6 +107,15 @@ function photo_read_clean(string $kind, array $r): array
 /** One call to the AI with the photo and this kind's answer format. */
 function photo_read_call(string $kind, string $jpeg): array
 {
+    return photo_ai_json($jpeg, photo_read_schema($kind), photo_read_prompt($kind), 'photo_read');
+}
+
+/**
+ * A JPEG + a question → the AI's JSON answer in $schema (structured output). Same key, model, monthly limit and usage
+ * log as the bill reading; $feature names the use in ai_log. Throws BillExtractError with a message for the person.
+ */
+function photo_ai_json(string $jpeg, array $schema, string $prompt, string $feature, int $maxTokens = 2000): array
+{
     if ($why = ai_blocked_reason()) throw new BillExtractError($why);
     if (!bill_ocr_configured()) throw new BillExtractError('Reading photos is not set up on this shop\'s website (no AI key).');
     $autoload = APP_ROOT . '/vendor/autoload.php';
@@ -116,24 +125,24 @@ function photo_read_call(string $kind, string $jpeg): array
     try {
         $msg = $client->beta->messages->create(
             model: BILL_OCR_MODEL,
-            maxTokens: 2000,
-            outputConfig: ['format' => ['type' => 'json_schema', 'schema' => photo_read_schema($kind)]],
+            maxTokens: $maxTokens,
+            outputConfig: ['format' => ['type' => 'json_schema', 'schema' => $schema]],
             messages: [['role' => 'user', 'content' => [
                 ['type' => 'image', 'source' => ['type' => 'base64', 'mediaType' => 'image/jpeg', 'data' => base64_encode($jpeg)]],
-                ['type' => 'text', 'text' => photo_read_prompt($kind)],
+                ['type' => 'text', 'text' => $prompt],
             ]]],
         );
     } catch (Anthropic\Core\Exceptions\RateLimitException | Anthropic\Core\Exceptions\OverloadedException $e) {
         throw new BillExtractError('The reading service is busy right now. Wait a minute and try again.');
     } catch (Anthropic\Core\Exceptions\APIStatusException $e) {
-        error_log('photo_read: Anthropic API status error ' . get_class($e) . ' ' . $e->getCode() . ' ' . substr(preg_replace('/\s+/', ' ', $e->getMessage()), 0, 300));
+        error_log($feature . ': Anthropic API status error ' . get_class($e) . ' ' . $e->getCode() . ' ' . substr(preg_replace('/\s+/', ' ', $e->getMessage()), 0, 300));
         if (stripos($e->getMessage(), 'credit balance') !== false) throw new BillExtractError('Reading photos is paused: the AI account has no credit left. Ask the administrator.');
         throw new BillExtractError('The reading service returned an error. Try again, or type the details.');
     } catch (Anthropic\Core\Exceptions\APIException $e) {
-        error_log('photo_read: Anthropic error ' . get_class($e));
+        error_log($feature . ': Anthropic error ' . get_class($e));
         throw new BillExtractError('Could not reach the reading service (network problem). Try again, or type the details.');
     }
-    ai_log_use('photo_read', BILL_OCR_MODEL, $msg->usage ?? null);
+    ai_log_use($feature, BILL_OCR_MODEL, $msg->usage ?? null);
     if ($msg->stopReason === 'refusal') throw new BillExtractError('The reading service declined this picture. Please type the details.');
     foreach ($msg->content as $block) {
         if ($block->type === 'text' && is_array($data = json_decode($block->text, true))) return $data;

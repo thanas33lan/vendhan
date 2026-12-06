@@ -20,6 +20,7 @@ require_once __DIR__ . '/config/config.php';
 if (multi_company()) { http_response_code(404); exit('Companies are set up by registering: ' . BASE_URL . 'register.php'); }
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
+require_once __DIR__ . '/includes/terms.php';
 
 $err = null; $errors = []; $dbNote = null; $pasteConfig = null; $connErr = null;
 $localFile = __DIR__ . '/config/local.php';
@@ -189,19 +190,22 @@ if ($step > 0 && !$err && !$setUp && $_SERVER['REQUEST_METHOD'] === 'POST') {
         // edition: Demo needs nothing; Professional / Enterprise activate their key with the licence server now
         $edPick = isset(EDITIONS[post('edition')]) ? post('edition') : 'demo';
         $edKey = trim((string) post('licence_key'));
-        if ($edPick === 'demo') {
+        if (!post('agree')) { $errors['agree'] = 'Please tick that you agree to the Terms & Conditions.'; $step = 2; }
+        elseif ($edPick === 'demo') {
             if (setting('licence_token', '') === '') {
                 save_setting('demo_wipe', '1');                      // a Demo is cleared every night
                 save_setting('demo_started_at', date('Y-m-d H:i:s'));
                 save_setting('demo_wiped_on', today());              // first clean-up tonight, not now
             }
+            terms_record('install');
             save_setting('setup_edition_done', '1');
             redirect('install.php?step=3');
+        } else {
+            [$good, $m] = licence_activate($edKey, $edPick);
+            if ($good) { terms_record('install'); save_setting('setup_edition_done', '1'); redirect('install.php?step=3'); }
+            $errors['licence_key'] = $m;
+            $step = 2;
         }
-        [$good, $m] = licence_activate($edKey, $edPick);
-        if ($good) { save_setting('setup_edition_done', '1'); redirect('install.php?step=3'); }
-        $errors['licence_key'] = $m;
-        $step = 2;
     } elseif (post('step') === '3' && $shopDone && $edDone) {
         $name = trim((string) post('name')); $un = trim((string) post('username'));
         $pw = (string) post('password'); $pw2 = (string) post('password2');
@@ -383,6 +387,11 @@ $dbBar = $hasConfig && !$connErr && !$reqFail && $step > 0
     <form method="post" novalidate autocomplete="off">
       <?= csrf_field() ?><input type="hidden" name="step" value="2">
       <?= edition_cards_html($curEd, $edKey, $errors['licence_key'] ?? null) ?>
+      <div class="form-check mt-3">
+        <input class="form-check-input<?= isset($errors['agree']) ? ' is-invalid' : '' ?>" type="checkbox" name="agree" value="1" id="agree" required <?= post('agree') ? 'checked' : '' ?>>
+        <label class="form-check-label" for="agree">I have read and agree to the <a href="<?= url('terms.php') ?>" target="_blank" rel="noopener">Terms &amp; Conditions</a> of <?= e(APP_NAME) ?>.</label>
+        <?php if (isset($errors['agree'])): ?><div class="invalid-feedback d-block"><?= e($errors['agree']) ?></div><?php endif; ?>
+      </div>
       <div class="d-flex justify-content-between mt-4">
         <a class="btn btn-light btn-lg" href="<?= url('install.php?step=1') ?>"><i class="bi bi-arrow-left"></i> Shop details</a>
         <button class="btn btn-primary btn-lg px-4" data-ed-submit data-demo="Start the demo <i class='bi bi-arrow-right'></i>" data-key="Activate &amp; continue <i class='bi bi-key'></i>">Continue <i class="bi bi-arrow-right"></i></button>

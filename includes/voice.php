@@ -561,3 +561,76 @@ function voice_practice_examples(int $each = 4): array
         'suppliers' => $pick(all("SELECT id, name FROM suppliers WHERE active = 1 AND " . party_sql('supplier', 'id') . " AND CHAR_LENGTH(name) BETWEEN 3 AND 40 ORDER BY RAND() LIMIT 25"), 'voice_find_supplier'),
     ];
 }
+
+/* ================================================================ 3. the app's screen decides (app 1.28) */
+
+/** App screens (route names) → what voice looks for there. Other screens (Home, Reminders, …) look for everything. */
+const VOICE_SCREEN_SCOPE = ['purchases' => 'supplier', 'supplier' => 'supplier', 'buy' => 'supplier', 'buyedit' => 'supplier', 'purchase' => 'supplier',
+    'customers' => 'customer', 'customer' => 'customer', 'stock' => 'item', 'bills' => 'bill', 'bill' => 'bill', 'billview' => 'bill'];
+/** Where a request belongs when it is not for this screen: VOICE_PAGES key + its name for the question. */
+const VOICE_ELSEWHERE = ['item' => ['items', 'Stock', 'ஸ்டாக்'], 'customer' => ['customers', 'Customers', 'வாடிக்கையாளர்'],
+    'supplier' => ['suppliers', 'Purchases', 'கொள்முதல்'], 'bill' => ['quick', 'Billing', 'பில்']];
+
+/**
+ * voice_resolve() for the app's current screen: on Suppliers a name is a supplier, on Customers a customer, on Stock a
+ * product; something for another screen is answered with do=elsewhere ("That is in Stock — shall I open Stock?"),
+ * and the app asks before going there. Home and other screens: everything, as before.
+ */
+function voice_resolve_screen(array $c, bool $ta, string $screen, string $text): array
+{
+    $scope = VOICE_SCREEN_SCOPE[$screen] ?? 'any';
+    $intent = (string) ($c['intent'] ?? 'unknown');
+    $q = (string) ($c['question'] ?? 'none');
+    if ($scope === 'any' || $intent === 'navigate' || in_array($q, ['sales_today', 'sales_month', 'purchases_today'], true)) return voice_resolve($c, $ta);
+    $away = function (string $where) use ($ta): array {
+        [$page, $en, $tam] = VOICE_ELSEWHERE[$where];
+        return ['do' => 'elsewhere', 'page' => $page, 'say' => $ta ? "அது $tam பக்கத்தில் உள்ளது. $tam திறக்கவா?" : "That is in $en. Shall I open $en?"];
+    };
+    // a bare name ("VMT", "Ravi motors"): what the reader took for a product with no quantity, or a search
+    $plain = trim(preg_replace('/^(open|show|find|search|search for|go to)\s+/iu', '', mb_strtolower(trim($text))));
+    $bare = $intent === 'search' || $intent === 'unknown'
+        || ($intent === 'bill' && count((array) ($c['items'] ?? [])) <= 1 && empty($c['customer']) && empty($c['payment']) && ($c['discount'] ?? null) === null
+            && empty($c['save']) && (float) (($c['items'][0]['qty'] ?? 1)) === 1.0 && !preg_match('/\d/u', $plain));
+    $name = $intent === 'search' ? (string) ($c['search'] ?? $plain) : $plain;
+    $rs = fn($n) => '₹' . number_format((float) $n, 2);
+
+    if ($scope === 'supplier') {
+        if ($q === 'supplier_due' || $q === 'customer_due') {
+            $su = voice_find_supplier((string) ($c['subject'] ?? ''));
+            if ($su) return voice_supplier_due($su, $ta);
+            return $q === 'customer_due' && voice_find_customer((string) ($c['subject'] ?? '')) ? $away('customer')
+                 : ['do' => 'answer', 'miss' => true, 'say' => ($ta ? 'சப்ளையர் கிடைக்கவில்லை: ' : 'No supplier found for ') . ($c['subject'] ?? '')];
+        }
+        if ($q === 'stock' || $q === 'price') return $away('item');
+        if ($bare && $name !== '' && ($su = voice_find_supplier($name))) return ['do' => 'open', 'supplier_id' => (int) $su['id']] + voice_supplier_due($su, $ta);
+        if ($intent === 'bill' && !$bare) return $away('bill');
+        if ($bare && $name !== '' && voice_find_customer($name)) return $away('customer');
+        return ['do' => 'none', 'miss' => true, 'say' => $ta ? "சப்ளையர் கிடைக்கவில்லை: $name" : "No supplier called \"$name\". Say the supplier's name."];
+    }
+    if ($scope === 'customer') {
+        if ($q === 'customer_due') return voice_resolve($c, $ta);
+        if ($q === 'supplier_due') return $away('supplier');
+        if ($q === 'stock' || $q === 'price') return $away('item');
+        if ($bare && $name !== '' && ($cu = voice_find_customer($name))) {
+            $bal = customer_balance((int) $cu['id']);
+            return ['do' => 'open', 'customer_id' => (int) $cu['id'], 'say' => $cu['name'] . ($bal > 0.005 ? ($ta ? ' தர வேண்டியது ' : ' owes ') . $rs($bal) : ($ta ? ' — பாக்கி இல்லை' : ' has nothing due'))];
+        }
+        if ($intent === 'bill' && !$bare) return $away('bill');
+        if ($bare && $name !== '' && voice_find_supplier($name)) return $away('supplier');
+        return ['do' => 'none', 'miss' => true, 'say' => $ta ? "வாடிக்கையாளர் கிடைக்கவில்லை: $name" : "No customer called \"$name\". Say the customer's name or phone."];
+    }
+    if ($scope === 'item') {
+        if ($q === 'stock' || $q === 'price') return voice_resolve($c, $ta);
+        if ($q === 'customer_due') return $away('customer');
+        if ($q === 'supplier_due') return $away('supplier');
+        if ($bare && $name !== '' && ($it = voice_find_item($name))) {
+            $r = voice_resolve(['intent' => 'question', 'question' => 'stock', 'subject' => $name], $ta);
+            return ['do' => 'open', 'item_id' => (int) $it['id'], 'search' => (string) $it['name']] + $r;
+        }
+        if ($intent === 'bill' && !$bare) return $away('bill');
+        return ['do' => 'none', 'miss' => true, 'say' => $ta ? "பொருள் கிடைக்கவில்லை: $name" : "No product called \"$name\" in stock."];
+    }
+    // Billing: bills, customers, stock and prices; what we owe suppliers belongs to Purchases
+    if ($q === 'supplier_due') return $away('supplier');
+    return voice_resolve($c, $ta);
+}

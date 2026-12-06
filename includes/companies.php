@@ -146,6 +146,8 @@ function signup_start(array $in): array
         if (!preg_match('/^\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/', $f['gstin'])) $err['gstin'] = 'GSTIN has 15 characters, like 33ABCDE1234F1Z5.';
         elseif (substr($f['gstin'], 0, 2) !== $f['state_code']) $err['gstin'] = 'This GSTIN belongs to state code ' . substr($f['gstin'], 0, 2) . ' — check the state.';
     }
+    // Terms & Conditions: the website and app 1.28+ send "agree" (older apps cannot show the tick, so they are not asked)
+    if (array_key_exists('agree', $in) && empty($in['agree'])) $err['agree'] = 'Please tick that you agree to the Terms & Conditions.';
     if (!captcha_check((string) ($in['captcha_token'] ?? ''), (string) ($in['captcha'] ?? ''))) {
         $err['captcha'] = isset($in['captcha_token']) ? 'The letters did not match. Type the new picture.' : 'Please update the Billora app to register (version 1.8 or newer).';
     }
@@ -158,6 +160,7 @@ function signup_start(array $in): array
     $otp = (string) random_int(100000, 999999);
     $token = bin2hex(random_bytes(16));
     $data = $f; $data['password'] = password_hash($f['password'], PASSWORD_DEFAULT);
+    if (!empty($in['agree'])) { require_once __DIR__ . '/terms.php'; $data['terms'] = TERMS_VERSION; $data['terms_at'] = date('Y-m-d H:i:s'); }
     insert('company_signups', ['token' => $token, 'email' => $f['email'], 'code' => $f['code'], 'data' => json_encode($data, JSON_UNESCAPED_UNICODE),
         'otp_hash' => password_hash($otp, PASSWORD_DEFAULT), 'sent_at' => date('Y-m-d H:i:s'),
         'expires_at' => date('Y-m-d H:i:s', time() + SIGNUP_CODE_MINUTES * 60), 'ip' => client_ip()]);
@@ -249,6 +252,7 @@ function company_create(array $d): void
                   'setup_shop_done' => '1', 'setup_edition_done' => '1', 'demo_started_at' => date('Y-m-d H:i:s'),
                   'pdf_settings_ts' => (string) time()] as $k => $v) save_setting($k, (string) $v);
         save_setting('item_code_prefix', substr(strlen($prefix) >= 2 ? $prefix : 'INV', 0, 4));
+        if (!empty($d['terms'])) save_setting('terms_accepted', json_encode(['v' => $d['terms'], 'at' => $d['terms_at'] ?? date('Y-m-d H:i:s'), 'where' => 'register', 'who' => $d['username']]));
         apply_business_defaults('general');
         require_once __DIR__ . '/login_directory.php';
         insert('users', ['name' => $d['owner_name'], 'username' => $d['username'], 'password_hash' => $d['password'], 'role' => 'admin']

@@ -1,7 +1,11 @@
 package com.codewemedia.billing;
 
 import android.Manifest;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.provider.Settings;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.provider.ContactsContract;
@@ -47,6 +51,10 @@ import org.json.JSONObject;
  *   through window.voiceEvent({type: level|partial|final|error|end, …}) — "level" (0–1) drives the animated screen.
  *   speak(text, lang) / stopSpeaking(): the phone's text-to-speech; window.voiceEvent({type:"spoken"}) when it is done.
  *   setSpeechRate(rate) (app 1.19): how fast it talks (default 0.85, a little slower than normal).
+ * - App 1.28: pushToken() = this phone's Firebase address (PushService); a message arriving while the app is open calls
+ *   window.pushArrived(). installUpdate(url, version) downloads the new APK (window.updateEvent({type: progress|ready|
+ *   permission|error})) and opens Android's install screen; canInstallApps() / installDownloaded() for after the
+ *   "Install unknown apps" permission was given.
  */
 public class MainActivity extends BridgeActivity {
     private String pendingOpen = "";
@@ -54,6 +62,32 @@ public class MainActivity extends BridgeActivity {
     private TextToSpeech tts;
     private boolean ttsReady = false;   // {"open":"#/reminders","base":"…"} from a tapped notification, until the page asks
     private float speechRate = 0.85f;   // a little slower than the phone's normal: shop owners asked for it (app 1.19)
+    private File updateFile = null;      // app 1.28: the downloaded new version, until Android installs it
+    private final BroadcastReceiver pushArrived = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { js("window.pushArrived&&window.pushArrived()"); }
+    };
+
+    private void js(String code) {
+        runOnUiThread(() -> { WebView w = getBridge() != null ? getBridge().getWebView() : null; if (w != null) w.evaluateJavascript(code, null); });
+    }
+
+    private void updateEvent(String json) { js("window.updateEvent&&window.updateEvent(" + json + ")"); }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        js("window.appResumed&&window.appResumed()");   // back from Settings (install permission) or from the background
+    }
+
+    private void openInstaller(File f) {
+        Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", f);
+        Intent it = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { startActivity(it); updateEvent("{\"type\":\"ready\"}"); }
+        catch (Exception e) { updateEvent("{\"type\":\"error\",\"message\":\"Android could not open the installer.\"}"); }
+    }
+
+    private boolean installAllowed() { return Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls(); }
 
     private void keepOpen(Intent it) {
         if (it == null || it.getStringExtra("open") == null) return;
@@ -90,6 +124,9 @@ public class MainActivity extends BridgeActivity {
         keepOpen(getIntent());
         WebView web = getBridge() != null ? getBridge().getWebView() : null;
         if (web != null) web.addJavascriptInterface(new NativeShare(), "BilloraNative");
+        PushService.channels(this);
+        try { ContextCompat.registerReceiver(this, pushArrived, new IntentFilter("com.codewemedia.billing.PUSH"), ContextCompat.RECEIVER_NOT_EXPORTED); }
+        catch (Exception ignored) { }
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
@@ -129,6 +166,59 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public String takeOpen() { String o = pendingOpen; pendingOpen = ""; return o; }
+
+        /** App 1.28: this phone's Firebase push address ("" until known — ask again a little later). */
+        @JavascriptInterface
+        public String pushToken() { return PushService.token(MainActivity.this); }
+
+        /** App 1.28: may this app open Android's installer (the "Install unknown apps" permission)? */
+        @JavascriptInterface
+        public boolean canInstallApps() { return installAllowed(); }
+
+        /** App 1.28: download the new version, then open Android's install screen (the person taps Install). */
+        @JavascriptInterface
+        public void installUpdate(String url, String version) {
+            new Thread(() -> {
+                try {
+                    File dir = new File(getCacheDir(), "update");
+                    if (!dir.exists()) dir.mkdirs();
+                    File[] old = dir.listFiles();
+                    if (old != null) for (File f : old) f.delete();
+                    File out = new File(dir, "Billora-" + (version == null ? "new" : version.replaceAll("[^0-9.]", "")) + ".apk");
+                    HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
+                    con.setConnectTimeout(20000);
+                    con.setReadTimeout(60000);
+                    con.setInstanceFollowRedirects(true);
+                    if (con.getResponseCode() != 200) throw new Exception("The download did not start (" + con.getResponseCode() + ").");
+                    long total = con.getContentLengthLong(), got = 0; int last = -1;
+                    try (InputStream in = con.getInputStream(); OutputStream os = new FileOutputStream(out)) {
+                        byte[] buf = new byte[65536];
+                        for (int n; (n = in.read(buf)) > 0; ) {
+                            os.write(buf, 0, n); got += n;
+                            int p = total > 0 ? (int) (got * 100 / total) : -1;
+                            if (p != last && p >= 0) { last = p; updateEvent("{\"type\":\"progress\",\"p\":" + p + "}"); }
+                        }
+                    } finally { con.disconnect(); }
+                    updateFile = out;
+                    if (!installAllowed()) {
+                        updateEvent("{\"type\":\"permission\"}");
+                        runOnUiThread(() -> { try { startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); } catch (Exception ignored) { } });
+                        return;
+                    }
+                    runOnUiThread(() -> openInstaller(out));
+                } catch (Exception e) {
+                    updateEvent("{\"type\":\"error\",\"message\":" + JSONObject.quote(e.getMessage() == null ? "The download failed." : e.getMessage()) + "}");
+                }
+            }).start();
+        }
+
+        /** App 1.28: after the permission was given — open the installer with the version already downloaded. */
+        @JavascriptInterface
+        public boolean installDownloaded() {
+            if (updateFile == null || !updateFile.exists() || !installAllowed()) return false;
+            runOnUiThread(() -> openInstaller(updateFile));
+            return true;
+        }
 
         @JavascriptInterface
         public boolean contactsAllowed() { return contactsOk(); }
@@ -301,6 +391,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
+        try { unregisterReceiver(pushArrived); } catch (Exception ignored) { }
         if (recognizer != null) recognizer.destroy();
         if (tts != null) tts.shutdown();
         super.onDestroy();

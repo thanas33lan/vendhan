@@ -27,6 +27,9 @@ defined('ANTHROPIC_API_KEY') || define('ANTHROPIC_API_KEY', '');
 // Optional: model used to read bills.
 // defined('BILL_OCR_MODEL') || define('BILL_OCR_MODEL', 'claude-haiku-5-5');   // cheapest; claude-sonnet-5-5 / claude-opus-5-5 read hard bills better
 
+// ---- Phone notifications (app 1.28+, includes/fcm.php): the Firebase service-account key, OUTSIDE the website folder
+// defined('FIREBASE_SA_FILE') || define('FIREBASE_SA_FILE', '/home/<user>/vendhan-data/firebase-sa.json');
+
 // ---- Licence (Demo / Professional / Enterprise — includes/licence.php)
 // Address of the licence server; licence keys are checked there.
 // defined('LICENCE_SERVER_URL') || define('LICENCE_SERVER_URL', 'https://<licence server>/licence_api.php');

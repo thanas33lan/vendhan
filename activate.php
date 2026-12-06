@@ -8,6 +8,7 @@
 define('LICENCE_NO_GUARD', true);
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
+require_once __DIR__ . '/includes/terms.php';
 
 try { $needSetup = (int) scalar("SELECT COUNT(*) FROM users") === 0; } catch (Throwable $e) { $needSetup = true; }
 if ($needSetup) redirect('install.php');
@@ -26,8 +27,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $S['status'] !== 'server') {
     $pick = isset(EDITIONS[post('edition')]) ? post('edition') : 'professional';
     $typed = trim((string) post('licence_key'));
     if ($pick === 'demo') $error = 'Choose Professional or Enterprise and enter its licence key.';
+    elseif (!post('agree')) $error = 'Please tick that you agree to the Terms & Conditions.';
     else {
         [$good, $m] = licence_activate($typed, $pick);
+        if ($good) terms_record('activate', (string) (current_user()['username'] ?? ''));
         if ($good) { flash('<i class="bi bi-patch-check-fill"></i> ' . e($m)); redirect('activate.php?done=1'); }
         $error = $m;
     }
@@ -111,6 +114,10 @@ $statusTxt = match ($S['status']) {
     <form method="post" novalidate autocomplete="off">
       <?= csrf_field() ?>
       <?= edition_cards_html($pick, $typed, $error) ?>
+      <div class="form-check mt-3">
+        <input class="form-check-input" type="checkbox" name="agree" value="1" id="agree" required <?= post('agree') ? 'checked' : '' ?>>
+        <label class="form-check-label" for="agree">I have read and agree to the <a href="<?= url('terms.php') ?>" target="_blank" rel="noopener">Terms &amp; Conditions</a> of <?= e(APP_NAME) ?>.</label>
+      </div>
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-4">
         <span class="small text-muted"><i class="bi bi-shield-lock"></i> One key = one company. A used key cannot be used again.</span>
         <button class="btn btn-primary btn-lg px-4" data-ed-submit data-key="Activate <i class='bi bi-key'></i>" data-demo="Choose an edition">Activate <i class="bi bi-key"></i></button>

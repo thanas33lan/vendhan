@@ -30,6 +30,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') { http_response_code(204);
 const MOBILE_FAILS_MAX = 10;        // wrong passwords per address …
 const MOBILE_FAILS_MINUTES = 15;    // … in this many minutes
 const MOBILE_PDF_MINUTES = 10;      // signed PDF links stay valid this long
+/** Where the newest app is described (version, file, size, notes) — the one download place (app 1.28 in-app update). */
+defined('APP_LATEST_INFO_URL') || define('APP_LATEST_INFO_URL', 'https://codewemedia.com/downloads/billora?info=1');
 /** Privileges the app looks at (shows / hides screens and buttons). */
 const MOBILE_PERMS = ['dashboard.view', 'bills.view', 'bills.create', 'customers.view', 'customers.create', 'customers.edit', 'payments.receive',
                       'purchases.view', 'suppliers.view', 'items.view', 'items.adjust', 'items.edit', 'items.cost', 'settings.company',
@@ -187,7 +189,9 @@ function session_info(array $u): array
         'ai'      => ['scan' => can('purchases.scan') && can('purchases.create') && defined('ANTHROPIC_API_KEY') && ANTHROPIC_API_KEY !== '',
                       'voice' => edition_has('voice'), 'off' => mobile_ai_off(),
                       // app 1.22+: a photo fills New supplier (bill) / New customer (shop board, card) / New product (label) — Enterprise / Premium
-                      'photo' => mobile_photo_read_on()],
+                      'photo' => mobile_photo_read_on(),
+                      // app 1.28+: Calculator → "Check a photo" (Premium by default; the owner switches it per edition)
+                      'calc' => edition_has('calc_photo') && !edition_denies('purchases.scan') && defined('ANTHROPIC_API_KEY') && ANTHROPIC_API_KEY !== ''],
         // the shop's own words and switches (Settings → Company → Features): the app names and hides things the same way
         'biz'     => ['words' => ['code' => biz('code'), 'dealer' => biz('dealer'), 'dealer_price' => biz('dealer_price'), 'item' => biz('item')],
                       'features' => array_combine(array_keys(BIZ_FEATURES), array_map('feature_on', array_keys(BIZ_FEATURES)))],
@@ -285,7 +289,7 @@ function pdf_url(string $what, int $id, int $tid, string $from = '', string $to 
 {
     $exp = time() + MOBILE_PDF_MINUTES * 60;
     $receipt = $receipt && $what === 'bill';
-    $key = $what === 'stmt' ? "stmt:$id:$from:$to" : ($what === 'pbill' ? "pbill:$id" : "bill:$id" . ($receipt ? ':receipt' : ''));
+    $key = $what === 'stmt' ? "stmt:$id:$from:$to" : ($what === 'pbill' || $what === 'note' ? "$what:$id" : "bill:$id" . ($receipt ? ':receipt' : ''));
     $qs = ['a' => 'pdf', 'w' => $what, 'id' => $id, 'tid' => $tid, 'exp' => $exp] + ($what === 'stmt' ? ['from' => $from, 'to' => $to] : [])
         + ($receipt ? ['fmt' => 'receipt'] : []) + ($lang === 'ta' || $lang === 'en' ? ['lang' => $lang] : []) + ['sig' => pdf_sig($key, $tid, $exp)];
     return self_base() . 'admin/api/mobile.php?' . http_build_query($qs);
@@ -301,6 +305,19 @@ function mobile_purchase_bill(int $pid): array
     } catch (PDOException $e) { return ['has' => false, 'can' => false]; }   // no bill-photo table on this copy
     return ['has' => (bool) ($b && bill_image_path($b['image_file'])), 'pdf' => (bool) ($b && bill_pdf_path($b['image_file'])), 'can' => $can,
             'max_mb' => round(bill_effective_max_bytes() / 1048576, 1)];
+}
+
+/** A plain GET (follows redirects) → body or null. */
+function mobile_http_get(string $url, int $timeout = 8): ?string
+{
+    if (!function_exists('curl_init')) return null;
+    $c = curl_init($url);
+    curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3, CURLOPT_TIMEOUT => $timeout,
+                           CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_HTTPHEADER => ['Accept: application/json', 'Cache-Control: no-cache']]);
+    $out = curl_exec($c);
+    $code = (int) curl_getinfo($c, CURLINFO_HTTP_CODE);
+    curl_close($c);
+    return $code === 200 && is_string($out) ? $out : null;
 }
 
 /** App 1.27+: lines that came from a scanned bill carry the name written on it — remember the product picked for it. */
@@ -449,13 +466,19 @@ try {
         $tid = (int) get('tid'); $exp = (int) get('exp'); $what = (string) get('w'); $id = (int) get('id');
         $from = clean_date(get('from')); $to = clean_date(get('to'));
         $fmt = get('fmt') === 'receipt' ? 'receipt' : '';
-        $key = $what === 'stmt' ? "stmt:$id:$from:$to" : ($what === 'pbill' ? "pbill:$id" : "bill:$id" . ($fmt ? ':receipt' : ''));
+        $key = $what === 'stmt' ? "stmt:$id:$from:$to" : ($what === 'pbill' || $what === 'note' ? "$what:$id" : "bill:$id" . ($fmt ? ':receipt' : ''));
         if ($exp < time() || !hash_equals(pdf_sig($key, $tid, $exp), (string) get('sig'))) { require_once APP_ROOT . '/includes/error_page.php'; $_SERVER['SCRIPT_NAME'] = 'pdf'; error_page(403, 'This link has expired', 'For safety, these links work for 10 minutes. Open the bill again from the app.', [], 'link'); }
         $uid = (int) scalar("SELECT t.user_id FROM mobile_tokens t JOIN users u ON u.id = t.user_id AND u.active = 1 WHERE t.id = ?", [$tid]);
         if (!$uid) { require_once APP_ROOT . '/includes/error_page.php'; $_SERVER['SCRIPT_NAME'] = 'pdf'; error_page(403, 'Please sign in again', 'Sign in again in the app, then open the bill again.', [], 'lock'); }
         sign_in_as($uid);
         licence_json_block();
         $_GET = ['id' => (string) $id] + (in_array(get('lang'), ['ta', 'en'], true) ? ['lang' => get('lang')] : []);
+        if ($what === 'note') {   // app 1.28+: the file of a message (only for whoever got it)
+            require_once APP_ROOT . '/includes/app_messages.php';
+            $f = appmsg_file($id, $uid);
+            if (!$f) { require_once APP_ROOT . '/includes/error_page.php'; $_SERVER['SCRIPT_NAME'] = 'pdf'; error_page(404, 'File not found', 'It may have been removed.', [], 'search'); }
+            appmsg_file_out($f, (bool) get('dl'));
+        }
         if ($what === 'pbill') {   // the supplier's bill PDF kept with a purchase
             mobile_need('purchases.view');
             $p = one("SELECT * FROM purchases WHERE id = ?", [$id]);
@@ -1304,6 +1327,92 @@ try {
              'old_balance' => isset($data['old_balance']) && $data['old_balance'] !== null ? fnum($data['old_balance']) : null,   // app 1.25+: O/B written on the bill
              'duplicate' => $dup ? (int) $dup['id'] : null, 'existing' => $existing, 'notes' => array_slice((array) ($data['notes'] ?? []), 0, 5)]);
 
+    // ------------------------------------------------------------------------- app 1.28: messages, phone push, update, review, calculator
+    case 'notes_poll':   // every 30 s while the app is open (also "online" for the admin): unread count; the provider's new messages
+        require_once APP_ROOT . '/includes/owner_messages.php';
+        if (!appmsg_ready()) out(['ok' => true, 'unread' => 0, 'ready' => false]);
+        owner_sync_maybe();
+        out(['ok' => true, 'ready' => true, 'unread' => appmsg_unread((int) $U['id']), 'can_send' => can('messages.send') && edition_has('app_messages'), 'push' => fcm_ready()]);
+
+    case 'push_register':   // the phone's Firebase address, whether notifications are allowed, the app's version and the shop address it uses
+        require_once APP_ROOT . '/includes/app_messages.php';
+        if (!appmsg_ready()) out(['ok' => true]);
+        appmsg_register_phone((int) $U['tid'], (string) in('token'), (bool) in('allowed'), (string) in('version'), (string) in('base'));
+        out(['ok' => true, 'push' => fcm_ready()]);
+
+    case 'notes':   // Notifications screen: messages to me, newest first (?before=id for more)
+        require_once APP_ROOT . '/includes/app_messages.php';
+        if (!appmsg_ready()) out(['ok' => true, 'rows' => [], 'unread' => 0]);
+        $rows = appmsg_inbox((int) $U['id'], 40, (int) in('before'));
+        out(['ok' => true, 'rows' => $rows, 'unread' => appmsg_unread((int) $U['id']), 'can_send' => can('messages.send') && edition_has('app_messages')]);
+
+    case 'note':   // one message (opened = read): a photo comes as a picture, any file as a signed link to open / save
+        require_once APP_ROOT . '/includes/app_messages.php';
+        $nid = (int) in('id');
+        $m = appmsg_ready() ? appmsg_get($nid, (int) $U['id']) : null;
+        if (!$m) fail('Message not found.', 404);
+        appmsg_mark_read($nid, (int) $U['id']);
+        if ($m['file']) {
+            $m['file']['url'] = pdf_url('note', $nid, (int) $U['tid']);
+            if ($m['file']['image'] && ($f = appmsg_file($nid, (int) $U['id']))) $m['file']['data'] = 'data:image/jpeg;base64,' . base64_encode($f[2]);
+        }
+        out(['ok' => true, 'note' => $m, 'unread' => appmsg_unread((int) $U['id'])]);
+
+    case 'note_users':   // Send a message: the shop's users with online / last seen
+        mobile_need('messages.send');
+        if (!edition_has('app_messages')) fail('Sending messages is not in this edition.');
+        require_once APP_ROOT . '/includes/app_messages.php';
+        out(['ok' => true, 'rows' => array_map(fn($u) => $u + ['presence' => appmsg_presence($u)], appmsg_users())]);
+
+    case 'note_send':   // admin → the shop's users: text and / or a photo or file (data URL)
+        mobile_need('messages.send');
+        if (!edition_has('app_messages')) fail('Sending messages is not in this edition.');
+        require_once APP_ROOT . '/includes/app_messages.php';
+        try {
+            $file = appmsg_file_from_dataurl((string) in('file'), (string) in('file_name'));
+            $to = array_map('intval', (array) in('to', []));
+            $to = array_values(array_intersect($to, array_map('intval', array_column(all("SELECT id FROM users WHERE active = 1"), 'id'))));
+            $id = appmsg_create((string) in('title'), (string) in('body'), $file, $to, ['by' => (int) $U['id'], 'name' => (string) ($U['name'] ?: $U['username'])]);
+        } catch (RuntimeException $e) { fail($e->getMessage()); }
+        out(['ok' => true, 'id' => $id, 'to' => count($to), 'push' => fcm_ready()]);
+
+    case 'note_status':   // who got a message I sent
+        mobile_need('messages.send');
+        require_once APP_ROOT . '/includes/app_messages.php';
+        out(['ok' => true, 'rows' => appmsg_status((int) in('id'))]);
+
+    case 'app_latest':   // the newest app on the download place, with "What's new" (kept 30 minutes)
+        $c = json_decode((string) setting('app_latest_cache', ''), true);
+        if (!is_array($c) || ($c['at'] ?? 0) < time() - 1800 || in('fresh')) {
+            $raw = mobile_http_get(APP_LATEST_INFO_URL, 8);
+            $j = is_string($raw) ? json_decode($raw, true) : null;
+            if (is_array($j) && !empty($j['version'])) { $c = ['at' => time(), 'info' => $j]; save_setting('app_latest_cache', json_encode($c)); }
+        }
+        $i = is_array($c['info'] ?? null) ? $c['info'] : [];
+        out(['ok' => true, 'version' => (string) ($i['version'] ?? ''), 'url' => (string) ($i['url'] ?? ''), 'size' => (int) ($i['size'] ?? 0),
+             'notes' => array_values(array_filter(array_map('strval', (array) ($i['notes'] ?? []))))]);
+
+    case 'review_send':   // "Rate Billora": stars + comment → the software provider (shown on the website only after approval)
+        require_once APP_ROOT . '/includes/owner_messages.php';
+        [$ok, $msg] = review_send((int) in('rating'), (string) in('comment'), (string) ($U['name'] ?: $U['username']), (string) in('city'), (string) in('version'));
+        if (!$ok) fail($msg);
+        out(['ok' => true, 'say' => $msg]);
+
+    case 'calc_check':   // Calculator → check a photo: the AI reads the written lines and total, the sums are done here
+        require_once APP_ROOT . '/includes/calc_check.php';
+        if (!edition_has('calc_photo')) fail('Checking a photo comes with the Premium edition.');
+        if (!calc_check_allowed()) fail('Reading photos is not set up on this shop\'s website.');
+        if ($why = ai_blocked_reason()) fail($why);
+        $pic = (string) in('photo');
+        if (!preg_match('#^data:image/(jpeg|png|webp);base64,#', $pic, $m) || ($bin = base64_decode(substr($pic, strlen($m[0])), true)) === false || $bin === '') fail('The photo did not arrive — try again.');
+        $tmp = tempnam(sys_get_temp_dir(), 'calc');
+        try { file_put_contents($tmp, $bin); require_once APP_ROOT . '/includes/party_files.php'; $jpeg = party_file_jpeg($tmp)['data']; }
+        catch (RuntimeException $e) { fail($e->getMessage()); }
+        finally { @unlink($tmp); }
+        @set_time_limit(120);
+        try { $r = calc_check($jpeg); } catch (BillExtractError $e) { fail($e->getMessage()); }
+        out(['ok' => true] + $r);
+
     case 'supplier_ob':   // app 1.25+: what we owe a supplier now; set=1: make it the old balance written on their bill (changes the opening balance)
         if (!can('suppliers.view') && !can('purchases.create')) mobile_need('suppliers.view');
         $sid = (int) in('id');
@@ -1361,9 +1470,14 @@ try {
         $lang = in('lang') === 'ta-IN' ? 'ta-IN' : 'en-IN';
         try { $cmd = voice_interpret($text, $lang, mb_substr(preg_replace('/[^a-z_]/', '', (string) in('page')), 0, 30)); }
         catch (RuntimeException $e) { fail($e->getMessage()); }
-        $res = voice_resolve($cmd, $lang === 'ta-IN');
+        $screen = mb_substr(preg_replace('/[^a-z_]/', '', (string) in('page')), 0, 30);
+        // app 1.28+ (screen=1): what is said is looked for on the screen the app shows; older apps: everything, as before
+        $res = in('screen') ? voice_resolve_screen($cmd, $lang === 'ta-IN', $screen, $text) : voice_resolve($cmd, $lang === 'ta-IN');
         $app = ['ok' => true, 'heard' => $text, 'do' => $res['do'], 'say' => (string) ($res['say'] ?? '')];
         if ($res['do'] === 'go') $app['page'] = (string) ($cmd['page'] ?? '');
+        if ($res['do'] === 'elsewhere') $app['page'] = (string) $res['page'];
+        if (!empty($res['item_id'])) $app['item_id'] = (int) $res['item_id'];
+        if (!empty($res['search'])) $app['search'] = (string) $res['search'];
         if ($res['do'] === 'search') $app['text'] = (string) ($res['text'] ?? '');
         if (!empty($res['miss'])) $app['miss'] = true;   // app 1.19: nothing / not found — counts towards "shall we practise?"
         if (!empty($res['customer_id'])) $app['customer_id'] = (int) $res['customer_id'];

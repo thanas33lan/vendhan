@@ -1094,6 +1094,84 @@ test('balance before a bill leaves out that bill, later bills and payments made 
     eq(supplier_balance_before($supC, '2026-12-06', 0), round(98000 + $base + 14115 - 500, 2));
 });
 
+echo "App 1.28: messages, calculator check, edition switches, reviews, voice on the screen\n";
+require_once __DIR__ . '/../includes/app_messages.php';
+require_once __DIR__ . '/../includes/owner_messages.php';
+require_once __DIR__ . '/../includes/calc_check.php';
+require_once __DIR__ . '/../includes/voice.php';
+test('calculator check: wrong lines and a wrong total are found, rounding to the rupee is fine', function () {
+    $r = calc_check_math(['lines' => [['text' => 'oil', 'qty' => 2, 'rate' => 350, 'amount' => 700], ['text' => 'brake', 'qty' => 3, 'rate' => 120, 'amount' => 380],
+        ['text' => 'less', 'qty' => null, 'rate' => null, 'amount' => 50, 'minus' => true], ['text' => 'nut', 'qty' => 3, 'rate' => 3.33, 'amount' => 10]], 'written_total' => 1030]);
+    ok($r['lines'][0]['ok'] && !$r['lines'][1]['ok'] && $r['lines'][3]['ok'], 'line checks');
+    eq($r['lines'][1]['right'], 360.0);
+    eq($r['total']['right'], 1019.99); ok(!$r['total']['ok'] && !$r['all_ok'], 'total is wrong');
+    $g = calc_check_math(['lines' => [['qty' => 2, 'rate' => 50, 'amount' => 100]], 'written_total' => 100]);
+    ok($g['all_ok'], 'all right');
+});
+test('a message reaches only the users it was sent to; read marks it read', function () {
+    ok(appmsg_ready(), 'V054 tables');
+    $u2 = (int) insert('users', ['username' => 'msgtest', 'password_hash' => 'x', 'name' => 'Msg Test', 'role' => 'staff', 'active' => 1]);
+    $u3 = (int) insert('users', ['username' => 'msgtest2', 'password_hash' => 'x', 'name' => 'Other', 'role' => 'staff', 'active' => 1]);
+    $id = appmsg_create('Hello', 'Body text', appmsg_file_from_bytes("hi\n", 'note.txt'), [$u2], ['name' => 'Billora']);
+    ok($id > 0, 'made');
+    eq(count(appmsg_inbox($u3)), 0, 'the other user did not get it');
+    eq(appmsg_unread($u2), 1);
+    $in = appmsg_inbox($u2);
+    eq($in[0]['title'], 'Hello');
+    ok(appmsg_get($id, $u3) === null, 'another user cannot open it');
+    appmsg_mark_read($id, $u2);
+    eq(appmsg_unread($u2), 0);
+    ok(appmsg_status($id)[0]['read_at'] !== null, 'status shows read');
+});
+test('edition switches: the owner can turn a feature on or off for an edition (not on the licence server)', function () {
+    $ed = edition(); $before = edition_has('themes');
+    save_setting('edition_switches', json_encode(['themes' => [$ed => !$before], 'nonsense' => [$ed => true]]));
+    eq(edition_has('themes'), licence_is_server() ? $before : !$before);
+    ok(!isset(edition_switches()['nonsense']), 'unknown features are dropped');
+    save_setting('edition_switches', '');
+    eq(edition_has('themes'), $before);
+});
+test('the owner sends to companies: a company message reaches its admins, a main message and an update every user', function () {
+    if (!scalar("SELECT 1 FROM users WHERE role = 'admin' AND active = 1")) insert('users', ['username' => 'ownmsgadm', 'password_hash' => 'x', 'name' => 'Adm', 'role' => 'admin', 'active' => 1]);
+    if ((int) scalar("SELECT COUNT(*) FROM users WHERE role <> 'admin' AND active = 1") === 0) insert('users', ['username' => 'ownmsgstaff', 'password_hash' => 'x', 'name' => 'Staff', 'role' => 'staff', 'active' => 1]);
+    $admins = owner_recipients('admins'); $all = owner_recipients('all');
+    ok($admins && count($admins) < count($all), 'admins are fewer than everyone');
+    foreach ($admins as $a) eq(scalar("SELECT role FROM users WHERE id = ?", [$a]), 'admin');
+    [$id] = owner_send('To the company', 'Hi', null, [0], 'admins', 1);
+    eq((int) scalar("SELECT COUNT(*) FROM app_message_to mt JOIN app_messages m ON m.id = mt.message_id WHERE m.owner_id = ?", [$id]), count($admins));
+    [$id] = owner_send('New app', 'Update', null, [0], 'admins', 1, 'update');   // an update always goes to everyone
+    eq((int) scalar("SELECT COUNT(*) FROM app_message_to mt JOIN app_messages m ON m.id = mt.message_id WHERE m.owner_id = ?", [$id]), count($all));
+    throws(RuntimeException::class, fn() => owner_send('x', 'y', null, [], 'all', 1), 'companies');
+});
+test('a release notice waits as a draft; the owner edits and approves it, then it goes out', function () {
+    $id = (int) insert('owner_messages', ['kind' => 'update', 'title' => 'Billora 9.9.9 is ready', 'body' => 'Old text', 'status' => 'draft', 'source' => 'release:9.9.9', 'audience' => 'all']);
+    $sent = fn() => (int) scalar("SELECT COUNT(*) FROM app_message_to mt JOIN app_messages m ON m.id = mt.message_id WHERE m.owner_id = ?", [$id]);
+    eq($sent(), 0, 'nothing sent while a draft');
+    ok(in_array($id, array_map('intval', array_column(owner_drafts(), 'id'))), 'listed as a draft');
+    ok(!in_array($id, array_map('intval', array_column(owner_sent(), 'id'))), 'not in Sent');
+    owner_draft_approve($id, 'Billora 9.9.9', 'Edited text', 'update', [0], 'admins');
+    eq(scalar("SELECT status FROM owner_messages WHERE id = ?", [$id]), 'sent');
+    eq($sent(), count(owner_recipients('all')), 'an update reaches every user');
+    eq(scalar("SELECT body FROM app_messages WHERE owner_id = ?", [$id]), 'Edited text');
+    throws(RuntimeException::class, fn() => owner_draft_approve($id, 'x', 'y', 'message', [0], 'all'), 'already sent');
+    if (licence_is_server()) { ok(owner_release_draft('9.9.9') === 0, 'one draft per release'); }
+    else ok(owner_release_draft('9.9.8') === 0, 'drafts are made only on the licence server');
+});
+test('reviews show on the website only after approval', function () {
+    $id = review_store(null, 'Test shop', ['name' => 'Ravi', 'city' => 'Madurai', 'rating' => 9, 'comment' => 'Very good', 'ver' => '1.28.0']);
+    eq(count(reviews_public()), 0);
+    q("UPDATE app_reviews SET status = 'approved', decided_at = NOW() WHERE id = ?", [$id]);
+    $p = reviews_public(); eq(count($p), 1); eq($p[0]['rating'], 5);
+});
+test('voice on Purchases: stock questions are asked to open Stock; on Home it answers as before', function () {
+    $r = voice_resolve_screen(['intent' => 'question', 'question' => 'stock', 'subject' => 'oil'], false, 'purchases', 'stock of oil');
+    eq($r['do'], 'elsewhere'); eq($r['page'], 'items');
+    $r = voice_resolve_screen(['intent' => 'question', 'question' => 'supplier_due', 'subject' => 'x'], false, 'stock', 'how much do we owe x');
+    eq($r['do'], 'elsewhere'); eq($r['page'], 'suppliers');
+    $r = voice_resolve_screen(['intent' => 'navigate', 'page' => 'items'], false, 'purchases', 'open stock');
+    ok($r['do'] !== 'elsewhere', 'going somewhere is not asked');
+});
+
 array_map('unlink', glob(BILL_STORAGE_DIR . '/*') ?: []);
 @rmdir(BILL_STORAGE_DIR);
 db()->exec('DROP DATABASE IF EXISTS vendhan_test');

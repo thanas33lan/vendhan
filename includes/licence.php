@@ -68,9 +68,18 @@ const EDITION_DENY = [
  *  'shortcuts' = keyboard shortcuts (G / N + letter, Ctrl+K, /, ?, Ctrl+B) and their hints;
  *  'group_quotes' = Group Quotations (one price list for several customers) — Enterprise and Premium;
  *  'voice' = voice control (speak commands, bills, questions) and 'ai' = the AI model behind it — Premium only. */
-const EDITION_FEATURES_OFF = ['enterprise'   => ['voice', 'ai'],
-                              'professional' => ['privileges', 'group_quotes', 'voice', 'ai'],
-                              'demo'         => ['privileges', 'themes', 'shortcuts', 'group_quotes', 'voice', 'ai']];
+const EDITION_FEATURES_OFF = ['enterprise'   => ['voice', 'ai', 'calc_photo'],
+                              'professional' => ['privileges', 'group_quotes', 'voice', 'ai', 'calc_photo'],
+                              'demo'         => ['privileges', 'themes', 'shortcuts', 'group_quotes', 'voice', 'ai', 'calc_photo', 'app_messages']];
+/**
+ * Features the owner can switch on / off per edition (licence server → Edition Features, admin/licence/editions.php).
+ * The defaults are EDITION_FEATURES_OFF above; the owner's choices go to every copy with its licence check / message
+ * sync (setting edition_switches) and win over the defaults. 'calc_photo' = the app calculator's "Check a photo" (AI);
+ * 'app_messages' = the admin sends messages to the shop's users.
+ */
+const EDITION_SWITCHES = ['calc_photo' => 'Calculator: check a photo with AI (app)', 'voice' => 'Voice assistant',
+    'app_messages' => 'Admin sends messages to users (app + website)', 'group_quotes' => 'Group quotations',
+    'privileges' => 'Roles & privileges', 'themes' => 'Modern theme (dark mode, colours)', 'shortcuts' => 'Keyboard shortcuts'];
 /** Counted limits: how many rows a table may have (bills, quotations) and how many logins. Missing = no limit. */
 const EDITION_LIMITS = [
     'professional' => ['users' => 3],
@@ -98,7 +107,15 @@ const EDITION_POINTS = [
     'premium' => [['Everything in Enterprise', true], ['Voice control on every page (Tamil & English)', true],
                ['Speak a whole bill: "2 Amaron 35Ah for Ravi, UPI"', true], ['Ask by voice: stock, price, dues, today\'s sales', true],
                ['Spoken answers', true], ['Free voice reader first, AI helps when it does not understand', true],
+               ['Calculator checks a photo of a hand-written bill (✓ right / ✗ wrong)', true],
                ['No AI subscription for you — included', true]],
+];
+/** The short list shown on the product website and the licence page: 4 highlights per edition (full list: EDITION_POINTS). */
+const EDITION_HIGHLIGHTS = [
+    'demo'         => ['Every everyday screen', '1 hour, no key needed', 'First 2 bills & quotations', 'Chat with us'],
+    'professional' => ['Unlimited GST & cash bills', 'Stock, purchases & returns', 'GSTR-1, GSTR-3B & books', 'Up to 3 logins'],
+    'enterprise'   => ['Everything in Professional', 'AI reads supplier bills', 'Staff roles & all reports', 'Unlimited logins'],
+    'premium'      => ['Everything in Enterprise', 'Voice in Tamil & English', 'Speak a whole bill', 'AI photo calculator'],
 ];
 // ---------------------------------------------------------------- the edition of this copy
 
@@ -225,7 +242,39 @@ function edition_denies(string $perm): bool
 /** Does the edition have this non-privilege feature ('privileges')? */
 function edition_has(string $feature): bool
 {
+    $o = licence_is_server() ? [] : edition_switches();   // the owner's own site always has everything
+    if (isset($o[$feature][edition()])) return (bool) $o[$feature][edition()];   // the owner switched it (licence server)
     return !in_array($feature, EDITION_FEATURES_OFF[edition()] ?? [], true);
+}
+
+/** The owner's switches: [feature => [edition => bool]] (only features in EDITION_SWITCHES). */
+function edition_switches(): array
+{
+    static $cache = null, $raw = null;
+    try { $now = (string) setting('edition_switches', ''); } catch (Throwable $e) { $now = ''; }
+    if ($cache !== null && $raw === $now) return $cache;
+    $raw = $now;
+    $j = json_decode($now, true);
+    $cache = [];
+    if (is_array($j)) foreach ($j as $f => $eds) {
+        if (!isset(EDITION_SWITCHES[$f]) || !is_array($eds)) continue;
+        foreach ($eds as $ed => $on) if (isset(EDITIONS[$ed])) $cache[$f][$ed] = (bool) $on;
+    }
+    return $cache;
+}
+
+/** Copy: take the owner's switches from a licence-server answer (check / owner_sync). */
+function edition_switches_apply(array $r): void
+{
+    if (!isset($r['features']) || !is_array($r['features']) || licence_is_server()) return;
+    $v = json_encode($r['features']);
+    if ((string) setting('edition_switches', '') !== $v) save_setting('edition_switches', $v);
+}
+
+/** Licence server: what to tell copies ([] when the owner changed nothing). */
+function edition_switches_out(): array
+{
+    return edition_switches();
 }
 
 /** The edition's limit for 'invoices' / 'quotations' / 'users', or null = no limit. */
@@ -649,7 +698,7 @@ function edition_cards_html(string $current, string $typedKey = '', ?string $err
           <small class="ed-line"><?= e($line) ?></small>
           <span class="ed-tag"><?= $prefix ? '<i class="bi bi-key"></i> Licence key' : '<i class="bi bi-clock"></i> ' . DEMO_MINUTES . ' minutes · free' ?></span>
           <ul class="ed-points">
-            <?php foreach (EDITION_POINTS[$ed] as [$t, $yes]): ?><li class="<?= $yes ? '' : 'no' ?>"><i class="bi <?= $yes ? 'bi-check-circle-fill' : 'bi-dash-circle' ?>"></i><?= e($t) ?></li><?php endforeach; ?>
+            <?php foreach (EDITION_HIGHLIGHTS[$ed] as $t): ?><li><i class="bi bi-check-circle-fill"></i><?= e($t) ?></li><?php endforeach; ?>
           </ul>
         </label>
       <?php endforeach; ?>
@@ -752,6 +801,7 @@ function licence_apply_status(array $r): bool
     if (empty($r['ok']) || !isset($r['status'])) return false;
     require_once __DIR__ . '/ai.php';
     ai_apply_server_answer($r);   // the provider switched the AI off / on for this copy
+    edition_switches_apply($r);   // the owner's per-edition feature switches (app 1.28)
     if (isset($r['unread'])) save_setting('licence_chat_unread', (string) max(0, (int) $r['unread']));
     if (array_key_exists('provider_ago', $r))   // when the provider was last online (kept as this copy's own clock time)
         save_setting('provider_seen_at', $r['provider_ago'] === null ? '0' : (string) (time() - max(0, (int) $r['provider_ago'])));
@@ -963,7 +1013,7 @@ function licence_server_check(array $req): array
     $t = support_thread_of($req, isset($req['ai_usage']));   // a copy reporting its AI use is made known (numbers only)
     ai_server_store_report($req, $t ?: ($k ? ['company' => $k['used_company'], 'app_url' => $k['used_host']] : null));
     $iid = (string) ($req['install_id'] ?? '');
-    return ['ok' => true, 'ai_off' => ($t || $k) && preg_match('/^[a-f0-9]{32}$/', $iid) && ai_server_off_for($iid), 'status' => !$k ? 'unknown' : ($k['status'] === 'revoked' ? 'revoked' : 'active'), 'reason' => (string) ($k['revoked_reason'] ?? ''),
+    return ['ok' => true, 'features' => edition_switches_out(), 'ai_off' => ($t || $k) && preg_match('/^[a-f0-9]{32}$/', $iid) && ai_server_off_for($iid), 'status' => !$k ? 'unknown' : ($k['status'] === 'revoked' ? 'revoked' : 'active'), 'reason' => (string) ($k['revoked_reason'] ?? ''),
             'revoked_at' => (string) ($k['revoked_at'] ?? ''), 'unread' => $t ? licence_unread('customer', (int) $t['id']) : 0,
             'provider_ago' => support_provider_ago()];
 }
@@ -1058,14 +1108,14 @@ function licence_self_url(): string
  * again (licence_notify.php → action=check). Returns the copy's licence state after that ('revoked' / 'active'),
  * or null when the copy could not be reached (it then notices within about a minute).
  */
-function licence_notify_copy(string $appUrl, string $installId, int $timeout = 5): ?string
+function licence_notify_copy(string $appUrl, string $installId, int $timeout = 5, array $extra = []): ?string
 {
     $appUrl = trim($appUrl);
     if ($appUrl === '' || !preg_match('/^[a-f0-9]{32}$/', $installId)) return null;
     $bases = preg_match('#^https?://#', $appUrl) ? [$appUrl] : ['https://' . $appUrl, 'http://' . $appUrl];
     foreach ($bases as $b) {
         if (!str_ends_with($b, '/')) $b .= '/';
-        [$raw] = licence_http($b . 'licence_notify.php', ['install_id' => $installId], $timeout);
+        [$raw] = licence_http($b . 'licence_notify.php', ['install_id' => $installId] + $extra, $timeout);   // what=owner: fetch the provider's messages
         $j = is_string($raw) ? json_decode($raw, true) : null;
         if (is_array($j) && !empty($j['ok'])) return (string) ($j['status'] ?? '') ?: null;
     }

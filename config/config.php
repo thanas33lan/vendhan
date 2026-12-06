@@ -64,7 +64,9 @@ foreach (['ANTHROPIC_API_KEY' => '', 'BILL_STORAGE_DIR' => '/var/lib/vendhan/bil
           'LICENCE_SERVER_URL' => '', 'SUPPORT_SERVER_URL' => 'https://vendhan.codewemedia.com/',
           // LOGIN_DIRECTORY_URL: the copy that knows which shop each sign-in email belongs to (includes/login_directory.php);
           // LOGIN_DIRECTORY_HOSTS: the only hosts (and their sub-domains) it lists shops of
-          'LOGIN_DIRECTORY_URL' => 'https://billora.codewemedia.com/', 'LOGIN_DIRECTORY_HOSTS' => 'codewemedia.com'] as $k => $def) {
+          'LOGIN_DIRECTORY_URL' => 'https://billora.codewemedia.com/', 'LOGIN_DIRECTORY_HOSTS' => 'codewemedia.com',
+          // FIREBASE_SA_FILE: the Firebase service-account key (JSON) for phone notifications — outside the website, never in git
+          'FIREBASE_SA_FILE' => ''] as $k => $def) {
     if (!defined($k)) {
         $env = getenv($k);
         define($k, $env !== false && $env !== '' ? $env : $def);

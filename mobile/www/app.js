@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.27.0';
+const APP_VERSION = '1.28.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -76,6 +76,9 @@ const ICONS = {
   send: '<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/>', draft: '<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/>', trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
   x: '<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>', image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.8"/><path d="M21 15l-5-5L5 21"/>',
   bell: '<path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  calc: '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 6h8v4H8zM8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/>',
+  star: '<path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/>',
   share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/>',
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
@@ -229,9 +232,13 @@ function frame(tab, { title, sub, back, action } = {}) {
   const head = back
     ? `<button class="icon-btn" onclick="appBack()" aria-label="Back">${ic('back')}</button><h1>${esc(title)}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</h1>`
     : `${logoHtml(s.shop)}<h1>${esc(title || s.shop.name)}<span class="sub">${esc(sub ?? s.user.name + ' · ' + edLabel(s.edition))}</span></h1>`;
-  const gear = back || tab === 'settings' ? '' : `<a class="icon-btn" href="#/settings" aria-label="Settings">${ic('gear')}</a>`;
+  // app 1.28: Home has the bell + ☰ menu (Filter by, Mic, Refresh, Calculator, Settings); every other screen has Mic + Calculator
   const mic = voiceOk() && tab !== 'settings' ? `<button class="icon-btn micbtn" onclick="voiceMode()" aria-label="Voice assistant">${ic('mic')}</button>` : '';
-  app.innerHTML = `<header class="top">${head}${action || ''}${mic}${gear}</header><main id="main"><div class="spin"></div></main>
+  const calc = tab !== 'settings' ? `<button class="icon-btn" onclick="calcOpen()" aria-label="Calculator">${ic('calc')}</button>` : '';
+  const right = tab === 'home' && !back
+    ? `${action || ''}${bellHtml()}<button class="icon-btn" id="hmenu" onclick="homeMenu(this)" aria-label="Menu">${ic('menu')}</button>`
+    : `${action || ''}${mic}${calc}${back || tab === 'settings' ? '' : bellHtml()}`;
+  app.innerHTML = `<header class="top">${head}${right}</header><main id="main"><div class="spin"></div></main>
     <nav class="tabs">${TABS.filter(t => t[3]()).map(t => `<a href="#/${t[0]}" class="${t[0] === tab ? 'on' : ''}">${ic(t[2])}${t[1]}</a>`).join('')}</nav>`;
   return $('#main');
 }
@@ -696,6 +703,7 @@ function loginDone(base, r) {
   if (i >= 0) { shops[i] = entry; cur = i; } else { shops.push(entry); cur = shops.length - 1; }
   saveShops(); applyLook();
   go('#/home');
+  setTimeout(pushRegister, 1500);   // app 1.28: this shop learns the phone's push address
   if (notify.on && nativeHas('askNotify') && !store.get('notifyAsked', false)) { store.set('notifyAsked', true); setTimeout(() => window.BilloraNative.askNotify(), 1500); }
 }
 const shopPills = () => shops.some(s => s.token) ? `<div class="shops">${shops.map((s, i) => s.token ? `<button class="shop-pill" data-i="${i}">${logoHtml(s.shop)}${esc(s.shop.name)}</button>` : '').join('')}</div>` : '';
@@ -848,9 +856,11 @@ routes.register = async () => {
         <label class="field"><span>Username (to sign in)</span><input name="username" autocapitalize="off" autocorrect="off" autocomplete="username" required value="${esc(F.username || '')}"></label>
         <label class="field"><span>Password</span><input name="password" type="password" minlength="6" autocomplete="new-password" required></label>
         ${capHtml()}
+        <label class="field agree"><input type="checkbox" name="agree" ${F.agree ? 'checked' : ''}><span>I have read and agree to the <a href="#" id="terms">Terms &amp; Conditions</a></span></label>
         <button class="btn" type="submit">${ic('check')}Email me the code</button>
       </form><a class="btn light" href="#/login" style="margin-top:10px">Back to sign in</a>`;
     const f = $('#rf');
+    $('#terms').onclick = e => { e.preventDefault(); window.open(REG_BASE + 'terms', '_system'); };   // app 1.28: the terms open in the phone's browser
     const cap = capWire(f);
     cap.load(REG_BASE);
     wireChips(f, (k, v) => { F[k] = v; });
@@ -869,7 +879,9 @@ routes.register = async () => {
     f.onsubmit = async e => {
       e.preventDefault();
       f.querySelectorAll('.err').forEach(x => x.remove());
-      for (const el of f.elements) if (el.name && el.name !== 'password' && el.name !== 'captcha') F[el.name] = el.value.trim();
+      for (const el of f.elements) if (el.name && el.name !== 'password' && el.name !== 'captcha' && el.name !== 'agree') F[el.name] = el.value.trim();
+      F.agree = f.agree.checked ? 1 : 0;
+      if (!F.agree) { f.agree.closest('.field').insertAdjacentHTML('beforeend', '<div class="err" style="margin:6px 0 0">Please tick that you agree to the Terms &amp; Conditions.</div>'); f.agree.closest('.field').scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
       const btn = $('button[type=submit]', f); busy(btn, true, 'Sending the code…');
       try {
         const r = await R('start', { ...F, password: f.password.value, ...cap.fields() });
@@ -909,6 +921,7 @@ routes.register = async () => {
         const lg = await call(base, 'login', { username: r.username, password: F.password, device: navigator.userAgent.slice(0, 100), captcha_token: r.captcha_token, captcha: r.captcha });
         shops.push({ base, token: lg.token, shop: lg.shop, user: lg.user, edition: lg.edition, perms: lg.perms, themes: lg.themes, send_lang: lg.send_lang, biz: lg.biz });
         cur = shops.length - 1; saveShops(); applyLook();
+        setTimeout(pushRegister, 1500);
         toast(r.name + ' is ready · free trial started');
         go('#/home');
       } catch (err) {
@@ -949,8 +962,8 @@ function dashRange() {
 const dashHidden = () => store.get('dashHide', []);
 
 routes.home = async () => {
-  const main = frame('home', { action: `<button class="icon-btn" id="dc" aria-label="Choose charts">${ic('sliders')}</button><button class="icon-btn" id="rf" aria-label="Refresh">${ic('refresh')}</button>` });
-  $('#rf').onclick = () => { $('#rf').classList.add('turning'); routes.home(); };
+  const main = frame('home');
+  setTimeout(maybeAskReview, 2500);
   const [from, to] = dashRange();
   const briefP = api('brief').catch(() => null);   // older shop website: no brief, no card
   let d;
@@ -962,8 +975,7 @@ routes.home = async () => {
   h += '<div id="brief"></div>';
   if (can('bills.create')) h += `<div class="btns quick"><a class="btn light" href="#/bill/gst">${ic('bill')}GST bill</a><a class="btn light" href="#/bill/cash">${ic('cash')}Cash bill</a></div>`;
   if (can('expenses.view') || can('expenses.add')) h += `<div class="btns quick"><a class="btn light" href="#/expenses">${ic('cash')}Expenses</a>${can('expenses.add') ? `<a class="btn light" href="#/expenses/add">${ic('plus')}Add expense</a>` : ''}</div>`;
-  h += `<div class="chips period">${DASH_PERIODS.map(([k, l]) => `<button class="chip ${dashPeriod.p === k ? 'on' : ''}" data-p="${k}">${k === 'custom' ? ic('cal', 'sm') : ''}${l}</button>`).join('')}</div>
-    <div class="small muted" style="margin:2px 2px 0">${ic('cal', 'sm')} ${esc(plabel)}${R.from ? '' : ' · update the shop\'s website for period charts'}</div>`;
+  h += `<button class="period-line" id="pline">${ic('sliders', 'sm')} ${esc(plabel)} <span class="small muted">· change</span>${R.from ? '' : ' · update the shop\'s website for period charts'}</button>`;
   h += '<div class="tiles">';
   if (rs) h += `<div class="tile hero"><div class="l">Sales · ${esc(plabel)}</div><div class="v">${inr(rs.total)}</div>
       <div class="s">${rs.bills} bill${rs.bills === 1 ? '' : 's'}${rs.bills ? ' · avg ' + inr(rs.avg) : ''}${d.sales ? ` · today ${inr(d.sales.today)}` : ''}</div></div>`;
@@ -1008,11 +1020,8 @@ routes.home = async () => {
   h += `<button class="btn light" id="dc2" style="margin:4px 0 8px">${ic('sliders')}Choose charts · ${shown} of ${avail.length} shown</button>`;
   main.innerHTML = h;
 
-  main.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
-    if (b.dataset.p === 'custom') return customPeriod();
-    dashPeriod = { p: b.dataset.p, from: '', to: '' }; routes.home();
-  });
-  $('#dc').onclick = $('#dc2').onclick = () => chooseCharts(avail);
+  $('#pline').onclick = filterSheet;
+  $('#dc2').onclick = () => chooseCharts(avail);
   briefP.then(b => { const box = $('#brief'); if (box && b) box.innerHTML = briefCard(b); });
 };
 
@@ -1511,8 +1520,8 @@ function paymentForm(c, bills) {
 // ---------- stock
 routes.stock = async (f) => {
   const main = frame('stock', { title: 'Stock', sub: '' });
-  let filter = ['ok', 'low', 'out'].includes(f) ? f : '', q = '';
-  main.innerHTML = `<div id="cnt"></div><div class="search">${ic('search')}<input id="q" type="search" placeholder="Product, ${esc(codeWord())} or brand"></div><div id="res"><div class="spin"></div></div>
+  let filter = ['ok', 'low', 'out'].includes(f) ? f : '', q = stockFind || ''; stockFind = '';
+  main.innerHTML = `<div id="cnt"></div><div class="search">${ic('search')}<input id="q" type="search" placeholder="Product, ${esc(codeWord())} or brand" value="${esc(q)}"></div><div id="res"><div class="spin"></div></div>
     ${can('items.create') ? `<button class="fab" id="addp" aria-label="New product">${ic('plus')}</button>` : ''}`;
   const load = async () => {
     const res = $('#res');
@@ -2287,7 +2296,10 @@ routes.settings = async () => {
     <div class="card"><h2>Shops on this phone</h2><div class="list" style="box-shadow:none;margin:0">${shops.map((x, i) => `<button class="row" data-shop="${i}" style="padding-left:0;padding-right:0">${logoHtml(x.shop)}
       <span class="grow"><div class="t">${esc(x.shop.name)}</div><div class="d">${esc(x.base.replace(/^https?:\/\//, '').replace(/\/$/, ''))} · ${esc(x.user?.username || '')}${x.token ? '' : ' · signed out'}</div></span>${i === cur ? ic('check') : ''}</button>`).join('')}</div>
       <div class="btns"><a class="btn light" href="#/login" id="addshop">${ic('plus')}Add shop</a><button class="btn light" id="out">${ic('logout')}Sign out</button></div></div>
+    <div class="card"><h2>${ic('star')}Billora app</h2><div class="btns"><button class="btn light" id="rate">${ic('star')}Rate Billora</button><button class="btn light" id="updchk">${ic('refresh')}Check for update</button></div></div>
     ${creditHtml()}<p class="small muted" style="text-align:center;margin:0">Version ${APP_VERSION}</p>`;
+  $('#rate').onclick = reviewSheet;
+  $('#updchk').onclick = () => checkUpdate(true);
   main.querySelectorAll('[data-web]').forEach(b => b.onclick = () => window.open(s.base + b.dataset.web, '_system'));   // the phone's browser
   wireChips(main, (k, v) => {
     if (k === 'mode') { look.mode = v; store.set('look', look); applyLook(); }
@@ -2709,6 +2721,7 @@ routes.bill = async (kind, opt) => {
 // and opens only after "yes"; a practice (tutorial) with the shop's own products, customers and suppliers — on first
 // use, from the Practice button, and offered after a few commands in a row were not understood.
 let voiceBill = null;
+let stockFind = '';   // app 1.28: voice "open <product>" → Stock with that product searched
 let billFor = null;   // app 1.26: the customer a New bill starts with (New bill on the customer screen)
 const voiceOk = () => !!(S() && S().ai && S().ai.voice) && nativeHas('listen');
 const VOICE_ROUTES = { quick: '#/bill/gst', dashboard: '#/home', invoices: '#/bills', daybills: '#/bills', quotations: '#/bills', items: '#/stock',
@@ -2826,7 +2839,7 @@ function voiceMode() {
     onHeard = ask; box().innerHTML = '';
     setState('thinking', T('Thinking…', 'யோசிக்கிறேன்…'));
     let r;
-    try { r = await post('voice', { text, lang, page: hereFrom() }); }
+    try { r = await post('voice', { text, lang, page: hereFrom(), screen: 1 }); }
     catch (e) { $('#vms', el).textContent = e.message; return setState('idle'); }
     if (!alive) return;
     const missed = !!r.miss || r.do === 'none' || (r.do === 'bill' && !(r.lines || []).length);
@@ -2837,6 +2850,19 @@ function voiceMode() {
       const h = VOICE_ROUTES[r.page];
       if (h) return say(r.say || T('Opening.', 'திறக்கிறேன்.'), () => { close(); go(h); });
       return say(T('That screen is on the website, not in the app.', 'அந்தப் பக்கம் வெப்சைட்டில் மட்டும் உள்ளது.'), listen);
+    }
+    // app 1.28: the request belongs on another screen — ask first, then go there and do it on that screen
+    if (r.do === 'elsewhere') {
+      const h = VOICE_ROUTES[r.page];
+      if (!h) return say(r.say || '', listen);
+      btn(T('Open it', 'திற'), () => goThere());
+      const goThere = () => { box().innerHTML = ''; go(h); setTimeout(() => { if (alive) ask(text); }, 900); };
+      return say(r.say, () => listenFor(yesNo(goThere, () => { box().innerHTML = ''; say(T('Okay.', 'சரி.'), listen); }, ask)));
+    }
+    // app 1.28: found on this screen — open it straight away
+    if (r.do === 'open') {
+      const h = r.supplier_id ? '#/supplier/' + r.supplier_id : r.customer_id ? '#/customer/' + r.customer_id : r.item_id ? '#/stock' : '';
+      if (h) { if (r.item_id) stockFind = r.search || ''; return say(r.say || '', () => { close(); go(h); }); }
     }
     if (r.customer_id && can('customers.view')) btn(T('Open customer', 'வாடிக்கையாளர் திற'), () => { close(); go('#/customer/' + r.customer_id); });
     else if (r.supplier_id && (can('suppliers.view') || can('purchases.view'))) btn(T('Open supplier', 'சப்ளையர் திற'), () => { close(); go('#/supplier/' + r.supplier_id); });
@@ -3522,6 +3548,308 @@ function route() {
   window.scrollTo(0, 0);
   fn(a, b);
 }
+// ------------------------------------------------------------------ app 1.28: notifications (messages), push, calculator, update, review
+let noteCount = 0;          // unread messages for this login (the bell)
+let canSendNotes = false;   // this login may send messages (admin, messages.send)
+function setNoteCount(n) {
+  noteCount = Math.max(0, +n || 0);
+  document.querySelectorAll('.nbadge').forEach(b => { b.textContent = noteCount > 99 ? '99+' : noteCount; b.hidden = !noteCount; });
+}
+const bellHtml = () => `<a class="icon-btn bellbtn" href="#/notes" aria-label="Notifications">${ic('bell')}<span class="nbadge" ${noteCount ? '' : 'hidden'}>${noteCount > 99 ? '99+' : noteCount}</span></a>`;
+/** Every 30 s while the app is open (also tells the admin "online now"), and at once when a notification arrives. */
+async function notesPoll() {
+  if (!S() || !S().token || document.hidden) return;
+  try { const r = await api('notes_poll'); setNoteCount(r.unread); canSendNotes = !!r.can_send; } catch (e) { /* offline: try again later */ }
+}
+setInterval(notesPoll, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) notesPoll(); });
+window.pushArrived = () => { notesPoll(); if (/^#\/notes\/?$/.test(location.hash)) routes.notes(); };
+
+/** Tell every shop on this phone where to send notifications (Firebase address), the app version and the address it uses. */
+function pushRegister(tries = 0) {
+  if (!nativeHas('pushToken')) return;
+  let tok = '';
+  try { tok = window.BilloraNative.pushToken() || ''; } catch (e) { return; }
+  if (!tok && tries < 6) return setTimeout(() => pushRegister(tries + 1), 4000);   // Firebase gives it a moment after start
+  const allowed = nativeHas('notifyAllowed') ? !!window.BilloraNative.notifyAllowed() : true;
+  const done = store.get('pushReg', {}), day = ymd(new Date());
+  shops.forEach(sh => {
+    if (!sh.token) return;
+    const key = [tok, allowed ? 1 : 0, APP_VERSION, day].join('|');
+    if (done[sh.base] === key) return;
+    call(sh.base, 'push_register', { token: tok, allowed: allowed ? 1 : 0, version: APP_VERSION, base: sh.base }, sh.token)
+      .then(() => { done[sh.base] = key; store.set('pushReg', done); }).catch(() => {});
+  });
+}
+
+const noteWhen = s => { const d = new Date(String(s).replace(' ', 'T')); return isNaN(d) ? '' : dmy(ymd(d)) + ' ' + d.toTimeString().slice(0, 5); };
+routes.notes = async (id) => {
+  if (id === 'send') return routes.notesend();
+  const main = frame('home', { back: true, title: id ? 'Message' : 'Notifications' });
+  if (id) {
+    let r;
+    try { r = await api('note', { id }); } catch (e) { return showError(main, e, () => routes.notes(id)); }
+    const m = r.note, f = m.file;
+    setNoteCount(r.unread);
+    main.innerHTML = `<div class="card note-view"><div class="small muted">${esc(m.from)} · ${esc(noteWhen(m.at))}</div>
+        <h2 style="margin:6px 0 10px">${esc(m.title || (m.kind === 'update' ? 'App update' : 'Message'))}</h2>
+        ${m.body ? `<div class="note-body">${esc(m.body)}</div>` : ''}
+        ${f && f.image && f.data ? `<img class="note-photo" id="nph" src="${f.data}" alt="Photo">` : ''}
+        ${f && !f.image ? `<div class="note-file">${ic('file')}<div class="grow"><b>${esc(f.name)}</b><div class="small muted">${Math.max(1, Math.round(f.size / 1024))} KB</div></div></div>` : ''}
+        <div class="btns" style="margin-top:12px">
+          ${m.kind === 'update' ? `<button class="btn" id="nupd">${ic('refresh')}Update the app</button>` : ''}
+          ${f && f.image && f.data ? `<button class="btn light" id="nsave">${ic('share')}Save / share photo</button>` : ''}
+          ${f && !f.image ? `<button class="btn" id="nopen">${ic('file')}Open</button>${f.mime === 'application/pdf' && nativeHas('sharePdf') ? `<button class="btn light" id="nshare">${ic('share')}Share</button>` : ''}` : ''}
+        </div></div>`;
+    if ($('#nph')) $('#nph').onclick = () => photoViewer(f.data);
+    if ($('#nsave')) $('#nsave').onclick = () => sharePicture(f.data, (f.name || 'photo.jpg').replace(/\.[^.]+$/, '') + '.jpg', '', '');
+    if ($('#nopen')) $('#nopen').onclick = () => window.open(f.url, '_system');
+    if ($('#nshare')) $('#nshare').onclick = () => { window.BilloraNative.sharePdf(f.url, f.name, '', ''); toast('Opening share…'); };
+    if ($('#nupd')) $('#nupd').onclick = () => checkUpdate(true);
+    return;
+  }
+  main.innerHTML = '<div class="spin"></div>';
+  let r;
+  try { r = await api('notes'); } catch (e) { return showError(main, e, () => routes.notes()); }
+  setNoteCount(r.unread); canSendNotes = !!r.can_send;
+  const icon = n => n.kind === 'update' ? 'refresh' : n.file && n.file.image ? 'image' : n.file ? 'file' : 'chat';
+  main.innerHTML = `${canSendNotes ? `<a class="btn" href="#/notes/send" style="margin-bottom:10px">${ic('send')}Send a message</a>` : ''}
+    ${r.rows.length ? `<div class="list">${r.rows.map(n => `<a class="row note-row ${n.read ? '' : 'unread'}" href="#/notes/${n.id}">
+        <span class="av">${ic(icon(n))}</span><span class="grow"><div class="t">${esc(n.title || n.body.slice(0, 60) || (n.file ? n.file.name : 'Message'))}</div>
+        <div class="d">${esc(n.from)} · ${esc(noteWhen(n.at))}${n.title && n.body ? ' · ' + esc(n.body.slice(0, 70)) : ''}</div></span>
+        ${n.read ? '' : '<span class="badge low">New</span>'}</a>`).join('')}</div>`
+      : `<div class="card empty">${ic('bell')}<p>No messages yet. Messages from your shop and from Billora show here.</p></div>`}`;
+};
+function photoViewer(src) {
+  const el = document.createElement('div');
+  el.className = 'photoview';
+  el.innerHTML = `<button class="icon-btn" aria-label="Close">${ic('close')}</button><div class="pv-scroll"><img src="${src}" alt=""></div>`;
+  document.body.appendChild(el);
+  const img = $('img', el);
+  img.onclick = () => img.classList.toggle('big');   // tap: zoom in / out
+  $('button', el).onclick = () => el.remove();
+}
+routes.notesend = async () => {
+  const main = frame('home', { back: true, title: 'Send a message' });
+  let r;
+  try { r = await api('note_users'); } catch (e) { return showError(main, e, routes.notesend); }
+  const N = { to: new Set(r.rows.filter(u => u.has_app && u.id !== S().user.id).map(u => u.id)), file: '', fileName: '' };
+  main.innerHTML = `<div class="card"><h2>To</h2><div class="chips" style="margin-bottom:6px"><button class="chip" data-sel="app">App users</button><button class="chip" data-sel="all">All</button><button class="chip" data-sel="none">None</button></div>
+      <div class="list" style="box-shadow:none;margin:0">${r.rows.map(u => `<label class="row" style="padding-left:2px;padding-right:2px"><input type="checkbox" data-u="${u.id}" ${N.to.has(u.id) ? 'checked' : ''}>
+        <span class="grow"><div class="t">${esc(u.name)} <span class="small muted">${esc(u.role)}</span></div><div class="d ${u.online ? 'adv' : ''}">${u.online ? '● ' : ''}${esc(u.presence)}${u.has_app && !u.push_on ? ' · notifications off' : ''}</div></span></label>`).join('')}</div></div>
+    <div class="card"><label class="field"><span>Title (optional)</span><input id="nt" maxlength="150"></label>
+      <label class="field"><span>Message</span><textarea id="nb" rows="5" maxlength="5000"></textarea></label>
+      <div class="btns"><label class="btn light">${ic('camera')}Photo<input type="file" accept="image/*" hidden id="npic"></label>
+        <label class="btn light">${ic('file')}File<input type="file" accept="application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv" hidden id="nfile"></label></div>
+      <div id="natt" class="small muted" style="margin-top:6px"></div></div>
+    <button class="btn big" id="nsend">${ic('send')}Send</button>`;
+  const boxes = () => [...main.querySelectorAll('[data-u]')];
+  boxes().forEach(b => b.onchange = () => { b.checked ? N.to.add(+b.dataset.u) : N.to.delete(+b.dataset.u); });
+  main.querySelectorAll('[data-sel]').forEach(c => c.onclick = () => {
+    boxes().forEach(b => { const u = r.rows.find(x => x.id === +b.dataset.u); b.checked = c.dataset.sel === 'all' || (c.dataset.sel === 'app' && u.has_app); b.onchange(); });
+  });
+  const att = (data, name) => { N.file = data; N.fileName = name; $('#natt').innerHTML = data ? `${ic('check', 'sm')} ${esc(name)} <a href="#" id="nrm">remove</a>` : ''; if ($('#nrm')) $('#nrm').onclick = e => { e.preventDefault(); att('', ''); }; };
+  $('#npic').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { att(await shrinkPhoto(f, 1600, 0.82), f.name || 'photo.jpg'); } catch (x) { toast('This photo could not be read'); } };
+  $('#nfile').onchange = e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    if (f.size > 8 * 1048576) return toast('The file is too big (up to 8 MB)');
+    const fr = new FileReader(); fr.onload = () => att(String(fr.result), f.name); fr.readAsDataURL(f);
+  };
+  $('#nsend').onclick = async () => {
+    if (!N.to.size) return toast('Choose who gets it');
+    const btn = $('#nsend'); busy(btn, true, 'Sending…');
+    try {
+      const x = await post('note_send', { to: [...N.to], title: $('#nt').value, body: $('#nb').value, file: N.file, file_name: N.fileName });
+      toast('Sent to ' + x.to + (x.to === 1 ? ' person' : ' people'));
+      stack.pop(); backing = true; go('#/notes');
+    } catch (e) { toast(e.message); busy(btn, false); }
+  };
+};
+
+// ---- calculator: keypad with GST, and (Premium) "Check a photo" — the AI reads the lines, the shop's website does the sums
+let calcState = { expr: '', hist: store.get('calcHist', []) };
+function calcEval(s) {   // + − × ÷ and % (of the number before), no eval()
+  const t = String(s).replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/,/g, '').match(/\d+(?:\.\d+)?%?|[-+*/()]/g) || [];
+  let i = 0;
+  const num = () => { let x = t[i++]; if (x === '-') return -num(); if (x === '(') { const v = sum(); i++; return v; } return x && x.endsWith('%') ? parseFloat(x) / 100 : parseFloat(x); };
+  const prod = () => { let v = num(); while (t[i] === '*' || t[i] === '/') { const o = t[i++], w = num(); v = o === '*' ? v * w : v / w; } return v; };
+  const sum = () => {
+    let v = prod();
+    while (t[i] === '+' || t[i] === '-') { const o = t[i++]; const pct = t[i] && t[i].endsWith('%') && !/[*/]/.test(t[i + 1] || ''); let w = prod(); if (pct) w = v * w; v = o === '+' ? v + w : v - w; }
+    return v;
+  };
+  const v = sum();
+  return Number.isFinite(v) ? Math.round(v * 100) / 100 : NaN;
+}
+function calcOpen() {
+  const aiOn = !!(S() && S().ai && S().ai.calc);
+  const card = sheet(`<h3>${ic('calc')}Calculator</h3>
+    <div class="calc-screen"><div class="calc-expr" id="cx"></div><div class="calc-val" id="cv">0</div></div>
+    <div class="calc-gst">${[5, 12, 18, 28].map(g => `<button class="chip" data-g="${g}">+${g}%</button>`).join('')}${[5, 12, 18, 28].map(g => `<button class="chip" data-g="-${g}">−${g}%</button>`).join('')}</div>
+    <div class="calc-keys">${['C', '⌫', '%', '÷', '7', '8', '9', '×', '4', '5', '6', '−', '1', '2', '3', '+', '00', '0', '.', '='].map(k => `<button class="ck ${/[÷×−+=]/.test(k) ? 'op' : ''} ${k === '=' ? 'eq' : ''}" data-k="${k}">${k}</button>`).join('')}</div>
+    ${aiOn ? `<div class="btns" style="margin-top:10px"><label class="btn light">${ic('camera')}Check a photo<input type="file" accept="image/*" capture="environment" hidden data-cp></label>
+      <label class="btn light">${ic('image')}From gallery<input type="file" accept="image/*" hidden data-cp></label></div>
+      <p class="small muted" style="margin:6px 0 0">A photo of a hand-written bill or sum: every line and the total are checked — ✓ correct or ✗ wrong.</p>` : ''}
+    <div id="chist" class="calc-hist"></div>`, c => c.classList.add('calc-sheet'));
+  const show = () => {
+    const v = calcState.expr ? calcEval(calcState.expr) : 0;
+    $('#cx', card).textContent = calcState.expr || ' ';
+    $('#cv', card).textContent = Number.isNaN(v) ? '…' : '₹' + Number(v).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    $('#chist', card).innerHTML = calcState.hist.slice(0, 5).map(h => `<button class="row" data-h="${esc(h.v)}"><span class="grow small muted">${esc(h.e)}</span><b class="num">= ${esc(h.v)}</b></button>`).join('');
+    card.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { calcState.expr = b.dataset.h; show(); });
+  };
+  const keep = (e, v) => { calcState.hist.unshift({ e, v: String(v) }); calcState.hist = calcState.hist.slice(0, 10); store.set('calcHist', calcState.hist); };
+  card.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
+    const k = b.dataset.k, e = calcState.expr;
+    if (k === 'C') calcState.expr = '';
+    else if (k === '⌫') calcState.expr = e.slice(0, -1);
+    else if (k === '=') { const v = calcEval(e); if (!Number.isNaN(v) && e) { keep(e, v); calcState.expr = String(v); } }
+    else if (/[÷×−+]/.test(k) && /[÷×−+]$/.test(e)) calcState.expr = e.slice(0, -1) + k;   // change the sign just typed
+    else calcState.expr = e + k;
+    show();
+  });
+  card.querySelectorAll('[data-g]').forEach(b => b.onclick = () => {   // +18% adds GST; −18% takes the GST out of an amount that includes it
+    const v = calcEval(calcState.expr || '0'), g = +b.dataset.g;
+    if (Number.isNaN(v)) return;
+    const r = g > 0 ? Math.round(v * (1 + g / 100) * 100) / 100 : Math.round(v / (1 - g / 100) * 100) / 100;
+    keep(`${v} ${g > 0 ? '+' : '−'} GST ${Math.abs(g)}%`, r);
+    toast(g > 0 ? `GST ${g}% = ₹${Math.round((r - v) * 100) / 100}` : `Without GST · GST was ₹${Math.round((v - r) * 100) / 100}`);
+    calcState.expr = String(r); show();
+  });
+  card.querySelectorAll('[data-cp]').forEach(inp => inp.onchange = async () => {
+    const f = inp.files[0]; inp.value = '';
+    if (!f) return;
+    let photo;
+    try { photo = await shrinkPhoto(f, 2000, 0.85); } catch (e) { return toast('This photo could not be read'); }
+    await closeSheet();
+    const ov = document.createElement('div');
+    ov.className = 'scanning';
+    ov.innerHTML = `<div class="scan-orb"></div><div class="scan-text"><b>Checking the sums…</b><span>Every line and the total</span></div>`;
+    document.body.appendChild(ov);
+    try { const r = await post('calc_check', { photo }); ov.remove(); calcResult(r, photo); }
+    catch (e) { ov.remove(); toast(e.message); }
+  });
+  show();
+}
+function calcResult(r, photo) {
+  const money = n => n === null || n === undefined ? '—' : '₹' + Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  const bad = r.lines.filter(l => !l.ok).length + (r.total.ok ? 0 : 1);
+  sheet(`<h3>${r.all_ok ? ic('check') + 'All correct' : ic('alert') + bad + ' mistake' + (bad === 1 ? '' : 's') + ' found'}</h3>
+    <div class="list calc-res" style="box-shadow:none;margin:0">${r.lines.map(l => `<div class="row ${l.ok ? '' : 'wrong'}"><span class="grow">
+        <div class="t">${esc(l.text || 'Line')}${l.minus ? ' <span class="small muted">(less)</span>' : ''}</div>
+        <div class="d">${l.qty !== null && l.rate !== null ? `${qty(l.qty)} × ${money(l.rate)} = ${money(l.right)}` : ''}${l.written !== null ? ` · written ${money(l.written)}` : ''}</div>
+        ${l.ok ? '' : `<div class="d due">Should be ${money(l.right)}</div>`}</span><span class="${l.ok ? 'adv' : 'due'}">${ic(l.ok ? 'check' : 'x')}</span></div>`).join('')}
+      <div class="row ${r.total.ok ? '' : 'wrong'}"><span class="grow"><div class="t"><b>Total</b></div>
+        <div class="d">Worked out ${money(r.total.right)}${r.total.written !== null ? ` · written ${money(r.total.written)}` : ''}</div>
+        ${r.total.ok ? '' : `<div class="d due"><b>Should be ${money(r.total.right)}</b></div>`}</span><span class="${r.total.ok ? 'adv' : 'due'}">${ic(r.total.ok ? 'check' : 'x')}</span></div></div>
+    ${r.problem ? `<p class="small muted">${esc(r.problem)}</p>` : ''}
+    <img src="${photo}" class="calc-photo" alt="">
+    <div class="btns"><button class="btn light" id="cagain">${ic('calc')}Calculator</button><button class="btn" data-close>Done</button></div>`,
+    c => { $('#cagain', c).onclick = async () => { calcState.expr = String(r.total.right); await closeSheet(); calcOpen(); }; });
+}
+
+// ---- in-app update: a new version on the download place → "What's new" + Update (Android asks to install it)
+let upd = null;   // {version, url, notes, state}
+const verNewer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+async function checkUpdate(show) {
+  if (!S() || !S().token) return;
+  try {
+    const r = await api('app_latest', show ? { fresh: 1 } : undefined);
+    if (!r.version || !verNewer(r.version, APP_VERSION)) { if (show) toast('You have the newest version (' + APP_VERSION + ')'); return; }
+    upd = { version: r.version, url: r.url, notes: r.notes || [], size: r.size };
+    if (show || store.get('updSeen', '') !== r.version + ymd(new Date())) { store.set('updSeen', r.version + ymd(new Date())); updateSheet(); }
+  } catch (e) { if (show) toast(e.message); }
+}
+function updateSheet() {
+  if (!upd) return;
+  const card = sheet(`<h3>${ic('refresh')}Billora ${esc(upd.version)} is ready</h3>
+    <p class="small muted" style="margin:-6px 0 8px">You have ${APP_VERSION}${upd.size ? ' · download ' + (upd.size / 1048576).toFixed(1) + ' MB' : ''}</p>
+    ${upd.notes.length ? `<div class="card" style="box-shadow:none;border:1px solid var(--line)"><b>What's new</b><ul class="upd-notes">${upd.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>` : ''}
+    <div id="updst" class="small muted" style="margin:8px 0"></div>
+    <div class="btns"><button class="btn" id="updgo">${ic('refresh')}Update now</button><button class="btn light" data-close>Later</button></div>`);
+  $('#updgo', card).onclick = () => {
+    if (!nativeHas('installUpdate')) { window.open(upd.url, '_system'); return; }   // older app shell: the browser downloads it
+    busy($('#updgo', card), true, 'Downloading…');
+    upd.state = 'down';
+    window.BilloraNative.installUpdate(upd.url, upd.version);
+  };
+}
+window.updateEvent = ev => {
+  const st = $('#updst');
+  if (ev.type === 'progress' && st) st.textContent = 'Downloading… ' + ev.p + '%';
+  if (ev.type === 'permission') {
+    if (upd) upd.state = 'perm';
+    if (st) st.innerHTML = '<b>One step:</b> turn on “Allow from this source” for Billora, then come back — the install starts by itself.';
+  }
+  if (ev.type === 'ready') { if (upd) upd.state = 'ready'; if (st) st.textContent = 'Tap Install on the next screen.'; busy($('#updgo'), false); }
+  if (ev.type === 'error') { if (upd) upd.state = ''; toast(ev.message || 'The update failed — try again'); busy($('#updgo'), false); }
+};
+window.appResumed = () => {
+  if (upd && upd.state === 'perm' && nativeHas('canInstallApps') && window.BilloraNative.canInstallApps()) { upd.state = 'ready'; window.BilloraNative.installDownloaded(); }
+  notesPoll();
+};
+
+// ---- review: "Rate Billora" (Settings, and asked once after a few days) → the provider approves it for the website
+function reviewSheet() {
+  let stars = 0;
+  const card = sheet(`<h3>${ic('star')}Rate Billora</h3><p class="small muted" style="margin:-6px 0 10px">How is the app for your shop? Your words may be shown on our website (with your name and shop).</p>
+    <div class="stars" id="rst">${[1, 2, 3, 4, 5].map(i => `<button data-s="${i}" aria-label="${i} star${i > 1 ? 's' : ''}">★</button>`).join('')}</div>
+    <label class="field"><span>Your words (optional)</span><textarea id="rcm" rows="4" maxlength="1000" placeholder="What do you like? What should we make better?"></textarea></label>
+    <label class="field"><span>Town / city (optional)</span><input id="rcity" maxlength="80"></label>
+    <button class="btn" id="rsend">${ic('send')}Send</button>`);
+  const paint = () => card.querySelectorAll('[data-s]').forEach(b => b.classList.toggle('on', +b.dataset.s <= stars));
+  card.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { stars = +b.dataset.s; paint(); });
+  $('#rsend', card).onclick = async () => {
+    if (!stars) return toast('Tap the stars first');
+    const btn = $('#rsend', card); busy(btn, true, 'Sending…');
+    try { await post('review_send', { rating: stars, comment: $('#rcm', card).value, city: $('#rcity', card).value, version: APP_VERSION }); store.set('reviewDone', 1); await closeSheet(); toast('Thank you! 🙏'); }
+    catch (e) { toast(e.message); busy(btn, false); }
+  };
+}
+function maybeAskReview() {
+  const first = store.get('firstUse', 0);
+  if (!first) return store.set('firstUse', Date.now());
+  if (store.get('reviewDone', 0) || store.get('reviewAsked', 0) || Date.now() - first < 5 * 86400000) return;
+  store.set('reviewAsked', 1);
+  const card = sheet(`<h3>Enjoying Billora?</h3><p class="small muted">A short rating helps other shops find us. It takes a minute.</p>
+    <div class="btns"><button class="btn" id="rnow">${ic('star')}Rate now</button><button class="btn light" data-close>Later</button></div>`);
+  $('#rnow', card).onclick = async () => { await closeSheet(); reviewSheet(); };
+}
+
+// ---- Home: the ☰ menu (Filter by · Mic · Refresh · Calculator · Settings)
+function homeMenu(btn) {
+  if ($('#hmenu-pop')) return $('#hmenu-pop').remove();
+  const m = document.createElement('div');
+  m.id = 'hmenu-pop'; m.className = 'popmenu';
+  const items = [['filter', 'sliders', 'Filter by'], voiceOk() ? ['mic', 'mic', 'Voice'] : null, ['refresh', 'refresh', 'Refresh'], ['calc', 'calc', 'Calculator'],
+    ['notes', 'bell', 'Notifications'], ['settings', 'gear', 'Settings']].filter(Boolean);
+  m.innerHTML = items.map(([k, i, l]) => `<button data-m="${k}">${ic(i)}<span>${l}</span>${k === 'notes' && noteCount ? `<span class="nbadge inl">${noteCount}</span>` : ''}</button>`).join('');
+  document.body.appendChild(m);
+  const close = () => { m.remove(); document.removeEventListener('click', out, true); };
+  const out = e => { if (!m.contains(e.target) && e.target !== btn && !btn.contains(e.target)) close(); };
+  setTimeout(() => document.addEventListener('click', out, true));
+  m.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
+    close();
+    const k = b.dataset.m;
+    if (k === 'filter') filterSheet();
+    else if (k === 'mic') voiceMode();
+    else if (k === 'refresh') routes.home();
+    else if (k === 'calc') calcOpen();
+    else if (k === 'notes') go('#/notes');
+    else go('#/settings');
+  });
+}
+function filterSheet() {
+  const card = sheet(`<h3>${ic('sliders')}Filter by</h3><div class="list" style="box-shadow:none;margin:0">${DASH_PERIODS.map(([k, l]) => `<button class="row" data-p="${k}">
+      <span class="grow"><div class="t">${l}</div></span>${dashPeriod.p === k ? ic('check') : ''}</button>`).join('')}</div>
+    <button class="btn light" id="fch" style="margin-top:10px">${ic('sliders')}Choose charts</button>`);
+  card.querySelectorAll('[data-p]').forEach(b => b.onclick = async () => {
+    if (b.dataset.p === 'custom') { await closeSheet(); return customPeriod(); }
+    dashPeriod = { p: b.dataset.p, from: '', to: '' }; await closeSheet(); routes.home();
+  });
+  $('#fch', card).onclick = async () => { await closeSheet(); $('#dc2') && $('#dc2').click(); };
+}
+
 /** Called by the Android back button. true = handled here; false = leave the app. */
 window.appBack = function () {
   if ($('#vmode') && window.voiceClose) { window.voiceClose(); return true; }   // the voice screen closes first
@@ -3549,6 +3877,7 @@ route();
 if (S() && S().token) refreshMe();
 syncBrief();   // keeps the native alarm in step (also after an update of the app)
 if (S() && S().token) setTimeout(() => syncAlarms(), 3000);   // reminders with a time: ring on this phone
+if (S() && S().token) { setTimeout(pushRegister, 2000); setTimeout(notesPoll, 1200); setTimeout(() => checkUpdate(false), 6000); }   // app 1.28
 if (notify.on && nativeHas('askNotify') && !window.BilloraNative.notifyAllowed() && !store.get('notifyAsked', false) && shops.some(x => x.token)) {
   store.set('notifyAsked', true); setTimeout(() => window.BilloraNative.askNotify(), 1500);
 }

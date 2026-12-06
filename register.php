@@ -10,6 +10,8 @@ require_once __DIR__ . '/config/config.php';
 if (!multi_company()) { require_once __DIR__ . '/includes/error_page.php'; error_page(404, 'Page not found', 'Registering a new business is not offered on this site.', [['Sign in', BASE_URL . 'admin/login', true], ['Go to the home page', BASE_URL]]); }
 require_once __DIR__ . '/includes/companies.php';
 require_once __DIR__ . '/includes/seo.php';
+require_once __DIR__ . '/includes/auth_scene.php';
+require_once __DIR__ . '/includes/terms.php';
 require_once __DIR__ . '/includes/invoice_pdf.php';   // GST_STATES
 
 // ------------------------------------------------------------------ JSON for the mobile app
@@ -92,7 +94,9 @@ $host = preg_replace('#^https?://#', '', rtrim(company_url(''), '/'));
     'description' => 'Create your ' . APP_NAME . ' account in two minutes: GST invoices, stock, customers, payments and GST reports on the web and the Android app. Free for ' . trial_days() . ' days, no card needed.']) ?>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 <link href="<?= url('assets/css/company.css') . '?v=' . @filemtime(APP_ROOT . '/assets/css/company.css') ?>" rel="stylesheet">
-</head><body>
+</head><body class="auth-body">
+<div class="auth">
+<?= auth_scene_html('register') ?>
 <main class="cbox">
   <a class="brand" href="<?= url('') ?>"><img src="<?= url('assets/img/logo-default.png') ?>" alt=""><b><?= e(APP_NAME) ?></b></a>
 <?php if ($step === 'done'): ?>
@@ -139,12 +143,15 @@ $host = preg_replace('#^https?://#', '', rtrim(company_url(''), '/'));
       <label class="f"><span>Password</span><input class="<?= $bad('password') ?>" type="password" name="password" minlength="6" autocomplete="new-password" required><?= $err('password') ?></label>
     </div>
     <?= captcha_html($errors['captcha'] ?? '') ?>
+    <input type="hidden" name="agree" value="0">
+    <?= terms_checkbox_html(!empty($f['agree']), $errors['agree'] ?? null) ?>
     <button class="btn" type="submit"><i class="bi bi-envelope-check"></i> Email me the code</button>
   </form>
   <p class="alt">Already registered? <a href="<?= url('signin.php') ?>">Sign in to your company</a></p>
 <?php endif; ?>
   <?= vendor_credit_line() ?>
 </main>
+</div>
 <script>
 (function () {
   const n = document.getElementById('cname'), c = document.getElementById('ccode'), h = document.getElementById('chint');

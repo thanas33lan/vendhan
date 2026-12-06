@@ -7,6 +7,7 @@ require_once __DIR__ . '/config/config.php';
 if (!multi_company()) { header('Location: ' . BASE_URL . 'admin/login', true, 302); exit; }
 require_once __DIR__ . '/includes/companies.php';
 require_once __DIR__ . '/includes/seo.php';
+require_once __DIR__ . '/includes/auth_scene.php';
 
 $q = strtolower(trim((string) ($_POST['q'] ?? $_GET['q'] ?? '')));
 $sent = false; $error = '';
@@ -38,7 +39,9 @@ $host = preg_replace('#^https?://#', '', rtrim(company_url(''), '/'));
     'description' => 'Sign in to your ' . APP_NAME . ' company with its company code, or get your sign-in links by email. GST billing, stock and payments on the web and the Android app.']) ?>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 <link href="<?= url('assets/css/company.css') . '?v=' . @filemtime(APP_ROOT . '/assets/css/company.css') ?>" rel="stylesheet">
-</head><body>
+</head><body class="auth-body">
+<div class="auth">
+<?= auth_scene_html('signin') ?>
 <main class="cbox">
   <a class="brand" href="<?= url('') ?>"><img src="<?= url('assets/img/logo-default.png') ?>" alt=""><b><?= e(APP_NAME) ?></b></a>
   <h1>Sign in to your company</h1>
@@ -52,4 +55,5 @@ $host = preg_replace('#^https?://#', '', rtrim(company_url(''), '/'));
   <p class="alt">New here? <a href="<?= url('register.php') ?>">Register your business</a> — free for <?= trial_days() ?> days.</p>
   <?= vendor_credit_line() ?>
 </main>
+</div>
 </body></html>
