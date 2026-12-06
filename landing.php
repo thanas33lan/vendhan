@@ -395,7 +395,8 @@ $ld = ['@context' => 'https://schema.org', '@graph' => [
 <!-- ================================================================ reviews (approved on the licence server, testimonials.php) -->
 <section class="sec reviews" id="reviews" hidden>
   <div class="wrap"><div class="head"><span class="kick"><?= $ic('star-fill') ?> Reviews</span><h2>Shop owners on Billora.</h2><p id="rvAvg"></p></div></div>
-  <div class="rvtrack"><div class="rvrow" id="rvRow"></div></div>
+  <div class="rvnav"><button type="button" id="rvPrev" aria-label="Previous review"><?= $ic('chevron-left') ?></button><button type="button" id="rvNext" aria-label="Next review"><?= $ic('chevron-right') ?></button></div>
+  <div class="rvtrack" id="rvTrack"><div class="rvrow" id="rvRow"></div></div>
 </section>
 
 <!-- ================================================================ faq -->
@@ -509,19 +510,47 @@ $ld = ['@context' => 'https://schema.org', '@graph' => [
   const io = new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { x.target.classList.add('in'); io.unobserve(x.target); } }), { rootMargin: '0px 0px -8% 0px' });
   els.forEach(e => io.observe(e));
 })();
-/* reviews from the Billora app, shown only after the owner approved them */
+/* reviews from the Billora app, shown only after the owner approved them: a round picture (first letter), name, shop · town,
+   the words and the stars; the strip moves right to left by itself (pauses under the finger / mouse), ‹ › step one review */
 (() => {
   const sec = document.getElementById('reviews');
   fetch(<?= json_encode(rtrim((string) SUPPORT_SERVER_URL, '/') . '/testimonials.php') ?>).then(r => r.json()).then(j => {
     const list = (j && j.reviews) || []; if (!list.length) return;
     const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const card = r => `<figure class="rv"><div class="st">${'★'.repeat(r.rating)}<i>${'★'.repeat(5 - r.rating)}</i></div><p>${esc(r.comment)}</p>
-      <figcaption><b>${esc(r.name || 'Billora user')}</b><small>${esc([r.shop, r.city].filter(Boolean).join(' · '))}</small></figcaption></figure>`;
+    const hue = s => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 210);
+    const card = r => { const n = r.name || 'Billora user', h = hue(n);
+      return `<figure class="rv"><span class="rvav" style="background:linear-gradient(135deg,hsl(${h} 75% 55%),hsl(${(h + 40) % 360} 70% 42%))">${esc(n.trim().charAt(0).toUpperCase())}</span>
+        <b>${esc(n)}</b><small>${esc([r.shop, r.city].filter(Boolean).join(' · '))}</small>
+        <p><i class="bi bi-quote"></i> ${esc(r.comment)}</p>
+        <div class="st" aria-label="${r.rating} of 5">${'<i class="bi bi-star-fill"></i>'.repeat(r.rating)}${'<i class="bi bi-star"></i>'.repeat(5 - r.rating)}</div></figure>`; };
     let set = list.map(card).join(''); while (set.split('<figure').length - 1 < 6) set += set;
-    const row = document.getElementById('rvRow'); row.innerHTML = set + set; row.style.setProperty('--t', Math.max(30, list.length * 9) + 's');
+    const row = document.getElementById('rvRow'), track = document.getElementById('rvTrack');
+    row.innerHTML = set + set;   // twice: the strip loops without a jump
     if (j.average) document.getElementById('rvAvg').textContent = '★ ' + j.average + ' out of 5 from ' + j.count + ' review' + (j.count === 1 ? '' : 's');
     sec.hidden = false;
     if (location.hash === '#reviews') sec.scrollIntoView();   // the owner's "See on the website" link (the section shows only after loading)
+    const half = () => row.scrollWidth / 2, step = () => (row.firstElementChild ? row.firstElementChild.offsetWidth : 300) + 24;
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let pos = 0, hold = 0, over = false;
+    const wrap = () => { const h = half(); if (h > 0) { while (pos >= h) pos -= h; while (pos < 0) pos += h; } };
+    const tick = () => {
+      if (!still && !over && Date.now() > hold) { pos += 0.45; wrap(); track.scrollLeft = pos; }
+      requestAnimationFrame(tick);
+    };
+    const jump = dir => {
+      hold = Date.now() + 1800; pos = track.scrollLeft;
+      if (dir < 0 && pos < step()) { pos += half(); track.scrollLeft = pos; }
+      if (dir > 0 && pos + step() >= half() * 2 - track.clientWidth) { pos -= half(); track.scrollLeft = pos; }
+      track.scrollTo({ left: pos + dir * step(), behavior: 'smooth' });
+      setTimeout(() => { pos = track.scrollLeft; wrap(); }, 700);
+    };
+    document.getElementById('rvPrev').onclick = () => jump(-1);
+    document.getElementById('rvNext').onclick = () => jump(1);
+    track.addEventListener('mouseenter', () => { over = true; });
+    track.addEventListener('mouseleave', () => { over = false; pos = track.scrollLeft; });
+    track.addEventListener('touchstart', () => { hold = Date.now() + 1e9; }, { passive: true });
+    track.addEventListener('touchend', () => { setTimeout(() => { pos = track.scrollLeft; wrap(); hold = Date.now() + 1500; }, 400); }, { passive: true });
+    requestAnimationFrame(tick);
   }).catch(() => {});
 })();
 </script>

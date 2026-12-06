@@ -337,17 +337,23 @@ details.mine { border-style: dashed; border-color: #f3c95a; background: #fffcf3;
 .ed ul { gap: 9px; font-size: 14.5px; }
 .ed .ed-line { min-height: 0; }
 
-/* reviews strip */
+/* reviews strip: round picture, name, shop · town, quote, stars — moves right to left (landing.php), ‹ › on top */
 .reviews { overflow: hidden; }
-.rvtrack { overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
-.rvrow { display: flex; gap: 18px; width: max-content; padding: 6px 0 20px; animation: rv var(--t, 60s) linear infinite; }
-.rvtrack:hover .rvrow { animation-play-state: paused; }
-@keyframes rv { to { transform: translateX(-50%); } }
-.rv { width: 320px; flex: none; margin: 0; background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 20px 22px; box-shadow: 0 12px 30px rgba(11,29,81,.06); }
-.rv .st { color: #f5a524; letter-spacing: 2px; } .rv .st i { color: #e2e8f0; font-style: normal; }
-.rv p { margin: 10px 0 14px; color: var(--txt); font-size: 15px; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
-.rv b { display: block; color: var(--navy); } .rv small { color: var(--mut); }
-@media (prefers-reduced-motion: reduce) { .rvrow { animation: none; } .rvtrack { overflow-x: auto; } }
+.rvnav { display: flex; justify-content: center; gap: 56px; margin: -6px 0 18px; }
+.rvnav button { background: none; border: 0; color: #6b7280; font-size: 26px; line-height: 1; padding: 6px 10px; cursor: pointer; border-radius: 10px; }
+.rvnav button:hover, .rvnav button:focus-visible { color: var(--b); background: var(--soft); }
+.rvtrack { overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); }
+.rvtrack::-webkit-scrollbar { display: none; }
+.rvrow { display: flex; gap: 24px; width: max-content; padding: 6px 0 20px; }
+.rv { width: 300px; flex: none; margin: 0; text-align: center; padding: 8px 14px; display: flex; flex-direction: column; align-items: center; }
+.rvav { width: 112px; height: 112px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 44px; font-weight: 700;
+  box-shadow: 0 10px 24px rgba(11,29,81,.15); border: 4px solid #fff; margin-bottom: 18px; }
+.rv b { display: block; color: #374151; font-size: 20px; font-weight: 600; }
+.rv small { color: #4b5563; font-size: 15px; margin-top: 8px; }
+.rv p { margin: 18px 0 14px; color: #6b7280; font-size: 15.5px; line-height: 1.7; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.rv p .bi-quote { color: #6b7280; font-size: 24px; vertical-align: -3px; }
+.rv .st { color: #f5a524; display: flex; gap: 3px; font-size: 16px; }
+@media (max-width: 560px) { .rv { width: 250px; } .rvav { width: 96px; height: 96px; font-size: 38px; } }
 
 /* reveal on scroll */
 .reveal { opacity: 0; transform: translateY(18px); transition: opacity .6s ease, transform .6s ease; }
