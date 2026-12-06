@@ -265,7 +265,14 @@ function owner_release_check(): int
     curl_close($c);
     $j = is_string($raw) ? json_decode($raw, true) : null;
     if (!is_array($j) || empty($j['version'])) return 0;
-    return owner_release_draft((string) $j['version'], (string) ($j['notes'] ?? ''));
+    return owner_release_draft((string) $j['version'], owner_notes_text($j['notes'] ?? ''));
+}
+
+/** What's new from the download place (a list of lines, or text) → text with one "• " line each. */
+function owner_notes_text($notes): string
+{
+    if (!is_array($notes)) return trim((string) $notes);
+    return implode("\n", array_map(fn($n) => '• ' . trim((string) $n), array_filter($notes, fn($n) => trim((string) $n) !== '')));
 }
 
 /** Drafts waiting for the owner, newest first. */

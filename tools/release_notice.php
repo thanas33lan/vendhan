@@ -27,7 +27,7 @@ if (isset($opt['app'])) {
         curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_TIMEOUT => 10]);
         $j = json_decode((string) curl_exec($c), true);
         curl_close($c);
-        if (is_array($j) && ($j['version'] ?? '') === $v) $notes = (string) ($j['notes'] ?? '');
+        if (is_array($j) && ($j['version'] ?? '') === $v) $notes = owner_notes_text($j['notes'] ?? '');
     }
     $id = owner_release_draft($v, $notes);
     echo $id ? "Draft #$id made: Billora $v is ready — approve it on App Messages.\n" : "A draft for $v is already there (or the version is not x.y.z).\n";
