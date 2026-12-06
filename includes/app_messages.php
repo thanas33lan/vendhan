@@ -114,7 +114,7 @@ function appmsg_create(string $title, string $body, ?array $file, array $userIds
     if ($title === '' && $body === '' && !$file) throw new RuntimeException('Write a message or add a photo / file.');
     $userIds = array_values(array_unique(array_filter(array_map('intval', $userIds))));
     if (!$userIds) throw new RuntimeException('Choose who gets it.');
-    $id = (int) insert('app_messages', ['kind' => in_array($from['kind'] ?? '', ['message', 'update'], true) ? $from['kind'] : 'message',
+    $id = (int) insert('app_messages', ['kind' => in_array($from['kind'] ?? '', ['message', 'update', 'stock'], true) ? $from['kind'] : 'message',   // stock: low-stock alert (1.30)
         'title' => $title !== '' ? $title : null, 'body' => $body !== '' ? $body : null,
         'file_name' => $file[0] ?? null, 'file_mime' => $file[1] ?? null, 'file_size' => $file ? strlen($file[2]) : 0, 'file_data' => $file[2] ?? null,
         'sent_by' => $from['by'] ?? null, 'from_name' => mb_substr((string) ($from['name'] ?? ''), 0, 100) ?: null, 'owner_id' => $from['owner_id'] ?? null]);
@@ -136,7 +136,7 @@ function appmsg_push(int $id): int
     foreach (all("SELECT t.id tid, t.token_hash, t.fcm_token, t.app_base, mt.user_id FROM app_message_to mt JOIN mobile_tokens t ON t.user_id = mt.user_id
                   WHERE mt.message_id = ? AND mt.read_at IS NULL AND t.fcm_token IS NOT NULL", [$id]) as $r) {
         $res = fcm_send((string) $r['fcm_token'], ['type' => $m['kind'] === 'update' ? 'update' : 'note', 'id' => (string) $id,
-            'title' => $title, 'body' => $text, 'open' => '#/notes/' . $id, 'base' => (string) $r['app_base'],
+            'title' => $title, 'body' => $text, 'open' => $m['kind'] === 'stock' ? '#/stock/low' : '#/notes/' . $id, 'base' => (string) $r['app_base'],
             'image' => appmsg_push_image($m, $r)]);
         if ($res === 'gone') q("UPDATE mobile_tokens SET fcm_token = NULL, push_on = 0 WHERE id = ?", [$r['tid']]);
         if ($res === 'ok') { $n++; q("UPDATE app_message_to SET pushed_at = NOW() WHERE message_id = ? AND user_id = ?", [$id, $r['user_id']]); }

@@ -2,6 +2,11 @@ package com.codewemedia.billing;
 
 import android.Manifest;
 import android.app.DownloadManager;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothSocket;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
+import java.util.UUID;
 import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
 import android.os.Environment;
@@ -55,6 +60,8 @@ import org.json.JSONObject;
  *   through window.voiceEvent({type: level|partial|final|error|end, …}) — "level" (0–1) drives the animated screen.
  *   speak(text, lang) / stopSpeaking(): the phone's text-to-speech; window.voiceEvent({type:"spoken"}) when it is done.
  *   setSpeechRate(rate) (app 1.19): how fast it talks (default 0.85, a little slower than normal).
+ * - App 1.30: scanCode() barcode · btAllowed/askBt/printers/printRaw Bluetooth receipt printer · openUpi() · setWidget() ·
+ *   setEveningBrief()/testEvening() closing summary (EveningBrief) · home-screen widget (BilloraWidget) · launcher shortcuts (res/xml/shortcuts.xml).
  * - App 1.29: bioState() / bioAsk(title, sub) — the app lock's fingerprint (PIN is checked in www/app.js).
  * - App 1.28: pushToken() = this phone's Firebase address (PushService); a message arriving while the app is open calls
  *   window.pushArrived(). App updates (1.28.5): installUpdate() downloads the new version and opens Android's install screen (REQUEST_INSTALL_PACKAGES back, owner's choice);
@@ -122,6 +129,7 @@ public class MainActivity extends BridgeActivity {
         if (code == 41) w.evaluateJavascript("window.notifyState&&window.notifyState(" + MorningBrief.allowed(this) + ")", null);
         if (code == 42) w.evaluateJavascript("window.contactsState&&window.contactsState(" + contactsOk() + ")", null);
         if (code == 43) w.evaluateJavascript("window.voiceState&&window.voiceState(" + micOk() + ")", null);
+        if (code == 44) w.evaluateJavascript("window.btState&&window.btState(" + btOk() + ")", null);
     }
 
     @Override
@@ -178,6 +186,97 @@ public class MainActivity extends BridgeActivity {
     }
 
     private class NativeShare {
+        /** App 1.30: scans a barcode / QR with Google's code scanner → window.scanResult({ok, code} | {ok:false, cancel|msg}). */
+        @JavascriptInterface
+        public void scanCode() {
+            runOnUiThread(() -> {
+                try {
+                    GmsBarcodeScanning.getClient(MainActivity.this).startScan()
+                        .addOnSuccessListener(b -> js("window.scanResult&&window.scanResult({ok:true,code:" + JSONObject.quote(b.getRawValue() == null ? "" : b.getRawValue()) + "})"))
+                        .addOnCanceledListener(() -> js("window.scanResult&&window.scanResult({ok:false,cancel:true})"))
+                        .addOnFailureListener(e -> js("window.scanResult&&window.scanResult({ok:false,msg:" + JSONObject.quote(String.valueOf(e.getMessage())) + "})"));
+                } catch (Throwable e) {
+                    js("window.scanResult&&window.scanResult({ok:false,msg:" + JSONObject.quote(String.valueOf(e.getMessage())) + "})");
+                }
+            });
+        }
+
+        /** App 1.30: Bluetooth printer — may this app use Bluetooth (Android 12+ asks once)? */
+        @JavascriptInterface
+        public boolean btAllowed() { return btOk(); }
+
+        @JavascriptInterface
+        public void askBt() {
+            if (Build.VERSION.SDK_INT >= 31 && !btOk())
+                runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.BLUETOOTH_CONNECT}, 44));
+            else js("window.btState&&window.btState(" + btOk() + ")");
+        }
+
+        /** The printers paired in the phone's Bluetooth settings: {ok, list:[{name, addr}]} or {ok:false, why: nobt|off|perm}. */
+        @JavascriptInterface
+        public String printers() {
+            try {
+                BluetoothAdapter ad = BluetoothAdapter.getDefaultAdapter();
+                if (ad == null) return "{\"ok\":false,\"why\":\"nobt\"}";
+                if (!btOk()) return "{\"ok\":false,\"why\":\"perm\"}";
+                if (!ad.isEnabled()) return "{\"ok\":false,\"why\":\"off\"}";
+                JSONArray a = new JSONArray();
+                for (BluetoothDevice d : ad.getBondedDevices()) a.put(new JSONObject().put("name", d.getName() == null ? d.getAddress() : d.getName()).put("addr", d.getAddress()));
+                return new JSONObject().put("ok", true).put("list", a).toString();
+            } catch (Throwable e) { return "{\"ok\":false,\"why\":\"perm\"}"; }
+        }
+
+        /** Sends ESC/POS bytes (base64) to the printer at addr → window.printDone(ok, message). */
+        @JavascriptInterface
+        public void printRaw(String addr, String b64) {
+            new Thread(() -> {
+                BluetoothSocket so = null;
+                try {
+                    if (!btOk()) throw new Exception("Allow Bluetooth for Billora first.");
+                    byte[] data = Base64.decode(b64, Base64.DEFAULT);
+                    BluetoothAdapter ad = BluetoothAdapter.getDefaultAdapter();
+                    if (ad == null || !ad.isEnabled()) throw new Exception("Turn on Bluetooth on the phone.");
+                    try { ad.cancelDiscovery(); } catch (Throwable ignored) { }
+                    BluetoothDevice d = ad.getRemoteDevice(addr);
+                    UUID spp = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
+                    try { so = d.createRfcommSocketToServiceRecord(spp); so.connect(); }
+                    catch (Exception first) {   // some printers only take the "insecure" channel
+                        try { if (so != null) so.close(); } catch (Exception ignored) { }
+                        so = d.createInsecureRfcommSocketToServiceRecord(spp); so.connect();
+                    }
+                    OutputStream os = so.getOutputStream();
+                    for (int i = 0; i < data.length; i += 512) { os.write(data, i, Math.min(512, data.length - i)); os.flush(); Thread.sleep(15); }
+                    Thread.sleep(400);
+                    js("window.printDone&&window.printDone(true,'')");
+                } catch (Throwable e) {
+                    js("window.printDone&&window.printDone(false," + JSONObject.quote(e.getMessage() == null ? "The printer did not answer. Is it on and paired?" : e.getMessage()) + ")");
+                } finally { try { if (so != null) so.close(); } catch (Exception ignored) { } }
+            }).start();
+        }
+
+        /** App 1.30: opens the phone's UPI apps (GPay, PhonePe, Paytm…) for a upi://pay request. */
+        @JavascriptInterface
+        public boolean openUpi(String uri) {
+            try {
+                if (uri == null || !uri.startsWith("upi://")) return false;
+                Intent ch = Intent.createChooser(new Intent(Intent.ACTION_VIEW, Uri.parse(uri)), "Pay with");
+                ch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(ch);
+                return true;
+            } catch (Exception e) { return false; }
+        }
+
+        /** App 1.30: the home-screen widget's figures {shop, sales, bills, collected, dues, at} and the shop it asks {base, token}. */
+        @JavascriptInterface
+        public void setWidget(String data, String cfg) { BilloraWidget.save(MainActivity.this, data, cfg); }
+
+        /** App 1.30: the evening closing summary — {on, hour, minute, shops:[{base, token, name}]} (EveningBrief). */
+        @JavascriptInterface
+        public void setEveningBrief(String json) { EveningBrief.configure(MainActivity.this, json); }
+
+        @JavascriptInterface
+        public void testEvening() { new Thread(() -> EveningBrief.run(MainActivity.this, 0, true)).start(); }
+
         /** App 1.29: app lock. "ready" = a fingerprint / face can unlock; "none_enrolled" = the phone has none set up; "none" = no sensor. */
         @JavascriptInterface
         public String bioState() {
@@ -402,6 +501,10 @@ public class MainActivity extends BridgeActivity {
                 }
             }).start();
         }
+    }
+
+    private boolean btOk() {
+        return Build.VERSION.SDK_INT < 31 || ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
     }
 
     private boolean micOk() {

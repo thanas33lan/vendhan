@@ -4,4 +4,9 @@
     <string name="title_activity_main">Billora</string>
     <string name="package_name">com.codewemedia.billing</string>
     <string name="custom_url_scheme">com.codewemedia.billing</string>
+    <string name="widget_desc">Today\'s sales, bills and dues of your shop</string>
+    <string name="sc_gst">GST bill</string><string name="sc_gst_long">New GST bill</string>
+    <string name="sc_cash">Cash bill</string><string name="sc_cash_long">New cash bill</string>
+    <string name="sc_scan">Scan bill</string><string name="sc_scan_long">Scan a supplier\'s bill</string>
+    <string name="sc_stock">Stock</string><string name="sc_stock_long">Find in stock</string>
 </resources>

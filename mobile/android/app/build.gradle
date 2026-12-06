@@ -7,8 +7,8 @@ android {
         applicationId "com.codewemedia.billing"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 42
-        versionName "1.29.0"
+        versionCode 43
+        versionName "1.30.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -46,6 +46,8 @@ dependencies {
     implementation project(':capacitor-cordova-android-plugins')
     // app 1.29: app lock — fingerprint / face (BilloraNative.bioState / bioAsk in MainActivity)
     implementation 'androidx.biometric:biometric:1.1.0'
+    // app 1.30: barcode scan (Google's code scanner: its own camera screen, no camera permission for this app)
+    implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'
     // app 1.28: phone notifications (messages from the shop / Billora, app updates) — PushService.java
     implementation platform('com.google.firebase:firebase-bom:32.8.1')
     implementation 'com.google.firebase:firebase-messaging'

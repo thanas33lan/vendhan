@@ -338,6 +338,39 @@ function mobile_learn_bill_names(int $supplierId): void
 function clean_date($v): string { return preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) && strtotime((string) $v) ? (string) $v : ''; }
 
 /** Shop details for pictures the app draws (receipt / statement image): logo as a data URI so the phone's canvas may use it. */
+/** V057 applied (expenses.photo)? */
+function expenses_photo_ready(): bool
+{
+    static $ok = null;
+    if ($ok === null) { try { $ok = (bool) all("SHOW COLUMNS FROM expenses LIKE 'photo'"); } catch (Throwable $e) { $ok = false; } }
+    return $ok;
+}
+
+/** A photo sent as a data: address → JPEG bytes, longest side at most 1600 px (re-drawn: nothing else of the file kept), or null. */
+function expense_photo_jpeg(string $dataUrl): ?string
+{
+    if (!preg_match('~^data:image/[a-z+]+;base64,~', $dataUrl) || strlen($dataUrl) > 12 * 1048576) return null;
+    $raw = base64_decode(substr($dataUrl, strpos($dataUrl, ',') + 1), true);
+    if ($raw === false || @getimagesizefromstring($raw) === false || !($src = @imagecreatefromstring($raw))) return null;
+    $w = imagesx($src); $h = imagesy($src); $k = min(1, 1600 / max($w, $h, 1));
+    $dst = imagecreatetruecolor(max(1, (int) round($w * $k)), max(1, (int) round($h * $k)));
+    imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
+    imagecopyresampled($dst, $src, 0, 0, 0, 0, imagesx($dst), imagesy($dst), $w, $h);
+    ob_start(); imagejpeg($dst, null, 80); $out = (string) ob_get_clean();
+    imagedestroy($src); imagedestroy($dst);
+    return $out !== '' ? $out : null;
+}
+
+/** App 1.30: the UPI request for what is still due on a bill — {uri, qr (data: PNG), vpa, amount} — or null (nothing due / no UPI ID). */
+function mobile_bill_upi(array $inv, float $due): ?array
+{
+    require_once APP_ROOT . '/includes/upi.php';
+    $due = round($due, 2);
+    if ($due < 1 || upi_id() === '') return null;
+    $uri = upi_pay_uri($due, 'Bill ' . $inv['invoice_no']);
+    return ['uri' => $uri, 'qr' => qr_png_data_uri($uri, 8), 'vpa' => upi_id(), 'payee' => upi_payee_name(), 'amount' => $due];
+}
+
 function share_shop(): array
 {
     require_once APP_ROOT . '/includes/invoice_pdf.php';   // pdf_image_uri()
@@ -595,6 +628,8 @@ try {
              'payments' => array_map(fn($p) => ['amount' => fnum($p['amount']), 'mode' => $p['mode'], 'date' => $p['paid_on'], 'note' => $p['note']], $pays),
              'time' => $inv['created_at'] ? date('h:i A', strtotime($inv['created_at'])) : '',
              'photos' => mobile_bill_photos((int) $inv['id']), 'photo_rights' => mobile_bill_photo_rights(),   // app 1.20+: warranty card …
+             'upi' => mobile_bill_upi($inv, max(0, (float) $inv['total'] - $paid)),   // app 1.30: Collect by UPI (QR + the phone's UPI apps)
+             'can_collect' => can('payments.receive'),
              'shop' => in('shop') ? share_shop() : null]);
 
     case 'bill_photo':   // one photo on a bill, full size (data URI)
@@ -948,6 +983,7 @@ try {
         foreach (array_slice((array) in('photos', []), 0, BILL_FILES_PER_BILL) as $ph) {
             try { bill_file_add_data((int) $invId, (string) $ph, (int) $U['id']); } catch (Throwable $e) { $phBad[] = $e->getMessage(); }
         }
+        require_once APP_ROOT . '/includes/low_stock.php'; low_stock_check(true);   // app 1.30: products that just went low → the admins' phones
         out(['ok' => true, 'id' => (int) $invId, 'no' => $invNo, 'total' => fnum($total), 'paid' => fnum($paid), 'receipt' => (bool) $dayBill, 'balance' => $bal,
              'notes' => array_values(array_filter([
                  $warn ? 'Serial numbers: ' . implode(' · ', $warn) : null,
@@ -1334,6 +1370,7 @@ try {
         require_once APP_ROOT . '/includes/owner_messages.php';
         if (!appmsg_ready()) out(['ok' => true, 'unread' => 0, 'ready' => false]);
         owner_sync_maybe();
+        require_once APP_ROOT . '/includes/low_stock.php'; low_stock_check();   // app 1.30 (at most every 3 minutes)
         out(['ok' => true, 'ready' => true, 'unread' => appmsg_unread((int) $U['id']), 'can_send' => can('messages.send') && edition_has('app_messages'), 'push' => fcm_ready()]);
 
     case 'push_register':   // the phone's Firebase address, whether notifications are allowed, the app's version and the shop address it uses
@@ -1626,7 +1663,8 @@ try {
         $from = clean_date(in('from')) ?: date('Y-m-01'); $to = clean_date(in('to')) ?: today();
         if ($from > $to) [$from, $to] = [$to, $from];
         $mine = party_scoped() ? ' AND created_by = ' . (int) $U['id'] : '';   // a login limited to its own parties: only its own expenses
-        $rows = all("SELECT e.*, u.name by_name FROM expenses e LEFT JOIN users u ON u.id = e.created_by WHERE e.spent_on BETWEEN ? AND ?" . str_replace('created_by', 'e.created_by', $mine) . " ORDER BY e.spent_on DESC, e.id DESC LIMIT 500", [$from, $to]);
+        $rows = all("SELECT e.id, e.category, e.amount, e.spent_on, e.paid_to, e.mode, e.note, e.created_by, u.name by_name, " . (expenses_photo_ready() ? 'e.photo IS NOT NULL' : '0') . " photo
+                     FROM expenses e LEFT JOIN users u ON u.id = e.created_by WHERE e.spent_on BETWEEN ? AND ?" . str_replace('created_by', 'e.created_by', $mine) . " ORDER BY e.spent_on DESC, e.id DESC LIMIT 500", [$from, $to]);
         $by = [];
         foreach ($rows as $r) $by[$r['category']] = ($by[$r['category']] ?? 0) + (float) $r['amount'];
         arsort($by);
@@ -1635,8 +1673,9 @@ try {
         out(['ok' => true, 'from' => $from, 'to' => $to, 'total' => fnum(array_sum(array_column($rows, 'amount'))),
              'by' => array_map(fn($k, $v) => ['name' => $k, 'v' => fnum($v)], array_keys($by), array_values($by)),
              'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'date' => $r['spent_on'], 'category' => $r['category'], 'amount' => fnum($r['amount']),
-                 'paid_to' => (string) $r['paid_to'], 'mode' => $r['mode'], 'note' => (string) $r['note'], 'by' => (string) $r['by_name']], $rows),
-             'categories' => $cats, 'can_add' => can('expenses.add'), 'can_delete' => can('expenses.delete')]);
+                 'paid_to' => (string) $r['paid_to'], 'mode' => $r['mode'], 'note' => (string) $r['note'], 'by' => (string) $r['by_name'],
+                 'photo' => !empty($r['photo'])], $rows),
+             'categories' => $cats, 'can_add' => can('expenses.add'), 'can_delete' => can('expenses.delete'), 'photo_ok' => expenses_photo_ready()]);
 
     case 'expense_save':
         mobile_need('expenses.add');
@@ -1647,8 +1686,14 @@ try {
         $on = clean_date(in('spent_on')) ?: today();
         if ($on > today()) fail('The date is in the future.');
         $mode = in_array(in('mode'), ['Cash', 'UPI', 'Bank Transfer', 'Card'], true) ? in('mode') : 'Cash';
-        $eid = insert('expenses', ['category' => $cat, 'amount' => $amt, 'spent_on' => $on, 'paid_to' => mb_substr(trim((string) in('paid_to')), 0, 150) ?: null,
-            'mode' => $mode, 'note' => mb_substr(trim((string) in('note')), 0, 300) ?: null, 'created_by' => $U['id']]);
+        $row = ['category' => $cat, 'amount' => $amt, 'spent_on' => $on, 'paid_to' => mb_substr(trim((string) in('paid_to')), 0, 150) ?: null,
+            'mode' => $mode, 'note' => mb_substr(trim((string) in('note')), 0, 300) ?: null, 'created_by' => $U['id']];
+        if (($ph = (string) in('photo')) !== '' && expenses_photo_ready()) {   // app 1.30: the receipt photo (made JPEG, at most 1600 px)
+            $jpg = expense_photo_jpeg($ph);
+            if ($jpg === null) fail('The receipt photo could not be read. Take it again.');
+            $row['photo'] = $jpg;
+        }
+        $eid = insert('expenses', $row);
         q("INSERT IGNORE INTO expense_categories (name) VALUES (?)", [$cat]);   // the website's category list learns it too
         out(['ok' => true, 'id' => (int) $eid]);
 
@@ -1660,6 +1705,83 @@ try {
         if (party_scoped() && (int) $e['created_by'] !== (int) $U['id']) fail('Expense not found.', 404);
         q("DELETE FROM expenses WHERE id = ?", [$eid]);
         out(['ok' => true]);
+
+    // ------------------------------------------------------------------------- app 1.30
+    case 'my_photo':   // the login's own photo (Settings → My profile): a new one replaces the old; remove=1 takes it away
+        require_once APP_ROOT . '/includes/owner_messages.php';
+        if (!users_photo_ready()) fail('Photos need the database update (V056). Ask your software provider.');
+        if (in('remove')) { q("UPDATE users SET photo = NULL WHERE id = ?", [$U['id']]); out(['ok' => true, 'photo' => null]); }
+        $d = (string) in('photo');
+        $raw = preg_match('~^data:image/[a-z+]+;base64,~', $d) ? base64_decode(substr($d, strpos($d, ',') + 1), true) : false;
+        $small = $raw ? review_logo_thumb($raw, 256) : null;   // made small again here: 256 px WebP, nothing else of the file kept
+        if ($small === null) fail('This photo could not be read. Try another one.');
+        q("UPDATE users SET photo = ? WHERE id = ?", [$small, $U['id']]);
+        out(['ok' => true, 'photo' => user_photo_data_url((int) $U['id'])]);
+
+    case 'closing':   // the evening closing summary (a notification at the time set in the app) and the home-screen widget
+        $tday = today(); $by = [];
+        $sales = 0.0; $bills = 0; $exp = 0.0; $dues = null; $dueN = 0;
+        if (can('dashboard.view') || can('bills.view')) {
+            $sales = fnum(scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE account_only = 0 AND " . party_bill_sql() . " AND invoice_date = ?", [$tday]));
+            $bills = (int) scalar("SELECT COUNT(*) FROM invoices WHERE account_only = 0 AND " . party_bill_sql() . " AND invoice_date = ?", [$tday]);
+            foreach (all("SELECT mode, SUM(v) v FROM (SELECT COALESCE(NULLIF(payment_mode, ''), 'Cash') mode, paid_amount v FROM invoices WHERE account_only = 0 AND " . party_bill_sql() . " AND invoice_date = ? AND paid_amount > 0
+                          UNION ALL SELECT mode, amount FROM customer_payments WHERE account_only = 0 AND " . party_sql('customer', 'customer_id') . " AND amount > 0 AND paid_on = ?) x GROUP BY mode ORDER BY v DESC", [$tday, $tday]) as $r) {
+                $m = $r['mode'] === 'Bank Transfer' ? 'Bank' : (string) $r['mode'];
+                if ($m === 'Credit') continue;
+                $by[$m] = ($by[$m] ?? 0) + fnum($r['v']);
+            }
+        }
+        if (can('expenses.view')) $exp = fnum(scalar("SELECT COALESCE(SUM(amount),0) FROM expenses WHERE spent_on = ?" . (party_scoped() ? ' AND created_by = ' . (int) $U['id'] : ''), [$tday]));
+        if (can('customers.view')) {
+            $rows = all("SELECT balance FROM (" . customers_sql() . ") x WHERE balance > 0.5");
+            $dues = fnum(array_sum(array_column($rows, 'balance'))); $dueN = count($rows);
+        }
+        $inr = fn($v) => '₹' . number_format((float) $v, 0, '.', ',');
+        $got = array_sum($by);
+        $body = [];
+        $body[] = 'Sales ' . $inr($sales) . ' · ' . $bills . ' bill' . ($bills === 1 ? '' : 's');
+        if ($got > 0) $body[] = 'Collected ' . $inr($got) . ': ' . implode(' · ', array_map(fn($k, $v) => $k . ' ' . $inr($v), array_keys($by), array_values($by)));
+        if ($exp > 0) $body[] = 'Expenses ' . $inr($exp);
+        if ($dues !== null && $dues > 0) $body[] = 'To collect ' . $inr($dues) . ' from ' . $dueN . ' customer' . ($dueN === 1 ? '' : 's');
+        $low = can('items.view') ? stock_counts() : null;
+        if ($low && ($low['low'] + $low['out']) > 0) $body[] = 'Stock: ' . $low['low'] . ' low · ' . $low['out'] . ' out';
+        out(['ok' => true, 'shop' => company_name(), 'title' => 'Today at ' . company_name(), 'body' => $body, 'empty' => $bills === 0 && $got <= 0 && $exp <= 0,
+             'widget' => ['shop' => company_name(), 'sales' => $sales, 'bills' => $bills, 'collected' => fnum($got), 'dues' => $dues, 'at' => date('h:i A')]]);
+
+    case 'bill_collect':   // money received for a bill (Collect by UPI → Mark received): on the bill's customer, walk-in too
+        mobile_need('payments.receive');
+        $inv = one("SELECT * FROM invoices WHERE id = ?", [(int) in('id')]);
+        if (!$inv) fail('Bill not found.', 404);
+        party_guard_bill($inv);
+        $amt = round(num(in('amount')), 2);
+        if ($amt <= 0) fail('Enter the amount received.');
+        $mode = in_array(in('mode'), ['Cash', 'UPI', 'Card', 'Bank', 'Cheque'], true) ? in('mode') : 'UPI';
+        $pid = insert('customer_payments', ['customer_id' => (int) $inv['customer_id'], 'invoice_id' => (int) $inv['id'], 'amount' => $amt, 'mode' => $mode, 'paid_on' => today(),
+            'note' => 'Bill ' . $inv['invoice_no'] . ($mode === 'UPI' ? ' · UPI' : ''), 'created_by' => $U['id'], 'created_at' => date('Y-m-d H:i:s')]);
+        refresh_invoice_status((int) $inv['id']); q("UPDATE invoices SET updated_at = NOW() WHERE id = ?", [$inv['id']]);
+        out(['ok' => true, 'id' => (int) $pid]);
+
+    case 'item_barcode':   // a product's barcode for a label: its own, or (make=1) an in-shop EAN-13 from its number, saved
+        mobile_need('items.view');
+        require_once APP_ROOT . '/includes/barcode.php';
+        $it = one("SELECT id, name, part_number, brand, unit, sale_price, mrp, barcode FROM items WHERE id = ?", [(int) in('id')]);
+        if (!$it) fail('Product not found.', 404);
+        $code = trim((string) $it['barcode']);
+        if ($code === '' && in('make')) {
+            mobile_need('items.edit');
+            try { $code = (string) item_barcode_ensure((int) $it['id']); } catch (RuntimeException $e) { fail($e->getMessage()); }
+        }
+        out(['ok' => true, 'code' => $code !== '' ? $code : null, 'made' => $code !== '' && str_starts_with($code, '2') && is_ean13($code),
+             'ean13' => $code !== '' && is_ean13($code), 'can_make' => can('items.edit'),
+             'svg' => $code !== '' ? 'data:image/svg+xml;base64,' . base64_encode(barcode_svg($code)) : null,
+             'name' => $it['name'], 'part' => (string) $it['part_number'], 'mrp' => fnum($it['mrp']), 'price' => fnum($it['sale_price'])]);
+
+    case 'expense_photo':   // the receipt photo of an expense (data URI)
+        mobile_need('expenses.view');
+        if (!expenses_photo_ready()) fail('Not found.', 404);
+        $e = one("SELECT id, created_by, photo FROM expenses WHERE id = ?", [(int) in('id')]);
+        if (!$e || !$e['photo'] || (party_scoped() && (int) $e['created_by'] !== (int) $U['id'])) fail('Photo not found.', 404);
+        out(['ok' => true, 'photo' => 'data:image/jpeg;base64,' . base64_encode((string) $e['photo'])]);
 
     // ------------------------------------------------------------------------- morning brief + own reminders (includes/daily_brief.php)
     case 'brief':   // the morning notification (the app asks for it once a day by itself) and the Reminders screen header

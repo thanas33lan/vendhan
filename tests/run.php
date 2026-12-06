@@ -1199,6 +1199,35 @@ test("a login's photo (Settings → Users) goes on its reviews before the logo, 
     ok($r['photo'] !== null, 'own review shows the login photo');
     eq(review_logo_bytes('p' . $own), $small);
 });
+test('low-stock alert: the first check only remembers; a product that goes low later tells the admins once', function () {
+    require_once APP_ROOT . '/includes/low_stock.php';
+    require_once APP_ROOT . '/includes/barcode.php';
+    $adm = insert('users', ['name' => 'Stock Admin', 'username' => 'stock_admin', 'password_hash' => 'x', 'role' => 'admin']);
+    $a = insert('items', ['name' => 'Oil filter LS', 'part_number' => 'LS-OF1', 'unit' => 'pcs', 'stock_qty' => 1, 'reorder_level' => 5, 'sale_price' => 100]);
+    eq(low_stock_check(true), 0);                       // first time: only remembers what is low now
+    $b = insert('items', ['name' => 'Air filter LS', 'part_number' => 'LS-AF1', 'unit' => 'pcs', 'stock_qty' => 10, 'reorder_level' => 3, 'sale_price' => 100]);
+    eq(low_stock_check(true), 0);
+    q("UPDATE items SET stock_qty = 2 WHERE id = ?", [$b]);
+    eq(low_stock_check(true), 1);                       // Air filter went low → one alert
+    $m = one("SELECT m.kind, m.title FROM app_messages m JOIN app_message_to t ON t.message_id = m.id WHERE t.user_id = ? ORDER BY m.id DESC LIMIT 1", [$adm]);
+    eq($m['kind'], 'stock'); ok(str_contains($m['title'], 'Air filter LS'), 'the title names it');
+    eq(low_stock_check(true), 0);                       // not again
+    q("UPDATE items SET stock_qty = 20 WHERE id = ?", [$b]); low_stock_check(true);
+    q("UPDATE items SET stock_qty = 1 WHERE id = ?", [$b]);
+    eq(low_stock_check(true), 1);                       // back above, then low again → alerts again
+});
+test('barcode for a product without one: an in-shop EAN-13 from its number, saved once, found by search', function () {
+    require_once APP_ROOT . '/includes/barcode.php';
+    $id = insert('items', ['name' => 'No code part', 'part_number' => 'BC-NC1', 'unit' => 'pcs', 'stock_qty' => 3, 'sale_price' => 50]);
+    $c = item_barcode_ensure($id);
+    ok(is_ean13($c) && str_starts_with($c, '20'), 'valid in-shop EAN-13');
+    eq(item_barcode_ensure($id), $c);                   // the same next time
+    eq((int) scalar("SELECT id FROM items WHERE barcode = ?", [$c]), $id);
+    $own = insert('items', ['name' => 'Maker code part', 'part_number' => 'BC-MK1', 'unit' => 'pcs', 'barcode' => '8901234567890', 'sale_price' => 50]);
+    eq(item_barcode_ensure($own), '8901234567890');     // the maker's barcode stays
+    ok(str_contains(barcode_svg($c), '<svg'), 'label picture');
+    ok(str_contains(barcode_svg('AB-12'), '<svg'), 'Code 128 for other codes');
+});
 test('voice on Purchases: stock questions are asked to open Stock; on Home it answers as before', function () {
     $r = voice_resolve_screen(['intent' => 'question', 'question' => 'stock', 'subject' => 'oil'], false, 'purchases', 'stock of oil');
     eq($r['do'], 'elsewhere'); eq($r['page'], 'items');

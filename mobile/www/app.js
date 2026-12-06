@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.29.0';
+const APP_VERSION = '1.30.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -22,10 +22,17 @@ let cur = store.get('cur', 0);
 const S = () => shops[cur] || null;
 /** Morning notification on this phone: on / off and the time (MorningBrief.java does the rest). */
 let notify = Object.assign({ on: true, time: '09:00' }, store.get('notify', {}));
+/** App 1.30: evening closing summary (EveningBrief.java): on / off and the time. */
+let evening = Object.assign({ on: true, time: '20:00' }, store.get('evening', {}));
 function saveShops() { store.set('shops', shops); store.set('cur', cur); syncBrief(); }
 const nativeHas = m => !!(window.BilloraNative && window.BilloraNative[m]);
 /** Hands the shops signed in on this phone (address + token) and the time to the native alarm. */
 function syncBrief() {
+  if (nativeHas('setEveningBrief')) {   // app 1.30: the evening closing summary, same shops
+    const [eh, em] = (evening.time || '20:00').split(':').map(Number);
+    try { window.BilloraNative.setEveningBrief(JSON.stringify({ on: !!evening.on, hour: eh, minute: em,
+      shops: shops.filter(x => x.token).map(x => ({ base: x.base, token: x.token, name: x.shop.name })) })); } catch (e) { /* older app */ }
+  }
   if (!nativeHas('setMorningBrief')) return;
   const [hour, minute] = (notify.time || '09:00').split(':').map(Number);
   try {
@@ -59,6 +66,8 @@ const debounce = (fn, ms = 300) => { let t; return (...a) => { clearTimeout(t); 
 
 const ICONS = {
   finger: '<path d="M12 11v3a8 8 0 01-1.2 4.3"/><path d="M8.5 7.6A5 5 0 0117 11v1.5"/><path d="M7 11a5 5 0 01.4-2"/><path d="M15 15.5a12 12 0 01-1.4 4.5"/><path d="M9 14a11 11 0 01-1.3 3.8"/><path d="M5.2 5.6A9 9 0 0121 11v1"/><path d="M3 13.5V11a9 9 0 01.6-3.2"/><path d="M18.5 16.5c.3-1 .5-2 .5-3.1"/>',
+  print: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/>',
+  scan: '<path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3"/><path d="M7 8v8M10 8v8M13 8v8M16 8v8"/>',
   download: '<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/>',
   copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 01-1-1V4a1 1 0 011-1h10a1 1 0 011 1v1"/>',
   barcode: '<path d="M3 5v14M7 5v14M11 5v14M14 5v14M18 5v14M21 5v14"/>',
@@ -973,7 +982,11 @@ routes.home = async () => {
   const R = d.range || {}, rs = R.sales, hide = dashHidden(), on = k => !hide.includes(k);
   const hr = new Date().getHours();
   const plabel = dashPeriod.p === 'custom' || dashPeriod.p === '7' || dashPeriod.p === 'fy' ? `${dmy(from)} – ${dmy(to)}` : dashPeriod.p === 'today' ? 'Today' : dashPeriod.p === 'last' ? 'Last month' : 'This month';
-  let h = `<p class="muted small" style="margin:4px 0 0">Good ${hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening'}, ${esc(S().user.name)} · ${dmy(d.today)}</p>`;
+  let h = `<p class="muted small greet" style="margin:4px 0 0">${S().user.photo && /^data:image\//.test(S().user.photo) ? `<img class="gav" src="${S().user.photo}" alt="">` : ''}Good ${hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening'}, ${esc(S().user.name)} · ${dmy(d.today)}</p>`;
+  if (nativeHas('setWidget')) {   // app 1.30: the home-screen widget gets today's figures (it also asks the shop by itself)
+    const cfg = JSON.stringify({ base: S().base, token: S().token });
+    api('closing').then(c => { if (c && c.widget) window.BilloraNative.setWidget(JSON.stringify(c.widget), cfg); }).catch(() => {});
+  }
   h += '<div id="brief"></div>';
   if (can('bills.create')) h += `<div class="btns quick"><a class="btn light" href="#/bill/gst">${ic('bill')}GST bill</a><a class="btn light" href="#/bill/cash">${ic('cash')}Cash bill</a></div>`;
   if (can('expenses.view') || can('expenses.add')) h += `<div class="btns quick"><a class="btn light" href="#/expenses">${ic('cash')}Expenses</a>${can('expenses.add') ? `<a class="btn light" href="#/expenses/add">${ic('plus')}Add expense</a>` : ''}</div>`;
@@ -1109,7 +1122,10 @@ routes.expenses = async (arg) => {
           <div style="height:6px;border-radius:4px;background:var(--line);margin:-2px 0 8px"><div style="height:6px;border-radius:4px;background:var(--brand);width:${Math.round(x.v / max * 100)}%"></div></div>`).join('')}</div>` : ''}
         <div class="list">${r.rows.map(x => `<div class="row"><span class="grow"><div class="t">${esc(x.category)}${x.paid_to ? ' · ' + esc(x.paid_to) : ''}</div>
           <div class="d">${dmy(x.date)} · ${esc(x.mode)}${x.note ? ' · ' + esc(x.note) : ''}${x.by ? ' · by ' + esc(x.by) : ''}</div></span>
-          <span class="right"><div class="b num">${inr2(x.amount)}</div>${r.can_delete ? `<button class="badge out" data-edel="${x.id}" style="border:0">${ic('trash', 'sm')}</button>` : ''}</span></div>`).join('') || '<div class="row muted">No expenses in this period</div>'}</div>`;
+          <span class="right"><div class="b num">${inr2(x.amount)}</div>${x.photo ? `<button class="badge" data-eph="${x.id}" style="border:0" aria-label="Receipt photo">${ic('image', 'sm')}</button>` : ''}${r.can_delete ? `<button class="badge out" data-edel="${x.id}" style="border:0">${ic('trash', 'sm')}</button>` : ''}</span></div>`).join('') || '<div class="row muted">No expenses in this period</div>'}</div>`;
+      el.querySelectorAll('[data-eph]').forEach(b => b.onclick = async () => {
+        try { const p = await api('expense_photo', { id: b.dataset.eph }); sheet(`<h3>Receipt</h3><img class="pic" src="${p.photo}" alt="Receipt photo">`); } catch (e) { toast(e.message); }
+      });
       if ($('#eadd2')) $('#eadd2').onclick = () => expenseForm(cats, load);
       el.querySelectorAll('[data-edel]').forEach(b => b.onclick = async () => {
         const x = r.rows.find(y => y.id === +b.dataset.edel);
@@ -1133,7 +1149,17 @@ function expenseForm(cats, done) {
     <label class="field"><span>Date</span><input name="spent_on" type="date" value="${ymd(new Date())}" max="${ymd(new Date())}" data-nofocus="1"></label>
     <label class="field"><span>Paid to (optional)</span><input name="paid_to" maxlength="150" data-nofocus="1"></label>
     <label class="field"><span>Note (optional)</span><input name="note" maxlength="300" data-nofocus="1"></label>
+    <div class="field"><span>Receipt photo (optional)</span><input type="hidden" name="photo">
+      <div class="btns"><label class="btn light">${ic('camera')}Take photo<input type="file" accept="image/*" capture="environment" hidden data-erc></label>
+        <label class="btn light">${ic('image')}Gallery<input type="file" accept="image/*" hidden data-erc></label></div><div id="ercv"></div></div>
     <button class="btn" type="submit">Save expense</button></form>`);
+  card.querySelectorAll('[data-erc]').forEach(inp => inp.onchange = async () => {   // app 1.30: kept with the expense (website: Expenses)
+    const f = inp.files[0]; inp.value = '';
+    if (!f) return;
+    try { const d = await shrinkPhoto(f, 1600, 0.8); $('[name=photo]', card).value = d;
+      $('#ercv', card).innerHTML = `<img src="${d}" alt="Receipt" style="max-width:140px;border-radius:10px;margin-top:8px;display:block">`; }
+    catch (e) { toast('This photo could not be read'); }
+  });
   wireChips(card);
   card.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { $('[name=category]', card).value = b.dataset.cat; card.querySelectorAll('[data-cat]').forEach(x => x.classList.toggle('on', x === b)); });
   sheetForm(card, 'expense_save', () => { toast('Expense saved'); done(); });
@@ -1523,7 +1549,7 @@ function paymentForm(c, bills) {
 routes.stock = async (f) => {
   const main = frame('stock', { title: 'Stock', sub: '' });
   let filter = ['ok', 'low', 'out'].includes(f) ? f : '', q = stockFind || ''; stockFind = '';
-  main.innerHTML = `<div id="cnt"></div><div class="search">${ic('search')}<input id="q" type="search" placeholder="Product, ${esc(codeWord())} or brand" value="${esc(q)}"></div><div id="res"><div class="spin"></div></div>
+  main.innerHTML = `<div id="cnt"></div><div class="search">${ic('search')}<input id="q" type="search" placeholder="Product, ${esc(codeWord())} or brand" value="${esc(q)}">${nativeHas('scanCode') ? `<button type="button" class="scanbtn" id="qscan" aria-label="Scan barcode">${ic('scan')}</button>` : ''}</div><div id="res"><div class="spin"></div></div>
     ${can('items.create') ? `<button class="fab" id="addp" aria-label="New product">${ic('plus')}</button>` : ''}`;
   const load = async () => {
     const res = $('#res');
@@ -1543,6 +1569,8 @@ routes.stock = async (f) => {
     } catch (e) { showError(res, e, load); }
   };
   $('#q').oninput = debounce(e => { q = e.target.value.trim(); load(); });
+  if ($('#qscan')) $('#qscan').onclick = async () => { const code = await scanCode(); if (!code) return; q = code; $('#q').value = code; filter = ''; load(); };   // app 1.30
+  if (f === 'find') setTimeout(() => $('#q') && $('#q').focus(), 250);   // the "Stock" shortcut on the app icon
   if ($('#addp')) $('#addp').onclick = () => productForm(it => { q = it.name; $('#q').value = it.name; filter = ''; load(); });
   load();
 };
@@ -1610,6 +1638,7 @@ function itemSheet(it, reload) {
     ${it.rack ? `<div class="kv"><span>Rack</span><span>${esc(it.rack)}</span></div>` : ''}
     ${can('items.edit') ? `<button class="btn light" id="pedit" style="margin-top:12px">${ic('edit')}Edit product · name, brand, GST, prices</button>` : ''}
     ${can('items.create') ? `<button class="btn light" id="pclone2" style="margin-top:8px">${ic('copy')}Copy as new product</button>` : ''}
+    <button class="btn light" id="pbar" style="margin-top:8px">${ic('barcode')}Barcode label</button>
     ${can('items.adjust') ? `<form id="adj" style="margin-top:16px"><div class="field"><span>Change stock</span>${chipGroup('mode', [['in', 'Add +'], ['out', 'Remove −'], ['set', 'Set count']], 'in')}</div>
       <label class="field"><span>Quantity</span><input name="qty" inputmode="decimal" required data-nofocus="1"></label>
       <label class="field"><span>Reason (optional)</span><input name="note" placeholder="Damaged, counted again…"></label>
@@ -1626,6 +1655,7 @@ function itemSheet(it, reload) {
   if ($('#iphoto', card)) $('#iphoto', card).onclick = () => sheet(`<h3>${esc(it.name)}</h3><img class="pic" src="${esc(it.photo)}" alt="Photo">`);
   if ($('#pedit', card)) $('#pedit', card).onclick = async () => { await closeSheet(); productForm(() => reload(), '', it.id); };
   if ($('#pclone2', card)) $('#pclone2', card).onclick = async () => { await closeSheet(); productForm(() => reload(), '', 0, it.id); };
+  $('#pbar', card).onclick = async () => { await closeSheet(); barcodeSheet(it); };
   const wire = (sel, action, msg) => {
     const f = $(sel, card); if (!f) return;
     f.onsubmit = async e => {
@@ -2273,6 +2303,10 @@ routes.settings = async () => {
   const s = S(), themed = s.themes !== false;
   main.innerHTML = `<div class="card" style="display:flex;gap:12px;align-items:center">${logoHtml(s.shop)}<div style="min-width:0"><div class="b">${esc(s.shop.name)}</div>
       <div class="small muted">${esc(s.user.name)} (${esc(s.user.username)}) · <span class="badge ed">${esc(edLabel(s.edition))}</span></div></div></div>
+    <div class="card" id="prof"><h2>${ic('users')}My profile</h2><div style="display:flex;gap:14px;align-items:center"><span class="pf-av">${avatarHtml(s.user)}</span>
+      <div style="min-width:0"><div class="b">${esc(s.user.name)}</div><div class="small muted">Your photo shows on the lock screen, Home and your reviews. A new one replaces the old.</div></div></div>
+      <div class="btns" style="margin-top:10px"><label class="btn light">${ic('camera')}Take photo<input type="file" accept="image/*" capture="user" hidden data-myp></label>
+        <label class="btn light">${ic('image')}Gallery<input type="file" accept="image/*" hidden data-myp></label>${s.user.photo ? `<button class="btn light" id="mypdel">${ic('trash')}Remove</button>` : ''}</div></div>
     <div class="card"><h2>${ic('globe')}Website</h2><p class="small muted" style="margin:0 0 10px">${esc(s.base.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</p>
       <div class="btns"><button class="btn light" data-web="">${ic('globe')}Shop website</button><button class="btn light" data-web="admin/login">${ic('lock')}Billing on the web</button></div></div>
     <div class="card" id="co"><h2>Company details</h2><div class="spin"></div></div>
@@ -2295,6 +2329,16 @@ routes.settings = async () => {
       ${notify.on && !window.BilloraNative.notifyAllowed() ? `<div class="err">Notifications are blocked for Billora. <button class="btn light" id="ntAsk" style="margin-top:8px">Allow notifications</button></div>` : ''}
       <button class="btn light" id="ntTry">${ic('bell')}Show it now</button>`
       : '<p class="small muted" style="margin:0">Update the Billora app to get the morning notification.</p>'}</div>
+    <div class="card" id="eve"><h2>${ic('cash')}Evening closing summary</h2>
+      ${nativeHas('setEveningBrief') ? `<div class="field">${chipGroup('evOn', [['1', 'On'], ['0', 'Off']], evening.on ? '1' : '0')}</div>
+      <label class="field"><span>Time</span><input type="time" id="evTime" value="${esc(evening.time)}" data-nofocus="1"></label>
+      <p class="small muted" style="margin:0 0 10px">Every evening: today's sales and bills, money collected by cash / UPI / card, expenses, what customers owe and low stock.</p>
+      <button class="btn light" id="evTry">${ic('bell')}Show it now</button>` : '<p class="small muted" style="margin:0">Update the Billora app to get the evening summary.</p>'}</div>
+    <div class="card" id="prt"><h2>${ic('print')}Receipt printer</h2>
+      ${nativeHas('printRaw') ? `<p class="small muted" style="margin:0 0 8px">${printer() ? 'Printer: <b>' + esc(printer().name) + '</b>' : 'Pair the Bluetooth printer in the phone\'s Bluetooth settings first, then choose it here.'}</p>
+      <div class="field"><span>Paper</span>${chipGroup('paper', [['32', '58 mm'], ['48', '80 mm']], String((printer() || store.get('paper', {})).width || 32))}</div>
+      <div class="btns"><button class="btn light" id="prPick">${ic('print')}${printer() ? 'Change printer' : 'Choose printer'}</button>${printer() ? `<button class="btn light" id="prTest">${ic('print')}Test print</button>` : ''}</div>`
+      : '<p class="small muted" style="margin:0">Update the Billora app to print on a Bluetooth printer.</p>'}</div>
     <div class="card"><h2>Shops on this phone</h2><div class="list" style="box-shadow:none;margin:0">${shops.map((x, i) => `<button class="row" data-shop="${i}" style="padding-left:0;padding-right:0">${logoHtml(x.shop)}
       <span class="grow"><div class="t">${esc(x.shop.name)}</div><div class="d">${esc(x.base.replace(/^https?:\/\//, '').replace(/\/$/, ''))} · ${esc(x.user?.username || '')}${x.token ? '' : ' · signed out'}</div></span>${i === cur ? ic('check') : ''}</button>`).join('')}</div>
       <div class="btns"><a class="btn light" href="#/login" id="addshop">${ic('plus')}Add shop</a><button class="btn light" id="out">${ic('logout')}Sign out</button></div></div>
@@ -2319,10 +2363,32 @@ routes.settings = async () => {
         .then(r => { S().send_lang = r.send_lang; saveShops(); toast(def === 'ta' ? 'தமிழ்' + (ask ? ' · asks every time' : '') : 'English' + (ask ? ' · asks every time' : '')); })
         .catch(e => { toast(e.message); routes.settings(); });
     }
+    if (k === 'evOn') { evening.on = v === '1'; store.set('evening', evening); syncBrief(); if (evening.on && nativeHas('askNotify')) window.BilloraNative.askNotify(); toast(evening.on ? 'Evening summary on · ' + evening.time : 'Evening summary off'); }
+    if (k === 'paper') { const w = +v; const p = printer(); if (p) store.set('printer', { ...p, width: w }); store.set('paper', { width: w }); toast(w === 48 ? '80 mm paper' : '58 mm paper'); }
     if (k === 'ntOn') { notify.on = v === '1'; store.set('notify', notify); syncBrief(); if (notify.on) window.BilloraNative.askNotify(); toast(notify.on ? 'Morning notification on · ' + notify.time : 'Morning notification off'); }
   });
   if ($('#ntTime')) $('#ntTime').onchange = e => { if (!e.target.value) return; notify.time = e.target.value; store.set('notify', notify); syncBrief(); toast('Every day at ' + notify.time); };
   if ($('#ntAsk')) $('#ntAsk').onclick = () => window.BilloraNative.askNotify();
+  if ($('#evTime')) $('#evTime').onchange = e => { if (!e.target.value) return; evening.time = e.target.value; store.set('evening', evening); syncBrief(); toast('Every evening at ' + evening.time); };
+  if ($('#evTry')) $('#evTry').onclick = () => { if (!window.BilloraNative.notifyAllowed()) return window.BilloraNative.askNotify(); window.BilloraNative.testEvening(); toast('Getting today\'s closing…'); };
+  if ($('#prPick')) $('#prPick').onclick = pickPrinter;
+  if ($('#prTest')) $('#prTest').onclick = async e => {
+    const btn = e.currentTarget, W = printer().width || 32, x = Esc(W);
+    x.align('c').bold(true).size(2).text('Billora').size(0).bold(false).text(S().shop.name).line().text('Test print · ' + (W === 48 ? '80' : '58') + ' mm').text(new Date().toLocaleString('en-IN')).feed(3).cut();
+    busy(btn, true, 'Printing…');
+    try { await printBytes(x.bytes()); toast('Printed'); } catch (err) { toast(err.message); } finally { busy(btn, false); }
+  };
+  main.querySelectorAll('[data-myp]').forEach(inp => inp.onchange = async () => {   // app 1.30: my own photo
+    const f = inp.files[0]; inp.value = '';
+    if (!f) return;
+    let photo; try { photo = await squarePhoto(f, 512); } catch (e) { return toast('This photo could not be read'); }
+    toast('Saving your photo…');
+    try { const r = await post('my_photo', { photo }); S().user.photo = r.photo; saveShops(); toast('Photo saved'); routes.settings(); } catch (e) { toast(e.message); }
+  });
+  if ($('#mypdel')) $('#mypdel').onclick = async () => {
+    if (!confirm('Remove your photo?')) return;
+    try { await post('my_photo', { remove: 1 }); S().user.photo = null; saveShops(); toast('Photo removed'); routes.settings(); } catch (e) { toast(e.message); }
+  };
   if ($('#ntTry')) $('#ntTry').onclick = () => {
     if (!window.BilloraNative.notifyAllowed()) return window.BilloraNative.askNotify();
     window.BilloraNative.testBrief(); toast('Getting today\'s summary…');
@@ -2553,7 +2619,7 @@ routes.bill = async (kind, opt) => {
       : `<small class="sn due">${ic('barcode', 'sm')}Tap to add serial no.${need > 1 ? ' (' + need + ')' : ''}</small>`;
   };
   function pickProduct() {
-    const card = sheet(`<h3>Add product</h3><div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="pq" type="search" placeholder="Product, ${esc(codeWord())}, brand or barcode"></div>
+    const card = sheet(`<h3>Add product</h3><div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="pq" type="search" placeholder="Product, ${esc(codeWord())}, brand or barcode">${nativeHas('scanCode') ? `<button type="button" class="scanbtn" id="pscan" aria-label="Scan barcode">${ic('scan')}</button>` : ''}</div>
       <div id="pr"><div class="spin"></div></div><button class="btn" data-close style="margin-top:12px">Done</button>`);
     let added = 0, lastId = null;
     const load = async q => {
@@ -2602,6 +2668,12 @@ routes.bill = async (kind, opt) => {
       } catch (e) { showError(el, e, () => load(q)); }
     };
     $('#pq', card).oninput = debounce(e => load(e.target.value.trim()));
+    if ($('#pscan', card)) $('#pscan', card).onclick = async () => {   // app 1.30: scan → one product found = added at once
+      const code = await scanCode(); if (!code) return;
+      $('#pq', card).value = code; await load(code);
+      const found = $('#pr', card).querySelectorAll('[data-i]');
+      if (found.length === 1) found[0].click(); else if (!found.length) toast('No product with barcode ' + code);
+    };
     load('');
   }
   function editLine(i) {
@@ -3484,6 +3556,8 @@ routes.billview = async (id) => {
       <button class="btn" data-a="open-r">${ic('bill')}Receipt PDF<small>Small slip</small></button></div>
     <div class="dl2">${gst && !b.receipt ? `<button class="btn wa" data-a="wa">${ic('share')}Share GST bill<small>PDF</small></button>` : ''}
       <button class="btn wa" data-a="wa-r">${ic('share')}Share receipt<small>Picture</small></button></div>
+    <div class="dl2">${nativeHas('printRaw') ? `<button class="btn light" id="btprint">${ic('print')}Print receipt<small>${printer() ? esc(printer().name) : 'Bluetooth printer'}</small></button>` : ''}
+      ${r.upi && r.can_collect ? `<button class="btn" id="upicol">${ic('cash')}Collect ${inr2(r.upi.amount)}<small>UPI · QR</small></button>` : ''}</div>
     <div class="card" style="margin-top:14px"><h2>Items (${r.lines.length})</h2>
       ${r.lines.map(l => `<div class="kv" style="align-items:flex-start"><span style="color:var(--text);min-width:0"><div style="white-space:normal">${esc(l.name)}</div>
         <div class="small muted">${l.hsn && gst ? 'HSN ' + esc(l.hsn) + ' · ' : ''}${qty(l.qty)} ${esc(l.unit || '')} × ${inr2(l.rate)}${l.disc ? ' − ' + inr2(l.disc) : ''}${gst ? ' · GST ' + (+l.gst) + '%' : ''}</div>${l.serials && l.serials.length ? `<div class="small muted">S/N: ${esc(l.serials.join(', '))}</div>` : ''}</span>
@@ -3506,6 +3580,8 @@ routes.billview = async (id) => {
     if (a.startsWith('open')) openPdf('bill', b.id, '', '', x, fmt); else if (fmt) receiptImageSheet(b.id, x); else shareBill(b.id, fmt, x);
   });
   billPhotosCard($('#bphotos', main), b.id, r.photos || [], r.photo_rights);
+  if ($('#btprint', main)) $('#btprint', main).onclick = e => printBill(b.id, e.currentTarget);
+  if ($('#upicol', main)) $('#upicol', main).onclick = () => upiSheet(b, r.upi);
 };
 
 /** Photos kept with a saved bill (battery warranty card …): view, add, remove. rights null = the server has no bill photos yet. */
@@ -3609,6 +3685,7 @@ routes.notes = async (id) => {
         ${f && !f.image ? `<div class="note-file">${ic('file')}<div class="grow"><b>${esc(f.name)}</b><div class="small muted">${Math.max(1, Math.round(f.size / 1024))} KB</div></div></div>` : ''}
         <div class="btns" style="margin-top:12px">
           ${m.kind === 'update' ? `<button class="btn" id="nupd">${ic('refresh')}Update the app</button>` : ''}
+          ${m.kind === 'stock' ? `<a class="btn" href="#/stock/low">${ic('box')}Open low stock</a>` : ''}
           ${f && f.image && f.data ? `<button class="btn light" id="nsave">${ic('share')}Save / share photo</button>` : ''}
           ${f && !f.image ? `<button class="btn" id="nopen">${ic('file')}Open</button>${f.mime === 'application/pdf' && nativeHas('sharePdf') ? `<button class="btn light" id="nshare">${ic('share')}Share</button>` : ''}` : ''}
         </div></div>`;
@@ -3625,7 +3702,7 @@ routes.notes = async (id) => {
   setNoteCount(r.unread); canSendNotes = !!r.can_send;
   // app 1.28.4: an app update shows the update sign; every other message the message sign (the Billora logo is only on the
   // phone's notification bar)
-  const pic = n => n.kind === 'update' ? `<span class="av nupd">${ic('download')}</span>` : `<span class="av">${ic('chat')}</span>`;
+  const pic = n => n.kind === 'update' ? `<span class="av nupd">${ic('download')}</span>` : n.kind === 'stock' ? `<span class="av nstk">${ic('box')}</span>` : `<span class="av">${ic('chat')}</span>`;
   main.innerHTML = `${canSendNotes ? `<a class="btn" href="#/notes/send" style="margin-bottom:10px">${ic('send')}Send a message</a>` : ''}
     ${r.rows.length ? `<div class="list">${r.rows.map(n => `<a class="row note-row ${n.read ? '' : 'unread'}" href="#/notes/${n.id}">
         ${pic(n)}<span class="grow"><div class="t">${esc(n.title || n.body.slice(0, 60) || (n.file ? n.file.name : 'Message'))}</div>
@@ -3911,6 +3988,163 @@ document.addEventListener('click', e => {
   const a = e.target.closest('a[target=_blank]');
   if (a) { e.preventDefault(); window.open(a.href, '_system'); }
 });
+// ---- app 1.30: profile photo, barcode scan, Bluetooth printer (ESC/POS), UPI collect, barcode labels, shortcut "scan"
+const avatarHtml = u => u && u.photo && /^data:image\//.test(u.photo) ? `<img src="${u.photo}" alt="">` : `<span>${esc(((u && (u.name || u.username)) || '?').trim().charAt(0).toUpperCase())}</span>`;
+/** A photo cut to the middle square, $side px, JPEG (the server makes it small again). */
+function squarePhoto(f, side = 512) {
+  return new Promise((res, rej) => {
+    const img = new Image(), u = URL.createObjectURL(f);
+    img.onload = () => {
+      const m = Math.min(img.width, img.height), cv = document.createElement('canvas'); cv.width = cv.height = Math.min(side, m);
+      cv.getContext('2d').drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, cv.width, cv.height);
+      URL.revokeObjectURL(u); res(cv.toDataURL('image/jpeg', 0.88));
+    };
+    img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('bad image')); };
+    img.src = u;
+  });
+}
+/** Google's barcode scanner (its own camera screen) → the code, or null. */
+function scanCode() {
+  return new Promise(res => {
+    if (!nativeHas('scanCode')) { toast('Update the Billora app to scan barcodes'); return res(null); }
+    window.scanResult = r => { window.scanResult = null; if (r && r.ok && r.code) res(r.code); else { if (r && r.msg) toast('Scanner: ' + r.msg); res(null); } };
+    window.BilloraNative.scanCode();
+  });
+}
+const printer = () => store.get('printer', null);   // {name, addr, width: 32 (58 mm) | 48 (80 mm)}
+const pm2 = v => (Math.round((+v || 0) * 100) / 100).toFixed(2);
+function btReady() {
+  return new Promise(res => {
+    if (!nativeHas('btAllowed')) return res(false);
+    if (window.BilloraNative.btAllowed()) return res(true);
+    window.btState = ok => { window.btState = null; res(!!ok); };
+    window.BilloraNative.askBt();
+  });
+}
+async function pickPrinter() {
+  if (!(await btReady())) return toast('Allow "Nearby devices" for Billora to use the printer');
+  let r; try { r = JSON.parse(window.BilloraNative.printers()); } catch (e) { r = { ok: false }; }
+  if (!r.ok) return toast(r.why === 'off' ? 'Turn on Bluetooth on the phone' : r.why === 'nobt' ? 'This phone has no Bluetooth' : 'Allow "Nearby devices" for Billora');
+  if (!r.list.length) return toast('Pair the printer in the phone\'s Bluetooth settings first');
+  const card = sheet(`<h3>${ic('print')}Choose printer</h3><p class="small muted" style="margin:-6px 0 8px">Paired in the phone's Bluetooth settings</p>
+    <div class="list" style="box-shadow:none;margin:0">${r.list.map((p, i) => `<button class="row" data-p="${i}" style="padding-left:2px;padding-right:2px"><span class="grow"><div class="t">${esc(p.name)}</div><div class="d">${esc(p.addr)}</div></span>${printer() && printer().addr === p.addr ? ic('check') : ''}</button>`).join('')}</div>`);
+  card.querySelectorAll('[data-p]').forEach(b => b.onclick = async () => {
+    const p = r.list[+b.dataset.p];
+    store.set('printer', { name: p.name, addr: p.addr, width: (printer() || store.get('paper', {})).width || 32 });
+    await closeSheet(); toast('Printer: ' + p.name);
+    if ((location.hash || '').startsWith('#/settings')) routes.settings();
+  });
+}
+function printBytes(bytes) {
+  return new Promise(async (res, rej) => {
+    const p = printer(); if (!p) return rej(new Error('Choose the printer in Settings → Receipt printer'));
+    if (!(await btReady())) return rej(new Error('Allow "Nearby devices" for Billora'));
+    window.printDone = (ok, msg) => { window.printDone = null; ok ? res() : rej(new Error(msg || 'Printing failed')); };
+    let bin = ''; for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    window.BilloraNative.printRaw(p.addr, btoa(bin));
+  });
+}
+/** ESC/POS for 58 mm (32 letters) / 80 mm (48) thermal printers. Letters only (no ₹ / Tamil in the printer's font: "Rs."). */
+function Esc(width) {
+  const out = [], push = (...b) => { for (const x of b) out.push(x & 255); };
+  const ascii = s => String(s ?? '').replace(/₹/g, 'Rs.').normalize('NFKD').replace(/[^\x20-\x7E]/g, '');
+  const x = {
+    align(a) { push(0x1B, 0x61, a === 'c' ? 1 : a === 'r' ? 2 : 0); return x; },
+    bold(on) { push(0x1B, 0x45, on ? 1 : 0); return x; },
+    size(n) { push(0x1D, 0x21, n === 2 ? 0x11 : 0); return x; },
+    text(s) { for (const ch of ascii(s)) push(ch.charCodeAt(0)); push(0x0A); return x; },
+    line(ch = '-') { return x.text(ch.repeat(width)); },
+    lr(l, r) { l = ascii(l); r = ascii(r); if (l.length + r.length + 1 > width) { x.text(l); return x.text(' '.repeat(Math.max(0, width - r.length)) + r); } return x.text(l + ' '.repeat(width - l.length - r.length) + r); },
+    qr(data) {
+      const d = [...ascii(data)].map(c => c.charCodeAt(0)), n = d.length + 3;
+      push(0x1D, 0x28, 0x6B, 4, 0, 0x31, 0x41, 0x32, 0); push(0x1D, 0x28, 0x6B, 3, 0, 0x31, 0x43, width > 40 ? 7 : 6);
+      push(0x1D, 0x28, 0x6B, 3, 0, 0x31, 0x45, 0x31); push(0x1D, 0x28, 0x6B, n & 255, n >> 8, 0x31, 0x50, 0x30, ...d);
+      push(0x1D, 0x28, 0x6B, 3, 0, 0x31, 0x51, 0x30); push(0x0A); return x;
+    },
+    barcode(code) {
+      const c = ascii(code); push(0x1D, 0x48, 2, 0x1D, 0x68, 72, 0x1D, 0x77, width > 40 ? 3 : 2);
+      if (/^\d{13}$/.test(c)) push(0x1D, 0x6B, 67, 13, ...[...c].map(v => v.charCodeAt(0)));             // EAN-13
+      else { const d = [0x7B, 0x42, ...[...c].map(v => v.charCodeAt(0))]; push(0x1D, 0x6B, 73, d.length, ...d); }   // Code 128
+      push(0x0A); return x;
+    },
+    feed(n = 3) { push(0x1B, 0x64, n); return x; },
+    cut() { push(0x1D, 0x56, 0x42, 0); return x; },
+    bytes() { return Uint8Array.from(out); },
+  };
+  push(0x1B, 0x40);
+  return x;
+}
+async function printBill(id, btn) {
+  if (!printer()) { toast('Choose your Bluetooth printer'); return pickPrinter(); }
+  busy(btn, true, 'Printing…');
+  try {
+    const r = await api('bill', { id, shop: 1 }), b = r.bill, sh = r.shop || {}, W = printer().width || 32, e = Esc(W), gst = b.type === 'gst';
+    e.align('c').bold(true).size(2).text(sh.name || S().shop.name).size(0).bold(false);
+    if (sh.address) e.text(sh.address);
+    if (sh.phone) e.text('Ph: ' + sh.phone);
+    if (gst && sh.gstin) e.text('GSTIN: ' + sh.gstin);
+    e.align('l').line().lr((gst ? 'Tax invoice ' : 'Bill ') + b.no, dmy(b.date)).text('Customer: ' + b.customer);
+    if (b.phone) e.text('Ph: ' + b.phone);
+    e.line();
+    r.lines.forEach(l => { e.text(l.name); e.lr('  ' + qty(l.qty) + ' x ' + pm2(l.rate) + (l.disc ? ' -' + pm2(l.disc) : ''), pm2(l.amount)); });
+    e.line();
+    if (b.discount) e.lr('Discount', '-' + pm2(b.discount));
+    if (gst) { if (b.igst) e.lr('IGST', pm2(b.igst)); else { e.lr('CGST', pm2(b.cgst)); e.lr('SGST', pm2(b.sgst)); } }
+    if (Math.abs(b.round) > 0.004) e.lr('Round off', pm2(b.round));
+    e.bold(true).lr('TOTAL', 'Rs.' + pm2(b.total)).bold(false).lr('Paid', pm2(b.paid));
+    if (b.due > 0.5) e.bold(true).lr('Due', 'Rs.' + pm2(b.due)).bold(false);
+    if (r.upi && b.due > 0.5) e.align('c').line().text('Scan to pay by UPI').qr(r.upi.uri).text(r.upi.vpa);
+    e.align('c').line().text('Thank you! Visit again').feed(4).cut();
+    await printBytes(e.bytes()); toast('Printed');
+  } catch (err) { toast(err.message); } finally { busy(btn, false); }
+}
+/** Collect what is due on a bill by UPI: the QR on screen, or the phone's UPI apps; then Mark received (a payment on the bill). */
+function upiSheet(b, u) {
+  const card = sheet(`<h3>${ic('cash')}Collect by UPI</h3><p class="small muted" style="margin:-6px 0 8px">Bill ${esc(b.no)} · ${esc(b.customer)}</p>
+    <div class="upiqr"><img src="${u.qr}" alt="UPI QR code"><div class="v">${inr2(u.amount)}</div><div class="small muted">${esc(u.payee)} · ${esc(u.vpa)}</div></div>
+    <p class="small muted" style="text-align:center;margin:8px 0 12px">The customer scans it with GPay, PhonePe, Paytm or any UPI app.</p>
+    <div class="btns">${nativeHas('openUpi') ? `<button class="btn light" id="upiapp">${ic('share')}Pay from this phone</button>` : ''}<button class="btn" id="upigot">${ic('check')}Mark ${inr2(u.amount)} received</button></div>`);
+  if ($('#upiapp', card)) $('#upiapp', card).onclick = () => { if (!window.BilloraNative.openUpi(u.uri)) toast('No UPI app on this phone'); };
+  $('#upigot', card).onclick = async () => {
+    if (!confirm('Did ' + inr2(u.amount) + ' reach your account? Check the UPI app or the bank SMS first.')) return;
+    const btn = $('#upigot', card); busy(btn, true, 'Saving…');
+    try { await post('bill_collect', { id: b.id, amount: u.amount, mode: 'UPI' }); await closeSheet(); toast('Payment saved · UPI'); routes.billview(b.id); }
+    catch (e) { toast(e.message); busy(btn, false); }
+  };
+}
+/** A product's barcode label: its own barcode, or one made from the product's number; print N on the Bluetooth printer. */
+async function barcodeSheet(it) {
+  let r; try { r = await api('item_barcode', { id: it.id }); } catch (e) { return toast(e.message); }
+  const draw = () => {
+    const card = sheet(`<h3>${ic('barcode')}Barcode label</h3><p class="small muted" style="margin:-6px 0 10px">${esc(r.name)}${r.part ? ' · ' + esc(r.part) : ''}</p>
+      ${r.code ? `<div class="bclabel"><img src="${r.svg}" alt="${esc(r.code)}"></div>
+        <p class="small muted" style="text-align:center;margin:6px 0 10px">${r.made ? 'Made by Billora from the product\'s number — scan it in bills and stock' : 'The maker\'s barcode'}</p>
+        ${nativeHas('printRaw') ? `<label class="field"><span>Labels to print</span><input id="bcn" type="number" min="1" max="100" value="1" inputmode="numeric"></label>
+        <button class="btn" id="bcprint">${ic('print')}Print on ${printer() ? esc(printer().name) : 'the Bluetooth printer'}</button>` : ''}
+        <p class="small muted" style="margin:8px 0 0">Label sheets (A4 / label printer): on the website, Stock → the barcode button.</p>`
+      : `<p style="margin:0 0 10px">This product has no barcode from the maker.</p>${r.can_make ? `<button class="btn" id="bcmake">${ic('barcode')}Make a barcode from its number</button>
+        <p class="small muted" style="margin:8px 0 0">It is saved with the product, so scanning the label finds it in bills and stock.</p>` : '<p class="small muted">Ask the admin — making a barcode needs "Edit products".</p>'}`}`);
+    if ($('#bcmake', card)) $('#bcmake', card).onclick = async () => {
+      const btn = $('#bcmake', card); busy(btn, true, 'Making…');
+      try { r = await post('item_barcode', { id: it.id, make: 1 }); await closeSheet(); draw(); toast('Barcode ' + r.code + ' saved'); } catch (e) { toast(e.message); busy(btn, false); }
+    };
+    if ($('#bcprint', card)) $('#bcprint', card).onclick = async () => {
+      if (!printer()) { toast('Choose your Bluetooth printer'); return pickPrinter(); }
+      const n = Math.max(1, Math.min(100, +$('#bcn', card).value || 1)), W = printer().width || 32, e = Esc(W);
+      const pr = r.mrp > 0 ? 'MRP Rs.' + pm2(r.mrp) : r.price > 0 ? 'Rs.' + pm2(r.price) : '';
+      for (let i = 0; i < n; i++) { e.align('c').bold(true).text(r.name.slice(0, W * 2)).bold(false); if (r.part) e.text(r.part); e.barcode(r.code); if (pr) e.bold(true).text(pr).bold(false); e.feed(2); }
+      e.cut();
+      const btn = $('#bcprint', card); busy(btn, true, 'Printing…');
+      try { await printBytes(e.bytes()); toast(n + ' label' + (n === 1 ? '' : 's') + ' printed'); } catch (err) { toast(err.message); } finally { busy(btn, false); }
+    };
+  };
+  draw();
+}
+routes.scan = () => {   // the "Scan bill" shortcut on the app icon
+  location.replace('#/home');
+  setTimeout(() => { if (can('purchases.create')) scanBill(); else toast('Your login may not add purchases'); }, 700);
+};
+
 // ---- app 1.29: app lock — fingerprint (the phone's own sheet) and a 4-digit PIN. Shown when the app opens and after
 // LOCK_AFTER_MIN minutes in the background. The PIN is kept only as a salted SHA-256 on this phone. Forgot it → sign in again.
 const LOCK_AFTER_MIN = 2, PIN_LEN = 4, PIN_TRIES = 5;

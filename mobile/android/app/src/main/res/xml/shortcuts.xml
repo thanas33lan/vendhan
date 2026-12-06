@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- app 1.30: long-press the Billora icon — the "open" extra is the app's screen (MainActivity keepOpen → window.openFromNotice) -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="gst_bill" android:enabled="true" android:icon="@drawable/sc_bill"
+        android:shortcutShortLabel="@string/sc_gst" android:shortcutLongLabel="@string/sc_gst_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.codewemedia.billing" android:targetClass="com.codewemedia.billing.MainActivity">
+            <extra android:name="open" android:value="#/bill/gst" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="cash_bill" android:enabled="true" android:icon="@drawable/sc_cash"
+        android:shortcutShortLabel="@string/sc_cash" android:shortcutLongLabel="@string/sc_cash_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.codewemedia.billing" android:targetClass="com.codewemedia.billing.MainActivity">
+            <extra android:name="open" android:value="#/bill/cash" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="scan_bill" android:enabled="true" android:icon="@drawable/sc_scan"
+        android:shortcutShortLabel="@string/sc_scan" android:shortcutLongLabel="@string/sc_scan_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.codewemedia.billing" android:targetClass="com.codewemedia.billing.MainActivity">
+            <extra android:name="open" android:value="#/scan" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="stock" android:enabled="true" android:icon="@drawable/sc_stock"
+        android:shortcutShortLabel="@string/sc_stock" android:shortcutLongLabel="@string/sc_stock_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.codewemedia.billing" android:targetClass="com.codewemedia.billing.MainActivity">
+            <extra android:name="open" android:value="#/stock/find" />
+        </intent>
+    </shortcut>
+</shortcuts>

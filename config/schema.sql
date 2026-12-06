@@ -330,6 +330,7 @@ CREATE TABLE IF NOT EXISTS expenses (
   note       VARCHAR(300) DEFAULT NULL,
   created_by INT DEFAULT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  photo      MEDIUMBLOB DEFAULT NULL,                    -- V057: receipt photo (JPEG) from the app
   INDEX (spent_on), INDEX (category)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

@@ -79,6 +79,7 @@ $PICS = item_main_photos($items);   // main photo of each product (thumbnail bef
             <?php if (can('items.edit')): ?><a class="btn btn-sm btn-outline-primary" href="<?= url('admin/items/edit.php?id=' . $it['id']) ?>" title="Edit"><i class="bi bi-pencil"></i></a><?php endif; ?>
             <?php if (can('items.create')): ?><a class="btn btn-sm btn-outline-secondary" href="<?= url('admin/items/edit.php?clone=' . $it['id']) ?>" title="Clone (copy to a new item)"><i class="bi bi-copy"></i></a><?php endif; ?>
             <a class="btn btn-sm btn-outline-primary" href="<?= url('admin/items/ledger.php?id=' . $it['id']) ?>"><i class="bi bi-clock-history"></i></a>
+            <a class="btn btn-sm btn-outline-secondary" href="<?= url('admin/items/label.php?id=' . $it['id']) ?>" title="Barcode labels"><i class="bi bi-upc"></i></a>
           </td>
         </tr>
       <?php endforeach; ?>

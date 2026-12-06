@@ -13,6 +13,7 @@ if (party_scoped($U)) {
     if ($cpp === 'admin/index.php') redirect(can('customers.view') ? 'admin/customers/index.php' : 'admin/invoices/index.php');
 }
 check_csrf();
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') { require_once __DIR__ . '/low_stock.php'; low_stock_check(); }   // app 1.30: low-stock alert to the admins' phones (at most every 3 minutes)
 // Role privileges: the page's own privilege (permissions.pages) is checked here; actions are checked in the pages.
 $DENY_PERM = (($pp = page_perm(current_page_path())) && !can($pp)) ? $pp : null;
 $ROLE_NAME = (string) (scalar("SELECT name FROM roles WHERE slug = ?", [$U['role']]) ?: ucfirst($U['role']));
@@ -501,6 +502,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </li>
             <li class="nav-item dropdown">
               <a class="nav-link nav-account" href="#" id="navUserDrop" role="button" data-bs-toggle="dropdown" aria-expanded="false" title="<?= e($U['name']) ?>">
+                <?php if (!empty($U['photo'])): /* V056: the login's photo */ ?><img class="nav-av" src="<?= e(url('admin/settings/user_photo.php')) ?>?id=<?= (int) $U['id'] ?>&v=<?= substr(md5((string) $U['photo']), 0, 8) ?>" alt=""><?php endif; ?>
                 <span><?= e($ROLE_NAME) ?></span>
                 <i class="bi bi-chevron-down"></i>
               </a>
@@ -510,6 +512,7 @@ document.addEventListener('DOMContentLoaded', () => {
                   <div class="small text-muted"><?= e($U['username'] ?? '') ?> &middot; <?= e($ROLE_NAME) ?></div>
                 </li>
                 <li><hr class="dropdown-divider mt-0"></li>
+                <li><a class="dropdown-item" href="<?= url('admin/profile.php') ?>"><i class="bi bi-person-circle me-2"></i>My profile &amp; photo</a></li>
                 <li><a class="dropdown-item" href="<?= url('') ?>" target="_blank" rel="noopener"><i class="bi bi-globe2 me-2"></i>View website</a></li>
                 <?php if (can('settings.view')): ?>
                 <li><a class="dropdown-item" href="<?= url('admin/settings/index.php') ?>"><i class="bi bi-sliders me-2"></i>Settings</a></li>

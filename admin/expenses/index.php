@@ -25,7 +25,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $R = date_range('month');
 $cats = all("SELECT name FROM expense_categories ORDER BY name");
-$rows = all("SELECT * FROM expenses WHERE spent_on BETWEEN ? AND ?" . (party_scoped() ? ' AND created_by = ' . (int) $U['id'] : '') . " ORDER BY spent_on DESC, id DESC", [$R['sql_from'], $R['sql_to']]);   // V047: a limited login sees its own
+$hasPhoto = (bool) (function () { try { return all("SHOW COLUMNS FROM expenses LIKE 'photo'"); } catch (Throwable $e) { return []; } })();   // V057
+$rows = all("SELECT id, category, amount, spent_on, paid_to, mode, note, created_by, created_at, " . ($hasPhoto ? 'photo IS NOT NULL' : '0') . " has_photo FROM expenses WHERE spent_on BETWEEN ? AND ?" . (party_scoped() ? ' AND created_by = ' . (int) $U['id'] : '') . " ORDER BY spent_on DESC, id DESC", [$R['sql_from'], $R['sql_to']]);   // V047: a limited login sees its own
 $total = array_sum(array_column($rows, 'amount'));
 $byCat = [];
 foreach ($rows as $r) $byCat[$r['category']] = ($byCat[$r['category']] ?? 0) + $r['amount'];
@@ -70,7 +71,7 @@ arsort($byCat);
         <?php foreach ($rows as $r): ?>
           <tr>
             <td><?= date('d-M-Y', strtotime($r['spent_on'])) ?></td>
-            <td><?= e($r['category']) ?></td><td><?= e($r['paid_to']) ?></td><td><?= e($r['mode']) ?></td><td><?= e($r['note']) ?></td>
+            <td><?= e($r['category']) ?></td><td><?= e($r['paid_to']) ?></td><td><?= e($r['mode']) ?></td><td><?= e($r['note']) ?><?php if (!empty($r['has_photo'])): ?> <a href="<?= e(url('admin/expenses/photo.php')) ?>?id=<?= (int) $r['id'] ?>" target="_blank" title="Receipt photo (from the app)"><i class="bi bi-image"></i></a><?php endif; ?></td>
             <td class="num"><?= money($r['amount']) ?></td>
             <td class="text-end"><?php if (can('expenses.delete')): ?><form method="post" class="d-inline" onsubmit="return confirm('Delete?')"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= $r['id'] ?>"><button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button></form><?php endif; ?></td>
           </tr>
