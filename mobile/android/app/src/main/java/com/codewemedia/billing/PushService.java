@@ -6,6 +6,8 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Build;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
@@ -44,6 +46,20 @@ public class PushService extends FirebaseMessagingService {
         sendBroadcast(ping);
     }
 
+    private static Bitmap appIcon;
+    static final int BRAND = 0xFF1D4ED8;   // Billora blue: tints the small icon and the app name
+
+    /**
+     * App 1.28.2: every Billora notification (messages, morning summary, reminders) shows the Billora app icon in full
+     * colour beside the text, and the "</>" of the logo in the status bar (Android draws that one in a single colour).
+     */
+    static NotificationCompat.Builder brand(Context ctx, NotificationCompat.Builder b) {
+        if (appIcon == null) { try { appIcon = BitmapFactory.decodeResource(ctx.getResources(), R.drawable.notif_app_icon); } catch (Exception ignored) { } }
+        b.setSmallIcon(R.drawable.ic_stat_billora).setColor(BRAND);
+        if (appIcon != null) b.setLargeIcon(appIcon);
+        return b;
+    }
+
     static void channels(Context ctx) {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
@@ -67,8 +83,7 @@ public class PushService extends FirebaseMessagingService {
                 .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra("open", open).putExtra("base", base);
         PendingIntent pi = PendingIntent.getActivity(ctx, id, it, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        NotificationCompat.Builder nb = new NotificationCompat.Builder(ctx, update ? CHANNEL_UPDATE : CHANNEL)
-                .setSmallIcon(R.drawable.ic_stat_brief)
+        NotificationCompat.Builder nb = brand(ctx, new NotificationCompat.Builder(ctx, update ? CHANNEL_UPDATE : CHANNEL))
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(text))

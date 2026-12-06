@@ -160,7 +160,7 @@ public class MorningBrief extends BroadcastReceiver {
                 .putExtra("open", "#/reminders").putExtra("base", base);
         PendingIntent pi = PendingIntent.getActivity(ctx, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         NotificationCompat.Builder nb = new NotificationCompat.Builder(ctx, CHANNEL)
-                .setSmallIcon(R.drawable.ic_stat_brief)
+                .setSmallIcon(R.drawable.ic_stat_billora).setColor(PushService.BRAND).setLargeIcon(android.graphics.BitmapFactory.decodeResource(ctx.getResources(), R.drawable.notif_app_icon))
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(big))

@@ -100,7 +100,7 @@ public class ReminderAlarm extends BroadcastReceiver {
                 .putExtra("open", intent.getStringExtra("open")).putExtra("base", base);
         PendingIntent pi = PendingIntent.getActivity(ctx, code(base, id), open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         NotificationCompat.Builder nb = new NotificationCompat.Builder(ctx, CHANNEL)
-                .setSmallIcon(R.drawable.ic_stat_brief)
+                .setSmallIcon(R.drawable.ic_stat_billora).setColor(PushService.BRAND).setLargeIcon(android.graphics.BitmapFactory.decodeResource(ctx.getResources(), R.drawable.notif_app_icon))
                 .setContentTitle(intent.getStringExtra("title"))
                 .setContentText(intent.getStringExtra("text"))
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(intent.getStringExtra("title") + "\n" + intent.getStringExtra("text")))
