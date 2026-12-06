@@ -18,7 +18,8 @@ if (!licence_manager_allowed()) {
 if (!owner_ready()) { echo '<div class="alert alert-warning">This page needs the database update (V054).</div>'; require __DIR__ . '/../../includes/footer.php'; exit; }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array(post('to'), ['approved', 'hidden', 'pending'], true)) {
-    q("UPDATE app_reviews SET status = ?, decided_at = IF(? = 'pending', NULL, NOW()) WHERE id = ?", [post('to'), post('to'), (int) post('id')]);
+    // "pending" is checked here, not in SQL: comparing two bound strings there failed on the live MariaDB (collation mix, error 1267)
+    q("UPDATE app_reviews SET status = ?, decided_at = " . (post('to') === 'pending' ? 'NULL' : 'NOW()') . " WHERE id = ?", [post('to'), (int) post('id')]);
     flash(['approved' => 'Approved — it shows on the website now.', 'hidden' => 'Hidden.', 'pending' => 'Back to waiting.'][post('to')]);
     redirect('admin/licence/reviews.php' . (get('show') ? '?show=' . urlencode(get('show')) : ''));
 }
