@@ -45,6 +45,8 @@ $when = fn(string $t) => date('d-M-y h:i A', strtotime($t));
 .msg-row:hover { background: rgba(var(--bs-primary-rgb), .05); }
 .msg-row.unread .msg-t { font-weight:700; }
 .msg-ico { width:38px; height:38px; border-radius:50%; display:grid; place-items:center; background: rgba(var(--bs-primary-rgb), .12); color: var(--bs-primary); flex:none; }
+.msg-pic { padding:0; overflow:hidden; background:#000; } .msg-pic img { width:100%; height:100%; object-fit:cover; display:block; } .msg-app { border-radius:10px; }
+.msg-let { font-weight:700; color:#fff; background: linear-gradient(135deg, var(--bs-primary), #7c3aed); }
 .msg-body { white-space: pre-wrap; }
 .msg-photo { max-width:100%; max-height:70vh; border-radius:.5rem; cursor: zoom-in; }
 .who-list { max-height: 420px; overflow:auto; }
@@ -70,6 +72,7 @@ $when = fn(string $t) => date('d-M-y h:i A', strtotime($t));
     <a href="?tab=inbox" class="small"><i class="bi bi-arrow-left"></i> All messages</a>
     <h5 class="mt-2 mb-1"><?= e($msg['title'] ?: ($msg['kind'] === 'update' ? 'App update' : 'Message')) ?></h5>
     <div class="small text-muted mb-3">From <?= e($msg['from']) ?> · <?= e($when($msg['at'])) ?></div>
+    <?php if ($msg['kind'] === 'update'): ?><img class="msg-photo mb-3" src="<?= url('assets/img/og-billora.jpg') ?>" alt="Billora"><?php endif; ?>
     <?php if ($msg['body'] !== ''): ?><div class="msg-body mb-3"><?= e($msg['body']) ?></div><?php endif; ?>
     <?php if ($msg['kind'] === 'update'): /* an app update notice: the one download place (the app's own Update button does the same) */ ?>
       <a class="btn btn-primary mb-3" href="<?= e(app_apk_url() ?? 'https://codewemedia.com/downloads/billora') ?>" target="_blank" rel="noopener"><i class="bi bi-android2"></i> Download the new app</a>
@@ -90,7 +93,11 @@ $when = fn(string $t) => date('d-M-y h:i A', strtotime($t));
       <div class="text-center text-muted p-5"><i class="bi bi-bell-slash fs-1"></i><p class="mt-2 mb-0">No messages yet.</p></div>
     <?php endif; foreach ($rows as $r): ?>
       <a class="msg-row <?= $r['read'] ? '' : 'unread' ?>" href="?tab=inbox&id=<?= $r['id'] ?>">
-        <span class="msg-ico"><i class="bi <?= $r['kind'] === 'update' ? 'bi-arrow-up-circle' : ($r['file'] && $r['file']['image'] ? 'bi-image' : ($r['file'] ? 'bi-paperclip' : 'bi-chat-left-text')) ?>"></i></span>
+        <?php /* a fitting picture: the photo, the Billora icon (updates, Billora's messages), a file sign, or the sender's first letter */ ?>
+        <?php if ($r['file'] && $r['file']['image']): ?><span class="msg-ico msg-pic"><img src="<?= e(url('admin/messages/file.php?id=' . $r['id'])) ?>" alt="" loading="lazy"></span>
+        <?php elseif ($r['kind'] === 'update' || $r['from_provider']): ?><span class="msg-ico msg-pic msg-app"><img src="<?= url('assets/img/billora-app-icon.png') ?>" alt="Billora"></span>
+        <?php elseif ($r['file']): ?><span class="msg-ico"><i class="bi bi-paperclip"></i></span>
+        <?php else: ?><span class="msg-ico msg-let"><?= e(mb_strtoupper(mb_substr(trim($r['from']) ?: '?', 0, 1))) ?></span><?php endif; ?>
         <span class="flex-grow-1 min-w-0"><span class="msg-t d-block"><?= e($r['title'] ?: mb_strimwidth($r['body'], 0, 60, '…') ?: ($r['file']['name'] ?? 'Message')) ?></span>
           <span class="small text-muted d-block text-truncate"><?= e($r['from']) ?> · <?= e($when($r['at'])) ?><?= $r['title'] && $r['body'] ? ' · ' . e(mb_strimwidth($r['body'], 0, 80, '…')) : '' ?></span></span>
         <?php if (!$r['read']): ?><span class="badge bg-primary">New</span><?php endif; ?>

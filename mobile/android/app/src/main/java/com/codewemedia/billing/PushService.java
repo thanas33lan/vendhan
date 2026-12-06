@@ -14,6 +14,9 @@ import androidx.core.app.NotificationManagerCompat;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.FirebaseMessagingService;
 import com.google.firebase.messaging.RemoteMessage;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.Map;
 
 /**
@@ -40,7 +43,8 @@ public class PushService extends FirebaseMessagingService {
         String type = d.get("type") == null ? "note" : d.get("type");
         int id;
         try { id = 50000 + (int) (Long.parseLong(d.get("id") == null ? "0" : d.get("id")) % 100000); } catch (Exception e) { id = (int) (System.currentTimeMillis() % 100000); }
-        show(this, id, "update".equals(type), title, body == null ? "" : body, d.get("open") == null ? "#/notes" : d.get("open"), d.get("base") == null ? "" : d.get("base"));
+        show(this, id, "update".equals(type), title, body == null ? "" : body, d.get("open") == null ? "#/notes" : d.get("open"), d.get("base") == null ? "" : d.get("base"),
+             picture(d.get("image")));
         // the open app updates its bell at once
         Intent ping = new Intent("com.codewemedia.billing.PUSH").setPackage(getPackageName());
         sendBroadcast(ping);
@@ -76,7 +80,34 @@ public class PushService extends FirebaseMessagingService {
         }
     }
 
-    static void show(Context ctx, int id, boolean update, String title, String text, String open, String base) {
+    /** App 1.28.2: the message's picture (its photo, or the Billora banner for an update) — null when none or it does not load in time. */
+    static Bitmap picture(String url) {
+        if (url == null || !url.startsWith("https://")) return null;
+        HttpURLConnection con = null;
+        try {
+            con = (HttpURLConnection) new URL(url).openConnection();
+            con.setConnectTimeout(6000); con.setReadTimeout(8000); con.setInstanceFollowRedirects(true);
+            if (con.getResponseCode() != 200) return null;
+            byte[] data;
+            try (InputStream in = con.getInputStream(); java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream()) {   // (readAllBytes is Android 13+)
+                byte[] buf = new byte[32768];
+                for (int n; (n = in.read(buf)) > 0; ) { bo.write(buf, 0, n); if (bo.size() > 12 * 1024 * 1024) return null; }
+                data = bo.toByteArray();
+            }
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(data, 0, data.length, o);
+            int sample = 1;
+            while (o.outWidth / (sample * 2) >= 1000) sample *= 2;   // a notification picture needs ~1000 px at most
+            o = new BitmapFactory.Options(); o.inSampleSize = sample;
+            return BitmapFactory.decodeByteArray(data, 0, data.length, o);
+        } catch (Throwable e) { return null; }
+        finally { if (con != null) con.disconnect(); }
+    }
+
+    static void show(Context ctx, int id, boolean update, String title, String text, String open, String base) { show(ctx, id, update, title, text, open, base, null); }
+
+    static void show(Context ctx, int id, boolean update, String title, String text, String open, String base, Bitmap pic) {
         if (!MorningBrief.allowed(ctx)) return;
         channels(ctx);
         Intent it = new Intent(ctx, MainActivity.class)
@@ -86,7 +117,8 @@ public class PushService extends FirebaseMessagingService {
         NotificationCompat.Builder nb = brand(ctx, new NotificationCompat.Builder(ctx, update ? CHANNEL_UPDATE : CHANNEL))
                 .setContentTitle(title)
                 .setContentText(text)
-                .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
+                .setStyle(pic != null ? new NotificationCompat.BigPictureStyle().bigPicture(pic).bigLargeIcon((Bitmap) null).setSummaryText(text)
+                                      : new NotificationCompat.BigTextStyle().bigText(text))
                 .setContentIntent(pi)
                 .setAutoCancel(true)
                 .setPriority(update ? NotificationCompat.PRIORITY_DEFAULT : NotificationCompat.PRIORITY_HIGH);

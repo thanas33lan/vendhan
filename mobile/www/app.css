@@ -499,3 +499,8 @@ html.dark .dupl { color: var(--warn); }
 .field.agree span { margin: 0; font-size: 14px; color: var(--text); }
 .field.agree a { color: var(--brand); font-weight: 600; }
 .field.agree .err { flex-basis: 100%; }
+/* app 1.28.2: notification list pictures */
+.av.npic { padding: 0; overflow: hidden; background: #000; }
+.av.npic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.av.npic.app { border-radius: 12px; }
+.av.nlet { font-weight: 700; font-size: 17px; color: #fff; background: linear-gradient(135deg, var(--brand), #7c3aed); }

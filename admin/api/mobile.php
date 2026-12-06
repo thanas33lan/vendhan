@@ -1344,6 +1344,8 @@ try {
         require_once APP_ROOT . '/includes/app_messages.php';
         if (!appmsg_ready()) out(['ok' => true, 'rows' => [], 'unread' => 0]);
         $rows = appmsg_inbox((int) $U['id'], 40, (int) in('before'));
+        foreach ($rows as &$row) if ($row['file'] && $row['file']['image']) $row['thumb'] = pdf_url('note', $row['id'], (int) $U['tid']);   // app 1.28.2: the photo in the list
+        unset($row);
         out(['ok' => true, 'rows' => $rows, 'unread' => appmsg_unread((int) $U['id']), 'can_send' => can('messages.send') && edition_has('app_messages')]);
 
     case 'note':   // one message (opened = read): a photo comes as a picture, any file as a signed link to open / save

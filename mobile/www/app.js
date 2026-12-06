@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.28.2';
+const APP_VERSION = '1.28.3';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -3593,6 +3593,7 @@ routes.notes = async (id) => {
     setNoteCount(r.unread);
     main.innerHTML = `<div class="card note-view"><div class="small muted">${esc(m.from)} · ${esc(noteWhen(m.at))}</div>
         <h2 style="margin:6px 0 10px">${esc(m.title || (m.kind === 'update' ? 'App update' : 'Message'))}</h2>
+        ${m.kind === 'update' ? `<img class="note-photo" src="${esc(S().base)}assets/img/og-billora.jpg" alt="Billora" onerror="this.remove()">` : ''}
         ${m.body ? `<div class="note-body">${esc(m.body)}</div>` : ''}
         ${f && f.image && f.data ? `<img class="note-photo" id="nph" src="${f.data}" alt="Photo">` : ''}
         ${f && !f.image ? `<div class="note-file">${ic('file')}<div class="grow"><b>${esc(f.name)}</b><div class="small muted">${Math.max(1, Math.round(f.size / 1024))} KB</div></div></div>` : ''}
@@ -3612,10 +3613,15 @@ routes.notes = async (id) => {
   let r;
   try { r = await api('notes'); } catch (e) { return showError(main, e, () => routes.notes()); }
   setNoteCount(r.unread); canSendNotes = !!r.can_send;
-  const icon = n => n.kind === 'update' ? 'refresh' : n.file && n.file.image ? 'image' : n.file ? 'file' : 'chat';
+  // app 1.28.2: a fitting picture per message — its photo, the Billora icon for app updates and Billora's messages,
+  // a file sign for files, else the sender's first letter
+  const pic = n => n.thumb ? `<span class="av npic"><img src="${esc(n.thumb)}" alt="" loading="lazy"></span>`
+    : n.kind === 'update' || n.from_provider ? `<span class="av npic app"><img src="img/app-icon.png" alt=""></span>`
+    : n.file ? `<span class="av">${ic('file')}</span>`
+    : `<span class="av nlet">${esc((n.from || '?').trim().charAt(0).toUpperCase())}</span>`;
   main.innerHTML = `${canSendNotes ? `<a class="btn" href="#/notes/send" style="margin-bottom:10px">${ic('send')}Send a message</a>` : ''}
     ${r.rows.length ? `<div class="list">${r.rows.map(n => `<a class="row note-row ${n.read ? '' : 'unread'}" href="#/notes/${n.id}">
-        <span class="av">${ic(icon(n))}</span><span class="grow"><div class="t">${esc(n.title || n.body.slice(0, 60) || (n.file ? n.file.name : 'Message'))}</div>
+        ${pic(n)}<span class="grow"><div class="t">${esc(n.title || n.body.slice(0, 60) || (n.file ? n.file.name : 'Message'))}</div>
         <div class="d">${esc(n.from)} · ${esc(noteWhen(n.at))}${n.title && n.body ? ' · ' + esc(n.body.slice(0, 70)) : ''}</div></span>
         ${n.read ? '' : '<span class="badge low">New</span>'}</a>`).join('')}</div>`
       : `<div class="card empty">${ic('bell')}<p>No messages yet. Messages from your shop and from Billora show here.</p></div>`}`;

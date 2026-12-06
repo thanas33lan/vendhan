@@ -133,14 +133,32 @@ function appmsg_push(int $id): int
           : ($m['file_mime'] && str_starts_with((string) $m['file_mime'], 'image/') ? '📷 Photo' : ($m['file_name'] ? '📎 ' . $m['file_name'] : ''));
     $title = (string) ($m['title'] ?: ($m['from_name'] ? 'Message from ' . $m['from_name'] : 'New message'));
     $n = 0;
-    foreach (all("SELECT t.id tid, t.fcm_token, t.app_base, mt.user_id FROM app_message_to mt JOIN mobile_tokens t ON t.user_id = mt.user_id
+    foreach (all("SELECT t.id tid, t.token_hash, t.fcm_token, t.app_base, mt.user_id FROM app_message_to mt JOIN mobile_tokens t ON t.user_id = mt.user_id
                   WHERE mt.message_id = ? AND mt.read_at IS NULL AND t.fcm_token IS NOT NULL", [$id]) as $r) {
         $res = fcm_send((string) $r['fcm_token'], ['type' => $m['kind'] === 'update' ? 'update' : 'note', 'id' => (string) $id,
-            'title' => $title, 'body' => $text, 'open' => '#/notes/' . $id, 'base' => (string) $r['app_base']]);
+            'title' => $title, 'body' => $text, 'open' => '#/notes/' . $id, 'base' => (string) $r['app_base'],
+            'image' => appmsg_push_image($m, $r)]);
         if ($res === 'gone') q("UPDATE mobile_tokens SET fcm_token = NULL, push_on = 0 WHERE id = ?", [$r['tid']]);
         if ($res === 'ok') { $n++; q("UPDATE app_message_to SET pushed_at = NOW() WHERE message_id = ? AND user_id = ?", [$id, $r['user_id']]); }
     }
     return $n;
+}
+
+/**
+ * App 1.28.2: the picture shown in the phone notification — the photo itself (a link signed for that phone, 10 minutes,
+ * the same as the app's file links: admin/api/mobile.php a=pdf w=note), the Billora banner for an app update, or ''
+ * (then only the app icon shows).
+ */
+function appmsg_push_image(array $m, array $t): string
+{
+    $base = rtrim((string) $t['app_base'], '/') . '/';
+    if ($base === '/') return '';
+    if ($m['file_mime'] && str_starts_with((string) $m['file_mime'], 'image/') && !empty($t['token_hash'])) {
+        $exp = time() + 600; $tid = (int) $t['tid'];
+        $sig = hash_hmac('sha256', "note:{$m['id']}|$tid|$exp", (string) $t['token_hash']);
+        return $base . 'admin/api/mobile.php?' . http_build_query(['a' => 'pdf', 'w' => 'note', 'id' => (int) $m['id'], 'tid' => $tid, 'exp' => $exp, 'sig' => $sig]);
+    }
+    return $m['kind'] === 'update' ? $base . 'assets/img/og-billora.jpg' : '';
 }
 
 /** Messages to $uid, newest first: the list for the app / the website (no file bytes). $deliver: mark them as reached. */
