@@ -54,7 +54,8 @@ import org.json.JSONObject;
  *   speak(text, lang) / stopSpeaking(): the phone's text-to-speech; window.voiceEvent({type:"spoken"}) when it is done.
  *   setSpeechRate(rate) (app 1.19): how fast it talks (default 0.85, a little slower than normal).
  * - App 1.28: pushToken() = this phone's Firebase address (PushService); a message arriving while the app is open calls
- *   window.pushArrived(). App updates (1.28.4): downloadUpdate() — the phone's download service fetches it, the Downloads list opens to install; this app does NOT
+ *   window.pushArrived(). App updates (1.28.5): installUpdate() downloads the new version and opens Android's install screen (REQUEST_INSTALL_PACKAGES back, owner's choice);
+ *   downloadUpdate() (1.28.4) is kept as a fallback. Earlier note: this app did NOT
  *   install apps itself (no REQUEST_INSTALL_PACKAGES: Play Protect blocked 1.28.0 as "harmful" because of it).
  */
 public class MainActivity extends BridgeActivity {
@@ -63,6 +64,7 @@ public class MainActivity extends BridgeActivity {
     private TextToSpeech tts;
     private boolean ttsReady = false;   // {"open":"#/reminders","base":"…"} from a tapped notification, until the page asks
     private float speechRate = 0.85f;   // a little slower than the phone's normal: shop owners asked for it (app 1.19)
+    private File updateFile = null;      // app 1.28.5: the downloaded new version, until Android installs it
     private final BroadcastReceiver pushArrived = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { js("window.pushArrived&&window.pushArrived()"); }
     };
@@ -77,6 +79,18 @@ public class MainActivity extends BridgeActivity {
         super.onResume();
         js("window.appResumed&&window.appResumed()");   // back from the background: the bell catches up
     }
+
+    private void updateEvent(String json) { js("window.updateEvent&&window.updateEvent(" + json + ")"); }
+
+    private void openInstaller(File f) {
+        Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", f);
+        Intent it = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { startActivity(it); updateEvent("{\"type\":\"ready\"}"); }
+        catch (Exception e) { updateEvent("{\"type\":\"error\",\"message\":\"Android could not open the installer.\"}"); }
+    }
+
+    private boolean installAllowed() { return Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls(); }
 
     private void keepOpen(Intent it) {
         if (it == null || it.getStringExtra("open") == null) return;
@@ -161,6 +175,55 @@ public class MainActivity extends BridgeActivity {
     }
 
     private class NativeShare {
+        /** App 1.28.5 (owner's choice): the app downloads its new version itself and opens Android's install screen. */
+        @JavascriptInterface
+        public boolean canInstallApps() { return installAllowed(); }
+
+        @JavascriptInterface
+        public void installUpdate(String url, String version) {
+            new Thread(() -> {
+                try {
+                    if (url == null || !url.startsWith("https://")) throw new Exception("The download address is wrong.");
+                    File dir = new File(getCacheDir(), "update");
+                    if (!dir.exists()) dir.mkdirs();
+                    File[] old = dir.listFiles();
+                    if (old != null) for (File f : old) f.delete();
+                    File out = new File(dir, "Billora-" + (version == null ? "new" : version.replaceAll("[^0-9.]", "")) + ".apk");
+                    HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
+                    con.setConnectTimeout(20000);
+                    con.setReadTimeout(60000);
+                    con.setInstanceFollowRedirects(true);
+                    if (con.getResponseCode() != 200) throw new Exception("The download did not start (" + con.getResponseCode() + ").");
+                    long total = con.getContentLengthLong(), got = 0; int last = -1;
+                    try (InputStream in = con.getInputStream(); OutputStream os = new FileOutputStream(out)) {
+                        byte[] buf = new byte[65536];
+                        for (int n; (n = in.read(buf)) > 0; ) {
+                            os.write(buf, 0, n); got += n;
+                            int p = total > 0 ? (int) (got * 100 / total) : -1;
+                            if (p != last && p >= 0) { last = p; updateEvent("{\"type\":\"progress\",\"p\":" + p + "}"); }
+                        }
+                    } finally { con.disconnect(); }
+                    updateFile = out;
+                    if (!installAllowed()) {
+                        updateEvent("{\"type\":\"permission\"}");
+                        runOnUiThread(() -> { try { startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); } catch (Exception ignored) { } });
+                        return;
+                    }
+                    runOnUiThread(() -> openInstaller(out));
+                } catch (Exception e) {
+                    updateEvent("{\"type\":\"error\",\"message\":" + JSONObject.quote(e.getMessage() == null ? "The download failed." : e.getMessage()) + "}");
+                }
+            }).start();
+        }
+
+        /** After "Allow from this source" was turned on: open the installer with the version already downloaded. */
+        @JavascriptInterface
+        public boolean installDownloaded() {
+            if (updateFile == null || !updateFile.exists() || !installAllowed()) return false;
+            runOnUiThread(() -> openInstaller(updateFile));
+            return true;
+        }
+
         /** Downloads the new app version (https only); progress comes back through window.updProgress(pct, running|done|failed). */
         @JavascriptInterface
         public boolean downloadUpdate(String url, String name) {

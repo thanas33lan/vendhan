@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.28.4';
+const APP_VERSION = '1.28.5';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -2297,7 +2297,7 @@ routes.settings = async () => {
     <div class="card"><h2>Shops on this phone</h2><div class="list" style="box-shadow:none;margin:0">${shops.map((x, i) => `<button class="row" data-shop="${i}" style="padding-left:0;padding-right:0">${logoHtml(x.shop)}
       <span class="grow"><div class="t">${esc(x.shop.name)}</div><div class="d">${esc(x.base.replace(/^https?:\/\//, '').replace(/\/$/, ''))} · ${esc(x.user?.username || '')}${x.token ? '' : ' · signed out'}</div></span>${i === cur ? ic('check') : ''}</button>`).join('')}</div>
       <div class="btns"><a class="btn light" href="#/login" id="addshop">${ic('plus')}Add shop</a><button class="btn light" id="out">${ic('logout')}Sign out</button></div></div>
-    <div class="card"><h2>${ic('star')}Billora app</h2><div class="btns"><button class="btn light" id="rate">${ic('star')}Rate Billora</button><button class="btn light" id="updchk">${ic('refresh')}Check for update</button></div></div>
+    <div class="card"><h2>${ic('star')}Billora app</h2><div class="btns"><button class="btn light" id="rate">${ic('star')}Rate Billora</button><button class="btn light updchk${updReady() ? ' has' : ''}" id="updchk">${ic('refresh')}Check for update<i class="rdot" aria-label="New version"></i></button></div></div>
     ${creditHtml()}<p class="small muted" style="text-align:center;margin:0">Version ${APP_VERSION}</p>`;
   $('#rate').onclick = reviewSheet;
   $('#updchk').onclick = () => checkUpdate(true);
@@ -3755,11 +3755,15 @@ function calcResult(r, photo) {
 // ---- in-app update: a new version on the download place → "What's new" + Update (Android asks to install it)
 let upd = null;   // {version, url, notes, state}
 const verNewer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+// app 1.28.5: a red dot on "Check for update" while a newer version is waiting
+const updReady = () => { const v = store.get('updAvail', ''); return !!v && verNewer(v, APP_VERSION); };
+const updDot = () => { const b = document.getElementById('updchk'); if (b) b.classList.toggle('has', updReady()); };
 async function checkUpdate(show) {
   if (!S() || !S().token) return;
   try {
     const r = await api('app_latest', show ? { fresh: 1 } : undefined);
-    if (!r.version || !verNewer(r.version, APP_VERSION)) { if (show) toast('You have the newest version (' + APP_VERSION + ')'); return; }
+    if (!r.version || !verNewer(r.version, APP_VERSION)) { store.set('updAvail', ''); updDot(); if (show) toast('You have the newest version (' + APP_VERSION + ')'); return; }
+    store.set('updAvail', r.version); updDot();
     upd = { version: r.version, url: r.url, notes: r.notes || [], size: r.size };
     if (show || store.get('updSeen', '') !== r.version + ymd(new Date())) { store.set('updSeen', r.version + ymd(new Date())); updateSheet(); }
   } catch (e) { if (show) toast(e.message); }
@@ -3771,12 +3775,18 @@ function updateSheet() {
     ${upd.notes.length ? `<div class="card" style="box-shadow:none;border:1px solid var(--line)"><b>What's new</b><ul class="upd-notes">${upd.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>` : ''}
     <div id="updst" class="small muted" style="margin:8px 0"></div>
     <div class="btns"><button class="btn" id="updgo">${ic('refresh')}Update now</button><button class="btn light" data-close>Later</button></div>`);
-  // app 1.28.4: the app downloads it itself (the phone's download service, progress here); when done the Downloads list
-  // opens and a tap on the file installs it over this app. Older apps / no download service: the browser.
+  // app 1.28.5: the app downloads the new version itself (progress here) and opens Android's install screen — no browser.
+  // Older app shells: 1.28.4's download service, else the browser.
   $('#updgo', card).onclick = () => {
-    const st = $('#updst', card), name = 'Billora-' + upd.version + '.apk';
+    const st = $('#updst', card), N = window.BilloraNative;
+    if (N && N.installUpdate) {
+      $('#updgo', card).disabled = true; upd.state = 'down';
+      st.innerHTML = '<div class="updbar"><i style="width:0%"></i></div><span>Downloading… 0%</span>';
+      N.installUpdate(upd.url, upd.version);
+      return;
+    }
     let ok = false;
-    try { ok = !!(window.BilloraNative && window.BilloraNative.downloadUpdate && window.BilloraNative.downloadUpdate(upd.url, name)); } catch (e) { ok = false; }
+    try { ok = !!(N && N.downloadUpdate && N.downloadUpdate(upd.url, 'Billora-' + upd.version + '.apk')); } catch (e) { ok = false; }
     if (!ok) {
       window.open(upd.url, '_system');
       st.innerHTML = '<b>Downloading in your browser.</b> When it finishes, tap the downloaded file and then <b>Update</b>. Your shops and data stay as they are.';
@@ -3787,13 +3797,30 @@ function updateSheet() {
     window.updProgress = (pct, state) => {
       const box = document.getElementById('updst'); if (!box) return;
       if (state === 'running') { box.querySelector('.updbar i').style.width = pct + '%'; box.querySelector('span').textContent = 'Downloading… ' + pct + '%'; return; }
-      if (state === 'done') { box.innerHTML = '<b>Downloaded.</b> In the Downloads list, tap <b>' + esc(name) + '</b> and then <b>Update</b> (if asked, allow it). Your shops and data stay as they are.'; return; }
+      if (state === 'done') { box.innerHTML = '<b>Downloaded.</b> In the Downloads list, tap the Billora file and then <b>Update</b>.'; return; }
       box.innerHTML = 'The download stopped. Opening it in your browser instead…';
       window.open(upd.url, '_system');
     };
   };
 }
-window.appResumed = () => { notesPoll(); };
+window.updateEvent = ev => {
+  const st = document.getElementById('updst'), go = document.getElementById('updgo');
+  if (ev.type === 'progress' && st) {
+    const bar = st.querySelector('.updbar i'), tx = st.querySelector('span');
+    if (bar) bar.style.width = ev.p + '%'; if (tx) tx.textContent = 'Downloading… ' + ev.p + '%';
+  }
+  if (ev.type === 'permission') {
+    if (upd) upd.state = 'perm';
+    if (st) st.innerHTML = '<b>One time only:</b> turn on “Allow from this source” for Billora, then come back — the install starts by itself.';
+  }
+  if (ev.type === 'ready') { if (upd) upd.state = 'ready'; if (st) st.innerHTML = 'Tap <b>Update</b> on the next screen. Your shops and data stay as they are.'; if (go) go.disabled = false; }
+  if (ev.type === 'error') { if (upd) upd.state = ''; toast(ev.message || 'The update failed — try again'); if (st) st.textContent = ''; if (go) go.disabled = false; }
+};
+window.appResumed = () => {
+  const N = window.BilloraNative;
+  if (upd && upd.state === 'perm' && N && N.canInstallApps && N.canInstallApps()) { upd.state = 'ready'; N.installDownloaded(); }
+  notesPoll();
+};
 
 // ---- review: "Rate Billora" (Settings, and asked once after a few days) → the provider approves it for the website
 function reviewSheet() {
