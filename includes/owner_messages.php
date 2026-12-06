@@ -362,11 +362,15 @@ function review_store(?int $threadId, string $shop, array $f): int
         'app_version' => mb_substr((string) $f['ver'], 0, 20) ?: null]);
 }
 
-/** Approved reviews for the website (newest first). */
+/** Approved reviews for the website (newest first). logo: the shop's logo (full address) for reviews written on this
+ *  site's own shop (thread_id NULL); other shops' logos are not known here — the websites show the first letter. */
 function reviews_public(int $limit = 30): array
 {
     if (!owner_ready()) return [];
+    $logo = null;
+    if (($l = company_logo_url()) !== null) $logo = str_starts_with($l, 'http') ? $l : 'https://' . ($_SERVER['HTTP_HOST'] ?? 'vendhan.codewemedia.com') . $l;
     return array_map(fn($r) => ['rating' => (int) $r['rating'], 'comment' => (string) $r['comment'], 'name' => (string) ($r['user_name'] ?? ''),
-                                'shop' => (string) ($r['shop'] ?? ''), 'city' => (string) ($r['city'] ?? ''), 'date' => substr((string) $r['created_at'], 0, 10)],
+                                'shop' => (string) ($r['shop'] ?? ''), 'city' => (string) ($r['city'] ?? ''), 'date' => substr((string) $r['created_at'], 0, 10),
+                                'logo' => $r['thread_id'] === null ? $logo : null],
         all("SELECT * FROM app_reviews WHERE status = 'approved' AND comment IS NOT NULL ORDER BY decided_at DESC, id DESC LIMIT " . max(1, min(100, $limit))));
 }
