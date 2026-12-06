@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.28.0';
+const APP_VERSION = '1.28.1';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -3767,27 +3767,14 @@ function updateSheet() {
     ${upd.notes.length ? `<div class="card" style="box-shadow:none;border:1px solid var(--line)"><b>What's new</b><ul class="upd-notes">${upd.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>` : ''}
     <div id="updst" class="small muted" style="margin:8px 0"></div>
     <div class="btns"><button class="btn" id="updgo">${ic('refresh')}Update now</button><button class="btn light" data-close>Later</button></div>`);
+  // app 1.28.1: the phone's browser downloads it and Android installs it over this app (the app itself never installs apps —
+  // that permission made Play Protect block the app as "harmful")
   $('#updgo', card).onclick = () => {
-    if (!nativeHas('installUpdate')) { window.open(upd.url, '_system'); return; }   // older app shell: the browser downloads it
-    busy($('#updgo', card), true, 'Downloading…');
-    upd.state = 'down';
-    window.BilloraNative.installUpdate(upd.url, upd.version);
+    window.open(upd.url, '_system');
+    $('#updst', card).innerHTML = '<b>Downloading in your browser.</b> When it finishes, tap the downloaded file and then <b>Update</b>. Your shops and data stay as they are.';
   };
 }
-window.updateEvent = ev => {
-  const st = $('#updst');
-  if (ev.type === 'progress' && st) st.textContent = 'Downloading… ' + ev.p + '%';
-  if (ev.type === 'permission') {
-    if (upd) upd.state = 'perm';
-    if (st) st.innerHTML = '<b>One step:</b> turn on “Allow from this source” for Billora, then come back — the install starts by itself.';
-  }
-  if (ev.type === 'ready') { if (upd) upd.state = 'ready'; if (st) st.textContent = 'Tap Install on the next screen.'; busy($('#updgo'), false); }
-  if (ev.type === 'error') { if (upd) upd.state = ''; toast(ev.message || 'The update failed — try again'); busy($('#updgo'), false); }
-};
-window.appResumed = () => {
-  if (upd && upd.state === 'perm' && nativeHas('canInstallApps') && window.BilloraNative.canInstallApps()) { upd.state = 'ready'; window.BilloraNative.installDownloaded(); }
-  notesPoll();
-};
+window.appResumed = () => { notesPoll(); };
 
 // ---- review: "Rate Billora" (Settings, and asked once after a few days) → the provider approves it for the website
 function reviewSheet() {

@@ -66,7 +66,6 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- app 1.28: "Update" downloads the new version and opens Android's install screen (the person taps Install) -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- a reminder rings at the minute it was set for (falls back to an inexact alarm when not allowed) -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- customer's shop location: "Current location" in the customer form (WebView geolocation) -->
