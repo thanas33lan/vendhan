@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.26.0';
+const APP_VERSION = '1.27.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -3063,6 +3063,7 @@ function voiceMode() {
 // ------------------------------------------------------------------ Scan bill (app 1.18): photo / PDF → AI reads it → New purchase, filled in
 const aiScan = () => can('purchases.create') && !!(S() && S().ai && S().ai.scan);
 let scanned = null;   // what the AI read, until the New purchase screen takes it
+let addToBill = null; // app 1.27: lines read from a bill already entered, to add to it in Edit purchase
 function scanBill() {
   const off = S().ai && S().ai.off;
   const card = sheet(`<h3>${ic('spark')}Scan supplier's bill</h3>
@@ -3112,20 +3113,24 @@ routes.buy = async (supArg, editId) => {
     Object.assign(P, { sup: { id: x.supplier_id, name: x.supplier }, billNo: x.bill_no || '', date: x.date, paid: x.paid_now ? String(x.paid_now) : '', mode: x.mode || 'Cash',
       lines: r.lines.map(l => ({ item_id: l.item_id, name: l.name, qty: l.qty, free: l.free || 0, rate: l.rate || 0, gst: l.gst })) });
     $('.top h1').innerHTML = 'Edit purchase' + `<span class="sub">${esc(x.bill_no || '#' + x.id)} · ${esc(x.supplier)}</span>`;
+    if (addToBill && addToBill.id === +editId) { P.lines.push(...addToBill.lines); toast(addToBill.lines.length + ' line(s) added — check and Save changes'); }
+    addToBill = null;
   }
   if (supArg) { try { const r = await api('supplier', { id: supArg }); P.sup = { id: r.supplier.id, name: r.supplier.name }; } catch (e) { /* choose it below */ } }
   const R = !editId && scanned ? scanned : null;   // a bill the AI just read: fill the purchase in, the person checks it
   scanned = null;
   if (R) {
     Object.assign(P, { sup: R.supplier, billNo: R.bill_no || '', date: R.bill_date || P.date, draft: R.draft_id,
-      lines: R.lines.filter(l => l.item_id).map(l => ({ item_id: l.item_id, name: l.name, qty: l.qty || 1, free: 0, rate: l.rate || 0, gst: l.gst, warn: l.warn })),
-      todo: R.lines.filter(l => !l.item_id) });
+      lines: R.lines.filter(l => l.item_id && !l.saved).map(l => ({ item_id: l.item_id, name: l.name, qty: l.qty || 1, free: 0, rate: l.rate || 0, gst: l.gst, warn: l.warn, bill_name: l.bill_name, memo: l.memo })),
+      todo: R.lines.filter(l => !l.item_id && !l.saved) });
+    if (R.existing) P.dup = R.existing;   // app 1.27: this bill is already entered — compare, never enter it twice
+    else P.lines.push(...R.lines.filter(l => l.saved).map(l => ({ item_id: l.item_id, name: l.name, qty: l.qty || 1, free: 0, rate: l.rate || 0, gst: l.gst, warn: l.warn, bill_name: l.bill_name })));
     $('.top h1').innerHTML = 'Check the scanned bill' + `<span class="sub">${esc(R.bill_no ? 'Bill ' + R.bill_no : 'Read by AI')}</span>`;
   }
   const startLines = R ? '' : JSON.stringify(P.lines);
   let warnAt = 0;
   leaveGuard = () => {
-    if (!P.lines.length || JSON.stringify(P.lines) === startLines || Date.now() - warnAt < 2500) return true;
+    if (P.dup || !P.lines.length || JSON.stringify(P.lines) === startLines || Date.now() - warnAt < 2500) return true;
     warnAt = Date.now(); toast(editId ? 'Press back again to leave without saving' : 'Press back again to discard this purchase'); return false;
   };
   const r2 = n => Math.round(n * 100) / 100;
@@ -3137,7 +3142,7 @@ routes.buy = async (supArg, editId) => {
     if (!R) return '';
     const t = totals(), diff = R.bill_total !== null ? Math.round((R.bill_total - t.total - (R.other_charges || 0)) * 100) / 100 : null;
     return `<div class="card scanbox"><div class="sb-h">${ic('spark')}<b>Read from the bill — check every line</b></div>
-      ${R.duplicate ? `<p class="warnline">${ic('alert')}This supplier's bill ${esc(R.bill_no)} is already entered. <a href="#/purchase/${R.duplicate}">Open it</a></p>` : ''}
+      ${R.duplicate && !P.dup ? `<p class="warnline">${ic('alert')}This supplier's bill ${esc(R.bill_no)} is already entered. <a href="#/purchase/${R.duplicate}">Open it</a></p>` : ''}
       ${!P.sup && R.new_supplier && R.new_supplier.name ? `<p class="small" style="margin:6px 0">Supplier on the bill: <b>${esc(R.new_supplier.name)}</b>${R.new_supplier.gstin ? ' · ' + esc(R.new_supplier.gstin) : ''}</p>
         ${can('suppliers.create') ? `<button class="btn light" id="newsupscan" style="margin-bottom:6px">${ic('plus')}Add ${esc(R.new_supplier.name)} as a new supplier</button>` : ''}` : ''}
       ${P.todo.length ? `<p class="small muted" style="margin:8px 0 6px">${P.todo.length} line${P.todo.length === 1 ? '' : 's'} not matched to your products — pick each one, or add it as new:</p>
@@ -3146,6 +3151,31 @@ routes.buy = async (supArg, editId) => {
       ${diff !== null && P.lines.length && !P.todo.length ? `<p class="small ${Math.abs(diff) > 1 ? 'due' : 'muted'}" style="margin:8px 0 0">Bill total ${inr2(R.bill_total)} · ${Math.abs(diff) > 1 ? 'differs by ' + inr2(Math.abs(diff)) + ' — check the rates and GST' : 'matches ✓'}</p>` : ''}
       ${R.old_balance ? obBlock(t) : ''}
       ${(R.notes || []).length ? `<p class="small muted" style="margin:8px 0 0">${R.notes.map(esc).join(' · ')}</p>` : ''}</div>`;
+  };
+  const dupCard = () => {   // the bill read is one already saved: what matches, what differs, what is new — nothing is entered twice
+    const d = P.dup, read = R.lines.reduce((a, l) => a + l.qty * l.rate * (1 + l.gst / 100), 0) + (R.other_charges || 0);
+    const billTot = R.bill_total !== null ? R.bill_total : r2(read), diff = r2(billTot - d.total), saved = R.lines.filter(l => l.saved);
+    const extra = P.lines.length + P.todo.length;
+    return `<div class="card scanbox"><div class="sb-h">${ic('check')}<b>Bill ${esc(d.bill_no)} is already entered</b></div>
+      <p class="small" style="margin:4px 0 8px">Saved on ${dmy(d.date)} for ${inr2(d.total)}. Nothing is entered twice — check it against the paper bill below.</p>
+      <div class="list" style="box-shadow:none;margin:0 0 8px">${saved.map(l => `<div class="row" style="padding-left:2px;padding-right:2px"><span class="grow">
+          <div class="t" style="white-space:normal">${esc(l.saved.name)}</div>
+          <div class="d">On the bill: ${esc(l.bill_name)} · ${qty(l.qty)} = ${inr2(l.qty * l.rate * (1 + l.gst / 100))}</div>
+          ${l.saved.same ? '' : `<div class="d due">Saved: ${qty(l.saved.qty)} = ${inr2(l.saved.amount)} — differs</div>`}</span>
+          <span class="${l.saved.same ? 'adv' : 'due'}">${ic(l.saved.same ? 'check' : 'alert', 'sm')}</span></div>`).join('')}</div>
+      ${(d.missing || []).length ? `<p class="small due" style="margin:0 0 8px">${ic('alert', 'sm')} In the saved bill but not read on this one: ${d.missing.map(m => esc(m.name) + ' ' + qty(m.qty)).join(', ')}</p>` : ''}
+      <div class="kv"><span>Total on the paper bill</span><span>${inr2(billTot)}</span></div>
+      <div class="kv"><span>Saved bill ${esc(d.bill_no)}</span><span>${inr2(d.total)}</span></div>
+      <p class="small ${Math.abs(diff) > 1 ? 'due' : 'adv'}" style="margin:4px 0 0">${Math.abs(diff) > 1 ? 'Differs by ' + inr2(Math.abs(diff)) + (diff > 0 ? ' — the paper bill is more' : ' — the saved bill is more') : ic('check', 'sm') + ' Totals match'}</p>
+      ${extra ? `<p class="small muted" style="margin:10px 0 6px">${extra} line${extra === 1 ? '' : 's'} on the paper bill ${extra === 1 ? 'is' : 'are'} not in the saved bill:</p>
+        ${P.lines.map((l, i) => `<div class="todo"><div class="grow"><div class="t">${esc(l.name)}</div><div class="d">${esc(l.bill_name || '')} · ${qty(l.qty)} × ${inr2(l.rate)} + GST ${+l.gst}%</div></div>
+          <button class="btn light sm" data-xchg="${i}">Change</button><button class="icon-btn" data-xrm="${i}" aria-label="Leave out">${ic('close')}</button></div>`).join('')}
+        ${P.todo.map((u, i) => `<div class="todo"><div class="grow"><div class="t">${esc(u.bill_name || u.name)}</div><div class="d">${qty(u.qty)} × ${inr2(u.rate)} + GST ${+u.gst}%</div></div>
+          <button class="btn light sm" data-tpick="${i}">Pick</button>${can('items.create') ? `<button class="btn light sm" data-tnew="${i}">New</button>` : ''}<button class="icon-btn" data-tskip="${i}" aria-label="Skip">${ic('close')}</button></div>`).join('')}
+        ${P.lines.length && can('purchases.edit') ? `<button class="btn" id="dupadd" style="margin-top:8px">${ic('plus')}Add ${P.lines.length} line${P.lines.length === 1 ? '' : 's'} to bill ${esc(d.bill_no)}</button>` : ''}` : ''}
+      ${R.old_balance ? obBlock({ total: d.total }) : ''}
+      <div class="btns" style="margin-top:10px"><a class="btn light" href="#/purchase/${d.id}">${ic('file')}Open bill ${esc(d.bill_no)}</a>
+        <button class="btn light" id="dupnew">It is a different bill</button></div></div>`;
   };
   const obBlock = t => {   // the bill: this bill + old balance (O/B) = what the supplier says we owe; our books before this bill
     const bill = R.bill_total !== null ? R.bill_total : t.total, ob = P.ob, diff = ob ? Math.round((R.old_balance - ob.balance) * 100) / 100 : 0;
@@ -3157,9 +3187,10 @@ routes.buy = async (supArg, editId) => {
         : Math.abs(diff) <= 1 ? `<p class="small adv" style="margin:6px 0 0">${ic('check', 'sm')} Matches your books: you owed ${esc(P.sup.name)} ${inr2(ob.balance)} before this bill.</p>`
         : `<p class="small due" style="margin:6px 0 0">${ic('alert', 'sm')} Your books say ${inr2(ob.balance)} before this bill — the bill says ${inr2(R.old_balance)} (${diff > 0 ? 'more' : 'less'} by ${inr2(Math.abs(diff))}).</p>
           ${ob.can_set ? `<button class="btn light" id="obset" style="margin-top:6px">${ic('check')}Set the old balance to ${inr2(R.old_balance)}</button>
-          <p class="small muted" style="margin:4px 0 0">Changes ${esc(P.sup.name)}'s opening balance so the balance before this bill is ${inr2(R.old_balance)}. After saving this purchase you will owe ${inr2(R.old_balance + t.total)}.</p>` : ''}`}</div>`;
+          <p class="small muted" style="margin:4px 0 0">Changes ${esc(P.sup.name)}'s opening balance so the balance before this bill is ${inr2(R.old_balance)}.${P.dup ? '' : ` After saving this purchase you will owe ${inr2(R.old_balance + t.total)} (less any later payments).`}</p>` : ''}`}</div>`;
   };
   const draw = () => {
+    if (P.dup) return drawDup();
     const t = totals();
     main.innerHTML = `${scanCard()}<button class="card custpick" id="sup" ${editId ? 'disabled' : ''}><span class="av">${P.sup ? esc(initials(P.sup.name)) : ic('truck')}</span>
         <span class="grow"><span class="l">Supplier</span><b>${P.sup ? esc(P.sup.name) : 'Choose supplier'}</b></span>${editId ? '' : '<span class="muted small">Change</span>'}</button>
@@ -3168,7 +3199,8 @@ routes.buy = async (supArg, editId) => {
         <label class="field"><span>Bill date</span><input id="bdt" type="date" value="${P.date}" max="${ymd(new Date())}"></label></div>
       <div class="list" id="lines">${P.lines.map((l, i) => `<div class="row bl"><button data-edit="${i}" style="all:unset;flex:1;min-width:0">
           <div class="t" style="white-space:normal">${esc(l.name)}</div>
-          <div class="d">${inr2(l.rate)} + GST ${+l.gst}%${l.free ? ' · ' + qty(l.free) + ' free' : ''}${l.warn && l.warn.length ? ' · <span class="due">check</span>' : ''}</div></button>
+          <div class="d">${inr2(l.rate)} + GST ${+l.gst}%${l.free ? ' · ' + qty(l.free) + ' free' : ''}${l.warn && l.warn.length ? ' · <span class="due">check</span>' : ''}${l.memo ? ' · <span class="adv">picked last time</span>' : ''}</div>
+          ${l.bill_name && l.bill_name.toUpperCase() !== String(l.name).toUpperCase() ? `<div class="d">On the bill: ${esc(l.bill_name)}</div>` : ''}</button>
           <span class="right"><button class="b num amt" data-amt="${i}" aria-label="Change the amount">${inr2(l.qty * l.rate * (1 + l.gst / 100))}</button>
           <div class="step"><button data-dec="${i}" aria-label="Less">${ic(l.qty <= 1 ? 'trash' : 'minus')}</button><input class="num" data-pq="${i}" inputmode="decimal" value="${qty(l.qty)}" aria-label="Quantity"><button data-inc="${i}" aria-label="More">${ic('plus')}</button></div></span></div>`).join('')
         || '<div class="empty">No products yet</div>'}</div>
@@ -3183,7 +3215,7 @@ routes.buy = async (supArg, editId) => {
     if (!editId) $('#sup').onclick = pickSupplier;
     $('#addp').onclick = pickProduct;
     $('#bno').oninput = e => { P.billNo = e.target.value; };
-    $('#bdt').onchange = e => { P.date = e.target.value || ymd(new Date()); };
+    $('#bdt').onchange = e => { P.date = e.target.value || ymd(new Date()); draw(); };
     main.querySelectorAll('[data-inc]').forEach(b => b.onclick = () => { P.lines[+b.dataset.inc].qty++; draw(); });
     main.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => { const l = P.lines[+b.dataset.dec]; if (l.qty <= 1) P.lines.splice(+b.dataset.dec, 1); else l.qty--; draw(); });
     main.querySelectorAll('[data-pq]').forEach(q => {   // type the quantity straight in (e.g. 40) instead of pressing + forty times
@@ -3194,15 +3226,7 @@ routes.buy = async (supArg, editId) => {
     main.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editLine(+b.dataset.edit));
     main.querySelectorAll('[data-amt]').forEach(b => b.onclick = () => editLine(+b.dataset.amt, 'amount'));
     wireChips(main, (k, v) => { if (k === 'mode') P.mode = v; });
-    if (R && R.old_balance && P.sup && P.obFor !== P.sup.id) {   // what we owe this supplier now, to compare with the bill's old balance
-      P.obFor = P.sup.id; P.ob = null;
-      api('supplier_ob', { id: P.sup.id }).then(x => { P.ob = x; draw(); }).catch(() => {});
-    }
-    const obs = $('#obset'); if (obs) obs.onclick = async () => {
-      busy(obs, true, 'Saving…');
-      try { P.ob = await post('supplier_ob', { id: P.sup.id, amount: R.old_balance, set: 1 }); toast('Old balance set to ' + inr2(R.old_balance)); draw(); }
-      catch (e) { toast(e.message); busy(obs, false); }
-    };
+    obWire();
     const pd = $('#paid'); if (pd) pd.oninput = () => { P.paid = pd.value; };
     const sv = $('#save'); if (sv) sv.onclick = save;
     if (R) {
@@ -3213,24 +3237,63 @@ routes.buy = async (supArg, editId) => {
       main.querySelectorAll('[data-tskip]').forEach(b => b.onclick = () => { P.todo.splice(+b.dataset.tskip, 1); draw(); });
     }
   };
+  function obWire() {   // what we owed this supplier just before this bill (not today: later bills and payments left out)
+    const obq = () => P.dup ? { id: P.sup.id, date: P.dup.date, purchase_id: P.dup.id } : { id: P.sup.id, date: P.date };
+    const key = P.sup && JSON.stringify(obq());
+    if (R && R.old_balance && P.sup && P.obFor !== key) {
+      P.obFor = key; P.ob = null;
+      api('supplier_ob', obq()).then(x => { P.ob = x; draw(); }).catch(() => {});
+    }
+    const obs = $('#obset'); if (obs) obs.onclick = async () => {
+      busy(obs, true, 'Saving…');
+      try { P.ob = await post('supplier_ob', { ...obq(), amount: R.old_balance, set: 1 }); toast('Old balance set to ' + inr2(R.old_balance)); draw(); }
+      catch (e) { toast(e.message); busy(obs, false); }
+    };
+  }
+  function drawDup() {
+    main.innerHTML = dupCard();
+    obWire();
+    main.querySelectorAll('[data-tpick]').forEach(b => b.onclick = () => pickFor(+b.dataset.tpick));
+    main.querySelectorAll('[data-tnew]').forEach(b => b.onclick = () => { const u = P.todo[+b.dataset.tnew]; productForm(it => { takeTodo(+b.dataset.tnew, it); }, u.name); });
+    main.querySelectorAll('[data-tskip]').forEach(b => b.onclick = () => { P.todo.splice(+b.dataset.tskip, 1); draw(); });
+    main.querySelectorAll('[data-xrm]').forEach(b => b.onclick = () => { P.lines.splice(+b.dataset.xrm, 1); draw(); });
+    main.querySelectorAll('[data-xchg]').forEach(b => b.onclick = () => changeProduct(+b.dataset.xchg));
+    $('#dupnew').onclick = () => {   // not the same bill after all (the supplier reused the number): enter it as a new purchase
+      const d = P.dup; P.dup = null;
+      P.lines.push(...R.lines.filter(l => l.saved).map(l => ({ item_id: l.item_id, name: l.name, qty: l.qty || 1, free: 0, rate: l.rate || 0, gst: l.gst, warn: l.warn, bill_name: l.bill_name })));
+      R.duplicate = d.id; P.obFor = null; draw();
+    };
+    const add = $('#dupadd'); if (add) add.onclick = () => {   // the saved bill opens in Edit with these lines added; saving there updates it
+      if (P.todo.length && !confirm(P.todo.length + ' line(s) are not matched to a product and will be left out. Go on?')) return;
+      addToBill = { id: P.dup.id, lines: P.lines.map(l => ({ ...l })) };
+      leaveGuard = null; go('#/buyedit/' + P.dup.id);
+    };
+  }
+  function changeProduct(i) {   // a line matched (or remembered) to a product: choose a different one, keeping the bill's quantity and rate
+    const l = P.lines[i];
+    findProduct(l.bill_name || l.name, async it => { Object.assign(l, { item_id: it.id, name: it.name, memo: false }); await closeSheet(); draw(); });
+  }
   function takeTodo(i, it) {   // a line the AI read, now a product of the shop: keep the bill's quantity, rate and GST
     const u = P.todo[i];
     if (!u) return;
     P.todo.splice(i, 1);
-    P.lines.push({ item_id: it.id, name: it.name, qty: u.qty || 1, free: 0, rate: u.rate || it.rate || 0, gst: u.gst ?? it.gst });
+    P.lines.push({ item_id: it.id, name: it.name, qty: u.qty || 1, free: 0, rate: u.rate || it.rate || 0, gst: u.gst ?? it.gst, bill_name: u.bill_name || u.name });
     draw();
   }
   function pickFor(i) {
     const u = P.todo[i];
-    const card = sheet(`<h3>Which product is this?</h3><p class="small muted" style="margin:0 0 8px">On the bill: <b>${esc(u.bill_name || u.name)}</b></p>
-      <div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="fq" type="search" value="${esc(u.name.split(/\s+/).slice(0, 2).join(' '))}"></div><div id="fr"><div class="spin"></div></div>`);
+    findProduct(u.bill_name || u.name, async it => { await closeSheet(); takeTodo(i, it); }, u.name);
+  }
+  function findProduct(written, onPick, start) {
+    const card = sheet(`<h3>Which product is this?</h3><p class="small muted" style="margin:0 0 8px">On the bill: <b>${esc(written)}</b></p>
+      <div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="fq" type="search" value="${esc(String(start || written).split(/\s+/).slice(0, 2).join(' '))}"></div><div id="fr"><div class="spin"></div></div>`);
     const load = async q => {
       const el = $('#fr', card);
       try {
         const r = await api('purchase_items', { q });
         el.innerHTML = r.rows.length ? `<div class="list" style="box-shadow:none;margin:8px 0 0">${r.rows.map((it, k) => `<button class="row" data-k="${k}" style="padding-left:2px;padding-right:2px">
           <span class="grow"><div class="t">${esc(it.name)}</div><div class="d">${esc([it.part, it.brand].filter(Boolean).join(' · '))}</div></span></button>`).join('')}</div>` : '<div class="empty">No product found — try fewer words</div>';
-        el.querySelectorAll('[data-k]').forEach(b => b.onclick = async () => { await closeSheet(); takeTodo(i, r.rows[+b.dataset.k]); });
+        el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => onPick(r.rows[+b.dataset.k]));
       } catch (e) { showError(el, e, () => load(q)); }
     };
     $('#fq', card).oninput = debounce(e => load(e.target.value.trim()));
@@ -3304,8 +3367,10 @@ routes.buy = async (supArg, editId) => {
       <label class="field"><span>Amount with GST (as on the bill)</span><input name="amount" inputmode="decimal" value="${l.rate ? amt(l) : ''}" data-nofocus="1"></label>
       <p class="small muted" id="amh" style="margin:-4px 0 10px">Type the amount and the rate is worked out. Bill without GST (estimate)? Choose GST 0%.</p>
       <button class="btn" type="submit">Update</button>
+      ${l.bill_name ? `<button class="btn light" type="button" id="chg" style="margin-top:8px">${ic('search')}Different product</button>` : ''}
       <button class="btn light" type="button" id="rm" style="margin-top:8px">${ic('trash')}Remove</button></form>`);
     const f = $('form', card), num = el => parseFloat(el.value);
+    if ($('#chg', card)) $('#chg', card).onclick = async () => { await closeSheet(); changeProduct(i); };
     const fromAmount = () => {   // amount → rate (2 decimals, as stored), for the quantity and GST chosen
       const a = num(f.amount), q2 = num(f.qty), g = parseFloat(f.gst.value) || 0;
       if (!(a >= 0) || !(q2 > 0)) return;
@@ -3337,7 +3402,7 @@ routes.buy = async (supArg, editId) => {
     if (editId) {
       try {
         const r = await post('purchase_update', { id: editId, bill_no: P.billNo, bill_date: P.date, mode: P.mode, paid: P.paid,
-          lines: P.lines.map(l => ({ item_id: l.item_id, qty: l.qty, free: l.free, rate: l.rate, gst: l.gst })) });
+          lines: P.lines.map(l => ({ item_id: l.item_id, qty: l.qty, free: l.free, rate: l.rate, gst: l.gst, bill_name: l.bill_name || '' })) });
         leaveGuard = null;
         toast('Purchase updated · ' + inr2(r.total) + ' · stock adjusted');
         stack.pop(); backing = true; go('#/purchase/' + editId);
@@ -3347,7 +3412,7 @@ routes.buy = async (supArg, editId) => {
     try {
       if (P.todo && P.todo.length && !confirm(P.todo.length + ' line(s) from the bill are not matched to a product and will be left out. Save anyway?')) { busy(btn, false); return; }
       const r = await post('purchase_save', { supplier_id: P.sup.id, bill_no: P.billNo, bill_date: P.date, mode: P.mode, paid: P.paid, draft_id: P.draft || 0,
-        lines: P.lines.map(l => ({ item_id: l.item_id, qty: l.qty, free: l.free, rate: l.rate, gst: l.gst })) });
+        lines: P.lines.map(l => ({ item_id: l.item_id, qty: l.qty, free: l.free, rate: l.rate, gst: l.gst, bill_name: l.bill_name || '' })) });
       leaveGuard = null;
       main.innerHTML = `<div class="card saved">${ic('check', 'big')}<h2>Purchase saved</h2><div class="v">${inr2(r.total)}</div>
           <div class="sums"><div class="kv"><span>Supplier</span><span>${esc(P.sup.name)}</span></div>

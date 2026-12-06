@@ -549,6 +549,40 @@ function norm_key(?string $s): string
     return strtoupper(preg_replace('/[^A-Za-z0-9]+/', '', (string) $s));
 }
 
+/* ---- what each supplier calls our products (V053 supplier_item_names): learned when a scanned bill is saved */
+
+function bill_memory_ready(): bool
+{
+    static $ok = null;
+    if ($ok === null) { try { q("SELECT id FROM supplier_item_names LIMIT 0"); $ok = true; } catch (PDOException $e) { $ok = false; } }
+    return $ok;
+}
+
+function bill_memory_key(string $pn, string $name): string
+{
+    return substr(norm_key(trim($pn . ' ' . $name)), 0, 190);
+}
+
+/** The product picked last time for this written name from this supplier (still active), or null. */
+function bill_memory_get(int $supplierId, string $pn, string $name): ?int
+{
+    $k = bill_memory_key($pn, $name);
+    if (!$supplierId || $k === '' || !bill_memory_ready()) return null;
+    $id = scalar("SELECT m.item_id FROM supplier_item_names m JOIN items i ON i.id = m.item_id AND i.active = 1
+                  WHERE m.supplier_id = ? AND m.name_key = ?", [$supplierId, $k]);
+    return $id ? (int) $id : null;
+}
+
+/** Remember: this supplier's written name is our product $itemId (a later different pick replaces it). */
+function bill_memory_learn(int $supplierId, string $pn, string $name, int $itemId): void
+{
+    $k = bill_memory_key($pn, $name);
+    if (!$supplierId || !$itemId || $k === '' || !bill_memory_ready()) return;
+    q("INSERT INTO supplier_item_names (supplier_id, name_key, bill_name, item_id) VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE uses = IF(item_id = VALUES(item_id), uses + 1, 1), item_id = VALUES(item_id), bill_name = VALUES(bill_name)",
+      [$supplierId, $k, mb_substr(trim($pn . ' ' . $name), 0, 255), $itemId]);
+}
+
 function norm_company(?string $s): string
 {
     $s = strtolower((string) $s);
@@ -856,6 +890,7 @@ function bill_review_form_from_post(array $P): array
             'flags' => array_values(array_filter(explode('|', (string) ($P['flags'][$i] ?? '')))),
             'note'  => (string) ($P['lnote'][$i] ?? ''),
             'serials' => (string) ($P['serials'][$i] ?? ''),   // battery … serial numbers (products with "Has serial numbers")
+            'bname' => trim((string) ($P['bname'][$i] ?? '')),   // the name as read from the bill (to remember the product picked)
         ];
     }
     $optNum = fn($k) => (isset($P[$k]) && trim((string) $P[$k]) !== '') ? num($P[$k]) : null;
@@ -923,7 +958,7 @@ function bill_review_check(array $f, array $draft): array
         if ($l['gst'] < 0 || $l['gst'] > 28) $errors[] = "Line $n: GST % must be between 0 and 28.";
         $line = ['pn' => $l['pn'], 'name' => $l['name'] !== '' ? $l['name'] : $l['pn'], 'hsn' => $l['hsn'],
             'qty' => $l['qty'], 'rate' => $l['rate'], 'gst' => $l['gst'], 'sell' => $l['sell'], 'mrp' => $l['mrp'],
-            'serials' => (string) ($l['serials'] ?? '')];
+            'serials' => (string) ($l['serials'] ?? ''), 'bname' => (string) ($l['bname'] ?? '')];
         $label = $l['pn'] !== '' ? $l['pn'] : mb_strimwidth($line['name'], 0, 40, '…');
         if ($l['match'] === 'new') {
             // bills without part numbers: the new product gets its own code; the supplier's part no. (if any) is kept too
@@ -1003,6 +1038,12 @@ function bill_review_save(int $draftId, array $f, int $userId): int
             'other_charges' => $f['other_charges'], 'paid_amount' => $f['paid_amount'], 'pay_mode' => $f['pay_mode'],
             'notes' => mb_substr($notes, 0, 400), 'lines' => $chk['lines'],
         ], $userId, false);
+        // remember what this supplier calls each product (new products too: the saved lines come back in the same order)
+        $saved = array_column(all("SELECT item_id FROM purchase_items WHERE purchase_id = ? ORDER BY id", [$purchaseId]), 'item_id');
+        foreach ($chk['lines'] as $k => $l) {
+            $item = !empty($l['item_id']) ? (int) $l['item_id'] : (count($saved) === count($chk['lines']) ? (int) $saved[$k] : 0);
+            if ($l['bname'] !== '' && $item) bill_memory_learn((int) $supplierId, '', $l['bname'], $item);
+        }
         update('purchase_bill_drafts', ['status' => 'saved', 'purchase_id' => $purchaseId], 'id = :id', ['id' => $draftId]);
         $pdo->commit();
         return $purchaseId;
@@ -1018,12 +1059,15 @@ function bill_review_form_from_draft(array $draft, int $preSupplier = 0): array
     $d = $draft['data'] ?? null;
     $sup = $d['supplier'] ?? ['name' => null, 'gstin' => null, 'phone' => null, 'address' => null];
     $sm = $d ? match_supplier($sup) : ['selected' => null];
+    $supId = (int) ($sm['selected'] ?: $preSupplier);
     $lines = [];
     foreach ($d['lines'] ?? [] as $l) {
-        $m = match_item($l, null, ['supplier_name' => (string) ($sup['name'] ?? '')]);
+        $mem = bill_memory_get($supId, (string) $l['pn'], (string) $l['name']);   // picked for this written name last time
+        $m = $mem ? ['selected' => $mem] : match_item($l, null, ['supplier_name' => (string) ($sup['name'] ?? '')]);
         $lines[] = ['pn' => $l['pn'], 'name' => $l['name'], 'hsn' => $l['hsn'], 'qty' => $l['qty'], 'rate' => $l['rate'],
             'gst' => $l['gst'], 'sell' => 0, 'mrp' => 0, 'match' => $m['selected'] ? (string) $m['selected'] : '',
-            'flags' => $l['flags'], 'note' => (string) ($l['note'] ?? '')];
+            'flags' => $l['flags'], 'note' => (string) ($l['note'] ?? ''),
+            'bname' => trim($l['pn'] . ' ' . $l['name']), 'memo' => (bool) $mem];
     }
     if (!$lines) $lines[] = ['pn' => '', 'name' => '', 'hsn' => '', 'qty' => 1, 'rate' => 0, 'gst' => 18, 'sell' => 0, 'mrp' => 0, 'match' => '', 'flags' => [], 'note' => ''];
     return [

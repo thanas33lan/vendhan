@@ -1068,6 +1068,32 @@ test('bill reading is refused (no charge) while the provider has it off', functi
     try { throws(BillExtractError::class, fn() => bill_extract(__FILE__, null), 'switched off'); } finally { save_setting('ai_off_provider', ''); }
 });
 
+echo "What each supplier calls our products (V053)\n";
+test('a written name is remembered per supplier, and a new pick replaces it', function () use ($supA, $supB, $itOil, $itBrk) {
+    ok(bill_memory_get($supA, '', '20/40 350ml') === null, 'nothing yet');
+    bill_memory_learn($supA, '', '20/40 350ml', $itOil);
+    eq(bill_memory_get($supA, '', '20-40  350 ML'), $itOil);   // only spaces / punctuation / case differ
+    ok(bill_memory_get($supA, '', '20/40 500ml') === null, 'another written name is not the same');
+    ok(bill_memory_get($supB, '', '20/40 350ml') === null, 'another supplier does not share it');
+    bill_memory_learn($supA, '', '20/40 350ml', $itBrk);
+    eq(bill_memory_get($supA, '', '20/40 350ml'), $itBrk);
+});
+test('the review form picks the remembered product by itself', function () use ($supA, $itBrk) {
+    $f = bill_review_form_from_draft(['data' => ['supplier' => ['name' => null, 'gstin' => null, 'phone' => null, 'address' => null],
+        'lines' => [['pn' => '', 'name' => '20/40 350ml', 'hsn' => '', 'qty' => 20, 'rate' => 65, 'gst' => 0, 'flags' => []]]]], $supA);
+    eq($f['lines'][0]['match'], (string) $itBrk); ok($f['lines'][0]['memo'], 'marked as remembered');
+});
+test('balance before a bill leaves out that bill, later bills and payments made from its date', function () use ($supC, $itOil) {
+    q("UPDATE suppliers SET opening_balance = 98000 WHERE id = ?", [$supC]);
+    $base = supplier_balance_before($supC, '2026-12-05', 0) - 98000;   // bills already in the test data before that date
+    db()->beginTransaction();
+    $p = create_purchase(['supplier_id' => $supC, 'bill_no' => '5506', 'bill_date' => '2026-12-05', 'lines' => [['pn' => 'OF-1001', 'item_id' => $itOil, 'name' => 'Oil', 'qty' => 1, 'rate' => 14115, 'gst' => 0]]], 1, false);
+    db()->commit();
+    insert('supplier_payments', ['supplier_id' => $supC, 'amount' => 500, 'mode' => 'Cash', 'paid_on' => '2026-12-05', 'created_by' => 1]);
+    eq(supplier_balance_before($supC, '2026-12-05', (int) $p), round(98000 + $base, 2));
+    eq(supplier_balance_before($supC, '2026-12-06', 0), round(98000 + $base + 14115 - 500, 2));
+});
+
 array_map('unlink', glob(BILL_STORAGE_DIR . '/*') ?: []);
 @rmdir(BILL_STORAGE_DIR);
 db()->exec('DROP DATABASE IF EXISTS vendhan_test');

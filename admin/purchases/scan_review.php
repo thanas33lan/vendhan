@@ -96,7 +96,8 @@ if ($unmatched) $questions[] = $unmatched . ' line(s) need you to choose the sto
 $ctx = ['supplier_name' => (string) ($data['supplier']['name'] ?? '')];
 $lineMatch = []; $warnLines = 0;
 foreach ($f['lines'] as $i => $l) {
-    $lineMatch[$i] = ($l['pn'] !== '' || $l['name'] !== '') ? match_item($l, null, $ctx) : ['candidates' => [], 'selected' => null];
+    $lineMatch[$i] = !empty($l['memo']) ? ['candidates' => [], 'selected' => null]   // remembered for this supplier: shown as the chosen item
+        : (($l['pn'] !== '' || $l['name'] !== '') ? match_item($l, null, $ctx) : ['candidates' => [], 'selected' => null]);
     $chosen = ctype_digit((string) $l['match']) ? one("SELECT purchase_price, sale_price, mrp, hsn_code FROM items WHERE id = ?", [(int) $l['match']]) : null;
     if (bill_line_warnings($l, $chosen)) $warnLines++;
 }
@@ -269,11 +270,12 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
               <option value="new" <?= $l['match'] === 'new' ? 'selected' : '' ?>>+ Create new item</option>
             </select>
             <input class="form-control form-control-sm mt-1 find" placeholder="Search other stock item…" autocomplete="off">
-            <?php if ($m['selected'] && $l['match'] === (string) $m['selected']): ?><div class="match-why text-success"><i class="bi bi-check-circle"></i> matched automatically</div><?php endif; ?>
+            <?php if (!empty($l['memo']) && $l['match'] !== ''): ?><div class="match-why text-success"><i class="bi bi-check-circle"></i> picked last time for this supplier — change it if wrong</div>
+            <?php elseif ($m['selected'] && $l['match'] === (string) $m['selected']): ?><div class="match-why text-success"><i class="bi bi-check-circle"></i> matched automatically</div><?php endif; ?>
             <?php if ($l['flags']): ?><div class="match-why text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i> <?= e(implode('; ', $l['flags'])) ?></div><?php endif; ?>
             <?php if ($l['note'] !== ''): ?><div class="match-why text-muted"><?= e($l['note']) ?></div><?php endif; ?>
             <div class="line-warn text-danger"></div>
-            <input type="hidden" name="flags[]" value="<?= e(implode('|', $l['flags'])) ?>"><input type="hidden" name="lnote[]" value="<?= e($l['note']) ?>">
+            <input type="hidden" name="flags[]" value="<?= e(implode('|', $l['flags'])) ?>"><input type="hidden" name="lnote[]" value="<?= e($l['note']) ?>"><input type="hidden" name="bname[]" value="<?= e($l['bname'] ?? '') ?>">
           </td>
           <td><input class="form-control form-control-sm pn" name="pn[]" value="<?= e($l['pn']) ?>" placeholder="auto" title="Empty = the product's own code (new products get one automatically)"></td>
           <td><input class="form-control form-control-sm nm" name="name[]" value="<?= e($l['name']) ?>">
@@ -341,7 +343,7 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
       <select class="form-select form-select-sm match field-missing" name="match[]"><option value="">— choose item —</option><option value="new">+ Create new item</option></select>
       <input class="form-control form-control-sm mt-1 find" placeholder="Search stock item…" autocomplete="off">
       <div class="line-warn text-danger"></div>
-      <input type="hidden" name="flags[]" value=""><input type="hidden" name="lnote[]" value="">
+      <input type="hidden" name="flags[]" value=""><input type="hidden" name="lnote[]" value=""><input type="hidden" name="bname[]" value="">
     </td>
     <td><input class="form-control form-control-sm pn" name="pn[]" placeholder="auto"></td>
     <td><input class="form-control form-control-sm nm" name="name[]">

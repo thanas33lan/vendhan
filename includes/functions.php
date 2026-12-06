@@ -410,6 +410,27 @@ function supplier_balance(int $supplierId): float
     return round((float) $s['opening_balance'] + $pur - $pay - $ret - $took, 2);
 }
 
+/**
+ * What we owed the supplier just before a bill dated $date — the figure a supplier writes as "O/B" on that bill.
+ * Bills before that date count (same date: only bills entered earlier than $purchaseId; no $purchaseId = a new bill,
+ * so all of that day's bills count); payments, returns and goods taken count only before that date (a payment made
+ * the same day is taken as made after the bill). The bill itself and money paid with it never count.
+ */
+function supplier_balance_before(int $supplierId, string $date, int $purchaseId = 0): float
+{
+    $s = one("SELECT opening_balance FROM suppliers WHERE id = ?", [$supplierId]);
+    if (!$s) return 0.0;
+    $pur = (float) scalar($purchaseId
+        ? "SELECT COALESCE(SUM(total),0) FROM purchases WHERE supplier_id = ? AND (bill_date < ? OR (bill_date = ? AND id < ?))"
+        : "SELECT COALESCE(SUM(total),0) FROM purchases WHERE supplier_id = ? AND bill_date <= ?",
+        $purchaseId ? [$supplierId, $date, $date, $purchaseId] : [$supplierId, $date]);
+    $pay = (float) scalar("SELECT COALESCE(SUM(amount),0) FROM supplier_payments WHERE supplier_id = ? AND paid_on < ? AND (purchase_id IS NULL OR purchase_id <> ?)",
+        [$supplierId, $date, $purchaseId]);
+    $ret = (float) scalar("SELECT COALESCE(SUM(total),0) FROM purchase_returns WHERE supplier_id = ? AND return_date < ?", [$supplierId, $date]);
+    $took = (float) scalar("SELECT COALESCE(SUM(total),0) FROM supplier_goods WHERE supplier_id = ? AND entry_date < ?", [$supplierId, $date]);
+    return round((float) $s['opening_balance'] + $pur - $pay - $ret - $took, 2);
+}
+
 function invoice_paid_total(int $invoiceId): float
 {
     $direct = (float) scalar("SELECT paid_amount FROM invoices WHERE id = ?", [$invoiceId]);

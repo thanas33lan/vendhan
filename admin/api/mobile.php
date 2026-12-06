@@ -303,6 +303,19 @@ function mobile_purchase_bill(int $pid): array
             'max_mb' => round(bill_effective_max_bytes() / 1048576, 1)];
 }
 
+/** App 1.27+: lines that came from a scanned bill carry the name written on it — remember the product picked for it. */
+function mobile_learn_bill_names(int $supplierId): void
+{
+    $have = false;
+    foreach ((array) in('lines', []) as $l) if (trim((string) ($l['bill_name'] ?? '')) !== '') { $have = true; break; }
+    if (!$have) return;
+    require_once APP_ROOT . '/includes/bill_scan.php';
+    foreach ((array) in('lines', []) as $l) {
+        $bn = trim((string) ($l['bill_name'] ?? ''));
+        if ($bn !== '' && (int) ($l['item_id'] ?? 0) > 0) bill_memory_learn($supplierId, '', mb_substr($bn, 0, 255), (int) $l['item_id']);
+    }
+}
+
 function clean_date($v): string { return preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) && strtotime((string) $v) ? (string) $v : ''; }
 
 /** Shop details for pictures the app draws (receipt / statement image): logo as a data URI so the phone's canvas may use it. */
@@ -1144,6 +1157,7 @@ try {
                 if ($date > today()) throw new RuntimeException('The bill date is in the future.');
                 update_purchase($pid, ['bill_no' => mb_substr(trim((string) in('bill_no')), 0, 50), 'bill_date' => $date, 'lines' => $lines,
                     'paid_amount' => max(0, num(in('paid'))), 'pay_mode' => in_array(in('mode'), ['Cash', 'UPI', 'Card', 'Bank', 'Cheque'], true) ? in('mode') : 'Cash'], (int) $U['id']);
+                mobile_learn_bill_names((int) $p['supplier_id']);
             }
             $pdo->commit();
         } catch (PDOException $e) { $pdo->rollBack(); throw $e; }   // database trouble: logged, not shown
@@ -1202,6 +1216,7 @@ try {
             $pid = create_purchase(['supplier_id' => $supId, 'bill_no' => mb_substr(trim((string) in('bill_no')), 0, 50), 'bill_date' => $date,
                 'other_charges' => max(0, num(in('other_charges'))), 'paid_amount' => max(0, num(in('paid'))), 'pay_mode' => $mode,
                 'notes' => mb_substr(trim((string) in('notes')), 0, 500), 'lines' => $lines], (int) $U['id'], false);
+            mobile_learn_bill_names($supId);
             if ($draftId = (int) in('draft_id')) {   // app 1.18+: the bill the app read is kept with this purchase (like the website's bill-photo entry)
                 q("UPDATE purchase_bill_drafts SET status = 'saved', purchase_id = ? WHERE id = ? AND purchase_id IS NULL AND status IN ('uploaded', 'extracted', 'failed')",
                   [$pid, $draftId]);
@@ -1246,29 +1261,65 @@ try {
         foreach ($f['lines'] as $l) {
             if (trim((string) $l['name']) === '' && trim((string) $l['pn']) === '') continue;
             $it = $l['match'] !== '' ? one("SELECT id, name, gst_rate FROM items WHERE id = ? AND active = 1", [(int) $l['match']]) : null;
-            $lines[] = ['item_id' => $it ? (int) $it['id'] : null, 'name' => $it ? $it['name'] : (string) $l['name'], 'bill_name' => trim($l['pn'] . ' ' . $l['name']),
+            $lines[] = ['item_id' => $it ? (int) $it['id'] : null, 'name' => $it ? $it['name'] : (string) $l['name'], 'bill_name' => trim($l['pn'] . ' ' . $l['name']), 'memo' => !empty($l['memo']),
                         'qty' => fqty($l['qty'] ?: 1), 'rate' => fnum($l['rate'] ?? 0), 'gst' => fnum($l['gst'] ?? ($it['gst_rate'] ?? 18)),
                         'warn' => array_values(array_filter(array_map('strval', (array) ($l['flags'] ?? []))))];
         }
         $date = $f['bill_date'] !== '' && $f['bill_date'] <= today() ? $f['bill_date'] : today();
-        $dup = $sup && $f['bill_no'] !== '' ? one("SELECT id FROM purchases WHERE supplier_id = ? AND bill_no = ? LIMIT 1", [$sup['id'], $f['bill_no']]) : null;
+        require_once APP_ROOT . '/includes/purchase.php';
+        $dup = $sup && $f['bill_no'] !== '' ? (find_duplicate_purchases((int) $sup['id'], $f['bill_no'])[0] ?? null) : null;   // same bill no. (ignoring spaces, case, / -)
+        $existing = null;
+        if ($dup) {   // app 1.27+: this bill is already entered — line up what was read with what was saved
+            $ex = all("SELECT pi.item_id, COALESCE(i.name, pi.description) name, pi.qty, pi.rate, pi.gst_rate FROM purchase_items pi
+                       LEFT JOIN items i ON i.id = pi.item_id WHERE pi.purchase_id = ? ORDER BY pi.id", [$dup['id']]);
+            $amt = fn($q, $r, $g) => round((float) $q * (float) $r * (1 + (float) $g / 100), 2);
+            $near = fn($a, $b) => abs($a - $b) <= max(2, 0.01 * max($a, $b));
+            $pairs = [];
+            foreach ($lines as $i => $l) foreach ($ex as $j => $e) {
+                $sa = $amt($l['qty'], $l['rate'], $l['gst']); $ea = $amt($e['qty'], $e['rate'], $e['gst_rate']);
+                $sameQty = abs((float) $l['qty'] - (float) $e['qty']) < 0.001;
+                $sc = ($l['item_id'] && (int) $l['item_id'] === (int) $e['item_id'] ? 3 : 0) + ($near($sa, $ea) ? 2 : 0) + ($sameQty ? 1 : 0)
+                    + name_similarity(strtolower($l['bill_name']), strtolower((string) $e['name'])) + ($i === $j ? 0.3 : 0);
+                if ($sc >= 2.5) $pairs[] = [$sc, $i, $j, $near($sa, $ea) && $sameQty];
+            }
+            usort($pairs, fn($a, $b) => $b[0] <=> $a[0]);
+            $usedI = $usedJ = [];
+            foreach ($pairs as [$sc, $i, $j, $same]) {
+                if (isset($usedI[$i]) || isset($usedJ[$j])) continue;
+                $usedI[$i] = $usedJ[$j] = true;
+                $e = $ex[$j];
+                $lines[$i]['saved'] = ['n' => $j, 'item_id' => (int) $e['item_id'], 'name' => $e['name'], 'qty' => fqty($e['qty']),
+                                       'amount' => $amt($e['qty'], $e['rate'], $e['gst_rate']), 'same' => $same];
+                if ($e['item_id'] && (!$lines[$i]['item_id'] || $same)) { $lines[$i]['item_id'] = (int) $e['item_id']; $lines[$i]['name'] = $e['name']; }
+                if ($same && $e['item_id']) bill_memory_learn((int) $sup['id'], '', $lines[$i]['bill_name'], (int) $e['item_id']);   // same bill, same qty and amount: this is what they call it
+            }
+            $existing = ['id' => (int) $dup['id'], 'bill_no' => $dup['bill_no'], 'date' => $dup['bill_date'], 'total' => fnum($dup['total']),
+                'balance_before' => fnum(supplier_balance_before((int) $sup['id'], $dup['bill_date'], (int) $dup['id'])),
+                'missing' => array_values(array_map(fn($j) => ['name' => $ex[$j]['name'], 'qty' => fqty($ex[$j]['qty']), 'amount' => $amt($ex[$j]['qty'], $ex[$j]['rate'], $ex[$j]['gst_rate'])],
+                                                   array_diff(array_keys($ex), array_keys($usedJ))))];   // saved, but not on the bill read now
+        }
         out(['ok' => true, 'draft_id' => $draftId, 'supplier' => $sup ? ['id' => (int) $sup['id'], 'name' => $sup['name']] : null,
              'new_supplier' => $f['new_supplier'], 'bill_no' => $f['bill_no'], 'bill_date' => $date, 'lines' => $lines,
              'bill_total' => $f['bill_total'] !== null ? fnum($f['bill_total']) : null, 'other_charges' => fnum($f['other_charges']),
              'old_balance' => isset($data['old_balance']) && $data['old_balance'] !== null ? fnum($data['old_balance']) : null,   // app 1.25+: O/B written on the bill
-             'duplicate' => $dup ? (int) $dup['id'] : null, 'notes' => array_slice((array) ($data['notes'] ?? []), 0, 5)]);
+             'duplicate' => $dup ? (int) $dup['id'] : null, 'existing' => $existing, 'notes' => array_slice((array) ($data['notes'] ?? []), 0, 5)]);
 
     case 'supplier_ob':   // app 1.25+: what we owe a supplier now; set=1: make it the old balance written on their bill (changes the opening balance)
         if (!can('suppliers.view') && !can('purchases.create')) mobile_need('suppliers.view');
         $sid = (int) in('id');
         if (!scalar("SELECT 1 FROM suppliers WHERE id = ?", [$sid]) || !party_allowed('supplier', $sid)) fail('Supplier not found.', 404);
+        // app 1.27+: date (+ purchase_id for a bill already entered) = the balance just before that bill, not today's
+        $obDate = clean_date(in('date'));
+        $obPid = (int) in('purchase_id');
+        if ($obPid && !scalar("SELECT 1 FROM purchases WHERE id = ? AND supplier_id = ?", [$obPid, $sid])) $obPid = 0;
+        $before = fn() => $obDate ? supplier_balance_before($sid, $obDate, $obPid) : supplier_balance($sid);
         if (in('set')) {
             mobile_need('suppliers.edit');
             $want = round(num(in('amount')), 2);
-            $delta = round($want - supplier_balance($sid), 2);
+            $delta = round($want - $before(), 2);
             if (abs($delta) >= 0.01) q("UPDATE suppliers SET opening_balance = opening_balance + ? WHERE id = ?", [$delta, $sid]);
         }
-        out(['ok' => true, 'balance' => fnum(supplier_balance($sid)), 'can_set' => can('suppliers.edit')]);
+        out(['ok' => true, 'balance' => fnum($before()), 'now' => fnum(supplier_balance($sid)), 'can_set' => can('suppliers.edit')]);
 
     case 'photo_read':   // app 1.22+: a photo → the New supplier / customer / product form filled in (nothing saved here) — Enterprise / Premium
         require_once APP_ROOT . '/includes/photo_read.php';
