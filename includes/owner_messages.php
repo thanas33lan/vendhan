@@ -157,8 +157,10 @@ function owner_shops(): array
               'users' => array_map(fn($u) => $u + ['presence' => appmsg_presence($u)], appmsg_users())];
     $out = [$local];
     $now = time();
-    foreach (all("SELECT t.id, t.company, t.app_url, t.edition, t.last_seen_at, MAX(a.updated_at) reported FROM support_threads t
-                  LEFT JOIN owner_app_users a ON a.thread_id = t.id GROUP BY t.id ORDER BY reported IS NULL, reported DESC, t.last_seen_at DESC") as $t) {
+    // the total sits in a sub-select: the live MySQL refuses "ORDER BY reported IS NULL" on the alias of MAX() (error 1247)
+    foreach (all("SELECT * FROM (SELECT t.id, t.company, t.app_url, t.edition, t.last_seen_at, MAX(a.updated_at) reported FROM support_threads t
+                  LEFT JOIN owner_app_users a ON a.thread_id = t.id GROUP BY t.id, t.company, t.app_url, t.edition, t.last_seen_at) s
+                  ORDER BY s.reported IS NULL, s.reported DESC, s.last_seen_at DESC") as $t) {
         $users = [];
         foreach (all("SELECT * FROM owner_app_users WHERE thread_id = ? ORDER BY has_app DESC, app_seen_at DESC, name", [$t['id']]) as $u) {
             $ago = $u['app_seen_at'] ? max(0, $now - strtotime((string) $u['app_seen_at'])) : null;
