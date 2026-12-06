@@ -458,9 +458,10 @@ function reviews_public(int $limit = 30): array
     $rel = (string) setting('company_logo', '');
     if ($rel !== '' && is_file($abs = APP_ROOT . '/' . ltrim($rel, '/'))) $own = $base . 'self&v=' . filemtime($abs);
     $lv = reviews_logo_ready() ? "IF(r.shop_logo IS NULL, NULL, LEFT(MD5(r.shop_logo), 10))" : 'NULL';
-    // V056: the writer's photo — kept with the review, or (this site's own shop) the photo its login has now
+    // V056: the writer's photo — kept with the review, or (this site's own shop) the photo its login has now.
+    // BINARY: users and app_reviews have different collations on the live MariaDB (error 1267 on a plain '=')
     $pv = reviews_photo_ready() ? "IF(r.user_photo IS NULL, NULL, LEFT(MD5(r.user_photo), 10))" : 'NULL';
-    $own_pv = users_photo_ready() ? "(SELECT LEFT(MD5(u.photo), 10) FROM users u WHERE r.thread_id IS NULL AND u.photo IS NOT NULL AND u.name = r.user_name ORDER BY u.id LIMIT 1)" : 'NULL';
+    $own_pv = users_photo_ready() ? "(SELECT LEFT(MD5(u.photo), 10) FROM users u WHERE r.thread_id IS NULL AND u.photo IS NOT NULL AND BINARY u.name = BINARY r.user_name ORDER BY u.id LIMIT 1)" : 'NULL';
     $rows = all("SELECT r.id, r.thread_id, r.rating, r.comment, r.user_name, r.shop, r.city, r.created_at, $lv logo_v, COALESCE($pv, $own_pv) photo_v FROM app_reviews r
                  WHERE r.status = 'approved' AND r.comment IS NOT NULL ORDER BY r.decided_at DESC, r.id DESC LIMIT " . max(1, min(100, $limit)));
     return array_map(fn($r) => ['rating' => (int) $r['rating'], 'comment' => (string) $r['comment'], 'name' => (string) ($r['user_name'] ?? ''),
