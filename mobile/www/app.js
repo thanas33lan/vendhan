@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.28.5';
+const APP_VERSION = '1.29.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -58,6 +58,7 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 const debounce = (fn, ms = 300) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
 const ICONS = {
+  finger: '<path d="M12 11v3a8 8 0 01-1.2 4.3"/><path d="M8.5 7.6A5 5 0 0117 11v1.5"/><path d="M7 11a5 5 0 01.4-2"/><path d="M15 15.5a12 12 0 01-1.4 4.5"/><path d="M9 14a11 11 0 01-1.3 3.8"/><path d="M5.2 5.6A9 9 0 0121 11v1"/><path d="M3 13.5V11a9 9 0 01.6-3.2"/><path d="M18.5 16.5c.3-1 .5-2 .5-3.1"/>',
   download: '<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/>',
   copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 01-1-1V4a1 1 0 011-1h10a1 1 0 011 1v1"/>',
   barcode: '<path d="M3 5v14M7 5v14M11 5v14M14 5v14M18 5v14M21 5v14"/>',
@@ -2297,8 +2298,15 @@ routes.settings = async () => {
     <div class="card"><h2>Shops on this phone</h2><div class="list" style="box-shadow:none;margin:0">${shops.map((x, i) => `<button class="row" data-shop="${i}" style="padding-left:0;padding-right:0">${logoHtml(x.shop)}
       <span class="grow"><div class="t">${esc(x.shop.name)}</div><div class="d">${esc(x.base.replace(/^https?:\/\//, '').replace(/\/$/, ''))} · ${esc(x.user?.username || '')}${x.token ? '' : ' · signed out'}</div></span>${i === cur ? ic('check') : ''}</button>`).join('')}</div>
       <div class="btns"><a class="btn light" href="#/login" id="addshop">${ic('plus')}Add shop</a><button class="btn light" id="out">${ic('logout')}Sign out</button></div></div>
+    <div class="card"><h2>${ic('lock')}App lock</h2><p class="small muted" style="margin:-4px 0 10px">Billora asks for your fingerprint or PIN when it opens, and after ${LOCK_AFTER_MIN} minutes away.</p>
+      ${bioState() === 'ready' ? `<label class="row" style="padding:6px 0"><span class="grow">${ic('finger')} Unlock with fingerprint</span><input type="checkbox" id="lkbio" ${lockGet()?.bio ? 'checked' : ''}></label>`
+        : bioState() === 'none_enrolled' ? '<p class="small muted">Add a fingerprint in the phone\'s Settings to unlock with it.</p>' : ''}
+      <div class="btns"><button class="btn light" id="lkpin">${ic('lock')}Change PIN</button><button class="btn light" id="lknow">${ic('lock')}Lock now</button></div></div>
     <div class="card"><h2>${ic('star')}Billora app</h2><div class="btns"><button class="btn light" id="rate">${ic('star')}Rate Billora</button><button class="btn light updchk${updReady() ? ' has' : ''}" id="updchk">${ic('refresh')}Check for update<i class="rdot" aria-label="New version"></i></button></div></div>
     ${creditHtml()}<p class="small muted" style="text-align:center;margin:0">Version ${APP_VERSION}</p>`;
+  $('#lkpin').onclick = () => lockShow('setup');
+  $('#lknow').onclick = () => lockShow('unlock');
+  if ($('#lkbio')) $('#lkbio').onchange = e => { const L = lockGet(); if (L) { L.bio = e.target.checked; store.set('lock', L); toast(L.bio ? 'Fingerprint on' : 'Fingerprint off — PIN only'); } };
   $('#rate').onclick = reviewSheet;
   $('#updchk').onclick = () => checkUpdate(true);
   main.querySelectorAll('[data-web]').forEach(b => b.onclick = () => window.open(s.base + b.dataset.web, '_system'));   // the phone's browser
@@ -3541,6 +3549,7 @@ function route() {
   const [name, a, b] = h.replace(/^#\/?/, '').split('/');
   if (name === 'register') { stack = ['#/login', '#/register']; backing = false; return routes.register(); }
   if (!S() || !S().token) { if (name !== 'login') { location.hash = '#/login'; return; } stack = ['#/login']; backing = false; return routes.login(); }
+  if (!lockGet() && !document.getElementById('lockScr')) lockShow('setup');   // app 1.29: signed in → the app needs its PIN
   if (backing) backing = false;
   else if (name === 'home' || !routes[name]) stack = ['#/home'];
   else if (ROOT_TABS.includes(name)) stack = ['#/home', h];
@@ -3885,6 +3894,7 @@ function filterSheet() {
 
 /** Called by the Android back button. true = handled here; false = leave the app. */
 window.appBack = function () {
+  if (document.getElementById('lockScr')) return false;   // app 1.29: locked — back leaves the app
   if ($('#vmode') && window.voiceClose) { window.voiceClose(); return true; }   // the voice screen closes first
   if (!$('#sheet').hidden) { closeSheet(); return true; }
   if (leaveGuard && !leaveGuard()) return true;
@@ -3901,11 +3911,84 @@ document.addEventListener('click', e => {
   const a = e.target.closest('a[target=_blank]');
   if (a) { e.preventDefault(); window.open(a.href, '_system'); }
 });
+// ---- app 1.29: app lock — fingerprint (the phone's own sheet) and a 4-digit PIN. Shown when the app opens and after
+// LOCK_AFTER_MIN minutes in the background. The PIN is kept only as a salted SHA-256 on this phone. Forgot it → sign in again.
+const LOCK_AFTER_MIN = 2, PIN_LEN = 4, PIN_TRIES = 5;
+const lockGet = () => store.get('lock', null);   // {salt, hash, bio}
+const bioState = () => { try { return window.BilloraNative && window.BilloraNative.bioState ? window.BilloraNative.bioState() : 'none'; } catch (e) { return 'none'; } };
+async function pinHash(pin, salt) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + ':' + pin));
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+let lockHiddenAt = 0;
+function lockShow(mode) {   // mode: unlock | setup
+  if (!shops.some(x => x.token) || document.getElementById('lockScr')) return;
+  const s = S() && S().token ? S() : shops.find(x => x.token), u = (s && s.user) || {}, name = u.name || u.username || '';
+  const L = lockGet(), bio = mode === 'unlock' && L && L.bio && bioState() === 'ready';
+  let pin = '', first = '', busyNow = false;
+  const el = document.createElement('div');
+  el.id = 'lockScr'; el.className = 'lock';
+  const av = u.photo && /^data:image\//.test(u.photo) ? `<img src="${u.photo}" alt="">` : `<span>${esc((name.trim().charAt(0) || '?').toUpperCase())}</span>`;
+  el.innerHTML = `<div class="lk-top"><div class="lk-av">${av}</div>
+      <h2>${mode === 'setup' ? 'Set your app PIN' : 'Welcome, ' + esc(name.split(' ')[0] || name)}</h2>
+      <p class="lk-sub">${mode === 'setup' ? 'Choose 4 numbers. You will use them (or your fingerprint) to open Billora.' : esc(s && s.shop ? s.shop.name : '')}</p></div>
+    ${bio ? `<button class="lk-bio" id="lkBio" aria-label="Unlock with fingerprint">${ic('finger')}<span>Touch the sensor</span></button>` : ''}
+    <div class="lk-dots">${'<i></i>'.repeat(PIN_LEN)}</div><div class="lk-msg" id="lkMsg">${mode === 'setup' ? '' : bio ? 'or enter your PIN' : 'Enter your PIN'}</div>
+    <div class="lk-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-n="${n}">${n}</button>`).join('')}
+      ${bio ? `<button data-bio="1" aria-label="Fingerprint">${ic('finger')}</button>` : '<span></span>'}<button data-n="0">0</button><button data-del="1" aria-label="Delete">⌫</button></div>
+    ${mode === 'unlock' ? '<button class="lk-forgot" id="lkForgot">Forgot PIN? Sign in again</button>' : ''}`;
+  document.body.appendChild(el);
+  document.body.classList.add('locked');
+  const dots = el.querySelectorAll('.lk-dots i'), msg = el.querySelector('#lkMsg');
+  const paint = () => dots.forEach((d, i) => d.classList.toggle('on', i < pin.length));
+  const shake = t => { msg.textContent = t; el.querySelector('.lk-dots').classList.remove('bad'); void el.offsetWidth; el.querySelector('.lk-dots').classList.add('bad'); };
+  const open = () => { el.remove(); document.body.classList.remove('locked'); window.bioResult = null; store.set('lockTries', 0); };
+  const askBio = () => { if (!bio) return; window.bioResult = r => { if (r && r.ok) open(); }; try { window.BilloraNative.bioAsk('Unlock Billora', name ? 'Welcome, ' + name : ''); } catch (e) { /* PIN still works */ } };
+  const done = async () => {
+    if (busyNow) return; busyNow = true;
+    try {
+      if (mode === 'setup') {
+        if (!first) { first = pin; pin = ''; paint(); msg.textContent = 'Enter the same 4 numbers again'; return; }
+        if (pin !== first) { first = ''; pin = ''; paint(); shake('They did not match — choose your PIN again'); return; }
+        const salt = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('');
+        const keepBio = L ? L.bio : bioState() === 'ready';   // fingerprint on by default when the phone has one
+        store.set('lock', { salt, hash: await pinHash(pin, salt), bio: keepBio });
+        open(); toast(keepBio ? 'App lock on — fingerprint or PIN' : 'App lock on — PIN');
+        return;
+      }
+      if (L && await pinHash(pin, L.salt) === L.hash) return open();
+      const n = (+store.get('lockTries', 0) || 0) + 1; store.set('lockTries', n);
+      pin = ''; paint();
+      if (n >= PIN_TRIES) return forgot(true);
+      shake('Wrong PIN — ' + (PIN_TRIES - n) + ' tr' + (PIN_TRIES - n === 1 ? 'y' : 'ies') + ' left');
+    } finally { busyNow = false; }
+  };
+  const forgot = async force => {
+    if (!force && !confirm('Sign in again with your username and password? This phone forgets the PIN and signs out of its shops.')) return;
+    for (const x of shops) if (x.token) { try { await call(x.base, 'logout', {}, x.token); } catch (e) { /* offline: signed out here anyway */ } x.token = ''; }
+    store.set('lock', null); store.set('lockTries', 0); cur = 0; saveShops();
+    el.remove(); document.body.classList.remove('locked');
+    if (force) toast('Too many wrong PINs — sign in with your password');
+    location.hash = '#/login'; route();
+  };
+  el.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { if (pin.length < PIN_LEN) { pin += b.dataset.n; paint(); if (pin.length === PIN_LEN) setTimeout(done, 120); } });
+  el.querySelector('[data-del]').onclick = () => { pin = pin.slice(0, -1); paint(); };
+  el.querySelectorAll('[data-bio]').forEach(b => b.onclick = askBio);
+  if (el.querySelector('#lkBio')) el.querySelector('#lkBio').onclick = askBio;
+  if (el.querySelector('#lkForgot')) el.querySelector('#lkForgot').onclick = () => forgot(false);
+  if (bio) setTimeout(askBio, 350);   // the fingerprint sheet comes up by itself
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { lockHiddenAt = Date.now(); return; }
+  if (lockHiddenAt && lockGet() && Date.now() - lockHiddenAt > LOCK_AFTER_MIN * 60000) lockShow('unlock');
+  lockHiddenAt = 0;
+});
 addEventListener('hashchange', route);
 applyLook();
 // opened by tapping the morning notification: that shop's Reminders
 try { const o = nativeHas('takeOpen') ? window.BilloraNative.takeOpen() : ''; if (o) { const j = JSON.parse(o), i = shops.findIndex(x => x.base === j.base && x.token); if (i >= 0) { cur = i; store.set('cur', cur); } location.hash = j.open || '#/reminders'; } } catch (e) { /* normal start */ }
 if (regPending() && !/^#\/register/.test(location.hash)) location.hash = '#/register';   // a registration waits for its code
+if (lockGet() && shops.some(x => x.token)) lockShow('unlock');   // app 1.29: fingerprint / PIN first
 route();
 if (S() && S().token) refreshMe();
 syncBrief();   // keeps the native alarm in step (also after an update of the app)

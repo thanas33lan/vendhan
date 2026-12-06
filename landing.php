@@ -510,7 +510,7 @@ $ld = ['@context' => 'https://schema.org', '@graph' => [
   const io = new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { x.target.classList.add('in'); io.unobserve(x.target); } }), { rootMargin: '0px 0px -8% 0px' });
   els.forEach(e => io.observe(e));
 })();
-/* reviews from the Billora app, shown only after the owner approved them: the shop's logo (else the first letter), name,
+/* reviews from the Billora app, shown only after the owner approved them: the writer's photo, else the shop's logo, else the first letter; name,
    shop · town, the words and the stars. Each review once, standing still; more than 3 → ‹ › move one review left / right */
 (() => {
   const sec = document.getElementById('reviews');
@@ -518,7 +518,8 @@ $ld = ['@context' => 'https://schema.org', '@graph' => [
     const list = (j && j.reviews) || []; if (!list.length) return;
     const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const hue = s => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 210);
-    const pic = (r, n) => /^https:\/\//.test(r.logo || '') ? `<span class="rvav logo"><img src="${esc(r.logo)}" alt="${esc(r.shop || n)}" loading="lazy"></span>`
+    const pic = (r, n) => /^https:\/\//.test(r.photo || '') ? `<span class="rvav photo"><img src="${esc(r.photo)}" alt="${esc(n)}" loading="lazy"></span>`
+      : /^https:\/\//.test(r.logo || '') ? `<span class="rvav logo"><img src="${esc(r.logo)}" alt="${esc(r.shop || n)}" loading="lazy"></span>`
       : `<span class="rvav" style="background:linear-gradient(135deg,hsl(${hue(n)} 75% 55%),hsl(${(hue(n) + 40) % 360} 70% 42%))">${esc(n.trim().charAt(0).toUpperCase())}</span>`;
     const card = r => { const n = r.name || 'Billora user';
       return `<figure class="rv">${pic(r, n)}<b>${esc(n)}</b><small>${esc([r.shop, r.city].filter(Boolean).join(' · '))}</small>

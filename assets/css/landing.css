@@ -353,6 +353,8 @@ details.mine { border-style: dashed; border-color: #f3c95a; background: #fffcf3;
   box-shadow: 0 10px 24px rgba(11,29,81,.15); border: 4px solid #fff; margin-bottom: 18px; overflow: hidden; }
 .rvav.logo { background: #fff; }
 .rvav.logo img { width: 100%; height: 100%; object-fit: contain; padding: 12px; }
+.rvav.photo { background: #e8effe; }
+.rvav.photo img { width: 100%; height: 100%; object-fit: cover; }
 .rv b { display: block; color: #374151; font-size: 20px; font-weight: 600; }
 .rv small { color: #4b5563; font-size: 15px; margin-top: 8px; }
 .rv p { margin: 18px 0 14px; color: #6b7280; font-size: 15.5px; line-height: 1.7; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }

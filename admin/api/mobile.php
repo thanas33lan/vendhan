@@ -173,13 +173,15 @@ function shop_info(): array
 
 function session_info(array $u): array
 {
+    require_once APP_ROOT . '/includes/owner_messages.php';   // user_photo_data_url (V056)
     $s = licence_state();
     $perms = [];
     foreach (MOBILE_PERMS as $p) $perms[$p] = can($p);
     return [
         'ok'      => true,
         'shop'    => shop_info(),
-        'user'    => ['name' => $u['name'], 'username' => $u['username'], 'role' => $u['role']],
+        'user'    => ['name' => $u['name'], 'username' => $u['username'], 'role' => $u['role'],
+                      'photo' => user_photo_data_url((int) $u['id'])],   // V056: the app's lock screen
         'edition' => ['code' => $s['edition'], 'label' => edition_label(), 'demo_left' => $s['edition'] === 'demo' ? $s['left'] : null,
                       'trial_days_left' => $s['status'] === 'demo' && isset($s['left_days']) ? $s['left_days'] : null],
         'themes'  => edition_has('themes'),
@@ -1396,7 +1398,8 @@ try {
 
     case 'review_send':   // "Rate Billora": stars + comment → the software provider (shown on the website only after approval)
         require_once APP_ROOT . '/includes/owner_messages.php';
-        [$ok, $msg] = review_send((int) in('rating'), (string) in('comment'), (string) ($U['name'] ?: $U['username']), (string) in('city'), (string) in('version'));
+        [$ok, $msg] = review_send((int) in('rating'), (string) in('comment'), (string) ($U['name'] ?: $U['username']), (string) in('city'), (string) in('version'),
+                                  user_photo_bytes((int) $U['id']));
         if (!$ok) fail($msg);
         out(['ok' => true, 'say' => $msg]);
 

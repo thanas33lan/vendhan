@@ -22,7 +22,8 @@ CREATE TABLE IF NOT EXISTS users (
   role          VARCHAR(40) NOT NULL DEFAULT 'staff',     -- roles.slug
   party_scope   TINYINT(1) NOT NULL DEFAULT 0,            -- V047: 1 = sees only its own customers / suppliers (user_parties)
   active        TINYINT(1) NOT NULL DEFAULT 1,
-  created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+  created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  photo         MEDIUMBLOB DEFAULT NULL                    -- V056: small photo (Settings → Users; app lock screen, reviews)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- V047: customers / suppliers a login with party_scope = 1 may see (includes/party_scope.php)
@@ -1344,6 +1345,7 @@ CREATE TABLE IF NOT EXISTS app_reviews (
   comment      TEXT,
   app_version  VARCHAR(20) DEFAULT NULL,
   shop_logo    MEDIUMBLOB DEFAULT NULL,                   -- V055: small copy of the shop's logo (testimonials.php?logo=<id>)
+  user_photo   MEDIUMBLOB DEFAULT NULL,                   -- V056: the writer's photo (testimonials.php?logo=p<id>), shown before the logo
   status       VARCHAR(10) NOT NULL DEFAULT 'pending',   -- pending | approved | hidden
   created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   decided_at   DATETIME DEFAULT NULL,

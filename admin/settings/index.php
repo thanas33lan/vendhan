@@ -3,6 +3,7 @@ $PAGE_TITLE = 'Settings';
 $NAV = 'settings';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/login_directory.php';   // users' sign-in email (V046)
+require_once __DIR__ . '/../../includes/owner_messages.php';    // users' photos (V056): users_photo_ready, review_logo_thumb
 // page: privilege settings.view (checked by header.php); each tab / action has its own privilege
 const SETTINGS_TABS = ['tc' => 'settings.company', 'tm' => 'settings.messages', 'tcat' => 'settings.categories', 'tl' => 'settings.language', 'tu' => 'settings.users'];
 
@@ -190,6 +191,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             q("UPDATE users SET role = ? WHERE id = ?", [$role, (int) post('id')]);
             flash('Role changed.');
         } else flash('You cannot change your own role.', 'danger');
+    } elseif (($act === 'user_photo' || $act === 'user_photo_del') && users_photo_ready()) {   // V056: the login's photo (app lock screen, reviews)
+        $id = (int) post('id');
+        if ($act === 'user_photo_del') { q("UPDATE users SET photo = NULL WHERE id = ?", [$id]); flash('Photo removed.'); }
+        else {
+            $f = $_FILES['photo'] ?? null;
+            $small = ($f && ($f['error'] ?? 1) === UPLOAD_ERR_OK && is_uploaded_file($f['tmp_name']) && filesize($f['tmp_name']) <= 15 * 1048576)
+                ? review_logo_thumb((string) file_get_contents($f['tmp_name']), 256) : null;
+            if ($small === null) flash('Choose a photo (JPG, PNG or WebP).', 'danger');
+            else { q("UPDATE users SET photo = ? WHERE id = ?", [$small, $id]); flash('Photo saved — it shows on the app\'s lock screen and on this login\'s reviews.'); }
+        }
     } elseif ($act === 'user_pw') {
         if (strlen(post('password')) >= 4) {
             q("UPDATE users SET password_hash = ? WHERE id = ?", [password_hash(post('password'), PASSWORD_DEFAULT), (int) post('id')]);
@@ -493,7 +504,14 @@ $roleName = array_column($roles, 'name', 'slug');
         <tbody>
         <?php foreach ($users as $u): ?>
           <tr>
-            <td><?= e($u['name']) ?></td><td><?= e($u['username']) ?>
+            <td class="text-nowrap"><?php if (users_photo_ready()): /* V056: photo — tap it to choose a new one */ ?>
+              <form method="post" enctype="multipart/form-data" class="d-inline-block align-middle me-1 m-0"><?= csrf_field() ?><input type="hidden" name="action" value="user_photo"><input type="hidden" name="id" value="<?= $u['id'] ?>">
+                <label class="user-pic" title="<?= !empty($u['photo']) ? 'Change the photo' : 'Add a photo' ?>">
+                  <?php if (!empty($u['photo'])): ?><img src="<?= e(url('admin/settings/user_photo.php')) ?>?id=<?= $u['id'] ?>&v=<?= substr(md5((string) $u['photo']), 0, 8) ?>" alt=""><?php else: ?><span><?= e(mb_strtoupper(mb_substr(trim((string) $u['name']) ?: '?', 0, 1))) ?></span><i class="bi bi-camera-fill"></i><?php endif; ?>
+                  <input type="file" name="photo" accept="image/*" hidden onchange="this.form.submit()"></label></form><?php endif; ?>
+              <?= e($u['name']) ?>
+              <?php if (users_photo_ready() && !empty($u['photo'])): ?><form method="post" class="d-inline m-0"><?= csrf_field() ?><input type="hidden" name="action" value="user_photo_del"><input type="hidden" name="id" value="<?= $u['id'] ?>"><button class="btn btn-link btn-sm p-0 ms-1 text-muted small" title="Remove the photo" onclick="return confirm('Remove this photo?')"><i class="bi bi-x-circle"></i></button></form><?php endif; ?>
+            </td><td><?= e($u['username']) ?>
               <?php if (users_email_ready()): ?><br><a href="#" class="small <?= $u['email'] ? '' : 'text-muted' ?>" data-bs-toggle="collapse" data-bs-target="#em<?= $u['id'] ?>" title="Sign in with this email"><i class="bi bi-envelope"></i> <?= $u['email'] ? e($u['email']) : 'add email' ?></a>
               <form method="post" class="collapse mt-1" id="em<?= $u['id'] ?>"><?= csrf_field() ?><input type="hidden" name="action" value="user_email"><input type="hidden" name="id" value="<?= $u['id'] ?>">
                 <div class="input-group input-group-sm"><input class="form-control" type="email" name="email" value="<?= e($u['email'] ?? '') ?>" placeholder="name@example.com"><button class="btn btn-primary">Save</button></div>

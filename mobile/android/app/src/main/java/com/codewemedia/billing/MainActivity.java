@@ -2,6 +2,8 @@ package com.codewemedia.billing;
 
 import android.Manifest;
 import android.app.DownloadManager;
+import androidx.biometric.BiometricManager;
+import androidx.biometric.BiometricPrompt;
 import android.os.Environment;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -53,6 +55,7 @@ import org.json.JSONObject;
  *   through window.voiceEvent({type: level|partial|final|error|end, …}) — "level" (0–1) drives the animated screen.
  *   speak(text, lang) / stopSpeaking(): the phone's text-to-speech; window.voiceEvent({type:"spoken"}) when it is done.
  *   setSpeechRate(rate) (app 1.19): how fast it talks (default 0.85, a little slower than normal).
+ * - App 1.29: bioState() / bioAsk(title, sub) — the app lock's fingerprint (PIN is checked in www/app.js).
  * - App 1.28: pushToken() = this phone's Firebase address (PushService); a message arriving while the app is open calls
  *   window.pushArrived(). App updates (1.28.5): installUpdate() downloads the new version and opens Android's install screen (REQUEST_INSTALL_PACKAGES back, owner's choice);
  *   downloadUpdate() (1.28.4) is kept as a fallback. Earlier note: this app did NOT
@@ -175,6 +178,41 @@ public class MainActivity extends BridgeActivity {
     }
 
     private class NativeShare {
+        /** App 1.29: app lock. "ready" = a fingerprint / face can unlock; "none_enrolled" = the phone has none set up; "none" = no sensor. */
+        @JavascriptInterface
+        public String bioState() {
+            try {
+                int r = BiometricManager.from(MainActivity.this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK);
+                if (r == BiometricManager.BIOMETRIC_SUCCESS) return "ready";
+                if (r == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED) return "none_enrolled";
+            } catch (Throwable ignored) { }
+            return "none";
+        }
+
+        /** Shows the phone's fingerprint sheet; the answer comes back through window.bioResult({ok, code, msg}). */
+        @JavascriptInterface
+        public void bioAsk(String title, String sub) {
+            runOnUiThread(() -> {
+                try {
+                    BiometricPrompt p = new BiometricPrompt(MainActivity.this, ContextCompat.getMainExecutor(MainActivity.this),
+                        new BiometricPrompt.AuthenticationCallback() {
+                            @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) { js("window.bioResult&&window.bioResult({ok:true})"); }
+                            @Override public void onAuthenticationError(int code, CharSequence msg) {
+                                js("window.bioResult&&window.bioResult({ok:false,code:" + code + ",msg:" + JSONObject.quote(String.valueOf(msg)) + "})");
+                            }
+                        });
+                    p.authenticate(new BiometricPrompt.PromptInfo.Builder()
+                        .setTitle(title == null || title.isEmpty() ? "Unlock Billora" : title)
+                        .setSubtitle(sub == null ? "" : sub)
+                        .setNegativeButtonText("Use PIN")
+                        .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+                        .build());
+                } catch (Throwable e) {
+                    js("window.bioResult&&window.bioResult({ok:false,code:-1,msg:" + JSONObject.quote(String.valueOf(e.getMessage())) + "})");
+                }
+            });
+        }
+
         /** App 1.28.5 (owner's choice): the app downloads its new version itself and opens Android's install screen. */
         @JavascriptInterface
         public boolean canInstallApps() { return installAllowed(); }

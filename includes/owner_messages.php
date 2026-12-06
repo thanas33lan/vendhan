@@ -92,16 +92,18 @@ function owner_sync_maybe(): void
 }
 
 /** The app's review → the provider (or stored here on the licence server). [ok, message] */
-function review_send(int $rating, string $comment, string $name, string $city, string $version): array
+function review_send(int $rating, string $comment, string $name, string $city, string $version, ?string $photo = null): array
 {
     if ($rating < 1 || $rating > 5) return [false, 'Choose 1 to 5 stars.'];
     $comment = mb_substr(trim($comment), 0, 1000);
     $f = ['rating' => $rating, 'comment' => $comment, 'name' => mb_substr(trim($name), 0, 100), 'city' => mb_substr(trim($city), 0, 80), 'ver' => mb_substr($version, 0, 20)];
+    if ($photo !== null) $f['photo'] = $photo;   // V056: the writer's own photo (Settings → Users), shown before the shop's logo
     if (licence_is_server()) { review_store(null, company_name(), $f); return [true, 'Thank you!']; }
     $u = support_api_url();
     if ($u === '') return [false, 'Reviews are not set up on this copy.'];
     $logo = review_own_logo();   // V055: a small copy of this shop's logo goes with the review
     if ($logo !== null) $f['logo'] = base64_encode($logo);
+    if (isset($f['photo'])) $f['photo'] = base64_encode($f['photo']);
     $r = licence_server_call($u, ['action' => 'review'] + $f + support_auth_fields(), 15);
     return !empty($r['ok']) ? [true, 'Thank you!'] : [false, (string) ($r['error'] ?? 'Could not send the review. Try again later.')];
 }
@@ -354,8 +356,11 @@ function review_server_take(array $req): array
     $logo = null;   // the shop's logo, made small again here (only a real picture is kept)
     $raw = isset($req['logo']) && strlen((string) $req['logo']) < 400000 ? base64_decode((string) $req['logo'], true) : false;
     if ($raw !== false && $raw !== '') $logo = review_logo_thumb($raw);
+    $photo = null;   // V056: the writer's photo, made small again here
+    $raw = isset($req['photo']) && strlen((string) $req['photo']) < 400000 ? base64_decode((string) $req['photo'], true) : false;
+    if ($raw !== false && $raw !== '') $photo = review_logo_thumb($raw, 256);
     review_store((int) $t['id'], (string) ($t['company'] ?? ''), ['rating' => $rating, 'comment' => (string) ($req['comment'] ?? ''),
-        'name' => (string) ($req['name'] ?? ''), 'city' => (string) ($req['city'] ?? ''), 'ver' => (string) ($req['ver'] ?? ''), 'logo' => $logo]);
+        'name' => (string) ($req['name'] ?? ''), 'city' => (string) ($req['city'] ?? ''), 'ver' => (string) ($req['ver'] ?? ''), 'logo' => $logo, 'photo' => $photo]);
     return ['ok' => true];
 }
 
@@ -366,7 +371,41 @@ function review_store(?int $threadId, string $shop, array $f): int
         'rating' => max(1, min(5, (int) $f['rating'])), 'comment' => mb_substr(trim((string) $f['comment']), 0, 1000) ?: null,
         'app_version' => mb_substr((string) $f['ver'], 0, 20) ?: null];
     if (!empty($f['logo']) && reviews_logo_ready()) $row['shop_logo'] = $f['logo'];
+    if (!empty($f['photo']) && reviews_photo_ready()) $row['user_photo'] = $f['photo'];
     return (int) insert('app_reviews', $row);
+}
+
+/** V056 applied (app_reviews.user_photo)? */
+function reviews_photo_ready(): bool
+{
+    static $ok = null;
+    if ($ok === null) { try { $ok = (bool) all("SHOW COLUMNS FROM app_reviews LIKE 'user_photo'"); } catch (Throwable $e) { $ok = false; } }
+    return $ok;
+}
+
+/** V056 applied (users.photo)? Per company on a multi-company copy. */
+function users_photo_ready(): bool
+{
+    static $ok = [];
+    $k = function_exists('tenant_prefix') ? tenant_prefix() : '';
+    if (!isset($ok[$k])) { try { $ok[$k] = (bool) all("SHOW COLUMNS FROM users LIKE 'photo'"); } catch (Throwable $e) { $ok[$k] = false; } }
+    return $ok[$k];
+}
+
+/** A login's photo (small WebP/PNG bytes) or null. */
+function user_photo_bytes(int $userId): ?string
+{
+    if (!users_photo_ready()) return null;
+    $b = scalar("SELECT photo FROM users WHERE id = ?", [$userId]);
+    return $b ? (string) $b : null;
+}
+
+/** The photo as a data: address for the app (lock screen), or null. */
+function user_photo_data_url(int $userId): ?string
+{
+    $b = user_photo_bytes($userId);
+    if ($b === null) return null;
+    return 'data:' . (str_starts_with($b, "\x89PNG") ? 'image/png' : 'image/webp') . ';base64,' . base64_encode($b);
 }
 
 /** V055 applied (app_reviews.shop_logo)? Code runs before the migration too. */
@@ -409,7 +448,8 @@ function review_own_logo(): ?string
 }
 
 /** Approved reviews for the website (newest first). logo: a small copy of the shop's logo served from here
- *  (testimonials.php?logo=<id>, or ?logo=self for this site's own shop), with a version so browsers keep it; null = none. */
+ *  (testimonials.php?logo=<id>, or ?logo=self for this site's own shop), with a version so browsers keep it; null = none.
+ *  photo (V056): the writer's own photo (?logo=p<id>) — the websites show it before the logo. */
 function reviews_public(int $limit = 30): array
 {
     if (!owner_ready()) return [];
@@ -417,18 +457,32 @@ function reviews_public(int $limit = 30): array
     $own = null;
     $rel = (string) setting('company_logo', '');
     if ($rel !== '' && is_file($abs = APP_ROOT . '/' . ltrim($rel, '/'))) $own = $base . 'self&v=' . filemtime($abs);
-    $lv = reviews_logo_ready() ? "IF(shop_logo IS NULL, NULL, LEFT(MD5(shop_logo), 10))" : 'NULL';
-    $rows = all("SELECT id, thread_id, rating, comment, user_name, shop, city, created_at, $lv logo_v FROM app_reviews
-                 WHERE status = 'approved' AND comment IS NOT NULL ORDER BY decided_at DESC, id DESC LIMIT " . max(1, min(100, $limit)));
+    $lv = reviews_logo_ready() ? "IF(r.shop_logo IS NULL, NULL, LEFT(MD5(r.shop_logo), 10))" : 'NULL';
+    // V056: the writer's photo — kept with the review, or (this site's own shop) the photo its login has now
+    $pv = reviews_photo_ready() ? "IF(r.user_photo IS NULL, NULL, LEFT(MD5(r.user_photo), 10))" : 'NULL';
+    $own_pv = users_photo_ready() ? "(SELECT LEFT(MD5(u.photo), 10) FROM users u WHERE r.thread_id IS NULL AND u.photo IS NOT NULL AND u.name = r.user_name ORDER BY u.id LIMIT 1)" : 'NULL';
+    $rows = all("SELECT r.id, r.thread_id, r.rating, r.comment, r.user_name, r.shop, r.city, r.created_at, $lv logo_v, COALESCE($pv, $own_pv) photo_v FROM app_reviews r
+                 WHERE r.status = 'approved' AND r.comment IS NOT NULL ORDER BY r.decided_at DESC, r.id DESC LIMIT " . max(1, min(100, $limit)));
     return array_map(fn($r) => ['rating' => (int) $r['rating'], 'comment' => (string) $r['comment'], 'name' => (string) ($r['user_name'] ?? ''),
                                 'shop' => (string) ($r['shop'] ?? ''), 'city' => (string) ($r['city'] ?? ''), 'date' => substr((string) $r['created_at'], 0, 10),
-                                'logo' => $r['logo_v'] ? $base . (int) $r['id'] . '&v=' . $r['logo_v'] : ($r['thread_id'] === null ? $own : null)], $rows);
+                                'logo' => $r['logo_v'] ? $base . (int) $r['id'] . '&v=' . $r['logo_v'] : ($r['thread_id'] === null ? $own : null),
+                                'photo' => $r['photo_v'] ? $base . 'p' . (int) $r['id'] . '&v=' . $r['photo_v'] : null], $rows);
 }
 
 /** testimonials.php?logo=<id|self>: the picture bytes, or null. Only approved reviews' logos are given out. */
 function review_logo_bytes(string $which): ?string
 {
     if ($which === 'self') return review_own_logo();
+    if (preg_match('/^p(\d+)$/', $which, $m)) {   // V056: the writer's photo
+        $r = one("SELECT id, thread_id, user_name" . (reviews_photo_ready() ? ', user_photo' : '') . " FROM app_reviews WHERE id = ? AND status = 'approved'", [(int) $m[1]]);
+        if (!$r) return null;
+        if (!empty($r['user_photo'])) return (string) $r['user_photo'];
+        if ($r['thread_id'] === null && users_photo_ready()) {
+            $b = scalar("SELECT photo FROM users WHERE photo IS NOT NULL AND name = ? ORDER BY id LIMIT 1", [(string) $r['user_name']]);
+            return $b ? (string) $b : null;
+        }
+        return null;
+    }
     if (!ctype_digit($which) || !reviews_logo_ready()) return null;
     $b = scalar("SELECT shop_logo FROM app_reviews WHERE id = ? AND status = 'approved'", [(int) $which]);
     return $b ? (string) $b : null;

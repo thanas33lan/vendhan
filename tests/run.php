@@ -1178,6 +1178,27 @@ test("a shop's logo comes with its review: kept small, given out only once appro
     ok(str_contains((string) $mine[0]['logo'], 'testimonials.php?logo=' . $id . '&v='), 'the website gets the logo address');
     eq(review_logo_bytes('1 OR 1=1'), null);
 });
+test("a login's photo (Settings → Users) goes on its reviews before the logo, and to the app's lock screen", function () {
+    $im = imagecreatetruecolor(600, 600); imagefill($im, 0, 0, imagecolorallocate($im, 240, 160, 20));
+    ob_start(); imagepng($im); $png = ob_get_clean();
+    $small = review_logo_thumb($png, 256);
+    $uid = insert('users', ['name' => 'Photo Person', 'username' => 'photo_person', 'password_hash' => 'x', 'role' => 'staff']);
+    eq(user_photo_data_url($uid), null);
+    q("UPDATE users SET photo = ? WHERE id = ?", [$small, $uid]);
+    ok(str_starts_with((string) user_photo_data_url($uid), 'data:image/'), 'the app gets the photo');
+    // a review sent from another shop with the writer's photo
+    $id = review_store(9, 'Photo shop', ['name' => 'Photo Person', 'city' => '', 'rating' => 5, 'comment' => 'Super', 'ver' => '1.29.0', 'photo' => $small]);
+    q("UPDATE app_reviews SET status = 'approved', decided_at = NOW() WHERE id = ?", [$id]);
+    $r = array_values(array_filter(reviews_public(), fn($x) => $x['shop'] === 'Photo shop'))[0];
+    ok(str_contains((string) $r['photo'], 'testimonials.php?logo=p' . $id . '&v='), 'the website gets the photo address');
+    eq(review_logo_bytes('p' . $id), $small);
+    // this site's own shop: an older review picks up the photo its login has now (matched by name)
+    $own = review_store(null, 'Own shop', ['name' => 'Photo Person', 'city' => '', 'rating' => 5, 'comment' => 'Own', 'ver' => '1.29.0']);
+    q("UPDATE app_reviews SET status = 'approved', decided_at = NOW() WHERE id = ?", [$own]);
+    $r = array_values(array_filter(reviews_public(), fn($x) => $x['shop'] === 'Own shop'))[0];
+    ok($r['photo'] !== null, 'own review shows the login photo');
+    eq(review_logo_bytes('p' . $own), $small);
+});
 test('voice on Purchases: stock questions are asked to open Stock; on Home it answers as before', function () {
     $r = voice_resolve_screen(['intent' => 'question', 'question' => 'stock', 'subject' => 'oil'], false, 'purchases', 'stock of oil');
     eq($r['do'], 'elsewhere'); eq($r['page'], 'items');
