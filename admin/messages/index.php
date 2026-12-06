@@ -71,6 +71,9 @@ $when = fn(string $t) => date('d-M-y h:i A', strtotime($t));
     <h5 class="mt-2 mb-1"><?= e($msg['title'] ?: ($msg['kind'] === 'update' ? 'App update' : 'Message')) ?></h5>
     <div class="small text-muted mb-3">From <?= e($msg['from']) ?> · <?= e($when($msg['at'])) ?></div>
     <?php if ($msg['body'] !== ''): ?><div class="msg-body mb-3"><?= e($msg['body']) ?></div><?php endif; ?>
+    <?php if ($msg['kind'] === 'update'): /* an app update notice: the one download place (the app's own Update button does the same) */ ?>
+      <a class="btn btn-primary mb-3" href="<?= e(app_apk_url() ?? 'https://codewemedia.com/downloads/billora') ?>" target="_blank" rel="noopener"><i class="bi bi-android2"></i> Download the new app</a>
+    <?php endif; ?>
     <?php if ($msg['file']): $fu = url('admin/messages/file.php?id=' . $msg['id']); ?>
       <?php if ($msg['file']['image']): ?><a href="<?= e($fu) ?>" target="_blank"><img class="msg-photo" src="<?= e($fu) ?>" alt="Photo"></a>
       <div class="mt-2"><a class="btn btn-sm btn-outline-secondary" href="<?= e($fu . '&dl=1') ?>"><i class="bi bi-download"></i> Save photo</a></div>
