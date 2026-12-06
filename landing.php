@@ -521,6 +521,7 @@ $ld = ['@context' => 'https://schema.org', '@graph' => [
     const row = document.getElementById('rvRow'); row.innerHTML = set + set; row.style.setProperty('--t', Math.max(30, list.length * 9) + 's');
     if (j.average) document.getElementById('rvAvg').textContent = '★ ' + j.average + ' out of 5 from ' + j.count + ' review' + (j.count === 1 ? '' : 's');
     sec.hidden = false;
+    if (location.hash === '#reviews') sec.scrollIntoView();   // the owner's "See on the website" link (the section shows only after loading)
   }).catch(() => {});
 })();
 </script>

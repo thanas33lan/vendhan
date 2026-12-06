@@ -30,7 +30,7 @@ $avg = one("SELECT COUNT(*) n, AVG(rating) a FROM app_reviews");
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <h4 class="mb-0"><i class="bi bi-star-half"></i> App Reviews <span class="text-muted fs-6">· <?= (int) $avg['n'] ?> in all<?= $avg['n'] ? ' · average ' . number_format((float) $avg['a'], 1) . ' ★' : '' ?></span></h4>
-  <a class="btn btn-outline-secondary btn-sm" href="<?= url('testimonials.php') ?>" target="_blank"><i class="bi bi-box-arrow-up-right"></i> Reviews page</a>
+  <a class="btn btn-outline-secondary btn-sm" href="https://codewemedia.com/billora/#reviews" target="_blank"><i class="bi bi-box-arrow-up-right"></i> See on the website</a>
 </div>
 <ul class="nav nav-tabs mb-3">
   <?php foreach (['pending' => 'Waiting', 'approved' => 'On the website', 'hidden' => 'Hidden'] as $k => $l): ?>
