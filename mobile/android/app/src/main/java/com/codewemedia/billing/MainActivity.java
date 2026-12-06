@@ -1,6 +1,8 @@
 package com.codewemedia.billing;
 
 import android.Manifest;
+import android.app.DownloadManager;
+import android.os.Environment;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -52,7 +54,7 @@ import org.json.JSONObject;
  *   speak(text, lang) / stopSpeaking(): the phone's text-to-speech; window.voiceEvent({type:"spoken"}) when it is done.
  *   setSpeechRate(rate) (app 1.19): how fast it talks (default 0.85, a little slower than normal).
  * - App 1.28: pushToken() = this phone's Firebase address (PushService); a message arriving while the app is open calls
- *   window.pushArrived(). App updates (1.28.1): the phone's browser downloads the new version — this app does NOT
+ *   window.pushArrived(). App updates (1.28.4): downloadUpdate() — the phone's download service fetches it, the Downloads list opens to install; this app does NOT
  *   install apps itself (no REQUEST_INSTALL_PACKAGES: Play Protect blocked 1.28.0 as "harmful" because of it).
  */
 public class MainActivity extends BridgeActivity {
@@ -133,7 +135,52 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
+    /** App 1.28.4: the new version is downloaded by the phone's download service (progress shown in the app, no browser).
+     *  When it is done the Downloads list opens: tapping the file there installs it. The app still never installs apps itself. */
+    private void watchUpdate(DownloadManager dm, long id) {
+        int last = -1;
+        for (int n = 0; n < 3600; n++) {
+            try (Cursor c = dm.query(new DownloadManager.Query().setFilterById(id))) {
+                if (c == null || !c.moveToFirst()) { js("window.updProgress&&window.updProgress(0,'failed')"); return; }
+                int st = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                long done = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+                long all = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                if (st == DownloadManager.STATUS_SUCCESSFUL) {
+                    js("window.updProgress&&window.updProgress(100,'done')");
+                    runOnUiThread(() -> {
+                        try { startActivity(new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { }
+                    });
+                    return;
+                }
+                if (st == DownloadManager.STATUS_FAILED) { js("window.updProgress&&window.updProgress(0,'failed')"); return; }
+                int pct = all > 0 ? (int) (done * 100 / all) : 0;
+                if (pct != last) { last = pct; js("window.updProgress&&window.updProgress(" + pct + ",'running')"); }
+            } catch (Exception e) { js("window.updProgress&&window.updProgress(0,'failed')"); return; }
+            try { Thread.sleep(500); } catch (InterruptedException e) { return; }
+        }
+    }
+
     private class NativeShare {
+        /** Downloads the new app version (https only); progress comes back through window.updProgress(pct, running|done|failed). */
+        @JavascriptInterface
+        public boolean downloadUpdate(String url, String name) {
+            try {
+                if (url == null || !url.startsWith("https://")) return false;
+                String file = name == null ? "" : name.replaceAll("[^A-Za-z0-9._-]", "");
+                if (!file.endsWith(".apk")) file = "Billora-update.apk";
+                DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url))
+                    .setTitle("Billora update").setDescription(file)
+                    .setMimeType("application/vnd.android.package-archive")
+                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                if (Build.VERSION.SDK_INT >= 29) r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, file);
+                else r.setDestinationInExternalFilesDir(MainActivity.this, Environment.DIRECTORY_DOWNLOADS, file);
+                long id = dm.enqueue(r);
+                new Thread(() -> watchUpdate(dm, id)).start();
+                return true;
+            } catch (Exception e) { return false; }
+        }
+
         @JavascriptInterface
         public void setMorningBrief(String json) { MorningBrief.configure(MainActivity.this, json); }
 

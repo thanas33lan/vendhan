@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.28.3';
+const APP_VERSION = '1.28.4';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -58,6 +58,7 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 const debounce = (fn, ms = 300) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
 const ICONS = {
+  download: '<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/>',
   copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 01-1-1V4a1 1 0 011-1h10a1 1 0 011 1v1"/>',
   barcode: '<path d="M3 5v14M7 5v14M11 5v14M14 5v14M18 5v14M21 5v14"/>',
   home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
@@ -3613,12 +3614,9 @@ routes.notes = async (id) => {
   let r;
   try { r = await api('notes'); } catch (e) { return showError(main, e, () => routes.notes()); }
   setNoteCount(r.unread); canSendNotes = !!r.can_send;
-  // app 1.28.2: a fitting picture per message — its photo, the Billora icon for app updates and Billora's messages,
-  // a file sign for files, else the sender's first letter
-  const pic = n => n.thumb ? `<span class="av npic"><img src="${esc(n.thumb)}" alt="" loading="lazy"></span>`
-    : n.kind === 'update' || n.from_provider ? `<span class="av npic app"><img src="img/app-icon.png" alt=""></span>`
-    : n.file ? `<span class="av">${ic('file')}</span>`
-    : `<span class="av nlet">${esc((n.from || '?').trim().charAt(0).toUpperCase())}</span>`;
+  // app 1.28.4: an app update shows the update sign; every other message the message sign (the Billora logo is only on the
+  // phone's notification bar)
+  const pic = n => n.kind === 'update' ? `<span class="av nupd">${ic('download')}</span>` : `<span class="av">${ic('chat')}</span>`;
   main.innerHTML = `${canSendNotes ? `<a class="btn" href="#/notes/send" style="margin-bottom:10px">${ic('send')}Send a message</a>` : ''}
     ${r.rows.length ? `<div class="list">${r.rows.map(n => `<a class="row note-row ${n.read ? '' : 'unread'}" href="#/notes/${n.id}">
         ${pic(n)}<span class="grow"><div class="t">${esc(n.title || n.body.slice(0, 60) || (n.file ? n.file.name : 'Message'))}</div>
@@ -3773,11 +3771,26 @@ function updateSheet() {
     ${upd.notes.length ? `<div class="card" style="box-shadow:none;border:1px solid var(--line)"><b>What's new</b><ul class="upd-notes">${upd.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>` : ''}
     <div id="updst" class="small muted" style="margin:8px 0"></div>
     <div class="btns"><button class="btn" id="updgo">${ic('refresh')}Update now</button><button class="btn light" data-close>Later</button></div>`);
-  // app 1.28.1: the phone's browser downloads it and Android installs it over this app (the app itself never installs apps —
-  // that permission made Play Protect block the app as "harmful")
+  // app 1.28.4: the app downloads it itself (the phone's download service, progress here); when done the Downloads list
+  // opens and a tap on the file installs it over this app. Older apps / no download service: the browser.
   $('#updgo', card).onclick = () => {
-    window.open(upd.url, '_system');
-    $('#updst', card).innerHTML = '<b>Downloading in your browser.</b> When it finishes, tap the downloaded file and then <b>Update</b>. Your shops and data stay as they are.';
+    const st = $('#updst', card), name = 'Billora-' + upd.version + '.apk';
+    let ok = false;
+    try { ok = !!(window.BilloraNative && window.BilloraNative.downloadUpdate && window.BilloraNative.downloadUpdate(upd.url, name)); } catch (e) { ok = false; }
+    if (!ok) {
+      window.open(upd.url, '_system');
+      st.innerHTML = '<b>Downloading in your browser.</b> When it finishes, tap the downloaded file and then <b>Update</b>. Your shops and data stay as they are.';
+      return;
+    }
+    $('#updgo', card).disabled = true;
+    st.innerHTML = '<div class="updbar"><i style="width:0%"></i></div><span>Downloading… 0%</span>';
+    window.updProgress = (pct, state) => {
+      const box = document.getElementById('updst'); if (!box) return;
+      if (state === 'running') { box.querySelector('.updbar i').style.width = pct + '%'; box.querySelector('span').textContent = 'Downloading… ' + pct + '%'; return; }
+      if (state === 'done') { box.innerHTML = '<b>Downloaded.</b> In the Downloads list, tap <b>' + esc(name) + '</b> and then <b>Update</b> (if asked, allow it). Your shops and data stay as they are.'; return; }
+      box.innerHTML = 'The download stopped. Opening it in your browser instead…';
+      window.open(upd.url, '_system');
+    };
   };
 }
 window.appResumed = () => { notesPoll(); };

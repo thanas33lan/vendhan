@@ -46,6 +46,7 @@ $when = fn(string $t) => date('d-M-y h:i A', strtotime($t));
 .msg-row.unread .msg-t { font-weight:700; }
 .msg-ico { width:38px; height:38px; border-radius:50%; display:grid; place-items:center; background: rgba(var(--bs-primary-rgb), .12); color: var(--bs-primary); flex:none; }
 .msg-pic { padding:0; overflow:hidden; background:#000; } .msg-pic img { width:100%; height:100%; object-fit:cover; display:block; } .msg-app { border-radius:10px; }
+.msg-upd { background:#dcfce7; color:#16a34a; }
 .msg-let { font-weight:700; color:#fff; background: linear-gradient(135deg, var(--bs-primary), #7c3aed); }
 .msg-body { white-space: pre-wrap; }
 .msg-photo { max-width:100%; max-height:70vh; border-radius:.5rem; cursor: zoom-in; }
@@ -93,11 +94,9 @@ $when = fn(string $t) => date('d-M-y h:i A', strtotime($t));
       <div class="text-center text-muted p-5"><i class="bi bi-bell-slash fs-1"></i><p class="mt-2 mb-0">No messages yet.</p></div>
     <?php endif; foreach ($rows as $r): ?>
       <a class="msg-row <?= $r['read'] ? '' : 'unread' ?>" href="?tab=inbox&id=<?= $r['id'] ?>">
-        <?php /* a fitting picture: the photo, the Billora icon (updates, Billora's messages), a file sign, or the sender's first letter */ ?>
-        <?php if ($r['file'] && $r['file']['image']): ?><span class="msg-ico msg-pic"><img src="<?= e(url('admin/messages/file.php?id=' . $r['id'])) ?>" alt="" loading="lazy"></span>
-        <?php elseif ($r['kind'] === 'update' || $r['from_provider']): ?><span class="msg-ico msg-pic msg-app"><img src="<?= url('assets/img/billora-app-icon.png') ?>" alt="Billora"></span>
-        <?php elseif ($r['file']): ?><span class="msg-ico"><i class="bi bi-paperclip"></i></span>
-        <?php else: ?><span class="msg-ico msg-let"><?= e(mb_strtoupper(mb_substr(trim($r['from']) ?: '?', 0, 1))) ?></span><?php endif; ?>
+        <?php /* an app update: the update sign; every other message: the message sign (same as the app) */ ?>
+        <?php if ($r['kind'] === 'update'): ?><span class="msg-ico msg-upd"><i class="bi bi-download"></i></span>
+        <?php else: ?><span class="msg-ico"><i class="bi bi-chat-dots"></i></span><?php endif; ?>
         <span class="flex-grow-1 min-w-0"><span class="msg-t d-block"><?= e($r['title'] ?: mb_strimwidth($r['body'], 0, 60, '…') ?: ($r['file']['name'] ?? 'Message')) ?></span>
           <span class="small text-muted d-block text-truncate"><?= e($r['from']) ?> · <?= e($when($r['at'])) ?><?= $r['title'] && $r['body'] ? ' · ' . e(mb_strimwidth($r['body'], 0, 80, '…')) : '' ?></span></span>
         <?php if (!$r['read']): ?><span class="badge bg-primary">New</span><?php endif; ?>
