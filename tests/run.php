@@ -1163,6 +1163,21 @@ test('reviews show on the website only after approval', function () {
     q("UPDATE app_reviews SET status = 'approved', decided_at = NOW() WHERE id = ?", [$id]);
     $p = reviews_public(); eq(count($p), 1); eq($p[0]['rating'], 5);
 });
+test("a shop's logo comes with its review: kept small, given out only once approved", function () {
+    $im = imagecreatetruecolor(900, 600); imagefill($im, 0, 0, imagecolorallocate($im, 20, 90, 200));
+    ob_start(); imagepng($im); $png = ob_get_clean();
+    $small = review_logo_thumb($png);
+    ok($small !== null, 'a picture becomes a small copy');
+    $sz = getimagesizefromstring($small); eq($sz[0], 200); eq($sz[1], 133);
+    eq(review_logo_thumb('not a picture'), null);
+    $id = review_store(7, 'Logo shop', ['name' => 'Meena', 'city' => '', 'rating' => 4, 'comment' => 'Nice', 'ver' => '1.28.5', 'logo' => $small]);
+    eq(review_logo_bytes((string) $id), null);   // waiting for approval: not given out
+    q("UPDATE app_reviews SET status = 'approved', decided_at = NOW() WHERE id = ?", [$id]);
+    eq(review_logo_bytes((string) $id), $small);
+    $mine = array_values(array_filter(reviews_public(), fn($r) => $r['shop'] === 'Logo shop'));
+    ok(str_contains((string) $mine[0]['logo'], 'testimonials.php?logo=' . $id . '&v='), 'the website gets the logo address');
+    eq(review_logo_bytes('1 OR 1=1'), null);
+});
 test('voice on Purchases: stock questions are asked to open Stock; on Home it answers as before', function () {
     $r = voice_resolve_screen(['intent' => 'question', 'question' => 'stock', 'subject' => 'oil'], false, 'purchases', 'stock of oil');
     eq($r['do'], 'elsewhere'); eq($r['page'], 'items');

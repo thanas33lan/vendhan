@@ -1343,6 +1343,7 @@ CREATE TABLE IF NOT EXISTS app_reviews (
   rating       TINYINT NOT NULL,
   comment      TEXT,
   app_version  VARCHAR(20) DEFAULT NULL,
+  shop_logo    MEDIUMBLOB DEFAULT NULL,                   -- V055: small copy of the shop's logo (testimonials.php?logo=<id>)
   status       VARCHAR(10) NOT NULL DEFAULT 'pending',   -- pending | approved | hidden
   created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   decided_at   DATETIME DEFAULT NULL,

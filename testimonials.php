@@ -7,6 +7,17 @@
  */
 define('LICENCE_NO_GUARD', true);
 require_once __DIR__ . '/includes/owner_messages.php';
+// ?logo=<id|self>: the shop's small logo for a review card — kept by browsers for a year (the address carries a version)
+if (isset($_GET['logo'])) {
+    $img = null;
+    try { $img = review_logo_bytes((string) $_GET['logo']); } catch (Throwable $e) { }
+    if ($img === null) { http_response_code(404); exit; }
+    header('Content-Type: ' . (str_starts_with($img, "\x89PNG") ? 'image/png' : (substr($img, 8, 4) === 'WEBP' ? 'image/webp' : 'application/octet-stream')));
+    header('Cache-Control: public, max-age=31536000, immutable');
+    header('Content-Length: ' . strlen($img));
+    echo $img;
+    exit;
+}
 // opened in a browser (not the websites' fetch()): no page of its own — go to the reviews strip on the Billora page
 if (!isset($_GET['json']) && str_contains((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'text/html')) {
     header('Location: https://codewemedia.com/billora/#reviews', true, 302);

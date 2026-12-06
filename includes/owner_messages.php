@@ -100,6 +100,8 @@ function review_send(int $rating, string $comment, string $name, string $city, s
     if (licence_is_server()) { review_store(null, company_name(), $f); return [true, 'Thank you!']; }
     $u = support_api_url();
     if ($u === '') return [false, 'Reviews are not set up on this copy.'];
+    $logo = review_own_logo();   // V055: a small copy of this shop's logo goes with the review
+    if ($logo !== null) $f['logo'] = base64_encode($logo);
     $r = licence_server_call($u, ['action' => 'review'] + $f + support_auth_fields(), 15);
     return !empty($r['ok']) ? [true, 'Thank you!'] : [false, (string) ($r['error'] ?? 'Could not send the review. Try again later.')];
 }
@@ -349,28 +351,85 @@ function review_server_take(array $req): array
         return ['ok' => false, 'error' => 'Thank you — enough reviews from this shop today.'];
     $rating = (int) ($req['rating'] ?? 0);
     if ($rating < 1 || $rating > 5) return ['ok' => false, 'error' => 'Choose 1 to 5 stars.'];
+    $logo = null;   // the shop's logo, made small again here (only a real picture is kept)
+    $raw = isset($req['logo']) && strlen((string) $req['logo']) < 400000 ? base64_decode((string) $req['logo'], true) : false;
+    if ($raw !== false && $raw !== '') $logo = review_logo_thumb($raw);
     review_store((int) $t['id'], (string) ($t['company'] ?? ''), ['rating' => $rating, 'comment' => (string) ($req['comment'] ?? ''),
-        'name' => (string) ($req['name'] ?? ''), 'city' => (string) ($req['city'] ?? ''), 'ver' => (string) ($req['ver'] ?? '')]);
+        'name' => (string) ($req['name'] ?? ''), 'city' => (string) ($req['city'] ?? ''), 'ver' => (string) ($req['ver'] ?? ''), 'logo' => $logo]);
     return ['ok' => true];
 }
 
 function review_store(?int $threadId, string $shop, array $f): int
 {
-    return (int) insert('app_reviews', ['thread_id' => $threadId, 'shop' => mb_substr(trim($shop), 0, 150) ?: null,
+    $row = ['thread_id' => $threadId, 'shop' => mb_substr(trim($shop), 0, 150) ?: null,
         'user_name' => mb_substr(trim((string) $f['name']), 0, 100) ?: null, 'city' => mb_substr(trim((string) $f['city']), 0, 80) ?: null,
         'rating' => max(1, min(5, (int) $f['rating'])), 'comment' => mb_substr(trim((string) $f['comment']), 0, 1000) ?: null,
-        'app_version' => mb_substr((string) $f['ver'], 0, 20) ?: null]);
+        'app_version' => mb_substr((string) $f['ver'], 0, 20) ?: null];
+    if (!empty($f['logo']) && reviews_logo_ready()) $row['shop_logo'] = $f['logo'];
+    return (int) insert('app_reviews', $row);
 }
 
-/** Approved reviews for the website (newest first). logo: the shop's logo (full address) for reviews written on this
- *  site's own shop (thread_id NULL); other shops' logos are not known here — the websites show the first letter. */
+/** V055 applied (app_reviews.shop_logo)? Code runs before the migration too. */
+function reviews_logo_ready(): bool
+{
+    static $ok = null;
+    if ($ok === null) { try { $ok = (bool) all("SHOW COLUMNS FROM app_reviews LIKE 'shop_logo'"); } catch (Throwable $e) { $ok = false; } }
+    return $ok;
+}
+
+/** A picture (any GD type) → a small copy, longest side $size px, transparency kept: WebP (PNG when WebP is missing). null = not a picture. */
+function review_logo_thumb(string $bytes, int $size = 200): ?string
+{
+    if (!function_exists('imagecreatefromstring') || strlen($bytes) > 8 * 1048576 || @getimagesizefromstring($bytes) === false) return null;
+    $src = @imagecreatefromstring($bytes);
+    if (!$src) return null;
+    $w = imagesx($src); $h = imagesy($src);
+    if ($w < 1 || $h < 1) { imagedestroy($src); return null; }
+    $k = min(1, $size / max($w, $h));
+    $nw = max(1, (int) round($w * $k)); $nh = max(1, (int) round($h * $k));
+    $dst = imagecreatetruecolor($nw, $nh);
+    imagealphablending($dst, false); imagesavealpha($dst, true);
+    imagefilledrectangle($dst, 0, 0, $nw, $nh, imagecolorallocatealpha($dst, 255, 255, 255, 127));
+    imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
+    imagedestroy($src);
+    ob_start();
+    $ok = function_exists('imagewebp') ? imagewebp($dst, null, 85) : imagepng($dst, null, 9);
+    $out = (string) ob_get_clean();
+    imagedestroy($dst);
+    return $ok && $out !== '' ? $out : null;
+}
+
+/** This site's shop logo as a small copy (for its reviews), or null when no logo is uploaded. */
+function review_own_logo(): ?string
+{
+    $rel = (string) setting('company_logo', '');
+    $abs = APP_ROOT . '/' . ltrim($rel, '/');
+    if ($rel === '' || !is_file($abs)) return null;
+    return review_logo_thumb((string) file_get_contents($abs));
+}
+
+/** Approved reviews for the website (newest first). logo: a small copy of the shop's logo served from here
+ *  (testimonials.php?logo=<id>, or ?logo=self for this site's own shop), with a version so browsers keep it; null = none. */
 function reviews_public(int $limit = 30): array
 {
     if (!owner_ready()) return [];
-    $logo = null;
-    if (($l = company_logo_url()) !== null) $logo = str_starts_with($l, 'http') ? $l : 'https://' . ($_SERVER['HTTP_HOST'] ?? 'vendhan.codewemedia.com') . $l;
+    $base = 'https://' . ($_SERVER['HTTP_HOST'] ?? 'vendhan.codewemedia.com') . BASE_URL . 'testimonials.php?logo=';
+    $own = null;
+    $rel = (string) setting('company_logo', '');
+    if ($rel !== '' && is_file($abs = APP_ROOT . '/' . ltrim($rel, '/'))) $own = $base . 'self&v=' . filemtime($abs);
+    $lv = reviews_logo_ready() ? "IF(shop_logo IS NULL, NULL, LEFT(MD5(shop_logo), 10))" : 'NULL';
+    $rows = all("SELECT id, thread_id, rating, comment, user_name, shop, city, created_at, $lv logo_v FROM app_reviews
+                 WHERE status = 'approved' AND comment IS NOT NULL ORDER BY decided_at DESC, id DESC LIMIT " . max(1, min(100, $limit)));
     return array_map(fn($r) => ['rating' => (int) $r['rating'], 'comment' => (string) $r['comment'], 'name' => (string) ($r['user_name'] ?? ''),
                                 'shop' => (string) ($r['shop'] ?? ''), 'city' => (string) ($r['city'] ?? ''), 'date' => substr((string) $r['created_at'], 0, 10),
-                                'logo' => $r['thread_id'] === null ? $logo : null],
-        all("SELECT * FROM app_reviews WHERE status = 'approved' AND comment IS NOT NULL ORDER BY decided_at DESC, id DESC LIMIT " . max(1, min(100, $limit))));
+                                'logo' => $r['logo_v'] ? $base . (int) $r['id'] . '&v=' . $r['logo_v'] : ($r['thread_id'] === null ? $own : null)], $rows);
+}
+
+/** testimonials.php?logo=<id|self>: the picture bytes, or null. Only approved reviews' logos are given out. */
+function review_logo_bytes(string $which): ?string
+{
+    if ($which === 'self') return review_own_logo();
+    if (!ctype_digit($which) || !reviews_logo_ready()) return null;
+    $b = scalar("SELECT shop_logo FROM app_reviews WHERE id = ? AND status = 'approved'", [(int) $which]);
+    return $b ? (string) $b : null;
 }
