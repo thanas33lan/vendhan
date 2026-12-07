@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.35.0';
+const APP_VERSION = '1.36.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -65,6 +65,11 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 const debounce = (fn, ms = 300) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
 const ICONS = {
+  wallet: '<path d="M3 7a2 2 0 012-2h12v4"/><path d="M3 7v10a2 2 0 002 2h15V9H5a2 2 0 01-2-2z"/><circle cx="16" cy="14" r="1.3"/>',
+  bank: '<path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 20h18"/>',
+  expense: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+  qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v7h-4M17 21v-3"/>',
+  undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/>',
   finger: '<path d="M12 11v3a8 8 0 01-1.2 4.3"/><path d="M8.5 7.6A5 5 0 0117 11v1.5"/><path d="M7 11a5 5 0 01.4-2"/><path d="M15 15.5a12 12 0 01-1.4 4.5"/><path d="M9 14a11 11 0 01-1.3 3.8"/><path d="M5.2 5.6A9 9 0 0121 11v1"/><path d="M3 13.5V11a9 9 0 01.6-3.2"/><path d="M18.5 16.5c.3-1 .5-2 .5-3.1"/>',
   chart: '<path d="M3 3v18h18"/><path d="M7 15v3M11 11v7M15 7v11M19 12v6"/>',
   idcard: '<rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="12" r="2.5"/><path d="M13 10h5M13 14h4"/>',
@@ -994,7 +999,7 @@ routes.home = async () => {
   }
   h += '<div id="brief"></div>';
   if (can('bills.create')) h += `<div class="btns quick"><a class="btn light" href="#/bill/gst">${ic('bill')}GST bill</a><a class="btn light" href="#/bill/cash">${ic('cash')}Cash bill</a></div>`;
-  if (can('expenses.view') || can('expenses.add') || can('books.view')) h += `<div class="btns quick">${can('expenses.view') ? `<a class="btn light" href="#/expenses">${ic('cash')}Expenses</a>` : ''}${can('books.view') ? `<a class="btn light" href="#/cash">${ic('cash')}Cash &amp; Bank</a>` : can('expenses.add') ? `<a class="btn light" href="#/expenses/add">${ic('plus')}Add expense</a>` : ''}</div>`;
+  if (can('books.view')) h += `<div class="btns quick"><a class="btn light" href="#/cash">${ic('wallet')}Cash &amp; Bank</a></div>`;   // app 1.36: no expense buttons on Home (tile + More)
   h += `<button class="period-line" id="pline">${ic('sliders', 'sm')} ${esc(plabel)} <span class="small muted">· change</span>${R.from ? '' : ' · update the shop\'s website for period charts'}</button>`;
   h += '<div class="tiles">';
   if (rs) h += `<div class="tile hero"><div class="l">Sales · ${esc(plabel)}</div><div class="v">${inr(rs.total)}</div>
@@ -1036,7 +1041,7 @@ function briefCard(b) {   // app 1.31: a bold card like Today's sales — count 
   if (!b.collect && !b.pay && !can('reminders.view')) return '';
   const rows = briefRows(b), n = rows.length, late = (b.tasks || []).some(t => t.days < 0);
   const addR = can('reminders.send') ? `<a class="rc-btn" href="#/reminders/new">${ic('plus')}Reminder</a>` : '';
-  const addE = can('expenses.add') ? `<a class="rc-btn" href="#/expenses/add">${ic('cash')}Expense</a>` : '';
+  const addE = '';   // app 1.36: no Expense button on Home
   return `<div class="remcard ${late ? 'late' : ''}">
     <a class="rc-head" href="#/reminders"><span class="rc-ico">${ic('bell')}</span><span class="grow"><span class="l">Today's reminders</span>
       <span class="v">${n ? n + ' to do' : 'All clear 🎉'}</span>${late ? '<span class="s">Some are overdue</span>' : '<span class="s">Cheques, payments, to-dos</span>'}</span><span class="rc-go">›</span></a>
@@ -1120,7 +1125,7 @@ routes.rep = async (kind, arg, arg2) => {
       + listCard(`${ic('truck')}Purchase bills`, r.rows.map(x => `<a class="row" href="#/purchase/${x.id}"><span class="grow"><div class="t">${esc(x.supplier)}</div><div class="d">${esc(x.no || 'No bill no.')} · ${dmy(x.date)}</div></span><b class="num">${inr(x.total)}</b></a>`));
   } else if (kind === 'exp') {
     h += `<div class="tiles">${tile(esc(q.cat || 'Expenses'), inr(r.total), r.rows.length + ' entr' + (r.rows.length === 1 ? 'y' : 'ies'), 'hero')}</div>`
-      + listCard(`${ic('cash')}Expenses`, r.rows.map(x => `<div class="row"><span class="grow"><div class="t">${esc(x.note || x.cat)}</div><div class="d">${esc(x.cat)} · ${dmy(x.date)}</div></span><b class="num">${inr(x.amount)}</b></div>`));
+      + listCard(`${ic('expense')}Expenses`, r.rows.map(x => `<div class="row"><span class="grow"><div class="t">${esc(x.note || x.cat)}</div><div class="d">${esc(x.cat)} · ${dmy(x.date)}</div></span><b class="num">${inr(x.amount)}</b></div>`));
   } else {
     const what = kind === 'mode' ? 'Paid by ' + esc(q.mode) : kind === 'type' ? (q.type === 'gst' ? 'GST bills' : 'Cash bills') : 'Sales';
     h += `<div class="tiles">${tile(what, inr(r.total), r.rows.length + ' bill' + (r.rows.length === 1 ? '' : 's'), 'hero')}</div>`
@@ -1791,7 +1796,7 @@ routes.purchases = async () => {
       ${can('purchases.create') ? `<a class="nb gst" href="#/buy">${ic('truck')}<b>New purchase</b><span>Supplier bill · stock in</span></a>` : ''}
       ${can('suppliers.create') ? `<button class="nb cash" id="nsup" style="border:0;text-align:left">${ic('users')}<b>New supplier</b><span>Name, phone, GSTIN</span></button>` : ''}
       ${aiScan() ? `<button class="nb scan" id="scanb" style="border:0;text-align:left">${ic('spark')}<b>Scan bill</b><span>Photo / PDF · AI fills it in</span></button>` : ''}</div>` : '';
-  main.innerHTML = `${newBtns}<div class="search">${ic('search')}<input id="q" type="search" placeholder="Supplier name, phone or GSTIN"></div>
+  main.innerHTML = `${newBtns}${can('purchases.returns_view') ? `<a class="linkrow" href="#/returns/purchase">${ic('undo')}Purchase returns${ic('back', 'chev')}</a>` : ''}<div class="search">${ic('search')}<input id="q" type="search" placeholder="Supplier name, phone or GSTIN"></div>
     <div class="chips">${chipGroup('sort', [['bought', 'Most bought'], ['due', 'We owe most'], ['name', 'A – Z']], sort)}</div><div id="res"><div class="spin"></div></div>`;
   wireChips(main, (k, v) => { sort = v; load(); });
   const load = async () => {
@@ -1810,16 +1815,17 @@ routes.purchases = async () => {
   load();
 };
 
-/** New supplier (name, phone, GSTIN, address, old dues). onSaved({id, name}) */
-function supplierForm(onSaved, name = '') {
-  const card = sheet(`<h3>New supplier</h3>${photoFillHtml('supplier')}${contactBtn()}<form>
-    <label class="field"><span>Name</span><input name="name" required value="${esc(name)}"></label>
-    <label class="field"><span>Phone</span><input name="phone" inputmode="tel"></label><div class="dup" id="dup" hidden></div>
-    <label class="field"><span>GSTIN (optional)</span><input name="gstin" autocapitalize="characters"></label>
-    <label class="field"><span>Address (optional)</span><textarea name="address" rows="2"></textarea></label>
-    <label class="field"><span>Opening balance (what we owe them from before)</span><input name="opening_balance" inputmode="decimal" placeholder="0"></label>
+/** New supplier (name, phone, GSTIN, address, old dues) — or, with s, edit that supplier (1.36). onSaved({id, name}) */
+function supplierForm(onSaved, name = '', s = null) {
+  const card = sheet(`<h3>${s ? 'Edit supplier' : 'New supplier'}</h3>${s ? '' : photoFillHtml('supplier') + contactBtn()}<form>
+    ${s ? `<input type="hidden" name="id" value="${s.id}">` : ''}
+    <label class="field"><span>Name</span><input name="name" required value="${esc(s?.name || name)}"></label>
+    <label class="field"><span>Phone</span><input name="phone" inputmode="tel" value="${esc(s?.phone || '')}"></label><div class="dup" id="dup" hidden></div>
+    <label class="field"><span>GSTIN (optional)</span><input name="gstin" autocapitalize="characters" value="${esc(s?.gstin || '')}"></label>
+    <label class="field"><span>Address (optional)</span><textarea name="address" rows="2">${esc(s?.address || '')}</textarea></label>
+    ${s ? '' : `<label class="field"><span>Opening balance (what we owe them from before)</span><input name="opening_balance" inputmode="decimal" placeholder="0"></label>`}
     <button class="btn" type="submit">Save supplier</button></form>`);
-  contactTools(card, 'supplier', 0);
+  contactTools(card, 'supplier', s ? s.id : 0);
   photoFillWire(card, 'supplier', r => {
     const f = $('form', card);
     setField(f, 'name', r.name); setField(f, 'phone', r.phone); setField(f, 'gstin', r.gstin);
@@ -1979,12 +1985,14 @@ routes.supplier = async (id, tabArg) => {
   main.innerHTML = `<div class="tiles"><div class="tile"><div class="l">${s.balance < -0.5 ? 'Supplier owes us' : 'We owe'}</div><div class="v ${s.balance > 0.5 ? 'due' : s.balance < -0.5 ? 'adv' : ''}">${inr2(Math.abs(s.balance))}</div></div>
       <div class="tile"><div class="l">Bought in all</div><div class="v">${short(s.purchased)}</div><div class="s">${s.bills} bills</div></div></div>
     <div class="btns">${s.phone ? `<a class="btn light" href="tel:${esc(s.phone)}">${ic('phone')}Call</a>` : ''}
-      ${can('purchases.create') ? `<a class="btn ${can('suppliers.pay') ? 'light' : ''}" href="#/buy/${s.id}">${ic('plus')}New purchase</a>` : ''}</div>
+      ${can('suppliers.edit') ? `<button class="btn light" id="sed">${ic('edit')}Edit</button>` : ''}
+      ${can('purchases.create') ? `<a class="btn ${can('suppliers.pay') ? 'light' : ''}" href="#/buy/${s.id}">${ic('plus')}${s.phone && can('suppliers.edit') ? 'Purchase' : 'New purchase'}</a>` : ''}</div>
     ${can('suppliers.pay') ? `<button class="btn" id="pay" style="margin-top:8px;width:100%">${ic('cash')}Pay supplier</button>` : ''}
     <div class="card" style="padding-bottom:4px"><h2>Purchases · last 6 months</h2>${barChart(lastSix(r.purchases), 'Purchases')}</div>
     <div class="chips" style="margin-top:14px">${chipGroup('tab', [['bills', 'Purchases'], ['ledger', 'Ledger']], tab)}</div><div id="pane"></div>${delHtml(s.del, 'supplier')}`;
   delWire(main, 'supplier', s.id, 'supplier', () => routes.supplier(id, tab), () => go('#/purchases'));
   if ($('#pay')) $('#pay').onclick = () => supplierPayForm(s, r.open || []);
+  if ($('#sed')) $('#sed').onclick = () => supplierForm(() => { toast('Supplier saved'); routes.supplier(id, tab); }, '', s);
   wireChips(main, (k, v) => { if (k === 'tab') { tab = v; pane(); } });
   const pane = () => {
     const el = $('#pane');
@@ -2335,11 +2343,13 @@ routes.purchase = async (id) => {
       : `<div class="btns" style="margin:0 0 10px">${p.can_edit ? `<a class="btn" href="#/buyedit/${p.id}">${ic('edit')}Edit</a>` : ''}
           ${p.can_delete && !p.no_delete ? `<button class="btn danger" id="pdel">${ic('trash')}Delete</button>` : ''}</div>
         ${p.can_delete && p.no_delete ? `<div class="locked" style="margin:-2px 2px 12px">${ic('lock')}${esc(p.no_delete)}</div>` : ''}`) : ''}
-    ${p.slip ? `<button class="btn light" id="pslip" style="margin-bottom:10px">${ic('share')}Bill slip · share</button>` : ''}
+    ${p.slip || can('purchases.return') ? `<div class="dl2" style="margin:0 0 10px">${p.slip ? `<button class="btn light" id="pslip">${ic('share')}Share<small>Bill slip</small></button>` : ''}
+      ${can('purchases.return') ? `<button class="btn light" id="pret">${ic('undo')}Return<small>To the supplier</small></button>` : ''}</div>` : ''}
     ${p.bill ? '<div id="pbill"></div>' : ''}
     <a class="btn light" href="#/supplier/${p.supplier_id}">All bills of ${esc(p.supplier)}</a>${delHtml(p.del, 'purchase bill')}`;
   if (p.bill) purchaseBillCard($('#pbill', main), p.id, p.bill);
   if ($('#pslip', main)) $('#pslip', main).onclick = e => purchaseSlipSheet(p.id, e.currentTarget);
+  if ($('#pret', main)) $('#pret', main).onclick = () => returnSheet('purchase', p.id, () => routes.purchase(id));
   delWire(main, 'purchase', p.id, 'purchase bill', () => routes.purchase(id));
   if ($('#pdel')) $('#pdel').onclick = () => {
     const card = sheet(`<h3>Delete this purchase?</h3>
@@ -2448,7 +2458,7 @@ function settingsHub() {
     ${group('Money & work', [
       repOk() ? row('#/reports', 'chart', 'blue', 'Reports', 'Sales, products, customers, suppliers — tap for details') : '',
       can('reminders.view') ? row('#/reminders', 'bell', 'orange', 'Reminders', 'Cheques, payments, to-dos') : '',
-      can('expenses.view') || can('expenses.add') ? row('#/expenses', 'cash', 'rose', 'Expenses', 'Shop spending, add with a receipt photo') : '',
+      can('expenses.view') || can('expenses.add') ? row('#/expenses', 'expense', 'rose', 'Expenses', 'Shop spending, add with a receipt photo') : '',
     ])}
     ${group('Shop', [sec('company', 'shop', 'blue'), sec('shops', 'globe', 'green')])}
     ${group('Printing & messages', [sec('printer', 'print', 'gray'), sec('language', 'chat', 'teal'), sec('alerts', 'bell', 'orange')])}
@@ -2668,6 +2678,7 @@ routes.bills = async () => {
       <a class="nb cash" href="#/bill/cash">${ic('cash')}<b>Cash bill</b><span>No GST · estimate / cash sale</span></a></div>` : ''}
     ${photoBillOk() ? `<a class="card fromphoto" href="#/bill/gst/photo">${ic('spark')}<span class="grow"><b>Bill from a photo</b><small>Photo of an order list, chit or bill · the AI finds your products</small></span>${ic('back', 'chev')}</a>` : ''}
     ${can('bills.create') ? draftsCard() : ''}
+    ${can('creditnotes.view') ? `<a class="linkrow" href="#/returns/sale">${ic('undo')}Sales returns${ic('back', 'chev')}</a>` : ''}
     <div class="card" style="padding-bottom:4px"><h2>Recent bills</h2><div id="rb"><div class="spin"></div></div></div>`;
   main.querySelectorAll('[data-drop]').forEach(b => b.onclick = () => { draftDel(b.dataset.drop); toast('Draft deleted'); routes.bills(); });
   const load = async () => {
@@ -2980,17 +2991,13 @@ routes.bill = async (kind, opt) => {
           ${r.balance !== null && r.balance !== undefined && Math.abs(r.balance - due) > 0.5 ? `<div class="kv"><span>${r.balance - due < 0 ? 'Previous advance' : 'Previous balance'}</span><span class="${r.balance - due > 0.5 ? 'due' : ''}">${inr2(Math.abs(r.balance - due))}</span></div>` : ''}
           ${r.balance !== null && r.balance !== undefined ? `<div class="kv b"><span>${r.balance < -0.5 ? 'Advance with us' : 'Balance amount (all bills)'}</span><span class="${r.balance > 0.5 ? 'due' : ''}">${inr2(Math.abs(r.balance))}</span></div>` : ''}</div>
         ${r.notes.map(n => `<div class="err" style="text-align:left">${esc(n)}</div>`).join('')}</div>
-      ${can('bills.view') ? `<div class="acts">
-        ${kind === 'cash' || r.receipt ? '' : `<button class="btn wa" data-a="wa">${ic('share')}Share GST bill</button>`}<button class="btn wa" data-a="wa-r">${ic('share')}Share receipt</button>
-        <button class="btn light" data-a="open">${ic('file')}Bill PDF</button><button class="btn light" data-a="open-r">${ic('bill')}Receipt</button></div>` : ''}
+      ${can('bills.view') ? `<div class="dl2"><button class="btn wa" data-a="share">${ic('share')}Share<small>${r.receipt ? 'Receipt picture' : 'PDF or receipt picture'}</small></button>
+        <button class="btn light" data-a="print">${ic('print')}Print<small>${nativeHas('printRaw') ? 'Printer or A4' : 'A4 PDF'}</small></button></div>` : ''}
       ${can('bills.view') ? `<a class="btn light" href="#/billview/${r.id}" style="margin-bottom:8px">${ic('file')}View bill details</a>` : ''}
       <div class="btns"><a class="btn light" href="#/bill/${kind === 'cash' ? 'cash' : 'gst'}" id="again">${ic('plus')}New bill</a><a class="btn light" href="#/bills">Done</a></div>`;
-    main.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
-      const a = b.dataset.a, fmt = a.endsWith('-r') ? 'receipt' : '';
-      if (a.startsWith('open')) openPdf('bill', r.id, '', '', b, fmt); else if (fmt) receiptImageSheet(r.id, b); else shareBill(r.id, fmt, b);
-    });
+    main.querySelectorAll('[data-a]').forEach(b => b.onclick = () => b.dataset.a === 'share' ? billShare(r.id, b, r.receipt) : billPrint(r.id, b));
     $('#again').onclick = e => { e.preventDefault(); stack.pop(); go('#/bill/' + (kind === 'cash' ? 'cash' : 'gst')); };
-    if (send) { const sb = main.querySelector('[data-a="wa"]') || main.querySelector('[data-a="wa-r"]'); if (sb) sb.click(); }   // Save & Send
+    if (send) { const sb = main.querySelector('[data-a="share"]'); if (sb) sb.click(); }   // Save & Send: the Share choice opens
   }
   /** Products (ids) onto the bill at this customer's price; rate = the rate written / said, or null. */
   async function addByIds(lines) {
@@ -3500,10 +3507,10 @@ routes.buy = async (supArg, editId) => {
   scanned = null;
   if (R) {
     Object.assign(P, { sup: R.supplier, billNo: R.bill_no || '', date: R.bill_date || P.date, draft: R.draft_id,
-      lines: R.lines.filter(l => l.item_id && !l.saved).map(l => ({ item_id: l.item_id, name: l.name, qty: l.qty || 1, free: 0, rate: l.rate || 0, gst: l.gst, warn: l.warn, bill_name: l.bill_name, memo: l.memo })),
+      lines: R.lines.filter(l => l.item_id && !l.saved).map(l => ({ item_id: l.item_id, name: l.name, qty: l.qty || 1, free: 0, rate: l.rate || 0, gst: l.gst, warn: l.warn, bill_name: l.bill_name, memo: l.memo, serials: l.serials || '' })),
       todo: R.lines.filter(l => !l.item_id && !l.saved) });
     if (R.existing) P.dup = R.existing;   // app 1.27: this bill is already entered — compare, never enter it twice
-    else P.lines.push(...R.lines.filter(l => l.saved).map(l => ({ item_id: l.item_id, name: l.name, qty: l.qty || 1, free: 0, rate: l.rate || 0, gst: l.gst, warn: l.warn, bill_name: l.bill_name })));
+    else P.lines.push(...R.lines.filter(l => l.saved).map(l => ({ item_id: l.item_id, name: l.name, qty: l.qty || 1, free: 0, rate: l.rate || 0, gst: l.gst, warn: l.warn, bill_name: l.bill_name, serials: l.serials || '' })));
     $('.top h1').innerHTML = 'Check the scanned bill' + `<span class="sub">${esc(R.bill_no ? 'Bill ' + R.bill_no : 'Read by AI')}</span>`;
   }
   const startLines = R ? '' : JSON.stringify(P.lines);
@@ -3579,7 +3586,8 @@ routes.buy = async (supArg, editId) => {
       <div class="list" id="lines">${P.lines.map((l, i) => `<div class="row bl"><button data-edit="${i}" style="all:unset;flex:1;min-width:0">
           <div class="t" style="white-space:normal">${esc(l.name)}</div>
           <div class="d">${inr2(l.rate)} + GST ${+l.gst}%${l.free ? ' · ' + qty(l.free) + ' free' : ''}${l.warn && l.warn.length ? ' · <span class="due">check</span>' : ''}${l.memo ? ' · <span class="adv">picked last time</span>' : ''}</div>
-          ${l.bill_name && l.bill_name.toUpperCase() !== String(l.name).toUpperCase() ? `<div class="d">On the bill: ${esc(l.bill_name)}</div>` : ''}</button>
+          ${l.bill_name && l.bill_name.toUpperCase() !== String(l.name).toUpperCase() ? `<div class="d">On the bill: ${esc(l.bill_name)}</div>` : ''}
+          ${l.serials ? `<div class="d">S/N: ${esc(l.serials.split('\n').join(', '))}</div>` : ''}</button>
           <span class="right"><button class="b num amt" data-amt="${i}" aria-label="Change the amount">${inr2(l.qty * l.rate * (1 + l.gst / 100))}</button>
           <div class="step"><button data-dec="${i}" aria-label="Less">${ic(l.qty <= 1 ? 'trash' : 'minus')}</button><input class="num" data-pq="${i}" inputmode="decimal" value="${qty(l.qty)}" aria-label="Quantity"><button data-inc="${i}" aria-label="More">${ic('plus')}</button></div></span></div>`).join('')
         || '<div class="empty">No products yet</div>'}</div>
@@ -3639,7 +3647,7 @@ routes.buy = async (supArg, editId) => {
     main.querySelectorAll('[data-xchg]').forEach(b => b.onclick = () => changeProduct(+b.dataset.xchg));
     $('#dupnew').onclick = () => {   // not the same bill after all (the supplier reused the number): enter it as a new purchase
       const d = P.dup; P.dup = null;
-      P.lines.push(...R.lines.filter(l => l.saved).map(l => ({ item_id: l.item_id, name: l.name, qty: l.qty || 1, free: 0, rate: l.rate || 0, gst: l.gst, warn: l.warn, bill_name: l.bill_name })));
+      P.lines.push(...R.lines.filter(l => l.saved).map(l => ({ item_id: l.item_id, name: l.name, qty: l.qty || 1, free: 0, rate: l.rate || 0, gst: l.gst, warn: l.warn, bill_name: l.bill_name, serials: l.serials || '' })));
       R.duplicate = d.id; P.obFor = null; draw();
     };
     const add = $('#dupadd'); if (add) add.onclick = () => {   // the saved bill opens in Edit with these lines added; saving there updates it
@@ -3656,7 +3664,7 @@ routes.buy = async (supArg, editId) => {
     const u = P.todo[i];
     if (!u) return;
     P.todo.splice(i, 1);
-    P.lines.push({ item_id: it.id, name: it.name, qty: u.qty || 1, free: 0, rate: u.rate || it.rate || 0, gst: u.gst ?? it.gst, bill_name: u.bill_name || u.name });
+    P.lines.push({ item_id: it.id, name: it.name, qty: u.qty || 1, free: 0, rate: u.rate || it.rate || 0, gst: u.gst ?? it.gst, bill_name: u.bill_name || u.name, serials: u.serials || '' });
     draw();
   }
   function pickFor(i) {
@@ -3745,6 +3753,7 @@ routes.buy = async (supArg, editId) => {
         <div class="field"><span>GST</span><select name="gst">${[0, 0.25, 3, 5, 12, 18, 28].map(g => `<option value="${g}" ${+l.gst === g ? 'selected' : ''}>${g}%</option>`).join('')}</select></div></div>
       <label class="field"><span>Amount with GST (as on the bill)</span><input name="amount" inputmode="decimal" data-calc value="${l.rate ? amt(l) : ''}" data-nofocus="1"></label>
       <p class="small muted" id="amh" style="margin:-4px 0 10px">Type the amount and the rate is worked out. Bill without GST (estimate)? Choose GST 0%.</p>
+      ${editId ? '' : `<label class="field"><span>Serial numbers (optional) — one per line</span><textarea name="serials" rows="${l.serials ? Math.min(6, l.serials.split('\n').length) : 2}" autocapitalize="characters" placeholder="Battery, inverter … each unit's number">${esc(l.serials || '')}</textarea></label>`}
       <button class="btn" type="submit">Update</button>
       ${l.bill_name ? `<button class="btn light" type="button" id="chg" style="margin-top:8px">${ic('search')}Different product</button>` : ''}
       <button class="btn light" type="button" id="rm" style="margin-top:8px">${ic('trash')}Remove</button></form>`);
@@ -3769,6 +3778,7 @@ routes.buy = async (supArg, editId) => {
       const q2 = parseFloat(f.qty.value), rt = parseFloat(f.rate.value);
       if (!(q2 > 0) || !(rt >= 0)) { toast('Enter the quantity and rate'); return; }
       Object.assign(l, { qty: q2, rate: rt, free: Math.max(0, parseFloat(f.free.value) || 0), gst: parseFloat(f.gst.value) || 0 });
+      if (f.serials) l.serials = [...new Set(f.serials.value.split(/[\n,;]+/).map(x => x.trim().toUpperCase()).filter(Boolean))].join('\n');
       await closeSheet(); draw();
     };
     $('#rm', card).onclick = async () => { P.lines.splice(i, 1); await closeSheet(); draw(); };
@@ -3791,7 +3801,7 @@ routes.buy = async (supArg, editId) => {
     try {
       if (P.todo && P.todo.length && !confirm(P.todo.length + ' line(s) from the bill are not matched to a product and will be left out. Save anyway?')) { busy(btn, false); return; }
       const r = await post('purchase_save', { supplier_id: P.sup.id, bill_no: P.billNo, bill_date: P.date, mode: P.mode, paid: P.paid, draft_id: P.draft || 0,
-        lines: P.lines.map(l => ({ item_id: l.item_id, qty: l.qty, free: l.free, rate: l.rate, gst: l.gst, bill_name: l.bill_name || '' })) });
+        lines: P.lines.map(l => ({ item_id: l.item_id, qty: l.qty, free: l.free, rate: l.rate, gst: l.gst, bill_name: l.bill_name || '', serials: l.serials || '' })) });
       leaveGuard = null;
       main.innerHTML = `<div class="card saved">${ic('check', 'big')}<h2>Purchase saved</h2><div class="v">${inr2(r.total)}</div>
           <div class="sums"><div class="kv"><span>Supplier</span><span>${esc(P.sup.name)}</span></div>
@@ -3823,13 +3833,10 @@ routes.billview = async (id) => {
         <div class="b">${b.customer_id && can('customers.view') ? `<a href="#/customer/${b.customer_id}">${esc(b.customer)}</a>` : esc(b.customer)}</div>
         ${b.phone ? `<div class="small muted">${esc(b.phone)}</div>` : ''}${b.note ? `<div class="small muted">${esc(b.note)}</div>` : ''}</div>
         <div style="text-align:right"><div class="v num">${inr2(b.total)}</div><span class="badge ${st[0]}">${st[1]}</span></div></div></div>
-    <div class="small muted" style="margin:14px 2px 6px;font-weight:600">Download</div>
-    <div class="dl2"><button class="btn" data-a="open">${ic('file')}${esc(a4)} PDF<small>A4 page</small></button>
-      <button class="btn" data-a="open-r">${ic('bill')}Receipt PDF<small>Small slip</small></button></div>
-    <div class="dl2">${gst && !b.receipt ? `<button class="btn wa" data-a="wa">${ic('share')}Share GST bill<small>PDF</small></button>` : ''}
-      <button class="btn wa" data-a="wa-r">${ic('share')}Share receipt<small>Picture</small></button></div>
-    <div class="dl2">${nativeHas('printRaw') ? `<button class="btn light" id="btprint">${ic('print')}Print receipt<small>${printer() ? esc(printer().name) : 'Bluetooth printer'}</small></button>` : ''}
-      ${r.upi && r.can_collect ? `<button class="btn" id="upicol">${ic('cash')}Collect ${inr2(r.upi.amount)}<small>UPI · QR</small></button>` : ''}</div>
+    <div class="dl2" style="margin-top:12px"><button class="btn wa" id="bshare">${ic('share')}Share<small>${b.receipt ? 'Receipt picture' : 'PDF or receipt picture'}</small></button>
+      <button class="btn light" id="bprint">${ic('print')}Print<small>${nativeHas('printRaw') ? 'Printer or A4' : 'A4 PDF'}</small></button></div>
+    ${r.upi && r.can_collect || can('creditnotes.create') ? `<div class="dl2">${r.upi && r.can_collect ? `<button class="btn" id="upicol">${ic('qr')}Collect ${inr2(r.upi.amount)}<small>UPI · QR</small></button>` : ''}
+      ${can('creditnotes.create') ? `<button class="btn light" id="bret">${ic('undo')}Return items<small>Sales return</small></button>` : ''}</div>` : ''}
     <div class="card" style="margin-top:14px"><h2>Items (${r.lines.length})</h2>
       ${r.lines.map(l => `<div class="kv" style="align-items:flex-start"><span style="color:var(--text);min-width:0"><div style="white-space:normal">${esc(l.name)}</div>
         <div class="small muted">${l.hsn && gst ? 'HSN ' + esc(l.hsn) + ' · ' : ''}${qty(l.qty)} ${esc(l.unit || '')} × ${inr2(l.rate)}${l.disc ? ' − ' + inr2(l.disc) : ''}${gst ? ' · GST ' + (+l.gst) + '%' : ''}</div>${l.serials && l.serials.length ? `<div class="small muted">S/N: ${esc(l.serials.join(', '))}</div>` : ''}</span>
@@ -3847,12 +3854,10 @@ routes.billview = async (id) => {
       ${r.payments.length ? `<h2 style="margin-top:12px">Payments after the bill</h2>${r.payments.map(p => `<div class="kv"><span>${dmy(p.date)} · ${esc(p.mode)}${p.note ? ' · ' + esc(p.note) : ''}</span><span>${inr2(p.amount)}</span></div>`).join('')}` : ''}
       ${b.notes ? `<p class="small muted" style="margin:8px 0 0">${esc(b.notes)}</p>` : ''}</div>
     <div id="bphotos"></div>`;
-  main.querySelectorAll('[data-a]').forEach(x => x.onclick = () => {
-    const a = x.dataset.a, fmt = a.endsWith('-r') ? 'receipt' : '';
-    if (a.startsWith('open')) openPdf('bill', b.id, '', '', x, fmt); else if (fmt) receiptImageSheet(b.id, x); else shareBill(b.id, fmt, x);
-  });
+  $('#bshare', main).onclick = e => billShare(b.id, e.currentTarget, b.receipt);
+  $('#bprint', main).onclick = e => billPrint(b.id, e.currentTarget);
+  if ($('#bret', main)) $('#bret', main).onclick = () => returnSheet('sale', b.id, () => routes.billview(id));
   billPhotosCard($('#bphotos', main), b.id, r.photos || [], r.photo_rights);
-  if ($('#btprint', main)) $('#btprint', main).onclick = e => printBill(b.id, e.currentTarget);
   if ($('#upicol', main)) $('#upicol', main).onclick = () => upiSheet(b, r.upi);
 };
 
@@ -3888,7 +3893,7 @@ function billPhotosCard(el, billId, list, rights) {
 // Morning: count the drawer; it must agree with the books (the last closing). Night: count again. A difference is explained
 // (expense, supplier paid, deposited, owner, bill not entered, customer paid, loan …) and each explanation is booked.
 let cashAlert = null;   // header alert until the day's cash is opened / closed (from notes_poll)
-const cashAlertHtml = () => cashAlert && can('books.manage') ? `<a class="icon-btn cashalert" href="#/cash" aria-label="${esc(cashAlert)}" title="${esc(cashAlert)}">${ic('cash')}<span class="cadot"></span></a>` : '';
+const cashAlertHtml = () => cashAlert && can('books.manage') ? `<a class="icon-btn cashalert" href="#/cash" aria-label="${esc(cashAlert)}" title="${esc(cashAlert)}">${ic('wallet')}<span class="cadot"></span></a>` : '';
 function setCashAlert(t) {
   cashAlert = t || null;
   document.querySelectorAll('.cashalert').forEach(x => x.remove());
@@ -3919,7 +3924,7 @@ routes.cash = async (dayArg) => {
             <p class="small muted">Count the cash at closing. The books say <b>${inr2(b.closing)}</b>.</p>
             <form id="cform"><div class="row2"><input name="c" inputmode="decimal" data-calc placeholder="Cash counted ₹" required><button class="btn">Close day</button></div></form></div>`
         : `<div class="card cdone">${ic('check')}<span class="grow"><b>Day closed with ${inr2(D.closed.amount)}</b><small>at ${esc(D.closed.at.slice(11, 16))}${D.opened ? ' · opened with ' + inr2(D.opened.amount) : ''}</small></span></div>`) : ''}
-      ${D.banks.length ? `<div class="card"><h2>${ic('cash')}Bank</h2>${D.banks.map(x => `<div class="kv"><span>${esc(x.name)}</span><b class="num">${inr2(x.balance)}</b></div>`).join('')}</div>` : ''}
+      ${D.banks.length ? `<div class="card"><h2>${ic('bank')}Bank</h2>${D.banks.map(x => `<div class="kv"><span>${esc(x.name)}</span><b class="num">${inr2(x.balance)}</b></div>`).join('')}</div>` : ''}
       <div class="card"><h2>Loans</h2>${D.loans.length ? D.loans.map(l => `<div class="loan"><div class="kv"><span><b>${esc(l.lender)}</b><small>${inr(l.principal)}${l.rate ? ' at ' + l.rate + '%' : ''} · EMI ${inr2(l.emi)} ${esc((LOAN_EVERY.find(x => x[0] === l.every) || [, ''])[1].toLowerCase())}</small></span>
             ${M ? `<button class="btn light sm" data-emi="${l.id}">Pay EMI</button>` : ''}</div>
           <div class="small muted">${l.emis ? `${l.emis_paid} of ${l.emis} EMIs paid · ${inr(l.left)} left` : `${l.emis_paid} EMIs paid · ${inr(l.paid)}`}${l.next_due ? ` · next <b class="${l.next_due <= D.today ? 'due' : ''}">${dmy(l.next_due)}</b>` : ''}</div></div>`).join('')
@@ -4058,6 +4063,78 @@ routes.me = async () => {
     } catch (e) { showError($('#ms'), e, load); }
   };
   load();
+};
+
+// ------------------------------------------------------------------ app 1.36: one Share, one Print; sales / purchase returns
+/** Share a bill: it asks — the bill as a PDF (A4) or the receipt as a picture. A day-bill receipt has only the picture. */
+function billShare(id, btn, receiptOnly) {
+  if (receiptOnly) return receiptImageSheet(id, btn);
+  const card = sheet(`<h3>${ic('share')}Share the bill</h3><div class="dl2">
+      <button class="btn wa" data-s="pdf">${ic('file')}Bill PDF<small>A4 page</small></button>
+      <button class="btn wa" data-s="img">${ic('image')}Receipt<small>Picture</small></button></div>`);
+  card.querySelectorAll('[data-s]').forEach(x => x.onclick = async () => { await closeSheet(); x.dataset.s === 'pdf' ? shareBill(id, '', btn) : receiptImageSheet(id, btn); });
+}
+/** Print a bill: the Bluetooth receipt printer, or the A4 PDF (print from the viewer). Only one way → straight to it. */
+function billPrint(id, btn) {
+  if (!nativeHas('printRaw')) return openPdf('bill', id, '', '', btn, '');
+  const card = sheet(`<h3>${ic('print')}Print</h3><div class="dl2">
+      <button class="btn" data-p="bt">${ic('print')}Receipt printer<small>${printer() ? esc(printer().name) : 'Bluetooth'}</small></button>
+      <button class="btn light" data-p="a4">${ic('file')}A4 bill<small>Open the PDF to print</small></button></div>`);
+  card.querySelectorAll('[data-p]').forEach(x => x.onclick = async () => { await closeSheet(); x.dataset.p === 'bt' ? printBill(id, btn) : openPdf('bill', id, '', '', btn, ''); });
+}
+const RETURN_REASONS = ['Damaged', 'Wrong item', 'Not needed', 'Other'];
+/** Return goods of a bill (kind 'sale' → credit note) or of a purchase (kind 'purchase' → back to the supplier). */
+async function returnSheet(kind, id, after) {
+  let r;
+  try { r = await api('return_lines', { kind, id }); } catch (e) { return toast(e.message); }
+  const lines = r.lines.filter(l => l.can > 0);
+  if (!lines.length) return toast('Everything on this ' + (kind === 'sale' ? 'bill' : 'purchase') + ' has already gone back');
+  const sale = kind === 'sale', want = {};
+  const card = sheet(`<h3>${ic('undo')}${sale ? 'Sales return' : 'Return to supplier'}</h3>
+    <p class="small muted" style="margin:-6px 0 10px">${esc(r.no || '')} · ${esc(r.party)} · tap + for what ${sale ? 'comes back' : 'goes back'}</p>
+    <div class="retlist">${lines.map(l => `<div class="retl"><span class="grow"><b>${esc(l.name)}</b><small>${qty(l.can)} ${esc(l.unit)} can ${sale ? 'come' : 'go'} back · ${inr2(l.rate)}${+l.gst ? ' + GST ' + (+l.gst) + '%' : ''}</small></span>
+        <span class="step"><button type="button" data-m="${l.id}">−</button><input data-q="${l.id}" inputmode="decimal" value="0"><button type="button" data-p="${l.id}">+</button></span></div>`).join('')}</div>
+    <div class="field"><span>Reason</span>${chipGroup('reason', RETURN_REASONS.map(x => [x, x]), 'Damaged')}</div>
+    ${sale ? (r.walkin ? `<div class="field"><span>Money back by</span>${chipGroup('refund', [['Cash', 'Cash'], ['UPI', 'UPI']], 'Cash')}</div>`
+      : `<div class="field"><span>Settle</span>${chipGroup('refund', [['', 'Take off the dues'], ['Cash', 'Cash back'], ['UPI', 'UPI back']], '')}</div>`)
+      + `<div class="field"><span>Goods</span>${chipGroup('restock', [['1', 'Back into stock'], ['0', 'Damaged · not to stock']], '1')}</div>` : ''}
+    <label class="field"><span>Note (optional)</span><input id="rnote" maxlength="200"></label>
+    <div class="kv total"><span>Total</span><span id="rtot">₹0</span></div>
+    <button class="btn" id="rsave" disabled>${ic('check')}Save return</button>`);
+  wireChips(card, (k, v) => { if (k === 'reason' && v === 'Other') $('#rnote', card).focus(); });
+  const tot = () => {
+    const t = lines.reduce((s, l) => s + (want[l.id] || 0) * l.rate * (1 + (+l.gst) / 100), 0);
+    $('#rtot', card).textContent = inr2(Math.round(t)); $('#rsave', card).disabled = !(t > 0);
+  };
+  const set = (lid, v) => { const l = lines.find(x => x.id === lid); want[lid] = Math.max(0, Math.min(l.can, Math.round(v * 1000) / 1000 || 0)); $(`[data-q="${lid}"]`, card).value = qty(want[lid]); tot(); };
+  card.querySelectorAll('[data-p]').forEach(b => b.onclick = () => set(+b.dataset.p, (want[+b.dataset.p] || 0) + 1));
+  card.querySelectorAll('[data-m]').forEach(b => b.onclick = () => set(+b.dataset.m, (want[+b.dataset.m] || 0) - 1));
+  card.querySelectorAll('[data-q]').forEach(q => { q.onfocus = () => q.select(); q.onchange = () => set(+q.dataset.q, parseFloat(q.value)); });
+  if (lines.length === 1) set(lines[0].id, Math.min(1, lines[0].can));
+  $('#rsave', card).onclick = async e => {
+    const g = n => card.querySelector(`input[name="${n}"]`)?.value ?? '';
+    const reason = g('reason') === 'Other' ? ($('#rnote', card).value.trim() || 'Other') : g('reason');
+    busy(e.currentTarget, true, 'Saving…');
+    try {
+      const res = await post('return_save', { kind, id, reason, note: $('#rnote', card).value, refund_mode: g('refund'), restock: g('restock') !== '0',
+        lines: Object.entries(want).filter(([, q]) => q > 0).map(([lid, q]) => ({ id: +lid, qty: q })) });
+      await closeSheet();
+      toast(`${res.no} saved · ${inr2(res.total)} ${res.say}`);
+      (res.notes || []).forEach(n => toast(n));
+      after && after();
+    } catch (err) { busy(e.currentTarget, false); toast(err.message); }
+  };
+}
+routes.returns = async (kind) => {
+  const sale = kind !== 'purchase';
+  const main = frame(sale ? 'bills' : 'purchases', { back: true, title: sale ? 'Sales returns' : 'Purchase returns', sub: 'Last 100' });
+  try {
+    const r = await api('returns', { kind: sale ? 'sale' : 'purchase' });
+    main.innerHTML = `<p class="small muted" style="margin:6px 2px 10px">To return goods, open the ${sale ? 'bill' : 'purchase'} and tap <b>Return</b>.</p>
+      <div class="list">${r.rows.map(x => `<a class="row" href="${x.ref ? (sale ? '#/billview/' : '#/purchase/') + x.ref : '#/returns/' + (sale ? 'sale' : 'purchase')}">
+        <span class="av">${ic('undo')}</span><span class="grow"><div class="t">${esc(x.no)} · ${esc(x.party)}</div><div class="d">${dmy(x.date)}${x.reason ? ' · ' + esc(x.reason) : ''}${sale ? ' · ' + (x.refund ? 'refunded ' + esc(x.refund) : 'off the dues') : ''}</div></span>
+        <span class="right"><div class="b num">${inr2(x.total)}</div></span></a>`).join('') || '<div class="row muted">No returns yet</div>'}</div>`;
+  } catch (e) { showError(main, e, () => routes.returns(kind)); }
 };
 
 // ------------------------------------------------------------------ router
@@ -4614,7 +4691,7 @@ async function printBill(id, btn) {
 }
 /** Collect what is due on a bill by UPI: the QR on screen, or the phone's UPI apps; then Mark received (a payment on the bill). */
 function upiSheet(b, u) {
-  const card = sheet(`<h3>${ic('cash')}Collect by UPI</h3><p class="small muted" style="margin:-6px 0 8px">Bill ${esc(b.no)} · ${esc(b.customer)}</p>
+  const card = sheet(`<h3>${ic('qr')}Collect by UPI</h3><p class="small muted" style="margin:-6px 0 8px">Bill ${esc(b.no)} · ${esc(b.customer)}</p>
     <div class="upiqr"><img src="${u.qr}" alt="UPI QR code"><div class="v">${inr2(u.amount)}</div><div class="small muted">${esc(u.payee)} · ${esc(u.vpa)}</div></div>
     <p class="small muted" style="text-align:center;margin:8px 0 12px">The customer scans it with GPay, PhonePe, Paytm or any UPI app.</p>
     <div class="btns">${nativeHas('openUpi') ? `<button class="btn light" id="upiapp">${ic('share')}Pay from this phone</button>` : ''}<button class="btn" id="upigot">${ic('check')}Mark ${inr2(u.amount)} received</button></div>`);

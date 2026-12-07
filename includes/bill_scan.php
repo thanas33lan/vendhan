@@ -291,7 +291,7 @@ function bill_extraction_schema(): array
                 'items' => [
                     'type' => 'object', 'additionalProperties' => false,
                     'required' => ['part_number', 'description', 'hsn', 'qty', 'unit_rate', 'discount_percent',
-                        'gst_rate', 'taxable_amount', 'line_total', 'confidence', 'note'],
+                        'gst_rate', 'taxable_amount', 'line_total', 'serials', 'confidence', 'note'],
                     'properties' => [
                         'part_number'      => $str,
                         'description'      => $str,
@@ -302,6 +302,7 @@ function bill_extraction_schema(): array
                         'gst_rate'         => $numN + ['description' => 'Total GST % (CGST+SGST or IGST)'],
                         'taxable_amount'   => $numN + ['description' => 'Line value after discount, before GST'],
                         'line_total'       => $numN + ['description' => 'Line value including GST, only if printed'],
+                        'serials'          => ['type' => 'array', 'items' => $str, 'description' => 'Serial numbers of the units on this line (battery, inverter …) when printed under / beside it, one per unit, exactly as printed; [] if none'],
                         'confidence'       => $conf,
                         'note'             => $str,
                     ],
@@ -332,6 +333,7 @@ This is a photo (or PDF) of a supplier's purchase bill (tax invoice) for an Indi
 - Numbers: plain numbers without currency symbols or thousands separators. Quantities as counts (e.g. 2, not "2 Nos").
 - Dates are day-first on Indian bills (05/11/26 = 5 November 2026). Return YYYY-MM-DD.
 - GSTIN is 15 characters. Supplier = the seller who issued the bill, not the buyer ("Bill to"/"Consignee").
+- Serial numbers: bills for batteries, inverters, mobiles … often print each unit's serial number in small text under the product line (e.g. EAE4447A406565). Put them in that line's "serials" (one entry per unit) — they are NOT separate product lines and NOT part of the description. [] when none are printed.
 - Include every product line; skip sub-total, tax and total rows. Use "medium" or "low" confidence for any line where you had to interpret smudged or ambiguous text, and say why in "note".
 - Hand-written bills and estimates: when the bill shows no GST at all (no GST %, no CGST/SGST/IGST, often titled "Estimate"), the amount written on each line is the final amount: put it in both taxable_amount and line_total, set gst_rate to 0, and unit_rate = amount ÷ qty. Read quantities with their unit carefully ("50 Lt" is 50, not 504).
 - Old balance: many bills add the supplier's previous balance below this bill's total (O/B, Old Bal, Prev. Bal, B/F) and then show the sum. Put that previous balance in old_balance and keep it OUT of bill_total: bill_total is only this bill's goods.
@@ -508,6 +510,7 @@ function bill_normalize(array $raw): array
             'gst' => $gst ?? 18, 'gst_missing' => $gst === null,
             'taxable' => $taxable, 'line_total' => bill_num($l['line_total'] ?? null),
             'sell' => 0, 'mrp' => 0,
+            'serials' => implode("\n", serials_parse(implode("\n", array_map('strval', array_filter((array) ($l['serials'] ?? []), 'is_scalar'))))),   // units' serial numbers printed on the line
             'confidence' => $flags ? 'low' : $lc,
             'flags' => $flags,
             'note' => bill_str($l['note'] ?? null, 300),
@@ -1066,7 +1069,7 @@ function bill_review_form_from_draft(array $draft, int $preSupplier = 0): array
         $m = $mem ? ['selected' => $mem] : match_item($l, null, ['supplier_name' => (string) ($sup['name'] ?? '')]);
         $lines[] = ['pn' => $l['pn'], 'name' => $l['name'], 'hsn' => $l['hsn'], 'qty' => $l['qty'], 'rate' => $l['rate'],
             'gst' => $l['gst'], 'sell' => 0, 'mrp' => 0, 'match' => $m['selected'] ? (string) $m['selected'] : '',
-            'flags' => $l['flags'], 'note' => (string) ($l['note'] ?? ''),
+            'flags' => $l['flags'], 'note' => (string) ($l['note'] ?? ''), 'serials' => (string) ($l['serials'] ?? ''),
             'bname' => trim($l['pn'] . ' ' . $l['name']), 'memo' => (bool) $mem];
     }
     if (!$lines) $lines[] = ['pn' => '', 'name' => '', 'hsn' => '', 'qty' => 1, 'rate' => 0, 'gst' => 18, 'sell' => 0, 'mrp' => 0, 'match' => '', 'flags' => [], 'note' => ''];

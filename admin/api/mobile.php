@@ -36,10 +36,11 @@ defined('APP_LATEST_INFO_URL') || define('APP_LATEST_INFO_URL', 'https://codewem
 /** Privileges the app looks at (shows / hides screens and buttons). */
 const MOBILE_PERMS = ['dashboard.view', 'bills.view', 'bills.create', 'customers.view', 'customers.create', 'customers.edit', 'payments.receive',
                       'purchases.view', 'suppliers.view', 'items.view', 'items.adjust', 'items.edit', 'items.cost', 'settings.company',
-                      'suppliers.create', 'purchases.create', 'items.create', 'purchases.edit', 'purchases.delete',
+                      'suppliers.create', 'suppliers.edit', 'purchases.create', 'items.create', 'purchases.edit', 'purchases.delete',
                       'reminders.view', 'reminders.send', 'suppliers.pay', 'purchases.scan',
                       'expenses.view', 'expenses.add', 'reports.view', 'mobile.reports',   // app 1.32: every screen follows the role
-                      'books.view', 'books.manage'];   // app 1.35: Cash & Bank (day open / close, loans)
+                      'books.view', 'books.manage',   // app 1.35: Cash & Bank (day open / close, loans)
+                      'creditnotes.view', 'creditnotes.create', 'purchases.return', 'purchases.returns_view'];   // app 1.36: returns
 
 function out(array $data, int $code = 200): never
 {
@@ -1334,14 +1335,22 @@ try {
         if ($a === 'purchase_update') { $n = one("SELECT total, paid_amount FROM purchases WHERE id = ?", [$pid]); $out += ['total' => fnum($n['total']), 'paid' => fnum($n['paid_amount'])]; }
         out($out);
 
-    case 'supplier_save':   // new supplier: the few fields the app asks (the website has the rest)
-        mobile_need('suppliers.create');
+    case 'supplier_save':   // new supplier (or, with id, edit one — app 1.36): the few fields the app asks (the website has the rest)
+        $id = (int) in('id');
+        mobile_need($id ? 'suppliers.edit' : 'suppliers.create');
+        if ($id) { party_guard('supplier', $id); if (!scalar("SELECT id FROM suppliers WHERE id = ?", [$id])) fail('Supplier not found.', 404); }
         $name = trim(preg_replace('/\s+/', ' ', (string) in('name')));
         if ($name === '') fail('Enter the supplier\'s name.');
         $gstin = strtoupper(preg_replace('/\s+/', '', (string) in('gstin'))) ?: null;
         $own = norm_key_gstin((string) setting('company_gstin', ''));
         if ($gstin && $own !== '' && norm_key_gstin($gstin) === $own) fail('That GSTIN is your own shop\'s. Enter the supplier\'s GSTIN or leave it empty.');
-        if ($same = one("SELECT id, name FROM suppliers WHERE UPPER(TRIM(name)) = UPPER(?) LIMIT 1", [$name])) fail('A supplier named "' . $same['name'] . '" is already there.');
+        if ($same = one("SELECT id, name FROM suppliers WHERE UPPER(TRIM(name)) = UPPER(?) AND id <> ? LIMIT 1", [$name, $id])) fail('A supplier named "' . $same['name'] . '" is already there.');
+        if ($id) {   // the opening balance is changed from the ledger (supplier_ob), not here
+            q("UPDATE suppliers SET name = ?, phone = ?, gstin = ?, state_code = COALESCE(?, state_code), address = ? WHERE id = ?",
+              [mb_substr($name, 0, 150), mb_substr(trim((string) in('phone')), 0, 30) ?: null, $gstin,
+               $gstin && ctype_digit(substr($gstin, 0, 2)) ? substr($gstin, 0, 2) : null, trim((string) in('address')) ?: null, $id]);
+            out(['ok' => true, 'id' => $id, 'name' => $name]);
+        }
         $sid = insert('suppliers', ['name' => mb_substr($name, 0, 150), 'phone' => mb_substr(trim((string) in('phone')), 0, 30) ?: null, 'gstin' => $gstin,
             'state_code' => $gstin && ctype_digit(substr($gstin, 0, 2)) ? substr($gstin, 0, 2) : null,
             'address' => trim((string) in('address')) ?: null, 'opening_balance' => num(in('opening_balance')), 'active' => 1]);
@@ -1371,7 +1380,8 @@ try {
             if (!$it || $qty <= 0) continue;
             $rate = max(0, num($l['rate'] ?? 0));
             $lines[] = ['pn' => $it['part_number'], 'item_id' => (int) $it['id'], 'name' => $it['name'], 'qty' => $qty, 'free' => max(0, num($l['free'] ?? 0)),
-                        'rate' => $rate, 'gst' => num($l['gst'] ?? $it['gst_rate']), 'sell' => 0, 'mrp' => 0, 'hsn' => ''];
+                        'rate' => $rate, 'gst' => num($l['gst'] ?? $it['gst_rate']), 'sell' => 0, 'mrp' => 0, 'hsn' => '',
+                        'serials' => mb_substr((string) ($l['serials'] ?? ''), 0, 8000)];   // app 1.36: units' serial numbers (scanned or typed)
         }
         if (!$lines) fail('Add at least one product with its quantity.');
         $date = clean_date(in('bill_date')) ?: today();
@@ -1428,7 +1438,7 @@ try {
         foreach ($f['lines'] as $l) {
             if (trim((string) $l['name']) === '' && trim((string) $l['pn']) === '') continue;
             $it = $l['match'] !== '' ? one("SELECT id, name, gst_rate FROM items WHERE id = ? AND active = 1", [(int) $l['match']]) : null;
-            $lines[] = ['item_id' => $it ? (int) $it['id'] : null, 'name' => $it ? $it['name'] : (string) $l['name'], 'bill_name' => trim($l['pn'] . ' ' . $l['name']), 'memo' => !empty($l['memo']),
+            $lines[] = ['item_id' => $it ? (int) $it['id'] : null, 'name' => $it ? $it['name'] : (string) $l['name'], 'bill_name' => trim($l['pn'] . ' ' . $l['name']), 'memo' => !empty($l['memo']), 'serials' => (string) ($l['serials'] ?? ''),
                         'qty' => fqty($l['qty'] ?: 1), 'rate' => fnum($l['rate'] ?? 0), 'gst' => fnum($l['gst'] ?? ($it['gst_rate'] ?? 18)),
                         'warn' => array_values(array_filter(array_map('strval', (array) ($l['flags'] ?? []))))];
         }
@@ -1681,6 +1691,89 @@ try {
              'bills' => ['n' => (int) $bills['n'], 'total' => fnum($bills['t'])],
              'collected' => ['n' => (int) $bills['n'] + (int) $pays['n'], 'total' => fnum((float) $bills['p'] + (float) $pays['t']), 'on_bills' => fnum($bills['p']), 'payments' => fnum($pays['t'])],
              'top' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'amount' => fnum($r['amount']), 'times' => (int) $r['times']], $top)]);
+
+    // ------------------------------------------------------------------------- app 1.36: sales return (credit note) and purchase return
+    case 'return_lines':   // the lines of a bill / purchase that can still go back
+        require_once APP_ROOT . '/includes/credit_notes.php';
+        require_once APP_ROOT . '/includes/stock_ops.php';
+        $id = (int) in('id');
+        if (in('kind') === 'purchase') {
+            mobile_need('purchases.return');
+            $p = one("SELECT p.id, p.bill_no, p.supplier_id, s.name FROM purchases p JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = ?", [$id]);
+            if (!$p) fail('Purchase not found.', 404);
+            party_guard('supplier', (int) $p['supplier_id']);
+            $rows = purchase_returnable($id);
+            out(['ok' => true, 'party' => $p['name'], 'no' => $p['bill_no'], 'walkin' => false,
+                 'lines' => array_map(fn($r) => ['id' => (int) $r['id'], 'item_id' => (int) $r['item_id'], 'name' => $r['description'], 'unit' => (string) $r['unit'],
+                     'qty' => fqty($r['qty'] + $r['free_qty']), 'returned' => fqty($r['returned']), 'can' => fqty($r['can_return']), 'rate' => fnum($r['rate']), 'gst' => fnum($r['gst_rate'])], $rows)]);
+        }
+        mobile_need('creditnotes.create');
+        if (!credit_notes_ready()) fail('Sales returns need the database update (V035).');
+        $inv = one("SELECT id, invoice_no, customer_id, customer_name FROM invoices WHERE id = ?", [$id]);
+        if (!$inv) fail('Bill not found.', 404);
+        if ($inv['customer_id']) party_guard('customer', (int) $inv['customer_id']);
+        $rows = invoice_returnable($id);
+        out(['ok' => true, 'party' => $inv['customer_name'] ?: 'Walk-in', 'no' => $inv['invoice_no'], 'walkin' => !$inv['customer_id'],
+             'lines' => array_map(fn($r) => ['id' => (int) $r['id'], 'item_id' => (int) $r['item_id'], 'name' => $r['description'], 'unit' => (string) $r['unit'],
+                 'qty' => fqty($r['qty']), 'returned' => fqty($r['returned']), 'can' => fqty($r['can_return']), 'rate' => round((float) $r['unit_rate'], 2), 'gst' => fnum($r['gst_rate'])], $rows)]);
+
+    case 'return_save':   // kind sale: a credit note on the bill (stock back, off the dues or refunded); kind purchase: goods back to the supplier
+        require_once APP_ROOT . '/includes/credit_notes.php';
+        require_once APP_ROOT . '/includes/stock_ops.php';
+        $id = (int) in('id');
+        $want = [];
+        foreach ((array) in('lines', []) as $l) if (($q = round((float) ($l['qty'] ?? 0), 3)) > 0) $want[(int) ($l['id'] ?? 0)] = $q;
+        if (!$want) fail('Choose how many of which product go back.');
+        $reason = mb_substr(trim((string) in('reason')), 0, 100);
+        $warn = [];
+        try {
+            if (in('kind') === 'purchase') {
+                mobile_need('purchases.return');
+                $p = one("SELECT id, supplier_id FROM purchases WHERE id = ?", [$id]);
+                if (!$p) fail('Purchase not found.', 404);
+                party_guard('supplier', (int) $p['supplier_id']);
+                $lines = [];
+                foreach (purchase_returnable($id) as $r) if (isset($want[(int) $r['id']])) {
+                    if ($want[(int) $r['id']] > (float) $r['can_return'] + 0.0005) fail('Only ' . fqty($r['can_return']) . ' of ' . $r['description'] . ' can go back.');
+                    $lines[] = ['item_id' => (int) $r['item_id'], 'purchase_item_id' => (int) $r['id'], 'qty' => $want[(int) $r['id']], 'rate' => (float) $r['rate'], 'gst' => (float) $r['gst_rate']];
+                }
+                $rid = create_purchase_return(['supplier_id' => (int) $p['supplier_id'], 'purchase_id' => $id, 'return_date' => today(), 'reason' => $reason,
+                                               'note' => mb_substr(trim((string) in('note')), 0, 255), 'lines' => $lines], (int) $U['id'], $warn);
+                $r = one("SELECT return_no no, total FROM purchase_returns WHERE id = ?", [$rid]);
+                out(['ok' => true, 'id' => $rid, 'no' => $r['no'], 'total' => fnum($r['total']), 'notes' => $warn, 'say' => 'taken off the supplier\'s due · stock reduced']);
+            }
+            mobile_need('creditnotes.create');
+            $inv = one("SELECT id, customer_id FROM invoices WHERE id = ?", [$id]);
+            if (!$inv) fail('Bill not found.', 404);
+            if ($inv['customer_id']) party_guard('customer', (int) $inv['customer_id']);
+            $lines = [];
+            foreach (invoice_returnable($id) as $r) if (isset($want[(int) $r['id']])) {
+                if ($want[(int) $r['id']] > (float) $r['can_return'] + 0.0005) fail('Only ' . fqty($r['can_return']) . ' of ' . $r['description'] . ' can come back.');
+                $lines[] = ['invoice_item_id' => (int) $r['id'], 'item_id' => (int) $r['item_id'], 'qty' => $want[(int) $r['id']], 'rate' => round((float) $r['unit_rate'], 2), 'gst' => (float) $r['gst_rate']];
+            }
+            $mode = (string) in('refund_mode');
+            if (!$inv['customer_id'] && $mode === '') $mode = 'Cash';   // a walk-in has no dues to take it off: money back
+            if ($mode !== '' && !in_array($mode, ['Cash', 'UPI', 'Bank Transfer', 'Card'], true)) $mode = 'Cash';
+            $cid = create_credit_note(['invoice_id' => $id, 'note_date' => today(), 'reason' => $reason, 'note' => mb_substr(trim((string) in('note')), 0, 255),
+                                       'restock' => !in_array(in('restock', true), [false, 0, '0'], true), 'refund_mode' => $mode, 'lines' => $lines], (int) $U['id'], $warn);
+            $c = one("SELECT note_no no, total, refund_mode FROM credit_notes WHERE id = ?", [$cid]);
+            out(['ok' => true, 'id' => $cid, 'no' => $c['no'], 'total' => fnum($c['total']), 'notes' => $warn,
+                 'say' => $c['refund_mode'] !== null ? 'refunded (' . $c['refund_mode'] . ')' : 'taken off the customer\'s due']);
+        } catch (RuntimeException $e) { fail($e->getMessage()); }
+
+    case 'returns':   // recent returns: kind sale (credit notes) / purchase
+        require_once APP_ROOT . '/includes/credit_notes.php';
+        if (in('kind') === 'purchase') {
+            mobile_need('purchases.returns_view');
+            $rows = all("SELECT r.id, r.return_no no, r.return_date d, r.total, r.reason, s.name party, r.purchase_id ref FROM purchase_returns r JOIN suppliers s ON s.id = r.supplier_id
+                         WHERE " . party_sql('supplier', 'r.supplier_id') . " ORDER BY r.return_date DESC, r.id DESC LIMIT 100");
+        } else {
+            mobile_need('creditnotes.view');
+            $rows = credit_notes_ready() ? all("SELECT id, note_no no, note_date d, total, reason, customer_name party, invoice_id ref, refund_mode FROM credit_notes
+                         WHERE (" . party_sql('customer', 'customer_id') . " OR customer_id IS NULL) ORDER BY note_date DESC, id DESC LIMIT 100") : [];
+        }
+        out(['ok' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'no' => $r['no'], 'date' => $r['d'], 'total' => fnum($r['total']), 'reason' => (string) $r['reason'],
+            'party' => (string) $r['party'], 'ref' => (int) $r['ref'], 'refund' => $r['refund_mode'] ?? null], $rows)]);
 
     case 'hsn':   // app 1.35: likely HSN codes for a product name (or the start of a code) — the product form's HSN box
         require_once APP_ROOT . '/includes/hsn.php';
