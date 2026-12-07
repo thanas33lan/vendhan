@@ -534,3 +534,70 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 });
+
+/* 🧮 on price fields (inputs with data-calc): type 390-30%+18% → 322.14 (each % on the amount so far), Apply puts it in the box.
+   Same rule as calcEval() in the mobile app. */
+function priceCalcEval(s) {
+  const t = String(s).replace(/×/g, '*').replace(/÷/g, '/').replace(/[−–]/g, '-').replace(/,/g, '').match(/\d+(?:\.\d+)?%?|[-+*/()]/g) || [];
+  let i = 0;
+  const num = () => { const x = t[i++]; if (x === '-') return -num(); if (x === '(') { const v = sum(); i++; return v; } return x && x.endsWith('%') ? parseFloat(x) / 100 : parseFloat(x); };
+  const prod = () => { let v = num(); while (t[i] === '*' || t[i] === '/') { const o = t[i++], w = num(); v = o === '*' ? v * w : v / w; } return v; };
+  const sum = () => {
+    let v = prod();
+    while (t[i] === '+' || t[i] === '-') { const o = t[i++]; const pct = t[i] && t[i].endsWith('%') && !/[*/]/.test(t[i + 1] || ''); let w = prod(); if (pct) w = v * w; v = o === '+' ? v + w : v - w; }
+    return v;
+  };
+  if (!t.length) return NaN;
+  const v = sum();
+  return Number.isFinite(v) ? Math.round(v * 100) / 100 : NaN;
+}
+function priceCalcOpen(inp, btn) {
+  document.querySelectorAll('.pcalc-pop').forEach(p => p.remove());
+  const pop = document.createElement('div');
+  pop.className = 'pcalc-pop shadow';
+  pop.innerHTML = `<div class="d-flex justify-content-between align-items-center mb-1"><b class="small">🧮 Work out the price</b>
+      <button type="button" class="btn-close btn-sm" aria-label="Close"></button></div>
+    <input type="text" class="form-control form-control-sm pc-in" autocomplete="off" placeholder="390-30%+18%">
+    <div class="d-flex flex-wrap gap-1 my-2">${['-10%', '-20%', '-30%', '+5%', '+12%', '+18%', '+28%'].map(c => `<button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" data-c="${c}">${c}</button>`).join('')}</div>
+    <div class="d-flex align-items-center gap-2"><div class="pc-out fw-bold fs-5 flex-grow-1">—</div>
+      <button type="button" class="btn btn-sm btn-primary pc-apply" disabled>Apply</button></div>
+    <div class="text-muted" style="font-size:11px;margin-top:4px">Each % is on the amount so far · Enter = Apply · Esc = close</div>`;
+  document.body.appendChild(pop);
+  const r = btn.getBoundingClientRect(), w = 270;
+  pop.style.top = (window.scrollY + r.bottom + 6) + 'px';
+  pop.style.left = Math.max(8, Math.min(window.scrollX + r.right - w, window.scrollX + document.documentElement.clientWidth - w - 8)) + 'px';
+  const box = pop.querySelector('.pc-in'), out = pop.querySelector('.pc-out'), ap = pop.querySelector('.pc-apply');
+  box.value = inp.value && parseFloat(inp.value) ? inp.value : '';
+  const show = () => { const v = priceCalcEval(box.value); out.textContent = Number.isNaN(v) ? '—' : '₹' + v.toLocaleString('en-IN', { maximumFractionDigits: 2 }); ap.disabled = Number.isNaN(v) || v < 0; return v; };
+  const close = () => { pop.remove(); document.removeEventListener('mousedown', outside, true); };
+  const apply = () => {
+    const v = show(); if (Number.isNaN(v) || v < 0) return;
+    inp.value = String(v);
+    inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true }));
+    close(); inp.focus();
+  };
+  const outside = e => { if (!pop.contains(e.target) && e.target !== btn && !btn.contains(e.target)) close(); };
+  document.addEventListener('mousedown', outside, true);
+  box.addEventListener('input', show);
+  box.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); apply(); } if (e.key === 'Escape') { e.preventDefault(); close(); } });
+  pop.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { if (box.value && !/[-+*/]$/.test(box.value)) { box.value += b.dataset.c; show(); } box.focus(); });
+  pop.querySelector('.btn-close').onclick = close;
+  ap.onclick = apply;
+  show(); box.focus(); box.select();
+}
+function priceCalcFields(root) {
+  (root || document).querySelectorAll('input[data-calc]:not([data-calcd])').forEach(inp => {
+    if (inp.closest('template')) return;
+    inp.dataset.calcd = '1';
+    const w = document.createElement('span'); w.className = 'pcalc-wrap';
+    inp.parentNode.insertBefore(w, inp); w.appendChild(inp);
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'pcalc-btn'; b.title = 'Calculator (e.g. 390-30%+18%)'; b.tabIndex = -1; b.textContent = '🧮';
+    b.onclick = e => { e.preventDefault(); priceCalcOpen(inp, b); };
+    w.appendChild(b);
+  });
+}
+document.addEventListener('DOMContentLoaded', () => {
+  priceCalcFields();
+  new MutationObserver(() => { if (document.querySelector('input[data-calc]:not([data-calcd])')) priceCalcFields(); }).observe(document.body, { childList: true, subtree: true });
+});

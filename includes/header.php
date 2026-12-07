@@ -89,8 +89,8 @@ $NAV_KEYS = ['quick' => 'Q', 'dashboard' => 'D', 'invoices' => 'B', 'daybills' =
 $MENU_GROUPS = [
     'sales'     => ['Sales',     'bi-receipt-cutoff',  ['invoices', 'daybills', 'creditnotes', 'quotations', 'proformas', 'challans', 'gquotes']],
     'stock'     => [biz('stock_menu'), 'bi-box-seam', ['items', 'godowns', 'stockctl']],
-    'purchase'  => ['Purchases', 'bi-truck',           ['purchases', 'porders', 'returns', 'suppliers']],
-    'people'    => ['Customers', 'bi-people',          ['customers', 'reminders']],
+    'purchase'  => ['Purchases', 'bi-truck',           ['purchases', 'porders', 'returns']],
+    'people'    => ['Parties',   'bi-people',          ['customers', 'suppliers', 'reminders']],   // customers + suppliers in one place
     'money'     => ['Money',     'bi-wallet2',         ['books', 'expenses']],
     'reports'   => ['Reports',   'bi-bar-chart-line',  ['reports', 'pnl', 'daybook', 'rep_sales', 'rep_cust', 'rep_purch', 'rep_exp', 'stockrep', 'gstmonth', 'gstr']],
 ];
@@ -247,6 +247,7 @@ document.addEventListener('DOMContentLoaded', () => {
     <div class="sidebar-list">
       <ul class="navbar-nav iq-main-menu" id="sidebar-menu">
         <?php $groupDone = []; foreach ($links as $key => [$href, $label, $icon]):
+          if ($key === 'site' && can('settings.view')) continue;   // shown inside the Settings group
           if (isset($inGroup[$key])):
             $g = $inGroup[$key];
             if (isset($groupDone[$g])) continue;
@@ -282,74 +283,72 @@ document.addEventListener('DOMContentLoaded', () => {
           </a>
         </li>
         <?php endforeach; ?>
-        <?php if (can('settings.view')): ?>
-        <li class="nav-item">
-          <a class="nav-link <?= $NAV === 'settings' ? 'active' : '' ?>" href="<?= url('admin/settings/index.php') ?>">
+        <?php if (can('settings.view')):
+          $setSubs = [['settings', 'admin/settings/index.php', 'Settings', 'bi-sliders', 'A']];
+          if (isset($links['site'])) $setSubs[] = ['site', 'admin/site/index.php', 'Website', 'bi-globe2', 'W'];
+          $setSubs[] = ['ai_usage', 'admin/settings/ai_usage.php', 'AI usage', 'bi-stars', ''];
+          $setSubs[] = ['profile', 'admin/profile.php', 'My profile', 'bi-person-circle', ''];
+          $setOpen = in_array($NAV, ['settings', 'site'], true) || str_contains($_SERVER['SCRIPT_NAME'] ?? '', 'admin/profile.php'); ?>
+        <li class="nav-item nav-group">
+          <a class="nav-link <?= $setOpen ? 'active' : '' ?>" data-bs-toggle="collapse" href="#sidebar-setup" role="button" aria-expanded="<?= $setOpen ? 'true' : 'false' ?>" aria-controls="sidebar-setup">
             <i class="icon"><i class="bi bi-sliders"></i></i>
             <span class="item-name">Settings</span>
-            <?php if (!$NO_KEYS): ?><kbd class="nav-key" title="Press G then A">G A</kbd><?php endif; ?>
+            <i class="right-icon bi bi-chevron-right"></i>
           </a>
+          <ul class="sub-nav collapse <?= $setOpen ? 'show' : '' ?>" id="sidebar-setup" data-bs-parent="#sidebar-menu">
+            <?php foreach ($setSubs as [$sk, $sh, $sl, $si, $kk]):
+              $on = $sk === 'profile' ? str_contains($_SERVER['SCRIPT_NAME'] ?? '', 'admin/profile.php')
+                  : ($sk === 'ai_usage' ? str_contains($_SERVER['SCRIPT_NAME'] ?? '', 'ai_usage.php')
+                  : ($sk === 'settings' ? $NAV === 'settings' && !str_contains($_SERVER['SCRIPT_NAME'] ?? '', 'ai_usage.php') : $NAV === $sk)); ?>
+            <li class="nav-item">
+              <a class="nav-link <?= $on ? 'active' : '' ?>" <?= $on ? 'aria-current="page"' : '' ?> href="<?= url($sh) ?>">
+                <i class="icon"><i class="bi <?= $si ?>"></i></i>
+                <span class="item-name"><?= $sl ?></span>
+                <?php if (!$NO_KEYS && $kk): ?><kbd class="nav-key" title="Press G then <?= $kk ?>">G <?= $kk ?></kbd><?php endif; ?>
+              </a>
+            </li>
+            <?php endforeach; ?>
+          </ul>
         </li>
         <?php endif; ?>
-        <?php if (licence_manager_allowed()): /* licence server, vendhan login only */ ?>
-        <li class="nav-item">
-          <a class="nav-link <?= $NAV === 'licence' ? 'active' : '' ?>" href="<?= url('admin/licence/index.php') ?>">
+        <?php if (licence_manager_allowed()): /* licence server, vendhan login only — one group */
+          require_once APP_ROOT . '/includes/billora_db.php'; require_once APP_ROOT . '/includes/site_questions.php';
+          $sqWait = defined('BILLORA_DB_NAME') && BILLORA_DB_NAME !== '' ? site_questions_waiting(billora_pdo()) : 0;
+          $draftWait = 0; try { $draftWait = (int) scalar("SELECT COUNT(*) FROM owner_messages WHERE status = 'draft'"); } catch (PDOException $e) {}
+          $rvWait = 0; try { $rvWait = (int) scalar("SELECT COUNT(*) FROM app_reviews WHERE status = 'pending'"); } catch (PDOException $e) {}
+          $lkUnread = licence_unread('admin');
+          $licSubs = [
+              ['licence', 'admin/licence/index.php', 'Licence Keys', 'bi-key', 0, ''],
+              ['licence_customers', 'admin/licence/customers.php', 'Customers', 'bi-person-badge', 0, ''],
+              ['support', 'admin/licence/messages.php', 'Support Inbox', 'bi-chat-dots', $lkUnread, 'Unread messages from customers'],
+              ['site_questions', 'admin/licence/questions.php', 'Website Questions', 'bi-patch-question', $sqWait, 'Questions waiting for an answer'],
+              ['app_reviews', 'admin/licence/reviews.php', 'App Reviews', 'bi-star-half', $rvWait, 'Reviews waiting for approval'],
+              ['app_messages', 'admin/licence/app_messages.php', 'App Messages', 'bi-broadcast', $draftWait, 'Notices waiting for your approval'],
+              ['editions', 'admin/licence/editions.php', 'Edition Features', 'bi-toggles', 0, ''],
+          ];
+          $licOpen = in_array($NAV, array_column($licSubs, 0), true);
+          $licWait = $lkUnread + $sqWait + $rvWait + $draftWait; ?>
+        <li class="nav-item nav-group">
+          <a class="nav-link <?= $licOpen ? 'active' : '' ?>" data-bs-toggle="collapse" href="#sidebar-billora" role="button" aria-expanded="<?= $licOpen ? 'true' : 'false' ?>" aria-controls="sidebar-billora">
             <i class="icon"><i class="bi bi-key"></i></i>
-            <span class="item-name">Licence Keys</span>
+            <span class="item-name">Billora admin</span>
+            <?php if ($licWait): ?><span class="badge bg-danger rounded-pill ms-auto" title="Waiting for you"><?= $licWait ?></span><?php endif; ?>
+            <i class="right-icon bi bi-chevron-right"></i>
           </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link <?= $NAV === 'licence_customers' ? 'active' : '' ?>" href="<?= url('admin/licence/customers.php') ?>">
-            <i class="icon"><i class="bi bi-person-badge"></i></i>
-            <span class="item-name">Licence Customers</span>
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link <?= $NAV === 'site_questions' ? 'active' : '' ?>" href="<?= url('admin/licence/questions.php') ?>">
-            <i class="icon"><i class="bi bi-patch-question"></i></i>
-            <span class="item-name">Website Questions</span>
-            <?php require_once APP_ROOT . '/includes/billora_db.php'; require_once APP_ROOT . '/includes/site_questions.php';
-                  $sqWait = defined('BILLORA_DB_NAME') && BILLORA_DB_NAME !== '' ? site_questions_waiting(billora_pdo()) : 0; ?>
-            <?php if ($sqWait): ?><span class="badge bg-danger rounded-pill ms-auto" title="Questions waiting for an answer"><?= $sqWait ?></span><?php endif; ?>
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link <?= $NAV === 'app_messages' ? 'active' : '' ?>" href="<?= url('admin/licence/app_messages.php') ?>">
-            <i class="icon"><i class="bi bi-broadcast"></i></i>
-            <span class="item-name">App Messages</span>
-            <?php $draftWait = 0; try { $draftWait = (int) scalar("SELECT COUNT(*) FROM owner_messages WHERE status = 'draft'"); } catch (PDOException $e) {} ?>
-            <?php if ($draftWait): ?><span class="badge bg-warning text-dark rounded-pill ms-auto" title="Notices waiting for your approval"><?= $draftWait ?></span><?php endif; ?>
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link <?= $NAV === 'editions' ? 'active' : '' ?>" href="<?= url('admin/licence/editions.php') ?>">
-            <i class="icon"><i class="bi bi-toggles"></i></i>
-            <span class="item-name">Edition Features</span>
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link <?= $NAV === 'app_reviews' ? 'active' : '' ?>" href="<?= url('admin/licence/reviews.php') ?>">
-            <i class="icon"><i class="bi bi-star-half"></i></i>
-            <span class="item-name">App Reviews</span>
-            <?php $rvWait = 0; try { $rvWait = (int) scalar("SELECT COUNT(*) FROM app_reviews WHERE status = 'pending'"); } catch (PDOException $e) {} ?>
-            <?php if ($rvWait): ?><span class="badge bg-danger rounded-pill ms-auto" title="Reviews waiting for approval"><?= $rvWait ?></span><?php endif; ?>
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link <?= $NAV === 'support' ? 'active' : '' ?>" href="<?= url('admin/licence/messages.php') ?>">
-            <i class="icon"><i class="bi bi-chat-dots"></i></i>
-            <span class="item-name">Support Inbox</span>
-            <?php $lkUnread = licence_unread('admin'); ?><span class="badge bg-danger rounded-pill ms-auto<?= $lkUnread ? '' : ' d-none' ?>" data-lic-unread-nav title="Unread messages from customers"><?= $lkUnread ?></span>
-          </a>
+          <ul class="sub-nav collapse <?= $licOpen ? 'show' : '' ?>" id="sidebar-billora" data-bs-parent="#sidebar-menu">
+            <?php foreach ($licSubs as [$sk, $sh, $sl, $si, $n, $tip]): ?>
+            <li class="nav-item">
+              <a class="nav-link <?= $NAV === $sk ? 'active' : '' ?>" <?= $NAV === $sk ? 'aria-current="page"' : '' ?> href="<?= url($sh) ?>">
+                <i class="icon"><i class="bi <?= $si ?>"></i></i>
+                <span class="item-name"><?= $sl ?></span>
+                <?php if ($sk === 'support'): ?><span class="badge bg-danger rounded-pill ms-auto<?= $n ? '' : ' d-none' ?>" data-lic-unread-nav title="<?= $tip ?>"><?= $n ?></span>
+                <?php elseif ($n): ?><span class="badge <?= $sk === 'app_messages' ? 'bg-warning text-dark' : 'bg-danger' ?> rounded-pill ms-auto" title="<?= $tip ?>"><?= $n ?></span><?php endif; ?>
+              </a>
+            </li>
+            <?php endforeach; ?>
+          </ul>
         </li>
         <?php endif; ?>
-        <li class="nav-item">
-          <a class="nav-link" href="<?= url('admin/logout.php') ?>">
-            <i class="icon"><i class="bi bi-box-arrow-right"></i></i>
-            <span class="item-name">Log out</span>
-            <?php if (!$NO_KEYS): ?><kbd class="nav-key" title="Press G then L">G L</kbd><?php endif; ?>
-          </a>
-        </li>
       </ul>
     </div>
   </div>

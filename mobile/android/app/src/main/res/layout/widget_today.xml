@@ -1,17 +1,60 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- app 1.31 widget: today's figure, Sales / Collected / Purchases chips, a 7-day bar chart, today's reminders, + Bill / + Reminder -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:padding="14dp" android:background="@drawable/widget_bg">
-    <TextView android:id="@+id/w_shop" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:textColor="#CCFFFFFF" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" android:text="Billora" />
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:textColor="#CCFFFFFF" android:textSize="11sp" android:text="Today's sales" android:layout_marginTop="2dp" />
-    <TextView android:id="@+id/w_sales" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:textColor="#FFFFFFFF" android:textSize="26sp" android:textStyle="bold" android:maxLines="1" android:text="—" />
-    <TextView android:id="@+id/w_bills" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:textColor="#FFFFFFFF" android:textSize="12sp" android:maxLines="2" android:text="" />
-    <TextView android:id="@+id/w_dues" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:textColor="#FFFDE68A" android:textSize="12sp" android:textStyle="bold" android:maxLines="1" android:text="" android:layout_marginTop="2dp" />
-    <TextView android:id="@+id/w_at" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:textColor="#99FFFFFF" android:textSize="10sp" android:maxLines="1" android:text="" android:layout_marginTop="4dp" />
+    android:orientation="vertical" android:paddingLeft="14dp" android:paddingRight="14dp" android:paddingTop="12dp" android:paddingBottom="12dp"
+    android:background="@drawable/widget_bg">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/w_shop" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:textColor="#B3FFFFFF" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" android:text="Billora" />
+        <TextView android:id="@+id/w_at" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#80FFFFFF" android:textSize="10sp" android:maxLines="1" android:text="" />
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="bottom" android:layout_marginTop="2dp">
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView android:id="@+id/w_label" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="#B3FFFFFF" android:textSize="11sp" android:text="Today's sales" />
+            <TextView android:id="@+id/w_sales" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="#FFFFFFFF" android:textSize="26sp" android:textStyle="bold" android:maxLines="1" android:text="—" />
+        </LinearLayout>
+        <TextView android:id="@+id/w_bills" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="end"
+            android:textColor="#D9FFFFFF" android:textSize="11sp" android:maxLines="2" android:text="" android:paddingBottom="4dp" />
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="6dp">
+        <TextView android:id="@+id/w_m_s" android:layout_width="wrap_content" android:layout_height="26dp" android:gravity="center"
+            android:paddingLeft="10dp" android:paddingRight="10dp" android:textSize="11sp" android:textStyle="bold" android:text="Sales"
+            android:background="@drawable/wchip_on" android:textColor="#FF1E3A8A" />
+        <TextView android:id="@+id/w_m_c" android:layout_width="wrap_content" android:layout_height="26dp" android:gravity="center" android:layout_marginLeft="6dp"
+            android:paddingLeft="10dp" android:paddingRight="10dp" android:textSize="11sp" android:textStyle="bold" android:text="Collected"
+            android:background="@drawable/wchip_off" android:textColor="#FFFFFFFF" />
+        <TextView android:id="@+id/w_m_p" android:layout_width="wrap_content" android:layout_height="26dp" android:gravity="center" android:layout_marginLeft="6dp"
+            android:paddingLeft="10dp" android:paddingRight="10dp" android:textSize="11sp" android:textStyle="bold" android:text="Purchases"
+            android:background="@drawable/wchip_off" android:textColor="#FFFFFFFF" />
+        <TextView android:id="@+id/w_week" android:layout_width="0dp" android:layout_weight="1" android:layout_height="26dp" android:gravity="center_vertical|end"
+            android:textColor="#B3FFFFFF" android:textSize="10sp" android:maxLines="1" android:text="7 days" />
+    </LinearLayout>
+
+    <ImageView android:id="@+id/w_chart" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:minHeight="56dp" android:layout_marginTop="6dp" android:scaleType="fitXY" android:contentDescription="Last 7 days" />
+
+    <LinearLayout android:id="@+id/w_rem" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+        android:layout_marginTop="8dp" android:paddingLeft="10dp" android:paddingRight="10dp" android:paddingTop="7dp" android:paddingBottom="7dp"
+        android:background="@drawable/wrem_bg">
+        <TextView android:id="@+id/w_rem_h" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="#FFFFFFFF" android:textSize="13sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:text="🔔 Reminders" />
+        <TextView android:id="@+id/w_rem_1" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="#F2FFFFFF" android:textSize="11.5sp" android:maxLines="1" android:ellipsize="end" android:text="" />
+        <TextView android:id="@+id/w_rem_2" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="#F2FFFFFF" android:textSize="11.5sp" android:maxLines="1" android:ellipsize="end" android:text="" />
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="8dp">
+        <TextView android:id="@+id/w_b_bill" android:layout_width="0dp" android:layout_weight="1" android:layout_height="32dp" android:gravity="center"
+            android:background="@drawable/wbtn" android:textColor="#FFFFFFFF" android:textSize="12.5sp" android:textStyle="bold" android:text="＋ Bill" />
+        <TextView android:id="@+id/w_b_rem" android:layout_width="0dp" android:layout_weight="1" android:layout_height="32dp" android:gravity="center" android:layout_marginLeft="8dp"
+            android:background="@drawable/wbtn" android:textColor="#FFFFFFFF" android:textSize="12.5sp" android:textStyle="bold" android:text="＋ Reminder" />
+    </LinearLayout>
 </LinearLayout>

@@ -142,10 +142,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <td><input class="form-control form-control-sm free num" name="free[]" value="0"></td>
     <?php if (feature_on('batch')): ?><td><input class="form-control form-control-sm batch" name="batch[]"></td>
     <td><input type="date" class="form-control form-control-sm expiry" name="expiry[]"></td><?php endif; ?>
-    <td><input class="form-control form-control-sm rate num" name="rate[]" value="0" oninput="calc()"></td>
+    <td><input class="form-control form-control-sm rate num" name="rate[]" data-calc value="0" oninput="calc()"></td>
     <td><input class="form-control form-control-sm gst num" name="gst[]" value="<?= qty_fmt(biz_default_gst()) ?>" oninput="calc()"></td>
     <td><input class="form-control form-control-sm sell num" name="sell[]" value="0"></td>
-    <td><input class="form-control form-control-sm mrp num" name="mrp[]" value="0"></td>
+    <td><input class="form-control form-control-sm mrp num" data-calc name="mrp[]" value="0"></td>
     <td class="num amt">0.00</td>
     <td><button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove();calc()"><i class="bi bi-x"></i></button></td>
   </tr>

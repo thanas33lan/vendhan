@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.30.0';
+const APP_VERSION = '1.31.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -231,6 +231,7 @@ const TABS = [
   ['customers', 'Customers', 'users', () => can('customers.view')],
   ['stock', 'Stock', 'box', () => can('items.view')],
   ['purchases', 'Purchases', 'truck', () => can('purchases.view') || can('suppliers.view')],
+  ['settings', 'More', 'menu', () => true],   // app 1.31: settings one tap away
 ];
 /** The shop's own logo, else the built-in one (img/logo.png) until the shop uploads theirs on the website or in Settings. */
 function logoHtml(shop, cls = 'logo') {
@@ -1053,17 +1054,23 @@ function briefRows(b) {
   if (b.service) rows.push(`<div class="row">${ic('gear')}<span class="grow"><div class="t">${b.service} service reminder${b.service === 1 ? '' : 's'} due</div><div class="d">Send them from the website</div></span></div>`);
   return rows;
 }
-function briefCard(b) {
+function briefCard(b) {   // app 1.31: a bold card like Today's sales — count big, then the rows, add buttons below
   if (!b.collect && !b.pay && !can('reminders.view')) return '';
-  const rows = briefRows(b);
-  return `<div class="card" style="margin-top:10px"><h2>${ic('bell')}Today <a class="more" href="#/reminders">Reminders</a></h2>
-    ${rows.length ? `<div class="list flat">${rows.join('')}</div>` : '<div class="small muted">Nothing due today 🎉</div>'}</div>`;
+  const rows = briefRows(b), n = rows.length, late = (b.tasks || []).some(t => t.days < 0);
+  const addR = can('reminders.send') ? `<a class="rc-btn" href="#/reminders/new">${ic('plus')}Reminder</a>` : '';
+  const addE = can('expenses.add') ? `<a class="rc-btn" href="#/expenses/add">${ic('cash')}Expense</a>` : '';
+  return `<div class="remcard ${late ? 'late' : ''}">
+    <a class="rc-head" href="#/reminders"><span class="rc-ico">${ic('bell')}</span><span class="grow"><span class="l">Today's reminders</span>
+      <span class="v">${n ? n + ' to do' : 'All clear 🎉'}</span>${late ? '<span class="s">Some are overdue</span>' : '<span class="s">Cheques, payments, to-dos</span>'}</span><span class="rc-go">›</span></a>
+    ${n ? `<div class="rc-list">${rows.join('')}</div>` : ''}
+    ${addR || addE ? `<div class="rc-btns">${addR}${addE}</div>` : ''}</div>`;
 }
 
-routes.reminders = async () => {
+routes.reminders = async (arg) => {
   const add = can('reminders.send');
   const main = frame('home', { back: true, title: 'Reminders', sub: 'Cheques, payments, to-dos', action: add ? `<button class="icon-btn" id="tadd" aria-label="New reminder">${ic('plus')}</button>` : '' });
   if (add) $('#tadd').onclick = () => taskForm(null);
+  if (add && arg === 'new') { history.replaceState(null, '', '#/reminders'); taskForm(null); }   // app 1.31: + Reminder on Home
   let b, t;
   try { [b, t] = await Promise.all([api('brief'), can('reminders.view') ? api('tasks').catch(e => ({ error: e.message })) : null]); }
   catch (e) { return showError(main, e, routes.reminders); }
@@ -1142,7 +1149,7 @@ function expenseForm(cats, done) {
   const common = ['Tea / snacks', 'Transport', 'Salary', 'Rent', 'Electricity', 'Fuel', 'Repairs', 'Stationery'];
   const list = [...new Set([...cats, ...common])];
   const card = sheet(`<h3>Add expense</h3><form>
-    <label class="field"><span>Amount ₹</span><input name="amount" inputmode="decimal" required placeholder="₹"></label>
+    <label class="field"><span>Amount ₹</span><input name="amount" inputmode="decimal" data-calc required placeholder="₹"></label>
     <label class="field"><span>Category</span><input name="category" list="ecats" required placeholder="Tea, transport, salary…" data-nofocus="1"><datalist id="ecats">${list.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
     <div class="chips" style="margin:-4px 0 10px">${cats.slice(0, 6).map(c => `<button type="button" class="chip" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>
     <div class="field"><span>Paid by</span>${chipGroup('mode', [['Cash', 'Cash'], ['UPI', 'UPI'], ['Bank Transfer', 'Bank'], ['Card', 'Card']], 'Cash')}</div>
@@ -1228,7 +1235,7 @@ window.openFromNotice = o => {
   if (i >= 0 && i !== cur) { cur = i; saveShops(); applyLook(); }
   go(o.open || '#/reminders');
 };
-window.notifyState = ok => { if (!ok) toast('Notifications are blocked for Billora — allow them in the phone\'s settings.'); if ($('#ntf')) routes.settings(); };
+window.notifyState = ok => { if (!ok) toast('Notifications are blocked for Billora — allow them in the phone\'s settings.'); if ($('#ntf')) routes.settings(setSec); };
 
 function customPeriod() {
   const [f, t] = dashRange();
@@ -1644,8 +1651,8 @@ function itemSheet(it, reload) {
       <label class="field"><span>Reason (optional)</span><input name="note" placeholder="Damaged, counted again…"></label>
       <button class="btn" type="submit">Update stock</button></form>` : ''}
     ${can('items.edit') ? `<form id="prc" style="margin-top:16px"><div style="display:grid;grid-template-columns:${it.cost != null ? '1fr 1fr' : '1fr'};gap:10px">
-        <label class="field"><span>Selling price (with GST)</span><input name="sale" inputmode="decimal" value="${it.price}" required data-nofocus="1"></label>
-        ${it.cost != null ? `<label class="field"><span>Purchase price (with GST)</span><input name="purchase" inputmode="decimal" value="${it.cost}" data-nofocus="1"></label>` : ''}</div>
+        <label class="field"><span>Selling price (with GST)</span><input name="sale" inputmode="decimal" data-calc value="${it.price}" required data-nofocus="1"></label>
+        ${it.cost != null ? `<label class="field"><span>Purchase price (with GST)</span><input name="purchase" inputmode="decimal" data-calc value="${it.cost}" data-nofocus="1"></label>` : ''}</div>
       <button class="btn light" type="submit">${ic('edit')}Save prices</button></form>` : ''}
     ${can('items.edit') ? `<form id="lvl" style="margin-top:16px"><label class="field"><span>Alert me when stock falls to</span><input name="level" inputmode="decimal" value="${qty(it.low_at)}" data-nofocus="1"></label>
       <button class="btn light" type="submit">Save alert level</button></form>` : ''}
@@ -1808,13 +1815,13 @@ async function productForm(onSaved, name = '', editId = 0, cloneId = 0) {
     <div class="field"><span>Unit</span>${chipGroup('unit', units.map(u => [u, u]), v.unit || units[0] || 'Nos')}</div>
     <div class="field"><span>GST</span>${chipGroup('gst', rates.map(r => [String(r), r + '%']), String(+v.gst))}</div>
     <div style="display:grid;grid-template-columns:${m.cost ? '1fr 1fr' : '1fr'};gap:10px">
-      <label class="field"><span>Selling price (with GST)</span><input name="sale" inputmode="decimal" required value="${val(v.sale)}" data-nofocus="1"></label>
-      ${m.cost ? `<label class="field"><span>Purchase price (with GST)</span><input name="purchase" inputmode="decimal" value="${val(v.purchase)}" data-nofocus="1"></label>` : ''}</div>
+      <label class="field"><span>Selling price (with GST)</span><input name="sale" inputmode="decimal" data-calc required value="${val(v.sale)}" data-nofocus="1"></label>
+      ${m.cost ? `<label class="field"><span>Purchase price (with GST)</span><input name="purchase" inputmode="decimal" data-calc value="${val(v.purchase)}" data-nofocus="1"></label>` : ''}</div>
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
       ${it ? `<label class="field"><span>Rack</span><input name="rack" value="${esc(v.rack)}" data-nofocus="1"></label>`
         : '<label class="field"><span>Stock now</span><input name="opening" inputmode="decimal" placeholder="0" data-nofocus="1"></label>'}
       <label class="field"><span>Low alert at</span><input name="low" inputmode="decimal" placeholder="0" value="${val(v.low)}" data-nofocus="1"></label>
-      <label class="field"><span>MRP</span><input name="mrp" inputmode="decimal" placeholder="—" value="${v.mrp > 0 ? esc(String(v.mrp)) : ''}" data-nofocus="1"></label></div>
+      <label class="field"><span>MRP</span><input name="mrp" inputmode="decimal" data-calc placeholder="—" value="${v.mrp > 0 ? esc(String(v.mrp)) : ''}" data-nofocus="1"></label></div>
     <label class="field"><span>HSN code (optional)</span><input name="hsn" inputmode="numeric" value="${esc(v.hsn)}" data-nofocus="1"></label>
     ${m.serials ? `<div class="field"><span>Has serial numbers (battery, inverter …) — asked when billing</span>${chipGroup('has_serial', [['0', 'No'], ['1', 'Yes']], v.serial ? '1' : '0')}</div>` : ''}
     ${m.photo_max ? `<div class="field"><span>Photos · up to ${m.photo_max}, the first is the main photo</span><div class="bphotos ptiles" id="ptiles"></div></div>` : ''}
@@ -2298,56 +2305,101 @@ function purchaseBillCard(el, pid, b) {
 }
 
 // ---------- settings: company details, look, shops
-routes.settings = async () => {
-  const main = frame('settings', { back: true, title: 'Settings' });
+// app 1.31: the More menu — rows with a round icon, a title and a short line, grouped in cards
+let setSec = '';
+const SET_SECS = {
+  profile: ['My profile', 'Your name and photo'],
+  lock: ['App lock', 'Fingerprint and PIN'],
+  look: ['Look of the app', 'Light, dark, colour, background'],
+  company: ['Company & website', 'Details printed on bills'],
+  shops: ['Shops on this phone', 'Switch, add or sign out'],
+  printer: ['Receipt printer', 'Bluetooth 58 / 80 mm'],
+  language: ['Language for customers', 'English or தமிழ் on bills and messages'],
+  alerts: ['Notifications', 'Morning reminders, evening closing'],
+  app: ['Billora app', 'Updates, rate us, version'],
+};
+function settingsHub() {
+  setSec = '';
+  const main = frame('settings', { title: 'More', sub: S().shop.name });
+  const s = S(), row = (href, icon, tone, t, d, extra = '') => `<a class="mrow" href="${href}"${extra}><span class="mi ${tone}">${ic(icon)}</span>
+      <span class="grow"><b>${t}</b><small>${d}</small></span><span class="chev">›</span></a>`;
+  const sec = (k, icon, tone) => row('#/settings/' + k, icon, tone, SET_SECS[k][0], SET_SECS[k][1]);
+  const group = (title, rows) => rows.filter(Boolean).length ? `${title ? `<div class="mgroup">${title}</div>` : ''}<div class="mcard">${rows.filter(Boolean).join('')}</div>` : '';
+  main.innerHTML = `<a class="mme" href="#/settings/profile"><span class="pf-av">${avatarHtml(s.user)}</span><span class="grow"><b>${esc(s.user.name)}</b>
+      <small>${esc(s.user.username)} · ${esc(s.user.role || '')} · <span class="badge ed">${esc(edLabel(s.edition))}</span></small></span><span class="chev">›</span></a>
+    <div class="mcard look"><div class="mgroup" style="margin:0 0 8px">Appearance</div>${chipGroup('mode', [['auto', 'System'], ['light', 'Light'], ['dark', 'Dark']], look.mode)}</div>
+    ${group('Me', [sec('profile', 'users', 'blue'), sec('lock', 'finger', 'violet'), sec('look', 'sliders', 'teal')])}
+    ${group('Money & work', [
+      can('reminders.view') ? row('#/reminders', 'bell', 'orange', 'Reminders', 'Cheques, payments, to-dos') : '',
+      can('expenses.view') || can('expenses.add') ? row('#/expenses', 'cash', 'rose', 'Expenses', 'Shop spending, add with a receipt photo') : '',
+    ])}
+    ${group('Shop', [sec('company', 'shop', 'blue'), sec('shops', 'globe', 'green')])}
+    ${group('Printing & messages', [sec('printer', 'print', 'gray'), sec('language', 'chat', 'teal'), sec('alerts', 'bell', 'orange')])}
+    ${group('', [sec('app', 'star', 'violet'), row('#', 'file', 'gray', 'Privacy & terms', 'How Billora keeps your data', ' id="mterms"'),
+      `<button class="mrow" id="mout"><span class="mi red">${ic('logout')}</span><span class="grow"><b>Sign out</b><small>${esc(s.shop.name)}</small></span></button>`])}
+    <p class="small muted" style="text-align:center;margin:14px 0 4px">Billora ${APP_VERSION}</p>`;
+  wireChips(main, (k, v) => { if (k === 'mode') { look.mode = v; store.set('look', look); applyLook(); } });
+  $('#mterms').onclick = e => { e.preventDefault(); window.open(REG_BASE + 'terms', '_system'); };
+  $('#mout').onclick = async () => {
+    if (!confirm('Sign out of ' + s.shop.name + '?')) return;
+    busy($('#mout'), true, 'Signing out…');
+    try { await post('logout', {}); } catch (e) { /* signed out here anyway */ }
+    shops.splice(cur, 1); cur = 0; saveShops(); go('#/login');
+  };
+}
+routes.settings = async (sec) => {   // app 1.31: More = a short menu; each row opens its own page (#/settings/<sec>)
+  if (!sec || !SET_SECS[sec]) return settingsHub();
+  setSec = sec;
+  const main = frame('settings', { back: true, title: SET_SECS[sec][0], sub: SET_SECS[sec][1] });
   const s = S(), themed = s.themes !== false;
-  main.innerHTML = `<div class="card" style="display:flex;gap:12px;align-items:center">${logoHtml(s.shop)}<div style="min-width:0"><div class="b">${esc(s.shop.name)}</div>
+  main.innerHTML = `<div data-sec="profile" class="card" style="display:flex;gap:12px;align-items:center">${logoHtml(s.shop)}<div style="min-width:0"><div class="b">${esc(s.shop.name)}</div>
       <div class="small muted">${esc(s.user.name)} (${esc(s.user.username)}) · <span class="badge ed">${esc(edLabel(s.edition))}</span></div></div></div>
-    <div class="card" id="prof"><h2>${ic('users')}My profile</h2><div style="display:flex;gap:14px;align-items:center"><span class="pf-av">${avatarHtml(s.user)}</span>
+    <div data-sec="profile" class="card" id="prof"><h2>${ic('users')}My profile</h2><div style="display:flex;gap:14px;align-items:center"><span class="pf-av">${avatarHtml(s.user)}</span>
       <div style="min-width:0"><div class="b">${esc(s.user.name)}</div><div class="small muted">Your photo shows on the lock screen, Home and your reviews. A new one replaces the old.</div></div></div>
       <div class="btns" style="margin-top:10px"><label class="btn light">${ic('camera')}Take photo<input type="file" accept="image/*" capture="user" hidden data-myp></label>
         <label class="btn light">${ic('image')}Gallery<input type="file" accept="image/*" hidden data-myp></label>${s.user.photo ? `<button class="btn light" id="mypdel">${ic('trash')}Remove</button>` : ''}</div></div>
-    <div class="card"><h2>${ic('globe')}Website</h2><p class="small muted" style="margin:0 0 10px">${esc(s.base.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</p>
+    <div data-sec="company" class="card"><h2>${ic('globe')}Website</h2><p class="small muted" style="margin:0 0 10px">${esc(s.base.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</p>
       <div class="btns"><button class="btn light" data-web="">${ic('globe')}Shop website</button><button class="btn light" data-web="admin/login">${ic('lock')}Billing on the web</button></div></div>
-    <div class="card" id="co"><h2>Company details</h2><div class="spin"></div></div>
-    <div class="card"><h2>Look of the app</h2>
+    <div data-sec="company" class="card" id="co"><h2>Company details</h2><div class="spin"></div></div>
+    <div data-sec="look" class="card"><h2>Look of the app</h2>
       <div class="field"><span>Mode</span>${chipGroup('mode', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], look.mode)}</div>
       <div class="field"><span>Colour</span><div class="swatches">${Object.entries(ACCENTS).map(([k, v]) => `<button class="sw ${look.accent === k ? 'on' : ''}" data-acc="${k}" style="background:${v}" aria-label="${k}" ${themed ? '' : 'disabled'}></button>`).join('')}</div></div>
       <div class="field"><span>Background</span><div class="bgs">${[['plain', 'Plain'], ['soft', 'Soft glow'], ['illustrated', 'Illustrated']].map(([k, l]) =>
         `<button data-bg="${k}" class="${look.bg === k ? 'on' : ''}" ${themed ? '' : 'disabled'} style="${k === 'illustrated' ? 'background-image:' + doodles(ACCENTS[look.accent] || ACCENTS.blue).replace(/"/g, "'") : k === 'soft' ? 'background-image:radial-gradient(circle at 100% 0, rgba(var(--brand-rgb),.35), transparent 70%)' : ''}">${l}</button>`).join('')}</div></div>
       ${themed ? '' : `<div class="locked">${ic('lock')}Colours and backgrounds come with the Professional edition and above.</div>`}
     </div>
-    <div class="card" id="lng"><h2>${ic('chat')}Language for customers</h2>
+    <div data-sec="language" class="card" id="lng"><h2>${ic('chat')}Language for customers</h2>
       <p class="small muted" style="margin:0 0 8px">Bills, receipts, statements and WhatsApp messages sent to customers.</p>
       <div class="field">${chipGroup('slDef', [['en', 'English'], ['ta', 'தமிழ்']], sendLang().def)}</div>
       <div class="field"><span>Ask every time I send</span>${chipGroup('slAsk', [['1', 'Yes'], ['0', 'No']], sendLang().ask ? '1' : '0')}</div>
       ${sendLang().can_edit ? '' : '<p class="small muted" style="margin:0">Only someone allowed to change company settings can change this.</p>'}</div>
-    <div class="card" id="ntf"><h2>${ic('bell')}Morning notification</h2>
+    <div data-sec="alerts" class="card" id="ntf"><h2>${ic('bell')}Morning notification</h2>
       ${nativeHas('setMorningBrief') ? `<div class="field">${chipGroup('ntOn', [['1', 'On'], ['0', 'Off']], notify.on ? '1' : '0')}</div>
       <label class="field"><span>Time</span><input type="time" id="ntTime" value="${esc(notify.time)}" data-nofocus="1"></label>
       <p class="small muted" style="margin:0 0 10px">Every day at this time: reminders due (cheques, payments, to-dos), money to collect from customers and suppliers to pay — for every shop signed in on this phone.</p>
       ${notify.on && !window.BilloraNative.notifyAllowed() ? `<div class="err">Notifications are blocked for Billora. <button class="btn light" id="ntAsk" style="margin-top:8px">Allow notifications</button></div>` : ''}
       <button class="btn light" id="ntTry">${ic('bell')}Show it now</button>`
       : '<p class="small muted" style="margin:0">Update the Billora app to get the morning notification.</p>'}</div>
-    <div class="card" id="eve"><h2>${ic('cash')}Evening closing summary</h2>
+    <div data-sec="alerts" class="card" id="eve"><h2>${ic('cash')}Evening closing summary</h2>
       ${nativeHas('setEveningBrief') ? `<div class="field">${chipGroup('evOn', [['1', 'On'], ['0', 'Off']], evening.on ? '1' : '0')}</div>
       <label class="field"><span>Time</span><input type="time" id="evTime" value="${esc(evening.time)}" data-nofocus="1"></label>
       <p class="small muted" style="margin:0 0 10px">Every evening: today's sales and bills, money collected by cash / UPI / card, expenses, what customers owe and low stock.</p>
       <button class="btn light" id="evTry">${ic('bell')}Show it now</button>` : '<p class="small muted" style="margin:0">Update the Billora app to get the evening summary.</p>'}</div>
-    <div class="card" id="prt"><h2>${ic('print')}Receipt printer</h2>
+    <div data-sec="printer" class="card" id="prt"><h2>${ic('print')}Receipt printer</h2>
       ${nativeHas('printRaw') ? `<p class="small muted" style="margin:0 0 8px">${printer() ? 'Printer: <b>' + esc(printer().name) + '</b>' : 'Pair the Bluetooth printer in the phone\'s Bluetooth settings first, then choose it here.'}</p>
       <div class="field"><span>Paper</span>${chipGroup('paper', [['32', '58 mm'], ['48', '80 mm']], String((printer() || store.get('paper', {})).width || 32))}</div>
       <div class="btns"><button class="btn light" id="prPick">${ic('print')}${printer() ? 'Change printer' : 'Choose printer'}</button>${printer() ? `<button class="btn light" id="prTest">${ic('print')}Test print</button>` : ''}</div>`
       : '<p class="small muted" style="margin:0">Update the Billora app to print on a Bluetooth printer.</p>'}</div>
-    <div class="card"><h2>Shops on this phone</h2><div class="list" style="box-shadow:none;margin:0">${shops.map((x, i) => `<button class="row" data-shop="${i}" style="padding-left:0;padding-right:0">${logoHtml(x.shop)}
+    <div data-sec="shops" class="card"><h2>Shops on this phone</h2><div class="list" style="box-shadow:none;margin:0">${shops.map((x, i) => `<button class="row" data-shop="${i}" style="padding-left:0;padding-right:0">${logoHtml(x.shop)}
       <span class="grow"><div class="t">${esc(x.shop.name)}</div><div class="d">${esc(x.base.replace(/^https?:\/\//, '').replace(/\/$/, ''))} · ${esc(x.user?.username || '')}${x.token ? '' : ' · signed out'}</div></span>${i === cur ? ic('check') : ''}</button>`).join('')}</div>
       <div class="btns"><a class="btn light" href="#/login" id="addshop">${ic('plus')}Add shop</a><button class="btn light" id="out">${ic('logout')}Sign out</button></div></div>
-    <div class="card"><h2>${ic('lock')}App lock</h2><p class="small muted" style="margin:-4px 0 10px">Billora asks for your fingerprint or PIN when it opens, and after ${LOCK_AFTER_MIN} minutes away.</p>
+    <div data-sec="lock" class="card"><h2>${ic('lock')}App lock</h2><p class="small muted" style="margin:-4px 0 10px">Billora asks for your fingerprint or PIN when it opens, and after ${LOCK_AFTER_MIN} minutes away.</p>
       ${bioState() === 'ready' ? `<label class="row" style="padding:6px 0"><span class="grow">${ic('finger')} Unlock with fingerprint</span><input type="checkbox" id="lkbio" ${lockGet()?.bio ? 'checked' : ''}></label>`
         : bioState() === 'none_enrolled' ? '<p class="small muted">Add a fingerprint in the phone\'s Settings to unlock with it.</p>' : ''}
       <div class="btns"><button class="btn light" id="lkpin">${ic('lock')}Change PIN</button><button class="btn light" id="lknow">${ic('lock')}Lock now</button></div></div>
-    <div class="card"><h2>${ic('star')}Billora app</h2><div class="btns"><button class="btn light" id="rate">${ic('star')}Rate Billora</button><button class="btn light updchk${updReady() ? ' has' : ''}" id="updchk">${ic('refresh')}Check for update<i class="rdot" aria-label="New version"></i></button></div></div>
-    ${creditHtml()}<p class="small muted" style="text-align:center;margin:0">Version ${APP_VERSION}</p>`;
+    <div data-sec="app" class="card"><h2>${ic('star')}Billora app</h2><div class="btns"><button class="btn light" id="rate">${ic('star')}Rate Billora</button><button class="btn light updchk${updReady() ? ' has' : ''}" id="updchk">${ic('refresh')}Check for update<i class="rdot" aria-label="New version"></i></button></div></div>
+    <div data-sec="app">${creditHtml()}<p class="small muted" style="text-align:center;margin:0">Version ${APP_VERSION}</p></div>`;
+  main.querySelectorAll('[data-sec]').forEach(c => { if (c.dataset.sec !== sec) c.hidden = true; });
   $('#lkpin').onclick = () => lockShow('setup');
   $('#lknow').onclick = () => lockShow('unlock');
   if ($('#lkbio')) $('#lkbio').onchange = e => { const L = lockGet(); if (L) { L.bio = e.target.checked; store.set('lock', L); toast(L.bio ? 'Fingerprint on' : 'Fingerprint off — PIN only'); } };
@@ -2358,10 +2410,10 @@ routes.settings = async () => {
     if (k === 'mode') { look.mode = v; store.set('look', look); applyLook(); }
     if (k === 'slDef' || k === 'slAsk') {
       const L = sendLang(), def = k === 'slDef' ? v : L.def, ask = k === 'slAsk' ? v === '1' : L.ask;
-      if (!L.can_edit) { toast('Not allowed — ask the owner'); return routes.settings(); }
+      if (!L.can_edit) { toast('Not allowed — ask the owner'); return routes.settings(sec); }
       post('send_lang_save', { lang: def, ask: ask ? 1 : 0 })
         .then(r => { S().send_lang = r.send_lang; saveShops(); toast(def === 'ta' ? 'தமிழ்' + (ask ? ' · asks every time' : '') : 'English' + (ask ? ' · asks every time' : '')); })
-        .catch(e => { toast(e.message); routes.settings(); });
+        .catch(e => { toast(e.message); routes.settings(sec); });
     }
     if (k === 'evOn') { evening.on = v === '1'; store.set('evening', evening); syncBrief(); if (evening.on && nativeHas('askNotify')) window.BilloraNative.askNotify(); toast(evening.on ? 'Evening summary on · ' + evening.time : 'Evening summary off'); }
     if (k === 'paper') { const w = +v; const p = printer(); if (p) store.set('printer', { ...p, width: w }); store.set('paper', { width: w }); toast(w === 48 ? '80 mm paper' : '58 mm paper'); }
@@ -2383,18 +2435,18 @@ routes.settings = async () => {
     if (!f) return;
     let photo; try { photo = await squarePhoto(f, 512); } catch (e) { return toast('This photo could not be read'); }
     toast('Saving your photo…');
-    try { const r = await post('my_photo', { photo }); S().user.photo = r.photo; saveShops(); toast('Photo saved'); routes.settings(); } catch (e) { toast(e.message); }
+    try { const r = await post('my_photo', { photo }); S().user.photo = r.photo; saveShops(); toast('Photo saved'); routes.settings(sec); } catch (e) { toast(e.message); }
   });
   if ($('#mypdel')) $('#mypdel').onclick = async () => {
     if (!confirm('Remove your photo?')) return;
-    try { await post('my_photo', { remove: 1 }); S().user.photo = null; saveShops(); toast('Photo removed'); routes.settings(); } catch (e) { toast(e.message); }
+    try { await post('my_photo', { remove: 1 }); S().user.photo = null; saveShops(); toast('Photo removed'); routes.settings(sec); } catch (e) { toast(e.message); }
   };
   if ($('#ntTry')) $('#ntTry').onclick = () => {
     if (!window.BilloraNative.notifyAllowed()) return window.BilloraNative.askNotify();
     window.BilloraNative.testBrief(); toast('Getting today\'s summary…');
   };
-  main.querySelectorAll('[data-acc]').forEach(b => b.onclick = () => { look.accent = b.dataset.acc; store.set('look', look); applyLook(); routes.settings(); });
-  main.querySelectorAll('[data-bg]').forEach(b => b.onclick = () => { look.bg = b.dataset.bg; store.set('look', look); applyLook(); routes.settings(); });
+  main.querySelectorAll('[data-acc]').forEach(b => b.onclick = () => { look.accent = b.dataset.acc; store.set('look', look); applyLook(); routes.settings(sec); });
+  main.querySelectorAll('[data-bg]').forEach(b => b.onclick = () => { look.bg = b.dataset.bg; store.set('look', look); applyLook(); routes.settings(sec); });
   main.querySelectorAll('[data-shop]').forEach(b => b.onclick = () => { cur = +b.dataset.shop; saveShops(); applyLook(); go(S().token ? '#/home' : '#/login'); });
   $('#addshop').onclick = e => { e.preventDefault(); cur = shops.length; saveShops(); go('#/login'); };
   $('#out').onclick = async () => {
@@ -2403,7 +2455,7 @@ routes.settings = async () => {
     try { await post('logout', {}); } catch (e) { /* signed out here anyway */ }
     shops.splice(cur, 1); cur = 0; saveShops(); go('#/login');
   };
-  companyCard();
+  if (sec === 'company') companyCard();
 };
 
 async function companyCard() {
@@ -2425,7 +2477,7 @@ async function companyCard() {
   f.onsubmit = async e => {
     e.preventDefault();
     const btn = $('button[type=submit]', f); busy(btn, true, 'Saving…');
-    try { const x = await post('company_save', Object.fromEntries(new FormData(f).entries())); S().shop = x.shop; saveShops(); toast('Company details saved'); routes.settings(); }
+    try { const x = await post('company_save', Object.fromEntries(new FormData(f).entries())); S().shop = x.shop; saveShops(); toast('Company details saved'); routes.settings(setSec); }
     catch (err) { toast(err.message); busy(btn, false); }
   };
   $('#logo').onchange = async e => {
@@ -2434,7 +2486,7 @@ async function companyCard() {
     try {
       const data = await shrink(file, 600);
       const x = await post('logo_save', { image: data });
-      S().shop = x.shop; saveShops(); toast('Logo saved'); routes.settings();
+      S().shop = x.shop; saveShops(); toast('Logo saved'); routes.settings(setSec);
     } catch (err) { toast(err.message); }
   };
 }
@@ -2638,9 +2690,9 @@ routes.bill = async (kind, opt) => {
             if (b.nextElementSibling?.classList.contains('pricer')) return;
             el.querySelectorAll('.pricer').forEach(x => x.remove());
             const editP = can('items.edit'), costP = editP && it.cost != null;
-            b.insertAdjacentHTML('afterend', `<form class="pricer"><label><span>Selling price${type === 'gst' ? ' (with GST)' : ''}</span><input name="p" inputmode="decimal" value="${it.price}"></label>
+            b.insertAdjacentHTML('afterend', `<form class="pricer"><label><span>Selling price${type === 'gst' ? ' (with GST)' : ''}</span><input name="p" inputmode="decimal" data-calc value="${it.price}"></label>
               <label class="q"><span>Qty</span><input name="q" inputmode="decimal" value="1"></label>
-              ${costP ? `<label class="pp"><span>Purchase price (with GST)</span><input name="c" inputmode="decimal" value="${it.cost}"></label>` : ''}
+              ${costP ? `<label class="pp"><span>Purchase price (with GST)</span><input name="c" inputmode="decimal" data-calc value="${it.cost}"></label>` : ''}
               ${editP ? `<label class="keep"><input type="checkbox" name="keep"> Save as the product's price (next bills too)</label>` : ''}
               <button class="btn" type="submit">${ic('plus', 'sm')}Add</button></form>`);
             const f = b.nextElementSibling; f.p.focus(); f.p.select();
@@ -2681,7 +2733,7 @@ routes.bill = async (kind, opt) => {
     const card = sheet(`<h3>${esc(l.name)}</h3><form>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
         <label class="field"><span>Quantity</span><input name="qty" inputmode="decimal" value="${qty(l.qty)}" required></label>
-        <label class="field"><span>Rate${type === 'gst' ? ' (with GST)' : ''}</span><input name="rate" inputmode="decimal" value="${l.rate}" required></label></div>
+        <label class="field"><span>Rate${type === 'gst' ? ' (with GST)' : ''}</span><input name="rate" inputmode="decimal" data-calc value="${l.rate}" required></label></div>
       <label class="field"><span>Discount on this line (₹)</span><input name="disc" inputmode="decimal" value="${l.disc || ''}" placeholder="0"></label>
       ${l.serial ? `<label class="field"><span>Serial numbers — one per line</span><textarea name="serials" rows="3" autocapitalize="characters" placeholder="Type or tap one below">${esc(l.serials || '')}</textarea></label>
         <div class="small muted" style="margin:-4px 0 6px">In stock — tap to add</div><div class="chips snpick" id="snpick"><div class="spin"></div></div>` : ''}
@@ -3469,9 +3521,9 @@ routes.buy = async (supArg, editId) => {
         <label class="field"><span>Quantity</span><input name="qty" inputmode="decimal" value="${qty(l.qty)}" required data-nofocus="1"></label>
         <label class="field"><span>Free (no charge)</span><input name="free" inputmode="decimal" value="${l.free || ''}" placeholder="0" data-nofocus="1"></label></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-        <label class="field"><span>Rate before GST</span><input name="rate" inputmode="decimal" value="${l.rate || ''}" required data-nofocus="1"></label>
+        <label class="field"><span>Rate before GST</span><input name="rate" inputmode="decimal" data-calc value="${l.rate || ''}" required data-nofocus="1"></label>
         <div class="field"><span>GST</span><select name="gst">${[0, 0.25, 3, 5, 12, 18, 28].map(g => `<option value="${g}" ${+l.gst === g ? 'selected' : ''}>${g}%</option>`).join('')}</select></div></div>
-      <label class="field"><span>Amount with GST (as on the bill)</span><input name="amount" inputmode="decimal" value="${l.rate ? amt(l) : ''}" data-nofocus="1"></label>
+      <label class="field"><span>Amount with GST (as on the bill)</span><input name="amount" inputmode="decimal" data-calc value="${l.rate ? amt(l) : ''}" data-nofocus="1"></label>
       <p class="small muted" id="amh" style="margin:-4px 0 10px">Type the amount and the rate is worked out. Bill without GST (estimate)? Choose GST 0%.</p>
       <button class="btn" type="submit">Update</button>
       ${l.bill_name ? `<button class="btn light" type="button" id="chg" style="margin-top:8px">${ic('search')}Different product</button>` : ''}
@@ -3615,7 +3667,7 @@ function billPhotosCard(el, billId, list, rights) {
 // ------------------------------------------------------------------ router
 // The app keeps its own list of screens; the phone's back button (MainActivity -> appBack) walks it:
 // sheet open -> close it · inner screen -> the one before · a tab -> Home · Home -> "press back again to exit".
-const ROOT_TABS = ['bills', 'customers', 'stock', 'purchases'];
+const ROOT_TABS = ['bills', 'customers', 'stock', 'purchases', 'settings'];
 let stack = [], backing = false, exitAt = 0;
 function go(h) { if (location.hash === h) route(); else location.hash = h; }
 function route() {
@@ -3628,7 +3680,7 @@ function route() {
   if (!lockGet() && !document.getElementById('lockScr')) lockShow('setup');   // app 1.29: signed in → the app needs its PIN
   if (backing) backing = false;
   else if (name === 'home' || !routes[name]) stack = ['#/home'];
-  else if (ROOT_TABS.includes(name)) stack = ['#/home', h];
+  else if (ROOT_TABS.includes(name) && !(name === 'settings' && a)) stack = ['#/home', h];   // a More page goes back to More
   else if (stack[stack.length - 1] !== h) stack.push(h);
   const fn = routes[name] || routes.home;
   window.scrollTo(0, 0);
@@ -3757,6 +3809,61 @@ routes.notesend = async () => {
 };
 
 // ---- calculator: keypad with GST, and (Premium) "Check a photo" — the AI reads the lines, the shop's website does the sums
+// app 1.31: 🧮 on price / amount fields — work the price out (390−30%+18% = 322.14, each % on the running total) and Apply it
+function calcPop(inp) {
+  if ($('#cpop')) $('#cpop').remove();
+  let expr = String(inp.value || '').trim();
+  const el = document.createElement('div');
+  el.id = 'cpop'; el.className = 'cpop';
+  const keys = ['C', '⌫', '%', '÷', '7', '8', '9', '×', '4', '5', '6', '−', '1', '2', '3', '+', '00', '0', '.', '='];
+  el.innerHTML = `<div class="cpop-card" role="dialog" aria-label="Calculator">
+    <div class="cpop-h"><b>${ic('calc')}${esc(inp.closest('label') && inp.closest('label').querySelector('span') ? inp.closest('label').querySelector('span').textContent : 'Calculator')}</b>
+      <button class="icon-btn" data-x aria-label="Close">${ic('x')}</button></div>
+    <div class="calc-screen"><div class="calc-expr" id="cpx"></div><div class="calc-val" id="cpv">0</div></div>
+    <div class="calc-gst">${['−10%', '−20%', '−30%', '+5%', '+12%', '+18%', '+28%'].map(g => `<button class="chip" data-c="${g}">${g}</button>`).join('')}</div>
+    <div class="calc-keys">${keys.map(k => `<button class="ck ${/[÷×−+=]/.test(k) ? 'op' : ''} ${k === '=' ? 'eq' : ''}" data-k="${k}">${k}</button>`).join('')}</div>
+    <button class="btn cpop-apply" data-apply>${ic('check')}<span>Apply</span></button>
+    <p class="small muted" style="margin:6px 0 0;text-align:center">Example: 390 − 30% + 18% = 322.14 · each % is on the amount so far</p></div>`;
+  document.body.appendChild(el);
+  const val = () => (expr ? calcEval(expr) : NaN);
+  const show = () => {
+    const v = val();
+    $('#cpx', el).textContent = expr || ' ';
+    $('#cpv', el).textContent = Number.isNaN(v) ? '…' : '₹' + Number(v).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    $('[data-apply] span', el).textContent = Number.isNaN(v) ? 'Apply' : 'Apply ₹' + Number(v).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    $('[data-apply]', el).disabled = Number.isNaN(v) || v < 0;
+  };
+  el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
+    const k = b.dataset.k;
+    if (k === 'C') expr = '';
+    else if (k === '⌫') expr = expr.slice(0, -1);
+    else if (k === '=') { const v = val(); if (!Number.isNaN(v)) expr = String(v); }
+    else if (/[÷×−+]/.test(k) && /[÷×−+]$/.test(expr)) expr = expr.slice(0, -1) + k;
+    else expr += k;
+    show();
+  });
+  el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { if (expr && !/[÷×−+]$/.test(expr)) { expr += b.dataset.c; show(); } });
+  el.onclick = e => { if (e.target === el) el.remove(); };
+  $('[data-x]', el).onclick = () => el.remove();
+  $('[data-apply]', el).onclick = () => {
+    const v = val(); if (Number.isNaN(v) || v < 0) return;
+    inp.value = String(v);
+    inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true }));
+    el.remove(); toast('Applied ₹' + Number(v).toLocaleString('en-IN', { maximumFractionDigits: 2 }));
+  };
+  show();
+}
+function calcFields(root) {   // inputs marked data-calc get a 🧮 button inside the box
+  (root || document).querySelectorAll('input[data-calc]:not([data-calcd])').forEach(inp => {
+    inp.dataset.calcd = '1';
+    const w = document.createElement('span'); w.className = 'calcwrap';
+    inp.parentNode.insertBefore(w, inp); w.appendChild(inp);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'calcbtn'; b.setAttribute('aria-label', 'Calculator'); b.innerHTML = ic('calc');
+    b.onclick = e => { e.preventDefault(); e.stopPropagation(); calcPop(inp); };
+    w.appendChild(b);
+  });
+}
+new MutationObserver(() => { if (document.querySelector('input[data-calc]:not([data-calcd])')) calcFields(); }).observe(document.body, { childList: true, subtree: true });
 let calcState = { expr: '', hist: store.get('calcHist', []) };
 function calcEval(s) {   // + − × ÷ and % (of the number before), no eval()
   const t = String(s).replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/,/g, '').match(/\d+(?:\.\d+)?%?|[-+*/()]/g) || [];
@@ -3973,6 +4080,7 @@ function filterSheet() {
 window.appBack = function () {
   if (document.getElementById('lockScr')) return false;   // app 1.29: locked — back leaves the app
   if ($('#vmode') && window.voiceClose) { window.voiceClose(); return true; }   // the voice screen closes first
+  if ($('#cpop')) { $('#cpop').remove(); return true; }   // app 1.31: the field calculator closes before its sheet
   if (!$('#sheet').hidden) { closeSheet(); return true; }
   if (leaveGuard && !leaveGuard()) return true;
   if (stack.length > 1) { stack.pop(); backing = true; go(stack[stack.length - 1]); return true; }
@@ -4032,7 +4140,7 @@ async function pickPrinter() {
     const p = r.list[+b.dataset.p];
     store.set('printer', { name: p.name, addr: p.addr, width: (printer() || store.get('paper', {})).width || 32 });
     await closeSheet(); toast('Printer: ' + p.name);
-    if ((location.hash || '').startsWith('#/settings')) routes.settings();
+    if ((location.hash || '').startsWith('#/settings')) routes.settings(setSec);
   });
 }
 function printBytes(bytes) {
@@ -4172,11 +4280,11 @@ function lockShow(mode) {   // mode: unlock | setup
       ${bio ? `<button data-bio="1" aria-label="Fingerprint">${ic('finger')}</button>` : '<span></span>'}<button data-n="0">0</button><button data-del="1" aria-label="Delete">⌫</button></div>
     ${mode === 'unlock' ? '<button class="lk-forgot" id="lkForgot">Forgot PIN? Sign in again</button>' : ''}`;
   document.body.appendChild(el);
-  document.body.classList.add('locked');
+  document.body.classList.add('applock');
   const dots = el.querySelectorAll('.lk-dots i'), msg = el.querySelector('#lkMsg');
   const paint = () => dots.forEach((d, i) => d.classList.toggle('on', i < pin.length));
   const shake = t => { msg.textContent = t; el.querySelector('.lk-dots').classList.remove('bad'); void el.offsetWidth; el.querySelector('.lk-dots').classList.add('bad'); };
-  const open = () => { el.remove(); document.body.classList.remove('locked'); window.bioResult = null; store.set('lockTries', 0); };
+  const open = () => { el.remove(); document.body.classList.remove('applock'); window.bioResult = null; store.set('lockTries', 0); };
   const askBio = () => { if (!bio) return; window.bioResult = r => { if (r && r.ok) open(); }; try { window.BilloraNative.bioAsk('Unlock Billora', name ? 'Welcome, ' + name : ''); } catch (e) { /* PIN still works */ } };
   const done = async () => {
     if (busyNow) return; busyNow = true;
@@ -4201,7 +4309,7 @@ function lockShow(mode) {   // mode: unlock | setup
     if (!force && !confirm('Sign in again with your username and password? This phone forgets the PIN and signs out of its shops.')) return;
     for (const x of shops) if (x.token) { try { await call(x.base, 'logout', {}, x.token); } catch (e) { /* offline: signed out here anyway */ } x.token = ''; }
     store.set('lock', null); store.set('lockTries', 0); cur = 0; saveShops();
-    el.remove(); document.body.classList.remove('locked');
+    el.remove(); document.body.classList.remove('applock');
     if (force) toast('Too many wrong PINs — sign in with your password');
     location.hash = '#/login'; route();
   };

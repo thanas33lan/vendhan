@@ -178,15 +178,15 @@ $suppliers = all("SELECT id, name, phone FROM suppliers WHERE ((active = 1 AND "
     </div>
     <?php if ($seeCost): ?>
     <div class="col-md-3"><label class="form-label">Purchase Price (₹) <span class="text-muted small gstlbl"></span></label>
-      <input class="form-control num gstprice" name="purchase_price" value="<?= $pv('purchase_price') ?>"><small class="text-muted other"></small></div>
+      <input class="form-control num gstprice" name="purchase_price" data-calc value="<?= $pv('purchase_price') ?>"><small class="text-muted other"></small></div>
     <?php endif; ?>
     <div class="col-md-3"><label class="form-label">Retail Price (₹) <span class="text-muted small gstlbl"></span></label>
-      <input class="form-control num gstprice" name="sale_price" value="<?= $pv('sale_price') ?>"><small class="text-muted other"></small></div>
+      <input class="form-control num gstprice" name="sale_price" data-calc value="<?= $pv('sale_price') ?>"><small class="text-muted other"></small></div>
     <div class="col-md-3"><label class="form-label"><?= e(biz('dealer_price')) ?> (₹) <span class="text-muted small gstlbl"></span></label>
-      <input class="form-control num gstprice" name="dealer_price" value="<?= $pv('dealer_price') ?>"><small class="text-muted other"></small>
+      <input class="form-control num gstprice" name="dealer_price" data-calc value="<?= $pv('dealer_price') ?>"><small class="text-muted other"></small>
       <small class="text-muted d-block">For <?= e(strtolower(biz('dealer'))) ?> customers · 0 = same as retail</small></div>
     <div class="col-md-3"><label class="form-label">MRP (₹) <span class="text-muted small">(incl. GST)</span></label>
-      <input class="form-control num" name="mrp" value="<?= $v('mrp', '0') ?>"></div>
+      <input class="form-control num" data-calc name="mrp" value="<?= $v('mrp', '0') ?>"></div>
     <?php if (!$id): ?>
     <div class="col-md-3"><label class="form-label">Opening Stock Qty</label>
       <input class="form-control num" name="opening_qty" value="0"></div>
@@ -247,7 +247,7 @@ if ($history): ?>
   const show = () => {
     document.querySelectorAll('.gstlbl').forEach(el => el.textContent = sw.checked ? '(incl. GST)' : '(before GST)');
     document.querySelectorAll('.gstprice').forEach(inp => {
-      const x = parseFloat(inp.value) || 0, hint = inp.parentNode.querySelector('.other');
+      const x = parseFloat(inp.value) || 0, hint = inp.closest('div').querySelector('.other');   // closest div: the 🧮 wrapper sits between
       hint.textContent = !x ? '' : sw.checked ? '= ₹' + r2(x / f()) + ' before GST' : '= ₹' + r2(x * f()) + ' with ' + gst.value + '% GST';
     });
   };

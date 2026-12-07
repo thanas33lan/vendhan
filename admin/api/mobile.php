@@ -1745,8 +1745,29 @@ try {
         if ($dues !== null && $dues > 0) $body[] = 'To collect ' . $inr($dues) . ' from ' . $dueN . ' customer' . ($dueN === 1 ? '' : 's');
         $low = can('items.view') ? stock_counts() : null;
         if ($low && ($low['low'] + $low['out']) > 0) $body[] = 'Stock: ' . $low['low'] . ' low · ' . $low['out'] . ' out';
+        // app 1.31 widget: last 7 days as a chart (sales / collected / purchases) and today's reminders
+        $from7 = date('Y-m-d', strtotime($tday . ' -6 days')); $days = [];
+        for ($i = 0; $i < 7; $i++) { $d = date('Y-m-d', strtotime($from7 . " +$i days")); $days[$d] = ['d' => date('D', strtotime($d)), 's' => 0.0, 'c' => 0.0, 'p' => 0.0]; }
+        if (can('dashboard.view') || can('bills.view')) {
+            foreach (all("SELECT invoice_date d, SUM(total) v FROM invoices WHERE account_only = 0 AND " . party_bill_sql() . " AND invoice_date BETWEEN ? AND ? GROUP BY invoice_date", [$from7, $tday]) as $r)
+                if (isset($days[$r['d']])) $days[$r['d']]['s'] = fnum($r['v']);
+            foreach (all("SELECT d, SUM(v) v FROM (SELECT invoice_date d, paid_amount v FROM invoices WHERE account_only = 0 AND " . party_bill_sql() . " AND invoice_date BETWEEN ? AND ? AND paid_amount > 0
+                          AND COALESCE(payment_mode, '') <> 'Credit'
+                          UNION ALL SELECT paid_on, amount FROM customer_payments WHERE account_only = 0 AND " . party_sql('customer', 'customer_id') . " AND amount > 0 AND paid_on BETWEEN ? AND ?) x GROUP BY d", [$from7, $tday, $from7, $tday]) as $r)
+                if (isset($days[$r['d']])) $days[$r['d']]['c'] = fnum($r['v']);
+        }
+        if (can('purchases.view'))
+            foreach (all("SELECT bill_date d, SUM(total) v FROM purchases WHERE " . party_sql('supplier', 'supplier_id') . " AND bill_date BETWEEN ? AND ? GROUP BY bill_date", [$from7, $tday]) as $r)
+                if (isset($days[$r['d']])) $days[$r['d']]['p'] = fnum($r['v']);
+        $rem = null;
+        if (can('reminders.view')) {
+            $B = daily_brief(3);
+            $rem = ['n' => count($B['tasks'] ?? []), 'late' => count(array_filter($B['tasks'] ?? [], fn($t) => ($t['days'] ?? 0) < 0)),
+                    'items' => array_map(fn($t) => ['t' => (string) ($t['text'] ?? ''), 'w' => (string) ($t['when'] ?? ''), 'late' => ($t['days'] ?? 0) < 0], array_slice($B['tasks'] ?? [], 0, 3))];
+        }
         out(['ok' => true, 'shop' => company_name(), 'title' => 'Today at ' . company_name(), 'body' => $body, 'empty' => $bills === 0 && $got <= 0 && $exp <= 0,
-             'widget' => ['shop' => company_name(), 'sales' => $sales, 'bills' => $bills, 'collected' => fnum($got), 'dues' => $dues, 'at' => date('h:i A')]]);
+             'widget' => ['shop' => company_name(), 'sales' => $sales, 'bills' => $bills, 'collected' => fnum($got), 'dues' => $dues, 'at' => date('h:i A'),
+                          'days' => array_values($days), 'purch' => can('purchases.view'), 'rem' => $rem]]);
 
     case 'bill_collect':   // money received for a bill (Collect by UPI → Mark received): on the bill's customer, walk-in too
         mobile_need('payments.receive');
