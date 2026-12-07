@@ -111,7 +111,9 @@ function in(string $k, $default = '')
 
 function mobile_ready(): bool
 {
-    try { return (bool) all("SHOW TABLES LIKE 'mobile_tokens'"); } catch (Throwable $e) { return false; }
+    // a database hiccup is not "signed out": answer "busy" (503) so the phone keeps its sign-in (2026-12-07: a short DB error logged the app out)
+    try { return (bool) all("SHOW TABLES LIKE 'mobile_tokens'"); }
+    catch (Throwable $e) { error_log('mobile: database not reachable — ' . substr($e->getMessage(), 0, 200)); fail('The shop\'s server is busy — try again in a minute.', 503); }
 }
 
 function mobile_need(string $perm): void
