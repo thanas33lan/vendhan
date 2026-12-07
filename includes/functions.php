@@ -599,6 +599,7 @@ function date_preset(string $name): array
     $t = today();
     return match ($name) {
         'today' => [$t, $t],
+        '7d'    => [date('Y-m-d', strtotime('-6 days')), $t],   // the default of list and report pages (user 2026-12-07)
         'month' => [date('Y-m-01'), $t],
         'fy'    => [substr(fin_year_full($t), 0, 4) . '-04-01', $t],
         default => ['', ''],   // all dates

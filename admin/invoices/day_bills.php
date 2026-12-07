@@ -20,7 +20,7 @@ if ($n = close_stale_day_bills(today(), (int) $U['id'])) flash("Closed $n earlie
 
 $directId = direct_customer_id();
 $one = get('id') ? one("SELECT * FROM day_bills WHERE id = ?", [(int) get('id')]) : null;
-$R = date_range('month');
+$R = date_range('7d');
 $list = all("SELECT d.*, COUNT(v.id) receipts, COALESCE(SUM(v.total),0) total, COALESCE(SUM(v.taxable_value),0) taxable,
                     COALESCE(SUM(v.cgst + v.sgst + v.igst),0) gst
              FROM day_bills d LEFT JOIN invoices v ON v.day_bill_id = d.id

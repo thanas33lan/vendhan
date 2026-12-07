@@ -10,7 +10,7 @@ if (!credit_notes_ready()) {
     require_once __DIR__ . '/../../includes/footer.php';
     exit;
 }
-$R = date_range('all');
+$R = date_range('7d');
 $cid = (int) get('customer_id');
 $w = ['cn.note_date BETWEEN ? AND ?']; $p = [$R['sql_from'], $R['sql_to']];
 if ($cid) { $w[] = 'cn.customer_id = ?'; $p[] = $cid; }

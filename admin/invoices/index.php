@@ -3,7 +3,7 @@ $PAGE_TITLE = 'Billing';
 $NAV = 'invoices';
 require_once __DIR__ . '/../../includes/header.php';
 
-$R = date_range('fy');   // default: this financial year; empty from/to = all dates
+$R = date_range('7d');   // default: the last 7 days; empty from/to = all dates
 $status = get('status');
 $search = trim(get('q'));
 $w = ['invoice_date BETWEEN :f AND :t', party_bill_sql()]; $p = ['f' => $R['sql_from'], 't' => $R['sql_to']];

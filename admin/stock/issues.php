@@ -34,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect('admin/stock/issues.php?kind=' . $kind);
 }
 
-$R = date_range('month');
+$R = date_range('7d');
 $fReason = trim(get('reason'));
 $fCust = (int) get('customer_id');
 $w = ["s.kind = ?", "s.issue_date BETWEEN ? AND ?"]; $p = [$kind, $R['sql_from'], $R['sql_to']];

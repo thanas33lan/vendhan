@@ -4,7 +4,7 @@ $NAV = 'reports';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/report_kit.php';
 
-$R = date_range('month');
+$R = date_range('7d');
 $P = ['f' => $R['sql_from'], 't' => $R['sql_to']];
 
 // Daily sale

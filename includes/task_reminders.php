@@ -8,7 +8,15 @@
  */
 
 const TASK_KINDS   = ['cheque' => 'Cheque', 'payment' => 'Payment', 'task' => 'To-do'];
-const TASK_REPEATS = ['none' => 'Once', 'week' => 'Every week', 'month' => 'Every month'];
+const TASK_REPEATS = ['none' => 'Once', 'day' => 'Every day', 'week' => 'Every week', 'month' => 'Every month'];   // 'day' needs V059 (daily EMI)
+
+/** May a reminder repeat every day? (V059 added 'day' to repeat_every) */
+function task_daily_ready(): bool
+{
+    static $ok = null;
+    if ($ok === null) { try { $ok = str_contains((string) (one("SHOW COLUMNS FROM task_reminders LIKE 'repeat_every'")['Type'] ?? ''), "'day'"); } catch (Throwable $e) { $ok = false; } }
+    return $ok;
+}
 
 /** Has the database got the task_reminders table (migration V042)? */
 function task_reminders_ready(): bool
@@ -65,6 +73,7 @@ function task_reminder_text(array $r): string
 function task_reminder_next(string $date, string $every): string
 {
     $step = function (string $d) use ($every): string {
+        if ($every === 'day') return date('Y-m-d', strtotime($d . ' +1 day'));
         if ($every === 'week') return date('Y-m-d', strtotime($d . ' +7 days'));
         [$y, $m, $day] = array_map('intval', explode('-', $d));   // month: same day, or the month's last day (31 Jan → 28 Feb)
         $m++; if ($m > 12) { $m = 1; $y++; }
@@ -98,7 +107,7 @@ function task_reminder_save(array $d, int $id, int $userId): int
         'cheque_no' => $kind === 'cheque' ? (mb_substr(trim((string) ($d['cheque_no'] ?? '')), 0, 30) ?: null) : null,
         'bank_name' => $kind === 'cheque' ? (mb_substr(trim((string) ($d['bank_name'] ?? '')), 0, 80) ?: null) : null,
         'due_date' => $date, 'remind_before' => max(0, min(60, (int) ($d['remind_before'] ?? 1))),
-        'repeat_every' => array_key_exists($d['repeat_every'] ?? '', TASK_REPEATS) ? $d['repeat_every'] : 'none',
+        'repeat_every' => array_key_exists($d['repeat_every'] ?? '', TASK_REPEATS) && ($d['repeat_every'] !== 'day' || task_daily_ready()) ? $d['repeat_every'] : 'none',
         'note' => mb_substr(trim((string) ($d['note'] ?? '')), 0, 255) ?: null,
     ];
     if (task_reminder_time_ready()) {   // V047: optional time of day

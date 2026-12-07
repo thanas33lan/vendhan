@@ -104,7 +104,7 @@ $tabs = ['overview' => ['Balances', 'bi-speedometer2'], 'book' => ['Books', 'bi-
 <?php elseif ($tab === 'book'):
   $acc = (int) get('acc', 0);
   if (!isset($A[$acc])) $acc = 0;
-  $R = date_range('month');
+  $R = date_range('7d');
   $B = book_rows($acc, $R['sql_from'], $R['sql_to']); ?>
 <div class="card mb-3"><div class="card-body py-2"><form class="row g-2 align-items-end">
   <input type="hidden" name="tab" value="book">
@@ -128,7 +128,7 @@ $tabs = ['overview' => ['Balances', 'bi-speedometer2'], 'book' => ['Books', 'bi-
 </table></div></div>
 
 <?php elseif ($tab === 'entries'):
-  $R = date_range('month');
+  $R = date_range('7d');
   $rows = all("SELECT t.*, u.name AS by_name FROM money_transfers t LEFT JOIN users u ON u.id = t.created_by WHERE t.entry_date BETWEEN ? AND ? ORDER BY t.entry_date DESC, t.id DESC", [$R['sql_from'], $R['sql_to']]); ?>
 <?php if (can('books.manage')): ?>
 <form method="post" class="card mb-3" id="new"><div class="card-body">

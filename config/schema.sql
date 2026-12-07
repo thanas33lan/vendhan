@@ -915,6 +915,8 @@ CREATE TABLE IF NOT EXISTS money_transfers (
   note        VARCHAR(255) NULL DEFAULT NULL,
   created_by  INT NULL DEFAULT NULL,
   created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  loan_id     INT NULL DEFAULT NULL,                -- V059: booked by a loan (taken / EMI paid)
+  cash_day    DATE NULL DEFAULT NULL,               -- V059: booked by a day open / close (cash short / extra)
   INDEX (entry_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -1070,7 +1072,7 @@ CREATE TABLE IF NOT EXISTS task_reminders (
   due_date      DATE NOT NULL,
   due_time      TIME NULL DEFAULT NULL,                   -- V047: ring at this time (the app)
   remind_before TINYINT UNSIGNED NOT NULL DEFAULT 1,      -- days before due_date it starts showing
-  repeat_every  ENUM('none','week','month') NOT NULL DEFAULT 'none',
+  repeat_every  ENUM('none','day','week','month') NOT NULL DEFAULT 'none',
   note          VARCHAR(255) NULL DEFAULT NULL,
   status        ENUM('open','done','cancelled') NOT NULL DEFAULT 'open',
   last_done_on  DATE NULL DEFAULT NULL,
@@ -1369,3 +1371,43 @@ INSERT IGNORE INTO permissions (perm, module, module_label, module_icon, label, 
   ('messages.send', 'settings', 'Settings', 'bi-sliders', 'Send messages to users', 'Text, photo or file to the shop''s users on the app and the website, with who is online', 'action', 'admin/messages/send.php', 1205);
 INSERT IGNORE INTO role_permissions (role_id, perm, allowed)
 SELECT r.id, p.perm, 0 FROM roles r JOIN permissions p ON p.perm = 'messages.send' WHERE r.slug = 'staff';
+
+-- V059 (app 1.35): day open / close of cash, loans with EMI reminders, time spent per login
+CREATE TABLE IF NOT EXISTS cash_days (
+  day               DATE PRIMARY KEY,
+  opening           DECIMAL(12,2) NULL DEFAULT NULL,       -- counted in the morning
+  opening_expected  DECIMAL(12,2) NULL DEFAULT NULL,       -- what the books said (the last closing)
+  opened_by         INT NULL DEFAULT NULL,
+  opened_at         DATETIME NULL DEFAULT NULL,
+  closing           DECIMAL(12,2) NULL DEFAULT NULL,       -- counted at night
+  closing_expected  DECIMAL(12,2) NULL DEFAULT NULL,
+  closed_by         INT NULL DEFAULT NULL,
+  closed_at         DATETIME NULL DEFAULT NULL,
+  note              VARCHAR(255) NULL DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS loans (
+  id             INT AUTO_INCREMENT PRIMARY KEY,
+  lender         VARCHAR(120) NOT NULL,
+  principal      DECIMAL(12,2) NOT NULL,
+  interest_rate  DECIMAL(6,2) NOT NULL DEFAULT 0,          -- % per year
+  emi_amount     DECIMAL(12,2) NOT NULL DEFAULT 0,
+  emi_every      ENUM('day','week','month') NOT NULL DEFAULT 'month',
+  emis           INT NOT NULL DEFAULT 0,                   -- how many EMIs in all (0 = not fixed)
+  first_emi      DATE NOT NULL,
+  taken_on       DATE NOT NULL,
+  into_acc       INT NOT NULL DEFAULT 0,                   -- 0 = cash in hand, n = bank_accounts.id
+  reminder_id    INT NULL DEFAULT NULL,
+  note           VARCHAR(255) NULL DEFAULT NULL,
+  active         TINYINT(1) NOT NULL DEFAULT 1,
+  created_by     INT NULL DEFAULT NULL,
+  created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS app_usage (
+  user_id  INT NOT NULL,
+  day      DATE NOT NULL,
+  seconds  INT NOT NULL DEFAULT 0,
+  last_at  DATETIME NOT NULL,
+  PRIMARY KEY (user_id, day)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

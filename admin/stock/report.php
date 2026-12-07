@@ -9,7 +9,7 @@ require_once __DIR__ . '/../../includes/report_kit.php';
 $TABS = ['status' => ['Stock status', 'bi-clipboard-check'], 'spend' => ['Spend', 'bi-wallet2'], 'reorder' => ['Reorder', 'bi-cart-plus'], 'free' => ['Free goods', 'bi-gift'],
          'waste' => ['Wastage', 'bi-trash3'], 'expiry' => ['Expiry', 'bi-hourglass-split']];
 $tab = isset($TABS[get('tab')]) ? get('tab') : 'status';
-$R = date_range('month');
+$R = date_range('7d');
 $P = [$R['sql_from'], $R['sql_to']];
 $seeCost = can('items.cost');
 $qs = fn(array $extra = []) => url('admin/stock/report.php?' . http_build_query(array_merge(['tab' => $tab, 'from' => $R['from'], 'to' => $R['to']], $extra)));

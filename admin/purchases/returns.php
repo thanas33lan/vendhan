@@ -5,7 +5,7 @@ $NAV = 'returns';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/stock_ops.php';
 
-$R = date_range('all');
+$R = date_range('7d');
 $sid = (int) get('supplier_id');
 $w = ['r.return_date BETWEEN ? AND ?']; $p = [$R['sql_from'], $R['sql_to']];
 if ($sid) { $w[] = 'r.supplier_id = ?'; $p[] = $sid; }

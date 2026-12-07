@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.34.0';
+const APP_VERSION = '1.35.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -251,8 +251,8 @@ function frame(tab, { title, sub, back, action } = {}) {
   const mic = voiceOk() && tab !== 'settings' ? `<button class="icon-btn micbtn" onclick="voiceMode()" aria-label="Voice assistant">${ic('mic')}</button>` : '';
   const calc = tab !== 'settings' ? `<button class="icon-btn" onclick="calcOpen()" aria-label="Calculator">${ic('calc')}</button>` : '';
   const right = tab === 'home' && !back
-    ? `${action || ''}${bellHtml()}<button class="icon-btn" id="hmenu" onclick="homeMenu(this)" aria-label="Menu">${ic('menu')}</button>`
-    : `${action || ''}${mic}${calc}${back || tab === 'settings' ? '' : bellHtml()}`;
+    ? `${action || ''}${cashAlertHtml()}${bellHtml()}<button class="icon-btn" id="hmenu" onclick="homeMenu(this)" aria-label="Menu">${ic('menu')}</button>`
+    : `${action || ''}${mic}${calc}${back || tab === 'settings' ? '' : cashAlertHtml() + bellHtml()}`;
   app.innerHTML = `<header class="top">${head}${right}</header><main id="main"><div class="spin"></div></main>
     <nav class="tabs">${TABS.filter(t => t[3]()).map(t => `<a href="#/${t[0]}" class="${t[0] === tab ? 'on' : ''}">${ic(t[2])}${t[1]}</a>`).join('')}</nav>`;
   return $('#main');
@@ -987,14 +987,14 @@ routes.home = async () => {
   const R = d.range || {}, rs = R.sales, hide = dashHidden(), on = k => !hide.includes(k);
   const hr = new Date().getHours();
   const plabel = dashPeriod.p === 'custom' || dashPeriod.p === '7' || dashPeriod.p === 'fy' ? `${dmy(from)} – ${dmy(to)}` : dashPeriod.p === 'today' ? 'Today' : dashPeriod.p === 'last' ? 'Last month' : 'This month';
-  let h = `<p class="muted small greet" style="margin:4px 0 0">${S().user.photo && /^data:image\//.test(S().user.photo) ? `<img class="gav" src="${S().user.photo}" alt="">` : ''}Good ${hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening'}, ${esc(S().user.name)} · ${dmy(d.today)}</p>`;
+  let h = `<p class="muted small greet" style="margin:4px 0 0"><a href="#/me" class="greet" aria-label="My work">${S().user.photo && /^data:image\//.test(S().user.photo) ? `<img class="gav" src="${S().user.photo}" alt="">` : ''}Good ${hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening'}, ${esc(S().user.name)}</a> · ${dmy(d.today)}</p>`;
   if (nativeHas('setWidget')) {   // app 1.30: the home-screen widget gets today's figures (it also asks the shop by itself)
     const cfg = JSON.stringify({ base: S().base, token: S().token });
     api('closing').then(c => { if (c && c.widget) window.BilloraNative.setWidget(JSON.stringify(c.widget), cfg); }).catch(() => {});
   }
   h += '<div id="brief"></div>';
   if (can('bills.create')) h += `<div class="btns quick"><a class="btn light" href="#/bill/gst">${ic('bill')}GST bill</a><a class="btn light" href="#/bill/cash">${ic('cash')}Cash bill</a></div>`;
-  if (can('expenses.view') || can('expenses.add')) h += `<div class="btns quick"><a class="btn light" href="#/expenses">${ic('cash')}Expenses</a>${can('expenses.add') ? `<a class="btn light" href="#/expenses/add">${ic('plus')}Add expense</a>` : ''}</div>`;
+  if (can('expenses.view') || can('expenses.add') || can('books.view')) h += `<div class="btns quick">${can('expenses.view') ? `<a class="btn light" href="#/expenses">${ic('cash')}Expenses</a>` : ''}${can('books.view') ? `<a class="btn light" href="#/cash">${ic('cash')}Cash &amp; Bank</a>` : can('expenses.add') ? `<a class="btn light" href="#/expenses/add">${ic('plus')}Add expense</a>` : ''}</div>`;
   h += `<button class="period-line" id="pline">${ic('sliders', 'sm')} ${esc(plabel)} <span class="small muted">· change</span>${R.from ? '' : ' · update the shop\'s website for period charts'}</button>`;
   h += '<div class="tiles">';
   if (rs) h += `<div class="tile hero"><div class="l">Sales · ${esc(plabel)}</div><div class="v">${inr(rs.total)}</div>
@@ -1024,7 +1024,7 @@ const KIND_ICON = { cheque: 'bill', payment: 'cash', task: 'check' };
 function briefRows(b) {
   const rows = [];
   for (const t of b.tasks || []) rows.push(`<a class="row" href="#/reminders">${ic(KIND_ICON[t.kind] || 'bell')}<span class="grow"><div class="t">${esc(t.text)}</div>
-    <div class="d ${t.days < 0 ? 'due' : ''}">${esc(t.when)}${t.repeat !== 'none' ? ' · every ' + (t.repeat === 'week' ? 'week' : 'month') : ''}</div></span></a>`);
+    <div class="d ${t.days < 0 ? 'due' : ''}">${esc(t.when)}${t.repeat !== 'none' ? ' · every ' + t.repeat : ''}</div></span></a>`);
   if (b.collect && b.collect.count) rows.push(`<a class="row" href="#/customers/due">${ic('users')}<span class="grow"><div class="t">Collect ${inr(b.collect.total)}</div>
     <div class="d">${b.collect.count} customer${b.collect.count === 1 ? '' : 's'}${b.collect.top[0] ? ' · ' + esc(b.collect.top[0].name) + ' ' + inr(b.collect.top[0].amount) : ''}</div></span></a>`);
   if (b.pay && b.pay.count) rows.push(`<a class="row" href="#/reminders">${ic('truck')}<span class="grow"><div class="t">Pay ${inr(b.pay.total)}</div>
@@ -1140,7 +1140,7 @@ routes.reminders = async (arg) => {
   const rows = t && t.rows ? t.rows : [];
   if (t && t.rows) syncAlarms(rows);
   const item = r => `<button class="row" data-t="${r.id}">${ic(KIND_ICON[r.kind] || 'bell')}<span class="grow"><div class="t">${esc(r.text)}</div>
-      <div class="d ${r.days < 0 ? 'due' : ''}">${dmy(r.date)}${r.time ? ' ' + esc(r.time) : ''} · ${esc(r.when)}${r.repeat !== 'none' ? ' · every ' + (r.repeat === 'week' ? 'week' : 'month') : ''}${r.note ? ' · ' + esc(r.note) : ''}</div></span>
+      <div class="d ${r.days < 0 ? 'due' : ''}">${dmy(r.date)}${r.time ? ' ' + esc(r.time) : ''} · ${esc(r.when)}${r.repeat !== 'none' ? ' · every ' + r.repeat : ''}${r.note ? ' · ' + esc(r.note) : ''}</div></span>
       ${add ? `<span class="badge ok" data-done="${r.id}">${ic('check', 'sm')}Done</span>` : ''}</button>`;
   const showing = rows.filter(r => r.showing), later = rows.filter(r => !r.showing);
   let h = '';
@@ -1279,7 +1279,7 @@ async function taskForm(r, preset) {
       <label class="field"><span>Cheque no.</span><input name="cheque_no" maxlength="30" value="${esc(v.cheque_no || '')}" inputmode="numeric"></label>
       <label class="field"><span>Bank</span><input name="bank_name" maxlength="80" value="${esc(v.bank_name || '')}"></label></div>
     <label class="field"><span>Remind me</span><select name="remind_before">${before.map(([k, l]) => `<option value="${k}" ${+v.remind_before === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    <div class="field"><span>Repeat</span>${chipGroup('repeat', [['none', 'Once'], ['week', 'Every week'], ['month', 'Every month']], v.repeat)}</div>
+    <div class="field"><span>Repeat</span>${chipGroup('repeat', [['none', 'Once'], ['day', 'Every day'], ['week', 'Every week'], ['month', 'Every month']], v.repeat)}</div>
     <label class="field"><span>Note (optional)</span><input name="note" maxlength="255" value="${esc(v.note || '')}"></label>
     <p class="small muted" id="thint"></p>
     <button class="btn" type="submit">${ic('bell')}${r ? 'Save' : 'Add reminder'}</button></form>`);
@@ -1446,6 +1446,25 @@ function photoFillHtml(kind) {
   return `<div class="pfill"><div class="pf-t">${ic('spark')}<span><b>Fill from a photo</b><small>Photo of ${what} — AI fills the form, you check and save</small></span></div>
     <div class="btns"><label class="btn light">${ic('camera')}Take photo<input type="file" accept="image/*" capture="environment" hidden data-pfill></label>
       <label class="btn light">${ic('image')}Gallery<input type="file" accept="image/*" hidden data-pfill></label></div><div class="pf-msg" hidden></div></div>`;
+}
+/** app 1.35: likely HSN codes under a product form's HSN box — for its name (or the digits typed); tap to use one. */
+function hsnWire(card) {
+  const inp = $('[name=hsn]', card), list = $('.hsnlist', card); if (!inp || !list) return;
+  let t = null;
+  const show = async () => {
+    const typed = inp.value.replace(/\D/g, ''), name = ($('[name=name]', card)?.value || '').trim();
+    const q = typed.length >= 2 ? typed : name;
+    if (!q) { list.hidden = true; return; }
+    try {
+      const r = await api('hsn', { q, cat: $('[name=category]', card)?.value || '' });
+      list.innerHTML = `<small class="muted">${typed.length >= 2 ? 'Codes starting ' + esc(typed) : 'Likely HSN for ' + esc(name)} · tap one, or type your own</small>`
+        + (r.rows.length ? r.rows.map(x => `<button type="button" data-h="${esc(x.code)}"><b>${esc(x.code)}</b>${x.yours ? `<span class="badge ok">your products</span>` : ''}<small>${esc(x.desc)}</small></button>`).join('') : '<small class="muted"> · nothing found</small>');
+      list.hidden = false;
+      list.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { inp.value = b.dataset.h; list.hidden = true; });
+    } catch (e) { list.hidden = true; }
+  };
+  inp.addEventListener('focus', show);
+  inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(show, 300); });
 }
 function photoFillWire(card, kind, onRead) {
   const msg = $('.pf-msg', card);
@@ -1909,13 +1928,14 @@ async function productForm(onSaved, name = '', editId = 0, cloneId = 0) {
         : '<label class="field"><span>Stock now</span><input name="opening" inputmode="decimal" placeholder="0" data-nofocus="1"></label>'}
       <label class="field"><span>Low alert at</span><input name="low" inputmode="decimal" placeholder="0" value="${val(v.low)}" data-nofocus="1"></label>
       <label class="field"><span>MRP</span><input name="mrp" inputmode="decimal" data-calc placeholder="—" value="${v.mrp > 0 ? esc(String(v.mrp)) : ''}" data-nofocus="1"></label></div>
-    <label class="field"><span>HSN code (optional)</span><input name="hsn" inputmode="numeric" value="${esc(v.hsn)}" data-nofocus="1"></label>
+    <label class="field"><span>HSN code (optional)</span><input name="hsn" inputmode="numeric" value="${esc(v.hsn)}" data-nofocus="1" autocomplete="off"></label><div class="hsnlist" hidden></div>
     ${m.serials ? `<div class="field"><span>Has serial numbers (battery, inverter …) — asked when billing</span>${chipGroup('has_serial', [['0', 'No'], ['1', 'Yes']], v.serial ? '1' : '0')}</div>` : ''}
     ${m.photo_max ? `<div class="field"><span>Photos · up to ${m.photo_max}, the first is the main photo</span><div class="bphotos ptiles" id="ptiles"></div></div>` : ''}
     <button class="btn" type="submit">${editId ? 'Save changes' : 'Save product'}</button>
     ${editId && can('items.create') ? `<button class="btn light" type="button" id="pclone" style="margin-top:8px">${ic('copy')}Copy as new product</button>` : ''}</form>`;
   wireChips(card);
   const pc = $('#pclone', card);
+  hsnWire(card);   // app 1.35: likely HSN codes for the name
   if (pc) pc.onclick = async () => { await closeSheet(); productForm(onSaved, '', 0, editId); };
   if (!editId) { const n = $('input[name=name]', card); n.focus(); if (src) n.select(); }
   const tiles = $('#ptiles', card);
@@ -3864,6 +3884,182 @@ function billPhotosCard(el, billId, list, rights) {
   });
 }
 
+// ------------------------------------------------------------------ app 1.35: Cash & Bank — open / close the day's cash, loans with EMI
+// Morning: count the drawer; it must agree with the books (the last closing). Night: count again. A difference is explained
+// (expense, supplier paid, deposited, owner, bill not entered, customer paid, loan …) and each explanation is booked.
+let cashAlert = null;   // header alert until the day's cash is opened / closed (from notes_poll)
+const cashAlertHtml = () => cashAlert && can('books.manage') ? `<a class="icon-btn cashalert" href="#/cash" aria-label="${esc(cashAlert)}" title="${esc(cashAlert)}">${ic('cash')}<span class="cadot"></span></a>` : '';
+function setCashAlert(t) {
+  cashAlert = t || null;
+  document.querySelectorAll('.cashalert').forEach(x => x.remove());
+  const top = $('header.top'); if (!top || !cashAlert || !can('books.manage') || /^#\/cash/.test(location.hash)) return;
+  const at = top.querySelector('.bellbtn') || top.querySelector('#hmenu');
+  at ? at.insertAdjacentHTML('beforebegin', cashAlertHtml()) : top.insertAdjacentHTML('beforeend', cashAlertHtml());
+}
+const LOAN_EVERY = [['day', 'Every day'], ['week', 'Every week'], ['month', 'Every month']];
+routes.cash = async (dayArg) => {
+  const main = frame('home', { back: true, title: 'Cash & Bank', sub: dayArg ? dmy(dayArg) : 'Today' });
+  if (!can('books.view')) return showError(main, new Error('Your login may not see Cash & Bank. Ask the admin.'));
+  let D;
+  const load = async () => {
+    try { D = await api('cash_day', { day: dayArg || '' }); } catch (e) { return showError(main, e, load); }
+    if (!D.ready) { main.innerHTML = `<div class="card empty">${ic('alert')}<p>Cash &amp; Bank needs the shop's database update (V059). Ask your software provider.</p></div>`; return; }
+    draw();
+  };
+  const isToday = () => D.day === D.today;
+  const draw = () => {
+    const b = D.book, M = D.can_manage;
+    const pend = D.pending.filter(d => d !== D.day);
+    main.innerHTML = `${pend.length ? `<a class="card cashwarn" href="#/cash/${pend[0]}">${ic('alert')}<span class="grow"><b>Close the cash of ${pend.map(dmy).join(', ')}</b><small>Count and confirm — until then the alert stays at the top</small></span>${ic('back', 'chev')}</a>` : ''}
+      <div class="card cashhero"><div class="l">Cash in hand ${isToday() ? 'now' : 'at day end'}</div><div class="v">${inr2(b.closing)}</div>
+        <div class="cgrid"><div><span>Opening</span><b>${inr2(b.opening)}</b></div><div><span>In</span><b class="ok">+ ${inr2(b.in)}</b></div><div><span>Out</span><b class="due">− ${inr2(b.out)}</b></div></div></div>
+      ${M ? (!D.opened && !D.closed && isToday() ? `<div class="card cstep"><h2>${ic('cash')}Open the day</h2><p class="small muted">Count the cash in the drawer now. The books say <b>${inr2(b.closing)}</b>${b.in || b.out ? ` (last closing ${inr2(b.opening)} + today's moves)` : ' (last closing)'}.</p>
+            <form id="cform"><div class="row2"><input name="c" inputmode="decimal" data-calc placeholder="Cash counted ₹" required><button class="btn">Open day</button></div></form></div>`
+        : !D.closed ? `<div class="card cstep">${D.opened ? `<p class="small muted" style="margin:0 0 6px">${ic('check', 'sm')} Opened with ${inr2(D.opened.amount)} at ${esc(D.opened.at.slice(11, 16))}</p>` : ''}<h2>${ic('lock')}Close the day</h2>
+            <p class="small muted">Count the cash at closing. The books say <b>${inr2(b.closing)}</b>.</p>
+            <form id="cform"><div class="row2"><input name="c" inputmode="decimal" data-calc placeholder="Cash counted ₹" required><button class="btn">Close day</button></div></form></div>`
+        : `<div class="card cdone">${ic('check')}<span class="grow"><b>Day closed with ${inr2(D.closed.amount)}</b><small>at ${esc(D.closed.at.slice(11, 16))}${D.opened ? ' · opened with ' + inr2(D.opened.amount) : ''}</small></span></div>`) : ''}
+      ${D.banks.length ? `<div class="card"><h2>${ic('cash')}Bank</h2>${D.banks.map(x => `<div class="kv"><span>${esc(x.name)}</span><b class="num">${inr2(x.balance)}</b></div>`).join('')}</div>` : ''}
+      <div class="card"><h2>Loans</h2>${D.loans.length ? D.loans.map(l => `<div class="loan"><div class="kv"><span><b>${esc(l.lender)}</b><small>${inr(l.principal)}${l.rate ? ' at ' + l.rate + '%' : ''} · EMI ${inr2(l.emi)} ${esc((LOAN_EVERY.find(x => x[0] === l.every) || [, ''])[1].toLowerCase())}</small></span>
+            ${M ? `<button class="btn light sm" data-emi="${l.id}">Pay EMI</button>` : ''}</div>
+          <div class="small muted">${l.emis ? `${l.emis_paid} of ${l.emis} EMIs paid · ${inr(l.left)} left` : `${l.emis_paid} EMIs paid · ${inr(l.paid)}`}${l.next_due ? ` · next <b class="${l.next_due <= D.today ? 'due' : ''}">${dmy(l.next_due)}</b>` : ''}</div></div>`).join('')
+          : '<p class="small muted" style="margin:0">No loans. A loan taken comes into cash or the bank, and its EMI is reminded on time.</p>'}
+        ${M ? `<button class="btn light" id="loanadd" style="margin-top:8px">${ic('plus')}Take a loan</button>` : ''}</div>
+      <div class="card"><h2>Cash moves ${isToday() ? 'today' : 'that day'}</h2>${D.moves.length ? D.moves.map(m => `<div class="kv"><span>${esc(m.label)}${m.party ? `<small>${esc(m.party)}</small>` : ''}</span><b class="num ${m.amount < 0 ? 'due' : 'ok'}">${m.amount < 0 ? '− ' : '+ '}${inr2(Math.abs(m.amount))}</b></div>`).join('') : '<p class="small muted" style="margin:0">Nothing yet.</p>'}</div>`;
+    const f = $('#cform');
+    if (f) f.onsubmit = e => { e.preventDefault(); const c = parseFloat(f.c.value); if (!(c >= 0)) return toast('Enter the cash counted'); count(D.opened || !isToday() ? 'close' : 'open', c); };
+    main.querySelectorAll('[data-emi]').forEach(x => x.onclick = () => payEmi(D.loans.find(l => l.id === +x.dataset.emi)));
+    const la = $('#loanadd'); if (la) la.onclick = () => loanForm();
+  };
+  /** The count against the books: equal → saved; different → explain the difference (each reason is booked), then saved. */
+  async function count(what, counted) {
+    try { D = await api('cash_day', { day: D.day }); } catch (e) { return toast(e.message); }
+    const expected = D.book.closing, diff = Math.round((counted - expected) * 100) / 100;
+    if (Math.abs(diff) <= 1) {
+      try { const r = await post('cash_count', { day: D.day, what, counted }); toast(what === 'open' ? 'Day opened' : 'Day closed ✓'); setCashAlert(null); notesPoll(); D.pending = r.pending; return load(); }
+      catch (e) { return toast(e.message); }
+    }
+    explain(what, counted, diff);
+  }
+  function explain(what, counted, diff) {
+    const dir = diff < 0 ? 'out' : 'in', amt = Math.abs(diff);
+    const kinds = dir === 'out'
+      ? [['expense', 'Expense'], ['supplier', 'Paid a supplier'], ['bank', 'Deposited in bank'], ['owner', 'Owner took'], ['other', 'Other']]
+      : [['sale', 'Bill not entered'], ['customer', 'Customer paid'], ['loan', 'Loan taken'], ['owner', 'Owner\'s money'], ['bank', 'Withdrawn from bank'], ['other', 'Other']];
+    const card = sheet(`<h3>${dir === 'out' ? 'Cash is less' : 'Cash is more'} by ${inr2(amt)}</h3>
+      <p class="small muted" style="margin:-6px 0 10px">Counted ${inr2(counted)} · the books say ${inr2(counted - diff)}. ${dir === 'out' ? 'Where did it go?' : 'Where did it come from?'} Add each reason with its amount.</p>
+      <form><div class="field"><span>Reason</span>${chipGroup('kind', kinds, kinds[0][0])}</div>
+        <label class="field"><span>Amount ₹</span><input name="amount" inputmode="decimal" data-calc value="${amt}" required></label>
+        <div id="xf"></div><button class="btn" type="submit">Save reason</button></form>`);
+    const form = $('form', card), xf = $('#xf', card);
+    let who = null;   // the supplier / customer picked
+    const extra = k => {
+      who = null;
+      xf.innerHTML = k === 'expense' ? `<label class="field"><span>Category</span><input name="category" list="xcats" required placeholder="Rent, tea, transport…"><datalist id="xcats">${D.categories.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
+          <label class="field"><span>Paid to (optional)</span><input name="paid_to"></label>`
+        : k === 'bank' ? `<label class="field"><span>Bank account</span><select name="bank_id">${D.banks.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label>${D.banks.length ? '' : '<p class="small due">Add your bank account on the website first (Cash &amp; Bank → Accounts).</p>'}`
+        : k === 'supplier' || k === 'customer' ? `<label class="field"><span>${k === 'supplier' ? 'Supplier' : 'Customer'}</span><input id="wq" type="search" placeholder="Search name" autocomplete="off"></label><div id="wl"></div>`
+        : k === 'loan' ? '<p class="small muted">Next: the loan details (lender, interest, EMI). The amount comes into cash.</p>'
+        : `<label class="field"><span>${k === 'other' ? 'What was it? (required)' : 'Note (optional)'}</span><input name="note" ${k === 'other' ? 'required' : ''}></label>`;
+      const wq = $('#wq', card);
+      if (wq) {
+        const find = debounce(async () => {
+          try {
+            const r = await api(k === 'supplier' ? 'suppliers' : 'customers', { q: wq.value.trim() });
+            $('#wl', card).innerHTML = r.rows.slice(0, 6).map(x => `<button type="button" class="chip" data-w="${x.id}">${esc(x.name)}</button>`).join(' ') || '<small class="muted">Not found</small>';
+            card.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { who = +b.dataset.w; card.querySelectorAll('[data-w]').forEach(y => y.classList.toggle('on', y === b)); });
+          } catch (e) { toast(e.message); }
+        });
+        wq.oninput = find; find();
+      }
+    };
+    wireChips(card, (n, v) => { if (n === 'kind') extra(v); });
+    extra(kinds[0][0]);
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const k = form.kind.value, a = parseFloat(form.amount.value);
+      if (!(a > 0)) return toast('Enter the amount');
+      const btn = $('button[type=submit]', form); busy(btn, true, 'Saving…');
+      try {
+        if (k === 'loan') { await closeSheet(); return loanForm({ principal: a, taken_on: D.day }, () => count(what, counted)); }
+        if (k === 'supplier' || k === 'customer') {
+          if (!who) { busy(btn, false); return toast('Choose the ' + k); }
+          await post(k === 'supplier' ? 'supplier_payment' : 'payment', { [k + '_id']: who, amount: a, mode: 'Cash', paid_on: D.day, note: 'Entered at the cash count',
+            ...(k === 'supplier' ? { direction: 'out' } : {}) });
+        } else {
+          await post('cash_adjust', { day: D.day, dir, kind: k, amount: a, note: form.note?.value || '', category: form.category?.value || '', paid_to: form.paid_to?.value || '', bank_id: form.bank_id?.value || '' });
+        }
+        await closeSheet(); toast('Saved');
+        count(what, counted);   // what is left to explain (or saved when it agrees now)
+      } catch (err) { busy(btn, false); toast(err.message); }
+    };
+  }
+  function loanForm(pre = {}, after) {
+    const card = sheet(`<h3>Take a loan</h3><form>
+      <label class="field"><span>From (bank, finance or person)</span><input name="lender" required></label>
+      <div class="grid2"><label class="field"><span>Loan amount ₹</span><input name="principal" inputmode="decimal" data-calc required value="${pre.principal || ''}"></label>
+        <label class="field"><span>Interest % a year</span><input name="interest_rate" inputmode="decimal" placeholder="0"></label></div>
+      <div class="grid2"><label class="field"><span>EMI ₹</span><input name="emi_amount" inputmode="decimal" data-calc></label>
+        <label class="field"><span>No. of EMIs</span><input name="emis" inputmode="numeric" placeholder="e.g. 12"></label></div>
+      <div class="field"><span>EMI is paid</span>${chipGroup('emi_every', LOAN_EVERY, 'month')}</div>
+      <label class="field"><span>First EMI on</span><input name="first_emi" type="date" required></label>
+      <div class="field"><span>Money came into</span>${chipGroup('into_acc', [['0', 'Cash'], ...D.banks.map(x => [String(x.id), x.name])], '0')}</div>
+      <input type="hidden" name="taken_on" value="${pre.taken_on || D.today}">
+      <label class="field"><span>Note (optional)</span><input name="note"></label>
+      <p class="small muted">The amount is booked in, and a reminder comes before every EMI.</p>
+      <button class="btn" type="submit">Save loan</button></form>`);
+    wireChips(card);
+    const f = $('form', card), calcEmi = () => {   // EMI from amount, rate and count (monthly reducing balance) — only when empty
+      const P = parseFloat(f.principal.value), r = (parseFloat(f.interest_rate.value) || 0) / 100 / ({ day: 365, week: 52, month: 12 }[f.emi_every.value]), n = parseInt(f.emis.value);
+      if (!(P > 0 && n > 0) || f.emi_amount.dataset.typed) return;
+      f.emi_amount.value = Math.round(r ? P * r / (1 - Math.pow(1 + r, -n)) : P / n);
+    };
+    ['principal', 'interest_rate', 'emis'].forEach(n => f[n].addEventListener('input', calcEmi));
+    card.addEventListener('click', e => { if (e.target.closest('[data-chips="emi_every"]')) setTimeout(calcEmi); });
+    f.emi_amount.addEventListener('input', () => { f.emi_amount.dataset.typed = '1'; });
+    sheetForm(card, 'loan_save', () => { toast('Loan saved · EMI reminder set'); after ? after() : load(); });
+  }
+  function payEmi(l) {
+    const card = sheet(`<h3>Pay EMI · ${esc(l.lender)}</h3><form><input type="hidden" name="id" value="${l.id}">
+      <label class="field"><span>Amount ₹</span><input name="amount" inputmode="decimal" data-calc value="${l.emi}" required></label>
+      <div class="field"><span>Paid from</span>${chipGroup('acc', [['0', 'Cash'], ...D.banks.map(x => [String(x.id), x.name])], String(l.into_acc || 0))}</div>
+      <label class="field"><span>Date</span><input name="on" type="date" value="${D.today}" max="${D.today}"></label>
+      <button class="btn" type="submit">Save EMI</button></form>`);
+    wireChips(card);
+    sheetForm(card, 'loan_pay', () => { toast('EMI saved'); load(); });
+  }
+  load();
+};
+
+// ------------------------------------------------------------------ app 1.35: My stats (tap your photo on Home) — this month by default
+routes.me = async () => {
+  const main = frame('home', { back: true, title: S().user.name, sub: 'My work' });
+  const t = new Date(), y = ymd, first = d => y(new Date(d.getFullYear(), d.getMonth(), 1));
+  const P = [['month', 'This month', first(t), y(t)], ['last', 'Last month', first(new Date(t.getFullYear(), t.getMonth() - 1, 1)), y(new Date(t.getFullYear(), t.getMonth(), 0))],
+             ['7d', '7 days', y(new Date(t - 6 * 864e5)), y(t)], ['today', 'Today', y(t), y(t)]];
+  let per = 'month';
+  const hm = s => s == null ? '—' : s < 3600 ? Math.round(s / 60) + ' min' : Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 / 60) + ' min';
+  const load = async () => {
+    const [, , from, to] = P.find(p => p[0] === per);
+    main.innerHTML = `<div class="mehead">${S().user.photo && /^data:image\//.test(S().user.photo) ? `<img src="${S().user.photo}" alt="">` : `<span class="av">${esc(initials(S().user.name))}</span>`}
+        <div><b>${esc(S().user.name)}</b><small>${esc(S().user.role || '')}${S().profile?.id_no ? ' · ' + esc(S().profile.id_no) : ''}</small></div><a class="btn light sm" href="#/settings/profile">Profile</a></div>
+      <div class="chips">${chipGroup('per', P.map(p => [p[0], p[1]]), per)}</div><div id="ms"><div class="spin"></div></div>`;
+    wireChips(main, (k, v) => { per = v; load(); });
+    try {
+      const r = await api('my_stats', { from, to });
+      $('#ms').innerHTML = `<div class="stats4">
+          <div class="card st"><span>Time in Billora</span><b>${hm(r.seconds)}</b><small>${r.days != null ? r.days + ' day' + (r.days === 1 ? '' : 's') : 'after the update'}</small></div>
+          <div class="card st"><span>Bills made</span><b>${r.bills.n}</b><small>${inr(r.bills.total)}</small></div>
+          <div class="card st"><span>Collected</span><b>${inr(r.collected.total)}</b><small>${r.collected.n} time${r.collected.n === 1 ? '' : 's'}</small></div>
+          <div class="card st"><span>Of it</span><b class="sm">${inr(r.collected.on_bills)}</b><small>on bills · ${inr(r.collected.payments)} old dues</small></div></div>
+        <div class="card"><h2>Top collection · customers</h2>${r.top.length ? r.top.map((c, i) => `<a class="kv" href="${c.id ? '#/customer/' + c.id : '#/me'}" style="color:inherit;text-decoration:none"><span><b>${i + 1}.</b> ${esc(c.name)}<small>${c.times} time${c.times === 1 ? '' : 's'}</small></span><b class="num">${inr(c.amount)}</b></a>`).join('')
+          : '<p class="small muted" style="margin:0">No collections in this period.</p>'}</div>
+        <p class="small muted" style="text-align:center">${dmy(r.from)} – ${dmy(r.to)} · your own bills and collections</p>`;
+    } catch (e) { showError($('#ms'), e, load); }
+  };
+  load();
+};
+
 // ------------------------------------------------------------------ router
 // The app keeps its own list of screens; the phone's back button (MainActivity -> appBack) walks it:
 // sheet open -> close it · inner screen -> the one before · a tab -> Home · Home -> "press back again to exit".
@@ -3908,7 +4104,7 @@ const bellHtml = () => `<a class="icon-btn bellbtn" href="#/notes" aria-label="N
 /** Every 30 s while the app is open (also tells the admin "online now"), and at once when a notification arrives. */
 async function notesPoll() {
   if (!S() || !S().token || document.hidden) return;
-  try { const r = await api('notes_poll'); setNoteCount(r.unread); canSendNotes = !!r.can_send; } catch (e) { /* offline: try again later */ }
+  try { const r = await api('notes_poll'); setNoteCount(r.unread); canSendNotes = !!r.can_send; if ('cash_alert' in r) setCashAlert(r.cash_alert); } catch (e) { /* offline: try again later */ }
 }
 setInterval(notesPoll, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) notesPoll(); });

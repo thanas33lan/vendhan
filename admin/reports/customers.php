@@ -8,7 +8,7 @@ require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/report_kit.php';
 require_once __DIR__ . '/../../includes/credit_notes.php';
 
-$R = date_range('month');
+$R = date_range('7d');
 $by = rk_group($R);
 $F = [$R['sql_from'], $R['sql_to']];
 

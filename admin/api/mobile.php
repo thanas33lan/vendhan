@@ -38,7 +38,8 @@ const MOBILE_PERMS = ['dashboard.view', 'bills.view', 'bills.create', 'customers
                       'purchases.view', 'suppliers.view', 'items.view', 'items.adjust', 'items.edit', 'items.cost', 'settings.company',
                       'suppliers.create', 'purchases.create', 'items.create', 'purchases.edit', 'purchases.delete',
                       'reminders.view', 'reminders.send', 'suppliers.pay', 'purchases.scan',
-                      'expenses.view', 'expenses.add', 'reports.view', 'mobile.reports'];   // app 1.32: every screen follows the role
+                      'expenses.view', 'expenses.add', 'reports.view', 'mobile.reports',   // app 1.32: every screen follows the role
+                      'books.view', 'books.manage'];   // app 1.35: Cash & Bank (day open / close, loans)
 
 function out(array $data, int $code = 200): never
 {
@@ -1474,7 +1475,9 @@ try {
         if (!appmsg_ready()) out(['ok' => true, 'unread' => 0, 'ready' => false]);
         owner_sync_maybe();
         require_once APP_ROOT . '/includes/low_stock.php'; low_stock_check();   // app 1.30 (at most every 3 minutes)
-        out(['ok' => true, 'ready' => true, 'unread' => appmsg_unread((int) $U['id']), 'can_send' => can('messages.send') && edition_has('app_messages'), 'push' => fcm_ready()]);
+        require_once APP_ROOT . '/includes/cash_day.php'; usage_tick((int) $U['id']);   // app 1.35: time spent; the day's cash alert
+        out(['ok' => true, 'ready' => true, 'unread' => appmsg_unread((int) $U['id']), 'can_send' => can('messages.send') && edition_has('app_messages'), 'push' => fcm_ready(),
+             'cash_alert' => cash_alert()]);
 
     case 'push_register':   // the phone's Firebase address, whether notifications are allowed, the app's version and the shop address it uses
         require_once APP_ROOT . '/includes/app_messages.php';
@@ -1606,6 +1609,80 @@ try {
             if ($row) $same = ['id' => (int) $row['id'], 'name' => $row['name']];
         }
         out(['ok' => true, 'read' => $r, 'same' => $same]);
+
+    // ------------------------------------------------------------------------- app 1.35: Cash & Bank (day open / close, loans), My stats
+    case 'cash_day':   // today's cash: opened? what the books expect, the banks, days waiting to be closed, loans
+        mobile_need('books.view');
+        require_once APP_ROOT . '/includes/cash_day.php';
+        if (!cash_ready()) out(['ok' => true, 'ready' => false]);
+        $day = clean_date(in('day')) ?: today();
+        $b = cash_book($day); $row = cash_day_row($day);
+        $banks = [];
+        foreach (book_balances($day) as $id => $a) if ($id > 0) $banks[] = ['id' => $id, 'name' => $a['name'], 'balance' => round($a['balance'], 2)];
+        $moves = array_map(fn($r) => ['label' => $r['label'] ?? '', 'party' => (string) ($r['party'] ?? ''), 'amount' => round((float) (($r['in'] ?? 0) ?: -($r['out'] ?? 0)), 2)],
+                           array_slice(array_reverse(book_rows(0, $day, $day)['rows']), 0, 30));
+        out(['ok' => true, 'ready' => true, 'day' => $day, 'today' => today(), 'book' => $b, 'moves' => $moves,
+             'opened' => $row && $row['opened_at'] ? ['amount' => (float) $row['opening'], 'at' => $row['opened_at']] : null,
+             'closed' => $row && $row['closed_at'] ? ['amount' => (float) $row['closing'], 'at' => $row['closed_at']] : null,
+             'pending' => cash_pending(), 'banks' => $banks, 'loans' => loans_list(), 'can_manage' => can('books.manage'),
+             'categories' => array_column(all("SELECT name FROM expense_categories ORDER BY name"), 'name')]);
+
+    case 'cash_adjust':   // one explanation of a difference between the count and the books (booked on that day)
+        mobile_need('books.manage');
+        require_once APP_ROOT . '/includes/cash_day.php';
+        if (!cash_ready()) fail('Needs the database update (V059).');
+        $day = clean_date(in('day')) ?: today();
+        if ($day > today()) fail('That day has not come yet.');
+        try { $l = cash_adjust($day, in('dir') === 'in' ? 'in' : 'out', (string) in('kind'), round(num(in('amount')), 2),
+                             ['note' => in('note'), 'category' => in('category'), 'paid_to' => in('paid_to'), 'bank_id' => in('bank_id')], (int) $U['id']); }
+        catch (RuntimeException $e) { fail($e->getMessage()); }
+        out(['ok' => true, 'label' => $l, 'book' => cash_book($day)]);
+
+    case 'cash_count':   // open / close a day with the counted cash (must agree with the books)
+        mobile_need('books.manage');
+        require_once APP_ROOT . '/includes/cash_day.php';
+        if (!cash_ready()) fail('Needs the database update (V059).');
+        $day = clean_date(in('day')) ?: today();
+        try { $r = cash_count($day, in('what') === 'close' ? 'close' : 'open', round(num(in('counted')), 2), (int) $U['id'], trim((string) in('note'))); }
+        catch (RuntimeException $e) { fail($e->getMessage()); }
+        out(['ok' => true, 'day' => $r, 'pending' => cash_pending()]);
+
+    case 'loan_save':
+        mobile_need('books.manage');
+        require_once APP_ROOT . '/includes/cash_day.php';
+        if (!cash_ready()) fail('Needs the database update (V059).');
+        try { $id = loan_save(array_combine($k = ['lender', 'principal', 'interest_rate', 'emi_amount', 'emi_every', 'emis', 'first_emi', 'taken_on', 'into_acc', 'note'], array_map(fn($x) => in($x), $k)), (int) $U['id']); } catch (RuntimeException $e) { fail($e->getMessage()); }
+        out(['ok' => true, 'id' => $id]);
+
+    case 'loan_pay':
+        mobile_need('books.manage');
+        require_once APP_ROOT . '/includes/cash_day.php';
+        if (!cash_ready()) fail('Needs the database update (V059).');
+        try { loan_pay((int) in('id'), (int) in('acc'), round(num(in('amount')), 2), (int) $U['id'], (string) in('on')); } catch (RuntimeException $e) { fail($e->getMessage()); }
+        out(['ok' => true]);
+
+    case 'my_stats':   // My profile: time spent, bills made, money collected and from whom — this login, for a period (this month by default)
+        require_once APP_ROOT . '/includes/cash_day.php';
+        $from = clean_date(in('from')) ?: date('Y-m-01'); $to = clean_date(in('to')) ?: today();
+        if ($from > $to) [$from, $to] = [$to, $from];
+        $uid = (int) $U['id'];
+        $secs = cash_ready() ? (int) scalar("SELECT COALESCE(SUM(seconds), 0) FROM app_usage WHERE user_id = ? AND day BETWEEN ? AND ?", [$uid, $from, $to]) : null;
+        $days = cash_ready() ? (int) scalar("SELECT COUNT(*) FROM app_usage WHERE user_id = ? AND day BETWEEN ? AND ? AND seconds >= 60", [$uid, $from, $to]) : null;
+        $bills = one("SELECT COUNT(*) n, COALESCE(SUM(total), 0) t, COALESCE(SUM(paid_amount), 0) p FROM invoices WHERE created_by = ? AND invoice_date BETWEEN ? AND ?", [$uid, $from, $to]);
+        $pays = one("SELECT COUNT(*) n, COALESCE(SUM(amount), 0) t FROM customer_payments WHERE created_by = ? AND paid_on BETWEEN ? AND ? AND amount > 0 AND account_only = 0 AND invoice_id IS NULL", [$uid, $from, $to]);
+        $top = all("SELECT x.customer_id id, COALESCE(c.name, 'Walk-in') name, SUM(x.amt) amount, COUNT(*) times FROM (
+                      SELECT customer_id, paid_amount amt FROM invoices WHERE created_by = :u AND invoice_date BETWEEN :f AND :t AND paid_amount > 0
+                      UNION ALL SELECT customer_id, amount FROM customer_payments WHERE created_by = :u2 AND paid_on BETWEEN :f2 AND :t2 AND amount > 0 AND account_only = 0 AND invoice_id IS NULL
+                    ) x LEFT JOIN customers c ON c.id = x.customer_id GROUP BY x.customer_id ORDER BY amount DESC LIMIT 8",
+                   ['u' => $uid, 'f' => $from, 't' => $to, 'u2' => $uid, 'f2' => $from, 't2' => $to]);
+        out(['ok' => true, 'from' => $from, 'to' => $to, 'seconds' => $secs, 'days' => $days,
+             'bills' => ['n' => (int) $bills['n'], 'total' => fnum($bills['t'])],
+             'collected' => ['n' => (int) $bills['n'] + (int) $pays['n'], 'total' => fnum((float) $bills['p'] + (float) $pays['t']), 'on_bills' => fnum($bills['p']), 'payments' => fnum($pays['t'])],
+             'top' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'amount' => fnum($r['amount']), 'times' => (int) $r['times']], $top)]);
+
+    case 'hsn':   // app 1.35: likely HSN codes for a product name (or the start of a code) — the product form's HSN box
+        require_once APP_ROOT . '/includes/hsn.php';
+        out(['ok' => true, 'rows' => hsn_search(mb_substr(trim((string) in('q')), 0, 150), 8, mb_substr(trim((string) in('cat')), 0, 80))]);
 
     case 'sale_read':   // app 1.33: a photo of an order list / chit / bill → New bill lines matched to our products (nothing saved here)
         mobile_need('bills.create');

@@ -86,7 +86,7 @@ $edit = (int) get('edit') ? ($G[(int) get('edit')] ?? null) : null;
 <script>lineTable({ table: '#trLines', search: '#trSearch', save: '#trSave', empty: '#trEmpty' });</script>
 
 <?php elseif ($tab === 'transfers'):
-  $R = date_range('month');
+  $R = date_range('7d');
   $rows = all("SELECT t.*, (SELECT GROUP_CONCAT(CONCAT(description, ' ×', TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM qty))) SEPARATOR ', ') FROM stock_transfer_items WHERE transfer_id = t.id) AS products
                FROM stock_transfers t WHERE t.transfer_date BETWEEN ? AND ? ORDER BY t.transfer_date DESC, t.id DESC", [$R['sql_from'], $R['sql_to']]); ?>
 <div class="card mb-3"><div class="card-body py-2"><form class="row g-2 align-items-end"><input type="hidden" name="tab" value="transfers"><?= date_range_field($R) ?><div class="col-auto"><button class="btn btn-primary">Go</button></div></form></div></div>

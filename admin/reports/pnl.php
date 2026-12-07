@@ -10,7 +10,7 @@ require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/credit_notes.php';
 need('reports.pnl');
 
-$R = date_range('month');
+$R = date_range('7d');
 $f = $R['sql_from']; $t = $R['sql_to'];
 $P = [$f, $t];
 

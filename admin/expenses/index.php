@@ -23,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect('admin/expenses/index.php?' . http_build_query(['from' => get('from'), 'to' => get('to')]));
 }
 
-$R = date_range('month');
+$R = date_range('7d');
 $cats = all("SELECT name FROM expense_categories ORDER BY name");
 $hasPhoto = (bool) (function () { try { return all("SHOW COLUMNS FROM expenses LIKE 'photo'"); } catch (Throwable $e) { return []; } })();   // V057
 $rows = all("SELECT id, category, amount, spent_on, paid_to, mode, note, created_by, created_at, " . ($hasPhoto ? 'photo IS NOT NULL' : '0') . " has_photo FROM expenses WHERE spent_on BETWEEN ? AND ?" . (party_scoped() ? ' AND created_by = ' . (int) $U['id'] : '') . " ORDER BY spent_on DESC, id DESC", [$R['sql_from'], $R['sql_to']]);   // V047: a limited login sees its own

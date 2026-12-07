@@ -6,6 +6,7 @@ require_once __DIR__ . '/reminder_ticker.php';
 // emitted — pages handle their POST after including this file.
 lang_start();   // also translates the finished page when Tamil is on (includes/lang.php)
 $U = require_login();
+require_once __DIR__ . '/cash_day.php'; usage_tick((int) $U['id']);   // V059: time spent (My profile)
 // V047: a login limited to its own customers / suppliers sees no shop-wide figures (reports, books, GST); its home is its customers
 if (party_scoped($U)) {
     $cpp = current_page_path();
@@ -218,6 +219,7 @@ document.addEventListener('DOMContentLoaded', () => {
 <script>const BASE_URL = <?= json_encode(BASE_URL) ?>, CSRF = <?= json_encode(csrf_token()) ?>,
   CAN = <?= json_encode(array_combine($jsPerms = ['items.create', 'bills.price_save', 'items.cost', 'bills.create'], array_map('can', $jsPerms))) ?>;   // privileges the page scripts need</script>
 <script src="<?= url('assets/js/app.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/app.js') ?>"></script>
+<script src="<?= url('assets/js/hsn.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/hsn.js') ?>" defer></script>
 <script>window.SN_ALL = <?= serials_all_lines() ? 'true' : 'false' ?>;   // serial box on every product line (Settings)</script>
 <?php if (edition_has('voice')): require_once APP_ROOT . '/includes/voice.php'; ?>
 <script>window.VOICE_CFG = <?= json_encode(['url' => url('admin/api/voice.php'), 'csrf' => csrf_token(), 'page' => $NAV, 'quickUrl' => url('admin/invoices/quick.php'),

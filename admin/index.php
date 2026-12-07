@@ -4,7 +4,7 @@ $NAV = 'dashboard';
 require_once dirname(__DIR__) . '/includes/header.php';
 
 $today = today();
-$R = date_range('month');                      // dashboard period (picker at the top): this month unless chosen
+$R = date_range('7d');                      // dashboard period (picker at the top): the last 7 days unless chosen
 $RP = [$R['sql_from'], $R['sql_to']];
 $rangeQs = http_build_query(['from' => $R['from'], 'to' => $R['to']]);
 

@@ -6,7 +6,7 @@ $NAV = 'rep_sales';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/report_kit.php';
 
-$R = date_range('month');
+$R = date_range('7d');
 $by = rk_group($R);
 $seeCost = can('items.cost');
 
