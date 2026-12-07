@@ -214,6 +214,20 @@ function mobile_photo_read_on(): bool
     return photo_read_allowed();
 }
 
+/** app 1.33: the posted photo (data URI) → a JPEG for the AI readers, after the same checks as photo_read. Fails with a message. */
+function mobile_ai_photo(): string
+{
+    require_once APP_ROOT . '/includes/photo_read.php';
+    if (!photo_read_allowed()) fail(edition_denies('purchases.scan') ? 'Reading photos comes with the Enterprise edition.' : 'Reading photos is not set up on this shop\'s website.', 403);
+    if ($why = ai_blocked_reason()) fail($why);
+    $pic = (string) in('photo');
+    if (!preg_match('#^data:image/(jpeg|png|webp);base64,#', $pic, $m) || ($bin = base64_decode(substr($pic, strlen($m[0])), true)) === false || $bin === '') fail('The photo did not arrive — try again.');
+    $tmp = tempnam(sys_get_temp_dir(), 'pread');
+    try { file_put_contents($tmp, $bin); return party_file_jpeg($tmp)['data']; }
+    catch (RuntimeException $e) { fail($e->getMessage()); }
+    finally { @unlink($tmp); }
+}
+
 function mobile_ai_off(): ?string
 {
     require_once APP_ROOT . '/includes/ai.php';
@@ -1592,6 +1606,31 @@ try {
             if ($row) $same = ['id' => (int) $row['id'], 'name' => $row['name']];
         }
         out(['ok' => true, 'read' => $r, 'same' => $same]);
+
+    case 'sale_read':   // app 1.33: a photo of an order list / chit / bill → New bill lines matched to our products (nothing saved here)
+        mobile_need('bills.create');
+        $jpeg = mobile_ai_photo();
+        @set_time_limit(150);
+        try { $r = sale_read($jpeg); } catch (BillExtractError $e) { fail($e->getMessage()); }
+        if (!$r['readable']) fail('No products could be read' . ($r['problem'] !== '' ? ': ' . $r['problem'] : '') . '. Take the photo again, closer and in good light.');
+        $m = sale_read_match($r);
+        $cust = null;
+        if (($c = sale_read_customer($r)) && ($row = one("SELECT id, name, customer_type, state_code FROM customers WHERE id = ?", [$c['id']]))) {
+            $cust = ['id' => (int) $row['id'], 'name' => $row['name'], 'type' => $row['customer_type'], 'state' => (string) ($row['state_code'] ?? ''), 'balance' => round(customer_balance((int) $row['id']), 2)];
+        }
+        out(['ok' => true, 'lines' => $m['lines'], 'pending' => $m['pending'], 'customer' => $cust,
+             'customer_text' => trim($r['customer_name'] . ($r['customer_phone'] !== '' ? ' · ' . $r['customer_phone'] : '')), 'problem' => $r['problem']]);
+
+    case 'expense_read':   // app 1.33: a receipt / bill / UPI screenshot → the Add expense form filled in (nothing saved here)
+        mobile_need('expenses.add');
+        $jpeg = mobile_ai_photo();
+        @set_time_limit(120);
+        $cats = array_values(array_unique([...array_column(all("SELECT name FROM expense_categories ORDER BY name"), 'name'),
+                                           ...array_column(all("SELECT DISTINCT category FROM expenses ORDER BY category LIMIT 60"), 'category'),
+                                           'Tea / snacks', 'Transport', 'Salary', 'Rent', 'Electricity', 'Fuel', 'Repairs', 'Stationery']));
+        try { $r = expense_read($jpeg, $cats); } catch (BillExtractError $e) { fail($e->getMessage()); }
+        if (!$r['readable']) fail('The amount could not be read' . ($r['problem'] !== '' ? ': ' . $r['problem'] : '') . '. Take the photo again, or type it.');
+        out(['ok' => true, 'read' => $r]);
 
     case 'voice':   // app 1.18+: a spoken sentence → what the app does (the free reader first, the AI as backup) — Premium
         if (!edition_has('voice')) fail('The voice assistant comes with the Premium edition.');

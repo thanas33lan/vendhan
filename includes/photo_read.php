@@ -149,3 +149,135 @@ function photo_ai_json(string $jpeg, array $schema, string $prompt, string $feat
     }
     throw new BillExtractError('The reading service gave an unreadable answer. Try again.');
 }
+
+/* ---------------------------------------------------------------------------------------------------------------
+ * App 1.33 (Part C): a SALES bill from a photo, and an EXPENSE from a receipt photo. Same key, model, limit and log.
+ *   sale_read     a hand-written or printed order list / chit / bill → lines matched to our own products (match_item);
+ *                 lines without a sure match come back with up to 3 likely products for the person to pick (or skip).
+ *   expense_read  a shop receipt / bill / UPI screenshot → amount, date, paid to, mode, category (from the shop's list).
+ * Nothing is saved here: the app fills the New bill / Add expense form, the person checks it and presses Save.
+ */
+
+function sale_read_schema(): array
+{
+    $s = fn(string $d) => ['type' => 'string', 'description' => $d . ' Empty string if it is not on the picture.'];
+    $n = fn(string $d) => ['type' => ['number', 'null'], 'description' => $d . ' null if it is not written.'];
+    $line = ['type' => 'object', 'properties' => [
+        'name'    => ['type' => 'string', 'description' => 'The product as written, in CAPITALS and English letters (write Tamil words in English letters). Keep brand, size, model and vehicle words, e.g. "CLUTCH CABLE SPLENDOR", "CASTROL 20W40 1L".'],
+        'part_no' => $s('A part number / code written on this line.'),
+        'qty'     => $n('Quantity (number of pieces / litres). 1 if a product is written without a quantity.'),
+        'rate'    => $n('Rate per piece in rupees if written on this line (not the line amount).'),
+    ], 'required' => ['name', 'part_no', 'qty', 'rate'], 'additionalProperties' => false];
+    $props = [
+        'readable'       => ['type' => 'boolean', 'description' => 'false if no product lines can be read.'],
+        'customer_name'  => $s('The customer / buyer name (a shop or a person) if written, in English letters.'),
+        'customer_phone' => $s('The customer\'s phone number, digits only.'),
+        'lines'          => ['type' => 'array', 'items' => $line, 'description' => 'Every product line, top to bottom. Skip totals, dates, signatures and crossed-out lines.'],
+        'problem'        => $s('If readable is false or a part is unclear: one short sentence why.'),
+    ];
+    return ['type' => 'object', 'properties' => $props, 'required' => array_keys($props), 'additionalProperties' => false];
+}
+
+const SALE_READ_PROMPT = 'This is a photo of an order list or a bill for a SALE at an Indian spare-parts / general shop: a hand-written chit, a page from a note book, '
+    . 'a customer\'s WhatsApp list or a printed estimate. Read every product line with its quantity (and the rate only if one is written for that line). '
+    . 'Hand writing is often a mix of Tamil and English and uses short forms (e.g. "Splr" = Splendor, "Pls" = Pulsar, "Brk shoe" = brake shoe): '
+    . 'write each product in CAPITALS, in English letters, expanding obvious short forms. Copy numbers only when you can read them; never invent lines.';
+
+/** The AI's answer → tidy lines (at most 60) and customer details. */
+function sale_read_clean(array $r): array
+{
+    $t = fn($v, $max = 200) => mb_substr(trim(preg_replace('/\s+/', ' ', (string) ($v ?? ''))), 0, $max);
+    $lines = [];
+    foreach (array_slice((array) ($r['lines'] ?? []), 0, 60) as $l) {
+        $name = mb_strtoupper($t($l['name'] ?? '', 150));
+        if ($name === '' || preg_match('/^(TOTAL|GRAND TOTAL|SUB ?TOTAL|NET|AMOUNT)\b/', $name)) continue;
+        $q = isset($l['qty']) && is_numeric($l['qty']) ? round((float) $l['qty'], 3) : 1.0;
+        $rate = isset($l['rate']) && is_numeric($l['rate']) ? round((float) $l['rate'], 2) : null;
+        $lines[] = ['name' => $name, 'part_no' => $t($l['part_no'] ?? '', 60), 'qty' => $q > 0 && $q < 100000 ? $q : 1.0,
+                    'rate' => $rate !== null && $rate > 0 && $rate < 10000000 ? $rate : null];
+    }
+    $ph = preg_replace('/\D/', '', $t($r['customer_phone'] ?? '', 40));
+    if (strlen($ph) === 12 && str_starts_with($ph, '91')) $ph = substr($ph, 2);
+    return ['readable' => !empty($r['readable']) && $lines, 'problem' => $t($r['problem'] ?? ''), 'lines' => $lines,
+            'customer_name' => $t($r['customer_name'] ?? '', 150), 'customer_phone' => strlen($ph) >= 8 && strlen($ph) <= 12 ? $ph : ''];
+}
+
+/**
+ * Lines read from the photo → our products. A sure match (part number, or name + brand + pack size) is put on the bill;
+ * the rest come back as "pending" with up to 3 likely products (score ≥ 0.45) to pick from.
+ * $items (tests): the product list to match against instead of the database.
+ */
+function sale_read_match(array $read, ?array $items = null): array
+{
+    $matched = []; $pending = [];
+    foreach ($read['lines'] as $l) {
+        $m = match_item(['pn' => $l['part_no'], 'name' => $l['name']], $items);
+        if ($m['selected']) { $matched[] = ['id' => (int) $m['selected'], 'qty' => $l['qty'], 'rate' => $l['rate'], 'read' => $l['name']]; continue; }
+        $c = array_values(array_filter($m['candidates'], fn($x) => $x['score'] >= 0.45));
+        $pending[] = ['name' => $l['name'] . ($l['part_no'] !== '' ? ' (' . $l['part_no'] . ')' : ''), 'q' => trim($l['part_no'] ?: $l['name']), 'qty' => $l['qty'], 'rate' => $l['rate'],
+                      'cands' => array_map(fn($x) => ['id' => $x['id'], 'name' => $x['name'], 'part' => (string) $x['part_number'], 'stock' => $x['stock_qty'] !== null ? (float) $x['stock_qty'] : null],
+                                           array_slice($c, 0, 3))];
+    }
+    return ['lines' => $matched, 'pending' => $pending];
+}
+
+/** The customer written on the photo, when it is clear: same phone, or the same name (nearly). Null otherwise. */
+function sale_read_customer(array $read): ?array
+{
+    $w = ['active = 1', party_sql('customer', 'id')];
+    if ($read['customer_phone'] !== '') {
+        $c = one("SELECT id FROM customers WHERE " . implode(' AND ', $w) . " AND (RIGHT(REPLACE(REPLACE(phone, ' ', ''), '-', ''), 10) = ? OR RIGHT(REPLACE(REPLACE(whatsapp, ' ', ''), '-', ''), 10) = ?) LIMIT 1",
+                 [substr($read['customer_phone'], -10), substr($read['customer_phone'], -10)]);
+        if ($c) return ['id' => (int) $c['id']];
+    }
+    $nm = norm_company($read['customer_name']);
+    if (mb_strlen($nm) < 3) return null;
+    $best = null; $bs = 0.0; $second = 0.0;
+    foreach (all("SELECT id, name FROM customers WHERE " . implode(' AND ', $w) . " AND name LIKE ? LIMIT 50", ['%' . explode(' ', $nm)[0] . '%']) as $c) {
+        $s = name_similarity($nm, norm_company($c['name']));
+        if ($s > $bs) { $second = $bs; $bs = $s; $best = $c; } elseif ($s > $second) $second = $s;
+    }
+    return $best && $bs >= 0.85 && $bs - $second >= 0.1 ? ['id' => (int) $best['id']] : null;
+}
+
+/** Reads a sales order / bill photo. $caller (tests): fn(string $jpeg): array instead of the AI. */
+function sale_read(string $jpeg, ?callable $caller = null): array
+{
+    $raw = $caller ? $caller($jpeg) : photo_ai_json($jpeg, sale_read_schema(), SALE_READ_PROMPT, 'sale_read', 4000);
+    return sale_read_clean($raw);
+}
+
+function expense_read_schema(array $cats): array
+{
+    $s = fn(string $d) => ['type' => 'string', 'description' => $d . ' Empty string if it is not on the picture.'];
+    $props = [
+        'readable' => ['type' => 'boolean', 'description' => 'false if this is not a receipt / bill / payment screenshot, or nothing can be read.'],
+        'amount'   => ['type' => ['number', 'null'], 'description' => 'The total amount paid in rupees (grand total / net amount / amount paid), null if not readable.'],
+        'date'     => $s('Date of the receipt as YYYY-MM-DD (Indian receipts write day first: 05/12/26 is 2026-12-05).'),
+        'paid_to'  => $s('Who was paid: the shop / company / person name (for a UPI screenshot, the name it was paid to).'),
+        'mode'     => ['type' => 'string', 'enum' => ['Cash', 'UPI', 'Card', 'Bank Transfer', ''], 'description' => 'How it was paid if shown (UPI for GPay / PhonePe / Paytm screenshots), else empty.'],
+        'category' => ['type' => 'string', 'description' => 'The best category for this expense. Use one of these when it fits: ' . implode(', ', $cats) . '. Otherwise a short new one (2 words at most).'],
+        'note'     => ['type' => 'string', 'description' => 'What was bought or paid for, a few words (e.g. "Diesel 20 L", "Tea and snacks", "Electricity bill Nov").'],
+        'problem'  => $s('If readable is false or something is unclear: one short sentence why.'),
+    ];
+    return ['type' => 'object', 'properties' => $props, 'required' => array_keys($props), 'additionalProperties' => false];
+}
+
+/** Reads a receipt for an expense; $cats = the shop's expense categories. $caller (tests): fn(string $jpeg): array. */
+function expense_read(string $jpeg, array $cats, ?callable $caller = null): array
+{
+    $cats = array_values(array_slice(array_filter(array_map('trim', $cats), 'strlen'), 0, 60));
+    $raw = $caller ? $caller($jpeg) : photo_ai_json($jpeg, expense_read_schema($cats), 'This is a photo of a receipt, a bill or a payment screenshot for a shop\'s expense '
+        . '(fuel, transport, tea, electricity, rent, repairs, stationery …). Read what was paid. Copy numbers only when you can read them clearly.', 'expense_read', 800);
+    $t = fn($k, $max = 150) => mb_substr(trim(preg_replace('/\s+/', ' ', (string) ($raw[$k] ?? ''))), 0, $max);
+    $amt = isset($raw['amount']) && is_numeric($raw['amount']) ? round((float) $raw['amount'], 2) : null;
+    $date = $t('date', 10);
+    $ts = preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) ? strtotime($date) : false;
+    $date = $ts && $ts <= time() && $ts > strtotime('-2 years') ? date('Y-m-d', $ts) : '';
+    $cat = $t('category', 80);
+    foreach ($cats as $c) if (strcasecmp($c, $cat) === 0) $cat = $c;   // the shop's own spelling
+    return ['readable' => !empty($raw['readable']) && $amt !== null, 'problem' => $t('problem', 200),
+            'amount' => $amt !== null && $amt > 0 && $amt < 100000000 ? $amt : null, 'date' => $date, 'paid_to' => $t('paid_to'),
+            'mode' => in_array($raw['mode'] ?? '', ['Cash', 'UPI', 'Card', 'Bank Transfer'], true) ? $raw['mode'] : '',
+            'category' => $cat, 'note' => $t('note', 300)];
+}

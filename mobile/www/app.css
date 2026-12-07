@@ -559,6 +559,7 @@ body.applock { overflow: hidden; }
 .pf-av img { width: 100%; height: 100%; object-fit: cover; }
 /* ---------- 1.31: 🧮 on price fields + pop-up calculator with Apply */
 .calcwrap { position: relative; display: block; }
+.field span.calcwrap { font-size: inherit; color: var(--text); margin: 0; }   /* 1.33: it is a span in the label — not the label's small grey text */
 .calcwrap > input { padding-right: 46px; width: 100%; box-sizing: border-box; }
 .calcbtn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 38px; height: 38px; border: 0; border-radius: 10px;
   background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; padding: 0; cursor: pointer; }
@@ -637,3 +638,22 @@ body.applock { overflow: hidden; }
 .idc-no { display: flex; justify-content: space-between; padding: 7px 14px; background: var(--chip); font-size: 12.5px; font-weight: 700; letter-spacing: .04em; }
 .idc-no .bl { color: #dc2626; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+/* ---------- 1.33: bill from a photo, expense from a receipt */
+.fromphoto { display: flex; align-items: center; gap: 12px; color: var(--text); text-decoration: none; border: 1px dashed rgba(var(--brand-rgb), .45); background: var(--brand-soft); }
+.fromphoto > svg.i:first-child { width: 26px; height: 26px; color: var(--brand); flex: none; }
+.fromphoto svg.chev { width: 18px; height: 18px; transform: rotate(180deg); color: var(--muted); flex: none; }
+.fromphoto b { display: block; } .fromphoto small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.card.pending { border: 1px solid rgba(245, 158, 11, .55); background: linear-gradient(180deg, rgba(245, 158, 11, .10), transparent 70%), var(--card); }
+.card.pending h2 svg.i { color: #d97706; }
+.pend { padding: 10px 0; border-top: 1px solid var(--line); }
+.pend:first-of-type { border-top: 0; }
+.pend .pt { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.pend .pt b { font-size: 14.5px; word-break: break-word; } .pend .pt .num { white-space: nowrap; color: var(--muted); font-size: 13px; }
+.pend .pc { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.pend .pc .chip { white-space: normal; text-align: left; padding: 7px 12px; display: inline-flex; align-items: center; gap: 4px; }
+.pend .pc .chip.skip { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+.aifill { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin: 0 0 14px; border-radius: 14px; background: var(--brand-soft); border: 1px dashed rgba(var(--brand-rgb), .45); }
+.aifill > svg.i:first-child { color: var(--brand); flex: none; }
+.aifill .grow { flex: 1; min-width: 0; } .aifill b { display: block; font-size: 14px; } .aifill small { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
+.aifill .btn.sm { padding: 8px 12px; min-height: 0; flex: none; width: auto; margin: 0; }
+.aifill.busy { opacity: .7; pointer-events: none; } .aifill.busy small::before { content: "⏳ "; }

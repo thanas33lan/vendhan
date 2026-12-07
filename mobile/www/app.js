@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.32.0';
+const APP_VERSION = '1.33.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -1211,7 +1211,11 @@ routes.expenses = async (arg) => {
 function expenseForm(cats, done) {
   const common = ['Tea / snacks', 'Transport', 'Salary', 'Rent', 'Electricity', 'Fuel', 'Repairs', 'Stationery'];
   const list = [...new Set([...cats, ...common])];
+  const aiOk = !!(S() && S().ai && S().ai.photo) && !(S().ai.off);   // app 1.33: the AI fills the form from the receipt
   const card = sheet(`<h3>Add expense</h3><form>
+    ${aiOk ? `<div class="aifill">${ic('spark')}<span class="grow"><b>Fill from a receipt</b><small>Bill, receipt or UPI screenshot · amount, date, paid to</small></span>
+      <label class="btn sm">${ic('camera', 'sm')}Photo<input type="file" accept="image/*" capture="environment" hidden data-ear></label>
+      <label class="btn light sm">${ic('image', 'sm')}<input type="file" accept="image/*" hidden data-ear></label></div>` : ''}
     <label class="field"><span>Amount ₹</span><input name="amount" inputmode="decimal" data-calc required placeholder="₹"></label>
     <label class="field"><span>Category</span><input name="category" list="ecats" required placeholder="Tea, transport, salary…" data-nofocus="1"><datalist id="ecats">${list.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
     <div class="chips" style="margin:-4px 0 10px">${cats.slice(0, 6).map(c => `<button type="button" class="chip" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>
@@ -1229,6 +1233,23 @@ function expenseForm(cats, done) {
     try { const d = await shrinkPhoto(f, 1600, 0.8); $('[name=photo]', card).value = d;
       $('#ercv', card).innerHTML = `<img src="${d}" alt="Receipt" style="max-width:140px;border-radius:10px;margin-top:8px;display:block">`; }
     catch (e) { toast('This photo could not be read'); }
+  });
+  card.querySelectorAll('[data-ear]').forEach(inp => inp.onchange = async () => {   // read the receipt; the photo is kept with the expense too
+    const f = inp.files[0]; inp.value = '';
+    if (!f) return;
+    let d;
+    try { d = await shrinkPhoto(f, 1600, 0.82); } catch (e) { return toast('This photo could not be read'); }
+    $('[name=photo]', card).value = d;
+    $('#ercv', card).innerHTML = `<img src="${d}" alt="Receipt" style="max-width:140px;border-radius:10px;margin-top:8px;display:block">`;
+    const box = $('.aifill', card); box.classList.add('busy'); $('small', box).textContent = 'Reading the receipt…';
+    try {
+      const r = (await post('expense_read', { photo: d })).read, set = (n, v) => { if (v !== '' && v !== null && v !== undefined) $(`[name=${n}]`, card).value = v; };
+      set('amount', r.amount); set('category', r.category); set('spent_on', r.date); set('paid_to', r.paid_to); set('note', r.note);
+      card.querySelectorAll('[data-cat]').forEach(x => x.classList.toggle('on', x.dataset.cat === r.category));
+      if (r.mode) { set('mode', r.mode); card.querySelectorAll('[data-chips="mode"] .chip').forEach(x => x.classList.toggle('on', x.dataset.v === r.mode)); }
+      $('small', box).textContent = 'Filled in · check it, then Save';
+    } catch (e) { $('small', box).textContent = e.message; }
+    box.classList.remove('busy');
   });
   wireChips(card);
   card.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { $('[name=category]', card).value = b.dataset.cat; card.querySelectorAll('[data-cat]').forEach(x => x.classList.toggle('on', x === b)); });
@@ -2611,10 +2632,10 @@ const draftDel = type => { try { localStorage.removeItem('bm.' + draftKey(type))
 const draftSum = d => d.lines.reduce((t, l) => t + Math.max(0, l.qty * l.rate - l.disc), 0) - (d.extra || 0);
 const draftWhen = d => { const t = new Date(d.at); return dmy(ymd(t)) + ' ' + t.toTimeString().slice(0, 5); };
 function draftsCard() {
-  const ds = [['gst', 'GST bill'], ['non_gst', 'Cash bill']].map(([t, n]) => [t, n, draftGet(t)]).filter(x => x[2] && x[2].lines?.length);
+  const ds = [['gst', 'GST bill'], ['non_gst', 'Cash bill']].map(([t, n]) => [t, n, draftGet(t)]).filter(x => x[2] && (x[2].lines?.length || x[2].pending?.length));
   return ds.length ? `<div class="card" style="padding-bottom:4px"><h2>${ic('draft')}Drafts on this phone</h2><div class="list flat">${ds.map(([t, n, d]) => `<div class="row">
       <a class="grow" href="#/bill/${t === 'gst' ? 'gst' : 'cash'}/draft" style="color:inherit"><div class="t">${n} · ${esc(d.cust ? d.cust.name : 'Walk-in')}</div>
-      <div class="d">${d.lines.length} item${d.lines.length > 1 ? 's' : ''} · ${inr(Math.round(draftSum(d)))} · saved ${draftWhen(d)}</div></a>
+      <div class="d">${d.lines.length} item${d.lines.length === 1 ? '' : 's'}${d.pending?.length ? ' · <span class="due">' + d.pending.length + ' to pick</span>' : ''} · ${inr(Math.round(draftSum(d)))} · saved ${draftWhen(d)}</div></a>
       <button class="icon-btn" data-drop="${t}" aria-label="Delete draft">${ic('trash')}</button></div>`).join('')}</div></div>` : '';
 }
 routes.bills = async () => {
@@ -2622,6 +2643,7 @@ routes.bills = async () => {
   main.innerHTML = `${can('bills.create') ? `<div class="newbill">
       <a class="nb gst" href="#/bill/gst">${ic('bill')}<b>GST bill</b><span>Tax invoice with CGST / SGST</span></a>
       <a class="nb cash" href="#/bill/cash">${ic('cash')}<b>Cash bill</b><span>No GST · estimate / cash sale</span></a></div>` : ''}
+    ${photoBillOk() ? `<a class="card fromphoto" href="#/bill/gst/photo">${ic('spark')}<span class="grow"><b>Bill from a photo</b><small>Photo of an order list, chit or bill · the AI finds your products</small></span>${ic('back', 'chev')}</a>` : ''}
     ${can('bills.create') ? draftsCard() : ''}
     <div class="card" style="padding-bottom:4px"><h2>Recent bills</h2><div id="rb"><div class="spin"></div></div></div>`;
   main.querySelectorAll('[data-drop]').forEach(b => b.onclick = () => { draftDel(b.dataset.drop); toast('Draft deleted'); routes.bills(); });
@@ -2642,15 +2664,17 @@ routes.bills = async () => {
 
 routes.bill = async (kind, opt) => {
   const type = kind === 'cash' ? 'non_gst' : 'gst';
-  const main = frame('bills', { back: true, title: type === 'gst' ? 'New GST bill' : 'New cash bill', sub: '' });
+  const main = frame('bills', { back: true, title: type === 'gst' ? 'New GST bill' : 'New cash bill', sub: '',
+    action: photoBillOk() ? `<button class="icon-btn" id="fromphoto" aria-label="Bill from a photo">${ic('spark')}</button>` : '' });
   if (!can('bills.create')) return showError(main, new Error('Your login may not make bills. Ask the admin.'));
   let start;
   try { start = await api('bill_start'); } catch (e) { return showError(main, e, () => routes.bill(kind, opt)); }
-  const B = { cust: null, lines: [], extra: 0, mode: 'Cash', paid: '', notes: '' };   // cust: {id, name, type, state} or null = walk-in
+  const B = { cust: null, lines: [], extra: 0, mode: 'Cash', paid: '', notes: '', pending: [] };   // cust: {id, name, type, state} or null = walk-in
+  // pending (app 1.33): lines read from a photo that are not matched to a product yet — pick, or skip; kept in the draft
   const photos = [];   // photos saved with the bill (battery warranty card …): data URLs, never in the draft (too big)
   const PR = start.photo_rights;   // null = the shop's server has no bill photos yet
   let fromDraft = false;
-  const useDraft = () => { const d = draftGet(type); if (d) { Object.assign(B, d); delete B.at; fromDraft = true; } };
+  const useDraft = () => { const d = draftGet(type); if (d) { Object.assign(B, d); delete B.at; B.pending = B.pending || []; fromDraft = true; } };
   if (opt === 'draft') useDraft();
   const F = opt === 'draft' ? null : billFor; billFor = null;   // app 1.26: New bill from a customer's screen
   if (F) { B.cust = F; if (F.balance < -0.5) B.mode = 'Credit'; }   // an advance pays this bill (same as choosing the customer)
@@ -2661,7 +2685,7 @@ routes.bill = async (kind, opt) => {
   }
   let warnAt = 0;
   leaveGuard = () => {
-    if (!B.lines.length || Date.now() - warnAt < 2500) return true;
+    if ((!B.lines.length && !B.pending.length) || Date.now() - warnAt < 2500) return true;
     warnAt = Date.now(); toast('Press back again to discard this bill · or tap Save draft'); return false;
   };
   const r2 = n => Math.round(n * 100) / 100;
@@ -2682,7 +2706,7 @@ routes.bill = async (kind, opt) => {
     const t = totals(), one = rates().length === 1 ? rates()[0] : null, half = one !== null ? ' (' + (one / 2) + '%)' : '';
     const cg = r2(t.gst / 2), sg = r2(t.gst - cg), d = !B.lines.length ? draftGet(type) : null;
     const invNo = dayBill() ? 'Day bill receipt' : (start.next_no?.[type] || 'Given on save');
-    main.innerHTML = `${d && d.lines?.length ? `<div class="card draftnote">${ic('draft')}<span class="grow">Draft from ${draftWhen(d)} · ${d.lines.length} item${d.lines.length > 1 ? 's' : ''} · ${inr(Math.round(draftSum(d)))}</span>
+    main.innerHTML = `${d && (d.lines?.length || d.pending?.length) && !B.pending.length ? `<div class="card draftnote">${ic('draft')}<span class="grow">Draft from ${draftWhen(d)} · ${d.lines.length} item${d.lines.length === 1 ? '' : 's'}${d.pending?.length ? ' · ' + d.pending.length + ' to pick' : ''} · ${inr(Math.round(draftSum(d)))}</span>
         <button class="btn light" id="opendraft">Open</button></div>` : ''}
       <div class="card bhead">
         <button class="bh-cust" id="cust"><span class="l">Customer</span>
@@ -2703,6 +2727,11 @@ routes.bill = async (kind, opt) => {
         <button class="addrow" id="addp">${ic('plus')}Add product</button>
         ${B.lines.length ? '<p class="small muted" style="margin:6px 2px 0">Tap an item to change its rate or discount</p>' : ''}
       </div>
+      ${B.pending.length ? `<div class="card pending"><h2>${ic('spark')}From the photo · pick ${B.pending.length} more</h2>
+        <p class="small muted" style="margin:-4px 0 8px">Not sure which product these are. Tap the right one, Search, or Skip. In a hurry? Save now — these go into the bill's note to add later.</p>
+        ${B.pending.map((p, i) => `<div class="pend"><div class="pt"><b>${esc(p.name)}</b><span class="num">× ${qty(p.qty)}${p.rate != null ? ' @ ' + inr2(p.rate) : ''}</span></div>
+          <div class="pc">${p.cands.map(c => `<button class="chip" data-pc="${i}:${c.id}">${esc(c.name)}${c.stock !== null && c.stock <= 0 ? ' <span class="due">· 0 stock</span>' : ''}</button>`).join('')}
+            <button class="chip" data-ps="${i}">${ic('search', 'sm')}Search</button><button class="chip skip" data-pk="${i}">Skip</button></div></div>`).join('')}</div>` : ''}
       ${B.lines.length ? `<div class="card btot">
         <div class="kv"><span>Sub Total (${B.lines.length} item${B.lines.length > 1 ? 's' : ''})</span><span class="num">₹ ${n2(t.gross)}</span></div>
         <label class="kv"><span>Discount on the bill</span><input id="extra" class="mini" inputmode="decimal" placeholder="0" value="${B.extra || ''}"></label>
@@ -2721,10 +2750,13 @@ routes.bill = async (kind, opt) => {
         ${photos.length ? `<div class="bphotos">${photos.map((p, i) => `<span class="bph"><img src="${p}" alt=""><button data-phrm="${i}" aria-label="Remove">${ic('close')}</button></span>`).join('')}</div>` : ''}
         ${photos.length < PR.max ? `<div class="btns"><label class="btn light">${ic('camera')}Take photo<input type="file" accept="image/*" capture="environment" hidden data-bph></label>
           <label class="btn light">${ic('image')}From gallery<input type="file" accept="image/*" multiple hidden data-bph></label></div>` : ''}</div>` : ''}` : ''}
-      <div class="billbar"><button class="btn light" id="draft"${B.lines.length ? '' : ' disabled'}>${ic('draft')}Save draft</button>
+      <div class="billbar"><button class="btn light" id="draft"${B.lines.length || B.pending.length ? '' : ' disabled'}>${ic('draft')}Save draft</button>
         <button class="btn" id="save"${B.lines.length ? '' : ' disabled'}>${ic(B.cust ? 'send' : 'check')}${B.cust ? 'Save &amp; Send' : 'Save bill'}</button></div>`;
     $('#cust').onclick = pickCustomer;
     $('#addp').onclick = pickProduct;
+    main.querySelectorAll('[data-pc]').forEach(b => b.onclick = () => { const [i, id] = b.dataset.pc.split(':').map(Number); pendingTake(i, id); });
+    main.querySelectorAll('[data-ps]').forEach(b => b.onclick = () => pendingSearch(+b.dataset.ps));
+    main.querySelectorAll('[data-pk]').forEach(b => b.onclick = () => { B.pending.splice(+b.dataset.pk, 1); draw(); });
     const od = $('#opendraft'); if (od) od.onclick = () => { useDraft(); draw(); };
     main.querySelectorAll('[data-edit]').forEach(r => r.onclick = e => { if (!e.target.closest('input, [data-rm]')) editLine(+r.dataset.edit); });
     main.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { B.lines.splice(+b.dataset.rm, 1); draw(); });
@@ -2749,8 +2781,8 @@ routes.bill = async (kind, opt) => {
     $('#save').onclick = save;
   };
   function saveDraft() {
-    if (!B.lines.length) return;
-    store.set(draftKey(type), { cust: B.cust, lines: B.lines, extra: B.extra, mode: B.mode, paid: B.paid, notes: B.notes, at: Date.now() });
+    if (!B.lines.length && !B.pending.length) return;
+    store.set(draftKey(type), { cust: B.cust, lines: B.lines, extra: B.extra, mode: B.mode, paid: B.paid, notes: B.notes, pending: B.pending, at: Date.now() });
     leaveGuard = null;
     toast('Draft saved on this phone · Billing → Drafts');
     stack.pop(); go('#/bills');
@@ -2900,12 +2932,15 @@ routes.bill = async (kind, opt) => {
     if (B.mode === 'Credit' && !B.cust) { toast('Choose the customer for a credit bill'); return pickCustomer(); }
     const noSn = B.lines.filter(l => l.serial && snList(l).length < Math.ceil(l.qty));
     if (noSn.length && !confirm('Serial number missing for ' + noSn.map(l => l.name).join(', ') + '.\n\nSave the bill without it? (Tap Cancel, then the product, to add it.)')) return;
+    const left = B.pending.map(p => p.name + ' × ' + qty(p.qty)).join(', ');
+    if (left && !confirm(B.pending.length + ' line(s) from the photo are not on the bill: ' + left + '.\n\nSave now? They are written in the bill\'s note so you can add them later.')) return;
+    const notes = left ? (B.notes ? B.notes + ' · ' : '') + 'To add: ' + left : B.notes;
     const btn = $('#save'); busy(btn, true, 'Saving bill…');
     try {
       const r = await post('bill_save', {
         type, customer_id: B.cust ? B.cust.id : (type === 'gst' && start.direct_id ? start.direct_id : ''),
         lines: B.lines.map(l => ({ item_id: l.item_id, qty: l.qty, rate: l.rate, disc: l.disc, serials: l.serials || '' })),
-        extra_discount: B.extra, mode: B.mode, paid: B.mode === 'Credit' ? 0 : (B.paid === '' ? t.total : B.paid), notes: B.notes,
+        extra_discount: B.extra, mode: B.mode, paid: B.mode === 'Credit' ? 0 : (B.paid === '' ? t.total : B.paid), notes: notes.slice(0, 500),
         photos,
       });
       leaveGuard = null;
@@ -2934,7 +2969,71 @@ routes.bill = async (kind, opt) => {
     $('#again').onclick = e => { e.preventDefault(); stack.pop(); go('#/bill/' + (kind === 'cash' ? 'cash' : 'gst')); };
     if (send) { const sb = main.querySelector('[data-a="wa"]') || main.querySelector('[data-a="wa-r"]'); if (sb) sb.click(); }   // Save & Send
   }
+  /** Products (ids) onto the bill at this customer's price; rate = the rate written / said, or null. */
+  async function addByIds(lines) {
+    const r = await api('bill_items', { ids: lines.map(l => l.id).join(','), ctype: B.cust && B.cust.type === 'dealer' ? 'dealer' : 'retail' });
+    let n = 0;
+    for (const l of lines) { const it = r.rows.find(x => x.id === l.id); if (it) { addItem(it, l.rate != null ? +l.rate : null, l.qty || 1); n++; } }
+    return n;
+  }
+  async function pendingTake(i, id) {
+    const p = B.pending[i]; if (!p) return;
+    try { if (await addByIds([{ id, qty: p.qty, rate: p.rate }])) { B.pending.splice(i, 1); draw(); } else toast('That product is no longer in the list'); }
+    catch (e) { toast(e.message); }
+  }
+  function pendingSearch(i) {   // search our products for one line read from the photo
+    const p = B.pending[i]; if (!p) return;
+    const card = sheet(`<h3>Which product is it?</h3><p class="small muted" style="margin:-8px 0 8px">On the photo: <b>${esc(p.name)}</b> × ${qty(p.qty)}</p>
+      <div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="psq" type="search" value="${esc(p.q.split(' ').slice(0, 2).join(' '))}"></div><div id="psr"><div class="spin"></div></div>`);
+    const load = async q => {
+      const el = $('#psr', card);
+      try {
+        const r = await api('bill_items', { q, ctype: B.cust?.type });
+        el.innerHTML = r.rows.length ? `<div class="list" style="box-shadow:none;margin:8px 0 0">${r.rows.map((it, k) => `<button class="row" data-k="${k}" style="padding-left:2px;padding-right:2px">
+            <span class="grow"><div class="t">${esc(it.name)}</div><div class="d">${esc([it.part, it.brand].filter(Boolean).join(' · '))} · <span class="${it.qty <= 0 ? 'due' : ''}">${qty(it.qty)} in stock</span></div></span>
+            <span class="right"><div class="b num">${inr2(p.rate != null ? p.rate : it.price)}</div></span></button>`).join('')}</div>` : '<div class="empty">No product found · try fewer words</div>';
+        el.querySelectorAll('[data-k]').forEach(b => b.onclick = async () => { addItem(r.rows[+b.dataset.k], p.rate, p.qty); B.pending.splice(i, 1); await closeSheet(); draw(); });
+      } catch (e) { showError(el, e, () => load(q)); }
+    };
+    $('#psq', card).oninput = debounce(e => load(e.target.value.trim()));
+    load($('#psq', card).value.trim());
+  }
+  function photoBill() {   // app 1.33: an order list / chit / bill photo → lines on this bill (sure matches) + the rest to pick
+    const off = S().ai && S().ai.off;
+    const card = sheet(`<h3>${ic('spark')}Bill from a photo</h3>
+      <p class="small muted" style="margin:0 0 12px">Photo of a hand-written list, a chit, a WhatsApp order or an estimate. The AI reads each line and finds it in your products — you pick the ones it is not sure of. Nothing is saved until you press Save.</p>
+      ${off ? `<div class="card empty" style="box-shadow:none;border:1px solid var(--line)">${ic('alert')}<p>${esc(off)}</p></div>` : `
+      <div class="btns"><label class="btn">${ic('camera')}Take photo<input type="file" accept="image/*" capture="environment" hidden data-pb></label>
+        <label class="btn light">${ic('image')}Gallery<input type="file" accept="image/*" hidden data-pb></label></div>
+      <p class="small muted" style="margin:10px 0 0">Flat, in good light, the whole list in the picture.</p>`}`);
+    card.querySelectorAll('[data-pb]').forEach(inp => inp.onchange = async () => {
+      const f = inp.files[0]; inp.value = '';
+      if (!f) return;
+      let photo;
+      try { photo = await shrinkPhoto(f, 2000, 0.85); } catch (e) { return toast('This photo could not be read'); }
+      await closeSheet();
+      const ov = document.createElement('div');
+      ov.className = 'scanning';
+      ov.innerHTML = `<div class="scan-orb"></div><div class="scan-text"><b>Reading the list…</b><span>Finding each line in your products · up to a minute</span></div>`;
+      document.body.appendChild(ov);
+      try {
+        const r = await post('sale_read', { photo });
+        if (r.customer && !B.cust) { B.cust = r.customer; if (r.customer.balance < -0.5) B.mode = 'Credit'; }
+        const n = r.lines.length ? await addByIds(r.lines) : 0;
+        B.pending.push(...r.pending);
+        ov.remove(); draw();
+        toast(`${n} product${n === 1 ? '' : 's'} added${r.pending.length ? ' · ' + r.pending.length + ' to pick' : ''}${r.customer ? ' · customer ' + r.customer.name : ''}`);
+        if (!r.customer && r.customer_text && !B.cust) toast('Customer on the photo: ' + r.customer_text + ' · tap Customer to choose');
+      } catch (e) {
+        ov.remove();
+        sheet(`<h3>Could not read the photo</h3><div class="card empty" style="box-shadow:none">${ic('alert')}<p>${esc(e.message)}</p></div>
+          <div class="btns"><button class="btn light" id="pbagain">${ic('camera')}Try again</button><button class="btn light" data-close>Type it in</button></div>`, c => { $('#pbagain', c).onclick = async () => { await closeSheet(); photoBill(); }; });
+      }
+    });
+  }
+  const fp = $('#fromphoto'); if (fp) fp.onclick = photoBill;
   draw();
+  if (opt === 'photo' && photoBillOk()) photoBill();
   if (V && V.lines && V.lines.length) {   // the spoken products, at this customer's price (or the price that was said)
     try {
       const r = await api('bill_items', { ids: V.lines.map(l => l.id).join(','), ctype: B.cust && B.cust.type === 'dealer' ? 'dealer' : 'retail' });
@@ -3318,6 +3417,7 @@ function voiceMode() {
 /** New purchase (supplier bill): supplier, bill no. and date, products with qty × rate before GST, paid now. Stock goes up on save. */
 // ------------------------------------------------------------------ Scan bill (app 1.18): photo / PDF → AI reads it → New purchase, filled in
 const aiScan = () => can('purchases.create') && !!(S() && S().ai && S().ai.scan);
+const photoBillOk = () => can('bills.create') && !!(S() && S().ai && S().ai.photo);   // app 1.33: Bill from a photo (Enterprise / Premium)
 let scanned = null;   // what the AI read, until the New purchase screen takes it
 let addToBill = null; // app 1.27: lines read from a bill already entered, to add to it in Edit purchase
 function scanBill() {
