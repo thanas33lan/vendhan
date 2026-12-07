@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.33.0';
+const APP_VERSION = '1.34.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -1358,7 +1358,9 @@ function chooseCharts(avail) {
 routes.customers = async (arg) => {
   const main = frame('customers', { title: 'Customers', sub: '' });
   let sort = arg === 'due' ? 'due' : 'name', q = '';
-  main.innerHTML = `<div class="search">${ic('search')}<input id="q" type="search" placeholder="Name, phone${featOn('vehicles') ? ' or vehicle' : ''}"></div>
+  const fromPhoto = can('customers.create') && photoFillOn();   // app 1.34: like Bill from a photo — straight to the camera
+  main.innerHTML = `${fromPhoto ? `<button class="card fromphoto" id="cphoto">${ic('spark')}<span class="grow"><b>Customer from a photo</b><small>Visiting card, shop board or flex banner · the AI fills name, phone, GSTIN, address</small></span>${ic('camera', 'cam')}</button>` : ''}
+    <div class="search">${ic('search')}<input id="q" type="search" placeholder="Name, phone${featOn('vehicles') ? ' or vehicle' : ''}"></div>
     <div class="chips">${chipGroup('sort', [['name', 'A – Z'], ['due', 'Highest due']], sort)}</div><div id="res"><div class="spin"></div></div>
     ${can('customers.create') ? `<button class="fab" id="add" aria-label="Add customer">${ic('plus')}</button>` : ''}`;
   wireChips(main, (k, v) => { sort = v; load(); });
@@ -1374,6 +1376,7 @@ routes.customers = async (arg) => {
   };
   $('#q').oninput = debounce(e => { q = e.target.value.trim(); load(); });
   if ($('#add')) $('#add').onclick = () => customerForm(null);
+  if ($('#cphoto')) $('#cphoto').onclick = () => { customerForm(null); const cam = $('#sheet [data-pfill][capture]'); if (cam) cam.click(); };
   load();
 };
 
@@ -3866,11 +3869,21 @@ function billPhotosCard(el, billId, list, rights) {
 // sheet open -> close it · inner screen -> the one before · a tab -> Home · Home -> "press back again to exit".
 const ROOT_TABS = ['bills', 'customers', 'stock', 'purchases', 'settings'];
 let stack = [], backing = false, exitAt = 0;
+// app 1.34: where each screen was scrolled to — Back returns to the same place (More → Notifications → back: More, at Notifications)
+const scrollMem = {}; let shownHash = null;
+function scrollBack(y) {   // the screen draws after its data arrives: wait until it is tall enough, at most ~2 s
+  let n = 0;
+  const t = () => { if (document.documentElement.scrollHeight - innerHeight >= y - 2 || n++ > 40) window.scrollTo(0, y); else setTimeout(t, 50); };
+  requestAnimationFrame(t);
+}
 function go(h) { if (location.hash === h) route(); else location.hash = h; }
 function route() {
   closeSheet(true);
   leaveGuard = null;
+  if (shownHash) scrollMem[shownHash] = window.scrollY;
+  const back = backing;
   const h = location.hash || '#/home';
+  shownHash = h;
   const [name, a, b] = h.replace(/^#\/?/, '').split('/');
   if (name === 'register') { stack = ['#/login', '#/register']; backing = false; return routes.register(); }
   if (!S() || !S().token) { if (name !== 'login') { location.hash = '#/login'; return; } stack = ['#/login']; backing = false; return routes.login(); }
@@ -3882,6 +3895,7 @@ function route() {
   const fn = routes[name] || routes.home;
   window.scrollTo(0, 0);
   fn(a, b);
+  if (back && scrollMem[h] > 0) scrollBack(scrollMem[h]);
 }
 // ------------------------------------------------------------------ app 1.28: notifications (messages), push, calculator, update, review
 let noteCount = 0;          // unread messages for this login (the bell)

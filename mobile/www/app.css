@@ -657,3 +657,6 @@ body.applock { overflow: hidden; }
 .aifill .grow { flex: 1; min-width: 0; } .aifill b { display: block; font-size: 14px; } .aifill small { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
 .aifill .btn.sm { padding: 8px 12px; min-height: 0; flex: none; width: auto; margin: 0; }
 .aifill.busy { opacity: .7; pointer-events: none; } .aifill.busy small::before { content: "⏳ "; }
+/* 1.34: Customer from a photo (Customers tab) — a button, full width like the card; camera icon not turned */
+button.fromphoto { width: 100%; text-align: left; font: inherit; cursor: pointer; }
+.fromphoto svg.cam { width: 22px; height: 22px; color: var(--brand); flex: none; }
