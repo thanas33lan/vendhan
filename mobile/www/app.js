@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.31.0';
+const APP_VERSION = '1.32.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -66,6 +66,8 @@ const debounce = (fn, ms = 300) => { let t; return (...a) => { clearTimeout(t); 
 
 const ICONS = {
   finger: '<path d="M12 11v3a8 8 0 01-1.2 4.3"/><path d="M8.5 7.6A5 5 0 0117 11v1.5"/><path d="M7 11a5 5 0 01.4-2"/><path d="M15 15.5a12 12 0 01-1.4 4.5"/><path d="M9 14a11 11 0 01-1.3 3.8"/><path d="M5.2 5.6A9 9 0 0121 11v1"/><path d="M3 13.5V11a9 9 0 01.6-3.2"/><path d="M18.5 16.5c.3-1 .5-2 .5-3.1"/>',
+  chart: '<path d="M3 3v18h18"/><path d="M7 15v3M11 11v7M15 7v11M19 12v6"/>',
+  idcard: '<rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="12" r="2.5"/><path d="M13 10h5M13 14h4"/>',
   print: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/>',
   scan: '<path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3"/><path d="M7 8v8M10 8v8M13 8v8M16 8v8"/>',
   download: '<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/>',
@@ -221,7 +223,8 @@ function normaliseBase(s) {
   return s + '/';
 }
 async function refreshMe() {   // privileges / edition / name may have changed on the web
-  try { const r = await api('me'); Object.assign(S(), { shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, themes: r.themes, send_lang: r.send_lang, biz: r.biz, ai: r.ai || {} }); saveShops(); applyLook(); } catch (e) { /* offline: keep */ }
+  try { const r = await api('me'); Object.assign(S(), { shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, themes: r.themes, send_lang: r.send_lang, biz: r.biz, ai: r.ai || {},
+    lock: r.lock || null, profile: r.profile || null }); saveShops(); applyLook(); applyLockPolicy(); } catch (e) { /* offline: keep */ }
 }
 
 // ------------------------------------------------------------------ page frame
@@ -658,14 +661,14 @@ function barChart(points, label, opts = {}) {
       cap.innerHTML = `<b>${esc(points[i].m)}</b> · ${esc(label)} ${inr(points[i].v)}` + (line ? ` · ${esc(opts.lineLabel || '')} ${inr(line[i])}` : '');
       svg.querySelectorAll('.bar').forEach(b => b.classList.toggle('dim', +b.dataset.i !== i));
     };
-    svg.addEventListener('click', e => { const r = e.target.closest('.hit'); if (r) show(+r.dataset.i); });
+    svg.addEventListener('click', e => { const r = e.target.closest('.hit'); if (!r) return; show(+r.dataset.i); if (opts.tap) opts.tap(+r.dataset.i); });   // app 1.32: Reports open the bar's details
   });
   const legend = line ? `<div class="lg2"><span><i class="sq"></i>${esc(label)}</span><span><i class="ln"></i>${esc(opts.lineLabel || '')}</span></div>` : '';
-  return `${legend}<div class="chart-cap">Tap a bar to see its amount</div><svg id="${id}" class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${g}</svg>`;
+  return `${legend}<div class="chart-cap">${opts.tap ? 'Tap a bar to see its details' : 'Tap a bar to see its amount'}</div><svg id="${id}" class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${g}</svg>`;
 }
 const PIE = ['var(--brand)', '#22c55e', '#f59e0b', '#0ea5e9', '#a855f7', '#ef4444', '#14b8a6', '#64748b'];
 /** Ring chart + legend with amounts and shares. rows = [{name, v}] */
-function donut(rows) {
+function donut(rows, href) {   // href(row) → a link per legend row (app 1.32 Reports)
   rows = rows.filter(r => r.v > 0);
   const tot = rows.reduce((a, r) => a + r.v, 0);
   if (!tot) return '<div class="empty">Nothing in this period</div>';
@@ -678,7 +681,7 @@ function donut(rows) {
   });
   return `<div class="donut"><svg viewBox="0 0 120 120" role="img" aria-label="Share of total"><g transform="rotate(-90 60 60)">${arcs}</g>
       <text x="60" y="57" text-anchor="middle" class="dt">${short(tot)}</text><text x="60" y="73" text-anchor="middle" class="ds">total</text></svg>
-    <div class="dl">${rows.map((r, i) => `<div><i style="background:${PIE[i % PIE.length]}"></i><span class="n">${esc(r.name)}</span><span class="v num">${inr(r.v)}<small>${Math.round(r.v / tot * 100)}%</small></span></div>`).join('')}</div></div>`;
+    <div class="dl">${rows.map((r, i) => `<${href ? `a href="${href(r)}"` : 'div'}><i style="background:${PIE[i % PIE.length]}"></i><span class="n">${esc(r.name)}</span><span class="v num">${inr(r.v)}<small>${Math.round(r.v / tot * 100)}%</small></span></${href ? 'a' : 'div'}>`).join('')}</div></div>`;
 }
 function hbars(rows, href, sub) {
   const max = Math.max(1, ...rows.map(r => r.v));
@@ -710,7 +713,8 @@ const routes = {};
 
 /** Signed in: keep the shop on this phone and open it. */
 function loginDone(base, r) {
-  const entry = { base, token: r.token, shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, themes: r.themes, send_lang: r.send_lang, biz: r.biz, ai: r.ai || {} };
+  const entry = { base, token: r.token, shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, themes: r.themes, send_lang: r.send_lang, biz: r.biz, ai: r.ai || {},
+                  lock: r.lock || null, profile: r.profile || null };   // app 1.32 (V058): app lock set on the website, profile + ID
   const i = shops.findIndex(s => s.base === base && s.user?.username === r.user.username);
   if (i >= 0) { shops[i] = entry; cur = i; } else { shops.push(entry); cur = shops.length - 1; }
   saveShops(); applyLook();
@@ -1007,37 +1011,11 @@ routes.home = async () => {
                      <a class="tile" href="#/stock/out"><div class="l">Out of stock</div><div class="v" style="color:var(--bad)">${d.stock.out}</div><div class="s">products</div></a>`;
   h += '</div>';
 
-  const pts = arr => (R.labels || []).map((m, i) => ({ m, v: arr[i] || 0 }));
-  const by = R.by === 'month' ? 'by month' : 'by day';
-  const card = (k, title, body, more = '') => on(k) ? `<div class="card"><h2>${title}${more}</h2>${body}</div>` : '';
-  const avail = [];
-  const add = (k, html) => { avail.push(k); h += html; };
-  if (rs) {
-    add('sales', card('sales', `Sales <span class="small muted">· ${by}</span>`, barChart(pts(rs.trend), 'Sales', { mark: 'max' })));
-    add('collected', card('collected', `Sales vs collected <span class="small muted">· ${by}</span>`, barChart(pts(rs.trend), 'Sales', { line: rs.collected_trend, lineLabel: 'Collected' })));
-  }
-  if (d.sales) add('months', card('months', 'Sales · last 6 months', barChart(d.sales.chart, 'Sales')));
-  if (rs) {
-    add('modes', card('modes', 'Payment modes', donut(rs.modes)));
-    add('types', card('types', 'GST / cash bills', donut(rs.types)));
-    add('items', card('items', 'Top products', rs.items.length ? hbars(rs.items, null, r => qty(r.q) + ' sold') : '<div class="empty">No sales in this period</div>'));
-    if (rs.customers) add('customers', card('customers', 'Top customers', rs.customers.length ? hbars(rs.customers, r => '#/customer/' + r.id) : '<div class="empty">No customer bills in this period</div>'));
-  }
-  if (d.pending) add('dues', card('dues', 'Pending dues', d.pending.top.length ? hbars(d.pending.top, r => '#/customer/' + r.id) : '<div class="empty">No pending dues 🎉</div>', ' <a class="more" href="#/customers/due">All</a>'));
-  if (R.purchases) {
-    add('purchases', card('purchases', `Purchases <span class="small muted">· ${by}</span>`, barChart(pts(R.purchases.trend), 'Purchases', { mark: 'max' }), ' <a class="more" href="#/purchases">Suppliers</a>'));
-    add('suppliers', card('suppliers', 'Top suppliers', R.purchases.suppliers.length ? hbars(R.purchases.suppliers, r => '#/supplier/' + r.id) : '<div class="empty">No purchases in this period</div>'));
-  } else if (d.purchases) {
-    add('purchases', card('purchases', 'Purchases · last 6 months', barChart(d.purchases.chart, 'Purchases') + (d.purchases.suppliers.length ? `<h2 style="margin-top:14px">Top suppliers</h2>${hbars(d.purchases.suppliers, r => '#/supplier/' + r.id)}` : ''), ' <a class="more" href="#/purchases">Suppliers</a>'));
-  }
-  if (R.expenses) add('expenses', card('expenses', 'Expenses by category', donut(R.expenses.cats)));
-  if (d.stock) add('stock', card('stock', `Stock · ${d.stock.total} products`, stockBlock(d.stock), ' <a class="more" href="#/stock">Open</a>'));
-  const shown = avail.filter(on).length;
-  h += `<button class="btn light" id="dc2" style="margin:4px 0 8px">${ic('sliders')}Choose charts · ${shown} of ${avail.length} shown</button>`;
+  if (repOk()) h += `<a class="repcard" href="#/reports"><span class="rp-ico">${ic('chart')}</span><span class="grow"><b>Reports</b>
+      <small>Sales, top products, customers, suppliers, expenses — tap any chart for details</small></span><span class="chev">›</span></a>`;
   main.innerHTML = h;
 
   $('#pline').onclick = filterSheet;
-  $('#dc2').onclick = () => chooseCharts(avail);
   briefP.then(b => { const box = $('#brief'); if (box && b) box.innerHTML = briefCard(b); });
 };
 
@@ -1066,6 +1044,91 @@ function briefCard(b) {   // app 1.31: a bold card like Today's sales — count 
     ${addR || addE ? `<div class="rc-btns">${addR}${addE}</div>` : ''}</div>`;
 }
 
+// ---- app 1.32: Reports — the charts that were on Home, every bar / row / slice opens what is behind it
+const repOk = () => can('dashboard.view') && (S().perms && 'mobile.reports' in S().perms ? can('mobile.reports') : true);   // older shop websites: no switch yet
+const dashRerun = () => ((location.hash || '').startsWith('#/reports') ? routes.reports() : routes.home());
+const repKeyRange = k => /^\d{4}-\d{2}-\d{2}$/.test(k) ? [k, k] : /^\d{4}-\d{2}$/.test(k) ? [k + '-01', ymd(new Date(+k.slice(0, 4), +k.slice(5, 7), 0))] : dashRange();
+routes.reports = async () => {
+  const [from, to] = dashRange();
+  const plabel = dashPeriod.p === 'custom' || dashPeriod.p === '7' || dashPeriod.p === 'fy' ? `${dmy(from)} – ${dmy(to)}` : dashPeriod.p === 'today' ? 'Today' : dashPeriod.p === 'last' ? 'Last month' : 'This month';
+  const main = frame('home', { back: true, title: 'Reports', sub: plabel });
+  if (!repOk()) return showError(main, new Error('Reports in the app are switched off for your login. Ask the admin.'));
+  let d;
+  try { d = await api('dashboard', { from, to }); } catch (e) { return showError(main, e, routes.reports); }
+  const R = d.range || {}, rs = R.sales, keys = R.keys || [];
+  const pts = arr => (R.labels || []).map((m, i) => ({ m, v: arr[i] || 0 }));
+  const by = R.by === 'month' ? 'by month' : 'by day';
+  const enc = encodeURIComponent;
+  let h = `<button class="period-line" id="pline">${ic('sliders', 'sm')} ${esc(plabel)} <span class="small muted">· change</span></button>`;
+  const card = (title, body, more = '') => `<div class="card"><h2>${title}${more}</h2>${body}</div>`;
+  const taps = [];   // charts whose bars open the bills of that day / month
+  const bar = (p, label, o, kind) => { const k = taps.length; taps.push(kind); return barChart(p, label, Object.assign({}, o, { tap: keys.length ? i => go(`#/rep/${kind}/${keys[i]}`) : null })).replace('<svg ', `<svg data-tap="${k}" `); };
+  if (rs) {
+    h += `<div class="tiles"><div class="tile hero"><div class="l">Sales · ${esc(plabel)}</div><div class="v">${inr(rs.total)}</div><div class="s">${rs.bills} bill${rs.bills === 1 ? '' : 's'}${rs.bills ? ' · avg ' + inr(rs.avg) : ''}</div></div></div>`;
+    h += card(`Sales <span class="small muted">· ${by}</span>`, bar(pts(rs.trend), 'Sales', { mark: 'max' }, 'bills'));
+    h += card(`Sales vs collected <span class="small muted">· ${by}</span>`, bar(pts(rs.trend), 'Sales', { line: rs.collected_trend, lineLabel: 'Collected' }, 'bills'));
+    h += card('Top products', rs.items.length ? hbars(rs.items, r => r.id ? '#/rep/item/' + r.id : '#/rep/item/0/' + enc(r.name), r => qty(r.q) + ' sold') : '<div class="empty">No sales in this period</div>');
+    if (rs.customers) h += card('Top customers', rs.customers.length ? hbars(rs.customers, r => '#/rep/customer/' + r.id) : '<div class="empty">No customer bills in this period</div>');
+    h += card('Payment modes', donut(rs.modes, r => '#/rep/mode/' + enc(r.name)));
+    h += card('GST / cash bills', donut(rs.types, r => '#/rep/type/' + (/gst/i.test(r.name) ? 'gst' : 'cash')));
+  } else if (d.sales) h += card('Sales · last 6 months', barChart(d.sales.chart, 'Sales'));
+  if (d.pending) h += card('Pending dues', d.pending.top.length ? hbars(d.pending.top, r => '#/customer/' + r.id) : '<div class="empty">No pending dues 🎉</div>', ' <a class="more" href="#/customers/due">All</a>');
+  if (R.purchases) {
+    h += card(`Purchases <span class="small muted">· ${by}</span>`, bar(pts(R.purchases.trend), 'Purchases', { mark: 'max' }, 'pbills'));
+    h += card('Top suppliers', R.purchases.suppliers.length ? hbars(R.purchases.suppliers, r => '#/rep/supplier/' + r.id) : '<div class="empty">No purchases in this period</div>');
+  }
+  if (R.expenses) h += card('Expenses by category', donut(R.expenses.cats, r => '#/rep/exp/' + enc(r.name)));
+  if (d.stock) h += card(`Stock · ${d.stock.total} products`, stockBlock(d.stock), ' <a class="more" href="#/stock">Open</a>');
+  main.innerHTML = h;
+  $('#pline').onclick = filterSheet;
+};
+routes.rep = async (kind, arg, arg2) => {
+  const T = { item: 'Product', customer: 'Customer', supplier: 'Supplier', bills: 'Bills', pbills: 'Purchase bills', mode: 'Payments', type: 'Bills', exp: 'Expenses' };
+  const main = frame('home', { back: true, title: T[kind] || 'Report' });
+  const day = kind === 'bills' || kind === 'pbills';
+  const [from, to] = day ? repKeyRange(arg) : dashRange();
+  const per = from === to ? dlong(from) : `${dmy(from)} – ${dmy(to)}`;
+  const q = { from, to };
+  if (kind === 'item') Object.assign(q, { kind: 'item', id: +arg || 0, name: arg2 ? decodeURIComponent(arg2) : '' });
+  else if (kind === 'customer' || kind === 'supplier') Object.assign(q, { kind, id: +arg });
+  else if (kind === 'bills') q.kind = 'bills';
+  else if (kind === 'pbills') q.kind = 'purchases';
+  else if (kind === 'mode') Object.assign(q, { kind: 'bills', mode: decodeURIComponent(arg || '') });
+  else if (kind === 'type') Object.assign(q, { kind: 'bills', type: arg });
+  else if (kind === 'exp') Object.assign(q, { kind: 'expenses', cat: decodeURIComponent(arg || '') });
+  let r;
+  try { r = await api('report', q); } catch (e) { return showError(main, e, () => routes.rep(kind, arg, arg2)); }
+  const tile = (l, v, s2 = '', cls = '') => `<div class="tile ${cls}"><div class="l">${l}</div><div class="v">${v}</div>${s2 ? `<div class="s">${s2}</div>` : ''}</div>`;
+  const listCard = (title, rows) => `<div class="card"><h2>${title}</h2>${rows.length ? `<div class="list flat">${rows.join('')}</div>` : '<div class="empty">Nothing in this period</div>'}</div>`;
+  let h = `<p class="muted small" style="margin:4px 2px 10px">${esc(per)}</p>`;
+  if (kind === 'item') {
+    h = `<div class="card"><div class="b" style="font-size:18px">${esc(r.name)}</div><div class="small muted">${r.code ? esc(r.code) + ' · ' : ''}${esc(per)}</div></div>`
+      + `<div class="tiles">${tile('Sold', qty(r.qty) + (r.unit ? ' <small>' + esc(r.unit) + '</small>' : ''), r.bills + ' bill' + (r.bills === 1 ? '' : 's'), 'hero')}${tile('Amount', inr(r.amount), 'avg ' + inr(r.avg) + ' each')}${r.stock !== null ? tile('Stock now', qty(r.stock), r.unit || '') : ''}</div>`
+      + listCard(`${ic('users')}Who buys it`, r.buyers.map(b => `<a class="row" href="#/rep/customer/${b.id}"><span class="grow"><div class="t">${esc(b.name)}</div>
+          <div class="d">${b.bills} bill${b.bills === 1 ? '' : 's'} · ${qty(b.q)} · last ${dmy(b.last)}${b.bills >= 3 ? ' · <b style="color:var(--adv)">regular</b>' : ''}</div></span><b class="num">${inr(b.v)}</b></a>`))
+      + listCard(`${ic('truck')}Bought from`, r.suppliers.map(x => `<a class="row" href="#/rep/supplier/${x.id}"><span class="grow"><div class="t">${esc(x.name)}</div>
+          <div class="d">${qty(x.q)} bought · last on ${dmy(x.last)}</div></span><span style="text-align:right"><b class="num">${inr(x.rate)}</b><div class="small muted">last rate</div></span></a>`));
+  } else if (kind === 'customer' || kind === 'supplier') {
+    const cu = kind === 'customer';
+    h = `<div class="card"><div class="b" style="font-size:18px">${esc(r.name)}</div><div class="small muted">${esc(per)}</div></div>`
+      + `<div class="tiles">${tile(cu ? 'Bought from us' : 'We bought', inr(r.amount), r.bills + (cu ? ' bill' : ' purchase') + (r.bills === 1 ? '' : 's'), 'hero')}${r.last ? tile('Last', dmy(r.last)) : ''}</div>`
+      + listCard(`${ic('box')}${cu ? 'Buys most' : 'Products from them'}`, r.items.map(x => `<a class="row" href="${x.id ? '#/rep/item/' + x.id : '#/rep/item/0/' + encodeURIComponent(x.name)}"><span class="grow"><div class="t">${esc(x.name)}</div>
+          <div class="d">${qty(x.q)}${cu ? ' · ' + x.bills + ' bill' + (x.bills === 1 ? '' : 's') : ' · last rate ' + inr(x.rate)}</div></span><b class="num">${inr(x.v)}</b></a>`))
+      + `<a class="btn light" href="#/${kind}/${r.id}">${ic(cu ? 'users' : 'truck')}Open ${cu ? 'customer' : 'supplier'}</a>`;
+  } else if (kind === 'pbills') {
+    h += `<div class="tiles">${tile('Purchases', inr(r.total), r.rows.length + ' bill' + (r.rows.length === 1 ? '' : 's'), 'hero')}</div>`
+      + listCard(`${ic('truck')}Purchase bills`, r.rows.map(x => `<a class="row" href="#/purchase/${x.id}"><span class="grow"><div class="t">${esc(x.supplier)}</div><div class="d">${esc(x.no || 'No bill no.')} · ${dmy(x.date)}</div></span><b class="num">${inr(x.total)}</b></a>`));
+  } else if (kind === 'exp') {
+    h += `<div class="tiles">${tile(esc(q.cat || 'Expenses'), inr(r.total), r.rows.length + ' entr' + (r.rows.length === 1 ? 'y' : 'ies'), 'hero')}</div>`
+      + listCard(`${ic('cash')}Expenses`, r.rows.map(x => `<div class="row"><span class="grow"><div class="t">${esc(x.note || x.cat)}</div><div class="d">${esc(x.cat)} · ${dmy(x.date)}</div></span><b class="num">${inr(x.amount)}</b></div>`));
+  } else {
+    const what = kind === 'mode' ? 'Paid by ' + esc(q.mode) : kind === 'type' ? (q.type === 'gst' ? 'GST bills' : 'Cash bills') : 'Sales';
+    h += `<div class="tiles">${tile(what, inr(r.total), r.rows.length + ' bill' + (r.rows.length === 1 ? '' : 's'), 'hero')}</div>`
+      + listCard(`${ic('bill')}Bills`, r.rows.map(x => `<a class="row" href="#/billview/${x.id}"><span class="grow"><div class="t">${esc(x.customer || 'Walk-in')}</div>
+          <div class="d">${esc(x.no)} · ${dmy(x.date)}${x.status !== 'paid' && x.total - x.paid > 0.5 ? ' · <span class="due">due ' + inr(x.total - x.paid) + '</span>' : ''}</div></span><b class="num">${inr(x.total)}</b></a>`));
+  }
+  main.innerHTML = h;
+};
 routes.reminders = async (arg) => {
   const add = can('reminders.send');
   const main = frame('home', { back: true, title: 'Reminders', sub: 'Cheques, payments, to-dos', action: add ? `<button class="icon-btn" id="tadd" aria-label="New reminder">${ic('plus')}</button>` : '' });
@@ -1249,7 +1312,7 @@ function customPeriod() {
     if (!a || !b) return toast('Choose both dates');
     if (a > b) [a, b] = [b, a];
     dashPeriod = { p: 'custom', from: a, to: b };
-    await closeSheet(); routes.home();
+    await closeSheet(); dashRerun();
   };
 }
 
@@ -2305,10 +2368,19 @@ function purchaseBillCard(el, pid, b) {
 }
 
 // ---------- settings: company details, look, shops
+// app 1.32 (V058): the login's ID card, the same look as the website's printable card
+function idCardHtml(s) {
+  const P = s.profile || {}, u = s.user || {};
+  const av = u.photo && /^data:image\//.test(u.photo) ? `<img src="${u.photo}" alt="">` : `<span>${esc(((u.name || '?').trim().charAt(0) || '?').toUpperCase())}</span>`;
+  return `<div class="idc"><div class="idc-top">${s.shop && s.shop.logo ? `<img src="${esc(s.shop.logo)}" alt="">` : ''}<div><b>${esc(s.shop ? s.shop.name : '')}</b><small>STAFF IDENTITY CARD</small></div></div>
+    <div class="idc-body"><div class="idc-pic">${av}</div><div class="idc-who"><div class="n">${esc(u.name || '')}</div><div class="r">${esc(u.role || '')}</div>
+      ${P.dob ? `<div class="kv"><span>Born</span>${dmy(P.dob)}</div>` : ''}${P.phone ? `<div class="kv"><span>Phone</span>${esc(P.phone)}</div>` : ''}</div></div>
+    <div class="idc-no"><span>ID ${esc(P.id_no || '—')}</span>${P.blood_group ? `<span class="bl">🩸 ${esc(P.blood_group)}</span>` : ''}</div></div>`;
+}
 // app 1.31: the More menu — rows with a round icon, a title and a short line, grouped in cards
 let setSec = '';
 const SET_SECS = {
-  profile: ['My profile', 'Your name and photo'],
+  profile: ['My profile', 'Photo, details, ID card'],
   lock: ['App lock', 'Fingerprint and PIN'],
   look: ['Look of the app', 'Light, dark, colour, background'],
   company: ['Company & website', 'Details printed on bills'],
@@ -2330,6 +2402,7 @@ function settingsHub() {
     <div class="mcard look"><div class="mgroup" style="margin:0 0 8px">Appearance</div>${chipGroup('mode', [['auto', 'System'], ['light', 'Light'], ['dark', 'Dark']], look.mode)}</div>
     ${group('Me', [sec('profile', 'users', 'blue'), sec('lock', 'finger', 'violet'), sec('look', 'sliders', 'teal')])}
     ${group('Money & work', [
+      repOk() ? row('#/reports', 'chart', 'blue', 'Reports', 'Sales, products, customers, suppliers — tap for details') : '',
       can('reminders.view') ? row('#/reminders', 'bell', 'orange', 'Reminders', 'Cheques, payments, to-dos') : '',
       can('expenses.view') || can('expenses.add') ? row('#/expenses', 'cash', 'rose', 'Expenses', 'Shop spending, add with a receipt photo') : '',
     ])}
@@ -2358,6 +2431,15 @@ routes.settings = async (sec) => {   // app 1.31: More = a short menu; each row 
       <div style="min-width:0"><div class="b">${esc(s.user.name)}</div><div class="small muted">Your photo shows on the lock screen, Home and your reviews. A new one replaces the old.</div></div></div>
       <div class="btns" style="margin-top:10px"><label class="btn light">${ic('camera')}Take photo<input type="file" accept="image/*" capture="user" hidden data-myp></label>
         <label class="btn light">${ic('image')}Gallery<input type="file" accept="image/*" hidden data-myp></label>${s.user.photo ? `<button class="btn light" id="mypdel">${ic('trash')}Remove</button>` : ''}</div></div>
+    ${s.profile && s.profile.ready ? `<div data-sec="profile" class="idc-wrap">${idCardHtml(s)}</div>
+    <div data-sec="profile" class="card" id="pdet"><h2>${ic('idcard')}My details</h2><form id="pform">
+      <label class="field"><span>Name</span><input name="name" required maxlength="100" value="${esc(s.user.name)}" data-nofocus="1"></label>
+      <div class="grid2"><label class="field"><span>Date of birth</span><input type="date" name="dob" value="${esc(s.profile.dob)}" max="${ymd(new Date())}" data-nofocus="1"></label>
+        <label class="field"><span>Blood group</span><select name="blood_group"><option value="">—</option>${['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map(g => `<option ${s.profile.blood_group === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label></div>
+      <label class="field"><span>Phone</span><input name="phone" inputmode="tel" maxlength="15" value="${esc(s.profile.phone)}" data-nofocus="1"></label>
+      <label class="field"><span>Emergency contact (name · phone)</span><input name="emergency_contact" maxlength="120" value="${esc(s.profile.emergency_contact)}" data-nofocus="1"></label>
+      <label class="field"><span>Address</span><textarea name="address" rows="2" maxlength="255">${esc(s.profile.address)}</textarea></label>
+      <div class="btns"><button class="btn">${ic('check')}Save</button><button type="button" class="btn light" id="idprint">${ic('print')}Print ID card</button></div></form></div>` : ''}
     <div data-sec="company" class="card"><h2>${ic('globe')}Website</h2><p class="small muted" style="margin:0 0 10px">${esc(s.base.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</p>
       <div class="btns"><button class="btn light" data-web="">${ic('globe')}Shop website</button><button class="btn light" data-web="admin/login">${ic('lock')}Billing on the web</button></div></div>
     <div data-sec="company" class="card" id="co"><h2>Company details</h2><div class="spin"></div></div>
@@ -2394,14 +2476,22 @@ routes.settings = async (sec) => {   // app 1.31: More = a short menu; each row 
       <span class="grow"><div class="t">${esc(x.shop.name)}</div><div class="d">${esc(x.base.replace(/^https?:\/\//, '').replace(/\/$/, ''))} · ${esc(x.user?.username || '')}${x.token ? '' : ' · signed out'}</div></span>${i === cur ? ic('check') : ''}</button>`).join('')}</div>
       <div class="btns"><a class="btn light" href="#/login" id="addshop">${ic('plus')}Add shop</a><button class="btn light" id="out">${ic('logout')}Sign out</button></div></div>
     <div data-sec="lock" class="card"><h2>${ic('lock')}App lock</h2><p class="small muted" style="margin:-4px 0 10px">Billora asks for your fingerprint or PIN when it opens, and after ${LOCK_AFTER_MIN} minutes away.</p>
-      ${bioState() === 'ready' ? `<label class="row" style="padding:6px 0"><span class="grow">${ic('finger')} Unlock with fingerprint</span><input type="checkbox" id="lkbio" ${lockGet()?.bio ? 'checked' : ''}></label>`
+      ${lockPolicy().required === false ? `<label class="row" style="padding:6px 0"><span class="grow">${ic('lock')} App lock on</span><input type="checkbox" id="lkon" ${lockGet() && !lockGet().off ? 'checked' : ''}></label>`
+        : '<p class="small muted" style="margin:0 0 6px">Your admin keeps the app lock on for your login.</p>'}
+      ${lockGet() && lockGet().off ? '' : lockPolicy().bio === false ? '<p class="small muted">Fingerprint unlock is switched off by your admin — PIN only.</p>'
+        : bioState() === 'ready' ? `<label class="row" style="padding:6px 0"><span class="grow">${ic('finger')} Unlock with fingerprint</span><input type="checkbox" id="lkbio" ${lockGet()?.bio ? 'checked' : ''}></label>`
         : bioState() === 'none_enrolled' ? '<p class="small muted">Add a fingerprint in the phone\'s Settings to unlock with it.</p>' : ''}
-      <div class="btns"><button class="btn light" id="lkpin">${ic('lock')}Change PIN</button><button class="btn light" id="lknow">${ic('lock')}Lock now</button></div></div>
+      ${lockGet() && lockGet().off ? '' : `<div class="btns"><button class="btn light" id="lkpin">${ic('lock')}Change PIN</button><button class="btn light" id="lknow">${ic('lock')}Lock now</button></div>`}</div>
     <div data-sec="app" class="card"><h2>${ic('star')}Billora app</h2><div class="btns"><button class="btn light" id="rate">${ic('star')}Rate Billora</button><button class="btn light updchk${updReady() ? ' has' : ''}" id="updchk">${ic('refresh')}Check for update<i class="rdot" aria-label="New version"></i></button></div></div>
     <div data-sec="app">${creditHtml()}<p class="small muted" style="text-align:center;margin:0">Version ${APP_VERSION}</p></div>`;
   main.querySelectorAll('[data-sec]').forEach(c => { if (c.dataset.sec !== sec) c.hidden = true; });
-  $('#lkpin').onclick = () => lockShow('setup');
-  $('#lknow').onclick = () => lockShow('unlock');
+  if ($('#lkpin')) $('#lkpin').onclick = () => lockShow('setup');
+  if ($('#lknow')) $('#lknow').onclick = () => lockShow('unlock');
+  if ($('#lkon')) $('#lkon').onchange = e => {   // app 1.32: only when the website allows this login to switch it off
+    if (e.target.checked) { store.set('lock', null); lockShow('setup'); setTimeout(() => routes.settings(setSec), 400); return; }
+    if (!confirm('Switch off the app lock? Anyone holding this phone can open Billora.')) { e.target.checked = true; return; }
+    store.set('lock', { off: true }); toast('App lock off'); routes.settings(setSec);
+  };
   if ($('#lkbio')) $('#lkbio').onchange = e => { const L = lockGet(); if (L) { L.bio = e.target.checked; store.set('lock', L); toast(L.bio ? 'Fingerprint on' : 'Fingerprint off — PIN only'); } };
   $('#rate').onclick = reviewSheet;
   $('#updchk').onclick = () => checkUpdate(true);
@@ -2441,6 +2531,13 @@ routes.settings = async (sec) => {   // app 1.31: More = a short menu; each row 
     if (!confirm('Remove your photo?')) return;
     try { await post('my_photo', { remove: 1 }); S().user.photo = null; saveShops(); toast('Photo removed'); routes.settings(sec); } catch (e) { toast(e.message); }
   };
+  if ($('#pform')) $('#pform').onsubmit = async e => {   // app 1.32 (V058): my details
+    e.preventDefault();
+    const btn = e.submitter || $('#pform button'); busy(btn, true, 'Saving…');
+    try { const r = await post('profile_save', Object.fromEntries(new FormData(e.target).entries())); S().user.name = r.name; S().profile = r.profile; saveShops(); toast('Saved'); routes.settings(setSec); }
+    catch (err) { toast(err.message); busy(btn, false); }
+  };
+  if ($('#idprint')) $('#idprint').onclick = () => window.open(s.base + 'admin/profile.php?card=1', '_system');   // the website's print page (sign in there once)
   if ($('#ntTry')) $('#ntTry').onclick = () => {
     if (!window.BilloraNative.notifyAllowed()) return window.BilloraNative.askNotify();
     window.BilloraNative.testBrief(); toast('Getting today\'s summary…');
@@ -4068,12 +4165,11 @@ function homeMenu(btn) {
 function filterSheet() {
   const card = sheet(`<h3>${ic('sliders')}Filter by</h3><div class="list" style="box-shadow:none;margin:0">${DASH_PERIODS.map(([k, l]) => `<button class="row" data-p="${k}">
       <span class="grow"><div class="t">${l}</div></span>${dashPeriod.p === k ? ic('check') : ''}</button>`).join('')}</div>
-    <button class="btn light" id="fch" style="margin-top:10px">${ic('sliders')}Choose charts</button>`);
+`);
   card.querySelectorAll('[data-p]').forEach(b => b.onclick = async () => {
     if (b.dataset.p === 'custom') { await closeSheet(); return customPeriod(); }
-    dashPeriod = { p: b.dataset.p, from: '', to: '' }; await closeSheet(); routes.home();
+    dashPeriod = { p: b.dataset.p, from: '', to: '' }; await closeSheet(); dashRerun();
   });
-  $('#fch', card).onclick = async () => { await closeSheet(); $('#dc2') && $('#dc2').click(); };
 }
 
 /** Called by the Android back button. true = handled here; false = leave the app. */
@@ -4263,10 +4359,24 @@ async function pinHash(pin, salt) {
   return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 let lockHiddenAt = 0;
+// app 1.32 (V058): the website decides — lock required (default) or may be switched off, fingerprint allowed, Reset PIN
+const lockPolicy = () => (S() && S().lock) || { required: true, bio: true, reset: 0 };
+function applyLockPolicy() {
+  const P = lockPolicy(), L = lockGet();
+  if (P.reset && L && !L.off && (L.at || 0) < P.reset * 1000) {   // the admin reset this login's PIN: password again, then a new PIN
+    const s = S(); if (s && s.token) { post('logout', {}).catch(() => {}); s.token = ''; }
+    store.set('lock', null); store.set('lockTries', 0); saveShops();
+    const ls = document.getElementById('lockScr'); if (ls) { ls.remove(); document.body.classList.remove('applock'); }
+    toast('Your app PIN was reset by the admin — sign in again'); location.hash = '#/login'; route(); return;
+  }
+  if (P.required && L && L.off) { store.set('lock', null); lockShow('setup'); return; }   // switched back to required
+  if (P.bio === false && L && L.bio) { L.bio = false; store.set('lock', L); }
+}
 function lockShow(mode) {   // mode: unlock | setup
   if (!shops.some(x => x.token) || document.getElementById('lockScr')) return;
+  if (mode === 'unlock' && (!lockGet() || lockGet().off)) return;   // app 1.32: switched off (only when the website allows it)
   const s = S() && S().token ? S() : shops.find(x => x.token), u = (s && s.user) || {}, name = u.name || u.username || '';
-  const L = lockGet(), bio = mode === 'unlock' && L && L.bio && bioState() === 'ready';
+  const L = lockGet(), bio = mode === 'unlock' && L && L.bio && lockPolicy().bio !== false && bioState() === 'ready';
   let pin = '', first = '', busyNow = false;
   const el = document.createElement('div');
   el.id = 'lockScr'; el.className = 'lock';
@@ -4293,8 +4403,8 @@ function lockShow(mode) {   // mode: unlock | setup
         if (!first) { first = pin; pin = ''; paint(); msg.textContent = 'Enter the same 4 numbers again'; return; }
         if (pin !== first) { first = ''; pin = ''; paint(); shake('They did not match — choose your PIN again'); return; }
         const salt = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('');
-        const keepBio = L ? L.bio : bioState() === 'ready';   // fingerprint on by default when the phone has one
-        store.set('lock', { salt, hash: await pinHash(pin, salt), bio: keepBio });
+        const keepBio = (L && !L.off ? L.bio : bioState() === 'ready') && lockPolicy().bio !== false;   // fingerprint on by default when the phone has one
+        store.set('lock', { salt, hash: await pinHash(pin, salt), bio: keepBio, at: Date.now() });   // at: a Reset PIN on the website after this asks again
         open(); toast(keepBio ? 'App lock on — fingerprint or PIN' : 'App lock on — PIN');
         return;
       }

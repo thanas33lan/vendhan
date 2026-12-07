@@ -20,6 +20,7 @@ require_once __DIR__ . '/../../includes/party_files.php';     // customer's shop
 require_once __DIR__ . '/../../includes/bill_files.php';      // photos on a bill (warranty card …)
 require_once __DIR__ . '/../../includes/serials.php';         // battery … serial numbers (items.has_serial)
 require_once __DIR__ . '/../../includes/daily_brief.php';
+require_once __DIR__ . '/../../includes/user_profile.php';   // V058: profile, ID card, app lock from the website
 require_once __DIR__ . '/../../includes/send_lang.php';   // English / தமிழ் for what is sent to customers   // customers_sql(), suppliers_sql(), the morning brief, own reminders
 
 header('Access-Control-Allow-Origin: *');   // token in a header, never a cookie: no other site can use a visitor's login
@@ -36,7 +37,8 @@ defined('APP_LATEST_INFO_URL') || define('APP_LATEST_INFO_URL', 'https://codewem
 const MOBILE_PERMS = ['dashboard.view', 'bills.view', 'bills.create', 'customers.view', 'customers.create', 'customers.edit', 'payments.receive',
                       'purchases.view', 'suppliers.view', 'items.view', 'items.adjust', 'items.edit', 'items.cost', 'settings.company',
                       'suppliers.create', 'purchases.create', 'items.create', 'purchases.edit', 'purchases.delete',
-                      'reminders.view', 'reminders.send', 'suppliers.pay', 'purchases.scan'];
+                      'reminders.view', 'reminders.send', 'suppliers.pay', 'purchases.scan',
+                      'expenses.view', 'expenses.add', 'reports.view', 'mobile.reports'];   // app 1.32: every screen follows the role
 
 function out(array $data, int $code = 200): never
 {
@@ -187,6 +189,9 @@ function session_info(array $u): array
         'themes'  => edition_has('themes'),
         'send_lang' => ['def' => send_lang_default(), 'ask' => send_lang_ask(), 'can_edit' => can('settings.company')],
         'perms'   => $perms,
+        // app 1.32 (V058): the app lock as set on the website (Settings → Users), and the login's profile + ID card
+        'lock'    => applock_policy((int) $u['id']),
+        'profile' => profile_get((int) $u['id']) + ['ready' => profile_ready()],
         // app 1.18+: AI bill reading (Enterprise / Premium / a Billora trial) and the voice assistant (Premium)
         'ai'      => ['scan' => can('purchases.scan') && can('purchases.create') && defined('ANTHROPIC_API_KEY') && ANTHROPIC_API_KEY !== '',
                       'voice' => edition_has('voice'), 'off' => mobile_ai_off(),
@@ -407,7 +412,7 @@ function dashboard_range(string $from, string $to): array
         return array_map(fn($k) => $got[$k] ?? 0.0, array_keys($buckets));
     };
     $named = fn(array $rows) => array_map(fn($r) => ['name' => (string) ($r['name'] ?: '—'), 'v' => fnum($r['v'])] + (isset($r['id']) ? ['id' => (int) $r['id']] : []), $rows);
-    $R = ['from' => $from, 'to' => $to, 'by' => $byMonth ? 'month' : 'day', 'labels' => array_values($buckets)];
+    $R = ['from' => $from, 'to' => $to, 'by' => $byMonth ? 'month' : 'day', 'labels' => array_values($buckets), 'keys' => array_keys($buckets)];
 
     if (can('dashboard.view') || can('bills.view')) {
         $s = one("SELECT COALESCE(SUM(total),0) total, COUNT(*) n, COALESCE(SUM(cgst+sgst+igst),0) gst,
@@ -430,8 +435,8 @@ function dashboard_range(string $from, string $to): array
                     UNION ALL SELECT CASE WHEN mode = 'Bank Transfer' THEN 'Bank' ELSE COALESCE(NULLIF(mode, ''), 'Cash') END, amount
                       FROM customer_payments WHERE account_only = 0 AND amount > 0 AND paid_on BETWEEN :f2 AND :t2) x GROUP BY name ORDER BY v DESC",
                     $P + ['f2' => $from, 't2' => $to])),
-            'items' => array_map(fn($r) => ['name' => $r['name'], 'v' => fnum($r['v']), 'q' => fqty($r['q'])],
-                all("SELECT ii.description name, SUM(ii.amount) v, SUM(ii.qty) q FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
+            'items' => array_map(fn($r) => ['name' => $r['name'], 'v' => fnum($r['v']), 'q' => fqty($r['q']), 'id' => (int) $r['id']],
+                all("SELECT ii.description name, SUM(ii.amount) v, SUM(ii.qty) q, MAX(ii.item_id) id FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
                      WHERE i.account_only = 0 AND i.invoice_date BETWEEN :f AND :t GROUP BY ii.description ORDER BY v DESC LIMIT 6", $P)),
         ];
         if (can('customers.view')) {
@@ -730,6 +735,90 @@ try {
         out($d);
 
     // ------------------------------------------------------------------------- customers
+    case 'report':   // app 1.32 Reports: what is behind a bar or a row (product, customer, supplier, bills of a day, an expense category)
+        mobile_need('mobile.reports');
+        $kind = (string) in('kind');
+        $from = clean_date(in('from')) ?: date('Y-m-01'); $to = clean_date(in('to')) ?: today();
+        if ($from > $to) [$from, $to] = [$to, $from];
+        $P = [$from, $to];
+        if ($kind === 'item') {   // a product: sold, who buys it again and again, which suppliers bring it, stock now
+            mobile_need('bills.view');
+            $id = (int) in('id'); $name = trim((string) in('name'));
+            $it = $id ? one("SELECT id, name, part_number, stock_qty, unit FROM items WHERE id = ?", [$id]) : null;
+            $match = $it ? 'ii.item_id = ' . (int) $it['id'] : 'ii.description = ' . db()->quote($name);
+            $sum = one("SELECT COALESCE(SUM(ii.qty),0) q, COALESCE(SUM(ii.amount),0) v, COUNT(DISTINCT ii.invoice_id) n FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
+                        WHERE $match AND i.account_only = 0 AND " . party_bill_sql('i.') . " AND i.invoice_date BETWEEN ? AND ?", $P);
+            $buyers = can('customers.view') ? all("SELECT c.id, c.name, COUNT(DISTINCT i.id) bills, SUM(ii.qty) q, SUM(ii.amount) v, MAX(i.invoice_date) last
+                        FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id JOIN customers c ON c.id = i.customer_id
+                        WHERE $match AND i.account_only = 0 AND " . party_bill_sql('i.') . " AND i.invoice_date BETWEEN ? AND ?
+                        GROUP BY c.id, c.name ORDER BY bills DESC, q DESC LIMIT 10", $P) : [];
+            $sups = $it && can('purchases.view') ? all("SELECT s.id, s.name, SUM(pi.qty + pi.free_qty) q, MAX(p.bill_date) last,
+                        SUBSTRING_INDEX(GROUP_CONCAT(pi.rate ORDER BY p.bill_date DESC, p.id DESC), ',', 1) rate
+                        FROM purchase_items pi JOIN purchases p ON p.id = pi.purchase_id JOIN suppliers s ON s.id = p.supplier_id
+                        WHERE pi.item_id = ? AND " . party_purchase_sql('p.') . " GROUP BY s.id, s.name ORDER BY last DESC LIMIT 8", [(int) $it['id']]) : [];
+            out(['ok' => true, 'name' => $it ? $it['name'] : $name, 'id' => $it ? (int) $it['id'] : 0, 'code' => $it['part_number'] ?? '',
+                 'stock' => $it && can('items.view') ? fqty($it['stock_qty']) : null, 'unit' => $it['unit'] ?? '',
+                 'qty' => fqty($sum['q']), 'amount' => fnum($sum['v']), 'bills' => (int) $sum['n'], 'avg' => $sum['q'] > 0 ? fnum($sum['v'] / $sum['q']) : 0.0,
+                 'buyers' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'bills' => (int) $r['bills'], 'q' => fqty($r['q']), 'v' => fnum($r['v']), 'last' => $r['last']], $buyers),
+                 'suppliers' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'q' => fqty($r['q']), 'rate' => fnum($r['rate']), 'last' => $r['last']], $sups)]);
+        }
+        if ($kind === 'customer') {   // a customer: what they buy most in the period
+            mobile_need('customers.view'); mobile_need('bills.view');
+            $id = (int) in('id'); party_guard('customer', $id);
+            $c = one("SELECT id, name FROM customers WHERE id = ?", [$id]) ?: fail('Customer not found.', 404);
+            $sum = one("SELECT COALESCE(SUM(total),0) v, COUNT(*) n, MAX(invoice_date) last FROM invoices WHERE customer_id = ? AND account_only = 0 AND invoice_date BETWEEN ? AND ?", [$id, $from, $to]);
+            $items = all("SELECT MAX(ii.item_id) id, ii.description name, SUM(ii.qty) q, SUM(ii.amount) v, COUNT(DISTINCT i.id) bills FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
+                          WHERE i.customer_id = ? AND i.account_only = 0 AND i.invoice_date BETWEEN ? AND ? GROUP BY ii.description ORDER BY v DESC LIMIT 12", [$id, $from, $to]);
+            out(['ok' => true, 'name' => $c['name'], 'id' => (int) $c['id'], 'amount' => fnum($sum['v']), 'bills' => (int) $sum['n'], 'last' => $sum['last'],
+                 'items' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'q' => fqty($r['q']), 'v' => fnum($r['v']), 'bills' => (int) $r['bills']], $items)]);
+        }
+        if ($kind === 'supplier') {   // a supplier: the products bought from them, last rate
+            mobile_need('purchases.view');
+            $id = (int) in('id'); party_guard('supplier', $id);
+            $sp = one("SELECT id, name FROM suppliers WHERE id = ?", [$id]) ?: fail('Supplier not found.', 404);
+            $sum = one("SELECT COALESCE(SUM(total),0) v, COUNT(*) n, MAX(bill_date) last FROM purchases WHERE supplier_id = ? AND bill_date BETWEEN ? AND ?", [$id, $from, $to]);
+            $items = all("SELECT it.id, it.name, SUM(pi.qty + pi.free_qty) q, SUM(pi.qty * pi.rate * (1 + pi.gst_rate / 100)) v,
+                          SUBSTRING_INDEX(GROUP_CONCAT(pi.rate ORDER BY p.bill_date DESC, p.id DESC), ',', 1) rate
+                          FROM purchase_items pi JOIN purchases p ON p.id = pi.purchase_id JOIN items it ON it.id = pi.item_id
+                          WHERE p.supplier_id = ? AND p.bill_date BETWEEN ? AND ? GROUP BY it.id, it.name ORDER BY v DESC LIMIT 12", [$id, $from, $to]);
+            out(['ok' => true, 'name' => $sp['name'], 'id' => (int) $sp['id'], 'amount' => fnum($sum['v']), 'bills' => (int) $sum['n'], 'last' => $sum['last'],
+                 'items' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'q' => fqty($r['q']), 'v' => fnum($r['v']), 'rate' => fnum($r['rate'])], $items)]);
+        }
+        if ($kind === 'bills') {   // bills of a day / month bar, of a payment mode or of GST / cash
+            mobile_need('bills.view');
+            $w = ''; $mode = (string) in('mode'); $type = (string) in('type');
+            if ($type === 'gst') $w .= " AND i.invoice_type = 'gst'"; elseif ($type === 'cash') $w .= " AND i.invoice_type <> 'gst'";
+            if ($mode !== '') $w .= $mode === 'Cash' ? " AND (i.payment_mode IN ('', 'Cash', 'Credit') OR i.payment_mode IS NULL) AND i.paid_amount > 0"
+                                  : ($mode === 'Bank' ? " AND i.payment_mode = 'Bank Transfer' AND i.paid_amount > 0" : ' AND i.payment_mode = ' . db()->quote($mode) . ' AND i.paid_amount > 0');
+            $rows = all("SELECT i.id, i.invoice_no, i.invoice_date, i.total, i.paid_amount, i.status, COALESCE(c.name, '') customer FROM invoices i LEFT JOIN customers c ON c.id = i.customer_id
+                         WHERE i.account_only = 0 AND " . party_bill_sql('i.') . " AND i.invoice_date BETWEEN ? AND ? $w ORDER BY i.invoice_date DESC, i.id DESC LIMIT 200", $P);
+            out(['ok' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'no' => $r['invoice_no'], 'date' => $r['invoice_date'], 'customer' => $r['customer'],
+                 'total' => fnum($r['total']), 'paid' => fnum($r['paid_amount']), 'status' => $r['status']], $rows),
+                 'total' => fnum(array_sum(array_column($rows, 'total')))]);
+        }
+        if ($kind === 'purchases') {   // purchase bills of a bar
+            mobile_need('purchases.view');
+            $rows = all("SELECT p.id, p.bill_no, p.bill_date, p.total, s.name supplier FROM purchases p JOIN suppliers s ON s.id = p.supplier_id
+                         WHERE " . party_purchase_sql('p.') . " AND p.bill_date BETWEEN ? AND ? ORDER BY p.bill_date DESC, p.id DESC LIMIT 200", $P);
+            out(['ok' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'no' => (string) $r['bill_no'], 'date' => $r['bill_date'], 'supplier' => $r['supplier'], 'total' => fnum($r['total'])], $rows),
+                 'total' => fnum(array_sum(array_column($rows, 'total')))]);
+        }
+        if ($kind === 'expenses') {   // an expense category
+            mobile_need('expenses.view');
+            $cat = (string) in('cat');
+            $rows = all("SELECT id, category, amount, spent_on, note FROM expenses WHERE spent_on BETWEEN ? AND ?" . ($cat !== '' ? ' AND category = ?' : '')
+                        . (party_scoped() ? ' AND created_by = ' . (int) $U['id'] : '') . " ORDER BY spent_on DESC, id DESC LIMIT 200", $cat !== '' ? [$from, $to, $cat] : $P);
+            out(['ok' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'cat' => $r['category'], 'amount' => fnum($r['amount']), 'date' => $r['spent_on'], 'note' => (string) $r['note']], $rows),
+                 'total' => fnum(array_sum(array_column($rows, 'amount')))]);
+        }
+        fail('Unknown report.');
+
+    case 'profile_save':   // app 1.32: my name and profile (V058)
+        try { profile_save((int) $U['id'], ['name' => in('name'), 'dob' => in('dob'), 'blood_group' => in('blood_group'), 'phone' => in('phone'),
+                                            'address' => in('address'), 'emergency_contact' => in('emergency_contact')]); }
+        catch (RuntimeException $e) { fail($e->getMessage()); }
+        out(['ok' => true, 'name' => (string) scalar("SELECT name FROM users WHERE id = ?", [(int) $U['id']]), 'profile' => profile_get((int) $U['id']) + ['ready' => profile_ready()]]);
+
     case 'customers':
         mobile_need('customers.view');
         $term = trim((string) in('q'));

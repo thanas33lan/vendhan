@@ -4,6 +4,7 @@ $NAV = 'settings';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/login_directory.php';   // users' sign-in email (V046)
 require_once __DIR__ . '/../../includes/owner_messages.php';    // users' photos (V056): users_photo_ready, review_logo_thumb
+require_once __DIR__ . '/../../includes/user_profile.php';      // V058: app lock per login, profile / ID card
 // page: privilege settings.view (checked by header.php); each tab / action has its own privilege
 const SETTINGS_TABS = ['tc' => 'settings.company', 'tm' => 'settings.messages', 'tcat' => 'settings.categories', 'tl' => 'settings.language', 'tu' => 'settings.users'];
 
@@ -201,6 +202,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($small === null) flash('Choose a photo (JPG, PNG or WebP).', 'danger');
             else { q("UPDATE users SET photo = ? WHERE id = ?", [$small, $id]); flash('Photo saved — it shows on the app\'s lock screen and on this login\'s reviews.'); }
         }
+    } elseif (($act === 'user_lock' || $act === 'user_lock_reset') && profile_ready()) {   // V058: the app lock of a login (read by the app on its next call)
+        $id = (int) post('id');
+        if ($act === 'user_lock_reset') { applock_reset($id); flash('PIN reset — that login\'s phones ask for the password and a new PIN next time.'); }
+        else { applock_save($id, (bool) post('required'), (bool) post('bio')); flash('App lock saved.'); }
     } elseif ($act === 'user_pw') {
         if (strlen(post('password')) >= 4) {
             q("UPDATE users SET password_hash = ? WHERE id = ?", [password_hash(post('password'), PASSWORD_DEFAULT), (int) post('id')]);
@@ -527,6 +532,23 @@ $roleName = array_column($roles, 'name', 'slug');
               <form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="action" value="user_toggle"><input type="hidden" name="id" value="<?= $u['id'] ?>"><button class="btn btn-sm btn-outline-secondary"><?= $u['active'] ? 'Disable' : 'Enable' ?></button></form>
               <?php endif; ?>
               <button class="btn btn-sm btn-outline-primary" data-bs-toggle="collapse" data-bs-target="#pw<?= $u['id'] ?>">Reset PW</button>
+              <?php if (profile_ready()): $lk = applock_policy((int) $u['id']); ?>
+              <button class="btn btn-sm <?= $lk['required'] ? 'btn-outline-success' : 'btn-outline-warning' ?>" data-bs-toggle="collapse" data-bs-target="#lk<?= $u['id'] ?>" title="Fingerprint / PIN on this login's phones">
+                <i class="bi bi-<?= $lk['required'] ? 'lock' : 'unlock' ?>"></i> App lock</button>
+              <div class="collapse mt-2 text-start" id="lk<?= $u['id'] ?>">
+                <form method="post" class="m-0"><?= csrf_field() ?><input type="hidden" name="action" value="user_lock"><input type="hidden" name="id" value="<?= $u['id'] ?>">
+                  <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="required" value="1" id="lkR<?= $u['id'] ?>" <?= $lk['required'] ? 'checked' : '' ?>>
+                    <label class="form-check-label small" for="lkR<?= $u['id'] ?>">App lock required <span class="text-muted">(off = they may switch it off in the app)</span></label></div>
+                  <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" name="bio" value="1" id="lkB<?= $u['id'] ?>" <?= $lk['bio'] ? 'checked' : '' ?>>
+                    <label class="form-check-label small" for="lkB<?= $u['id'] ?>">May unlock with fingerprint <span class="text-muted">(off = PIN only)</span></label></div>
+                  <button class="btn btn-sm btn-primary">Save</button>
+                </form>
+                <form method="post" class="mt-2"><?= csrf_field() ?><input type="hidden" name="action" value="user_lock_reset"><input type="hidden" name="id" value="<?= $u['id'] ?>">
+                  <button class="btn btn-sm btn-outline-danger" onclick="return confirm('Reset the app PIN of <?= e(addslashes($u['name'])) ?>? Their phones ask for the password and a new PIN.')"><i class="bi bi-arrow-counterclockwise"></i> Reset PIN</button>
+                  <?php if ($lk['reset']): ?><small class="text-muted d-block">Last reset <?= e(date('d-M-Y h:i A', $lk['reset'])) ?></small><?php endif; ?>
+                </form>
+              </div>
+              <?php endif; ?>
               <?php if ($PS && $u['role'] !== 'admin'): $myC = party_ids('customer', (int) $u['id']); $myS = party_ids('supplier', (int) $u['id']); ?>
               <button class="btn btn-sm <?= $u['party_scope'] ? 'btn-warning' : 'btn-outline-secondary' ?>" data-bs-toggle="collapse" data-bs-target="#ps<?= $u['id'] ?>" title="Customers and suppliers this login sees">
                 <i class="bi bi-people"></i> <?= $u['party_scope'] ? count($myC) . ' cust · ' . count($myS) . ' sup' : 'Sees all' ?></button>

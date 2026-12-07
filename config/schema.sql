@@ -23,7 +23,17 @@ CREATE TABLE IF NOT EXISTS users (
   party_scope   TINYINT(1) NOT NULL DEFAULT 0,            -- V047: 1 = sees only its own customers / suppliers (user_parties)
   active        TINYINT(1) NOT NULL DEFAULT 1,
   created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  photo         MEDIUMBLOB DEFAULT NULL                    -- V056: small photo (Settings → Users; app lock screen, reviews)
+  photo         MEDIUMBLOB DEFAULT NULL,                   -- V056: small photo (Settings → Users; app lock screen, reviews)
+  dob               DATE         NULL DEFAULT NULL,        -- V058: profile + ID card
+  blood_group       VARCHAR(5)   NULL DEFAULT NULL,
+  phone             VARCHAR(20)  NULL DEFAULT NULL,
+  address           VARCHAR(255) NULL DEFAULT NULL,
+  emergency_contact VARCHAR(120) NULL DEFAULT NULL,
+  id_no             VARCHAR(30)  NULL DEFAULT NULL,        -- <shop code>-<year>-<nnnn>
+  applock_required  TINYINT(1)   NULL DEFAULT NULL,        -- V058: NULL = on (default); 0 = may switch it off on the phone
+  applock_bio       TINYINT(1)   NOT NULL DEFAULT 1,       -- may unlock with the fingerprint
+  applock_reset_at  DATETIME     NULL DEFAULT NULL,        -- Reset PIN: phones set up before this ask for the password again
+  UNIQUE KEY uq_users_id_no (id_no)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- V047: customers / suppliers a login with party_scope = 1 may see (includes/party_scope.php)
@@ -1042,7 +1052,8 @@ CREATE TABLE IF NOT EXISTS mobile_login_fails (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 INSERT INTO permissions (perm, module, module_label, module_icon, label, description, kind, pages, sort) VALUES
-  ('mobile.use', 'settings', 'Settings', 'bi-sliders', 'Use the mobile app', 'Sign in from the Android app (dashboard, customers, stock, purchases)', 'action', NULL, 1210)
+  ('mobile.use',     'mobile', 'Mobile app', 'bi-phone', 'Use the mobile app', 'Sign in from the Android app — every screen in it follows this role''s other privileges', 'action', NULL, 1210),
+  ('mobile.reports', 'mobile', 'Mobile app', 'bi-phone', 'Reports in the app', 'Sales, products, customers, suppliers, expenses — charts with details on a tap', 'action', NULL, 1211)   -- V058
 ON DUPLICATE KEY UPDATE module = VALUES(module), module_label = VALUES(module_label), module_icon = VALUES(module_icon), label = VALUES(label),
   description = VALUES(description), kind = VALUES(kind), pages = VALUES(pages), sort = VALUES(sort);
 
