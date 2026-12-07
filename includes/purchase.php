@@ -29,7 +29,9 @@ function purchase_totals(array $lines, float $other): array
  *
  * $p keys: supplier_id, bill_no, bill_date, other_charges, paid_amount, pay_mode, notes,
  *          lines => [[pn, name, hsn, qty, rate, gst, sell, mrp, item_id?, new_item?, serials?], ...]
- *          serials: the units' serial numbers as typed (one per line) — into the serial register (includes/serials.php)
+ *          serials: the units' serial numbers as typed (one per line) — into the serial register (includes/serials.php);
+ *          a line with serials is saved as one row per unit (qty 1, its serial); has_serial (0 / 1, optional) sets the
+ *          product's "Has serial numbers" — without it, serials on the line switch it on
  * $autoCreateItems: true = old manual behaviour (unknown part number => new item).
  *   false = each line must carry item_id or new_item=true (photo flow: no silent creation).
  */
@@ -93,13 +95,32 @@ function create_purchase(array $p, int $userId, bool $autoCreateItems = true): i
         $free = max(0, round((float) ($l['free'] ?? 0), 3));   // free from the supplier (10 + 1): into stock, not charged
         $exp = (string) ($l['expiry'] ?? '');
         $sn = serials_ready() ? serials_parse($l['serials'] ?? '') : [];
-        insert('purchase_items', ($sn ? ['serials' => serials_text($sn)] : []) + [
-            'purchase_id' => $purchaseId, 'item_id' => $itemId, 'part_number' => $partNo,
-            'description' => $l['name'], 'qty' => $l['qty'], 'free_qty' => $free, 'rate' => $l['rate'],
-            'gst_rate' => $l['gst'], 'amount' => round($l['qty'] * $l['rate'], 2),
-            'batch_no' => trim((string) ($l['batch'] ?? '')) ?: null,
-            'expiry_date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $exp) && strtotime($exp) ? $exp : null,
-        ]);
+        if (serials_ready()) {   // "Has serial numbers" on the product, for the next bill / purchase: as asked on the line, else on when serials came
+            $flag = array_key_exists('has_serial', $l) && $l['has_serial'] !== '' && $l['has_serial'] !== null ? (int) (bool) $l['has_serial'] : ($sn ? 1 : null);
+            if ($flag !== null) q("UPDATE items SET has_serial = ? WHERE id = ?", [$flag, $itemId]);
+        }
+        // one row per unit with its serial (like a bill that lists each battery); units without a serial stay on one row
+        $rows = [];
+        $whole = abs($l['qty'] - round($l['qty'])) < 0.0005;
+        if ($sn && $whole && $l['qty'] > 1) {
+            $k = (int) min(count($sn), round($l['qty']));
+            foreach (array_slice($sn, 0, $k) as $one) $rows[] = [1, 0, [$one]];
+            $extra = array_slice($sn, $k);   // more serials than units: kept on the last row
+            if ($extra) $rows[$k - 1][2] = array_merge($rows[$k - 1][2], $extra);
+            $left = round($l['qty'] - $k, 3);
+            if ($left > 0) $rows[] = [$left, $free, []]; else $rows[$k - 1][1] = $free;
+        } else {
+            $rows[] = [$l['qty'], $free, $sn];
+        }
+        foreach ($rows as [$rq, $rf, $rsn]) {
+            insert('purchase_items', ($rsn ? ['serials' => serials_text($rsn)] : []) + [
+                'purchase_id' => $purchaseId, 'item_id' => $itemId, 'part_number' => $partNo,
+                'description' => $l['name'], 'qty' => $rq, 'free_qty' => $rf, 'rate' => $l['rate'],
+                'gst_rate' => $l['gst'], 'amount' => round($rq * $l['rate'], 2),
+                'batch_no' => trim((string) ($l['batch'] ?? '')) ?: null,
+                'expiry_date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $exp) && strtotime($exp) ? $exp : null,
+            ]);
+        }
         serials_purchased($itemId, $sn, $purchaseId);
         move_stock($itemId, (float) $l['qty'] + $free, 'purchase', 'purchase', $purchaseId,
             'Purchase ' . ($billNo !== '' ? $billNo : '#' . $purchaseId) . ($free > 0 ? ' (incl. ' . qty_fmt($free) . ' free)' : ''));

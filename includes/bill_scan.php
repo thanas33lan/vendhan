@@ -893,6 +893,7 @@ function bill_review_form_from_post(array $P): array
             'flags' => array_values(array_filter(explode('|', (string) ($P['flags'][$i] ?? '')))),
             'note'  => (string) ($P['lnote'][$i] ?? ''),
             'serials' => (string) ($P['serials'][$i] ?? ''),   // battery … serial numbers (products with "Has serial numbers")
+            'has_sn' => (string) ($P['has_sn'][$i] ?? ''),     // the "has serial numbers" tick: '1' / '0', '' = not asked
             'bname' => trim((string) ($P['bname'][$i] ?? '')),   // the name as read from the bill (to remember the product picked)
         ];
     }
@@ -961,7 +962,8 @@ function bill_review_check(array $f, array $draft): array
         if ($l['gst'] < 0 || $l['gst'] > 28) $errors[] = "Line $n: GST % must be between 0 and 28.";
         $line = ['pn' => $l['pn'], 'name' => $l['name'] !== '' ? $l['name'] : $l['pn'], 'hsn' => $l['hsn'],
             'qty' => $l['qty'], 'rate' => $l['rate'], 'gst' => $l['gst'], 'sell' => $l['sell'], 'mrp' => $l['mrp'],
-            'serials' => (string) ($l['serials'] ?? ''), 'bname' => (string) ($l['bname'] ?? '')];
+            'serials' => (string) ($l['serials'] ?? ''), 'bname' => (string) ($l['bname'] ?? ''),
+            'has_serial' => in_array($l['has_sn'] ?? '', ['0', '1'], true) ? (int) $l['has_sn'] : null];
         $label = $l['pn'] !== '' ? $l['pn'] : mb_strimwidth($line['name'], 0, 40, '…');
         if ($l['match'] === 'new') {
             // bills without part numbers: the new product gets its own code; the supplier's part no. (if any) is kept too

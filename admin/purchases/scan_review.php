@@ -280,7 +280,8 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
           <td><input class="form-control form-control-sm pn" name="pn[]" value="<?= e($l['pn']) ?>" placeholder="auto" title="Empty = the product's own code (new products get one automatically)"></td>
           <td><input class="form-control form-control-sm nm" name="name[]" value="<?= e($l['name']) ?>">
             <div class="hsn-line"><span>HSN</span><input class="form-control form-control-sm hsn" name="hsn[]" value="<?= e($l['hsn']) ?>" placeholder="—" maxlength="10"></div>
-            <input type="hidden" class="sn" name="serials[]" value="<?= e($l['serials'] ?? '') ?>"><div class="sn-host"></div></td>
+            <input type="hidden" class="sn" name="serials[]" value="<?= e($l['serials'] ?? '') ?>"><div class="sn-host"></div>
+            <input type="hidden" class="hsn-flag" name="has_sn[]" value="<?= e($l['has_sn'] ?? (($l['serials'] ?? '') !== '' ? '1' : '')) ?>"><label class="sn-ask small d-none"><input type="checkbox" class="form-check-input me-1">This product has serial numbers <span class="text-muted">(asked on every bill / purchase)</span></label></td>
           <td><input class="form-control form-control-sm qty num <?= $l['qty'] <= 0 ? 'field-missing' : ($l['flags'] ? 'field-check' : '') ?>" name="qty[]" value="<?= e(rtrim(rtrim(number_format((float) $l['qty'], 2, '.', ''), '0'), '.')) ?>"></td>
           <td><input class="form-control form-control-sm rate num <?= $l['flags'] ? 'field-check' : '' ?>" name="rate[]" value="<?= e(number_format((float) $l['rate'], 2, '.', '')) ?>"></td>
           <td><input class="form-control form-control-sm gst num <?= in_array('GST % missing', $l['flags'], true) ? 'field-missing' : '' ?>" name="gst[]" value="<?= e((float) $l['gst']) ?>"></td>
@@ -348,7 +349,8 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
     <td><input class="form-control form-control-sm pn" name="pn[]" placeholder="auto"></td>
     <td><input class="form-control form-control-sm nm" name="name[]">
       <div class="hsn-line"><span>HSN</span><input class="form-control form-control-sm hsn" name="hsn[]" placeholder="—" maxlength="10"></div>
-      <input type="hidden" class="sn" name="serials[]"><div class="sn-host"></div></td>
+      <input type="hidden" class="sn" name="serials[]"><div class="sn-host"></div>
+      <input type="hidden" class="hsn-flag" name="has_sn[]" value=""><label class="sn-ask small d-none"><input type="checkbox" class="form-check-input me-1">This product has serial numbers <span class="text-muted">(asked on every bill / purchase)</span></label></td>
     <td><input class="form-control form-control-sm qty num" name="qty[]" value="1"></td>
     <td><input class="form-control form-control-sm rate num" name="rate[]" value="0"></td>
     <td><input class="form-control form-control-sm gst num" name="gst[]" value="18"></td>
@@ -370,8 +372,16 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
   function serials(tr) {
     const id = +tr.querySelector('.match').value || 0, host = tr.querySelector('.sn-host'), sn = tr.querySelector('.sn');
     const sel = t => t.querySelector('.match').value;
-    const on = SN_ITEMS.has(id) || (window.SN_ALL && sel(tr) !== '');   // every line (Settings), or products with "Has serial numbers"
-    if (!window.SerialBox || !on) { host.innerHTML = ''; tr._sn = null; if (!on) sn.value = ''; return; }
+    // the "has serial numbers" tick: shown once a product is chosen; ticked for products that have them or when the bill lists serials
+    const flag = tr.querySelector('.hsn-flag'), ask = tr.querySelector('.sn-ask'), box = ask && ask.querySelector('input');
+    if (ask) {
+      ask.classList.toggle('d-none', sel(tr) === '');
+      if (flag.value === '') flag.value = (SN_ITEMS.has(id) || sn.value.trim() !== '') ? '1' : '';
+      box.checked = flag.value === '1';
+      box.onchange = () => { flag.value = box.checked ? '1' : '0'; serials(tr); };
+    }
+    const on = SN_ITEMS.has(id) || sn.value.trim() !== '' || (flag && flag.value === '1') || (window.SN_ALL && sel(tr) !== '');   // serials read from the bill, ticked, products with "Has serial numbers", or every line (Settings)
+    if (!window.SerialBox || !on) { host.innerHTML = ''; tr._sn = null; return; }
     const k = id || sel(tr);
     if (tr._snItem === k && tr._sn) return;
     tr._snItem = k;

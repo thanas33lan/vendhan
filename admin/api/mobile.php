@@ -1365,7 +1365,8 @@ try {
         $rows = all("SELECT * FROM items WHERE $w ORDER BY " . ($term !== '' ? '(name LIKE ?) DESC, ' : '') . item_last_used_sql() . " DESC, id DESC LIMIT 60", $term !== '' ? [...$P, $term . '%'] : $P);   // recently used first
         $cost = can('items.cost');
         out(['ok' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'part' => $r['part_number'], 'brand' => $r['brand'],
-            'unit' => $r['unit'], 'qty' => fqty($r['stock_qty']), 'gst' => fnum($r['gst_rate']), 'rate' => $cost ? round((float) $r['purchase_price'], 2) : null], $rows)]);
+            'unit' => $r['unit'], 'qty' => fqty($r['stock_qty']), 'gst' => fnum($r['gst_rate']), 'rate' => $cost ? round((float) $r['purchase_price'], 2) : null,
+            'serial' => !empty($r['has_serial'])], $rows)]);
 
     case 'purchase_save':   // same as the website's New Purchase (create_purchase): stock in, prices noted, supplier dues
         mobile_need('purchases.create');
@@ -1381,7 +1382,8 @@ try {
             $rate = max(0, num($l['rate'] ?? 0));
             $lines[] = ['pn' => $it['part_number'], 'item_id' => (int) $it['id'], 'name' => $it['name'], 'qty' => $qty, 'free' => max(0, num($l['free'] ?? 0)),
                         'rate' => $rate, 'gst' => num($l['gst'] ?? $it['gst_rate']), 'sell' => 0, 'mrp' => 0, 'hsn' => '',
-                        'serials' => mb_substr((string) ($l['serials'] ?? ''), 0, 8000)];   // app 1.36: units' serial numbers (scanned or typed)
+                        'serials' => mb_substr((string) ($l['serials'] ?? ''), 0, 8000),   // app 1.36: units' serial numbers (scanned or typed)
+                        'has_serial' => isset($l['has_serial']) ? (int) (bool) $l['has_serial'] : null];   // app 1.38: "has serial numbers" asked on the line
         }
         if (!$lines) fail('Add at least one product with its quantity.');
         $date = clean_date(in('bill_date')) ?: today();
@@ -1437,8 +1439,9 @@ try {
         $lines = [];
         foreach ($f['lines'] as $l) {
             if (trim((string) $l['name']) === '' && trim((string) $l['pn']) === '') continue;
-            $it = $l['match'] !== '' ? one("SELECT id, name, gst_rate FROM items WHERE id = ? AND active = 1", [(int) $l['match']]) : null;
+            $it = $l['match'] !== '' ? one("SELECT * FROM items WHERE id = ? AND active = 1", [(int) $l['match']]) : null;
             $lines[] = ['item_id' => $it ? (int) $it['id'] : null, 'name' => $it ? $it['name'] : (string) $l['name'], 'bill_name' => trim($l['pn'] . ' ' . $l['name']), 'memo' => !empty($l['memo']), 'serials' => (string) ($l['serials'] ?? ''),
+                        'serial' => !empty($it['has_serial']) || trim((string) ($l['serials'] ?? '')) !== '',
                         'qty' => fqty($l['qty'] ?: 1), 'rate' => fnum($l['rate'] ?? 0), 'gst' => fnum($l['gst'] ?? ($it['gst_rate'] ?? 18)),
                         'warn' => array_values(array_filter(array_map('strval', (array) ($l['flags'] ?? []))))];
         }
