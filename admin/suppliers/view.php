@@ -86,15 +86,15 @@ $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to
     </ul>
     <div class="card" style="border-top-left-radius:0">
     <?php if ($tab === 'statement'): ?>
-      <div class="card-body py-2 border-bottom"><form class="row g-2 align-items-end">
+      <div class="card-body py-2 border-bottom"><form class="row g-2 align-items-end fitbar">
         <input type="hidden" name="id" value="<?= $id ?>">
         <?= date_range_field($R, 'Period') ?>
         <div class="col-auto"><button class="btn btn-primary">Go</button></div>
-        <div class="col-auto ms-auto">
+        <div class="col-auto ms-auto tools">
           <?php if (can('suppliers.statement')): ?>
-          <a class="btn btn-outline-danger" target="_blank" href="<?= url('admin/suppliers/statement_pdf.php?' . $qs) ?>"><i class="bi bi-file-earmark-pdf"></i> Statement PDF</a>
+          <a class="btn btn-outline-danger" target="_blank" href="<?= url('admin/suppliers/statement_pdf.php?' . $qs) ?>" title="Statement PDF"><i class="bi bi-file-earmark-pdf"></i> <span class="bl">Statement PDF</span></a>
           <a class="btn btn-outline-secondary" href="<?= url('admin/suppliers/statement_pdf.php?' . $qs . '&dl=1') ?>" title="Download"><i class="bi bi-download"></i></a>
-          <a class="btn btn-outline-primary" target="_blank" href="<?= url('admin/suppliers/statement_slip.php?' . ($R['from'] || $R['to'] ? $qs : 'id=' . $id)) ?>" title="Receipt-size statement to print or send (this month unless dates are chosen)"><i class="bi bi-receipt"></i> Statement slip</a>
+          <a class="btn btn-outline-primary" target="_blank" href="<?= url('admin/suppliers/statement_slip.php?' . ($R['from'] || $R['to'] ? $qs : 'id=' . $id)) ?>" title="Receipt-size statement to print or send (this month unless dates are chosen)"><i class="bi bi-receipt"></i> <span class="bl">Statement slip</span></a>
           <?php endif; ?>
         </div>
       </form></div>

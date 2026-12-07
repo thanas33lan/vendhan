@@ -88,6 +88,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array(post('action'), ['delete_s
     redirect('admin/licence/customers.php?tab=billora');
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'delete_thread') {   // remove a shop from "Asked for a licence / wrote to us"
+    $t = one("SELECT id, company, app_url FROM support_threads WHERE id = ?", [(int) post('id')]);
+    if ($t) { support_thread_delete((int) $t['id']); flash('Removed ' . e($t['company'] ?: 'the shop') . ' and its messages.', 'success'); }
+    redirect('admin/licence/customers.php');
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'delete_company') {
     $code = strtolower(trim((string) post('code')));
     if ($code === '' || strtolower(trim((string) post('confirm_code'))) !== $code) {
@@ -211,7 +217,10 @@ $count = fn(array $rows, string $state) => count(array_filter($rows, fn($c) => (
       <td style="max-width:240px"><span class="small text-muted d-inline-block text-truncate" style="max-width:240px"><?= e(mb_strimwidth(trim(preg_replace('/\s+/', ' ', (string) $t['last_body'])), 0, 80, '…')) ?: '—' ?></span><br><small><?= $when($t['last_at']) ?></small></td>
       <td class="small text-nowrap"><?= $when($t['created_at']) ?></td>
       <td class="small text-nowrap"><?= $ago($t['last_seen_at']) ?></td>
-      <td><a class="btn btn-sm btn-outline-primary" title="Open the chat" href="<?= url('admin/licence/messages.php?thread=' . $t['id']) ?>"><i class="bi bi-chat-dots"></i></a></td>
+      <td class="text-nowrap"><a class="btn btn-sm btn-outline-primary" title="Open the chat" href="<?= url('admin/licence/messages.php?thread=' . $t['id']) ?>"><i class="bi bi-chat-dots"></i></a>
+        <form method="post" class="d-inline m-0" onsubmit="return confirm('Remove <?= e(addslashes($t['company'] ?: 'this shop')) ?> (<?= e(addslashes(preg_replace('#^https?://|/$#', '', (string) $t['app_url']))) ?>) and all its messages?<?= $t['kid'] ? '\n\nIts licence key stays as it is.' : '' ?>\n\nIf the shop writes again it shows up again.');">
+          <?= csrf_field() ?><input type="hidden" name="action" value="delete_thread"><input type="hidden" name="id" value="<?= (int) $t['id'] ?>">
+          <button class="btn btn-sm btn-outline-danger" title="Remove"><i class="bi bi-trash"></i></button></form></td>
     </tr>
   <?php endforeach; ?>
   </tbody></table></div>

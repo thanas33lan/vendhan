@@ -766,10 +766,17 @@ function licence_client_auth(): ?array
     return $u !== '' ? [$u, $p['core'], install_id()] : null;
 }
 
-/** Where this copy messages its software provider (licence_api.php), or '' — none set, or this is the server itself. */
+/** A copy opened on this computer (127.0.0.1 / localhost — a developer's test): it never reports to the provider. */
+function licence_local_copy(): bool
+{
+    $h = strtolower(preg_replace('/:\d+$/', '', (string) ($_SERVER['HTTP_HOST'] ?? '')));
+    return in_array($h, ['localhost', '127.0.0.1', '[::1]', '::1'], true) || str_ends_with($h, '.localhost');
+}
+
+/** Where this copy messages its software provider (licence_api.php), or '' — none set, this is the server itself, or a local test copy. */
 function support_api_url(): string
 {
-    if (licence_is_server()) return '';
+    if (licence_is_server() || licence_local_copy()) return '';
     $p = licence_key_parse((string) setting('licence_key', ''));
     if ($p && $p['server']) return $p['server'] . 'licence_api.php';
     $u = defined('SUPPORT_SERVER_URL') ? trim((string) SUPPORT_SERVER_URL) : '';
@@ -926,6 +933,9 @@ function support_client_clear(array $t): void
 /** Server: the provider deletes a whole conversation — every message and file, for both sides. */
 function support_thread_delete(int $threadId): void
 {
+    foreach (['owner_message_to', 'owner_message_status', 'owner_app_users'] as $t) {   // App Messages to that shop, its app users
+        try { q("DELETE FROM `$t` WHERE thread_id = ?", [$threadId]); } catch (PDOException $e) { /* table not on this database */ }
+    }
     q("DELETE FROM licence_messages WHERE thread_id = ?", [$threadId]);
     q("DELETE FROM support_threads WHERE id = ?", [$threadId]);
 }

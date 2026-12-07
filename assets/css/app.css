@@ -461,3 +461,9 @@ html.dark .iph-add { border-color:rgba(255,255,255,.2); }
 .pcalc-btn:hover { opacity: 1; background: rgba(13, 110, 253, .1); }
 .pcalc-pop { position: absolute; z-index: 2000; width: 270px; background: var(--bs-body-bg, #fff); color: var(--bs-body-color, #212529);
   border: 1px solid var(--bs-border-color, #dee2e6); border-radius: 12px; padding: 10px 12px; }
+
+/* Toolbar that fits its card (supplier / customer statement): when the card is narrow the button labels (.bl) hide and
+   the buttons become icons (their title still says what they do) — nothing wraps onto a second line. */
+.fitbar { container-type: inline-size; }
+.fitbar .tools { display: flex; gap: .375rem; flex-wrap: nowrap; }
+@container (max-width: 860px) { .fitbar .bl { display: none; } .fitbar .tools .btn { padding-left: .7rem; padding-right: .7rem; } }

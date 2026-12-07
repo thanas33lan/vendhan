@@ -119,14 +119,14 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
   </div>
 </div>
 
-<div class="card mb-3"><div class="card-body py-2"><form class="row g-2 align-items-end">
+<div class="card mb-3"><div class="card-body py-2"><form class="row g-2 align-items-end fitbar">
   <input type="hidden" name="id" value="<?= $id ?>">
   <?= date_range_field($R) ?>
   <div class="col-auto"><button class="btn btn-primary">Go</button></div>
-  <div class="col-auto ms-auto">
-    <a class="btn btn-outline-danger" target="_blank" href="<?= url('admin/customers/statement_pdf.php?' . $rq) ?>"><i class="bi bi-file-earmark-pdf"></i> Statement PDF</a>
+  <div class="col-auto ms-auto tools">
+    <a class="btn btn-outline-danger" target="_blank" href="<?= url('admin/customers/statement_pdf.php?' . $rq) ?>" title="Statement PDF"><i class="bi bi-file-earmark-pdf"></i> <span class="bl">Statement PDF</span></a>
     <a class="btn btn-outline-secondary" href="<?= url('admin/customers/statement_pdf.php?' . $rq . '&dl=1') ?>" title="Download PDF"><i class="bi bi-download"></i></a>
-    <a class="btn btn-outline-primary" target="_blank" href="<?= url('admin/customers/statement_slip.php?' . ($R['from'] || $R['to'] ? $rq : 'id=' . $id)) ?>" title="Receipt-size statement to print or send (this month unless dates are chosen)"><i class="bi bi-receipt"></i> Statement slip</a>
+    <a class="btn btn-outline-primary" target="_blank" href="<?= url('admin/customers/statement_slip.php?' . ($R['from'] || $R['to'] ? $rq : 'id=' . $id)) ?>" title="Receipt-size statement to print or send (this month unless dates are chosen)"><i class="bi bi-receipt"></i> <span class="bl">Statement slip</span></a>
   </div>
 </form></div></div>
 
