@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.36.0';
+const APP_VERSION = '1.37.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -1041,7 +1041,7 @@ function briefCard(b) {   // app 1.31: a bold card like Today's sales — count 
   if (!b.collect && !b.pay && !can('reminders.view')) return '';
   const rows = briefRows(b), n = rows.length, late = (b.tasks || []).some(t => t.days < 0);
   const addR = can('reminders.send') ? `<a class="rc-btn" href="#/reminders/new">${ic('plus')}Reminder</a>` : '';
-  const addE = '';   // app 1.36: no Expense button on Home
+  const addE = can('expenses.view') ? `<a class="rc-btn" href="#/expenses">${ic('expense')}Expenses</a>` : '';   // app 1.37: opens the Expenses page (the add buttons stay off Home)
   return `<div class="remcard ${late ? 'late' : ''}">
     <a class="rc-head" href="#/reminders"><span class="rc-ico">${ic('bell')}</span><span class="grow"><span class="l">Today's reminders</span>
       <span class="v">${n ? n + ' to do' : 'All clear 🎉'}</span>${late ? '<span class="s">Some are overdue</span>' : '<span class="s">Cheques, payments, to-dos</span>'}</span><span class="rc-go">›</span></a>
