@@ -88,7 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $custName = $c['name']; $custPhone = $c['whatsapp'] ?: $c['phone'];
         }
         $isInter = post('is_interstate') ? 1 : 0;
-        $type = post('invoice_type') === 'non_gst' ? 'non_gst' : 'gst';
+        $type = post('invoice_type') === 'non_gst' || !gst_on() ? 'non_gst' : 'gst';   // GST billing off (Settings): cash bills only
         if (is_direct_sale($custId, $type)) $isInter = 0;   // day-bill receipts: over-the-counter B2C sale, always CGST + SGST
     }
     // late bill: GST bill dated in a month already filed (always), or ticked for an earlier month
@@ -284,7 +284,7 @@ if ($edit && serials_ready()) {   // serial numbers of the saved lines (products
   <div class="row g-3 mb-2">
     <div class="col-md-3"><label class="form-label">Bill Type</label>
       <select class="form-select" name="invoice_type" id="invType"<?= $edit ? ' disabled' : '' ?>>
-        <?php if (!$edit || $edit['invoice_type'] === 'gst'): ?><option value="gst">GST Invoice</option><?php endif; ?>
+        <?php if ($edit ? $edit['invoice_type'] === 'gst' : gst_on()): ?><option value="gst">GST Invoice</option><?php endif; ?>
         <?php if (!$edit || $edit['invoice_type'] === 'non_gst'): ?><option value="non_gst">Cash Bill (no GST)</option><?php endif; ?>
       </select></div>
     <?php if ($edit): ?>

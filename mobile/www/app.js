@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.40.0';
+const APP_VERSION = '1.41.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -343,7 +343,7 @@ function normaliseBase(s) {
 }
 async function refreshMe() {   // privileges / edition / name may have changed on the web
   try { const r = await api('me'); Object.assign(S(), { shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, themes: r.themes, send_lang: r.send_lang, biz: r.biz, ai: r.ai || {},
-    lock: r.lock || null, profile: r.profile || null, langs: r.langs || null, settings: r.settings || null }); saveShops(); applyLook(); applyLockPolicy(); } catch (e) { /* offline: keep */ }
+    lock: r.lock || null, profile: r.profile || null, langs: r.langs || null, settings: r.settings || null, gst: r.gst !== false }); saveShops(); applyLook(); applyLockPolicy(); } catch (e) { /* offline: keep */ }
 }
 
 // ------------------------------------------------------------------ page frame
@@ -365,7 +365,7 @@ function frame(tab, { title, sub, back, action } = {}) {
   const s = S();
   const head = back
     ? `<button class="icon-btn" onclick="appBack()" aria-label="Back">${ic('back')}</button><h1>${esc(title)}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</h1>`
-    : `${logoHtml(s.shop)}<h1>${esc(title || s.shop.name)}<span class="sub">${esc(sub ?? s.user.name + ' · ' + edLabel(s.edition))}</span></h1>`;
+    : `<a href="#/settings" class="logolink" aria-label="Settings · website">${logoHtml(s.shop)}</a><h1>${esc(title || s.shop.name)}<span class="sub">${esc(sub ?? s.user.name + ' · ' + edLabel(s.edition))}</span></h1>`;
   // app 1.28: Home has the bell + ☰ menu (Filter by, Mic, Refresh, Calculator, Settings); every other screen has Mic + Calculator
   const mic = voiceOk() && tab !== 'settings' ? `<button class="icon-btn micbtn" onclick="voiceMode()" aria-label="Voice assistant">${ic('mic')}</button>` : '';
   const calc = tab !== 'settings' ? `<button class="icon-btn" onclick="calcOpen()" aria-label="Calculator">${ic('calc')}</button>` : '';
@@ -395,6 +395,8 @@ async function openPdf(w, id, from, to, btn, fmt, lang) {
 const sendLang = () => Object.assign({ def: 'en', ask: true, can_edit: false }, (S() && S().send_lang) || {});
 /** The shop's languages for customers: [[code, name]] (app 1.39: any language; older shop websites: English / தமிழ்). */
 const custLangs = () => ((sendLang().langs || [{ code: 'en', name: 'English' }, { code: 'ta', name: 'தமிழ்' }])).map(x => [x.code, x.name]);
+/** GST billing on (default) — the website's Settings → Company & invoice. Off: cash bills only, no HSN codes or GST rates (app 1.41). */
+const gstOn = () => !S() || S().gst !== false;
 /** The shop's main languages (Settings → Languages, up to two): buttons wherever a language is picked; the rest are searched. */
 const mainLangs = () => sendLang().main || [];
 /** A language's English name (to search "Hindi" as well as हिन्दी). */
@@ -890,7 +892,7 @@ const routes = {};
 function loginDone(base, r) {
   const entry = { base, token: r.token, shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, themes: r.themes, send_lang: r.send_lang, biz: r.biz, ai: r.ai || {},
                   lock: r.lock || null, profile: r.profile || null,   // app 1.32 (V058): app lock set on the website, profile + ID
-                  langs: r.langs || null, settings: r.settings || null };   // app 1.39: languages, Settings sections
+                  langs: r.langs || null, settings: r.settings || null, gst: r.gst !== false };   // app 1.39: languages, Settings sections; 1.41: GST billing
   const i = shops.findIndex(s => s.base === base && s.user?.username === r.user.username);
   if (i >= 0) { shops[i] = entry; cur = i; } else { shops.push(entry); cur = shops.length - 1; }
   saveShops(); applyLook();
@@ -1169,7 +1171,7 @@ routes.home = async () => {
     api('closing').then(c => { if (c && c.widget) window.BilloraNative.setWidget(JSON.stringify(c.widget), cfg); }).catch(() => {});
   }
   h += '<div id="brief"></div>';
-  if (can('bills.create')) h += `<div class="btns quick"><a class="btn light" href="#/bill/gst">${ic('bill')}GST bill</a><a class="btn light" href="#/bill/cash">${ic('cash')}Cash bill</a></div>`;
+  if (can('bills.create')) h += `<div class="btns quick">${gstOn() ? `<a class="btn light" href="#/bill/gst">${ic('bill')}GST bill</a>` : ''}<a class="btn light" href="#/bill/cash">${ic('cash')}Cash bill</a></div>`;
   if (can('books.view')) h += `<div class="btns quick"><a class="btn light" href="#/cash">${ic('wallet')}Cash &amp; Bank</a></div>`;   // app 1.36: no expense buttons on Home (tile + More)
   h += `<button class="period-line" id="pline">${ic('sliders', 'sm')} ${esc(plabel)} <span class="small muted">· change</span>${R.from ? '' : ' · update the shop\'s website for period charts'}</button>`;
   h += '<div class="tiles">';
@@ -1766,6 +1768,7 @@ routes.customer = async (id, tabArg) => {
     taskForm(null, { kind: 'payment', party_key: 'c:' + c.id, title: 'Collect payment', amount: c.balance > 0.5 ? c.balance : null, date: ymd(t), time: '10:00', remind_before: 0, back: '#/customer/' + c.id }); };
   if ($('#pay')) $('#pay').onclick = () => paymentForm(c, r.bills);
   if ($('#nbill')) $('#nbill').onclick = () => {   // a bill for this customer: GST or cash first
+    if (!gstOn()) { billFor = { id: c.id, name: c.name, type: c.type, state: c.state || '', balance: c.balance }; return go('#/bill/cash'); }
     const card = sheet(`<h3>New bill for ${esc(c.name)}</h3><div class="newbill">
       <a class="nb gst" href="#/bill/gst" data-t="gst">${ic('bill')}<b>GST bill</b><span>Tax invoice with CGST / SGST</span></a>
       <a class="nb cash" href="#/bill/cash" data-t="cash">${ic('cash')}<b>Cash bill</b><span>No GST · estimate / cash sale</span></a></div>`);
@@ -1934,7 +1937,7 @@ function itemSheet(it, reload) {
       <label class="field"><span>Reason (optional)</span><input name="note" placeholder="Damaged, counted again…"></label>
       <button class="btn" type="submit">Update stock</button></form>` : ''}
     ${can('items.edit') ? `<form id="prc" style="margin-top:16px"><div style="display:grid;grid-template-columns:${it.cost != null ? '1fr 1fr' : '1fr'};gap:10px">
-        <label class="field"><span>Selling price (with GST)</span><input name="sale" inputmode="decimal" data-calc value="${it.price}" required data-nofocus="1"></label>
+        <label class="field"><span>Selling price${gstOn() ? ' (with GST)' : ''}</span><input name="sale" inputmode="decimal" data-calc value="${it.price}" required data-nofocus="1"></label>
         ${it.cost != null ? `<label class="field"><span>Purchase price (with GST)</span><input name="purchase" inputmode="decimal" data-calc value="${it.cost}" data-nofocus="1"></label>` : ''}</div>
       <button class="btn light" type="submit">${ic('edit')}Save prices</button></form>` : ''}
     ${can('items.edit') ? `<form id="lvl" style="margin-top:16px"><label class="field"><span>Alert me when stock falls to</span><input name="level" inputmode="decimal" value="${qty(it.low_at)}" data-nofocus="1"></label>
@@ -2097,16 +2100,16 @@ async function productForm(onSaved, name = '', editId = 0, cloneId = 0) {
       <label class="field"><span>Brand</span><input name="brand" list="dlb" value="${esc(v.brand)}" data-nofocus="1">${dl('dlb', m.brands)}</label>
       <label class="field"><span>Category</span><input name="category" list="dlc" value="${esc(v.category)}" data-nofocus="1">${dl('dlc', m.categories)}</label></div>
     <div class="field"><span>Unit</span>${chipGroup('unit', units.map(u => [u, u]), v.unit || units[0] || 'Nos')}</div>
-    <div class="field"><span>GST</span>${chipGroup('gst', rates.map(r => [String(r), r + '%']), String(+v.gst))}</div>
+    ${gstOn() ? `<div class="field"><span>GST</span>${chipGroup('gst', rates.map(r => [String(r), r + '%']), String(+v.gst))}</div>` : `<input type="hidden" name="gst" value="${esc(String(+v.gst || 0))}">`}
     <div style="display:grid;grid-template-columns:${m.cost ? '1fr 1fr' : '1fr'};gap:10px">
       <label class="field"><span>Selling price (with GST)</span><input name="sale" inputmode="decimal" data-calc required value="${val(v.sale)}" data-nofocus="1"></label>
-      ${m.cost ? `<label class="field"><span>Purchase price (with GST)</span><input name="purchase" inputmode="decimal" data-calc value="${val(v.purchase)}" data-nofocus="1"></label>` : ''}</div>
+      ${m.cost ? `<label class="field"><span>Purchase price${gstOn() ? ' (with GST)' : ''}</span><input name="purchase" inputmode="decimal" data-calc value="${val(v.purchase)}" data-nofocus="1"></label>` : ''}</div>
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
       ${it ? `<label class="field"><span>Rack</span><input name="rack" value="${esc(v.rack)}" data-nofocus="1"></label>`
         : '<label class="field"><span>Stock now</span><input name="opening" inputmode="decimal" placeholder="0" data-nofocus="1"></label>'}
       <label class="field"><span>Low alert at</span><input name="low" inputmode="decimal" placeholder="0" value="${val(v.low)}" data-nofocus="1"></label>
       <label class="field"><span>MRP</span><input name="mrp" inputmode="decimal" data-calc placeholder="—" value="${v.mrp > 0 ? esc(String(v.mrp)) : ''}" data-nofocus="1"></label></div>
-    <label class="field"><span>HSN code (optional)</span><input name="hsn" inputmode="numeric" value="${esc(v.hsn)}" data-nofocus="1" autocomplete="off"></label><div class="hsnlist" hidden></div>
+    ${gstOn() ? `<label class="field"><span>HSN code (optional)</span><input name="hsn" inputmode="numeric" value="${esc(v.hsn)}" data-nofocus="1" autocomplete="off"></label><div class="hsnlist" hidden></div>` : `<input type="hidden" name="hsn" value="${esc(v.hsn || '')}">`}
     ${m.serials ? `<div class="field"><span>Has serial numbers (battery, inverter …) — asked when billing</span>${chipGroup('has_serial', [['0', 'No'], ['1', 'Yes']], v.serial ? '1' : '0')}</div>` : ''}
     ${m.photo_max ? `<div class="field"><span>Photos · up to ${m.photo_max}, the first is the main photo</span><div class="bphotos ptiles" id="ptiles"></div></div>` : ''}
     <button class="btn" type="submit">${editId ? 'Save changes' : 'Save product'}</button>
@@ -2635,6 +2638,8 @@ function settingsHub() {
   main.innerHTML = `<a class="mme" href="#/settings/profile"><span class="pf-av">${avatarHtml(s.user)}</span><span class="grow"><b>${esc(s.user.name)}</b>
       <small>${esc(s.user.username)} · ${esc(s.user.role || '')} · <span class="badge ed">${esc(edLabel(s.edition))}</span></small></span><span class="chev">›</span></a>
     <div class="mcard look"><div class="mgroup" style="margin:0 0 8px">Appearance</div>${chipGroup('mode', [['auto', 'System'], ['light', 'Light'], ['dark', 'Dark']], look.mode)}</div>
+    ${group('Website', [row('#', 'globe', 'green', 'Shop website', esc(s.base.replace(/^https?:\/\//, '').replace(/\/$/, '')), ' data-web=""'),
+      row('#', 'lock', 'blue', 'Website admin login', 'Billing, reports and settings on the web', ' data-web="admin/login"')])}
     ${group('Me', [sec('profile', 'users', 'blue'), sec('lock', 'finger', 'violet'), sec('look', 'sliders', 'teal')])}
     ${group('Money & work', [
       repOk() ? row('#/reports', 'chart', 'blue', 'Reports', 'Sales, products, customers, suppliers — tap for details') : '',
@@ -2649,6 +2654,7 @@ function settingsHub() {
     <p class="small muted" style="text-align:center;margin:14px 0 4px">Billora ${APP_VERSION}</p>`;
   wireChips(main, (k, v) => { if (k === 'mode') { look.mode = v; store.set('look', look); applyLook(); } });
   $('#mterms').onclick = e => { e.preventDefault(); window.open(REG_BASE + 'terms', '_system'); };
+  main.querySelectorAll('[data-web]').forEach(a => a.onclick = e => { e.preventDefault(); window.open(s.base + a.dataset.web, '_system'); });   // the phone's browser
   $('#mout').onclick = async () => {
     if (!confirm('Sign out of ' + s.shop.name + '?')) return;
     busy($('#mout'), true, 'Signing out…');
@@ -3156,9 +3162,9 @@ function draftsCard() {
 routes.bills = async () => {
   const main = frame('bills', { title: 'Billing', sub: '' });
   main.innerHTML = `${can('bills.create') ? `<div class="newbill">
-      <a class="nb gst" href="#/bill/gst">${ic('bill')}<b>GST bill</b><span>Tax invoice with CGST / SGST</span></a>
+      ${gstOn() ? `<a class="nb gst" href="#/bill/gst">${ic('bill')}<b>GST bill</b><span>Tax invoice with CGST / SGST</span></a>` : ''}
       <a class="nb cash" href="#/bill/cash">${ic('cash')}<b>Cash bill</b><span>No GST · estimate / cash sale</span></a></div>` : ''}
-    ${photoBillOk() ? `<a class="card fromphoto" href="#/bill/gst/photo">${ic('spark')}<span class="grow"><b>Bill from a photo</b><small>Photo of an order list, chit or bill · the AI finds your products</small></span>${ic('back', 'chev')}</a>` : ''}
+    ${photoBillOk() ? `<a class="card fromphoto" href="#/bill/${gstOn() ? 'gst' : 'cash'}/photo">${ic('spark')}<span class="grow"><b>Bill from a photo</b><small>Photo of an order list, chit or bill · the AI finds your products</small></span>${ic('back', 'chev')}</a>` : ''}
     ${can('bills.create') ? draftsCard() : ''}
     ${can('creditnotes.view') ? `<a class="linkrow" href="#/returns/sale">${ic('undo')}Sales returns${ic('back', 'chev')}</a>` : ''}
     <div class="card" style="padding-bottom:4px"><h2>Recent bills</h2><div id="rb"><div class="spin"></div></div></div>`;
@@ -3179,22 +3185,30 @@ routes.bills = async () => {
 };
 
 routes.bill = async (kind, opt) => {
-  const type = kind === 'cash' ? 'non_gst' : 'gst';
-  const main = frame('bills', { back: true, title: type === 'gst' ? 'New GST bill' : 'New cash bill', sub: '',
-    action: photoBillOk() ? `<button class="icon-btn" id="fromphoto" aria-label="Bill from a photo">${ic('spark')}</button>` : '' });
-  if (!can('bills.create')) return showError(main, new Error('Your login may not make bills. Ask the admin.'));
-  let start;
-  try { start = await api('bill_start'); } catch (e) { return showError(main, e, () => routes.bill(kind, opt)); }
+  const editId = kind === 'edit' ? +opt || 0 : 0;   // app 1.41: #/bill/edit/<id> — a saved bill opened on this screen
+  if (!editId && kind !== 'cash' && !gstOn()) kind = 'cash';   // GST billing off: cash bills only
+  let type = kind === 'cash' ? 'non_gst' : 'gst';
+  const main = frame('bills', { back: true, title: editId ? 'Edit bill' : type === 'gst' ? 'New GST bill' : 'New cash bill', sub: '',
+    action: !editId && photoBillOk() ? `<button class="icon-btn" id="fromphoto" aria-label="Bill from a photo">${ic('spark')}</button>` : '' });
+  if (!can(editId ? 'bills.edit' : 'bills.create')) return showError(main, new Error(editId ? 'Your login may not edit bills. Ask the admin.' : 'Your login may not make bills. Ask the admin.'));
+  let start, E = null;
+  try { [start, E] = await Promise.all([api('bill_start'), editId ? api('bill_edit', { id: editId }) : null]); } catch (e) { return showError(main, e, () => routes.bill(kind, opt)); }
   const B = { cust: null, lines: [], extra: 0, mode: 'Cash', paid: '', notes: '', pending: [] };   // cust: {id, name, type, state} or null = walk-in
+  if (E) {   // the saved bill: its lines (rates with GST, as typed), discount, payment and customer
+    const eb = E.bill; type = eb.type;
+    $('.top h1').innerHTML = esc('Edit ' + eb.no) + `<span class="sub">${dmy(eb.date)} · ${type === 'gst' ? (eb.receipt ? 'Day bill receipt' : 'GST bill') : 'Cash bill'}</span>`;
+    Object.assign(B, { cust: eb.customer, extra: +eb.extra || 0, mode: eb.mode || 'Cash', paid: eb.mode === 'Credit' ? '' : String(eb.paid), notes: eb.notes || '',
+      lines: E.lines.map(l => ({ item_id: l.item_id, name: l.name, hsn: l.hsn, qty: +l.qty, rate: +l.rate, disc: +l.disc, gst: +l.gst, stock: l.stock, custom: true, serial: !!l.serial, serials: l.serials || '' })) });
+  }
   // pending (app 1.33): lines read from a photo that are not matched to a product yet — pick, or skip; kept in the draft
   const photos = [];   // photos saved with the bill (battery warranty card …): data URLs, never in the draft (too big)
   const PR = start.photo_rights;   // null = the shop's server has no bill photos yet
   let fromDraft = false;
   const useDraft = () => { const d = draftGet(type); if (d) { Object.assign(B, d); delete B.at; B.pending = B.pending || []; fromDraft = true; } };
-  if (opt === 'draft') useDraft();
-  const F = opt === 'draft' ? null : billFor; billFor = null;   // app 1.26: New bill from a customer's screen
+  if (opt === 'draft' && !E) useDraft();
+  const F = opt === 'draft' || E ? null : billFor; billFor = null;   // app 1.26: New bill from a customer's screen
   if (F) { B.cust = F; if (F.balance < -0.5) B.mode = 'Credit'; }   // an advance pays this bill (same as choosing the customer)
-  const V = voiceBill; voiceBill = null;   // app 1.18: a bill spoken to the voice assistant
+  const V = E ? null : voiceBill; voiceBill = null;   // app 1.18: a bill spoken to the voice assistant
   if (V) {
     if (V.customer) B.cust = V.customer;
     if (V.payment && (start.modes || []).includes(V.payment)) B.mode = V.payment;
@@ -3207,8 +3221,8 @@ routes.bill = async (kind, opt) => {
   const r2 = n => Math.round(n * 100) / 100;
   const n2 = v => (+v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const lineAmt = l => Math.max(0, r2(l.qty * l.rate - l.disc));
-  const dayBill = () => type === 'gst' && !B.cust && !!start.direct_id;   // walk-in GST sale joins today's day bill
-  const igst = () => type === 'gst' && !!B.cust && !!B.cust.state && B.cust.state !== start.state_code;
+  const dayBill = () => E ? E.bill.receipt : type === 'gst' && !B.cust && !!start.direct_id;   // walk-in GST sale joins today's day bill
+  const igst = () => type === 'gst' && !dayBill() && !!B.cust && !!B.cust.state && B.cust.state !== start.state_code;
   const totals = () => {
     const gross = B.lines.reduce((t, l) => t + lineAmt(l), 0), after = Math.max(0, gross - B.extra);
     let gst = 0;
@@ -3220,16 +3234,16 @@ routes.bill = async (kind, opt) => {
   const rates = () => [...new Set(B.lines.map(l => +l.gst))];
   const draw = () => {
     const t = totals(), one = rates().length === 1 ? rates()[0] : null, half = one !== null ? ' (' + (one / 2) + '%)' : '';
-    const cg = r2(t.gst / 2), sg = r2(t.gst - cg), d = !B.lines.length ? draftGet(type) : null;
-    const invNo = dayBill() ? 'Day bill receipt' : (start.next_no?.[type] || 'Given on save');
+    const cg = r2(t.gst / 2), sg = r2(t.gst - cg), d = !B.lines.length && !E ? draftGet(type) : null;
+    const invNo = E ? E.bill.no : dayBill() ? 'Day bill receipt' : (start.next_no?.[type] || 'Given on save');
     main.innerHTML = `${d && (d.lines?.length || d.pending?.length) && !B.pending.length ? `<div class="card draftnote">${ic('draft')}<span class="grow">Draft from ${draftWhen(d)} · ${d.lines.length} item${d.lines.length === 1 ? '' : 's'}${d.pending?.length ? ' · ' + d.pending.length + ' to pick' : ''} · ${inr(Math.round(draftSum(d)))}</span>
         <button class="btn light" id="opendraft">Open</button></div>` : ''}
       <div class="card bhead">
         <button class="bh-cust" id="cust"><span class="l">Customer</span>
           <span class="v">${B.cust ? `<span class="av sm">${esc(initials(B.cust.name))}</span>` : `<span class="av sm">${ic('users')}</span>`}<b>${esc(custLabel())}</b>${ic('back', 'chev')}</span>
           ${B.cust && B.cust.type === 'dealer' ? `<span class="badge ed">${esc(W('dealer_price'))}</span>` : ''}${igst() ? '<span class="badge">Other state · IGST</span>' : ''}</button>
-        <div class="bh-no"><span class="l">${type === 'gst' ? 'Invoice No.' : 'Bill No.'}</span><b class="num">${esc(invNo)}</b>${dayBill() || !start.next_no ? '' : '<small class="muted">next number</small>'}</div>
-        <div class="bh-date"><span class="l">Date</span><b>${ic('cal', 'sm')}${dmy(start.today || ymd(new Date()))}</b></div>
+        <div class="bh-no"><span class="l">${type === 'gst' ? 'Invoice No.' : 'Bill No.'}</span><b class="num">${esc(invNo)}</b>${E || dayBill() || !start.next_no ? '' : '<small class="muted">next number</small>'}</div>
+        <div class="bh-date"><span class="l">Date</span><b>${ic('cal', 'sm')}${dmy(E ? E.bill.date : start.today || ymd(new Date()))}</b></div>
       </div>
       <div class="card btable">
         <div class="bt-h"><span>#</span><span>Item</span><span>Qty</span><span>Rate (₹)</span><span>Amount (₹)</span><span></span></div>
@@ -3260,14 +3274,15 @@ routes.bill = async (kind, opt) => {
       <div class="card"><div class="field"><span>Payment</span>${chipGroup('mode', start.modes.map(m => [m, m === 'Bank Transfer' ? 'Bank' : m]), B.mode)}</div>
         ${B.mode === 'Credit' ? `<p class="small muted" style="margin:0">${B.cust?.balance < -0.5 ? `Taken from the advance ${inr(-B.cust.balance)}${t.total > -B.cust.balance + 0.5 ? ` · ${inr(t.total + B.cust.balance)} goes to the customer's dues` : ` · ${inr(-B.cust.balance - t.total)} advance left`}.`
           : `Nothing paid now · ${inr(t.total)} goes to the customer's dues.`}</p>`
-          : `<label class="field" style="margin:0"><span>Amount paid now</span><input id="paid" inputmode="decimal" placeholder="${t.total}" value="${esc(B.paid)}"></label>`}
+          : `<label class="field" style="margin:0"><span>${E ? 'Amount paid at billing' : 'Amount paid now'}</span><input id="paid" inputmode="decimal" placeholder="${E ? Math.max(0, t.total - E.bill.later) : t.total}" value="${esc(B.paid)}"></label>`}
+        ${E && E.bill.later > 0 ? `<p class="small muted" style="margin:6px 0 0">Collected later: ${inr2(E.bill.later)} — stays as it is.</p>` : ''}
         <label class="field" style="margin:12px 0 0"><span>Note on the bill (optional)</span><input id="notes" value="${esc(B.notes)}"></label></div>
-      ${PR && PR.add ? `<div class="card"><h2>${ic('image')}Photos with the bill</h2><p class="small muted" style="margin:0 0 8px">e.g. the battery's warranty card — saved with the bill.</p>
+      ${PR && PR.add && !E ? `<div class="card"><h2>${ic('image')}Photos with the bill</h2><p class="small muted" style="margin:0 0 8px">e.g. the battery's warranty card — saved with the bill.</p>
         ${photos.length ? `<div class="bphotos">${photos.map((p, i) => `<span class="bph"><img src="${p}" alt=""><button data-phrm="${i}" aria-label="Remove">${ic('close')}</button></span>`).join('')}</div>` : ''}
         ${photos.length < PR.max ? `<div class="btns"><label class="btn light">${ic('camera')}Take photo<input type="file" accept="image/*" capture="environment" hidden data-bph></label>
           <label class="btn light">${ic('image')}From gallery<input type="file" accept="image/*" multiple hidden data-bph></label></div>` : ''}</div>` : ''}` : ''}
-      <div class="billbar"><button class="btn light" id="draft"${B.lines.length || B.pending.length ? '' : ' disabled'}>${ic('draft')}Save draft</button>
-        <button class="btn" id="save"${B.lines.length ? '' : ' disabled'}>${ic(B.cust ? 'send' : 'check')}${B.cust ? 'Save &amp; Send' : 'Save bill'}</button></div>`;
+      <div class="billbar">${E ? '' : `<button class="btn light" id="draft"${B.lines.length || B.pending.length ? '' : ' disabled'}>${ic('draft')}Save draft</button>`}
+        <button class="btn" id="save"${B.lines.length ? '' : ' disabled'}>${ic(E ? 'check' : B.cust ? 'send' : 'check')}${E ? 'Save changes' : B.cust ? 'Save &amp; Send' : 'Save bill'}</button></div>`;
     $('#cust').onclick = pickCustomer;
     $('#addp').onclick = pickProduct;
     main.querySelectorAll('[data-pc]').forEach(b => b.onclick = () => { const [i, id] = b.dataset.pc.split(':').map(Number); pendingTake(i, id); });
@@ -3293,7 +3308,7 @@ routes.bill = async (kind, opt) => {
       }
       draw();
     });
-    $('#draft').onclick = saveDraft;
+    if ($('#draft')) $('#draft').onclick = saveDraft;
     $('#save').onclick = save;
   };
   function saveDraft() {
@@ -3411,10 +3426,11 @@ routes.bill = async (kind, opt) => {
     $('#rm', card).onclick = async () => { B.lines.splice(i, 1); await closeSheet(); draw(); };
   }
   function pickCustomer() {
-    const card = sheet(`<h3>Customer</h3><button class="row pickrow" data-walkin>${ic('users')}<span class="grow"><div class="t">Walk-in customer</div>
-        <div class="d">${type === 'gst' && start.direct_id ? 'Joins today\'s day bill (direct customers)' : 'No name on the bill'}</div></span></button>
+    if (E && E.bill.receipt) return toast('A day-bill receipt keeps its walk-in customer');
+    const card = sheet(`<h3>Customer</h3>${E && B.cust ? '' : `<button class="row pickrow" data-walkin>${ic('users')}<span class="grow"><div class="t">Walk-in customer</div>
+        <div class="d">${type === 'gst' && start.direct_id ? 'Joins today\'s day bill (direct customers)' : 'No name on the bill'}</div></span></button>`}
       <div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="cq" type="search" placeholder="Name, phone${featOn('vehicles') ? ' or vehicle' : ''}"></div><div id="cr"></div>`);
-    $('[data-walkin]', card).onclick = async () => { await setCust(null); };
+    if ($('[data-walkin]', card)) $('[data-walkin]', card).onclick = async () => { await setCust(null); };
     const load = async q => {
       const el = $('#cr', card);
       el.innerHTML = '<div class="spin"></div>';
@@ -3452,6 +3468,15 @@ routes.bill = async (kind, opt) => {
     if (left && !confirm(B.pending.length + ' line(s) from the photo are not on the bill: ' + left + '.\n\nSave now? They are written in the bill\'s note so you can add them later.')) return;
     const notes = left ? (B.notes ? B.notes + ' · ' : '') + 'To add: ' + left : B.notes;
     const btn = $('#save'); busy(btn, true, 'Saving bill…');
+    if (E) {   // app 1.41: the saved bill changes (stock moves by the difference, its PDF is made again)
+      try {
+        const r = await post('bill_update', { id: E.bill.id, customer_id: B.cust ? B.cust.id : '',
+          lines: B.lines.map(l => ({ item_id: l.item_id, desc: l.name, hsn: l.hsn || '', gst: l.gst, qty: l.qty, rate: l.rate, disc: l.disc, serials: l.serials || '' })),
+          extra_discount: B.extra, mode: B.mode, paid: B.mode === 'Credit' ? 0 : B.paid, notes: notes.slice(0, 500) });
+        leaveGuard = null; done(r, false);
+      } catch (e) { toast(e.message); busy(btn, false); }
+      return;
+    }
     try {
       const r = await post('bill_save', {
         type, customer_id: B.cust ? B.cust.id : (type === 'gst' && start.direct_id ? start.direct_id : ''),
@@ -3466,7 +3491,7 @@ routes.bill = async (kind, opt) => {
   }
   function done(r, send) {
     const due = Math.max(0, r.total - r.paid);
-    main.innerHTML = `<div class="card saved">${ic('check', 'big')}<h2>${r.receipt ? 'Receipt' : 'Bill'} ${esc(r.no)} saved</h2>
+    main.innerHTML = `<div class="card saved">${ic('check', 'big')}<h2>${r.receipt ? 'Receipt' : 'Bill'} ${esc(r.no)} ${r.edited ? 'updated' : 'saved'}</h2>
         <div class="v">${inr(r.total)}</div>
         <div class="sums"><div class="kv"><span>Total paid</span><span>${inr2(r.paid)}</span></div>
           <div class="kv"><span>This bill due</span><span class="${due > 0.5 ? 'due' : ''}">${inr2(due)}</span></div>
@@ -3476,9 +3501,9 @@ routes.bill = async (kind, opt) => {
       ${can('bills.view') ? `<div class="dl2"><button class="btn wa" data-a="share">${ic('share')}Share<small>${r.receipt ? 'Receipt picture' : 'PDF or receipt picture'}</small></button>
         <button class="btn light" data-a="print">${ic('print')}Print<small>${nativeHas('printRaw') ? 'Printer or A4' : 'A4 PDF'}</small></button></div>` : ''}
       ${can('bills.view') ? `<a class="btn light" href="#/billview/${r.id}" style="margin-bottom:8px">${ic('file')}View bill details</a>` : ''}
-      <div class="btns"><a class="btn light" href="#/bill/${kind === 'cash' ? 'cash' : 'gst'}" id="again">${ic('plus')}New bill</a><a class="btn light" href="#/bills">Done</a></div>`;
+      <div class="btns"><a class="btn light" href="#/bill/${type === 'non_gst' ? 'cash' : 'gst'}" id="again">${ic('plus')}New bill</a><a class="btn light" href="#/bills">Done</a></div>`;
     main.querySelectorAll('[data-a]').forEach(b => b.onclick = () => b.dataset.a === 'share' ? billShare(r.id, b, r.receipt) : billPrint(r.id, b));
-    $('#again').onclick = e => { e.preventDefault(); stack.pop(); go('#/bill/' + (kind === 'cash' ? 'cash' : 'gst')); };
+    $('#again').onclick = e => { e.preventDefault(); stack.pop(); go('#/bill/' + (type === 'non_gst' ? 'cash' : 'gst')); };
     if (send) { const sb = main.querySelector('[data-a="share"]'); if (sb) sb.click(); }   // Save & Send: the Share choice opens
   }
   /** Products (ids) onto the bill at this customer's price; rate = the rate written / said, or null. */
@@ -4326,6 +4351,7 @@ routes.billview = async (id) => {
         <div style="text-align:right"><div class="v num">${inr2(b.total)}</div><span class="badge ${st[0]}">${st[1]}</span></div></div></div>
     <div class="dl2" style="margin-top:12px"><button class="btn wa" id="bshare">${ic('share')}Share<small>${b.receipt ? 'Receipt picture' : 'PDF or receipt picture'}</small></button>
       <button class="btn light" id="bprint">${ic('print')}Print<small>${nativeHas('printRaw') ? 'Printer or A4' : 'A4 PDF'}</small></button></div>
+    ${r.can_edit ? `<a class="btn light" href="#/bill/edit/${b.id}" style="margin-bottom:8px">${ic('edit')}Edit bill<small style="display:block;font-weight:400">Items, payment (cash / credit), customer</small></a>` : ''}
     ${r.upi && r.can_collect || can('creditnotes.create') ? `<div class="dl2">${r.upi && r.can_collect ? `<button class="btn" id="upicol">${ic('qr')}Collect ${inr2(r.upi.amount)}<small>UPI · QR</small></button>` : ''}
       ${can('creditnotes.create') ? `<button class="btn light" id="bret">${ic('undo')}Return items<small>Sales return</small></button>` : ''}</div>` : ''}
     <div class="card" style="margin-top:14px"><h2>Items (${r.lines.length})</h2>

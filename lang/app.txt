@@ -93,6 +93,7 @@ Already in your list:
 Amount
 Amount paid
 AMOUNT PAID
+Amount paid at billing
 Amount paid now
 AMOUNT RECEIVED
 Amount received
@@ -181,6 +182,7 @@ Billing — customer and payment
 Billing — payment
 Billing — two products
 Billing, GST bills, stock and dues — free for {x1} days.
+Billing, reports and settings on the web
 Billora
 Billora app
 Billora asks for your fingerprint or PIN when it opens, and after {x1} minutes away.
@@ -292,6 +294,7 @@ Collect by UPI
 Collect payment
 Collect:
 Collected
+Collected later: {x1} — stays as it is.
 Colour
 Colours and backgrounds come with the Professional edition and above.
 comes back
@@ -336,6 +339,7 @@ Date
 Date of birth
 DATE · ENTRY
 Dates…
+Day bill receipt
 Day closed with
 Day closed ✓
 Day opened
@@ -394,6 +398,7 @@ e.g. the battery's warranty card.
 each before GST
 Each unit's number
 Edit
+Edit bill
 Edit customer
 Edit payment
 Edit product
@@ -554,6 +559,7 @@ Item
 ITEM
 Items ({x1})
 Items ({x1}) before GST
+Items, payment (cash / credit), customer
 item{x1} · Total
 item{x1}{x2} · {x3} · saved
 Its stock ({x1} product{x2}) goes back out{x3}. This can't be undone.
@@ -928,6 +934,7 @@ purchase bill
 Purchase bills
 Purchase deleted · we owe
 Purchase not found.
+Purchase price
 Purchase price (with GST)
 Purchase returns
 Purchase saved
@@ -1023,6 +1030,7 @@ Save as the product's price (next bills too)
 Save bill
 Save changes
 Save company details
+Save draft
 Save EMI
 Save expense
 Save loan
@@ -1055,6 +1063,7 @@ Search
 Search languages
 Search name
 Search {x1} contacts · name or number
+Selling price
 Selling price (with GST)
 Send
 Send a message
@@ -1078,6 +1087,7 @@ Set the old balance to
 Set your app PIN
 Setting up your company…
 Settings
+Settings · website
 Settle
 Settled ✓
 SGST
@@ -1369,6 +1379,7 @@ Voice assistant
 VPRO-… / VENT-… / VPRM-…
 waiting for review on the website. Nothing has changed yet.
 Walk-in
+Walk-in customer
 We bought
 We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.
 We owe
@@ -1381,6 +1392,7 @@ We owe · closing
 We paid them
 We sent a 6-digit code to
 Website
+Website admin login
 Welcome to the voice assistant. Before you start, a two minute practice with your own products and customers helps a lot. Shall we start? Say yes or no.
 Welcome,
 Well done!

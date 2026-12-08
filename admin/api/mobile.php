@@ -193,6 +193,7 @@ function session_info(array $u): array
                       'trial_days_left' => $s['status'] === 'demo' && isset($s['left_days']) ? $s['left_days'] : null],
         'themes'  => edition_has('themes'),
         'send_lang' => send_lang_info(can('settings.company')),
+        'gst' => gst_on(),   // app 1.41: GST billing off (website Settings) = cash bills only, no HSN / GST rates
         'langs'   => lang_session_info(),   // app 1.39: the app's own screens in the shop's languages
         'perms'   => $perms,
         'settings' => mobile_settings_tabs(),   // app 1.39: which Settings sections this login may open
@@ -279,6 +280,16 @@ function mobile_item_photo_max(): int
 function mobile_item_photo_owner(int $itemId): int
 {
     return (int) (scalar("SELECT COALESCE(group_id, id) FROM items WHERE id = ?", [$itemId]) ?: $itemId);
+}
+
+/** Why this bill cannot be edited in the app (null = it can): the same rules as the website's Edit bill. */
+function mobile_bill_edit_block(array $inv): ?string
+{
+    if (!can('bills.edit')) return 'Your login may not edit bills. Ask the admin.';
+    require_once APP_ROOT . '/includes/credit_notes.php';
+    if (invoice_credit_notes((int) $inv['id'])) return 'This bill has sales returns, so it cannot be edited. Make another sales return or a new bill instead.';
+    if (!empty($inv['account_only'])) return 'This entry is an opening balance, not a bill.';
+    return null;
 }
 
 /** Can this login add / remove photos on bills? (null = the site has no bill photos yet: V051 not run). */
@@ -662,6 +673,7 @@ try {
              'photos' => mobile_bill_photos((int) $inv['id']), 'photo_rights' => mobile_bill_photo_rights(),   // app 1.20+: warranty card …
              'upi' => mobile_bill_upi($inv, max(0, (float) $inv['total'] - $paid)),   // app 1.30: Collect by UPI (QR + the phone's UPI apps)
              'can_collect' => can('payments.receive'),
+             'can_edit' => mobile_bill_edit_block($inv) === null,   // app 1.41: Edit bill (lines, payment, customer)
              'shop' => in('shop') ? share_shop() : null]);
 
     case 'bill_photo':   // one photo on a bill, full size (data URI)
@@ -1002,7 +1014,7 @@ try {
         $prefix = setting('invoice_prefix', 'VEN');   // next numbers, shown on the new bill (the real one is given on save)
         out(['ok' => true, 'direct_id' => $direct ?: null, 'state_code' => (string) setting('company_state_code', '33'),
              'next_no' => ['gst' => next_invoice_no($prefix, today()), 'non_gst' => next_doc_no('invoices', 'invoice_no', $prefix . '/C')], 'today' => today(),
-             'gstin' => (string) setting('company_gstin', ''), 'modes' => ['Cash', 'UPI', 'Card', 'Bank Transfer', 'Credit'],
+             'gstin' => (string) setting('company_gstin', ''), 'modes' => ['Cash', 'UPI', 'Card', 'Bank Transfer', 'Credit'], 'gst' => gst_on(),
              'photo_rights' => mobile_bill_photo_rights(),   // app 1.20+: photos with the bill (warranty card …)
              'recent' => can('bills.view') ? array_map(fn($b) => ['id' => (int) $b['id'], 'no' => $b['invoice_no'], 'date' => $b['invoice_date'], 'type' => $b['invoice_type'],
                     'customer' => $b['customer_name'], 'total' => fnum($b['total']), 'status' => $b['status']],
@@ -1036,8 +1048,9 @@ try {
         require_once APP_ROOT . '/includes/day_bill.php';
         require_once APP_ROOT . '/includes/serials.php';
         require_once APP_ROOT . '/includes/stock_ops.php';
-        if ($lim = edition_limit_msg('invoices')) fail(html_entity_decode(strip_tags($lim)), 403);
         $type = in('type') === 'non_gst' ? 'non_gst' : 'gst';
+        if ($type === 'gst' && !gst_on()) fail('GST billing is switched off for this shop (website → Settings → Company & invoice). Make a cash bill.');
+        if ($lim = edition_limit_msg('invoices')) fail(html_entity_decode(strip_tags($lim)), 403);
         $lines = [];
         foreach ((array) in('lines', []) as $l) {
             $iid = (int) ($l['item_id'] ?? 0);
@@ -1105,6 +1118,113 @@ try {
                  $warn ? 'Serial numbers: ' . implode(' · ', $warn) : null,
                  $free ? 'Give free: ' . implode(', ', array_map(fn($f) => $f[0] . ' × ' . qty_fmt($f[1]), $free)) : null,
                  $phBad ? 'Photo not saved: ' . $phBad[0] . ' Add it again on the bill.' : null]))]);
+
+    case 'bill_edit':   // app 1.41: a saved bill for the bill screen — its lines (rates with GST as typed), discount, payment, customer
+        $inv = one("SELECT * FROM invoices WHERE id = ?", [(int) in('id')]);
+        if (!$inv) fail('Bill not found.', 404);
+        party_guard_bill($inv);
+        if ($why = mobile_bill_edit_block($inv)) fail($why, 403);
+        require_once APP_ROOT . '/includes/invoice_calc.php';
+        require_once APP_ROOT . '/includes/day_bill.php';
+        require_once APP_ROOT . '/includes/serials.php';
+        $items = all("SELECT ii.*, i.stock_qty, i.has_serial FROM invoice_items ii LEFT JOIN items i ON i.id = ii.item_id WHERE ii.invoice_id = ? ORDER BY ii.id", [$inv['id']]);
+        [$rows, $extra] = bill_form_lines($inv, $items);
+        $cid = (int) $inv['customer_id'];
+        $c = $cid && $cid !== direct_customer_id() ? one("SELECT id, name, customer_type, state_code FROM customers WHERE id = ?", [$cid]) : null;
+        $later = (float) scalar("SELECT COALESCE(SUM(amount),0) FROM customer_payments WHERE invoice_id = ?", [$inv['id']]);
+        out(['ok' => true, 'bill' => ['id' => (int) $inv['id'], 'no' => $inv['invoice_no'], 'type' => $inv['invoice_type'], 'date' => $inv['invoice_date'],
+                'receipt' => (bool) $inv['day_bill_id'], 'mode' => $inv['payment_mode'] ?: 'Cash', 'paid' => fnum($inv['paid_amount']), 'later' => fnum($later),
+                'extra' => fnum($extra), 'notes' => (string) $inv['notes'],
+                'customer' => $c ? ['id' => (int) $c['id'], 'name' => $c['name'], 'type' => $c['customer_type'], 'state' => (string) $c['state_code'],
+                                    'balance' => round(customer_balance((int) $c['id']), 2)] : null],
+             'lines' => array_map(fn($r, $it) => ['item_id' => $r['iid'] ? (int) $r['iid'] : null, 'name' => $r['desc'], 'hsn' => $r['hsn'], 'qty' => fqty($r['qty']),
+                'rate' => fnum($r['rate']), 'disc' => fnum($r['disc']), 'gst' => fnum($r['gst']),
+                'stock' => $it['item_id'] ? fqty((float) $it['stock_qty'] + (float) $r['qty']) : null,   // what is in stock with this bill's qty back
+                'serial' => !empty($it['has_serial']) || trim((string) ($it['serials'] ?? '')) !== '', 'serials' => implode("\n", serials_parse($it['serials'] ?? null))], $rows, $items)]);
+
+    case 'bill_update':   // app 1.41: save an edited bill — same rules as the website's Edit bill (admin/invoices/edit.php)
+        require_once APP_ROOT . '/includes/invoice_calc.php';
+        require_once APP_ROOT . '/includes/day_bill.php';
+        require_once APP_ROOT . '/includes/serials.php';
+        require_once APP_ROOT . '/includes/stock_ops.php';
+        require_once APP_ROOT . '/includes/invoice_pdf.php';
+        $id = (int) in('id');
+        $edit = one("SELECT * FROM invoices WHERE id = ?", [$id]);
+        if (!$edit) fail('Bill not found.', 404);
+        party_guard_bill($edit);
+        if ($why = mobile_bill_edit_block($edit)) fail($why, 403);
+        $type = $edit['invoice_type'];
+        $lines = [];
+        foreach ((array) in('lines', []) as $l) {
+            $iid = (int) ($l['item_id'] ?? 0);
+            $qty = num($l['qty'] ?? 0);
+            if ($qty <= 0) continue;
+            $it = $iid ? one("SELECT * FROM items WHERE id = ?", [$iid]) : null;
+            $desc = trim((string) ($l['desc'] ?? '')) ?: ($it['name'] ?? '');
+            if ($desc === '') continue;
+            $gst = isset($l['gst']) && $l['gst'] !== '' ? num($l['gst']) : ($it ? (float) $it['gst_rate'] : 0);
+            $lines[] = ['item_id' => $it ? (int) $it['id'] : null, 'pn' => (string) ($it['part_number'] ?? ''), 'desc' => mb_substr($desc, 0, 255),
+                        'hsn' => (string) (($l['hsn'] ?? '') !== '' ? $l['hsn'] : ($it['hsn_code'] ?? '')), 'qty' => $qty, 'rate' => max(0, num($l['rate'] ?? 0)),
+                        'disc' => max(0, num($l['disc'] ?? 0)), 'gst' => $type === 'gst' ? $gst : 0, 'serials' => mb_substr((string) ($l['serials'] ?? ''), 0, 4000)];
+        }
+        if (!$lines) fail('Add at least one product.');
+        // the customer: kept, or chosen now (not on a day-bill receipt — it belongs to the day's GST bill for direct customers)
+        $custId = $edit['customer_id'] ? (int) $edit['customer_id'] : null;
+        $custName = $edit['customer_name']; $custPhone = $edit['customer_phone'];
+        $newCust = (int) in('customer_id');
+        if (!$edit['day_bill_id'] && $newCust && $newCust !== $custId) {
+            party_guard('customer', $newCust);
+            $c = one("SELECT * FROM customers WHERE id = ?", [$newCust]);
+            if (!$c) fail('Customer not found.', 404);
+            [$custId, $custName, $custPhone] = [(int) $c['id'], $c['name'], $c['whatsapp'] ?: $c['phone']];
+        }
+        $mode = in_array(in('mode'), ['Cash', 'UPI', 'Card', 'Bank Transfer', 'Credit'], true) ? in('mode') : ($edit['payment_mode'] ?: 'Cash');
+        $walkin = !$custId || $custId === direct_customer_id();
+        if ($mode === 'Credit' && $walkin) fail($edit['day_bill_id'] ? 'This is a walk-in receipt of the day bill, so it cannot be on credit. Make a sales return and a new credit bill for the customer.'
+                                                                       : 'Choose the customer for a credit bill.');
+        $cust = $custId ? one("SELECT * FROM customers WHERE id = ?", [$custId]) : null;
+        $companyState = (string) setting('company_state_code', '33');
+        $isInter = $type === 'gst' && $cust && $cust['state_code'] && $cust['state_code'] !== $companyState && !$edit['day_bill_id'] ? 1 : 0;
+        if ($edit['day_bill_id']) $isInter = 0;
+        $incl = $type === 'gst' ? 1 : 0;   // the app shows rates including GST
+        $later = (float) scalar("SELECT COALESCE(SUM(amount),0) FROM customer_payments WHERE invoice_id = ?", [$id]);   // collected after billing: stays
+        $invNo = $edit['invoice_no'];
+        $pdo = db();
+        $pdo->beginTransaction();
+        try {
+            q("SELECT id FROM invoices WHERE id = ? FOR UPDATE", [$id]);
+            [$lines, $tot] = compute_bill($lines, $type, (bool) $incl, (bool) $isInter, max(0, num(in('extra_discount'))));
+            $total = $tot['total'];
+            $paid = $mode === 'Credit' ? 0.0 : max(0, min(in('paid', null) === null || in('paid') === '' ? $total - $later : num(in('paid')), $total - $later));
+            $old = []; $new = [];
+            foreach (all("SELECT item_id, qty FROM invoice_items WHERE invoice_id = ? AND item_id IS NOT NULL", [$id]) as $li) $old[(int) $li['item_id']] = ($old[(int) $li['item_id']] ?? 0) + (float) $li['qty'];
+            foreach ($lines as $l) if ($l['item_id']) $new[(int) $l['item_id']] = ($new[(int) $l['item_id']] ?? 0) + $l['qty'];
+            foreach ($old + $new as $iid => $_) {   // stock moves only by the difference per product
+                $back = round(($old[$iid] ?? 0) - ($new[$iid] ?? 0), 3);
+                if (abs($back) < 0.0005) continue;
+                move_stock($iid, $back, $back > 0 ? 'sale_return' : 'sale', 'invoice', $id, 'Bill ' . $invNo . ' edited');
+            }
+            q("DELETE FROM invoice_items WHERE invoice_id = ?", [$id]);
+            serials_release_invoice($id);
+            q("UPDATE invoices SET " . implode(', ', array_map(fn($k) => "$k = ?", array_keys($tot))) .
+              ", customer_id = ?, customer_name = ?, customer_phone = ?, is_interstate = ?, prices_include_gst = ?, paid_amount = ?, payment_mode = ?, notes = ?, updated_at = NOW() WHERE id = ?",
+              [...array_values($tot), $custId, $custName ?: 'Walk-in', $custPhone ?: null, $isInter, $incl, $paid, $mode, mb_substr(trim((string) in('notes')), 0, 500) ?: null, $id]);
+            foreach ($lines as $l) insert('invoice_items', bill_line_row($id, $l, $type));
+            $warn = serials_sell_invoice($id, $edit['invoice_date']);
+            refresh_invoice_status($id);
+            $free = apply_bill_offers($id, (int) $U['id']);
+            $pdo->commit();
+        } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
+        delete_invoice_pdf($edit);   // rebuilt from the new lines
+        $dayBill = $edit['day_bill_id'] ? one("SELECT * FROM day_bills WHERE id = ?", [$edit['day_bill_id']]) : null;
+        try { if ($dayBill && $dayBill['status'] === 'closed') save_day_bill_pdf((int) $dayBill['id']); elseif (!$dayBill) save_invoice_pdf($id); } catch (Throwable $e) { /* made on first open */ }
+        $bal = !$walkin ? round(customer_balance($custId), 2) : null;
+        $paidAll = invoice_paid_total($id);
+        out(['ok' => true, 'id' => $id, 'no' => $invNo, 'total' => fnum($total), 'paid' => fnum($paidAll), 'receipt' => (bool) $dayBill, 'balance' => $bal, 'edited' => true,
+             'notes' => array_values(array_filter([
+                 $later > $total + 0.01 ? 'Already collected ' . inr($later) . ' against this bill — more than the new total.' : null,
+                 $warn ? 'Serial numbers: ' . implode(' · ', $warn) : null,
+                 $free ? 'Give free: ' . implode(', ', array_map(fn($f) => $f[0] . ' × ' . qty_fmt($f[1]), $free)) : null]))]);
 
     // ------------------------------------------------------------------------- suppliers & purchases
     case 'suppliers':

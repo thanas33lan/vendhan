@@ -431,6 +431,12 @@ function supplier_balance_before(int $supplierId, string $date, int $purchaseId 
     return round((float) $s['opening_balance'] + $pur - $pay - $ret - $took, 2);
 }
 
+/**
+ * GST billing on (default) or off — Settings → Company & invoice on the website. Off: the app has no GST bill, no HSN codes and no
+ * GST rates (cash bills only), and the website's new bills are cash bills. Saved GST bills stay as they are.
+ */
+function gst_on(): bool { return setting('gst_on', '1') !== '0'; }
+
 function invoice_paid_total(int $invoiceId): float
 {
     $direct = (float) scalar("SELECT paid_amount FROM invoices WHERE id = ?", [$invoiceId]);

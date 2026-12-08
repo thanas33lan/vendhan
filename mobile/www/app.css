@@ -725,3 +725,6 @@ a.greet { color: inherit; text-decoration: none; display: inline-flex; align-ite
 .lmore input[type=search] { width: 100%; margin-bottom: 8px; }
 .lmore .chips { max-height: 40vh; overflow: auto; }
 .chip[data-more] svg { width: 14px; height: 14px; vertical-align: -2px; margin-right: 3px; }
+/* app 1.41: the header logo opens More (Settings) with the website links */
+.top .logolink { display: inline-flex; flex: 0 0 auto; border-radius: 10px; -webkit-tap-highlight-color: transparent; }
+.top .logolink:active { opacity: .7; }
