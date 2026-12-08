@@ -53,7 +53,7 @@ $wa = fn(string $lang) => 'https://wa.me/' . $sl['wa'] . '?text=' . rawurlencode
 </div>
 <div class="acts">
   <button onclick="window.print()">Print</button>
-  <?php if ($sl['wa']): ?><?php foreach (langs_menu() as $l => $ln): ?><a class="wa" target="_blank" href="<?= e($wa($l)) ?>" translate="no">WhatsApp (<?= e($ln) ?>)</a><?php endforeach; ?><?php endif; ?>
+  <?php if ($sl['wa']): require_once APP_ROOT . '/includes/send_lang.php'; echo wa_lang_links_html($wa); endif; ?>
   <a href="<?= url('admin/suppliers/view.php?id=' . $sl['supplier_id'] . '&tab=payments') ?>">Back to <?= e($sl['supplier']) ?></a>
 </div>
 </body></html>

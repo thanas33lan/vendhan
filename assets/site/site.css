@@ -477,3 +477,7 @@ a.credit, a.credit:hover { color: inherit; text-decoration: none; }
 .field input.captin.bad { border-color: #dc3545; }
 .capt .er { display: block; color: #dc3545; font-size: .82rem; margin-top: 5px; }
 .capt .er:empty { display: none; }
+
+/* Language switch: main languages as a pill + the other languages in a list (includes/lang.php lang_switch_html) */
+.lang-switch-wrap { display: inline-flex; align-items: center; gap: 4px; }
+select.lang-switch { padding: .3rem 1.5rem .3rem .7rem; font-size: .82rem; font-weight: 600; color: inherit; border-radius: 999px; max-width: 180px; cursor: pointer; }

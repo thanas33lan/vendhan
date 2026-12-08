@@ -1,7 +1,7 @@
 <?php
 /**
  * Receipt of one customer payment (?id=<customer_payments.id>): old balance, amount received, balance now.
- * Prints on A5 / thermal paper; "Send on WhatsApp" in English or Tamil. Same figures as the app's receipt picture
+ * Prints on A5 / thermal paper; "Send on WhatsApp" in the shop's languages (main ones as buttons, the rest in a list). Same figures as the app's receipt picture
  * (customer_payment_slip() in includes/customer_ledger.php).
  */
 require_once __DIR__ . '/../../includes/auth.php';
@@ -41,6 +41,7 @@ table{width:100%;border-collapse:collapse;margin-top:10px}td{padding:7px 0;borde
 .acts{max-width:420px;margin:0 auto 30px;display:flex;gap:8px;flex-wrap:wrap}
 .acts a,.acts button{flex:1;min-width:120px;text-align:center;padding:10px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;color:#111827;text-decoration:none;font:600 14px system-ui;cursor:pointer}
 .acts .wa{background:#16a34a;border-color:#16a34a;color:#fff}
+.acts .wa-more{flex:1;min-width:180px;padding:10px;border-radius:10px;border:1px solid #16a34a;background:#f0fdf4;color:#14532d;font:600 14px system-ui;cursor:pointer}
 @media print{body{background:#fff}.slip{box-shadow:none;margin:0 auto;border-radius:0}.acts{display:none}}
 </style></head><body>
 <div class="slip">
@@ -65,7 +66,7 @@ table{width:100%;border-collapse:collapse;margin-top:10px}td{padding:7px 0;borde
 </div>
 <div class="acts">
   <button onclick="window.print()">Print</button>
-  <?php if ($sl['wa']): ?><?php foreach (langs_menu() as $l => $ln): ?><a class="wa" target="_blank" href="<?= e($wa($l)) ?>" translate="no">WhatsApp (<?= e($ln) ?>)</a><?php endforeach; ?><?php endif; ?>
+  <?php if ($sl['wa']): require_once APP_ROOT . '/includes/send_lang.php'; echo wa_lang_links_html($wa); endif; ?>
   <a href="<?= url('admin/customers/view.php?id=' . $sl['customer_id']) ?>">Back to <?= e($sl['customer']) ?></a>
 </div>
 </body></html>

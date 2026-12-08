@@ -73,6 +73,10 @@ const LANG_DOC_PHRASES = [
     'Dear Customer,', 'Thank you for shopping at {company}.', 'Receipt {no} · {date}', 'Bill {no} · {date}', 'Bill total: {amount}',
     'Total paid: {amount}', 'This bill due: {amount}', 'Previous advance: {amount}', 'Previous balance: {amount}', 'Balance amount (all bills): {amount}',
     'Account update from {shop} ({period}):',
+    // the website's due-reminder picture and message (admin/customers/view.php)
+    'Yesterday', 'Ph:', 'Account update', 'Opening balance', 'Pending amount', 'No sales or payments in this period', 'SALE', 'RECEIVED', 'Advance',
+    'Due', "Today's sales", 'Sales', 'Total sales', 'New sales', 'Received', 'Balance Due', 'Balance due', 'Advance with us', 'No balance due',
+    'Pay by UPI:', 'Scan & pay', 'Kindly pay the balance at the earliest.', 'Thank you for your business!', 'Generated on', 'No balance due. Thank you!',
 ];
 
 /** Is this a language code we know? */
@@ -81,7 +85,8 @@ function lang_name(string $code): string { return WORLD_LANGS[$code][1] ?? $code
 function lang_name_en(string $code): string { return WORLD_LANGS[$code][0] ?? $code; }
 function lang_dir(string $code): string { return WORLD_LANGS[$code][2] ?? 'ltr'; }
 
-/** The languages this shop uses besides English (Settings → Language). Tamil until the shop chooses. */
+/** The languages this shop uses besides English (Settings → Languages). Shops from before languages could be chosen keep
+ *  Tamil until they choose; new shops start with English only (config/schema.sql sets langs_on = []). */
 function langs_on(): array
 {
     $c = &$GLOBALS['__langs_on'];   // per request (and company); langs_on_save() empties it
@@ -101,6 +106,31 @@ function langs_on_save(array $codes): void
     // the shop's default languages must stay among them
     if (!in_array((string) setting('default_lang', 'en'), array_merge(['en'], $codes), true)) save_setting('default_lang', 'en');
     if (!in_array((string) setting('bill_lang', 'en'), array_merge(['en'], $codes), true)) save_setting('bill_lang', 'en');
+}
+
+/**
+ * The shop's main languages (Settings → Languages, up to two): shown as buttons wherever a language is picked (language
+ * switch, Send, receipts); the shop's other languages are in a searchable list next to them. None chosen = only the list.
+ */
+function langs_main(): array
+{
+    $menu = langs_menu();
+    $l = (array) json_decode((string) setting('langs_main', '[]'), true);
+    return array_slice(array_values(array_filter(array_unique(array_map('strval', $l)), fn($x) => isset($menu[$x]))), 0, 2);
+}
+
+function langs_main_save(array $codes): void
+{
+    $menu = langs_menu_fresh();
+    save_setting('langs_main', json_encode(array_slice(array_values(array_filter(array_unique(array_map('strval', $codes)), fn($x) => isset($menu[$x]))), 0, 2)));
+}
+
+/** [main => [code => name], more => [code => name]]: the buttons and the searchable list of a language picker. */
+function lang_pick_split(): array
+{
+    $menu = langs_menu(); $main = [];
+    foreach (langs_main() as $c) $main[$c] = $menu[$c];
+    return ['main' => $main, 'more' => array_diff_key($menu, $main)];
 }
 
 /** code => own name: English + the shop's languages (the language switch, the language lists). */

@@ -403,9 +403,13 @@ document.addEventListener('DOMContentLoaded', () => { if (/^#(goods|g\d+)$/.test
         <?= date_range_field($R, 'Period (statement, PDF and image)') ?>
       </form>
       <div class="d-flex align-items-center gap-2 mb-2"><span class="small text-muted"><i class="bi bi-translate"></i> Language</span>
-        <div class="btn-group btn-group-sm" role="group" aria-label="Language" translate="no">
-          <input type="radio" class="btn-check" name="remLang" id="remLangEn" value="en"><label class="btn btn-outline-primary" for="remLangEn">English</label>
-          <input type="radio" class="btn-check" name="remLang" id="remLangTa" value="ta"><label class="btn btn-outline-primary" for="remLangTa">தமிழ்</label>
+        <?php ['main' => $rmMain, 'more' => $rmMore] = lang_pick_split(); ?>
+        <div class="d-flex flex-wrap align-items-center gap-1" id="remLangPick" translate="no">
+          <?php foreach ($rmMain as $lc => $ln): ?><button type="button" class="btn btn-sm btn-outline-primary" data-rem-lang="<?= e($lc) ?>"><?= e($ln) ?></button><?php endforeach; ?>
+          <?php if ($rmMore): ?><select class="form-select form-select-sm js-search" id="remLangMore" style="min-width:170px" data-placeholder="<?= $rmMain ? 'Another language…' : 'Language…' ?>">
+            <?php if ($rmMain): ?><option value=""></option><?php endif; ?>
+            <?php foreach ($rmMore as $lc => $ln): ?><option value="<?= e($lc) ?>"><?= e($ln) ?></option><?php endforeach; ?>
+          </select><?php endif; ?>
         </div></div>
       <img id="reminderImg" alt="Due reminder image" class="img-fluid border rounded w-100" style="min-height:120px">
       <label class="form-label small mt-2 mb-1" for="reminderText">Message (sent with the image)</label>
@@ -427,7 +431,22 @@ const REM = <?= json_encode([
     'payqr' => customer_due_upi_qr((float) $bal, 'Dues ' . mb_substr($c['name'], 0, 30)),
     'wa' => wa_link($wa, ''), 'file' => (strtolower(trim(preg_replace('/[^A-Za-z0-9]+/', '_', $c['name']), '_')) ?: 'customer') . '_due_' . ($R['from'] ? $R['from'] . '_to_' : 'upto_') . $rTo . '.png',
 ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
-// Language of the image, message and PDF (English / தமிழ், Settings → Company sets which comes first)
+// Language of the image, message and PDF: the shop's languages (main ones as buttons, the rest in a list — Settings → Languages)
+const REM_TR = <?php
+    $remKeys = ['Today', 'Yesterday', 'Ph: ', 'Account update', 'Opening balance', 'Pending amount', 'No sales or payments in this period', 'SALE', 'RECEIVED',
+        ' Advance', ' Due', "Today's sales", 'Sales', 'Total sales', 'New sales', 'Received', 'Balance Due', 'Balance due', 'Advance with us', 'No balance due',
+        'Pay by UPI: ', 'Scan & pay', 'Kindly pay the balance at the earliest.', 'Thank you for your business!', 'Generated on ', 'No balance due. Thank you!',
+        'Up to {date}', '{from} to {to}', 'Pending before {date}', 'Sales ({days} days)', 'Dear {name},', 'Account update from {shop} ({period}):'];
+    $remTr = [];
+    foreach (array_keys(langs_menu()) as $rl) {
+        if ($rl === 'en' || $rl === 'ta') continue;   // Tamil: REM_TA below
+        foreach ($remKeys as $k) {
+            preg_match('/^(\s*)(.*?)(\s*)$/su', $k, $m);
+            $t = lang_doc_tr($rl, $m[2]);
+            if ($t !== $m[2]) $remTr[$rl][$k] = $m[1] . $t . $m[3];
+        }
+    }
+    echo json_encode((object) $remTr, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP); ?>;
 let remLang = (window.SEND_LANG && window.SEND_LANG.def) || 'en';
 const REM_TA = {
   'Today': 'இன்று', 'Yesterday': 'நேற்று', 'Ph: ': 'போன்: ', 'Account update': 'கணக்கு விவரம்', 'Opening balance': 'தொடக்க நிலுவை',
@@ -437,21 +456,25 @@ const REM_TA = {
   'Advance with us': 'எங்களிடம் முன்பணம்', 'No balance due': 'நிலுவை இல்லை', 'Pay by UPI: ': 'UPI மூலம் செலுத்த: ', 'Scan & pay': 'ஸ்கேன் செய்து செலுத்துங்கள்',
   'Kindly pay the balance at the earliest.': 'மீதித் தொகையை விரைவில் செலுத்தவும்.', 'Thank you for your business!': 'உங்கள் வணிகத்திற்கு நன்றி!',
   'Generated on ': 'உருவாக்கிய நாள் ', 'No balance due. Thank you!': 'நிலுவை எதுவும் இல்லை. நன்றி!',
+  'Balance due': 'செலுத்த வேண்டிய தொகை', 'Up to {date}': '{date} வரை', '{from} to {to}': '{from} முதல் {to} வரை',
+  'Pending before {date}': '{date}க்கு முன் நிலுவை', 'Sales ({days} days)': 'விற்பனை ({days} நாட்கள்)', 'Dear {name},': 'அன்புள்ள {name},',
+  'Account update from {shop} ({period}):': '{shop} — கணக்கு விவரம் ({period}):',
 };
-const rt = s => remLang === 'ta' ? (REM_TA[s] ?? s) : s;
+const rt = s => remLang === 'en' ? s : remLang === 'ta' ? (REM_TA[s] ?? s) : ((REM_TR[remLang] || {})[s] ?? s);
+const rtv = (s, v) => rt(s).replace(/\{(\w+)\}/g, (m, k) => v[k] ?? m);   // a text with {values}
 const remMoney = n => '₹' + Number(n).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const remDate = fmtDate;   // 25-Aug-2026
 const remDayLabel = d => {
   if (d === REM.today) return rt('Today');
   const y = new Date(REM.today + 'T00:00:00Z'); y.setUTCDate(y.getUTCDate() - 1);
   if (d === y.toISOString().slice(0, 10)) return rt('Yesterday');
-  const dt = new Date(d + 'T00:00:00'); return dt.toLocaleDateString(remLang === 'ta' ? 'ta-IN' : 'en-IN', { weekday: 'short' }) + ', ' + fmtDate(d);
+  const dt = new Date(d + 'T00:00:00'); return dt.toLocaleDateString(remLang === 'en' ? 'en-IN' : remLang, { weekday: 'short' }) + ', ' + fmtDate(d);
 };
 let remBlob = null;
 // period of the image / message: one day, from – to, or the whole account ("All dates")
 const remOneDay = t => t.from === t.to;
-const remUpTo = d => remLang === 'ta' ? remDate(d) + ' வரை' : 'Up to ' + remDate(d);
-const remPeriod = t => !t.from ? remUpTo(t.to) : remOneDay(t) ? (t.to === REM.today ? rt('Today') : remDate(t.to)) : remLang === 'ta' ? `${remDate(t.from)} முதல் ${remDate(t.to)} வரை` : `${remDate(t.from)} to ${remDate(t.to)}`;
+const remUpTo = d => rtv('Up to {date}', { date: remDate(d) });
+const remPeriod = t => !t.from ? remUpTo(t.to) : remOneDay(t) ? (t.to === REM.today ? rt('Today') : remDate(t.to)) : rtv('{from} to {to}', { from: remDate(t.from), to: remDate(t.to) });
 const remDays = t => t.from ? Math.round((new Date(t.to) - new Date(t.from)) / 864e5) + 1 : 0;
 // Long periods: the image shows the latest whole days only (a canvas can't be taller than ~32,000 px);
 // the earlier entries are added into the pending amount. The Statement PDF has every entry.
@@ -468,12 +491,12 @@ function remImageTimeline(t) {
 }
 
 function remMessage() {
-  const t = REM.tl, one = remOneDay(t), ta = remLang === 'ta';
-  const L = ta ? [`அன்புள்ள ${REM.customer},`, `${REM.company} — கணக்கு விவரம் (${remPeriod(t)}):`, '', `${rt(t.all ? 'Opening balance' : 'Pending amount')}: ${remMoney(t.opening)}`]
-               : [`Dear ${REM.customer},`, `Account update from ${REM.company} (${remPeriod(t)}):`, '', `${t.all ? 'Opening balance' : 'Pending amount'}: ${remMoney(t.opening)}`];
+  const t = REM.tl, one = remOneDay(t);
+  const L = [rtv('Dear {name},', { name: REM.customer }), rtv('Account update from {shop} ({period}):', { shop: REM.company, period: remPeriod(t) }), '',
+             `${rt(t.all ? 'Opening balance' : 'Pending amount')}: ${remMoney(t.opening)}`];
   if (t.sales) L.push(`${rt(one && t.to === REM.today ? "Today's sales" : t.all ? 'Total sales' : 'New sales')}: ${remMoney(t.sales)}`);
   if (t.received) L.push(`${rt('Received')}: ${remMoney(t.received)}`);
-  L.push(t.balance > 0.5 ? `*${ta ? 'செலுத்த வேண்டிய தொகை' : 'Balance due'}: ${remMoney(t.balance)}*` : t.balance < -0.5 ? `${rt('Advance with us')}: ${remMoney(-t.balance)}` : rt('No balance due. Thank you!'));
+  L.push(t.balance > 0.5 ? `*${rt('Balance due')}: ${remMoney(t.balance)}*` : t.balance < -0.5 ? `${rt('Advance with us')}: ${remMoney(-t.balance)}` : rt('No balance due. Thank you!'));
   if (t.balance > 0.5) { L.push('', rt('Kindly pay the balance at the earliest.')); if (REM.upi) L.push(`UPI: ${REM.upi}`); }
   L.push('', `— ${REM.company}${REM.companyPhone ? ', ' + REM.companyPhone : ''}`);
   return L.join('\n');
@@ -531,7 +554,7 @@ async function remDraw() {
   y += 70; g.fillStyle = C.line; g.fillRect(0, y, W, 1);
   // pending (brought forward)
   y += 18; rrect(P, y, W - 2 * P, 58, 10, '#fff', C.line);
-  font('600', 18); text(t.all ? rt('Opening balance') : t.cut ? (remLang === 'ta' ? remDate(t.from) + 'க்கு முன் நிலுவை' : 'Pending before ' + remDate(t.from)) : rt('Pending amount'), P + 18, y + 36, 'left', C.ink);
+  font('600', 18); text(t.all ? rt('Opening balance') : t.cut ? rtv('Pending before {date}', { date: remDate(t.from) }) : rt('Pending amount'), P + 18, y + 36, 'left', C.ink);
   font('800', 22); text(remMoney(t.opening), W - P - 18, y + 37, 'right', t.opening > 0.5 ? C.red : C.green);
   y += 58;
 
@@ -562,7 +585,7 @@ async function remDraw() {
 
   // totals
   y += 24; rrect(P, y, W - 2 * P, 110, 12, '#fff', C.line);
-  const one = remOneDay(t), salesLbl = one && t.to === REM.today ? rt("Today's sales") : one ? rt('Sales') : t.all ? rt('Total sales') : remLang === 'ta' ? 'விற்பனை (' + remDays(t) + ' நாட்கள்)' : 'Sales (' + remDays(t) + ' days)';
+  const one = remOneDay(t), salesLbl = one && t.to === REM.today ? rt("Today's sales") : one ? rt('Sales') : t.all ? rt('Total sales') : rtv('Sales ({days} days)', { days: remDays(t) });
   font('500', 18); text(salesLbl, P + 18, y + 40, 'left', C.ink); font('700', 19); text('+ ' + remMoney(t.sales), W - P - 18, y + 40, 'right', C.orange);
   g.fillStyle = C.line; g.fillRect(P + 18, y + 56, W - 2 * P - 36, 1);
   font('500', 18); text(rt('Received'), P + 18, y + 88, 'left', C.ink); font('700', 19); text('− ' + remMoney(t.received), W - P - 18, y + 88, 'right', C.green);
@@ -596,7 +619,7 @@ async function remDraw() {
 }
 
 async function openReminder() {
-  document.querySelectorAll('input[name=remLang]').forEach(r => r.checked = r.value === remLang);
+  remLangShow();
   const pdfA = document.getElementById('remPdf'); if (pdfA) pdfA.href = pdfA.dataset.base + '&lang=' + remLang;
   document.getElementById('reminderText').value = remMessage();
   document.getElementById('reminderHint').innerHTML = REM.tl.events.length > REM_MAX_EVENTS
@@ -633,7 +656,16 @@ async function sendReminder() {
     ? '<i class="bi bi-clipboard-check"></i> Image copied — in the WhatsApp chat press <b>Ctrl+V</b> to paste it, then send.'
     : '<i class="bi bi-paperclip"></i> Image saved to Downloads — attach it in the WhatsApp chat (📎 → Photos).';
 }
-document.querySelectorAll('input[name=remLang]').forEach(r => r.addEventListener('change', () => { remLang = r.value; remBlob = null; openReminder(); }));
+// the language: main-language buttons + the searchable list of the others
+function remLangShow() {
+  document.querySelectorAll('[data-rem-lang]').forEach(b => b.className = 'btn btn-sm ' + (b.dataset.remLang === remLang ? 'btn-primary' : 'btn-outline-primary'));
+  const sel = document.getElementById('remLangMore'); if (!sel) return;
+  const v = [...sel.options].some(o => o.value === remLang) ? remLang : '';
+  if (sel.tomselect) sel.tomselect.setValue(v, true); else sel.value = v;
+}
+const remLangSet = l => { if (!l || l === remLang) return; remLang = l; remBlob = null; openReminder(); };
+document.querySelectorAll('[data-rem-lang]').forEach(b => b.addEventListener('click', () => remLangSet(b.dataset.remLang)));
+document.getElementById('remLangMore')?.addEventListener('change', e => remLangSet(e.target.value));
 // reopen after changing the date (wait for the footer scripts: Bootstrap)
 if (location.hash === '#reminder') document.addEventListener('DOMContentLoaded', openReminder);
 </script>

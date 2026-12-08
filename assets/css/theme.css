@@ -1483,3 +1483,10 @@ html[data-style="classic"] .vc-mic { background:#1f3a5f; box-shadow:none; }
 .exp-dot { position:absolute; top:6px; right:2px; width:9px; height:9px; border-radius:50%; background:#16a34a; box-shadow:0 0 0 2px var(--bs-body-bg); }
 .exp-dot.run { background:#f59e0b; animation: exp-pulse 1.2s infinite; }
 @keyframes exp-pulse { 50% { opacity:.35; } }
+
+/* Language switch: main languages as a pill + the shop's other languages in a searchable list (includes/lang.php lang_switch_html) */
+.lang-switch-wrap { display:inline-flex; align-items:center; gap:4px; }
+select.nav-lang { padding:.22rem 1.4rem .22rem .6rem; font-size:.78rem; font-weight:600; color:#5c6670; max-width:170px; }
+.ts-wrapper.nav-lang { padding:0; border:0; background:none; min-width:130px; max-width:190px; }
+.ts-wrapper.nav-lang .ts-control { border-radius:999px; min-height:0; padding:.2rem .7rem; font-size:.78rem; font-weight:600; }
+.ts-wrapper.nav-lang .ts-dropdown { font-size:.85rem; min-width:220px; }

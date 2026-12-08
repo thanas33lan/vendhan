@@ -253,24 +253,32 @@ function lang_switch_url(string $to): string
 }
 
 /**
- * The switch: "த | EN" pill. $class adds the place's own styling (admin top bar / website menu / login).
- * translate="no" so the labels themselves stay in their own language.
+ * The language switch: the shop's main languages (Settings → Languages, up to two) as a pill, its other languages in a
+ * searchable list (js-search where the page has it, a plain list elsewhere). No main languages = only the list.
+ * $class adds the place's own styling (admin top bar / website menu / login). translate="no": names stay in their own language.
  */
 function lang_switch_html(string $class = ''): string
 {
     $cur = lang();
-    $menu = langs_menu();
-    if (count($menu) < 2) return '';   // English only: no switch
-    if (count($menu) > 2) {   // 3 or more languages: a small list
-        $o = '<select class="lang-switch lang-pick ' . e($class) . '" translate="no" aria-label="Language" onchange="location.href=this.value">';
-        foreach ($menu as $k => $label) $o .= '<option value="' . e(lang_switch_url($k)) . '" lang="' . e($k) . '"' . ($k === $cur ? ' selected' : '') . '>' . e($label) . '</option>';
-        return $o . '</select>';
+    if (count(langs_menu()) < 2) return '';   // English only: no switch
+    ['main' => $main, 'more' => $more] = lang_pick_split();
+    $o = '<div class="lang-switch-wrap d-inline-flex align-items-center gap-1" translate="no">';
+    if ($main) {
+        $o .= '<div class="lang-switch ' . e($class) . '" role="group" aria-label="Language">';
+        foreach ($main as $k => $label) {
+            $short = $k === 'en' ? 'EN' : $label;
+            $o .= '<a href="' . e(lang_switch_url($k)) . '" class="' . ($k === $cur ? 'on' : '') . '" hreflang="' . e($k) . '" lang="' . e($k) . '"'
+                . ($k === $cur ? ' aria-current="true"' : '') . ' title="' . e(lang_name_en($k)) . '">' . e($short) . '</a>';
+        }
+        $o .= '</div>';
     }
-    $o = '<div class="lang-switch ' . e($class) . '" translate="no" role="group" aria-label="Language">';
-    foreach (array_reverse($menu, true) as $k => $label) {
-        $short = $k === 'en' ? 'EN' : $label;
-        $o .= '<a href="' . e(lang_switch_url($k)) . '" class="' . ($k === $cur ? 'on' : '') . '" hreflang="' . e($k) . '" lang="' . e($k) . '"'
-            . ($k === $cur ? ' aria-current="true"' : '') . ' title="' . e(lang_name_en($k)) . '">' . e($short) . '</a>';
+    if ($more) {
+        $o .= '<select class="lang-switch lang-pick js-search ' . e($class) . '" aria-label="Language" data-placeholder="' . ($main ? 'More…' : 'Language…')
+            . '" onchange="if(this.value)location.href=this.value">';
+        if ($main && !isset($more[$cur])) $o .= '<option value="">' . 'More…' . '</option>';
+        foreach ($more as $k => $label) $o .= '<option value="' . e(lang_switch_url($k)) . '" lang="' . e($k) . '"' . ($k === $cur ? ' selected' : '') . '>'
+            . e($label . ($k !== 'en' && $label !== lang_name_en($k) ? ' — ' . lang_name_en($k) : '')) . '</option>';
+        $o .= '</select>';
     }
     return $o . '</div>';
 }

@@ -650,6 +650,8 @@ ON DUPLICATE KEY UPDATE label = VALUES(label), description = VALUES(description)
 INSERT IGNORE INTO role_permissions (role_id, perm, allowed)
 SELECT r.id, 'settings.language', 0 FROM roles r WHERE r.slug = 'staff';
 INSERT IGNORE INTO settings (k, v) VALUES ('default_lang', 'en');
+-- New shops start with English only and add their languages in Settings → Languages (older shops keep Tamil until they choose).
+INSERT IGNORE INTO settings (k, v) VALUES ('langs_on', '[]');
 
 -- V022 Reports menu: one privilege per report + downloads
 INSERT INTO permissions (perm, module, module_label, module_icon, label, description, kind, pages, sort) VALUES

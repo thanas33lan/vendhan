@@ -3,7 +3,8 @@
  * Language of what is sent to customers (bills, receipts, statements, due reminders — PDF, picture and WhatsApp text).
  *
  *   send_lang_default()  the shop's language = Settings → Company → Bill language (setting bill_lang), 'en' or 'ta'
- *   send_lang_ask()      ask English / தமிழ் every time something is sent (setting send_lang_ask, default on)
+ *   send_lang_ask()      ask the language every time something is sent (setting send_lang_ask, default on): the main
+ *                        languages as buttons, the others in a search list (Settings → Languages)
  *
  * On the website every Send goes through assets/js/send_lang.js (SendLang.pick); in the Billora app through
  * askLang() in mobile/www/app.js. PDFs take &lang=ta|en (includes/pdf_lang.php bill_lang_force).
@@ -47,7 +48,7 @@ function bill_message(array $inv, float $due, string $lang, ?array $upi = null):
 /** <script> for the page head: what the language chooser offers first and whether it asks. */
 function send_lang_js(): string
 {
-    return '<script>window.SEND_LANG = ' . json_encode(['def' => send_lang_default(), 'ask' => send_lang_ask(), 'langs' => lang_customer_choices()], JSON_UNESCAPED_UNICODE) . ';</script>';
+    return '<script>window.SEND_LANG = ' . json_encode(['def' => send_lang_default(), 'ask' => send_lang_ask(), 'main' => langs_main(), 'langs' => lang_customer_choices()], JSON_UNESCAPED_UNICODE) . ';</script>';
 }
 
 /**
@@ -59,4 +60,23 @@ function wa_lang_attrs(string $phone, callable $msg): string
     $links = [];
     foreach (array_keys(langs_menu()) as $l) $links[$l] = wa_link($phone, $msg($l));
     return 'href="' . e($links['en']) . '" data-wa-langs="' . e(json_encode($links, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) . '"';
+}
+
+/**
+ * WhatsApp buttons of a printable receipt page: one per main language (Settings → Languages), the shop's other languages in
+ * a list that opens the chat when one is picked. No main languages = only the list. $link = fn(string $lang): string (wa.me link).
+ */
+function wa_lang_links_html(callable $link): string
+{
+    ['main' => $main, 'more' => $more] = lang_pick_split();
+    if (count($main) + count($more) < 2) return '<a class="wa" target="_blank" href="' . e($link('en')) . '">WhatsApp</a>';
+    $o = '';
+    foreach ($main as $l => $ln) $o .= '<a class="wa" target="_blank" href="' . e($link($l)) . '" translate="no">WhatsApp (' . e($ln) . ')</a>';
+    if ($more) {
+        $o .= '<select class="wa-more" translate="no" aria-label="WhatsApp in another language" onchange="if(this.value){window.open(this.value,\'_blank\');this.selectedIndex=0}">'
+            . '<option value="">' . ($main ? 'WhatsApp in another language…' : 'WhatsApp — choose the language…') . '</option>';
+        foreach ($more as $l => $ln) $o .= '<option value="' . e($link($l)) . '">' . e($ln) . '</option>';
+        $o .= '</select>';
+    }
+    return $o;
 }

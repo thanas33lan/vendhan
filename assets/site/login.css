@@ -157,3 +157,7 @@ html[data-theme="dark"] .auth-err { color: #fca5a5; }
 .inp input.captin { padding-left: 1rem; letter-spacing: .25em; text-transform: uppercase; }
 .inp input.captin.bad { border-color: #e5484d; }
 .capt .er { display: block; color: #e5484d; font-size: .82rem; margin-top: 4px; }
+
+/* Language switch: main languages as a pill + the other languages in a list (includes/lang.php lang_switch_html) */
+.lang-switch-wrap { display: inline-flex; align-items: center; gap: 4px; }
+select.lang-switch { padding: .3rem 1.5rem .3rem .7rem; font-size: .82rem; font-weight: 600; color: inherit; border-radius: 999px; max-width: 180px; cursor: pointer; }

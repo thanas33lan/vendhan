@@ -42,9 +42,31 @@ $owner = insert('users', ['name' => 'Owner', 'username' => 'owner', 'password_ha
 $staff = insert('users', ['name' => 'Ravi', 'username' => 'ravi', 'password_hash' => 'x', 'role' => 'staff']);
 
 // ---------------------------------------------------------------- languages
-test('a shop that never chose keeps English + Tamil (as before)', function () {
+test('a new shop starts with English only; an older shop that never chose keeps English + Tamil', function () {
+    eq(array_keys(langs_menu()), ['en'], 'config/schema.sql seeds langs_on = []');
+    eq(lang_switch_html(), '', 'English only: no switch');
+    q("DELETE FROM settings WHERE k = 'langs_on'"); $c = &settings_cache(); unset($c['langs_on']); $GLOBALS['__langs_on'] = [];
     eq(array_keys(langs_menu()), ['en', 'ta']);
     eq(bill_lang_setting(), 'en');
+});
+
+test('main languages: buttons for up to two, the rest in a list; none chosen = only the list', function () {
+    langs_on_save(['ta', 'hi', 'te']);
+    eq(langs_main(), [], 'none chosen');
+    $sw = lang_switch_html('nav-lang');
+    ok(!str_contains($sw, '<a ') && str_contains($sw, '<select') && str_contains($sw, 'js-search'), 'only a searchable list: ' . $sw);
+    langs_main_save(['ta', 'en', 'hi', 'xx']);
+    eq(langs_main(), ['ta', 'en'], 'two at most, only the shop\'s languages');
+    $p = lang_pick_split();
+    eq(array_keys($p['main']), ['ta', 'en']); eq(array_keys($p['more']), ['hi', 'te']);
+    $sw = lang_switch_html('nav-lang');
+    eq(substr_count($sw, '<a '), 2); ok(str_contains($sw, '<select'), 'the others in a list');
+    $links = wa_lang_links_html(fn($l) => 'https://wa.me/1?text=' . $l);
+    eq(substr_count($links, 'class="wa"'), 2); ok(str_contains($links, 'text=hi') && str_contains($links, '<select class="wa-more"'), $links);
+    ok(str_contains(send_lang_js(), '"main":["ta","en"]'), 'the Send box gets them');
+    langs_on_save(['hi', 'te']);
+    eq(langs_main(), ['en'], 'a removed language drops out of the main ones');
+    save_setting('langs_main', '[]');
 });
 
 test('the shop picks its languages; defaults outside them fall back to English', function () {

@@ -37,7 +37,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect('admin/settings/index.php' . (post('do') === 'add' ? '?build=' . rawurlencode($c) : '') . '#tl');
         } elseif ($act === 'lang_default') {
             save_setting('default_lang', isset(langs_menu()[post('default_lang')]) ? post('default_lang') : 'en');
-            flash('Language saved.');
+            langs_main_save([(string) post('main1'), (string) post('main2')]);   // the two languages shown as buttons everywhere
+            flash('Languages saved.');
         } elseif (!lang_known($wc) || $wc === 'en') {
             flash('Choose a language.', 'danger');
         } else {
@@ -339,7 +340,7 @@ $roleName = array_column($roles, 'name', 'slug');
           </div>
           <div class="form-text">Saved bills are re-made in the new design the next time they are opened.</div></div>
         <div class="col-md-6"><label class="form-label">Language for customers (bills, receipts, statements, WhatsApp messages)</label>
-          <select class="form-select" name="bill_lang" translate="no">
+          <select class="form-select js-search" name="bill_lang" translate="no">
             <?php foreach (langs_menu() as $lc => $ln): ?><option value="<?= e($lc) ?>" <?= bill_lang() === $lc ? 'selected' : '' ?>><?= e($ln) ?><?= $lc !== 'en' ? ' (' . e(lang_name_en($lc)) . ')' : '' ?></option><?php endforeach; ?>
           </select>
           <div class="form-check form-switch mt-2"><input type="checkbox" class="form-check-input" role="switch" name="send_lang_ask" id="sendLangAsk" <?= setting('send_lang_ask', '1') !== '0' ? 'checked' : '' ?>>
@@ -484,18 +485,32 @@ $roleName = array_column($roles, 'name', 'slug');
       </form>
     </div></div>
 
+    <?php if (count(langs_menu()) > 1): $lm = langs_main(); $dl = (string) setting('default_lang', 'en'); ?>
     <form method="post" class="card mb-3" style="max-width:820px"><div class="card-body">
       <?= csrf_field() ?><input type="hidden" name="action" value="lang_default">
+      <h6 class="mb-1">Main languages</h6>
+      <p class="text-muted small mb-2">Up to two languages shown as buttons wherever a language is chosen — the language switch at the top,
+        Send on WhatsApp, receipts and due reminders. Your other languages are in a search list next to them.
+        With none chosen, only the search list shows.</p>
+      <div class="row g-2 mb-3" translate="no">
+        <?php foreach (['main1' => 'First', 'main2' => 'Second'] as $nm => $lb): $sel = $lm[$nm === 'main1' ? 0 : 1] ?? ''; ?>
+        <div class="col-sm-5"><label class="form-label small mb-1" translate="yes"><?= $lb ?> main language</label>
+          <select class="form-select js-search" name="<?= $nm ?>" data-placeholder="None">
+            <option value="">— None —</option>
+            <?php foreach (langs_menu() as $k => $label): ?><option value="<?= e($k) ?>" <?= $sel === $k ? 'selected' : '' ?>><?= e($label) ?><?= $k !== 'en' ? ' — ' . e(lang_name_en($k)) : '' ?></option><?php endforeach; ?>
+          </select></div>
+        <?php endforeach; ?>
+      </div>
       <h6 class="mb-1">Default language</h6>
       <p class="text-muted small mb-2">Used for the website, the admin and the app until someone picks a language with the language switch (each browser and each phone remembers its own choice).</p>
-      <div class="d-flex flex-wrap gap-3 align-items-center">
-        <?php foreach (langs_menu() as $k => $label): ?>
-        <div class="form-check mb-0"><input class="form-check-input" type="radio" name="default_lang" id="dl<?= e($k) ?>" value="<?= e($k) ?>" <?= setting('default_lang', 'en') === $k ? 'checked' : '' ?>>
-          <label class="form-check-label" for="dl<?= e($k) ?>" translate="no"><?= e($label) ?></label></div>
-        <?php endforeach; ?>
-        <button class="btn btn-primary btn-sm">Save</button>
+      <div class="d-flex flex-wrap gap-2 align-items-center">
+        <select class="form-select js-search" name="default_lang" style="max-width:320px" translate="no">
+          <?php foreach (langs_menu() as $k => $label): ?><option value="<?= e($k) ?>" <?= $dl === $k ? 'selected' : '' ?>><?= e($label) ?><?= $k !== 'en' ? ' — ' . e(lang_name_en($k)) : '' ?></option><?php endforeach; ?>
+        </select>
+        <button class="btn btn-primary">Save</button>
       </div>
     </div></form>
+    <?php endif; ?>
 
     <?php if ($wc !== ''): ?>
     <?php if (count($langsOn) > 1): ?>
