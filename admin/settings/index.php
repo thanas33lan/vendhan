@@ -14,21 +14,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'company', 'signature_remove', 'payqr_remove', 'logo_remove' => 'settings.company',
         'messages' => 'settings.messages',
         'cat_add', 'cat_del' => 'settings.categories',
-        'lang_default', 'lang_site', 'lang_custom' => 'settings.language',
+        'lang_default', 'lang_site', 'lang_custom', 'lang_on', 'lang_build' => 'settings.language',
         default => 'settings.users',
     });
-    if (in_array($act, ['lang_default', 'lang_site', 'lang_custom'], true)) {
+    if ($act === 'lang_build') {   // one step of making a language's words (the page calls it again until done)
+        while (ob_get_level()) ob_end_clean();   // the layout is already in the buffer (includes/header.php)
+        header('Content-Type: application/json; charset=utf-8');
+        @set_time_limit(120);
+        $r = lang_pack_step((string) post('code'));
+        exit(json_encode(['ok' => empty($r['error'])] + $r, JSON_UNESCAPED_UNICODE));
+    }
+    if (in_array($act, ['lang_default', 'lang_site', 'lang_custom', 'lang_on'], true)) {
         require_once APP_ROOT . '/includes/site.php';
-        if ($act === 'lang_default') {
-            save_setting('default_lang', isset(LANGS[post('default_lang')]) ? post('default_lang') : 'en');
+        $wc = (string) post('code');   // the language whose words are changed
+        if ($act === 'lang_on') {   // the shop's languages: add / remove one
+            $on = langs_on();
+            $c = (string) post('lang');
+            if (post('do') === 'add' && lang_known($c) && $c !== 'en') $on[] = $c;
+            if (post('do') === 'remove') $on = array_values(array_diff($on, [$c]));
+            langs_on_save($on);
+            flash(post('do') === 'add' ? e(lang_name($c)) . ' added — its words are being made below.' : e(lang_name($c)) . ' removed (its words are kept on the server).');
+            redirect('admin/settings/index.php' . (post('do') === 'add' ? '?build=' . rawurlencode($c) : '') . '#tl');
+        } elseif ($act === 'lang_default') {
+            save_setting('default_lang', isset(langs_menu()[post('default_lang')]) ? post('default_lang') : 'en');
             flash('Language saved.');
+        } elseif (!lang_known($wc) || $wc === 'en') {
+            flash('Choose a language.', 'danger');
         } else {
-            // the shop's own phrases: website text (one box per text) or the free list ("English = Tamil" per line)
-            $custom = lang_custom();
+            // the shop's own phrases: website text (one box per text) or the free list ("English = translation" per line)
+            $custom = lang_custom($wc);
             $siteKeys = site_texts();
             if ($act === 'lang_site') {
                 $en = (array) ($_POST['en'] ?? []); $ta = (array) ($_POST['ta'] ?? []);
-                $builtin = lang_file_phrases();
+                $builtin = $wc === 'ta' ? lang_file_phrases() + lang_pack('ta') : lang_pack($wc);
                 foreach ($en as $i => $k) {
                     $k = lang_key((string) $k);
                     if ($k === '' || !in_array($k, $siteKeys, true)) continue;
@@ -45,10 +63,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
             ksort($custom);
-            save_setting('lang_custom_ta', json_encode($custom, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-            flash('Tamil text saved.');
+            save_setting(lang_custom_key($wc), json_encode($custom, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+            flash(e(lang_name($wc)) . ' words saved.');
         }
-        redirect('admin/settings/index.php#tl');
+        redirect('admin/settings/index.php' . ($wc !== '' ? '?words=' . rawurlencode($wc) : '') . '#tl');
     }
     if ($act === 'company') {
         foreach (['company_name', 'company_address', 'company_phone', 'company_gstin', 'company_state', 'company_state_code',
@@ -57,7 +75,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         save_setting('invoice_layout', post('invoice_layout') === 'tally' ? 'tally' : 'modern');   // bill design
         save_setting('invoice_declaration', trim(post('invoice_declaration')));
-        save_setting('bill_lang', post('bill_lang') === 'ta' ? 'ta' : 'en');   // PDF bills in Tamil (includes/pdf_lang.php)
+        save_setting('bill_lang', lang_customer_ok((string) post('bill_lang')));   // PDF bills in the shop's language (includes/pdf_lang.php)
         save_setting('send_lang_ask', post('send_lang_ask') ? '1' : '0');      // Send → ask English / தமிழ் (includes/send_lang.php)
         if (serials_ready()) save_setting('serials_all_lines', post('serials_all_lines') ? '1' : '0');   // serial box on every product line
         save_setting('pdf_settings_ts', (string) time());   // invoice PDFs get rebuilt with the new details
@@ -139,7 +157,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         delete_company_logo();
         flash('Logo removed.');
     } elseif ($act === 'messages') {
-        foreach (['service_msg_oil', 'service_msg_battery', 'service_msg_tyre', 'service_msg_general', 'due_msg', 'due_msg_ta'] as $k) {
+        require_once APP_ROOT . '/includes/send_lang.php';
+        foreach (array_merge(['service_msg_oil', 'service_msg_battery', 'service_msg_tyre', 'service_msg_general', 'due_msg'], array_keys(lang_due_msg_keys())) as $k) {
             save_setting($k, trim(post($k)));
         }
         flash('Message templates saved.');
@@ -180,6 +199,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             q("UPDATE users SET party_scope = ? WHERE id = ?", [post('party_scope') ? 1 : 0, $id]);
             party_set_for_user($id, 'customer', (array) ($_POST['customers'] ?? []));
             party_set_for_user($id, 'supplier', (array) ($_POST['suppliers'] ?? []));
+            if (item_scope_ready()) item_scope_set($id, (bool) post('item_scope'), (array) ($_POST['items'] ?? []));   // V060: own products
             flash(post('party_scope') ? e($u2['name']) . ' now sees only ' . count(party_ids('customer', $id)) . ' customer(s) and ' . count(party_ids('supplier', $id)) . ' supplier(s).' : e($u2['name']) . ' sees all customers and suppliers.');
         }
     } elseif ($act === 'user_toggle') {
@@ -223,6 +243,8 @@ $users = all("SELECT * FROM users ORDER BY id");
 $PS = party_scope_ready();   // V047: map logins to their customers / suppliers
 $psCust = $PS ? all("SELECT id, name, phone FROM customers WHERE active = 1 ORDER BY name") : [];
 $psSup = $PS ? all("SELECT id, name FROM suppliers WHERE active = 1 ORDER BY name") : [];
+$IS = item_scope_ready();   // V060: also their own products
+$psItems = $IS ? all("SELECT id, name, part_number FROM items WHERE active = 1 ORDER BY name LIMIT 5000") : [];
 $roles = all("SELECT r.*, (SELECT COUNT(*) FROM users u WHERE u.role = r.slug) AS n FROM roles r ORDER BY r.is_system DESC, r.name");
 $roleName = array_column($roles, 'name', 'slug');
 ?>
@@ -317,13 +339,12 @@ $roleName = array_column($roles, 'name', 'slug');
           </div>
           <div class="form-text">Saved bills are re-made in the new design the next time they are opened.</div></div>
         <div class="col-md-6"><label class="form-label">Language for customers (bills, receipts, statements, WhatsApp messages)</label>
-          <select class="form-select" name="bill_lang">
-            <option value="en" <?= bill_lang() === 'en' ? 'selected' : '' ?>>English</option>
-            <option value="ta" <?= bill_lang() === 'ta' ? 'selected' : '' ?> translate="no">தமிழ் (Tamil)</option>
+          <select class="form-select" name="bill_lang" translate="no">
+            <?php foreach (langs_menu() as $lc => $ln): ?><option value="<?= e($lc) ?>" <?= bill_lang() === $lc ? 'selected' : '' ?>><?= e($ln) ?><?= $lc !== 'en' ? ' (' . e(lang_name_en($lc)) . ')' : '' ?></option><?php endforeach; ?>
           </select>
           <div class="form-check form-switch mt-2"><input type="checkbox" class="form-check-input" role="switch" name="send_lang_ask" id="sendLangAsk" <?= setting('send_lang_ask', '1') !== '0' ? 'checked' : '' ?>>
-            <label class="form-check-label" for="sendLangAsk">Ask English / தமிழ் every time I send something to a customer</label></div>
-          <div class="form-text">Saved and printed bills use this language. When sending (WhatsApp bill, receipt picture, statement, due reminder) you can pick the other one for that customer — the Billora app follows the same setting. Labels, totals and amount in words in Tamil. Customer and product names print as typed. Your own Declaration / Terms print as typed — type them in Tamil if you want.</div></div>
+            <label class="form-check-label" for="sendLangAsk">Ask the language every time I send something to a customer</label></div>
+          <div class="form-text">Saved and printed bills use this language. When sending (WhatsApp bill, receipt picture, statement, due reminder) you can pick another of your languages for that customer — the Billora app follows the same setting. Labels, totals and amount in words in that language. Customer and product names print as typed. Your own Declaration / Terms print as typed — type them in your language if you want. Add languages in Settings → Language.</div></div>
         <?php if (serials_ready()): ?>
         <div class="col-12"><div class="form-check form-switch"><input type="checkbox" class="form-check-input" role="switch" name="serials_all_lines" id="snAll" <?= serials_all_lines() ? 'checked' : '' ?>>
           <label class="form-check-label fw-semibold" for="snAll"><i class="bi bi-upc-scan"></i> Serial number box on every product line</label>
@@ -396,8 +417,10 @@ $roleName = array_column($roles, 'name', 'slug');
       <div class="mb-3"><label class="form-label">General service reminder</label><textarea class="form-control" name="service_msg_general" rows="2"><?= $s('service_msg_general') ?></textarea></div>
       </div>
       <div class="mb-3"><label class="form-label">Payment due reminder</label><textarea class="form-control" name="due_msg" rows="2"><?= $s('due_msg') ?></textarea></div>
-      <div class="mb-3"><label class="form-label" translate="no">Payment due reminder — தமிழ்</label><textarea class="form-control" name="due_msg_ta" rows="2" translate="no" placeholder="<?= e(DUE_MSG_TA) ?>"><?= $s('due_msg_ta') ?></textarea>
-        <div class="form-text">Sent when you pick தமிழ். Empty = the text shown in grey.</div></div>
+      <?php require_once APP_ROOT . '/includes/send_lang.php'; foreach (lang_due_msg_keys() as $dk => [$dl, $dph]): ?>
+      <div class="mb-3"><label class="form-label" translate="no"><?= e($dl) ?></label><textarea class="form-control" name="<?= e($dk) ?>" rows="2" translate="no" placeholder="<?= e($dph) ?>"><?= $s($dk) ?></textarea>
+        <div class="form-text">Sent when you pick this language. Empty = the text shown in grey.</div></div>
+      <?php endforeach; ?>
       <button class="btn btn-primary">Save</button>
     </div></form>
   </div>
@@ -423,55 +446,118 @@ $roleName = array_column($roles, 'name', 'slug');
   <?php endif; ?>
 <?php if (isset($tabs['tl'])):
   require_once APP_ROOT . '/includes/site.php';
-  $langCustom = lang_custom(); $langBuiltin = lang_file_phrases(); $siteTexts = site_texts();
+  $langsOn = langs_on();
+  $wc = (string) (get('words') ?: ($langsOn[0] ?? ''));          // the language whose own words are shown
+  if (!in_array($wc, $langsOn, true)) $wc = $langsOn[0] ?? '';
+  $langCustom = $wc !== '' ? lang_custom($wc) : []; $langBuiltin = $wc === 'ta' ? lang_file_phrases() + lang_pack('ta') : ($wc !== '' ? lang_pack($wc) : []);
+  $siteTexts = site_texts();
   $otherCustom = array_diff_key($langCustom, array_flip($siteTexts));
-  $siteMissing = count(array_filter($siteTexts, fn($k) => !isset($langCustom[$k]) && !isset($langBuiltin[$k]))); ?>
+  $siteMissing = count(array_filter($siteTexts, fn($k) => !isset($langCustom[$k]) && !isset($langBuiltin[$k])));
+  $buildNow = (string) get('build'); ?>
   <div class="tab-pane fade<?= $first === 'tl' ? ' show active' : '' ?>" id="tl">
+    <div class="card mb-3" style="max-width:820px"><div class="card-body">
+      <h6 class="mb-1">Your languages</h6>
+      <p class="text-muted small mb-2">The website, the admin, the Billora app and what you send to customers (bills, receipts, statements, WhatsApp) can be in any of these.
+        English is always there. A new language gets its words from the AI once (a minute or two) — you can change any word below.</p>
+      <div class="list-group mb-3" id="langList">
+        <div class="list-group-item d-flex align-items-center gap-2"><span class="fw-semibold flex-grow-1" translate="no">English</span><span class="badge bg-light text-dark border">always</span></div>
+        <?php foreach ($langsOn as $lc): $st = lang_pack_status($lc); ?>
+        <div class="list-group-item d-flex flex-wrap align-items-center gap-2" data-lang-row="<?= e($lc) ?>">
+          <span class="fw-semibold" translate="no"><?= e(lang_name($lc)) ?></span><span class="text-muted small"><?= e(lang_name_en($lc)) ?></span>
+          <span class="flex-grow-1"></span>
+          <span class="small lang-pct <?= $st['ready'] ? 'text-success' : 'text-warning' ?>"><?= $st['ready'] ? '<i class="bi bi-check-circle"></i> ready' : $st['pct'] . '% of the words' ?></span>
+          <?php if (!$st['ready']): ?><button type="button" class="btn btn-sm btn-primary" data-lang-build="<?= e($lc) ?>"><i class="bi bi-stars"></i> Make the words</button><?php endif; ?>
+          <form method="post" class="m-0" onsubmit="return confirm('Remove <?= e(addslashes(lang_name_en($lc))) ?> from your languages?')"><?= csrf_field() ?><input type="hidden" name="action" value="lang_on"><input type="hidden" name="do" value="remove"><input type="hidden" name="lang" value="<?= e($lc) ?>">
+            <button class="btn btn-sm btn-outline-danger" title="Remove"><i class="bi bi-x"></i></button></form>
+          <div class="progress w-100 d-none" style="height:6px"><div class="progress-bar" style="width:<?= $st['pct'] ?>%"></div></div>
+        </div>
+        <?php endforeach; ?>
+      </div>
+      <form method="post" class="d-flex flex-wrap gap-2 align-items-center"><?= csrf_field() ?><input type="hidden" name="action" value="lang_on"><input type="hidden" name="do" value="add">
+        <select class="form-select js-search" name="lang" style="max-width:320px" data-placeholder="Add a language…" translate="no" required>
+          <option value=""></option>
+          <?php foreach (WORLD_LANGS as $lc => [$len, $lown]): if ($lc === 'en' || in_array($lc, $langsOn, true)) continue; ?>
+          <option value="<?= e($lc) ?>"><?= e($lown) ?> — <?= e($len) ?></option>
+          <?php endforeach; ?>
+        </select>
+        <button class="btn btn-primary"><i class="bi bi-plus-lg"></i> Add language</button>
+      </form>
+    </div></div>
+
     <form method="post" class="card mb-3" style="max-width:820px"><div class="card-body">
       <?= csrf_field() ?><input type="hidden" name="action" value="lang_default">
       <h6 class="mb-1">Default language</h6>
-      <p class="text-muted small mb-2">Used for the website and the admin until a visitor picks a language with the <span translate="no">தமிழ் | EN</span> switch (each browser remembers its own choice).</p>
+      <p class="text-muted small mb-2">Used for the website, the admin and the app until someone picks a language with the language switch (each browser and each phone remembers its own choice).</p>
       <div class="d-flex flex-wrap gap-3 align-items-center">
-        <?php foreach (LANGS as $k => $label): ?>
-        <div class="form-check mb-0"><input class="form-check-input" type="radio" name="default_lang" id="dl<?= $k ?>" value="<?= $k ?>" <?= setting('default_lang', 'en') === $k ? 'checked' : '' ?>>
-          <label class="form-check-label" for="dl<?= $k ?>" translate="no"><?= e($label) ?></label></div>
+        <?php foreach (langs_menu() as $k => $label): ?>
+        <div class="form-check mb-0"><input class="form-check-input" type="radio" name="default_lang" id="dl<?= e($k) ?>" value="<?= e($k) ?>" <?= setting('default_lang', 'en') === $k ? 'checked' : '' ?>>
+          <label class="form-check-label" for="dl<?= e($k) ?>" translate="no"><?= e($label) ?></label></div>
         <?php endforeach; ?>
         <button class="btn btn-primary btn-sm">Save</button>
       </div>
     </div></form>
 
+    <?php if ($wc !== ''): ?>
+    <?php if (count($langsOn) > 1): ?>
+    <div class="mb-2 d-flex flex-wrap gap-1 align-items-center"><span class="small text-muted me-1">Change the words of:</span>
+      <?php foreach ($langsOn as $lc): ?><a class="btn btn-sm <?= $lc === $wc ? 'btn-primary' : 'btn-outline-primary' ?>" href="<?= url('admin/settings/index.php?words=' . rawurlencode($lc)) ?>#tl" translate="no"><?= e(lang_name($lc)) ?></a><?php endforeach; ?></div>
+    <?php endif; ?>
     <form method="post" class="card mb-3" style="max-width:1100px"><div class="card-body">
-      <?= csrf_field() ?><input type="hidden" name="action" value="lang_site">
-      <h6 class="mb-1">Your website's text in Tamil</h6>
-      <p class="text-muted small mb-2">Every text of your website (Admin → Website). The ready-made texts already have Tamil; texts you wrote yourself need yours —
-        until then they show in English. Empty = use the built-in Tamil / English.
-        <?php if ($siteMissing): ?><span class="badge bg-warning text-dark"><?= $siteMissing ?> without Tamil</span><?php endif; ?></p>
+      <?= csrf_field() ?><input type="hidden" name="action" value="lang_site"><input type="hidden" name="code" value="<?= e($wc) ?>">
+      <h6 class="mb-1">Your website's text in <span translate="no"><?= e(lang_name($wc)) ?></span></h6>
+      <p class="text-muted small mb-2">Every text of your website (Admin → Website). Texts you wrote yourself need your words — until then they show in English.
+        Empty = use the built-in words / English.
+        <?php if ($siteMissing): ?><span class="badge bg-warning text-dark"><?= $siteMissing ?> without <?= e(lang_name_en($wc)) ?></span><?php endif; ?></p>
       <div class="table-responsive"><table class="table table-sm align-middle mb-2">
-        <thead><tr><th style="width:45%">English</th><th translate="no">தமிழ்</th></tr></thead>
+        <thead><tr><th style="width:45%">English</th><th translate="no"><?= e(lang_name($wc)) ?></th></tr></thead>
         <tbody>
         <?php foreach ($siteTexts as $i => $k): $have = $langCustom[$k] ?? ''; $base = $langBuiltin[$k] ?? ''; ?>
           <tr<?= $have === '' && $base === '' ? ' class="table-warning"' : '' ?>>
             <td class="small" style="white-space:normal;min-width:220px" translate="no"><?= e($k) ?><input type="hidden" name="en[<?= $i ?>]" value="<?= e($k) ?>"></td>
             <td style="min-width:260px"><?php $long = mb_strlen($k) > 70; ?>
-              <<?= $long ? 'textarea rows="2"' : 'input' ?> class="form-control form-control-sm" name="ta[<?= $i ?>]" lang="ta" translate="no" placeholder="<?= e($base) ?>"<?= $long ? '>' . e($have) . '</textarea>' : ' value="' . e($have) . '">' ?>
+              <<?= $long ? 'textarea rows="2"' : 'input' ?> class="form-control form-control-sm" name="ta[<?= $i ?>]" lang="<?= e($wc) ?>" dir="<?= e(lang_dir($wc)) ?>" translate="no" placeholder="<?= e($base) ?>"<?= $long ? '>' . e($have) . '</textarea>' : ' value="' . e($have) . '">' ?>
             </td>
           </tr>
         <?php endforeach; ?>
         </tbody>
       </table></div>
-      <button class="btn btn-primary">Save website Tamil</button>
+      <button class="btn btn-primary">Save website <span translate="no"><?= e(lang_name($wc)) ?></span></button>
     </div></form>
 
     <form method="post" class="card" style="max-width:1100px"><div class="card-body">
-      <?= csrf_field() ?><input type="hidden" name="action" value="lang_custom">
-      <h6 class="mb-1">Change or add Tamil words (admin and website)</h6>
-      <p class="text-muted small mb-2">One per line: <code>English = தமிழ்</code>. The English must be the whole text exactly as it shows on the screen in English
-        (e.g. <code>Quick Bill = விரைவு பில்</code>). Your lines win over the built-in Tamil (<?= count($langBuiltin) ?> phrases in <code>lang/ta.txt</code>).
-        A line with <code>{x}</code> matches any text there: <code>Bill {no} saved. = பில் {no} சேமிக்கப்பட்டது.</code></p>
-      <textarea class="form-control font-monospace" name="phrases" rows="8" lang="ta" translate="no" placeholder="Quick Bill = விரைவு பில்"><?php foreach ($otherCustom as $k => $v) echo e($k . ' = ' . $v) . "\n"; ?></textarea>
+      <?= csrf_field() ?><input type="hidden" name="action" value="lang_custom"><input type="hidden" name="code" value="<?= e($wc) ?>">
+      <h6 class="mb-1">Change or add <span translate="no"><?= e(lang_name($wc)) ?></span> words (admin, app and website)</h6>
+      <p class="text-muted small mb-2">One per line: <code>English = <?= e(lang_name($wc)) ?></code>. The English must be the whole text exactly as it shows on the screen in English
+        (e.g. <code>Quick Bill = <?= e($langBuiltin['Quick Bill'] ?? '…') ?></code>). Your lines win over the built-in words (<?= count($langBuiltin) ?> phrases).
+        A line with <code>{x}</code> matches any text there: <code>Bill {no} saved. = …</code></p>
+      <textarea class="form-control font-monospace" name="phrases" rows="8" lang="<?= e($wc) ?>" translate="no" placeholder="Quick Bill = <?= e($langBuiltin['Quick Bill'] ?? '') ?>"><?php foreach ($otherCustom as $k => $v) echo e($k . ' = ' . $v) . "\n"; ?></textarea>
       <button class="btn btn-primary mt-2">Save words</button>
     </div></form>
+    <?php endif; ?>
   </div>
+<script>
+// "Make the words": one step at a time until the language is ready (includes/lang_world.php lang_pack_step)
+(function () {
+  const csrf = document.querySelector('#tl input[name="_csrf"], #tl input[name="csrf"]');
+  async function build(code, btn) {
+    const row = document.querySelector('[data-lang-row="' + code + '"]'); if (!row) return;
+    const bar = row.querySelector('.progress'), pct = row.querySelector('.lang-pct');
+    if (btn) btn.disabled = true; bar.classList.remove('d-none');
+    for (let tries = 0; tries < 200; tries++) {
+      const fd = new FormData(); fd.append('action', 'lang_build'); fd.append('code', code); if (csrf) fd.append(csrf.name, csrf.value);
+      let r;
+      try { r = await (await fetch(location.pathname, { method: 'POST', body: fd, credentials: 'same-origin' })).json(); }
+      catch (e) { r = { ok: false, error: 'No answer from the server' }; }
+      if (r.pct !== undefined) { bar.firstElementChild.style.width = r.pct + '%'; pct.textContent = r.ready ? 'ready' : r.pct + '% of the words'; }
+      if (r.ready) { pct.className = 'small lang-pct text-success'; pct.innerHTML = '<i class="bi bi-check-circle"></i> ready'; if (btn) btn.remove(); bar.classList.add('d-none'); return; }
+      if (!r.ok) { pct.textContent = (r.error || 'Stopped') + ' — press again'; if (btn) btn.disabled = false; return; }
+    }
+  }
+  document.querySelectorAll('[data-lang-build]').forEach(b => b.addEventListener('click', () => build(b.dataset.langBuild, b)));
+  const now = <?= json_encode($buildNow) ?>;
+  if (now) { const b = document.querySelector('[data-lang-build="' + now + '"]'); if (b) build(now, b); }
+})();
+</script>
 <?php endif; ?>
 <?php if (isset($tabs['tu'])): ?>
   <div class="tab-pane fade<?= $first === 'tu' ? ' show active' : '' ?>" id="tu">
@@ -549,9 +635,9 @@ $roleName = array_column($roles, 'name', 'slug');
                 </form>
               </div>
               <?php endif; ?>
-              <?php if ($PS && $u['role'] !== 'admin'): $myC = party_ids('customer', (int) $u['id']); $myS = party_ids('supplier', (int) $u['id']); ?>
+              <?php if ($PS && $u['role'] !== 'admin'): $myC = party_ids('customer', (int) $u['id']); $myS = party_ids('supplier', (int) $u['id']); $myI = $IS ? party_ids('item', (int) $u['id']) : []; ?>
               <button class="btn btn-sm <?= $u['party_scope'] ? 'btn-warning' : 'btn-outline-secondary' ?>" data-bs-toggle="collapse" data-bs-target="#ps<?= $u['id'] ?>" title="Customers and suppliers this login sees">
-                <i class="bi bi-people"></i> <?= $u['party_scope'] ? count($myC) . ' cust · ' . count($myS) . ' sup' : 'Sees all' ?></button>
+                <i class="bi bi-people"></i> <?= $u['party_scope'] ? count($myC) . ' cust · ' . count($myS) . ' sup' : 'Sees all' ?><?= !empty($u['item_scope']) ? ' · ' . count($myI) . ' prod' : '' ?></button>
               <form method="post" class="collapse mt-2 text-start" id="ps<?= $u['id'] ?>"><?= csrf_field() ?><input type="hidden" name="action" value="user_parties"><input type="hidden" name="id" value="<?= $u['id'] ?>">
                 <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" name="party_scope" value="1" id="psOn<?= $u['id'] ?>" <?= $u['party_scope'] ? 'checked' : '' ?>>
                   <label class="form-check-label small" for="psOn<?= $u['id'] ?>">Only their own customers &amp; suppliers <span class="text-muted">(nothing picked = sees none; what they add becomes theirs)</span></label></div>
@@ -561,6 +647,13 @@ $roleName = array_column($roles, 'name', 'slug');
                 <label class="form-label small mb-0 mt-2">Suppliers</label>
                 <select class="form-select form-select-sm js-search mb-2" name="suppliers[]" multiple data-placeholder="Pick suppliers">
                   <?php foreach ($psSup as $ps): ?><option value="<?= $ps['id'] ?>" <?= isset($myS[(int) $ps['id']]) ? 'selected' : '' ?>><?= e($ps['name']) ?></option><?php endforeach; ?></select>
+                <?php if ($IS): ?>
+                <div class="form-check form-switch mt-2"><input class="form-check-input" type="checkbox" name="item_scope" value="1" id="isOn<?= $u['id'] ?>" <?= !empty($u['item_scope']) ? 'checked' : '' ?>>
+                  <label class="form-check-label small" for="isOn<?= $u['id'] ?>">Only their own products too <span class="text-muted">(nothing picked = no products; what they add becomes theirs)</span></label></div>
+                <label class="form-label small mb-0 mt-1">Products</label>
+                <select class="form-select form-select-sm js-search mb-2" name="items[]" multiple data-placeholder="Pick products">
+                  <?php foreach ($psItems as $pi): ?><option value="<?= $pi['id'] ?>" <?= isset($myI[(int) $pi['id']]) ? 'selected' : '' ?>><?= e($pi['name']) ?> · <?= e($pi['part_number']) ?></option><?php endforeach; ?></select>
+                <?php endif; ?>
                 <button class="btn btn-sm btn-primary mt-2">Save</button>
               </form>
               <?php endif; ?>

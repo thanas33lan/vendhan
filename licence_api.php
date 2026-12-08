@@ -13,6 +13,8 @@
  *   POST action=chat_file  …, id → the file itself
  *   POST action=ai_voice   …, text, lang, page → {"ok":true,"command":{…}}  Premium licences only (includes/voice.php)
  *   POST action=chat_clear …     → {"ok":true}  the shop no longer sees the history (the provider still does)
+ *   POST action=lang_build …, code → {"ok":true,"done":n,"total":n,"ready":bool}  one step of the server's language pack (any copy)
+ *   POST action=lang_pack  …, code → {"ok":true,"d":{English: translation}}      the server's pack of that language
  *   POST action=owner_sync …, users (JSON), receipts (JSON) → {"ok":true,"messages":[…]}  the provider's messages to the
  *                          shop's users; the shop reports its app users and who received / read (includes/owner_messages.php)
  *   POST action=review     …, rating, comment, name, city, ver → {"ok":true}  "Rate Billora" from the app (approved by the owner)
@@ -70,6 +72,9 @@ try {
     if ($act === 'ai_voice') {   // Premium voice control: the sentence → a command, with the provider's AI key
         require_once __DIR__ . '/includes/voice.php';
         $json(voice_server_answer($_POST));
+    }
+    if ($act === 'lang_build' || $act === 'lang_pack') {   // language packs for copies without their own AI key (includes/lang_world.php)
+        $json($act === 'lang_build' ? lang_server_build($_POST) : lang_server_pack($_POST));
     }
     if ($act === 'chat_clear') {   // the shop clears its own history (the provider keeps it)
         $t = support_thread_of($_POST);

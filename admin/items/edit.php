@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../includes/serials.php';
 require_once __DIR__ . '/../../includes/item_photos.php';
 
 $id   = (int) get('id');
+if ($id) item_guard($id);   // V060: a login limited to its own products
 // pack sizes switched on: one form for the product and all its sizes
 if (feature_on('packs')) redirect('admin/items/product.php' . ($id ? '?id=' . $id : (get('clone') ? '?clone=' . (int) get('clone') : '')));
 need($id ? 'items.edit' : 'items.create');

@@ -5,7 +5,7 @@ require_once __DIR__ . '/../../includes/header.php';
 
 $search = trim(get('q'));
 $filter = get('filter');
-$where  = ['1=1'];
+$where  = [item_sql('id')];   // V060: a login limited to its own products sees only those
 $params = [];
 if ($search !== '') {
     $where[] = '(part_number LIKE :s1 OR name LIKE :s2 OR brand LIKE :s3 OR category LIKE :s4 OR mfr_part_no LIKE :s5 OR barcode = :s6)';
@@ -21,7 +21,7 @@ $G = feature_on('packs');
 $items = all("SELECT * FROM items WHERE " . implode(' AND ', $where) . ($G ? " ORDER BY COALESCE(NULLIF(base_name, ''), name), COALESCE(group_id, id), id LIMIT 800" : " ORDER BY " . item_last_used_sql() . " DESC, id DESC LIMIT 500"), $params);   // recently used first (latest sale / purchase / adjustment); click a column header to sort
 $priceNew = array_flip(array_map('intval', array_column(all("SELECT DISTINCT item_id FROM item_price_changes WHERE seen_at IS NULL"), 'item_id')));
 $seeCost = can('items.cost');
-$stockValue = (float) scalar("SELECT COALESCE(SUM(stock_qty * purchase_price),0) FROM items WHERE active = 1");
+$stockValue = (float) scalar("SELECT COALESCE(SUM(stock_qty * purchase_price),0) FROM items WHERE active = 1 AND " . item_sql('id'));
 $DELREQ_IDS = delreq_pending_ids('item');   // records the app asked to delete (V045)
 require_once __DIR__ . '/../../includes/item_photos.php';
 $PICS = item_main_photos($items);   // main photo of each product (thumbnail before the name)

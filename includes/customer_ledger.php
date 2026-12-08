@@ -202,9 +202,11 @@ function customer_statement_pdf_bytes(array $L): string
     $gstin = setting('company_gstin', '');
     $d = fn($x) => date('d-M-Y', strtotime($x));
     $ta = function_exists('bill_lang') && bill_lang() === 'ta';   // Tamil statement (lines with dates; the rest via pdf_lang_html)
-    $period = !$L['from'] && !$L['to'] ? ($ta ? $d(today()) . ' வரையிலான அனைத்து பரிவர்த்தனைகள்' : 'All transactions up to ' . $d(today()))
+    $bl = function_exists('bill_lang') ? bill_lang() : 'en';
+    $period = !$L['from'] && !$L['to'] ? ($ta ? $d(today()) . ' வரையிலான அனைத்து பரிவர்த்தனைகள்' : lang_doc_tr($bl, 'All transactions up to {date}', ['date' => $d(today())]))
         : ($ta ? ($L['from'] ? $d($L['from']) : 'தொடக்கம்') . ' முதல் ' . $d($L['to'] ?: today()) . ' வரை'
-               : ($L['from'] ? $d($L['from']) : 'Start') . '  to  ' . $d($L['to'] ?: today()));
+               : ($bl === 'en' ? ($L['from'] ? $d($L['from']) : 'Start') . '  to  ' . $d($L['to'] ?: today())
+                               : lang_doc_tr($bl, '{from} to {to}', ['from' => $L['from'] ? $d($L['from']) : lang_doc_tr($bl, 'Start'), 'to' => $d($L['to'] ?: today())])));
     $asOn = $d($L['to'] && $L['to'] < today() ? $L['to'] : today());
 
     ob_start(); ?>
@@ -350,6 +352,15 @@ function customer_payment_slip_text(array $sl, string $shop, string $lang = 'en'
     if ($lang === 'ta') return implode("\n", ['அன்புள்ள ' . $sl['customer'] . ',', $shop . ' — பணம் பெற்ற ரசீது ' . $sl['no'],
         date('d-M-Y', strtotime($sl['date'])) . ($sl['time'] ? ' ' . $sl['time'] : ''),
         'முந்தைய ' . $bal($sl['before'], true), 'பெற்றது: ' . $rs($sl['amount']) . ' (' . $sl['mode'] . ')', 'இப்போது ' . $bal($sl['balance'], true), 'நன்றி!']);
+    if ($lang !== 'en') {   // any other language: the same lines from the language's words (includes/lang_world.php)
+        $T = fn($en, $v = []) => lang_doc_tr($lang, $en, $v);
+        $b = fn($n) => $n > 0.5 ? $T('Balance due: {amount}', ['amount' => $rs($n)]) : ($n < -0.5 ? $T('Advance with us: {amount}', ['amount' => $rs($n)]) : $T('Account settled ✓'));
+        return implode("\n", [$T('Dear {name},', ['name' => $sl['customer']]), $T('{shop} — payment receipt {no}', ['shop' => $shop, 'no' => $sl['no']]),
+            date('d-M-Y', strtotime($sl['date'])) . ($sl['time'] ? ' ' . $sl['time'] : ''),
+            $T('Before: {balance}', ['balance' => $b($sl['before'])]),
+            $T($sl['refund'] ? 'Refunded: {amount} ({mode})' : 'Received: {amount} ({mode})', ['amount' => $rs($sl['amount']), 'mode' => $T($sl['mode'])]) . ($sl['bill_no'] ? ' ' . $T('against bill {no}', ['no' => $sl['bill_no']]) : ''),
+            $T('Now: {balance}', ['balance' => $b($sl['balance'])]), $T('Thank you!')]);
+    }
     return implode("\n", ['Dear ' . $sl['customer'] . ',', $shop . ' — payment receipt ' . $sl['no'],
         date('d-M-Y', strtotime($sl['date'])) . ($sl['time'] ? ' ' . $sl['time'] : ''),
         'Old ' . lcfirst($bal($sl['before'], false)), ($sl['refund'] ? 'Refunded: ' : 'Received: ') . $rs($sl['amount']) . ' (' . $sl['mode'] . ')' . ($sl['bill_no'] ? ' against ' . $sl['bill_no'] : ''),

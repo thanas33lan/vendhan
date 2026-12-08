@@ -46,6 +46,117 @@ const W = k => (S() && S().biz && S().biz.words && S().biz.words[k]) || { code: 
 const featOn = f => S() && S().biz ? !!(S().biz.features || {})[f] : f === 'vehicles';
 const codeWord = () => W('code').replace(/\.$/, '').toLowerCase();   // "part no", "item code", "sku"
 
+// ------------------------------------------------------------------ app 1.39: any language of the shop (screens, pictures)
+// The shop picks its languages on the website or in Settings → Languages; each phone picks the one its screens use
+// (else the shop's default). The words come from the shop (?a=lang_dict) and are kept on the phone until they change.
+// Texts are swapped on screen as they appear (same idea as the website's assets/js/lang.js); names typed by people stay.
+const L10N = { code: 'en', D: {}, P: [], dir: 'ltr' };
+const dictMem = {};
+const uiLangKey = () => 'uiLang:' + (S() ? S().base : '');
+/** The language of this phone's screens for the open shop. */
+function uiLang() {
+  const s = S(), list = (s && s.langs && s.langs.list) || [];
+  const pick = store.get(uiLangKey(), '');
+  return list.some(x => x.code === pick) ? pick : (s && s.langs && list.some(x => x.code === s.langs.def) ? s.langs.def : 'en');
+}
+function dictCompile(c) {
+  return { code: c.code, v: c.v, dir: c.dir || 'ltr', D: c.d || {},
+    P: (c.p || []).map(p => { try { return [new RegExp('^' + p[0] + '$', 'u'), p[1], p[2]]; } catch (e) { return null; } }).filter(Boolean) };
+}
+/** Words of one of the shop's languages: from memory, the phone, or the shop (when they changed). null = English / none. */
+async function getDict(code, fresh) {
+  const s = S(); if (!s || !code || code === 'en') return null;
+  const info = ((s.langs && s.langs.list) || []).find(x => x.code === code), key = 'dict:' + s.base + ':' + code;
+  if (!fresh && dictMem[key] && (!info || dictMem[key].v === info.v)) return dictMem[key];
+  let c = store.get(key, null);
+  if (fresh || !c || (info && c.v !== info.v)) {
+    try { const r = await api('lang_dict', { code }); c = { v: r.v, code: r.code, d: r.d, p: r.p, dir: r.dir }; store.set(key, c); }
+    catch (e) { if (!c) return null; }
+  }
+  return dictMem[key] = dictCompile(c);
+}
+const trKey = s => String(s).replace(/\s+/g, ' ').trim();
+function lookupIn(L, k) {
+  if (!L || !L.D) return null;
+  const D = L.D, has = x => Object.prototype.hasOwnProperty.call(D, x);
+  if (has(k)) return D[k];
+  let m = k.match(/^(.*?[^\s:*…])(\s*(?::|\*|…|\.\.\.|\s→|\s›|:\s*\*)\s*)$/);
+  if (m && has(m[1])) return D[m[1]] + m[2];
+  m = k.match(/^(\(|\[)(.+)(\)|\])$/);
+  if (m && has(m[2])) return m[1] + D[m[2]] + m[3];
+  if (k.length > 400 || !/[A-Za-z]/.test(k)) return null;
+  for (const [rx, out0, names] of L.P) {
+    const r = k.match(rx); if (!r) continue;
+    let out = out0;
+    names.forEach((n, j) => { const v = r[j + 1], t = lookupIn(L, trKey(v)); out = out.split('{' + n + '}').join(t == null ? v : t); });
+    return out;
+  }
+  return null;
+}
+/** A text in a language (keeps the spaces around it); null = no words for it. */
+function trIn(L, s) {
+  if (s == null || !L || L.code === 'en') return null;
+  s = String(s); const k = trKey(s);
+  if (!k || !/[A-Za-z]/.test(k)) return null;
+  const t = lookupIn(L, k);
+  return t == null ? null : s.match(/^\s*/)[0] + t + s.match(/\s*$/)[0];
+}
+/** A text with {names} in the screen's language, then filled: uiT('Bill {no} saved', {no}). */
+const fillV = (s, v) => { s = String(s); if (v) for (const n in v) s = s.split('{' + n + '}').join(v[n]); return s; };
+const uiT = (s, v) => fillV(trIn(L10N, s) ?? s, v);
+const L10N_SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, CODE: 1, PRE: 1, SVG: 1, NOSCRIPT: 1, CANVAS: 1 };
+const L10N_ATTRS = ['placeholder', 'title', 'aria-label', 'alt'];
+function l10nSkip(el) {
+  for (let e = el; e && e.nodeType === 1; e = e.parentNode) if (L10N_SKIP[e.nodeName.toUpperCase()] || e.getAttribute('translate') === 'no' || e.isContentEditable) return true;
+  return false;
+}
+function l10nAttrs(el) { for (const a of L10N_ATTRS) if (el.hasAttribute(a)) { const x = trIn(L10N, el.getAttribute(a)); if (x != null) el.setAttribute(a, x); } }
+function l10nWalk(root) {
+  if (L10N.code === 'en') return;
+  if (root.nodeType === 3) { if (root.parentNode && !l10nSkip(root.parentNode)) { const x = trIn(L10N, root.data); if (x != null) root.data = x; } return; }
+  if (root.nodeType !== 1 && root.nodeType !== 11) return;
+  if (root.nodeType === 1 && l10nSkip(root)) return;
+  if (root.nodeType === 1) l10nAttrs(root);
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, { acceptNode: n => n.nodeType === 1
+    ? (L10N_SKIP[n.nodeName.toUpperCase()] || n.getAttribute('translate') === 'no' ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) : NodeFilter.FILTER_ACCEPT });
+  const texts = []; let n;
+  while ((n = w.nextNode())) { if (n.nodeType === 1) l10nAttrs(n); else texts.push(n); }
+  for (const t of texts) { const x = trIn(L10N, t.data); if (x != null) t.data = x; }
+}
+let l10nBusy = false;
+const l10nObs = new MutationObserver(list => {
+  if (l10nBusy || L10N.code === 'en') return;
+  l10nBusy = true;
+  try {
+    for (const m of list) {
+      if (m.type === 'childList') m.addedNodes.forEach(l10nWalk);
+      else if (m.type === 'characterData') l10nWalk(m.target);
+      else if (m.type === 'attributes' && !l10nSkip(m.target)) l10nAttrs(m.target);
+    }
+  } finally { l10nObs.takeRecords(); l10nBusy = false; }
+});
+l10nObs.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: L10N_ATTRS });
+for (const f of ['alert', 'confirm', 'prompt']) {   // the phone's own dialogs
+  const orig = window[f].bind(window);
+  window[f] = (msg, ...rest) => orig(typeof msg === 'string' ? (trIn(L10N, msg) ?? msg.split('\n').map(l => trIn(L10N, l) ?? l).join('\n')) : msg, ...rest);
+}
+/** Puts the screens in this phone's language (at start, after signing in, switching shop or changing the language). */
+function setL10n(L) {
+  const was = L10N.code;
+  Object.assign(L10N, L || { code: 'en', D: {}, P: [], dir: 'ltr' });
+  document.documentElement.lang = L10N.code; document.documentElement.dir = L10N.dir || 'ltr';
+  if (L10N.code !== 'en') l10nWalk(document.body);
+  return was !== L10N.code;
+}
+async function applyUiLang(fresh) {
+  const code = uiLang();
+  if (code === 'en') { if (setL10n(null)) route(); return; }   // English again: draw the page again
+  const s = S(), c = s ? store.get('dict:' + s.base + ':' + code, null) : null;
+  if (c && !fresh) setL10n(dictCompile(c));                    // what the phone has, at once
+  const L = await getDict(code, fresh);
+  if (L && uiLang() === code) setL10n(L);
+}
+
 // ------------------------------------------------------------------ helpers
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const inr = (n, dp = 0) => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: dp, maximumFractionDigits: 2 });
@@ -135,6 +246,7 @@ function applyLook() {
   document.body.classList.toggle('bg-soft', L.bg === 'soft');
   document.body.style.backgroundImage = L.bg === 'illustrated' ? doodles(dark ? '#ffffff' : hex) : '';
   $('meta[name=theme-color]').content = dark ? '#111214' : '#f3f5f9';
+  applyUiLang();   // app 1.39: the screens in this phone's language for the open shop
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyLook);
 
@@ -180,11 +292,13 @@ function showLocked(d) {
   el.id = 'lockscr'; el.className = 'lockscr';
   el.innerHTML = `<div class="lockbox"><div class="lk-ico">${ic('lock', 'big')}</div><h2>${esc(S()?.shop?.name || APP_NAME)}</h2>
     <p>${esc(d.error || 'The licence is not active.')}</p>
-    <button class="btn" id="lkgo">${ic('lock')}Activate on the website</button>
+    ${d.can_key ? `<button class="btn" id="lkkey">${ic('check')}Enter licence key</button>` : ''}
+    <button class="btn ${d.can_key ? 'light' : ''}" id="lkgo" ${d.can_key ? 'style="margin-top:8px"' : ''}>${ic('lock')}Activate on the website</button>
     <button class="btn light" id="lkre" style="margin-top:8px">${ic('refresh')}I have activated · try again</button>
     ${shops.filter(x => x.token).length > 1 ? '<button class="btn light" id="lksw" style="margin-top:8px">Switch shop</button>' : ''}</div>`;
   document.body.appendChild(el);
   $('#lkgo', el).onclick = () => window.open(d.activate_url, '_system');
+  if ($('#lkkey', el)) $('#lkkey', el).onclick = licenceKeySheet;
   $('#lkre', el).onclick = () => { el.remove(); route(); };
   const sw = $('#lksw', el); if (sw) sw.onclick = () => { el.remove(); go('#/settings'); };
 }
@@ -229,7 +343,7 @@ function normaliseBase(s) {
 }
 async function refreshMe() {   // privileges / edition / name may have changed on the web
   try { const r = await api('me'); Object.assign(S(), { shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, themes: r.themes, send_lang: r.send_lang, biz: r.biz, ai: r.ai || {},
-    lock: r.lock || null, profile: r.profile || null }); saveShops(); applyLook(); applyLockPolicy(); } catch (e) { /* offline: keep */ }
+    lock: r.lock || null, profile: r.profile || null, langs: r.langs || null, settings: r.settings || null }); saveShops(); applyLook(); applyLockPolicy(); } catch (e) { /* offline: keep */ }
 }
 
 // ------------------------------------------------------------------ page frame
@@ -279,13 +393,15 @@ async function openPdf(w, id, from, to, btn, fmt, lang) {
 // ------------------------------------------------------------------ English / தமிழ் for what is sent to customers
 /** The shop's language and whether to ask (Settings → Language for customers, same as the website). */
 const sendLang = () => Object.assign({ def: 'en', ask: true, can_edit: false }, (S() && S().send_lang) || {});
-/** Asks English / தமிழ் (the shop's language first) unless asking is off, then calls cb('en' | 'ta'). */
+/** The shop's languages for customers: [[code, name]] (app 1.39: any language; older shop websites: English / தமிழ்). */
+const custLangs = () => ((sendLang().langs || [{ code: 'en', name: 'English' }, { code: 'ta', name: 'தமிழ்' }])).map(x => [x.code, x.name]);
+/** Asks the language (the shop's language first) unless asking is off or there is one only, then calls cb(code). */
 function askLang(cb) {
-  const L = sendLang();
-  if (!L.ask) return cb(L.def);
-  const order = L.def === 'ta' ? [['ta', 'தமிழ்'], ['en', 'English']] : [['en', 'English'], ['ta', 'தமிழ்']];
+  const L = sendLang(), all = custLangs();
+  if (!L.ask || all.length < 2) return cb(L.def);
+  const order = [...all.filter(x => x[0] === L.def), ...all.filter(x => x[0] !== L.def)];
   const card = sheet(`<h3>${ic('chat')}Send in which language?</h3>
-    <div class="sheet-acts">${order.map(([k, l], i) => `<button class="btn ${i ? 'light' : ''}" data-lang="${k}">${l}</button>`).join('')}</div>
+    <div class="sheet-acts">${order.map(([k, l], i) => `<button class="btn ${i ? 'light' : ''}" data-lang="${esc(k)}" translate="no">${esc(l)}</button>`).join('')}</div>
     <p class="small muted" style="text-align:center;margin:10px 0 0">Change the first choice or stop asking: Settings → Language for customers</p>`);
   card.querySelectorAll('[data-lang]').forEach(b => b.onclick = async () => { await closeSheet(); cb(b.dataset.lang); });
 }
@@ -308,7 +424,12 @@ const TA_PIC = {
   'Balance now': 'இப்போது நிலுவை', 'Advance now': 'இப்போது முன்பணம்', 'Account': 'கணக்கு', 'Settled ✓': 'முடிந்தது ✓', 'Thank you!': 'நன்றி!',
 };
 let picLang = 'en';   // language of the picture being drawn
-const tr = s => picLang === 'ta' ? (TA_PIC[s] ?? s) : s;
+let picL = null;      // app 1.39: its words (any language of the shop; Tamil also has TA_PIC)
+const tr = s => picLang === 'en' ? s : picLang === 'ta' ? (TA_PIC[s] ?? trIn(picL, s) ?? s) : (trIn(picL, s) ?? s);
+/** A picture text with {names}: trv('Up to {date}', {date}) */
+const trv = (en, v) => fillV(picLang === 'en' ? en : (trIn(picL, en) ?? en), v);
+async function setPicLang(code) { picLang = code || 'en'; picL = picLang !== 'en' ? await getDict(picLang) : null; }
+const picLocale = () => picLang === 'en' ? 'en-IN' : picLang === 'ta' ? 'ta-IN' : picLang;
 
 /** Bill or receipt PDF: the app attaches the file and opens the phone's share menu (WhatsApp, Gmail, Drive, Bluetooth…). */
 function shareBill(id, fmt, btn) { askLang(lang => shareBillIn(id, fmt, btn, lang)); }
@@ -425,7 +546,7 @@ async function receiptImageIn(id, btn, lang) {
   let r, sh, url;
   try {
     [r, sh] = await Promise.all([api('bill', { id, shop: 1 }), post('bill_share', { id, fmt: 'receipt', lang })]);
-    picLang = lang; url = await receiptPicture(r);
+    await setPicLang(lang); url = await receiptPicture(r);
   } catch (e) { toast(e.message); return busy(btn, false); }
   finally { picLang = 'en'; }
   busy(btn, false);
@@ -459,12 +580,12 @@ function stmtCut(t) {
   return { ...t, from: ev[0].date, all: false, cut: true, opening: prev.due, events: ev, sales: sum('sale'), received: sum('received') };
 }
 const stmtOneDay = t => t.from === t.to;
-const stmtUpTo = d => picLang === 'ta' ? dlong(d) + ' வரை' : 'Up to ' + dlong(d);
-const stmtPeriod = (t, today) => !t.from ? stmtUpTo(t.to) : stmtOneDay(t) ? (t.to === today ? tr('Today') : dlong(t.to)) : picLang === 'ta' ? `${dlong(t.from)} முதல் ${dlong(t.to)} வரை` : `${dlong(t.from)} to ${dlong(t.to)}`;
+const stmtUpTo = d => picLang === 'ta' ? dlong(d) + ' வரை' : trv('Up to {date}', { date: dlong(d) });
+const stmtPeriod = (t, today) => !t.from ? stmtUpTo(t.to) : stmtOneDay(t) ? (t.to === today ? tr('Today') : dlong(t.to)) : picLang === 'ta' ? `${dlong(t.from)} முதல் ${dlong(t.to)} வரை` : trv('{from} to {to}', { from: dlong(t.from), to: dlong(t.to) });
 function stmtMessage(d) {
   const t = d.tl, one = stmtOneDay(t), shop = d.shop, m = n => picMoney(n), ta = picLang === 'ta';
   const L = ta ? [`அன்புள்ள ${d.customer},`, `${shop.name} — கணக்கு விவரம் (${stmtPeriod(t, d.today)}):`, '', `${tr(t.all ? 'Opening balance' : 'Pending amount')}: ${m(t.opening)}`]
-               : [`Dear ${d.customer},`, `Account update from ${shop.name} (${stmtPeriod(t, d.today)}):`, '', `${t.all ? 'Opening balance' : 'Pending amount'}: ${m(t.opening)}`];
+               : [trv('Dear {name},', { name: d.customer }), trv('Account update from {shop} ({period}):', { shop: shop.name, period: stmtPeriod(t, d.today) }), '', `${tr(t.all ? 'Opening balance' : 'Pending amount')}: ${m(t.opening)}`];
   if (t.sales) L.push(`${tr(one && t.to === d.today ? "Today's sales" : t.all ? 'Total sales' : 'New sales')}: ${m(t.sales)}`);
   if (t.received) L.push(`${tr('Received')}: ${m(t.received)}`);
   L.push(t.balance > 0.5 ? `*${tr('Balance due')}: ${m(t.balance)}*` : t.balance < -0.5 ? `${tr('Advance with us')}: ${m(-t.balance)}` : tr('No balance due. Thank you!'));
@@ -480,7 +601,7 @@ async function statementPicture(d) {
     if (day === d.today) return tr('Today');
     const y = new Date(d.today + 'T00:00:00Z'); y.setUTCDate(y.getUTCDate() - 1);
     if (day === y.toISOString().slice(0, 10)) return tr('Yesterday');
-    return new Date(day + 'T00:00:00').toLocaleDateString(picLang === 'ta' ? 'ta-IN' : 'en-IN', { weekday: 'short' }) + ', ' + dlong(day);
+    return new Date(day + 'T00:00:00').toLocaleDateString(picLocale(), { weekday: 'short' }) + ', ' + dlong(day);
   };
   const maxH = 1400 + t.events.length * 150 + new Set(t.events.map(e => e.date)).size * 60;
   const P = painter(W, maxH), { g, font, text, fit, wrap, rrect } = P;
@@ -499,7 +620,7 @@ async function statementPicture(d) {
   font('400', 13); text(tr('Account update'), W - X, y + 54, 'right', C.mute);
   y += 70; g.fillStyle = C.line; g.fillRect(0, y, W, 1);
   y += 18; rrect(X, y, W - 2 * X, 58, 10, '#fff', C.line);
-  font('600', 18); text(t.all ? tr('Opening balance') : t.cut ? (picLang === 'ta' ? dlong(t.from) + 'க்கு முன் நிலுவை' : 'Pending before ' + dlong(t.from)) : tr('Pending amount'), X + 18, y + 36, 'left', C.ink);
+  font('600', 18); text(t.all ? tr('Opening balance') : t.cut ? (picLang === 'ta' ? dlong(t.from) + 'க்கு முன் நிலுவை' : trv('Pending before {date}', { date: dlong(t.from) })) : tr('Pending amount'), X + 18, y + 36, 'left', C.ink);
   font('800', 22); text(m(t.opening), W - X - 18, y + 37, 'right', t.opening > 0.5 ? C.red : C.green);
   y += 58;
   const bw = 400, inner = bw - 36;
@@ -526,7 +647,7 @@ async function statementPicture(d) {
   }
   y += 24; rrect(X, y, W - 2 * X, 110, 12, '#fff', C.line);
   const one = stmtOneDay(t), days = t.from ? Math.round((new Date(t.to) - new Date(t.from)) / 864e5) + 1 : 0;
-  const salesLbl = one && t.to === d.today ? tr("Today's sales") : one ? tr('Sales') : t.all ? tr('Total sales') : picLang === 'ta' ? 'விற்பனை (' + days + ' நாட்கள்)' : 'Sales (' + days + ' days)';
+  const salesLbl = one && t.to === d.today ? tr("Today's sales") : one ? tr('Sales') : t.all ? tr('Total sales') : picLang === 'ta' ? 'விற்பனை (' + days + ' நாட்கள்)' : trv('Sales ({days} days)', { days });
   font('500', 18); text(salesLbl, X + 18, y + 40, 'left', C.ink); font('700', 19); text('+ ' + m(t.sales), W - X - 18, y + 40, 'right', C.orange);
   g.fillStyle = C.line; g.fillRect(X + 18, y + 56, W - 2 * X - 36, 1);
   font('500', 18); text(tr('Received'), X + 18, y + 88, 'left', C.ink); font('700', 19); text('− ' + m(t.received), W - X - 18, y + 88, 'right', C.green);
@@ -546,7 +667,7 @@ function statementSheet(c) {
   let period = '7', seq = 0, cur = null, lang = sendLang().def;
   const card = sheet(`<h3>Due reminder</h3><p class="small muted" style="margin:-8px 0 10px">A picture of the account to share: pending, each day's sales and payments, balance due.</p>
     <div class="chips">${chipGroup('sp', [['1', 'Today'], ['3', '3 days'], ['7', '7 days'], ['30', '30 days'], ['month', 'This month'], ['last', 'Last month'], ['all', 'All'], ['custom', 'Dates…']], period)}</div>
-    <div class="chips" style="margin-top:6px">${chipGroup('sl', [['en', 'English'], ['ta', 'தமிழ்']], lang)}</div>
+    ${custLangs().length > 1 ? `<div class="chips" style="margin-top:6px" translate="no">${chipGroup('sl', custLangs(), lang)}</div>` : ''}
     <div class="dates" id="cus" hidden><label class="field"><span>From</span><input type="date" id="f1" data-nofocus="1"></label>
       <label class="field"><span>To</span><input type="date" id="f2" data-nofocus="1" max="${ymd(new Date())}"></label></div>
     <div id="pv" class="pv"><div class="spin"></div></div>
@@ -565,7 +686,7 @@ function statementSheet(c) {
     pv.innerHTML = '<div class="spin"></div>';
     try {
       const d = await api('timeline', { id: c.id, from, to });
-      picLang = lang; let url, text;
+      await setPicLang(lang); let url, text;
       try { url = await statementPicture(d); text = stmtMessage(d); } finally { picLang = 'en'; }
       if (my !== seq) return;
       cur = { url, d, from, to, text };
@@ -719,7 +840,8 @@ const routes = {};
 /** Signed in: keep the shop on this phone and open it. */
 function loginDone(base, r) {
   const entry = { base, token: r.token, shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, themes: r.themes, send_lang: r.send_lang, biz: r.biz, ai: r.ai || {},
-                  lock: r.lock || null, profile: r.profile || null };   // app 1.32 (V058): app lock set on the website, profile + ID
+                  lock: r.lock || null, profile: r.profile || null,   // app 1.32 (V058): app lock set on the website, profile + ID
+                  langs: r.langs || null, settings: r.settings || null };   // app 1.39: languages, Settings sections
   const i = shops.findIndex(s => s.base === base && s.user?.username === r.user.username);
   if (i >= 0) { shops[i] = entry; cur = i; } else { shops.push(entry); cur = shops.length - 1; }
   saveShops(); applyLook();
@@ -940,7 +1062,7 @@ routes.register = async () => {
         // the company is ready: sign in to it at once
         const base = normaliseBase(r.app_site);
         const lg = await call(base, 'login', { username: r.username, password: F.password, device: navigator.userAgent.slice(0, 100), captcha_token: r.captcha_token, captcha: r.captcha });
-        shops.push({ base, token: lg.token, shop: lg.shop, user: lg.user, edition: lg.edition, perms: lg.perms, themes: lg.themes, send_lang: lg.send_lang, biz: lg.biz });
+        shops.push({ base, token: lg.token, shop: lg.shop, user: lg.user, edition: lg.edition, perms: lg.perms, themes: lg.themes, send_lang: lg.send_lang, biz: lg.biz, langs: lg.langs || null, settings: lg.settings || null });
         cur = shops.length - 1; saveShops(); applyLook();
         setTimeout(pushRegister, 1500);
         toast(r.name + ' is ready · free trial started');
@@ -2267,11 +2389,16 @@ function payEditForm(kind, sl) {
 function custSlipSheet(sl) { askLang(lang => custSlipIn(sl, lang)); }
 async function custSlipIn(sl, lang) {
   let url;
-  try { picLang = lang; url = await custSlipPicture(sl); } catch (e) { return toast('Could not draw the receipt'); } finally { picLang = 'en'; }
+  try { await setPicLang(lang); url = await custSlipPicture(sl); } catch (e) { return toast('Could not draw the receipt'); } finally { picLang = 'en'; }
   const r2 = n => 'Rs. ' + Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const ta = lang === 'ta';
   const bal = n => n > 0.5 ? (ta ? 'நிலுவை: ' : 'balance due: ') + r2(n) : n < -0.5 ? (ta ? 'முன்பணம்: ' : 'advance with us: ') + r2(n) : (ta ? 'கணக்கு முடிந்தது ✓' : 'account settled ✓');
-  const text = ta ? `அன்புள்ள ${sl.customer},\n${sl.shop.name} — பணம் பெற்ற ரசீது ${sl.no}\n${dlong(sl.date)} ${sl.time || ''}\nமுந்தைய ${bal(sl.before)}\nபெற்றது: ${r2(sl.amount)} (${sl.mode})\nஇப்போது ${bal(sl.balance)}\nநன்றி!`
+  const L = lang !== 'en' && !ta ? await getDict(lang) : null, T = (en, v) => fillV(trIn(L, en) ?? en, v);   // app 1.39: any other language
+  const bal2 = n => n > 0.5 ? T('Balance due: {amount}', { amount: r2(n) }) : n < -0.5 ? T('Advance with us: {amount}', { amount: r2(n) }) : T('Account settled ✓');
+  const text = L ? [T('Dear {name},', { name: sl.customer }), T('{shop} — payment receipt {no}', { shop: sl.shop.name, no: sl.no }), dlong(sl.date) + ' ' + (sl.time || ''),
+      T('Before: {balance}', { balance: bal2(sl.before) }), T(sl.refund ? 'Refunded: {amount} ({mode})' : 'Received: {amount} ({mode})', { amount: r2(sl.amount), mode: T(sl.mode) }) + (sl.bill_no ? ' ' + T('against bill {no}', { no: sl.bill_no }) : ''),
+      T('Now: {balance}', { balance: bal2(sl.balance) }), T('Thank you!')].join('\n')
+    : ta ? `அன்புள்ள ${sl.customer},\n${sl.shop.name} — பணம் பெற்ற ரசீது ${sl.no}\n${dlong(sl.date)} ${sl.time || ''}\nமுந்தைய ${bal(sl.before)}\nபெற்றது: ${r2(sl.amount)} (${sl.mode})\nஇப்போது ${bal(sl.balance)}\nநன்றி!`
     : `Dear ${sl.customer},\n${sl.shop.name} — payment receipt ${sl.no}\n${dlong(sl.date)} ${sl.time || ''}\nOld ${bal(sl.before)}\n${sl.refund ? 'Refunded' : 'Received'}: ${r2(sl.amount)} (${sl.mode})${sl.bill_no ? ' against ' + sl.bill_no : ''}\nNow ${bal(sl.balance)}\nThank you!`;
   const card = sheet(`<h3>${ta ? 'பணம் பெற்ற ரசீது' : 'Payment receipt'}</h3><img class="pic" src="${url}" alt="Receipt ${esc(sl.no)}">
     <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share receipt</button></div>${payEditHtml(sl.edit)}${delHtml(sl.del, 'payment')}`);
@@ -2438,10 +2565,14 @@ const SET_SECS = {
   profile: ['My profile', 'Photo, details, ID card'],
   lock: ['App lock', 'Fingerprint and PIN'],
   look: ['Look of the app', 'Light, dark, colour, background'],
-  company: ['Company & website', 'Details printed on bills'],
+  company: ['Company & invoice', 'Details, logo, bill design, UPI'],
+  messages: ['WhatsApp messages', 'Reminder texts sent to customers'],
+  categories: ['Expense categories', 'Rent, salary, tea…'],
+  users: ['Users', 'Logins, roles, what each one sees'],
+  licence: ['Licence', 'Edition, trial, licence key'],
   shops: ['Shops on this phone', 'Switch, add or sign out'],
   printer: ['Receipt printer', 'Bluetooth 58 / 80 mm'],
-  language: ['Language for customers', 'English or தமிழ் on bills and messages'],
+  language: ['Languages', 'This phone, the shop, customers'],
   alerts: ['Notifications', 'Morning reminders, evening closing'],
   app: ['Billora app', 'Updates, rate us, version'],
 };
@@ -2461,8 +2592,9 @@ function settingsHub() {
       can('reminders.view') ? row('#/reminders', 'bell', 'orange', 'Reminders', 'Cheques, payments, to-dos') : '',
       can('expenses.view') || can('expenses.add') ? row('#/expenses', 'expense', 'rose', 'Expenses', 'Shop spending, add with a receipt photo') : '',
     ])}
-    ${group('Shop', [sec('company', 'shop', 'blue'), sec('shops', 'globe', 'green')])}
-    ${group('Printing & messages', [sec('printer', 'print', 'gray'), sec('language', 'chat', 'teal'), sec('alerts', 'bell', 'orange')])}
+    ${group('Shop', [sec('company', 'shop', 'blue'), setTab('messages') ? sec('messages', 'chat', 'green') : '', setTab('categories') ? sec('categories', 'expense', 'rose') : '',
+      setTab('users') ? sec('users', 'users', 'violet') : '', setTab('licence') ? sec('licence', 'lock', 'orange') : '', sec('shops', 'globe', 'green')])}
+    ${group('Printing & languages', [sec('printer', 'print', 'gray'), sec('language', 'globe', 'teal'), sec('alerts', 'bell', 'orange')])}
     ${group('', [sec('app', 'star', 'violet'), row('#', 'file', 'gray', 'Privacy & terms', 'How Billora keeps your data', ' id="mterms"'),
       `<button class="mrow" id="mout"><span class="mi red">${ic('logout')}</span><span class="grow"><b>Sign out</b><small>${esc(s.shop.name)}</small></span></button>`])}
     <p class="small muted" style="text-align:center;margin:14px 0 4px">Billora ${APP_VERSION}</p>`;
@@ -2478,6 +2610,11 @@ function settingsHub() {
 routes.settings = async (sec) => {   // app 1.31: More = a short menu; each row opens its own page (#/settings/<sec>)
   if (!sec || !SET_SECS[sec]) return settingsHub();
   setSec = sec;
+  // app 1.39: the website's Settings sections, each its own page (Company & invoice in full for those allowed to change it)
+  if (SET_PAGES[sec] || (sec === 'company' && setTab('company'))) {
+    const pm = frame('settings', { back: true, title: SET_SECS[sec][0], sub: SET_SECS[sec][1] });
+    return (sec === 'company' ? companyFullPage : SET_PAGES[sec])(pm);
+  }
   const main = frame('settings', { back: true, title: SET_SECS[sec][0], sub: SET_SECS[sec][1] });
   const s = S(), themed = s.themes !== false;
   main.innerHTML = `<div data-sec="profile" class="card" style="display:flex;gap:12px;align-items:center">${logoHtml(s.shop)}<div style="min-width:0"><div class="b">${esc(s.shop.name)}</div>
@@ -2505,11 +2642,6 @@ routes.settings = async (sec) => {   // app 1.31: More = a short menu; each row 
         `<button data-bg="${k}" class="${look.bg === k ? 'on' : ''}" ${themed ? '' : 'disabled'} style="${k === 'illustrated' ? 'background-image:' + doodles(ACCENTS[look.accent] || ACCENTS.blue).replace(/"/g, "'") : k === 'soft' ? 'background-image:radial-gradient(circle at 100% 0, rgba(var(--brand-rgb),.35), transparent 70%)' : ''}">${l}</button>`).join('')}</div></div>
       ${themed ? '' : `<div class="locked">${ic('lock')}Colours and backgrounds come with the Professional edition and above.</div>`}
     </div>
-    <div data-sec="language" class="card" id="lng"><h2>${ic('chat')}Language for customers</h2>
-      <p class="small muted" style="margin:0 0 8px">Bills, receipts, statements and WhatsApp messages sent to customers.</p>
-      <div class="field">${chipGroup('slDef', [['en', 'English'], ['ta', 'தமிழ்']], sendLang().def)}</div>
-      <div class="field"><span>Ask every time I send</span>${chipGroup('slAsk', [['1', 'Yes'], ['0', 'No']], sendLang().ask ? '1' : '0')}</div>
-      ${sendLang().can_edit ? '' : '<p class="small muted" style="margin:0">Only someone allowed to change company settings can change this.</p>'}</div>
     <div data-sec="alerts" class="card" id="ntf"><h2>${ic('bell')}Morning notification</h2>
       ${nativeHas('setMorningBrief') ? `<div class="field">${chipGroup('ntOn', [['1', 'On'], ['0', 'Off']], notify.on ? '1' : '0')}</div>
       <label class="field"><span>Time</span><input type="time" id="ntTime" value="${esc(notify.time)}" data-nofocus="1"></label>
@@ -2553,13 +2685,6 @@ routes.settings = async (sec) => {   // app 1.31: More = a short menu; each row 
   main.querySelectorAll('[data-web]').forEach(b => b.onclick = () => window.open(s.base + b.dataset.web, '_system'));   // the phone's browser
   wireChips(main, (k, v) => {
     if (k === 'mode') { look.mode = v; store.set('look', look); applyLook(); }
-    if (k === 'slDef' || k === 'slAsk') {
-      const L = sendLang(), def = k === 'slDef' ? v : L.def, ask = k === 'slAsk' ? v === '1' : L.ask;
-      if (!L.can_edit) { toast('Not allowed — ask the owner'); return routes.settings(sec); }
-      post('send_lang_save', { lang: def, ask: ask ? 1 : 0 })
-        .then(r => { S().send_lang = r.send_lang; saveShops(); toast(def === 'ta' ? 'தமிழ்' + (ask ? ' · asks every time' : '') : 'English' + (ask ? ' · asks every time' : '')); })
-        .catch(e => { toast(e.message); routes.settings(sec); });
-    }
     if (k === 'evOn') { evening.on = v === '1'; store.set('evening', evening); syncBrief(); if (evening.on && nativeHas('askNotify')) window.BilloraNative.askNotify(); toast(evening.on ? 'Evening summary on · ' + evening.time : 'Evening summary off'); }
     if (k === 'paper') { const w = +v; const p = printer(); if (p) store.set('printer', { ...p, width: w }); store.set('paper', { width: w }); toast(w === 48 ? '80 mm paper' : '58 mm paper'); }
     if (k === 'ntOn') { notify.on = v === '1'; store.set('notify', notify); syncBrief(); if (notify.on) window.BilloraNative.askNotify(); toast(notify.on ? 'Morning notification on · ' + notify.time : 'Morning notification off'); }
@@ -2609,6 +2734,308 @@ routes.settings = async (sec) => {   // app 1.31: More = a short menu; each row 
   };
   if (sec === 'company') companyCard();
 };
+
+// ---------- app 1.39: Settings like the website — Licence, Company & invoice, WhatsApp messages, Expense categories, Users, Languages
+const setTab = k => !!(S() && S().settings && S().settings[k]);
+/** Camera + gallery buttons for one picture (data-pic = what it is for). */
+const picBtns = (k, cap = 'environment') => `<label class="btn light sm">${ic('camera', 'sm')}Camera<input type="file" accept="image/*" capture="${cap}" hidden data-pic="${k}"></label>
+  <label class="btn light sm">${ic('image', 'sm')}Gallery<input type="file" accept="image/*" hidden data-pic="${k}"></label>`;
+const onOff = (id, on, label, help = '') => `<label class="row setrow"><span class="grow"><b>${label}</b>${help ? `<small class="muted">${help}</small>` : ''}</span><input type="checkbox" id="${id}" ${on ? 'checked' : ''}></label>`;
+
+/** Licence: edition, trial left; the admin enters a key here (also from the lock screen when the trial is over). */
+async function licencePage(main) {
+  main.innerHTML = '<div class="card"><div class="spin"></div></div>';
+  let r; try { r = (await api('licence')).licence; } catch (e) { return showError(main, e, () => licencePage(main)); }
+  const st = { server: 'Licence server — makes the keys of every other copy', active: 'Licensed' + (r.key ? ' · ' + r.key : '') + (r.since ? ' · since ' + r.since : ''),
+    demo: (r.trial ? 'Free trial' : 'Demo') + ' · ' + r.left + ' left', expired: r.trial ? 'Free trial is over' : 'Demo is over', revoked: 'Licence cancelled by your software provider', invalid: 'Licence invalid — enter the key again' }[r.status] || r.status;
+  main.innerHTML = `<div class="card lic ${r.locked ? 'bad' : ''}"><h2>${ic('lock')}${esc(r.label)} edition</h2><p class="small ${r.locked ? '' : 'muted'}" style="margin:0">${esc(st)}</p></div>
+    ${r.can_activate ? `<div class="card"><h2>${ic('check')}Enter a licence key</h2><form id="lkf">
+      <label class="field"><span>Licence key</span><input name="key" required autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="VPRO-… / VENT-… / VPRM-…" data-nofocus="1"></label>
+      <label class="row setrow"><input type="checkbox" name="agree" value="1" required><span class="grow small">I have read and agree to the <a href="#" id="lkterms">Terms &amp; Conditions</a></span></label>
+      <button class="btn" type="submit">${ic('check')}Activate</button></form>
+      <p class="small muted" style="margin:10px 0 0">The edition comes from the key. Your data stays as it is.</p></div>` : '<div class="card"><p class="small muted" style="margin:0">Only the admin can change the licence.</p></div>'}
+    ${r.status !== 'server' ? `<div class="mgroup">Editions</div>${r.editions.map(e => `<div class="card ed-card ${e.code === r.edition ? 'on' : ''}"><div class="b">${esc(e.label)}${e.code === r.edition ? ' · <span class="badge ed">yours</span>' : ''}</div>
+      <p class="small muted" style="margin:2px 0 6px">${esc(e.desc)}</p><ul class="small" style="margin:0;padding-left:18px">${e.points.map(p => `<li>${esc(p)}</li>`).join('')}</ul></div>`).join('')}` : ''}
+    <button class="btn light" id="lkweb">${ic('globe')}Open the licence page on the website</button>`;
+  $('#lkweb').onclick = () => window.open(r.web_url, '_system');
+  if ($('#lkterms')) $('#lkterms').onclick = e => { e.preventDefault(); window.open(r.terms_url, '_system'); };
+  if ($('#lkf')) $('#lkf').onsubmit = e => { e.preventDefault(); licenceActivate(e.target, () => licencePage(main)); };
+}
+async function licenceActivate(f, done) {
+  const btn = $('button[type=submit]', f); busy(btn, true, 'Checking the key…');
+  try {
+    const x = await post('licence_activate', { key: f.key.value.trim(), agree: f.agree.checked ? 1 : 0 });
+    Object.assign(S(), { edition: x.edition, perms: x.perms, themes: x.themes, settings: x.settings, ai: x.ai || {}, langs: x.langs || S().langs }); saveShops(); applyLook();
+    $('#lockscr')?.remove(); toast(x.message || 'Licence activated'); done && done();
+  } catch (err) { $('.err', f)?.remove(); f.insertAdjacentHTML('afterbegin', `<div class="err">${esc(err.message)}</div>`); busy(btn, false); }
+}
+/** From the lock screen (trial over): the key in a sheet. */
+function licenceKeySheet() {
+  const card = sheet(`<h3>${ic('lock')}Enter your licence key</h3><form>
+    <label class="field"><span>Licence key</span><input name="key" required autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="VPRO-… / VENT-… / VPRM-…"></label>
+    <label class="row setrow"><input type="checkbox" name="agree" value="1" required><span class="grow small">I agree to the Terms &amp; Conditions</span></label>
+    <button class="btn" type="submit">${ic('check')}Activate</button></form>`);
+  $('#sheet').style.zIndex = 56;   // above the lock screen
+  $('form', card).onsubmit = e => { e.preventDefault(); licenceActivate(e.target, async () => { await closeSheet(); route(); }); };
+}
+
+/** Company & invoice: everything of the website's tab. */
+async function companyFullPage(main) {
+  main.innerHTML = '<div class="card"><div class="spin"></div></div>';
+  let c; try { c = (await api('company_full')).company; } catch (e) { return showError(main, e, () => companyFullPage(main)); }
+  const f = c.fields, F = (k, l, extra = '') => `<label class="field"><span>${l}</span><input name="${k}" value="${esc(f[k])}" ${extra} data-nofocus="1"></label>`,
+    T = (k, l, rows = 2, ph = '') => `<label class="field"><span>${l}</span><textarea name="${k}" rows="${rows}" placeholder="${esc(ph)}">${esc(f[k])}</textarea></label>`;
+  const pic = (k, label, src, help) => `<div class="pic-set"><div class="b">${label}</div><div class="pic-box">${src ? `<img src="${esc(src)}" alt="">` : `<span class="small muted">None</span>`}</div>
+    <div class="btns">${picBtns(k)}${src ? `<button type="button" class="btn light sm" data-picdel="${k}">${ic('trash', 'sm')}Remove</button>` : ''}</div><p class="small muted" style="margin:4px 0 0">${help}</p></div>`;
+  main.innerHTML = `<div class="card"><h2>${ic('image')}Logo, signature, payment QR</h2>
+      ${pic('logo', 'Shop logo', c.logo, 'Printed on bills, quotations and reports.')}
+      ${pic('signature', 'Authorised signature', c.signature, 'Printed on the GST bill. A photo of the signature on white paper works.')}
+      ${pic('payqr', 'Payment QR (GPay / PhonePe / bank)', c.payqr, 'A screenshot of your QR, cut to the square code. Bills print it with the amount due.')}</div>
+    <form id="cff">
+    <div class="card"><h2>${ic('shop')}Shop details</h2>
+      ${F('company_name', 'Shop name', 'required')}${F('company_tagline', 'Tagline (under the name on the bill)')}
+      ${T('company_address', 'Address', 3)}
+      <div class="grid2">${F('company_phone', 'Phone', 'inputmode="tel"')}${F('company_gstin', 'GSTIN', 'autocapitalize="characters"')}</div>
+      ${F('company_email', 'Email', 'inputmode="email" autocapitalize="off"')}
+      <div class="grid2">${F('company_state', 'State')}${F('company_state_code', 'State code', 'inputmode="numeric"')}</div>
+      ${F('country_code', 'Country code (phone)', 'inputmode="numeric"')}</div>
+    <div class="card"><h2>${ic('sliders')}Features</h2><p class="small muted" style="margin:-4px 0 8px">Turn on what your business needs. Turning one off only hides it — nothing is removed.</p>
+      ${c.features.map(x => onOff('ft_' + x.key, x.on, esc(x.label), esc(x.help))).join('')}
+      ${c.words.map(w => `<label class="field"><span>${esc(w.label)}</span><select name="w_${w.key}">${w.choices.map(o => `<option value="${esc(o.key)}" ${o.key === w.value ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select></label>`).join('')}</div>
+    <div class="card"><h2>${ic('bill')}Bills</h2>
+      <div class="grid2">${F('invoice_prefix', 'Bill number prefix')}${F('quote_prefix', 'Quotation prefix')}</div>
+      <p class="small muted" style="margin:-6px 0 10px">GST bills: ${esc(c.prefix_example)}, /2 …</p>
+      <div class="field"><span>Bill design (GST bill PDF)</span>${chipGroup('invoice_layout', [['tally', 'Classic (Tally style)'], ['modern', 'Modern (blue)']], c.layout)}</div>
+      <label class="field"><span>Language of bills and messages to customers</span><select name="bill_lang" translate="no">${c.langs.map(l => `<option value="${esc(l.code)}" ${l.code === c.bill_lang ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
+      ${onOff('ask', c.send_lang_ask, 'Ask the language every time I send', 'Bill, receipt, statement, due reminder')}
+      ${c.serials !== null ? onOff('sn', c.serials, 'Serial number box on every product line', 'Off: only products with "Has serial numbers"') : ''}
+      ${T('invoice_declaration', 'Declaration (Classic design)', 2, 'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.')}
+      ${T('invoice_terms', 'Terms & conditions')}${T('bank_details', 'Bank details (on the bill)')}</div>
+    <div class="card"><h2>${ic('qr')}UPI scan & pay</h2>
+      ${F('upi_id', 'UPI ID', 'autocapitalize="off" placeholder="shopname@okaxis"')}${F('upi_name', 'Payee name (optional)')}
+      <p class="small muted" style="margin:0">${c.payqr ? 'Bills print your uploaded QR.' : c.upi_qr ? 'Without a QR picture, bills print a QR made from this UPI ID with the amount filled in.' : 'No QR on bills yet.'}</p>
+      ${c.upi_qr ? `<img src="${esc(c.upi_qr)}" alt="UPI QR" style="width:110px;height:110px;margin-top:8px;border-radius:8px">` : ''}</div>
+    <button class="btn" type="submit">${ic('check')}Save</button><p class="small muted">For the whole shop — the website too. Saved bills are made again with the new details.</p></form>`;
+  wireChips(main);
+  const fm = $('#cff');
+  fm.onsubmit = async e => {
+    e.preventDefault();
+    const btn = $('button[type=submit]', fm), b = {};
+    for (const [k, v] of new FormData(fm).entries()) if (!k.startsWith('w_')) b[k] = v;
+    b.features = Object.fromEntries(c.features.map(x => [x.key, $('#ft_' + x.key).checked ? 1 : 0]));
+    b.words = Object.fromEntries(c.words.map(w => [w.key, fm['w_' + w.key].value]));
+    b.send_lang_ask = $('#ask').checked ? 1 : 0;
+    if ($('#sn')) b.serials_all_lines = $('#sn').checked ? 1 : 0;
+    busy(btn, true, 'Saving…');
+    try {
+      const x = await post('company_save_full', b);
+      Object.assign(S(), { shop: x.shop, send_lang: x.send_lang }); if (x.langs) S().langs = x.langs; saveShops(); refreshMe();
+      toast(x.warn || 'Saved'); companyFullPage(main);
+    } catch (err) { toast(err.message); busy(btn, false); }
+  };
+  main.querySelectorAll('[data-pic]').forEach(inp => inp.onchange = async () => {
+    const file = inp.files[0]; inp.value = ''; if (!file) return;
+    toast('Saving the picture…');
+    try { const x = await post('company_image', { kind: inp.dataset.pic, image: await shrink(file, inp.dataset.pic === 'payqr' ? 900 : 800) }); S().shop = x.shop; saveShops(); toast('Saved'); companyFullPage(main); }
+    catch (err) { toast(err.message); }
+  });
+  main.querySelectorAll('[data-picdel]').forEach(b => b.onclick = async () => {
+    if (!confirm('Remove this picture?')) return;
+    try { const x = await post('company_image_remove', { kind: b.dataset.picdel }); S().shop = x.shop; saveShops(); toast('Removed'); companyFullPage(main); } catch (err) { toast(err.message); }
+  });
+}
+
+/** WhatsApp messages: the texts of the reminders (same as the website). */
+async function msgPage(main, saved) {
+  main.innerHTML = '<div class="card"><div class="spin"></div></div>';
+  let r; try { r = saved || await api('msg_templates'); } catch (e) { return showError(main, e, () => msgPage(main)); }
+  main.innerHTML = `<form id="mtf" class="card"><h2>${ic('chat')}WhatsApp messages</h2>
+    <p class="small muted" style="margin:-4px 0 10px">You can use: ${r.placeholders.map(p => `<code>${esc(p)}</code>`).join(' ')}</p>
+    ${r.messages.filter(m => !m.hidden).map(m => `<label class="field"><span>${esc(m.label)}</span><textarea name="${esc(m.key)}" rows="3" placeholder="${esc(m.hint)}" translate="no">${esc(m.value)}</textarea>
+      ${m.hint ? '<small class="muted">Empty = the text shown in grey.</small>' : ''}</label>`).join('')}
+    <button class="btn" type="submit">${ic('check')}Save</button></form>`;
+  $('#mtf').onsubmit = async e => {
+    e.preventDefault(); const btn = $('button[type=submit]', e.target); busy(btn, true, 'Saving…');
+    try { const x = await post('msg_templates_save', Object.fromEntries(new FormData(e.target).entries())); toast('Messages saved'); msgPage(main, x); } catch (err) { toast(err.message); busy(btn, false); }
+  };
+}
+
+/** Expense categories. */
+async function catPage(main, list) {
+  if (!list) { main.innerHTML = '<div class="card"><div class="spin"></div></div>'; try { list = (await api('exp_cats')).categories; } catch (e) { return showError(main, e, () => catPage(main)); } }
+  main.innerHTML = `<form id="ecf" class="card" style="display:flex;gap:8px;align-items:flex-end"><label class="field" style="flex:1;margin:0"><span>New category</span><input name="name" required maxlength="100" placeholder="Rent, tea, transport…"></label>
+      <button class="btn" type="submit" style="width:auto">${ic('plus')}Add</button></form>
+    <div class="list">${list.length ? list.map(c => `<div class="row"><span class="grow">${esc(c.name)}</span><button class="icon-btn" data-del="${c.id}" aria-label="Remove">${ic('trash')}</button></div>`).join('') : '<div class="empty">No categories yet.</div>'}</div>`;
+  $('#ecf').onsubmit = async e => {
+    e.preventDefault();
+    try { const x = await post('exp_cat_add', { name: e.target.name.value }); toast('Category added'); catPage(main, x.categories); } catch (err) { toast(err.message); }
+  };
+  main.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    if (!confirm('Remove this category?')) return;
+    try { const x = await post('exp_cat_del', { id: +b.dataset.del }); toast('Removed'); catPage(main, x.categories); } catch (err) { toast(err.message); }
+  });
+}
+
+/** Users: add, edit, role, on / off, password, app lock, photo, their customers & suppliers. What a role may do: on the website. */
+async function usersPage(main, data) {
+  if (!data) { main.innerHTML = '<div class="card"><div class="spin"></div></div>'; try { data = await api('users'); } catch (e) { return showError(main, e, () => usersPage(main)); } }
+  const D = data;
+  main.innerHTML = `${D.roles_web ? `<button class="card mrow-card" id="rolesweb">${ic('lock')}<span class="grow"><b>Roles & privileges</b><small>What each role may open and do — opens on the website</small></span><span class="chev">›</span></button>`
+      : `<div class="card"><p class="small muted" style="margin:0">Your edition uses the built-in Admin and Staff roles${D.limit ? ' and up to ' + D.limit + ' logins' : ''}. Choosing what each role may do comes with the Enterprise edition.</p></div>`}
+    <div class="btns">${D.can_add ? `<button class="btn" id="uadd">${ic('plus')}Add login</button>` : `<div class="err">Your edition allows ${D.limit} logins. <a href="#/settings/licence">Upgrade</a></div>`}</div>
+    <div class="list">${D.users.map(u => `<button class="row" data-u="${u.id}"><span class="pf-av sm">${u.photo ? `<img src="${esc(u.photo)}" alt="">` : `<span>${esc((u.name || '?').trim().charAt(0).toUpperCase())}</span>`}</span>
+      <span class="grow"><div class="t">${esc(u.name)}${u.me ? ' · you' : ''}</div><div class="d">${esc(u.username)}${u.email ? ' · ' + esc(u.email) : ''} · ${esc(u.role_name)}${u.active ? '' : ' · <b class="bad">off</b>'}${u.scope ? ' · own customers only' : ''}</div></span><span class="chev">›</span></button>`).join('')}</div>`;
+  if ($('#rolesweb')) $('#rolesweb').onclick = () => window.open(D.roles_web, '_system');
+  if ($('#uadd')) $('#uadd').onclick = () => userSheet(null, D, main);
+  main.querySelectorAll('[data-u]').forEach(b => b.onclick = () => userSheet(D.users.find(u => u.id === +b.dataset.u), D, main));
+}
+function userSheet(u, D, main) {
+  const roleSel = `<label class="field"><span>Role</span><select name="role" ${u && u.me ? 'disabled' : ''}>${D.roles.map(r => `<option value="${esc(r.slug)}" ${(u ? u.role : 'staff') === r.slug ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
+    ${u && u.me ? '<small class="muted">You cannot change your own role.</small>' : ''}</label>`;
+  const card = sheet(`<h3>${ic('users')}${u ? esc(u.name) : 'New login'}</h3><form>
+    <label class="field"><span>Full name</span><input name="name" maxlength="100" value="${esc(u ? u.name : '')}" data-nofocus="1"></label>
+    ${u ? `<p class="small muted" style="margin:-4px 0 10px">Username: <b>${esc(u.username)}</b></p>` : `<label class="field"><span>Username</span><input name="username" required minlength="3" autocapitalize="off" autocomplete="off"></label>
+      <label class="field"><span>Password</span><input name="password" required minlength="4" autocomplete="new-password"></label>`}
+    ${D.email ? `<label class="field"><span>Email (optional — sign in with it, also in the app)</span><input name="email" type="email" inputmode="email" autocapitalize="off" value="${esc(u ? u.email : '')}"></label>` : ''}
+    ${roleSel}
+    <button class="btn" type="submit">${ic('check')}${u ? 'Save' : 'Create login'}</button></form>
+    ${u ? `<div class="sheet-acts" style="flex-wrap:wrap">
+      ${u.me ? '' : `<button class="btn light" id="utog">${u.active ? 'Switch off' : 'Switch on'}</button>`}
+      <button class="btn light" id="upw">${ic('lock')}New password</button>
+      ${u.role !== 'admin' ? `<button class="btn light" id="uscope">${ic('users')}Customers & suppliers</button>` : ''}
+      ${u.lock ? `<button class="btn light" id="ulock">${ic('finger')}App lock</button>` : ''}
+      ${picBtns('u', 'user')}${u.photo ? `<button class="btn light" id="uphdel">${ic('trash')}Photo</button>` : ''}</div>` : ''}`);
+  const done = (x, msg) => { toast(x.message || msg || 'Saved'); usersPage(main, x); };
+  $('form', card).onsubmit = async e => {
+    e.preventDefault(); const btn = $('button[type=submit]', e.target), b = Object.fromEntries(new FormData(e.target).entries());
+    if (u) b.id = u.id;
+    busy(btn, true, 'Saving…');
+    try { const x = await post('user_save', b); await closeSheet(); done(x); if (!u) { const nu = x.users.find(z => z.username === b.username); if (nu && nu.role !== 'admin' && confirm('Limit ' + (nu.name || nu.username) + ' to their own customers, suppliers and products?')) userScopeSheet(nu, main); } }
+    catch (err) { $('.err', card)?.remove(); $('form', card).insertAdjacentHTML('afterbegin', `<div class="err">${esc(err.message)}</div>`); busy(btn, false); }
+  };
+  if (!u) return;
+  if ($('#utog', card)) $('#utog', card).onclick = async () => { if (!confirm((u.active ? 'Switch off' : 'Switch on') + ' ' + u.name + '?')) return; try { const x = await post('user_toggle', { id: u.id }); await closeSheet(); done(x); } catch (err) { toast(err.message); } };
+  $('#upw', card).onclick = async () => {
+    const pw = prompt('New password for ' + u.name + ' (at least 4 characters):'); if (!pw) return;
+    try { const x = await post('user_pw', { id: u.id, password: pw }); await closeSheet(); done(x); } catch (err) { toast(err.message); }
+  };
+  if ($('#uscope', card)) $('#uscope', card).onclick = async () => { await closeSheet(); userScopeSheet(u, main); };
+  if ($('#ulock', card)) $('#ulock', card).onclick = async () => {
+    await closeSheet();
+    const c2 = sheet(`<h3>${ic('finger')}App lock · ${esc(u.name)}</h3>
+      ${onOff('lkreq', u.lock.required, 'App lock required', 'Off = they may switch it off in the app')}
+      ${onOff('lkbio2', u.lock.bio, 'May unlock with fingerprint', 'Off = PIN only')}
+      <div class="sheet-acts"><button class="btn" id="lksave">${ic('check')}Save</button><button class="btn light" id="lkreset">Reset PIN</button></div>
+      ${u.lock.reset ? `<p class="small muted">Last reset ${esc(u.lock.reset)}</p>` : ''}`);
+    $('#lksave', c2).onclick = async () => { try { const x = await post('user_lock', { id: u.id, required: $('#lkreq', c2).checked ? 1 : 0, bio: $('#lkbio2', c2).checked ? 1 : 0 }); await closeSheet(); done(x); } catch (err) { toast(err.message); } };
+    $('#lkreset', c2).onclick = async () => { if (!confirm('Reset the app PIN of ' + u.name + '? Their phones ask for the password and a new PIN.')) return; try { const x = await post('user_lock', { id: u.id, reset: 1 }); await closeSheet(); done(x); } catch (err) { toast(err.message); } };
+  };
+  card.querySelectorAll('[data-pic]').forEach(inp => inp.onchange = async () => {
+    const f = inp.files[0]; inp.value = ''; if (!f) return;
+    let photo; try { photo = await squarePhoto(f, 512); } catch (e) { return toast('This photo could not be read'); }
+    try { const x = await post('user_photo', { id: u.id, photo }); await closeSheet(); done(x, 'Photo saved'); } catch (err) { toast(err.message); }
+  });
+  if ($('#uphdel', card)) $('#uphdel', card).onclick = async () => { if (!confirm('Remove the photo?')) return; try { const x = await post('user_photo', { id: u.id, remove: 1 }); await closeSheet(); done(x); } catch (err) { toast(err.message); } };
+}
+/** The customers, suppliers and products a login sees (V047 + V060): only them, and what it adds itself. */
+async function userScopeSheet(u, main) {
+  let r; try { r = await api('user_scope', { id: u.id }); } catch (e) { return toast(e.message); }
+  const groups = r.kinds.map(k => `<div class="mgroup">${esc(k.label)} · <span id="cnt_${k.type}">${k.items.filter(x => x.sel).length}</span> picked</div>
+    <input type="search" class="scope-find" data-find="${k.type}" placeholder="Search ${esc(k.label.toLowerCase())}…">
+    <div class="list scope-list" data-list="${k.type}">${k.items.map(x => `<label class="row" data-n="${esc((x.name + ' ' + (x.sub || '')).toLowerCase())}"><input type="checkbox" value="${x.id}" ${x.sel ? 'checked' : ''}>
+      <span class="grow"><div class="t">${esc(x.name)}</div>${x.sub ? `<div class="d">${esc(x.sub)}</div>` : ''}</span></label>`).join('') || '<div class="empty">None yet.</div>'}</div>`).join('');
+  const card = sheet(`<h3>${ic('users')}What ${esc(u.name)} sees</h3>
+    ${onOff('scon', r.on, 'Only their own', 'Nothing picked = sees none. What they add becomes theirs.')}
+    <div id="scbody" ${r.on ? '' : 'hidden'}>${groups}</div>
+    <div class="sheet-acts"><button class="btn" id="scsave">${ic('check')}Save</button></div>`);
+  $('#scon', card).onchange = e => { $('#scbody', card).hidden = !e.target.checked; };
+  card.querySelectorAll('[data-find]').forEach(inp => inp.oninput = () => {
+    const q = inp.value.trim().toLowerCase();
+    card.querySelectorAll(`[data-list="${inp.dataset.find}"] .row`).forEach(row => { row.hidden = q && !row.dataset.n.includes(q); });
+  });
+  card.querySelectorAll('.scope-list input').forEach(cb => cb.onchange = () => { const t = cb.closest('[data-list]').dataset.list; $('#cnt_' + t, card).textContent = card.querySelectorAll(`[data-list="${t}"] input:checked`).length; });
+  $('#scsave', card).onclick = async () => {
+    const b = { id: u.id, on: $('#scon', card).checked ? 1 : 0 };
+    for (const k of r.kinds) b[k.type] = [...card.querySelectorAll(`[data-list="${k.type}"] input:checked`)].map(x => +x.value);
+    try { const x = await post('user_scope_save', b); await closeSheet(); toast(x.message || 'Saved'); usersPage(main, x); } catch (err) { toast(err.message); }
+  };
+}
+
+/** Languages: this phone's screens, the shop's languages (made by the AI), the language for customers, own words. */
+async function langPage(main) {
+  main.innerHTML = '<div class="card"><div class="spin"></div></div>';
+  let r; try { r = await api('lang_info'); } catch (e) { return showError(main, e, () => langPage(main)); }
+  const s = S(), list = (s.langs && s.langs.list) || [{ code: 'en', name: 'English' }], me = uiLang(), L = sendLang();
+  const name = c => (list.find(x => x.code === c) || r.all.find(x => x.code === c) || { name: c }).name;
+  main.innerHTML = `<div class="card"><h2>${ic('globe')}This phone's language</h2><p class="small muted" style="margin:-4px 0 8px">The screens of Billora on this phone.</p>
+      <div class="chips" translate="no">${list.map(x => `<button class="chip ${x.code === me ? 'on' : ''}" data-ui="${esc(x.code)}">${esc(x.name)}</button>`).join('')}</div></div>
+    <div class="card"><h2>${ic('chat')}Language for customers</h2><p class="small muted" style="margin:-4px 0 8px">Bills, receipts, statements and WhatsApp messages.</p>
+      <div class="field" translate="no">${chipGroup('slDef', custLangs(), L.def)}</div>
+      <div class="field"><span>Ask every time I send</span>${chipGroup('slAsk', [['1', 'Yes'], ['0', 'No']], L.ask ? '1' : '0')}</div>
+      ${L.can_edit ? '' : '<p class="small muted" style="margin:0">Only someone allowed to change company settings can change this.</p>'}</div>
+    ${r.can_edit ? `<div class="card"><h2>${ic('globe')}The shop's languages</h2>
+      <p class="small muted" style="margin:-4px 0 8px">For the website, the admin, the app and customers. English is always there. A new language gets its words from the AI once (a minute or two).</p>
+      <div class="list" style="box-shadow:none;margin:0 0 10px">${r.all.filter(x => x.on).map(x => `<div class="row" data-lrow="${esc(x.code)}"><span class="grow"><div class="t" translate="no">${esc(x.name)}</div>
+        <div class="d"><span class="lpct">${x.ready ? '✓ ready' : x.pct + '% of the words'}</span>${x.code === r.default_lang ? ' · default' : ''}</div><div class="lbar" hidden><i style="width:${x.pct}%"></i></div></span>
+        ${x.ready ? '' : `<button class="btn sm" data-build="${esc(x.code)}" style="width:auto">${ic('spark', 'sm')}Make words</button>`}
+        <button class="icon-btn" data-words="${esc(x.code)}" aria-label="Own words">${ic('edit')}</button><button class="icon-btn" data-off="${esc(x.code)}" aria-label="Remove">${ic('trash')}</button></div>`).join('') || '<div class="empty">English only.</div>'}</div>
+      <label class="field"><span>Add a language</span><select id="laddsel" translate="no"><option value="">Choose…</option>${r.all.filter(x => !x.on).map(x => `<option value="${esc(x.code)}">${esc(x.name)} — ${esc(x.en)}</option>`).join('')}</select></label>
+      <label class="field"><span>Default language (website, admin, new phones)</span><select id="ldef" translate="no"><option value="en">English</option>${r.all.filter(x => x.on).map(x => `<option value="${esc(x.code)}" ${x.code === r.default_lang ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+      ${r.ai ? '' : '<p class="small muted">Making the words needs the AI — ask your software provider.</p>'}</div>` : ''}`;
+  main.querySelectorAll('[data-ui]').forEach(b => b.onclick = async () => {
+    store.set(uiLangKey(), b.dataset.ui); toast(name(b.dataset.ui)); await applyUiLang(true); langPage(main);
+  });
+  wireChips(main, (k, v) => {
+    if (k !== 'slDef' && k !== 'slAsk') return;
+    const def = k === 'slDef' ? v : L.def, ask = k === 'slAsk' ? v === '1' : L.ask;
+    if (!L.can_edit) { toast('Not allowed — ask the owner'); return langPage(main); }
+    post('send_lang_save', { lang: def, ask: ask ? 1 : 0 }).then(x => { S().send_lang = Object.assign({}, S().send_lang, x.send_lang); saveShops(); toast(name(def) + (ask ? ' · asks every time' : '')); })
+      .catch(e => { toast(e.message); langPage(main); });
+  });
+  const setLangs = async (langs, def) => {
+    const x = await post('lang_set', { langs, default_lang: def });
+    Object.assign(S(), { langs: x.langs, send_lang: x.send_lang }); saveShops(); return x;
+  };
+  const on = r.all.filter(x => x.on).map(x => x.code);
+  if ($('#laddsel')) $('#laddsel').onchange = async e => {
+    const c = e.target.value; if (!c) return;
+    try { await setLangs([...on, c]); await langPage(main); build(c); } catch (err) { toast(err.message); }
+  };
+  if ($('#ldef')) $('#ldef').onchange = async e => { try { await setLangs(on, e.target.value); toast('Default: ' + name(e.target.value)); langPage(main); } catch (err) { toast(err.message); } };
+  main.querySelectorAll('[data-off]').forEach(b => b.onclick = async () => {
+    if (!confirm('Remove ' + name(b.dataset.off) + ' from the shop\'s languages?')) return;
+    try { await setLangs(on.filter(c => c !== b.dataset.off)); applyUiLang(); langPage(main); } catch (err) { toast(err.message); }
+  });
+  main.querySelectorAll('[data-build]').forEach(b => b.onclick = () => build(b.dataset.build));
+  main.querySelectorAll('[data-words]').forEach(b => b.onclick = () => wordsSheet(b.dataset.words, name(b.dataset.words)));
+  /** Make a language's words, a batch at a time, with a bar. */
+  async function build(code) {
+    const row = main.querySelector(`[data-lrow="${code}"]`); if (!row) return;
+    const btn = $('[data-build]', row), bar = $('.lbar', row), pct = $('.lpct', row);
+    if (btn) busy(btn, true, 'Working…'); bar.hidden = false;
+    for (let i = 0; i < 300; i++) {
+      let x;
+      try { x = await post('lang_build', { code }); } catch (e) { x = { ok: false, error: e.message }; }
+      const st = x.status || {};
+      if (st.pct !== undefined) { $('i', bar).style.width = st.pct + '%'; pct.textContent = st.ready ? '✓ ready' : st.pct + '% of the words'; }
+      if (st.ready) { if (btn) btn.remove(); bar.hidden = true; toast(name(code) + ' is ready'); await refreshMe(); if (uiLang() === code) applyUiLang(true); return; }
+      if (x.ok === false) { toast(x.error || 'Stopped — press again'); if (btn) busy(btn, false); return; }
+    }
+  }
+}
+/** The shop's own words of a language ("English = word" per line): they win over the AI's. */
+async function wordsSheet(code, name) {
+  let r; try { r = await api('lang_words', { code }); } catch (e) { return toast(e.message); }
+  const card = sheet(`<h3>${ic('edit')}Own words · <span translate="no">${esc(name)}</span></h3>
+    <p class="small muted" style="margin:-6px 0 8px">One per line: <code>English = ${esc(name)}</code> — the English exactly as it shows on the screen. Yours win over the AI's words.</p>
+    <form><textarea name="text" rows="10" translate="no" style="width:100%;font-family:monospace" placeholder="Quick Bill = …">${esc(r.text)}</textarea>
+    <button class="btn" type="submit">${ic('check')}Save</button></form>`);
+  $('form', card).onsubmit = async e => {
+    e.preventDefault();
+    try { await post('lang_words_save', { code, text: e.target.text.value }); await closeSheet(); toast('Words saved'); await refreshMe(); applyUiLang(true); } catch (err) { toast(err.message); }
+  };
+}
+const SET_PAGES = { licence: licencePage, messages: msgPage, categories: catPage, users: usersPage, language: langPage };
 
 async function companyCard() {
   const box = $('#co');

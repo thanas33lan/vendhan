@@ -11,6 +11,9 @@
  *   party_sql('customer', 'c.id')       SQL condition for a list ('1=1' when not limited)
  *   party_guard('customer', $id)        detail page: not this login's party → "not found" page / JSON error
  *   party_map_new('customer', $id)      after adding a party: map it to the limited login that added it
+ *
+ * Products (V060): users.item_scope = 1 → the login sees only the products mapped to it (party_type 'item') and the ones
+ * it adds itself. item_scoped(), item_sql('i.id'), item_guard($id); party_map_new('item', $id) after adding a product.
  */
 
 function party_scope_ready(): bool
@@ -80,11 +83,11 @@ function party_guard_shop_wide(): void
     error_page(403, 'Not for your login', 'This page shows the whole shop\'s figures. Your login sees only your own customers and suppliers.', function_exists('error_links') ? error_links(false) : [], 'lock');
 }
 
-/** A limited login added a customer / supplier: it is theirs. */
+/** A limited login added a customer / supplier / product: it is theirs. */
 function party_map_new(string $type, int $id, ?array $u = null): void
 {
     $u = $u ?? current_user();
-    if (!$u || !party_scoped($u)) return;
+    if (!$u || !($type === 'item' ? item_scoped($u) : party_scoped($u))) return;
     q("INSERT IGNORE INTO user_parties (user_id, party_type, party_id) VALUES (?, ?, ?)", [(int) $u['id'], $type, $id]);
     party_ids_reset();
 }
@@ -147,4 +150,51 @@ function party_guard_purchase(?array $p): void
     if (!$p || !party_scoped()) return;
     if ((int) ($p['created_by'] ?? 0) === (int) current_user()['id'] || party_allowed('supplier', (int) $p['supplier_id'])) return;
     error_page(404, 'Purchase not found', 'This purchase is not from one of your suppliers.', function_exists('error_links') ? error_links(false) : [], 'search');
+}
+
+// ---------------------------------------------------------------- products (V060)
+
+/** V060 applied (users.item_scope, party_type 'item')? */
+function item_scope_ready(): bool
+{
+    static $ok = [];
+    $k = function_exists('tenant_prefix') ? tenant_prefix() : '';
+    if (!isset($ok[$k])) { try { scalar("SELECT item_scope FROM users LIMIT 1"); $ok[$k] = party_scope_ready(); } catch (PDOException $e) { $ok[$k] = false; } }
+    return $ok[$k];
+}
+
+/** Is this login limited to its own products? The owner (admin) never is. */
+function item_scoped(?array $u = null): bool
+{
+    $u = $u ?? (function_exists('current_user') ? current_user() : null);
+    return $u && !empty($u['item_scope']) && $u['role'] !== 'admin' && item_scope_ready();
+}
+
+/** SQL condition limiting a product id column ('1=1' when not limited, '0=1' when nothing is mapped). */
+function item_sql(string $col): string
+{
+    if (!item_scoped()) return '1=1';
+    $ids = array_keys(party_ids('item'));
+    return $ids ? $col . ' IN (' . implode(',', array_map('intval', $ids)) . ')' : '0=1';
+}
+
+function item_allowed(?int $id): bool
+{
+    if (!item_scoped()) return true;
+    return $id !== null && $id > 0 && isset(party_ids('item')[$id]);
+}
+
+/** One product page / API call: stop when this login may not see it. */
+function item_guard(?int $id): void
+{
+    if (item_allowed($id)) return;
+    error_page(404, 'Product not found', 'This product is not one of yours. Ask the owner to map it to your login.', function_exists('error_links') ? error_links(false) : [], 'search');
+}
+
+/** Limit a login to its own products (on / off) and set them. */
+function item_scope_set(int $userId, bool $on, ?array $ids = null): void
+{
+    if (!item_scope_ready()) return;
+    q("UPDATE users SET item_scope = ? WHERE id = ?", [$on ? 1 : 0, $userId]);
+    if ($ids !== null) party_set_for_user($userId, 'item', $ids);
 }

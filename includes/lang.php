@@ -15,7 +15,8 @@
  * PDFs (bills, statements) stay English: they are legal / accounts documents.
  */
 
-const LANGS = ['en' => 'English', 'ta' => 'தமிழ்'];
+// 2026-12-08: any language of WORLD_LANGS (includes/lang_world.php), not only English / Tamil. The shop picks its languages
+// (Settings → Language); Tamil keeps its hand-written lang/ta.txt, every language gets an AI-made pack (lang/packs/<code>.json).
 const LANG_COOKIE = 'vlang';
 
 /** Current language: the visitor's choice (cookie), else the shop default (Settings), else English. */
@@ -23,12 +24,16 @@ function lang(): string
 {
     static $l = null;
     if ($l !== null) return $l;
-    $c = $_COOKIE[LANG_COOKIE] ?? '';
-    if (isset(LANGS[$c])) return $l = $c;
+    $menu = langs_menu();
+    $c = (string) ($_COOKIE[LANG_COOKIE] ?? '');
+    if (isset($menu[$c])) return $l = $c;
     $d = '';
     try { $d = function_exists('setting') ? (string) setting('default_lang', 'en') : ''; } catch (Throwable $e) {}
-    return $l = isset(LANGS[$d]) ? $d : 'en';
+    return $l = isset($menu[$d]) ? $d : 'en';
 }
+
+/** Is the page in English (nothing to translate)? */
+function lang_is_en(): bool { return lang() === 'en'; }
 
 function is_tamil(): bool
 {
@@ -41,11 +46,15 @@ function lang_key(string $s): string
     return trim(preg_replace('/\s+/u', ' ', $s));
 }
 
-/** The shop's own phrases (Settings → Language), English => Tamil. */
-function lang_custom(): array
+/** Setting that holds the shop's own words of a language (Tamil: lang_custom_ta, as before). */
+function lang_custom_key(string $code): string { return 'lang_custom_' . str_replace('-', '_', $code); }
+
+/** The shop's own phrases (Settings → Language), English => the language (default: the page's language, else Tamil). */
+function lang_custom(?string $code = null): array
 {
+    $code ??= lang_is_en() ? 'ta' : lang();
     try {
-        $c = json_decode((string) setting('lang_custom_ta', ''), true);
+        $c = json_decode((string) setting(lang_custom_key($code), ''), true);
     } catch (Throwable $e) { $c = null; }
     return is_array($c) ? $c : [];
 }
@@ -66,14 +75,19 @@ function lang_file_phrases(): array
 }
 
 /**
- * ['d' => exact phrases, 'p' => [[regex, tamil template, [names]], ...]] for Tamil, cached per request.
+ * ['d' => exact phrases, 'p' => [[regex, template, [names]], ...]] for a language (default: the page's), cached per request.
+ * Words: the AI pack, then (Tamil) lang/ta.txt over it, then the shop's own words over all.
  */
-function lang_dict(): array
+function lang_dict(?string $code = null): array
 {
-    static $D = null;
-    if ($D !== null) return $D;
-    $all = lang_file_phrases();
-    foreach (lang_custom() as $k => $v) if (trim((string) $v) !== '') $all[lang_key((string) $k)] = trim((string) $v);
+    $cache = &$GLOBALS['__lang_dict'];   // per request; emptied when a pack is saved
+    $code ??= lang();
+    $ck = (function_exists('tenant') ? tenant() : '') . '|' . $code;
+    if (isset($cache[$ck])) return $cache[$ck];
+    $all = [];
+    foreach (lang_pack($code) as $k => $v) if (is_string($v) && $v !== '' && $v !== $k) $all[$k] = $v;
+    if ($code === 'ta') $all = lang_file_phrases() + $all;
+    foreach (lang_custom($code) as $k => $v) if (trim((string) $v) !== '') $all[lang_key((string) $k)] = trim((string) $v);
     $d = []; $p = [];
     foreach ($all as $k => $v) {
         if ($k === '' || $v === '') continue;
@@ -91,13 +105,20 @@ function lang_dict(): array
     }
     // longer patterns first so "Bill {no} saved and printed." wins over "Bill {no} saved{x}"
     usort($p, fn($a, $b) => strlen($b[0]) <=> strlen($a[0]));
-    return $D = ['d' => $d, 'p' => $p];
+    return $cache[$ck] = ['d' => $d, 'p' => $p];
 }
 
-/** Look up one phrase (already trimmed). Null when there is no translation. */
+/** Look up one phrase (already trimmed) in the page's language. Null when there is no translation. */
 function lang_lookup(string $k): ?string
 {
-    $D = lang_dict();
+    return lang_is_en() ? null : lang_lookup_in(lang(), $k);
+}
+
+/** Look up one phrase in a given language. */
+function lang_lookup_in(string $code, string $k): ?string
+{
+    if ($code === 'en') return null;
+    $D = lang_dict($code);
     if (isset($D['d'][$k])) return $D['d'][$k];
     // "Name:" / "Name *" / "Name…" / "(optional)" — translate the words, keep the punctuation
     if (preg_match('/^(.*?[^\s:*…])(\s*(?::|\*|…|\.\.\.|\s→|\s›|:\s*\*)\s*)$/u', $k, $m) && isset($D['d'][$m[1]])) return $D['d'][$m[1]] . $m[2];
@@ -106,7 +127,7 @@ function lang_lookup(string $k): ?string
     foreach ($D['p'] as [$rx, $ta, $names, ]) {
         if (!preg_match($rx, $k, $m)) continue;
         $rep = [];
-        foreach ($names as $i => $n) { $v = $m[$i + 1]; $rep['{' . $n . '}'] = lang_lookup(lang_key($v)) ?? $v; }
+        foreach ($names as $i => $n) { $v = $m[$i + 1]; $rep['{' . $n . '}'] = lang_lookup_in($code, lang_key($v)) ?? $v; }
         return strtr($ta, $rep);
     }
     return null;
@@ -119,7 +140,7 @@ function lang_lookup(string $k): ?string
 function __(string $s, array $vars = []): string
 {
     $out = $s;
-    if (is_tamil()) {
+    if (!lang_is_en()) {
         $k = lang_key($s);
         $t = $k === '' ? null : lang_lookup($k);
         if ($t !== null) $out = $t;
@@ -179,7 +200,7 @@ function lang_walk($node): void
  */
 function lang_output(string $buf, int $phase = PHP_OUTPUT_HANDLER_FINAL): string
 {
-    if (!is_tamil() || $buf === '' || !($phase & PHP_OUTPUT_HANDLER_FINAL)) return $buf;
+    if (lang_is_en() || $buf === '' || !($phase & PHP_OUTPUT_HANDLER_FINAL)) return $buf;
     foreach (headers_list() as $h) {
         if (stripos($h, 'content-type:') === 0 && stripos($h, 'text/html') === false) return $buf;
         if (stripos($h, 'location:') === 0) return $buf;
@@ -188,7 +209,7 @@ function lang_output(string $buf, int $phase = PHP_OUTPUT_HANDLER_FINAL): string
     try {
         $doc = Dom\HTMLDocument::createFromString($buf, LIBXML_NOERROR, 'UTF-8');
         $html = $doc->documentElement;
-        if ($html) $html->setAttribute('lang', 'ta');
+        if ($html) { $html->setAttribute('lang', lang()); if (lang_dir(lang()) === 'rtl') $html->setAttribute('dir', 'rtl'); }
         if ($doc->body) lang_walk($doc->body);
         if ($doc->head) {
             foreach ($doc->head->getElementsByTagName('title') as $t) { $tt = lang_title($t->textContent); if ($tt !== null) $t->textContent = $tt; }
@@ -238,27 +259,52 @@ function lang_switch_url(string $to): string
 function lang_switch_html(string $class = ''): string
 {
     $cur = lang();
-    $o = '<div class="lang-switch ' . e($class) . '" translate="no" role="group" aria-label="Language / மொழி">';
-    foreach (['ta' => 'தமிழ்', 'en' => 'EN'] as $k => $label) {
-        $o .= '<a href="' . e(lang_switch_url($k)) . '" class="' . ($k === $cur ? 'on' : '') . '" hreflang="' . $k . '" lang="' . $k . '"'
-            . ($k === $cur ? ' aria-current="true"' : '') . ' title="' . e(LANGS[$k]) . '">' . $label . '</a>';
+    $menu = langs_menu();
+    if (count($menu) < 2) return '';   // English only: no switch
+    if (count($menu) > 2) {   // 3 or more languages: a small list
+        $o = '<select class="lang-switch lang-pick ' . e($class) . '" translate="no" aria-label="Language" onchange="location.href=this.value">';
+        foreach ($menu as $k => $label) $o .= '<option value="' . e(lang_switch_url($k)) . '" lang="' . e($k) . '"' . ($k === $cur ? ' selected' : '') . '>' . e($label) . '</option>';
+        return $o . '</select>';
+    }
+    $o = '<div class="lang-switch ' . e($class) . '" translate="no" role="group" aria-label="Language">';
+    foreach (array_reverse($menu, true) as $k => $label) {
+        $short = $k === 'en' ? 'EN' : $label;
+        $o .= '<a href="' . e(lang_switch_url($k)) . '" class="' . ($k === $cur ? 'on' : '') . '" hreflang="' . e($k) . '" lang="' . e($k) . '"'
+            . ($k === $cur ? ' aria-current="true"' : '') . ' title="' . e(lang_name_en($k)) . '">' . e($short) . '</a>';
     }
     return $o . '</div>';
+}
+
+/** Google Noto font of a language's letters ('' = the page's own font has them). */
+function lang_font(string $code): string
+{
+    return [
+        'ta' => 'Noto Sans Tamil', 'hi' => 'Noto Sans Devanagari', 'mr' => 'Noto Sans Devanagari', 'ne' => 'Noto Sans Devanagari', 'kok' => 'Noto Sans Devanagari',
+        'te' => 'Noto Sans Telugu', 'kn' => 'Noto Sans Kannada', 'ml' => 'Noto Sans Malayalam', 'bn' => 'Noto Sans Bengali', 'as' => 'Noto Sans Bengali',
+        'gu' => 'Noto Sans Gujarati', 'pa' => 'Noto Sans Gurmukhi', 'or' => 'Noto Sans Oriya', 'si' => 'Noto Sans Sinhala', 'ur' => 'Noto Nastaliq Urdu',
+        'ar' => 'Noto Sans Arabic', 'fa' => 'Noto Sans Arabic', 'ps' => 'Noto Sans Arabic', 'he' => 'Noto Sans Hebrew', 'th' => 'Noto Sans Thai',
+        'lo' => 'Noto Sans Lao', 'km' => 'Noto Sans Khmer', 'my' => 'Noto Sans Myanmar', 'am' => 'Noto Sans Ethiopic', 'hy' => 'Noto Sans Armenian',
+        'ka' => 'Noto Sans Georgian', 'zh' => 'Noto Sans SC', 'zh-TW' => 'Noto Sans TC', 'ja' => 'Noto Sans JP', 'ko' => 'Noto Sans KR',
+    ][$code] ?? '';
 }
 
 /** <head> tags for the browser side: Tamil font + dictionary + lang.js. Nothing in English. */
 function lang_head(): string
 {
-    if (!is_tamil()) return '';
+    if (lang_is_en()) return '';
     $D = lang_dict();
+    $code = lang(); $font = lang_font($code);
     // JS regex source (PHP's preg_quote escapes are not all valid in a JS /u regex, so build it again)
     $p = array_map(fn($x) => [preg_replace_callback('~\{(\w+)\}|(\s+)|([.*+?^$()|\[\]\\/{}])~', fn($m) => ($m[1] ?? '') !== '' ? '(.+?)' : ((($m[2] ?? '') !== '') ? '\s+' : '\\' . $m[3]), $x[3]), $x[1], $x[2]], $D['p']);
     $v = @filemtime(APP_ROOT . '/assets/js/lang.js');
-    return '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
-        . '<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@400;500;600;700&display=swap" rel="stylesheet">'
-        // Latin letters keep the page's own font; Tamil letters fall through to Noto Sans Tamil
-        . '<style>html[lang="ta"]{--bs-font-sans-serif:"Inter","Noto Sans Tamil","Lohit Tamil",sans-serif;'
-        . '--font:var(--site-font,"Poppins"),"Noto Sans Tamil","Lohit Tamil",system-ui,sans-serif}</style>'
-        . '<script>window.VLANG = ' . json_encode(['lang' => 'ta', 'd' => $D['d'], 'p' => $p], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . ';</script>'
+    $fq = $font !== '' ? '"' . $font . '",' : '';
+    return ($font !== '' ? '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
+        . '<link href="https://fonts.googleapis.com/css2?family=' . str_replace(' ', '+', $font) . ':wght@400;500;600;700&display=swap" rel="stylesheet">' : '')
+        // Latin letters keep the page's own font; the language's letters fall through to its Noto font
+        . '<style>html[lang="' . e($code) . '"]{--bs-font-sans-serif:"Inter",' . $fq . ($code === 'ta' ? '"Lohit Tamil",' : '') . 'sans-serif;'
+        . '--font:var(--site-font,"Poppins"),' . $fq . ($code === 'ta' ? '"Lohit Tamil",' : '') . 'system-ui,sans-serif}</style>'
+        . '<script>window.VLANG = ' . json_encode(['lang' => $code, 'd' => $D['d'], 'p' => $p], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . ';</script>'
         . '<script src="' . url('assets/js/lang.js') . '?v=' . $v . '"></script>';
 }
+
+require_once __DIR__ . '/lang_world.php';   // the world's languages, packs, customer papers

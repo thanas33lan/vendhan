@@ -23,7 +23,7 @@ require_once __DIR__ . '/licence.php';   // licence_is_server(), setting()
 const AI_PRICES = ['haiku' => [0.10, 0.50], 'sonnet' => [2.00, 10.00], 'opus' => [4.00, 20.00], 'fable' => [8.00, 40.00], 'mythos' => [8.00, 40.00]];
 /** What each feature is called on screen. */
 const AI_FEATURES = ['bill_read' => 'Bill reading', 'voice' => 'Voice assistant', 'photo_read' => 'Photo → supplier / customer / product', 'calc_check' => 'Calculator photo check',
-    'sale_read' => 'Photo → sales bill', 'expense_read' => 'Receipt → expense'];
+    'sale_read' => 'Photo → sales bill', 'expense_read' => 'Receipt → expense', 'lang' => 'Languages (translating the screens)'];
 defined('AI_USD_INR') || define('AI_USD_INR', 88.0);              // ₹ per US$ for showing costs
 defined('AI_MONTHLY_LIMIT') || define('AI_MONTHLY_LIMIT', 50);    // Billora: AI readings per company a month
 

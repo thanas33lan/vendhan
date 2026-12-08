@@ -12,7 +12,7 @@ require_once __DIR__ . '/pdf_lang.php';
 
 function send_lang_default(): string { return bill_lang_setting(); }
 function send_lang_ask(): bool { return setting('send_lang_ask', '1') !== '0'; }
-function send_lang($v): string { return $v === 'ta' || $v === 'en' ? $v : send_lang_default(); }
+function send_lang($v): string { return is_string($v) && isset(langs_menu()[$v]) ? $v : send_lang_default(); }
 
 /** Tamil due-reminder text when the shop has not written its own (Settings → Messages). */
 const DUE_MSG_TA = 'வணக்கம் {name}, {company} வழங்கும் நினைவூட்டல். உங்கள் நிலுவைத் தொகை ரூ.{amount}. தயவுசெய்து விரைவில் செலுத்தவும். நன்றி!';
@@ -20,15 +20,22 @@ const DUE_MSG_TA = 'வணக்கம் {name}, {company} வழங்கு�
 /** The payment-due WhatsApp text for a customer in a language. */
 function due_message(string $name, float $amount, string $lang): string
 {
-    $tpl = $lang === 'ta' ? ((string) setting('due_msg_ta', '') ?: DUE_MSG_TA) : (string) setting('due_msg', '');
+    $tpl = $lang === 'en' ? (string) setting('due_msg', '')
+        : ((string) setting('due_msg_' . str_replace('-', '_', $lang), '') ?: ($lang === 'ta' ? DUE_MSG_TA
+            : lang_doc_tr($lang, 'Hello {name}, this is a reminder from {company}. Your pending amount is Rs.{amount}. Please pay at the earliest. Thank you!')));
     return strtr($tpl, ['{name}' => $name, '{company}' => company_name(), '{amount}' => money(max(0, $amount)), '{phone}' => setting('company_phone', '')]);
 }
 
 /** WhatsApp text sent with a bill / receipt (website bill page). */
 function bill_message(array $inv, float $due, string $lang, ?array $upi = null): string
 {
-    $v = ['{name}' => $inv['customer_name'] ?: ($lang === 'ta' ? 'வாடிக்கையாளர்' : 'Customer'), '{company}' => company_name(), '{no}' => $inv['invoice_no'],
+    $v = ['{name}' => $inv['customer_name'] ?: ($lang === 'ta' ? 'வாடிக்கையாளர்' : lang_doc_tr($lang, 'Customer')), '{company}' => company_name(), '{no}' => $inv['invoice_no'],
           '{date}' => date('d-M-Y', strtotime($inv['invoice_date'])), '{total}' => money($inv['total']), '{due}' => money($due)];
+    if ($lang !== 'en' && $lang !== 'ta') {   // any other language (includes/lang_world.php)
+        $m = strtr(lang_doc_tr($lang, 'Hello {name}, thank you for your purchase at {company}. Bill {no} dated {date}, amount Rs.{total}. Balance due Rs.{due}.'), $v);
+        if ($upi && ($upi['upi'] ?? '') !== '') $m .= ' ' . lang_doc_tr($lang, 'Pay by UPI: {upi} ({payee}).', ['upi' => $upi['upi'], 'payee' => $upi['name']]);
+        return $m;
+    }
     $m = $lang === 'ta'
         ? strtr('வணக்கம் {name}, {company}-இல் பொருட்கள் வாங்கியதற்கு நன்றி. பில் {no}, தேதி {date}, தொகை ரூ.{total}. நிலுவை ரூ.{due}.', $v)
         : strtr('Hello {name}, thank you for your purchase at {company}. Bill {no} dated {date}, amount Rs.{total}. Balance due Rs.{due}.', $v);
@@ -40,5 +47,16 @@ function bill_message(array $inv, float $due, string $lang, ?array $upi = null):
 /** <script> for the page head: what the language chooser offers first and whether it asks. */
 function send_lang_js(): string
 {
-    return '<script>window.SEND_LANG = ' . json_encode(['def' => send_lang_default(), 'ask' => send_lang_ask()]) . ';</script>';
+    return '<script>window.SEND_LANG = ' . json_encode(['def' => send_lang_default(), 'ask' => send_lang_ask(), 'langs' => lang_customer_choices()], JSON_UNESCAPED_UNICODE) . ';</script>';
+}
+
+/**
+ * A WhatsApp link that asks the language first (assets/js/send_lang.js): href = the English message,
+ * data-wa-langs = {code: link} for every language of the shop. $msg = fn(string $lang): string.
+ */
+function wa_lang_attrs(string $phone, callable $msg): string
+{
+    $links = [];
+    foreach (array_keys(langs_menu()) as $l) $links[$l] = wa_link($phone, $msg($l));
+    return 'href="' . e($links['en']) . '" data-wa-langs="' . e(json_encode($links, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) . '"';
 }

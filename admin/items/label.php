@@ -11,6 +11,7 @@ require_once APP_ROOT . '/includes/barcode.php';
 need('items.view');
 
 $id = (int) get('id');
+if ($id) item_guard($id);   // V060: a login limited to its own products
 $it = one("SELECT id, name, part_number, brand, unit, sale_price, mrp, barcode FROM items WHERE id = ?", [$id]);
 if (!$it) { echo '<div class="alert alert-warning">Product not found.</div>'; require __DIR__ . '/../../includes/footer.php'; exit; }
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'make') {

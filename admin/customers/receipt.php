@@ -65,7 +65,7 @@ table{width:100%;border-collapse:collapse;margin-top:10px}td{padding:7px 0;borde
 </div>
 <div class="acts">
   <button onclick="window.print()">Print</button>
-  <?php if ($sl['wa']): ?><a class="wa" target="_blank" href="<?= e($wa('en')) ?>">WhatsApp (English)</a><a class="wa" target="_blank" href="<?= e($wa('ta')) ?>">WhatsApp (தமிழ்)</a><?php endif; ?>
+  <?php if ($sl['wa']): ?><?php foreach (langs_menu() as $l => $ln): ?><a class="wa" target="_blank" href="<?= e($wa($l)) ?>" translate="no">WhatsApp (<?= e($ln) ?>)</a><?php endforeach; ?><?php endif; ?>
   <a href="<?= url('admin/customers/view.php?id=' . $sl['customer_id']) ?>">Back to <?= e($sl['customer']) ?></a>
 </div>
 </body></html>

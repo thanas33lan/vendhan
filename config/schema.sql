@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash VARCHAR(255) NOT NULL,
   role          VARCHAR(40) NOT NULL DEFAULT 'staff',     -- roles.slug
   party_scope   TINYINT(1) NOT NULL DEFAULT 0,            -- V047: 1 = sees only its own customers / suppliers (user_parties)
+  item_scope    TINYINT(1) NOT NULL DEFAULT 0,            -- V060: 1 = sees only its own products (user_parties 'item')
   active        TINYINT(1) NOT NULL DEFAULT 1,
   created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   photo         MEDIUMBLOB DEFAULT NULL,                   -- V056: small photo (Settings → Users; app lock screen, reviews)
@@ -39,7 +40,7 @@ CREATE TABLE IF NOT EXISTS users (
 -- V047: customers / suppliers a login with party_scope = 1 may see (includes/party_scope.php)
 CREATE TABLE IF NOT EXISTS user_parties (
   user_id    INT NOT NULL,
-  party_type ENUM('customer','supplier') NOT NULL,
+  party_type ENUM('customer','supplier','item') NOT NULL,   -- 'item': V060
   party_id   INT NOT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (user_id, party_type, party_id),

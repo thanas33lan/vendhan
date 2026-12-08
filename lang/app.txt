@@ -1,0 +1,1361 @@
+# Texts of the Billora app — made by tools/lang_app_phrases.php (do not edit by hand)
+(last closing {x1} + today's moves)
+(last closing)
+(less)
+(prefers-color-scheme: dark)
+(with GST)
++ (ask ?
++ evening.time :
++ GST
++ GST {x1}%
++ notify.time :
+0 stock
+1 day before
+1 week before
+1 {x1} and 2
+1fr 1fr
+2 days before
+3 days
+3 days before
+3 {x1} for {x2} cash
+3 {x1} UPI
+3 × {x1} · UPI
+3 × {x1} · {x2} · Cash
+30 days
+3–20 small letters or numbers
+5 letters
+58 mm
+7 days
+80 mm
+A new code is on its way
+A photo of a hand-written bill or sum: every line and the total are checked — ✓ correct or ✗ wrong.
+A picture of the account to share: pending, each day's sales and payments, balance due.
+A product with this name is already there. Search for it in Stock.
+A short rating helps other shops find us. It takes a minute.
+A supplier named "
+A {x1} of the bill is kept with this purchase.
+A4 bill
+A4 page
+A4 PDF
+AB+
+AB-
+AbortError
+Account
+ACCOUNT SETTLED
+account settled ✓
+ACCOUNT STATEMENT
+Account update
+Account update from {x1} ({x2}):
+Activate on the website
+Add +
+Add a fingerprint in the phone's Settings to unlock with it.
+Add at least one product with its quantity.
+Add at least one product.
+Add customer
+Add expense
+Add one that is not in the list
+Add product
+Add reminder
+Add shop
+Add the customer with the word "for", and say how they pay: cash, UPI or credit.
+Add {x1} as a new supplier
+Add {x1} line{x2} to bill
+Address
+Address (optional)
+Advance
+Advance (they paid us)
+Advance now
+Advance with us
+advance with us:
+after rounding the rate
+After saving this purchase you will owe {x1} (less any later payments).
+after the update
+Against
+Against bill
+against bill
+Alert level saved
+Alert me when stock falls to
+All
+All bills of
+All clear 🎉
+All correct
+All lessons
+Allow "Nearby devices" for Billora
+Allow "Nearby devices" for Billora to use the printer
+Allow notifications
+Already a {x1}:
+Already in your list:
+Amount
+Amount paid
+AMOUNT PAID
+Amount paid now
+AMOUNT RECEIVED
+Amount received
+AMOUNT REFUNDED
+Amount they gave us
+Amount with GST (as on the bill)
+Amount ₹
+and the {x1} paid with it is removed
+Another product already has this name.
+App lock
+App lock off
+App lock on
+App lock on — fingerprint or PIN
+App lock on — PIN
+App update
+App users
+Appearance
+Applied ₹
+Apply
+Apply ₹
+Apr
+Ask every time I send
+Ask the admin — making a barcode needs "Edit products".
+Ask the shop to update the website first (delete requests).
+Ask to delete this
+Ask to delete this {x1}?
+at day end
+At the customer's shop tap
+Aug
+Auto
+Automatic bill reading is not set up on this shop's website.
+Back
+Back into stock
+Back to sign in
+Back to the form
+Background
+background-image:
+bad image
+Balance
+balance (you owe us)
+Balance amount (all bills)
+Balance Due
+Balance due
+balance due:
+Balance now
+balance payable
+balance payable to you:
+balance you owe us:
+Bank
+Bank account
+Bank Transfer
+Barcode
+Barcode label
+Before GST
+Bill
+Bill date
+Bill from a photo
+Bill No.
+Bill No:
+Bill not entered
+Bill not found.
+Bill PDF
+Bill photo
+Bill removed
+Bill saved with the purchase
+Bill slip
+BILL TOTAL
+Bill total {x1}
+Bill {x1}
+Bill {x1} is already entered
+Bill, receipt or UPI screenshot · amount, date, paid to
+Billing
+Billing on the web
+Billing — customer and payment
+Billing — payment
+Billing — two products
+Billing, GST bills, stock and dues — free for {x1} days.
+Billora
+Billora app
+Billora asks for your fingerprint or PIN when it opens, and after {x1} minutes away.
+Billora {x1} is ready
+Billora-
+Bills
+Bills made
+Bills {x1} · Received
+Bills, receipts, statements and WhatsApp messages sent to customers.
+bill{x1} today · {x2} this month
+bill{x1} · {x2} · last
+Blood group
+Bluetooth
+Bluetooth 58 / 80 mm
+Born
+Bought from
+Bought from us
+Bought in all
+bought · last on
+Brand
+Buys most
+By category
+by day
+by month
+Calculator
+Call
+Camera
+can {x1} back
+Cancel reminder
+Cancel the request
+Cancel this reminder?
+Cancelling…
+Captcha picture
+Card
+Cash
+cash + payments
+Cash back
+CASH BILL
+Cash bill
+Cash bills
+Cash counted ₹
+Cash in hand
+Cash is less
+Cash is more
+Cash moves
+Category
+CGST
+CGST + SGST + IGST
+Change
+Change details
+Change logo
+Change PIN
+Change price
+Change printer
+Change reminder
+Change stock
+Change the amount
+Change the first choice or stop asking: Settings → Language for customers
+Changes {x1}'s opening balance so the balance before this bill is {x2}.
+Charts on Home
+Check a photo
+Check for update
+Check the scanned bill
+Check your email
+Checking a photo comes with the Premium edition.
+Checking the sums…
+Checking your books…
+Checking…
+Cheque
+Cheque date
+Cheque given / Pay weekly dues / Order oil
+Cheque no.
+Cheque no., UPI ref. …
+Cheques, payments, to-dos
+Choose 4 numbers. You will use them (or your fingerprint) to open Billora.
+Choose a language.
+Choose a lesson. All lessons is best the first time.
+Choose a photo (JPG, PNG or WebP).
+Choose a PNG or JPG picture.
+Choose a role.
+Choose both dates
+Choose dates
+Choose how many of which product go back.
+Choose or type a category.
+Choose printer
+Choose supplier
+Choose the
+Choose the customer for a credit bill.
+Choose the GST rate.
+Choose the printer in Settings → Receipt printer
+Choose the supplier
+Choose the supplier to compare the old balance with your books.
+Choose the supplier.
+Choose who gets it
+Choose your Bluetooth printer
+Close
+Close day
+Close the cash of
+Close the day
+Closing balance
+Closing:
+Code
+Codes starting
+CodeWeMedia
+Collect
+Collect by UPI
+Collect payment
+Collect:
+Collected
+Colour
+Colours and backgrounds come with the Professional edition and above.
+comes back
+comes to
+Coming up
+Company / shop name
+Company code — your shop website
+Company details
+Contacts permission was refused — allow it in the phone settings: Apps → Billora → Permissions.
+Content-Type
+Copy as new product
+Correct!
+Correct! That opens {x1}.
+Could not draw the bill
+Could not draw the receipt
+Could not draw the statement
+Could not find the location — is GPS on?
+Could not read the bill
+Could not share it
+Count and confirm — until then the alert stays at the top
+Count the cash at closing. The books say
+Count the cash in the drawer now. The books say
+Counted {x1} · the books say {x2}. {x3} Add each reason with its amount.
+Cr
+Credit
+Custom
+Customer
+Customer balance
+Customer from a photo
+Customer not found.
+Customer paid
+Customer saved
+Customer:
+Customers
+Damaged
+Damaged · not to stock
+Damaged, counted again…
+Dark
+Date
+Date of birth
+DATE · ENTRY
+Dates…
+Day closed with
+Day closed ✓
+Day opened
+days)
+Dealer
+Dealer / Wholesale
+Dealer price
+Dear {x1},
+Dear {x1}, your pending balance with {x2} is {x3}. Kindly pay at the earliest. Thank you.
+Dear {x1},n{x2} — payment receipt {x3}n{x4} {x5}nOld {x6}n{x7}: {x8} ({x9}){x10}nNow {x11}nThank you!
+Dec
+Delete
+delete asked
+Delete draft
+Delete request sent · confirm it on the website
+delete requested
+Delete requested
+Delete this
+Delete this payment
+Delete this purchase?
+Delete this {x1}?
+Delete {x1} {x2} of {x3}?
+Deleted
+Deleting…
+Deposited in bank
+Details printed on bills
+Did
+Didn't hear that — tap to speak
+Different product
+differs by
+Differs by
+Disc.
+Discount
+Discount on the bill
+Done
+Done · move to next date
+Done · next on
+Done · {x1} added
+Downloaded.
+Downloading in your browser.
+Downloading…
+Downloading… 0%
+Draft from {x1} · {x2} item{x3}{x4}
+Drawing…
+Due
+Due date
+Due now
+Due on this bill
+Due on this bill:
+Due reminder
+e.g. the battery's warranty card — saved with the bill.
+e.g. the battery's warranty card.
+each before GST
+Each unit's number
+Edit
+Edit customer
+Edit payment
+Edit product
+Edit product · name, brand, GST, prices
+Edit purchase
+Edit supplier
+Electricity
+Email
+Email me the code
+Email — the code is sent here
+Emergency contact (name · phone)
+EMI
+EMI is paid
+EMI saved
+EMI ₹
+EMIs paid
+en-IN
+English
+English or தமிழ் on bills and messages
+Enjoying Billora?
+Enter
+Enter a price.
+Enter a purchase price.
+Enter a quantity.
+Enter a selling price.
+Enter by hand
+Enter the amount
+Enter the amount received.
+Enter the amount.
+Enter the cash counted
+Enter the code we emailed you
+Enter the customer's name.
+Enter the product name.
+Enter the quantity and rate
+Enter the rate of
+Enter the same 4 numbers again
+Enter the selling price.
+Enter the shop name.
+Enter the supplier's name.
+Enter your PIN
+Entered at the cash count
+Entered twice, wrong entry…
+entr{x1} · {x2} –
+Evening closing summary
+Every day
+Every day at this time: reminders due (cheques, payments, to-dos), money to collect from customers and suppliers to pay — for every shop signed in on this phone.
+Every evening: today
+Every line and the total
+Every month
+Every week
+Everything on this
+Expected
+Expense
+Expense deleted
+Expense not found.
+Expense saved
+Expenses
+Expenses by category
+Feb
+File
+Fill from a photo
+Fill from a receipt
+Filled in · check it, then Save
+Filled in — please check the details, then save.
+Filling forms from a photo comes with the Enterprise edition.
+Filter by
+Finding location…
+Finding your shop…
+Fingerprint
+Fingerprint and PIN
+Fingerprint off — PIN only
+Fingerprint on
+Fingerprint unlock is switched off by your admin — PIN only.
+First 300 shown — search to find more
+First EMI on
+Flat, in good light, the whole list in the picture.
+For
+For a supplier, say "supplier", the name, and "balance".
+For more than one product, join them with "and".
+Forgot PIN? Sign in again
+Free (no charge)
+Free trial
+From
+From (bank, finance or person)
+From gallery
+from suppliers
+From the photo · pick {x1} more
+From:
+Fuel
+Gallery
+Generated
+Generated on
+GET
+Getting your practice ready…
+goes back
+Good {x1},
+Goods
+Goods returned
+Great. Tap the ball and speak whenever you are ready.
+Gross profit
+GST
+GST / cash bills
+GST bill
+GST bills
+GST on sales
+GST {x1}%
+GSTIN (optional)
+GSTIN:
+has already gone back
+Has serial numbers (battery, inverter …) — asked when billing
+Has serial numbers? (battery, inverter … — asked on every purchase and bill)
+Hear again
+Hello {x1}, greetings from {x2}.
+Hidden · old records keep it
+Hide all
+Hide it
+Hiding…
+Highest due
+Home
+How Billora keeps your data
+How is the app for your shop? Your words may be shown on our website (with your name and shop).
+HSN
+HSN code (optional)
+I am finding it hard to understand. Shall I teach you with a short practice? Say yes or no.
+I could not hear you. Tap the ball, then say:
+I did not hear anything. Say:
+I have activated · try again
+I have read and agree to the
+I understood:
+ID
+IGST
+Illustrated
+IMG
+In
+In bill
+In stock
+in stock
+In stock — tap to add
+in stock, {x1} low, {x2} out
+In the Downloads list, tap the Billora file and then
+In the saved bill but not read on this one:
+Interest % a year
+Invoice No.
+is ready · free trial started
+It is a different bill
+It is no longer there.
+It is saved with the product, so scanning the label finds it in bills and stock.
+italic 400
+Item
+ITEM
+Items ({x1})
+Items ({x1}) before GST
+item{x1} · Total
+item{x1}{x2} · {x3} · saved
+Its stock ({x1} product{x2}) goes back out{x3}. This can't be undone.
+Jan
+Joins today's day bill (direct customers)
+Jul
+Jun
+KB
+Keep a photo or PDF of the supplier's bill with this purchase.
+Keep it
+Kindly pay the balance at the earliest.
+Label sheets (A4 / label printer): on the website, Stock → the barcode button.
+Labels to print
+Language for customers
+Last
+Last 100
+Last added
+last bill
+Last month
+last rate
+Later
+Latitude
+Lay the bill flat, in good light, the whole page in the picture.
+Leave out
+Ledger
+Less
+Lesson
+Light
+Light, dark, colour, background
+Likely HSN for
+Line
+line(s) added — check and Save changes
+line(s) are not matched to a product and will be left out. Go on?
+line(s) from the bill are not matched to a product and will be left out. Save anyway?
+line{x1} not matched to your products — pick each one, or add it as new:
+line{x1} on the paper bill {x2} not in the saved bill:
+Loan amount ₹
+Loan saved · EMI reminder set
+Loan taken
+Loans
+Location permission was refused (allow it in the phone settings)
+Location set · accuracy about
+Lock now
+Login
+Login not found.
+Long period: the picture shows the latest {x1} entries. The PDF has all.
+Longitude
+Look of the app
+Low
+Low alert at
+m. Saved when you tap Save.
+Made by Billora from the product's number — scan it in bills and stock
+Main
+Main photo
+Main photo changed
+Make a barcode from its number
+Make bill
+Making…
+Mar
+Mark done
+Mark {x1} received
+Matches your books: you owed {x1} {x2} before this bill.
+matches ✓
+May
+MB
+MB). Take a photo instead.
+Me
+Menu
+Message
+Message not found.
+min left
+Mobile
+Mode
+Money back by
+Money came into
+More
+Morning notification
+Morning reminders, evening closing
+Most bought
+MRP
+MRP Rs.
+My details
+My profile
+My work
+Name
+name changed on
+Name, phone
+Name, phone, GSTIN
+Needs the database update (V059).
+New
+New bill
+New bill for
+New business? Register free
+New customer
+New here? A short practice teaches you what to say — with your own products and customers.
+New photo
+New picture
+New product
+New purchase
+New reminder
+New sales
+New supplier
+New version
+Next
+next number
+NFKD
+No
+No balance due
+No balance due. Thank you!
+No bill is kept with this purchase.
+No bill no.
+No bills yet
+No collections in this period.
+No connection to the shop. Check the internet and the shop address.
+No connection. Check the internet and try again.
+No contact matches
+No contacts with a phone number
+No customer bills in this period
+No customer found
+No customers found
+No entries in this period
+No expenses in this period
+No GST · estimate / cash sale
+No internet for speech — check the connection
+No items
+No items yet
+No lines
+No loans. A loan taken comes into cash or the bank, and its EMI is reminded on time.
+No location yet
+No messages yet. Messages from your shop and from Billora show here.
+No name on the bill
+No pending dues 🎉
+No problem, let's go to the next one. You can practise this again later.
+No product found
+No product found · try fewer words
+No product found — try fewer words
+No products could be read
+No products yet
+No purchases in this period
+No purchases yet
+No returns yet
+No sales in this period
+No sales or payments in this period
+No shop signs in with this email.
+No supplier found
+No suppliers found
+No thanks
+No UPI app on this phone
+No. of EMIs
+No:
+None
+None in stock — type the number.
+Nos
+Not found
+Not found.
+Not in stock yet? Add it here
+Not needed
+Not quite. I was expecting
+Not readable
+Not sure which product these are. Tap the right one, Search, or Skip. In a hurry? Save now — these go into the bill's note to add later.
+Note
+Note (optional)
+Note on the bill (optional)
+Nothing changes now. The admin reviews it on the website: deletes it, or hides it when it is already used on bills or payments, or keeps it.
+Nothing could be read
+Nothing due 🎉
+nothing found
+Nothing here
+Nothing here for your login.
+Nothing in this period
+Nothing overdue 🎉
+Nothing paid now · {x1} goes to the customer's dues.
+Nothing was heard.
+Nothing yet.
+Notifications
+Notifications are blocked for Billora — allow them in the phone's settings.
+Notifications are blocked for Billora.
+notifications off
+Nov
+Now
+Now say:
+Oct
+Of it
+of {x1} EMIs paid · {x2} left
+off the dues
+Okay. Say the bill again.
+Okay. Tap the ball and speak when you are ready.
+Okay. Tap the ball and speak.
+Old
+Old advance
+Old balance
+Old balance on the bill (O/B)
+Old balance set to
+old line
+On account (no single bill)
+on bills · {x1} old dues
+On the bill:
+On the day
+on the next screen. Your shops and data stay as they are.
+Once
+One more screen.
+One time only:
+Only
+Only the admin can change these.
+Open
+Open a screen
+Open bill
+open bills
+open customers
+Open day
+open expenses
+Open in Maps
+Open it
+Open low stock
+open purchases
+open reminders
+open stock
+Open the day
+Open the PDF to print
+opened with
+Opened with {x1} at
+Opening
+Opening balance
+Opening balance (before this software)
+Opening balance (what we owe them from before)
+Opening PDF…
+Opening share…
+Opening stock cannot be below zero.
+Opening the bill.
+Opening:
+Opening…
+Optional
+or enter your PIN
+or type the latitude and longitude.
+or vehicle
+Other
+Other charges
+Other state · IGST
+Out
+Out of stock
+Owner took
+Owner's money
+Owner:
+Paid
+Paid a supplier
+Paid by
+Paid from
+Paid now
+Paid to (optional)
+Paid to supplier now
+paid to them
+Paid to:
+Pair the Bluetooth printer in the phone's Bluetooth settings first, then choose it here.
+Pair the printer in the phone's Bluetooth settings first
+Paired in the phone's Bluetooth settings
+Paper
+Part no.
+Part paid
+Password
+Password changed.
+Pay
+Pay by UPI:
+Pay EMI
+Pay from this phone
+Pay supplier
+Payment
+Payment changed
+Payment modes
+Payment not found.
+PAYMENT RECEIPT
+payment receipt
+Payment receipt
+Payment saved · balance
+Payment saved · UPI
+Payments
+Payments after the bill
+PDF
+PDF or receipt picture
+Pending amount
+Pending before
+Pending dues
+Perfect!
+Period:
+Ph:
+Phone
+Photo
+Photo / PDF
+Photo / PDF · AI fills it in
+Photo not found.
+photo not kept:
+Photo of
+Photo of an order list, chit or bill · the AI finds your products
+Photo of {x1} — AI fills the form, you check and save
+Photo removed
+Photo saved
+Photo saved with the bill
+Photo, details, ID card
+Photos need the database update (V056). Ask your software provider.
+Photos with the bill
+Photos · up to {x1}, the first is the main photo
+Pick
+Pick from contacts
+picked last time
+Picture
+Plain
+Please sign in again.
+Please update the Billora app to sign in (version 1.8 or newer):
+POST
+Practice
+Practice again
+Practice done
+Practice stopped. Tap Practice at the top whenever you want to continue.
+Preparing…
+Press back again to discard this purchase
+Press back again to exit
+Press back again to leave without saving
+Previous advance
+Previous balance
+Price
+Prices saved · selling
+Print
+Print ID card
+Print on
+Printed
+Printer or A4
+Printer:
+Printing failed
+Printing…
+Product
+Product name
+Product not found.
+Product photos need a website update.
+Product, {x1} or brand
+Product, {x1}, brand or barcode
+Products from them
+Profile
+Purchase
+PURCHASE BILL
+Purchase bill
+purchase bill
+Purchase bills
+Purchase deleted · we owe
+Purchase not found.
+Purchase price (with GST)
+Purchase returns
+Purchase saved
+Purchase updated
+Purchases
+Purchases this month
+Purchases {x1} · Paid / returned
+Purchases · last 6 months
+Quantity
+Quantity must be more than 0 · use − to remove
+Rack
+Rate before GST
+Rate Billora
+Rate now
+Rates include GST
+reach your account? Check the UPI app or the bank SMS first.
+Read by AI
+Read from the bill — check every line
+Reading photos is not set up on this shop's website.
+Reading the bill…
+Reading the photo…
+Reading the receipt…
+Reason
+Reason (optional)
+Receipt
+Receipt (A4)
+RECEIPT FROM SUPPLIER
+Receipt photo
+Receipt photo (optional)
+Receipt picture
+Receipt printer
+Receive payment
+Received
+Received by
+Refresh
+Refunded
+Register your business
+Registered with us? Your shop website is
+Remind me
+Reminder
+Reminder added
+Reminder not found.
+Reminders
+Reminders need the database update (migration V042). Ask your software provider.
+Remove
+Remove bill
+Remove the bill from this purchase? The file is deleted.
+Remove this photo from the bill?
+Remove this photo?
+Remove −
+Removing…
+Rent
+Rent, tea, transport…
+Repairs
+Repeat
+Replace the bill kept with this purchase?
+Report
+Reports
+Reports in the app are switched off for your login. Ask the admin.
+Request cancelled
+Retail
+Return
+Return items
+Return to supplier
+Returned
+Round off
+Rs.
+Running low
+s closing…
+s sales” · “open stock”
+s settings
+Salary
+SALE
+Sales
+Sales (
+Sales return
+Sales returns
+Sales returns need the database update (V035).
+Sales trend
+Sales vs collected
+Sales · last 6 months
+sales − cost of goods
+Sales, products, customers, suppliers — tap for details
+Sales, top products, customers, suppliers, expenses — tap any chart for details
+Same number as your
+Save
+Save / share photo
+Save alert level
+Save as the product's price (next bills too)
+Save bill
+Save changes
+Save company details
+Save EMI
+Save expense
+Save loan
+Save money received
+Save payment
+Save prices
+Save product
+Save purchase
+Save reason
+Save return
+Save supplier
+Saved
+Saved bill
+Saved on {x1} for {x2}. Nothing is entered twice — check it against the paper bill below.
+Saved.
+Saving the bill…
+Saving the photo…
+Saving…
+Say
+Say again
+Say how the customer pays at the end: cash, UPI or credit.
+Say it again:
+Say:
+Scan barcode
+Scan bill
+Scan supplier's bill
+Scan to pay by UPI
+Scanner:
+Search
+Search name
+Search {x1} contacts · name or number
+Selling price (with GST)
+Send
+Send a message
+Send a new code
+Send delete request
+Send in which language?
+Send them from the website
+Sending messages is not in this edition.
+Sending the code…
+Sending…
+Sent for review: the delete is confirmed on the website. The bill stays until then.
+Sent to
+Sep
+Serial numbers missing for
+Serial numbers — one per line
+Serial numbers — one per line ({x1} unit{x2})
+service reminder{x1} due
+Set count
+Set the old balance to
+Set your app PIN
+Setting up your company…
+Settings
+Settle
+Settled ✓
+SGST
+SHA-256
+Shall I make the bill? Say yes or no.
+Shall we practise once more with different products and customers? Say yes or no.
+Share
+Share bill
+Share due reminder (picture)
+Share of total
+Share picture
+Share receipt
+Share statement
+Share the bill
+Shop
+shop board / visiting card
+Shop location
+Shop name
+Shop photo
+Shop spending
+Shop spending, add with a receipt photo
+Shop website
+Shops on this phone
+Should be
+Show
+Show all
+Show it now
+Shows in Today and in the morning notification from
+Sign in
+Sign in again with your username and password? This phone forgets the PIN and signs out of its shops.
+Sign in with email
+Sign in with shop address and username
+Sign out
+Sign out of
+signed out
+Signing in to
+Signing in…
+Signing out…
+Skip
+sn due
+Soft glow
+Software by
+Sold
+Some are overdue
+Something went wrong (
+Something went wrong on the server. Try again.
+Something went wrong.
+Speak slowly and clearly, a little closer to the phone.
+Spent
+STAFF IDENTITY CARD
+Start
+Start practice
+Start using voice
+State
+State code
+Statement
+Statement of
+Statement PDF
+Statement PDF (same dates)
+Statement slip
+Statement slip · this period
+Stationery
+Stock
+stock adjusted
+Stock is updated for {x1} product{x2}.
+Stock now
+Stock · {x1} products
+Stop practice
+Sub Total ({x1} item{x2})
+Supplier
+Supplier / customer (optional)
+Supplier added
+Supplier balance
+Supplier bill no.
+Supplier bill · stock in
+Supplier name, phone or GSTIN
+Supplier not found.
+Supplier on the bill:
+Supplier owes us
+Supplier owes us (all bills)
+Supplier saved
+supplier {x1} balance
+Supplier's bill
+Supplier, date and every line · up to a minute
+Supplier:
+Suppliers
+Suppliers with purchases older than {x1} days not yet paid
+supplier{x1} · purchases over {x2} days
+Switch off the app lock? Anyone holding this phone can open Billora.
+Switch shop
+Switch, add or sign out
+System
+system-ui, -apple-system, Roboto, "Noto Sans", "Noto Sans Tamil", "Nirmala UI", sans-serif
+ta-IN
+Tagline
+Take a loan
+Take off the dues
+Take photo
+Taken from the advance {x1}{x2}.
+Tap
+Tap a bar to see its amount
+Tap a bar to see its details
+Tap a bill to see its details, PDF and sharing
+Tap an item to change its rate or discount
+tap for the receipt
+tap one, or type your own
+Tap the ball and speak.
+Tap the stars first
+Tap to add serial no.
+TAX INVOICE
+Tax invoice
+Tax invoice with CGST / SGST
+Taxable value
+Tea / snacks
+Tea, transport, salary…
+Test print
+Thank you for your business!
+Thank you!
+Thank you! Visit again
+Thank you! Visit again.
+Thank you! 🙏
+that day
+That day has not come yet.
+That file is not a picture.
+That GSTIN is your own shop's. Enter the supplier's GSTIN or leave it empty.
+That PDF is too big (up to
+That PDF is too big (up to 5 MB). Take a photo instead.
+That username is taken — choose another.
+The AI reads the supplier, bill number, date and every line, and fills in a New purchase. You check it before saving — nothing is saved until then.
+The amount could not be read
+The amount is booked in, and a reminder comes before every EMI.
+The bill could not be read
+The bill date is in the future.
+The bill did not arrive — try again.
+the Bluetooth printer
+The customer scans it with GPay, PhonePe, Paytm or any UPI app.
+The date is in the future.
+The download stopped. Opening it in your browser instead…
+The file is too big (up to 8 MB)
+The letters did not match. Type the new picture.
+The licence is not active.
+The logo could not be saved on the server (assets/uploads not writable).
+The maker's barcode
+The password needs at least 4 characters.
+The photo did not arrive — try again.
+The photo was not saved
+The picture must be under
+The picture must be under 2 MB.
+the product or its label
+The receipt photo could not be read. Take it again.
+The server did not answer properly (
+The shop did not answer properly (
+The shop's server is busy — try again in a minute.
+The update failed — try again
+The username needs at least 3 letters.
+The voice assistant comes with the Premium edition.
+The website needs its database update first (V056).
+The website needs its database update first (V058).
+their bill
+There are no products or customers to practise with yet. Add some first.
+These print on every bill. The change is for the whole shop (website too).
+They did not match — choose your PIN again
+They owe us
+they owe us
+They paid us
+they paid us
+This address is not a billing shop (or its software is too old).
+This bill
+This bill due
+This bill is settled ✓
+This can't be deleted at once from the app.
+This can't be deleted from the app.
+This file could not be read
+This is how fast I will talk.
+This is not a valid licence key — check it for a typo. A key starts with VPRO-, VENT- or VPRM- (copy and paste it if you can).
+This month
+This phone cannot tell the location — type the latitude and longitude.
+This phone has no Bluetooth
+This photo could not be read
+This photo could not be read. Try another one.
+This product has no barcode from the maker.
+This shop's software needs an update before the app can sign in (database update V040).
+This supplier's bill {x1} is already entered.
+This year
+Tick the charts you want to see. Saved on this phone.
+Time
+Time (optional · the phone rings then)
+Time in Billora
+Title (optional)
+To
+To add a product to a bill, say the quantity first, then the product name.
+To check a price, say the product and "price".
+To check stock, say the product and "stock".
+To collect
+to do
+To hear today's sales, say: today's sales.
+To know what a customer owes, say their name and "balance".
+To open a screen, say "open" and the screen name.
+To pay
+to pay
+to pick
+To return goods, open the {x1} and tap
+To the supplier
+To-do
+To:
+Today
+Today's reminders
+Today's sales
+today's sales
+Too many wrong passwords. Try again in
+Too many wrong PINs — sign in with your password
+Top collection · customers
+Top customers
+Top products
+Top suppliers
+Total
+Total Amount
+Total on the bill
+Total on the paper bill
+Total paid
+Total sales
+Totals match
+Touch the sensor
+Town / city (optional)
+Transport
+Try
+Try again
+Turn on Bluetooth on the phone
+turn on “Allow from this source” for Billora, then come back — the install starts by itself.
+Type
+Type more of the name to find others
+Type or tap one below
+Type the amount and the rate is worked out. Bill without GST (estimate)? Choose GST 0%.
+Type the category name.
+Type the letters in the picture
+Type the letters in the picture.
+Unit
+Unknown action.
+Unknown kind of photo.
+Unknown picture.
+Unknown report.
+Unlock Billora
+Unlock with fingerprint
+Unpaid
+Up to
+Update
+Update now
+Update stock
+Update the app
+Update the Billora app to get the evening summary.
+Update the Billora app to print on a Bluetooth printer.
+Update the Billora app to scan barcodes
+update the shop's website for period charts
+Updates, rate us, version
+UPI
+UPI back
+UPI QR code
+UPI · QR
+UPI மூலம் செலுத்த:
+UPI:
+Use current location
+use strict
+Username
+Username (to sign in)
+Verify and create my company
+Version
+View bill
+View bill details
+View purchase
+Visiting card, shop board or flex banner · the AI fills name, phone, GSTIN, address
+Voice
+Voice assistant
+waiting for review on the website. Nothing has changed yet.
+Walk-in
+We bought
+We owe
+we owe
+We owe (all bills)
+We owe (payable)
+We owe most
+We owe {x1} (all bills)
+We owe · closing
+We paid them
+We sent a 6-digit code to
+Website
+Welcome to the voice assistant. Before you start, a two minute practice with your own products and customers helps a lot. Shall we start? Say yes or no.
+Welcome,
+Well done!
+What
+What do you like? What should we make better?
+What was it? (required)
+What's new
+WhatsApp
+When it finishes, tap the downloaded file and then
+Where did it come from?
+Where did it go?
+Which product is this?
+Who buys it
+Withdrawn from bank
+Without GST · GST was ₹
+Worked out
+Wrong item
+Wrong PIN —
+X-Auth-Token
+Yes
+Yes, delete
+Yesterday
+You are not allowed to change the bill of a purchase.
+You are ready. Tap the ball and speak whenever you want.
+You cannot change your own role.
+You cannot switch off your own login.
+You got {x1} of {x2} right.
+You have
+You have the newest version (
+Your admin keeps the app lock on for your login.
+Your app PIN was reset by the admin — sign in again
+Your books say {x1} before this bill — the bill says {x2} ({x3} by {x4}).
+Your company is ready — please sign in. (
+Your email and password.
+your login
+Your login may not add purchases
+Your login may not edit purchases. Ask the admin.
+Your login may not enter purchases. Ask the admin.
+Your login may not see bills. Ask the admin.
+Your login may not use the mobile app. Ask the admin.
+Your name
+Your password (the one you chose for {x1})
+Your photo shows on the lock screen, Home and your reviews. A new one replaces the old.
+your products
+Your role does not see purchase rates.
+Your role may not change payments. Ask the admin.
+Your shop website:
+Your shop's website, username and password.
+Your words (optional)
+{x1} advance left
+{x1} goes to the customer's dues
+{x1} {x2} in stock
+{x1} · due
+{x1} · tap + for what
+{x1} × {x2} + GST {x3}%
+× {x1} + GST {x2}%
+– {x1} · your own bills and collections
+— account statement
+— check the rates and GST
+— none —
+— purchase bill {x1} dated
+— the paper bill is more
+— the saved bill is more

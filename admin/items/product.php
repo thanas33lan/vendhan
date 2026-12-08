@@ -10,6 +10,7 @@ require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/item_photos.php';
 
 $id = (int) get('id');
+if ($id) item_guard($id);   // V060: a login limited to its own products
 need($id ? 'items.edit' : 'items.create');
 $seeCost = can('items.cost');
 $first = $id ? one("SELECT * FROM items WHERE id = ?", [$id]) : null;

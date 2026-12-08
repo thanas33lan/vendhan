@@ -21,14 +21,14 @@ function bill_lang(): string
 /** The shop's bill language (Settings → Company → Bill language): also the language offered first when sending. */
 function bill_lang_setting(): string
 {
-    return setting('bill_lang', 'en') === 'ta' ? 'ta' : 'en';
+    return lang_customer_ok((string) setting('bill_lang', 'en'));   // any language the shop uses (includes/lang_world.php)
 }
 
 /** Language of the PDFs made during this request (Send → English / தமிழ்); null = the shop's. Returns true when it differs
  *  from the shop's, i.e. the PDF is a one-off copy and must not replace the saved file. */
 function bill_lang_force(?string $lang): bool
 {
-    if ($lang === 'ta' || $lang === 'en') $GLOBALS['BILL_LANG_FORCE'] = $lang; else unset($GLOBALS['BILL_LANG_FORCE']);
+    if ($lang !== null && $lang !== '' && isset(langs_menu()[$lang])) $GLOBALS['BILL_LANG_FORCE'] = $lang; else unset($GLOBALS['BILL_LANG_FORCE']);
     return isset($GLOBALS['BILL_LANG_FORCE']) && $GLOBALS['BILL_LANG_FORCE'] !== bill_lang_setting();
 }
 
@@ -43,14 +43,16 @@ const PDF_LANG_WORDS = [
 function pdf_lang_lookup(string $k): ?string
 {
     if (preg_match('/^(:\s*)(.+)$/u', $k, $m)) { $t = pdf_lang_lookup($m[2]); return $t === null ? null : $m[1] . $t; }   // ": Unregistered"
-    if (isset(PDF_LANG_WORDS[$k])) return PDF_LANG_WORDS[$k];
+    $L = bill_lang();
+    $W = $L === 'ta' ? PDF_LANG_WORDS : ['For' => null, 'for' => null];
+    if (isset($W[$k])) return $W[$k];
     // "Cash / Credit", "Cash / UPI"
     if (str_contains($k, ' / ')) {
         $parts = explode(' / ', $k); $out = [];
-        foreach ($parts as $p) { $t = PDF_LANG_WORDS[$p] ?? lang_lookup($p); if ($t === null) { $out = null; break; } $out[] = $t; }
+        foreach ($parts as $p) { $t = $W[$p] ?? lang_lookup_in($L, $p); if ($t === null) { $out = null; break; } $out[] = $t; }
         if ($out) return implode(' / ', $out);
     }
-    return lang_lookup($k);
+    return lang_lookup_in($L, $k);
 }
 
 /** Tamil amount in words: "ரூபாய் பத்தாயிரத்து இருநூற்று ஐம்பது மட்டும்" (rounded to the rupee, like the English). */
@@ -90,11 +92,18 @@ function tamil_number_words(int $n): string
     return implode(' ', $parts);
 }
 
-/** Tamil text drawn as a picture that scales with the text around it (height in em). */
+/** Fonts pango draws with: the bill language's own first, then Tamil and the rest (fontconfig finds any other letters). */
+function pdf_pango_fonts(): string
+{
+    $f = function_exists('lang_font') ? lang_font(bill_lang()) : '';
+    return implode(', ', array_unique(array_filter([$f, 'Lohit Tamil', 'Noto Sans Tamil', 'Noto Sans', 'DejaVu Sans'])));
+}
+
+/** Text in letters dompdf can't join (Tamil, Hindi, Arabic, Chinese …) drawn as a picture that scales with the text around it (height in em). */
 function pdf_tamil_img(string $s, bool $bold, string $color): string
 {
     static $cache = [];
-    $key = md5("v3|$s|$bold|$color");
+    $key = md5("v4|" . pdf_pango_fonts() . "|$s|$bold|$color");
     if (isset($cache[$key])) return $cache[$key];
     $ref = 10.0;   // drawn at 10 pt, then sized in em
     $px = 2.5;     // pixels per pt at 10 pt (labels print at 6-9 pt: about 200-300 dpi, sharp on paper, small files)
@@ -108,7 +117,7 @@ function pdf_tamil_img(string $s, bool $bold, string $color): string
             $im = new Imagick();
             $im->setResolution($px * 72, $px * 72);
             $im->setBackgroundColor(new ImagickPixel('transparent'));
-            $im->readImage('pango:<span font="Lohit Tamil, Noto Sans Tamil, DejaVu Sans ' . $ref . '"' . ($bold ? ' weight="bold"' : '')
+            $im->readImage('pango:<span font="' . pdf_pango_fonts() . ' ' . $ref . '"' . ($bold ? ' weight="bold"' : '')
                 . ' foreground="' . preg_replace('/[^#0-9a-fA-F]/', '', $color) . '">' . htmlspecialchars($s, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</span>');
             // crop only left / right: every word keeps the same height, so words line up on one baseline
             $H = $im->getImageHeight();
@@ -207,7 +216,7 @@ function pdf_lang_walk($node, array $st, array $rules): void
         $ta = $st['no'] ? null : pdf_lang_lookup($k);
         if ($ta === '') { $c->parentNode->removeChild($c); continue; }
         $text = $ta ?? $k;
-        if (!has_tamil($text)) continue;
+        if (!pdf_needs_picture($text)) continue;
         // keep the outer spaces as text; the words become a picture
         preg_match('/^\s*/u', $raw, $lead); preg_match('/\s*$/u', $raw, $trail);
         $color = preg_match('/^#[0-9a-f]{3,6}$/i', $st['color']) ? $st['color'] : (strtolower($st['color']) === 'white' ? '#ffffff' : '#111111');
@@ -226,7 +235,7 @@ function pdf_lang_walk($node, array $st, array $rules): void
 /** The bill HTML in the bill language (unchanged in English). */
 function pdf_lang_html(string $html): string
 {
-    if (bill_lang() !== 'ta' || $html === '') return $html;
+    if (bill_lang() === 'en' || $html === '') return $html;
     try {
         $doc = Dom\HTMLDocument::createFromString($html, LIBXML_NOERROR, 'UTF-8');
         $css = '';

@@ -4,6 +4,7 @@ $NAV = 'items';
 require_once __DIR__ . '/../../includes/header.php';
 
 $id = (int) get('id');
+if ($id) item_guard($id);   // V060: a login limited to its own products
 $item = one("SELECT * FROM items WHERE id = ?", [$id]);
 if (!$item) { flash('Item not found', 'danger'); redirect('admin/items/index.php'); }
 

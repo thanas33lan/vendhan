@@ -83,7 +83,8 @@ $dayBill = $inv['day_bill_id'] ? one("SELECT * FROM day_bills WHERE id = ?", [$i
 $waPhone = $inv['customer_phone'] ?: ($cust['whatsapp'] ?? $cust['phone'] ?? '');
 
 require_once __DIR__ . '/../../includes/send_lang.php';
-$shareMsgs = ['en' => bill_message($inv, $due, 'en', $pay ?: null), 'ta' => bill_message($inv, $due, 'ta', $pay ?: null)];   // Send asks which
+$shareMsgs = [];   // Send asks which language (every language of the shop)
+foreach (array_keys(langs_menu()) as $l) $shareMsgs[$l] = bill_message($inv, $due, $l, $pay ?: null);
 ?>
 <div class="d-flex justify-content-between align-items-center gap-2 mb-3 d-print-none">
   <h4 class="mb-0 text-nowrap"><?php if ($dayBill): ?><span class="badge badge-soft-warning me-1">Receipt</span><?php endif; ?><?= e($inv['invoice_no']) ?>

@@ -24,7 +24,7 @@ $rows = all(
     "SELECT id, part_number, mfr_part_no, barcode, name, base_name, pack_size, group_id, brand, category, hsn_code, unit, gst_rate, price_includes_gst,
             sale_price, dealer_price, mrp, purchase_price, stock_qty, " . (serials_ready() ? 'has_serial' : '0 AS has_serial') . "
      FROM items
-     WHERE active = 1 AND (" . implode(' AND ', $where) . " OR barcode = :bc OR id = :sn1)
+     WHERE active = 1 AND " . item_sql('id') . " AND (" . implode(' AND ', $where) . " OR barcode = :bc OR id = :sn1)
      ORDER BY id = :sn2 DESC, (part_number = :x1 OR mfr_part_no = :x2 OR barcode = :x3) DESC, " . item_last_used_sql() . " DESC, COALESCE(base_name, name), group_id, id
      LIMIT 25",
     $p + ['bc' => $term, 'x1' => $term, 'x2' => $term, 'x3' => $term, 'sn1' => (int) ($sn['item_id'] ?? 0), 'sn2' => (int) ($sn['item_id'] ?? 0)]

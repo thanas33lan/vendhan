@@ -21,6 +21,7 @@ require_once __DIR__ . '/../../includes/bill_files.php';      // photos on a bil
 require_once __DIR__ . '/../../includes/serials.php';         // battery … serial numbers (items.has_serial)
 require_once __DIR__ . '/../../includes/daily_brief.php';
 require_once __DIR__ . '/../../includes/user_profile.php';   // V058: profile, ID card, app lock from the website
+require_once __DIR__ . '/../../includes/mobile_settings.php';   // app 1.39: Settings like the website (licence, company, messages, categories, users)
 require_once __DIR__ . '/../../includes/send_lang.php';   // English / தமிழ் for what is sent to customers   // customers_sql(), suppliers_sql(), the morning brief, own reminders
 
 header('Access-Control-Allow-Origin: *');   // token in a header, never a cookie: no other site can use a visitor's login
@@ -142,7 +143,7 @@ function licence_json_block(): void
     $s = licence_state();
     if (!$s['locked']) return;
     // the app shows a lock screen with a button that opens the activation page in the phone's browser
-    out(['ok' => false, 'locked' => true, 'activate_url' => self_base() . 'activate.php',
+    out(['ok' => false, 'locked' => true, 'activate_url' => self_base() . 'activate.php', 'can_key' => true,
          'error' => $s['status'] === 'expired' ? (multi_company() ? 'Your ' . trial_days() . '-day free trial is over. Enter a licence key on the website to continue — your data is kept.'
                                                                   : 'The demo time is over. Enter a licence key on the website to continue.')
                                                : 'The licence of this shop is not active. Open the website to sort it out.'], 423);
@@ -191,8 +192,10 @@ function session_info(array $u): array
         'edition' => ['code' => $s['edition'], 'label' => edition_label(), 'demo_left' => $s['edition'] === 'demo' ? $s['left'] : null,
                       'trial_days_left' => $s['status'] === 'demo' && isset($s['left_days']) ? $s['left_days'] : null],
         'themes'  => edition_has('themes'),
-        'send_lang' => ['def' => send_lang_default(), 'ask' => send_lang_ask(), 'can_edit' => can('settings.company')],
+        'send_lang' => ['def' => send_lang_default(), 'ask' => send_lang_ask(), 'can_edit' => can('settings.company'), 'langs' => lang_customer_choices()],
+        'langs'   => lang_session_info(),   // app 1.39: the app's own screens in the shop's languages
         'perms'   => $perms,
+        'settings' => mobile_settings_tabs(),   // app 1.39: which Settings sections this login may open
         // app 1.32 (V058): the app lock as set on the website (Settings → Users), and the login's profile + ID card
         'lock'    => applock_policy((int) $u['id']),
         'profile' => profile_get((int) $u['id']) + ['ready' => profile_ready()],
@@ -316,7 +319,7 @@ function pdf_url(string $what, int $id, int $tid, string $from = '', string $to 
     $receipt = $receipt && $what === 'bill';
     $key = $what === 'stmt' ? "stmt:$id:$from:$to" : ($what === 'pbill' || $what === 'note' ? "$what:$id" : "bill:$id" . ($receipt ? ':receipt' : ''));
     $qs = ['a' => 'pdf', 'w' => $what, 'id' => $id, 'tid' => $tid, 'exp' => $exp] + ($what === 'stmt' ? ['from' => $from, 'to' => $to] : [])
-        + ($receipt ? ['fmt' => 'receipt'] : []) + ($lang === 'ta' || $lang === 'en' ? ['lang' => $lang] : []) + ['sig' => pdf_sig($key, $tid, $exp)];
+        + ($receipt ? ['fmt' => 'receipt'] : []) + ($lang !== '' && isset(langs_menu()[$lang]) ? ['lang' => $lang] : []) + ['sig' => pdf_sig($key, $tid, $exp)];
     return self_base() . 'admin/api/mobile.php?' . http_build_query($qs);
 }
 
@@ -530,7 +533,7 @@ try {
         if (!$uid) { require_once APP_ROOT . '/includes/error_page.php'; $_SERVER['SCRIPT_NAME'] = 'pdf'; error_page(403, 'Please sign in again', 'Sign in again in the app, then open the bill again.', [], 'lock'); }
         sign_in_as($uid);
         licence_json_block();
-        $_GET = ['id' => (string) $id] + (in_array(get('lang'), ['ta', 'en'], true) ? ['lang' => get('lang')] : []);
+        $_GET = ['id' => (string) $id] + (isset(langs_menu()[(string) get('lang')]) ? ['lang' => (string) get('lang')] : []);
         if ($what === 'note') {   // app 1.28+: the file of a message (only for whoever got it)
             require_once APP_ROOT . '/includes/app_messages.php';
             $f = appmsg_file($id, $uid);
@@ -566,7 +569,12 @@ try {
 
     // everything below needs a signed-in app
     $U = token_user();
+    mobile_licence_action($a, $U);   // Licence: also while the shop is locked (trial over), so the key can be entered in the app
     licence_json_block();
+
+    // V060: a login limited to its own products opens only those
+    if (in_array($a, ['item_prices', 'item_get', 'item_photo_add', 'item_photo_del', 'item_photo_main', 'item_update', 'item_barcode', 'stock_adjust', 'low_level', 'serials'], true)
+        || ($a === 'report' && in('kind') === 'item')) item_guard((int) (in('item_id', null) ?? in('id')));
 
     switch ($a) {
     // ------------------------------------------------------------------------- session
@@ -609,15 +617,16 @@ try {
                       'இந்த பில் நிலுவை: ' . $rs($due)];
             if ($bal !== null && abs($bal - $due) > 0.5) $lines[] = ($bal - $due < 0 ? 'முந்தைய முன்பணம்: ' : 'முந்தைய நிலுவை: ') . $rs(abs($bal - $due));
             if ($bal !== null) $lines[] = ($bal < -0.009 ? 'எங்களிடம் முன்பணம்: ' : 'மொத்த நிலுவை (அனைத்து பில்கள்): ') . $rs(abs($bal));
-        } else {
-            $lines = [($walkin ? 'Dear Customer' : 'Dear ' . $inv['customer_name']) . ',',
-                      'Thank you for shopping at ' . company_name() . '.',
-                      ($receipt ? 'Receipt' : 'Bill') . ' ' . $inv['invoice_no'] . ' · ' . date('d-M-Y', strtotime($inv['invoice_date'])),
-                      'Bill total: ' . $rs($inv['total']),
-                      'Total paid: ' . $rs($paid),
-                      'This bill due: ' . $rs($due)];
-            if ($bal !== null && abs($bal - $due) > 0.5) $lines[] = ($bal - $due < 0 ? 'Previous advance: ' : 'Previous balance: ') . $rs(abs($bal - $due));
-            if ($bal !== null) $lines[] = ($bal < -0.009 ? 'Advance with us: ' : 'Balance amount (all bills): ') . $rs(abs($bal));
+        } else {   // English, and every other language from its words (includes/lang_world.php)
+            $T = fn($en, $v = []) => lang_doc_tr($lang, $en, $v);
+            $lines = [$walkin ? $T('Dear Customer,') : $T('Dear {name},', ['name' => $inv['customer_name']]),
+                      $T('Thank you for shopping at {company}.', ['company' => company_name()]),
+                      $T($receipt ? 'Receipt {no} · {date}' : 'Bill {no} · {date}', ['no' => $inv['invoice_no'], 'date' => date('d-M-Y', strtotime($inv['invoice_date']))]),
+                      $T('Bill total: {amount}', ['amount' => $rs($inv['total'])]),
+                      $T('Total paid: {amount}', ['amount' => $rs($paid)]),
+                      $T('This bill due: {amount}', ['amount' => $rs($due)])];
+            if ($bal !== null && abs($bal - $due) > 0.5) $lines[] = $T($bal - $due < 0 ? 'Previous advance: {amount}' : 'Previous balance: {amount}', ['amount' => $rs(abs($bal - $due))]);
+            if ($bal !== null) $lines[] = $T($bal < -0.009 ? 'Advance with us: {amount}' : 'Balance amount (all bills): {amount}', ['amount' => $rs(abs($bal))]);
         }
         out(['ok' => true, 'lang' => $lang, 'url' => pdf_url('bill', (int) $inv['id'], (int) $U['tid'], '', '', $receipt, $lang),
              'file' => preg_replace('/[^A-Za-z0-9_-]+/', '_', $inv['invoice_no']) . ($receipt ? '_receipt' : '') . '.pdf',
@@ -1004,7 +1013,7 @@ try {
         $term = trim((string) in('q'));
         $ctype = in('ctype') === 'dealer' ? 'dealer' : 'retail';
         $P = [];
-        $w = 'active = 1';
+        $w = 'active = 1 AND ' . item_sql('id');   // V060: a login limited to its own products
         if ($ids = array_filter(array_map('intval', explode(',', (string) in('ids'))))) {   // re-price products already on the bill
             $w .= ' AND id IN (' . implode(',', $ids) . ')'; $term = '';
         } elseif ($term !== '') { $w .= ' AND (name LIKE ? OR part_number LIKE ? OR brand LIKE ? OR barcode = ?)'; array_push($P, "%$term%", "%$term%", "%$term%", $term); }
@@ -1360,7 +1369,7 @@ try {
     case 'purchase_items':   // product search for a purchase: last purchase rate (before GST) and GST %
         mobile_need('purchases.create');
         $term = trim((string) in('q'));
-        $P = []; $w = 'active = 1';
+        $P = []; $w = 'active = 1 AND ' . item_sql('id');   // V060
         if ($term !== '') { $w .= ' AND (name LIKE ? OR part_number LIKE ? OR mfr_part_no LIKE ? OR brand LIKE ? OR barcode = ?)'; array_push($P, "%$term%", "%$term%", "%$term%", "%$term%", $term); }
         $rows = all("SELECT * FROM items WHERE $w ORDER BY " . ($term !== '' ? '(name LIKE ?) DESC, ' : '') . item_last_used_sql() . " DESC, id DESC LIMIT 60", $term !== '' ? [...$P, $term . '%'] : $P);   // recently used first
         $cost = can('items.cost');
@@ -2148,7 +2157,7 @@ try {
     case 'stock':
         mobile_need('items.view');
         $f = (string) in('f');
-        $w = ['active = 1']; $P = [];
+        $w = ['active = 1', item_sql('id')]; $P = [];   // V060: own products only for a limited login
         if (in_array($f, ['ok', 'low', 'out'], true)) $w[] = STOCK_STATE_SQL . " = '$f'";
         if (($term = trim((string) in('q'))) !== '') {
             $w[] = '(name LIKE ? OR part_number LIKE ? OR brand LIKE ? OR barcode = ?)';
@@ -2197,7 +2206,7 @@ try {
 
     case 'send_lang_save':   // the shop's language for customers + ask every time (same as Settings → Company on the website)
         mobile_need('settings.company');
-        save_setting('bill_lang', in('lang') === 'ta' ? 'ta' : 'en');
+        save_setting('bill_lang', lang_customer_ok((string) in('lang')));
         save_setting('send_lang_ask', in('ask') ? '1' : '0');
         save_setting('pdf_settings_ts', (string) time());   // saved bill PDFs are re-made in the new language
         out(['ok' => true, 'send_lang' => ['def' => send_lang_default(), 'ask' => send_lang_ask(), 'can_edit' => true]]);
@@ -2226,6 +2235,7 @@ try {
         save_setting('pdf_settings_ts', (string) time());
         out(['ok' => true, 'shop' => shop_info()]);
     }
+    mobile_settings_action($a, $U);
     fail('Unknown action.', 404);
 } catch (Throwable $e) {
     error_log('mobile api ' . $a . ': ' . $e->getMessage() . ' @' . $e->getFile() . ':' . $e->getLine());

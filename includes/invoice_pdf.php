@@ -74,7 +74,7 @@ function pdf_text(?string $s, float $pt = 8, bool $bold = false, string $color =
 {
     $s = (string) $s;
     // names / addresses / product names: never translated on Tamil bills (includes/pdf_lang.php)
-    if (!has_tamil($s) || !class_exists('Imagick')) return '<span translate="no">' . e($s) . '</span>';
+    if (!pdf_needs_picture($s) || !class_exists('Imagick')) return '<span translate="no">' . e($s) . '</span>';
     static $cache = [];
     $key = md5("$s|$pt|$bold|$color|$maxPt");
     if (isset($cache[$key])) return $cache[$key];
@@ -82,7 +82,7 @@ function pdf_text(?string $s, float $pt = 8, bool $bold = false, string $color =
         $im = new Imagick();
         $im->setResolution(288, 288);                         // 4 px per pt: crisp when printed
         $im->setBackgroundColor(new ImagickPixel('transparent'));
-        $im->readImage('pango:<span font="DejaVu Sans, Lohit Tamil, Noto Sans Tamil, Latha ' . round($pt * 1.06, 1) . '"' . ($bold ? ' weight="bold"' : '')
+        $im->readImage('pango:<span font="DejaVu Sans, ' . (function_exists('pdf_pango_fonts') ? pdf_pango_fonts() : 'Lohit Tamil, Noto Sans Tamil') . ', Latha ' . round($pt * 1.06, 1) . '"' . ($bold ? ' weight="bold"' : '')
             . ' foreground="' . preg_replace('/[^#0-9a-fA-F]/', '', $color) . '">' . htmlspecialchars($s, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</span>');
         $im->setImageFormat('png');
         $w = $im->getImageWidth() / 4; $h = $im->getImageHeight() / 4;
@@ -108,6 +108,7 @@ function invoice_layout(): string
 function amount_words_rupees($n): string
 {
     if (bill_lang() === 'ta') return amount_words_ta($n);
+    if (bill_lang() !== 'en') return amount_words_lang(bill_lang(), $n);
     $w = amount_words($n);
     return 'Rupees ' . preg_replace('/\s*Rupees Only$/', '', $w) . ' Only';
 }

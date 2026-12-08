@@ -101,7 +101,6 @@ $horizon = (int) get('days', 14);
     <?php foreach ($list as $c):
       $ph = $c['whatsapp'] ?: $c['phone'];
       $msg = due_message($c['name'], (float) $c['bal'], send_lang_default());   // shown; Send asks English / தமிழ்
-      $msgs = ['en' => due_message($c['name'], (float) $c['bal'], 'en'), 'ta' => due_message($c['name'], (float) $c['bal'], 'ta')];
     ?>
       <tr>
         <td><a href="<?= url('admin/customers/view.php?id=' . $c['id']) ?>"><?= e($c['name']) ?></a></td>
@@ -110,7 +109,7 @@ $horizon = (int) get('days', 14);
         <td class="small text-muted" style="max-width:320px"><?= e($msg) ?></td>
         <td class="text-end">
           <?php if ($ph): ?>
-          <a class="btn btn-sm btn-success" target="_blank" href="<?= e(wa_link($ph, $msgs['en'])) ?>" data-wa-ta="<?= e(wa_link($ph, $msgs['ta'])) ?>"
+          <a class="btn btn-sm btn-success" target="_blank" <?= wa_lang_attrs((string) $ph, fn($l) => due_message($c['name'], (float) $c['bal'], $l)) ?>
              data-after-send="logdue<?= $c['id'] ?>"><i class="bi bi-whatsapp"></i> Send</a>
           <form method="post" id="logdue<?= $c['id'] ?>" class="d-none"><?= csrf_field() ?><input type="hidden" name="tab" value="due"><input type="hidden" name="action" value="log_due"><input type="hidden" name="id" value="<?= $c['id'] ?>"><input type="hidden" name="phone" value="<?= e($ph) ?>"></form>
           <?php endif; ?>

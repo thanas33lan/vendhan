@@ -719,6 +719,7 @@ function create_item(array $data): int
     // temporary unique placeholder (part_number is NOT NULL UNIQUE) until the number is assigned
     $id = insert('items', $data + ['part_number' => 'TMP-' . bin2hex(random_bytes(6))]);
     sync_item_code((int) $id);
+    if (function_exists('party_map_new')) party_map_new('item', (int) $id);   // V060: a login limited to its own products owns what it adds
     return (int) $id;
 }
 

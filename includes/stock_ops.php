@@ -432,6 +432,14 @@ function supplier_payment_slip_text(array $sl, string $shop, string $lang = 'en'
     if ($ta) return implode("\n", ['அன்புள்ள ' . $sl['supplier'] . ',', $shop . ' — ' . ($sl['in'] ? 'பணம் பெற்ற ரசீது ' : 'பணம் செலுத்திய ரசீது ') . $sl['no'], $when,
         'முந்தைய ' . $bal($sl['before']), ($sl['in'] ? 'பெற்றது: ' : 'செலுத்தியது: ') . $rs($sl['amount']) . ' (' . $sl['mode'] . ')' . ($sl['bill_no'] ? ' — பில் ' . $sl['bill_no'] : ''),
         'இப்போது ' . $bal($sl['balance']), 'நன்றி!']);
+    if ($lang !== 'en') {   // any other language: the same lines from the language's words (includes/lang_world.php)
+        $T = fn($en, $v = []) => lang_doc_tr($lang, $en, $v);
+        $b = fn($n) => $n > 0.5 ? $T('Balance payable to you: {amount}', ['amount' => $rs($n)]) : ($n < -0.5 ? $T('Balance you owe us: {amount}', ['amount' => $rs($n)]) : $T('Account settled ✓'));
+        return implode("\n", [$T('Dear {name},', ['name' => $sl['supplier']]), $T($sl['in'] ? '{shop} — receipt {no}' : '{shop} — payment receipt {no}', ['shop' => $shop, 'no' => $sl['no']]), $when,
+            $T('Before: {balance}', ['balance' => $b($sl['before'])]),
+            $T($sl['in'] ? 'Received: {amount} ({mode})' : 'Paid: {amount} ({mode})', ['amount' => $rs($sl['amount']), 'mode' => $T($sl['mode'])]) . ($sl['bill_no'] ? ' ' . $T('against bill {no}', ['no' => $sl['bill_no']]) : ''),
+            $T('Now: {balance}', ['balance' => $b($sl['balance'])]), $T('Thank you!')]);
+    }
     return implode("\n", ['Dear ' . $sl['supplier'] . ',', $shop . ' — ' . ($sl['in'] ? 'receipt ' : 'payment receipt ') . $sl['no'], $when,
         'Old ' . $bal($sl['before']), ($sl['in'] ? 'Received: ' : 'Paid: ') . $rs($sl['amount']) . ' (' . $sl['mode'] . ')' . ($sl['bill_no'] ? ' against bill ' . $sl['bill_no'] : ''),
         'Now ' . $bal($sl['balance']), 'Thank you!']);
