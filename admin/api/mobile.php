@@ -35,7 +35,7 @@ const MOBILE_PDF_MINUTES = 10;      // signed PDF links stay valid this long
 /** Where the newest app is described (version, file, size, notes) — the one download place (app 1.28 in-app update). */
 defined('APP_LATEST_INFO_URL') || define('APP_LATEST_INFO_URL', 'https://codewemedia.com/downloads/billora?info=1');
 /** Privileges the app looks at (shows / hides screens and buttons). */
-const MOBILE_PERMS = ['dashboard.view', 'bills.view', 'bills.create', 'customers.view', 'customers.create', 'customers.edit', 'payments.receive',
+const MOBILE_PERMS = ['dashboard.view', 'bills.view', 'bills.create', 'bills.edit', 'customers.view', 'customers.create', 'customers.edit', 'payments.receive',
                       'purchases.view', 'suppliers.view', 'items.view', 'items.adjust', 'items.edit', 'items.cost', 'settings.company',
                       'suppliers.create', 'suppliers.edit', 'purchases.create', 'items.create', 'purchases.edit', 'purchases.delete',
                       'reminders.view', 'reminders.send', 'suppliers.pay', 'purchases.scan',

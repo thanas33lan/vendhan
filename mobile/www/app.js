@@ -3190,7 +3190,7 @@ routes.bill = async (kind, opt) => {
   let type = kind === 'cash' ? 'non_gst' : 'gst';
   const main = frame('bills', { back: true, title: editId ? 'Edit bill' : type === 'gst' ? 'New GST bill' : 'New cash bill', sub: '',
     action: !editId && photoBillOk() ? `<button class="icon-btn" id="fromphoto" aria-label="Bill from a photo">${ic('spark')}</button>` : '' });
-  if (!can(editId ? 'bills.edit' : 'bills.create')) return showError(main, new Error(editId ? 'Your login may not edit bills. Ask the admin.' : 'Your login may not make bills. Ask the admin.'));
+  if (!editId && !can('bills.create')) return showError(main, new Error('Your login may not make bills. Ask the admin.'));   // editing: the server decides (bill_edit)
   let start, E = null;
   try { [start, E] = await Promise.all([api('bill_start'), editId ? api('bill_edit', { id: editId }) : null]); } catch (e) { return showError(main, e, () => routes.bill(kind, opt)); }
   const B = { cust: null, lines: [], extra: 0, mode: 'Cash', paid: '', notes: '', pending: [] };   // cust: {id, name, type, state} or null = walk-in
