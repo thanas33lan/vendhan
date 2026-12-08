@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.39.0';
+const APP_VERSION = '1.40.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -390,20 +390,69 @@ async function openPdf(w, id, from, to, btn, fmt, lang) {
   finally { busy(btn, false); }
 }
 
-// ------------------------------------------------------------------ English / தமிழ் for what is sent to customers
+// ------------------------------------------------------------------ the language of what is sent to customers
 /** The shop's language and whether to ask (Settings → Language for customers, same as the website). */
 const sendLang = () => Object.assign({ def: 'en', ask: true, can_edit: false }, (S() && S().send_lang) || {});
 /** The shop's languages for customers: [[code, name]] (app 1.39: any language; older shop websites: English / தமிழ்). */
 const custLangs = () => ((sendLang().langs || [{ code: 'en', name: 'English' }, { code: 'ta', name: 'தமிழ்' }])).map(x => [x.code, x.name]);
-/** Asks the language (the shop's language first) unless asking is off or there is one only, then calls cb(code). */
+/** The shop's main languages (Settings → Languages, up to two): buttons wherever a language is picked; the rest are searched. */
+const mainLangs = () => sendLang().main || [];
+/** A language's English name (to search "Hindi" as well as हिन्दी). */
+const langEn = c => ((sendLang().langs || []).find(x => x.code === c) || ((S() && S().langs && S().langs.list) || []).find(x => x.code === c) || {}).en || '';
+/**
+ * Language chips: the main languages + "More…", which opens a search of the shop's other languages under the chips.
+ * No main languages = only the search ("Choose language…"). Works with wireChips(el, (name, code) => …) like chipGroup.
+ */
+function langChips(name, list, cur) {
+  const main = mainLangs().map(c => list.find(x => x[0] === c)).filter(Boolean);
+  const more = list.filter(x => !main.includes(x));
+  if (!more.length) return chipGroup(name, main, cur);
+  const curMore = more.find(x => x[0] === cur);
+  const chip = ([v, l]) => `<button type="button" class="chip ${v === cur ? 'on' : ''}" data-v="${esc(v)}">${esc(l)}</button>`;
+  return `<input type="hidden" name="${name}" value="${esc(cur)}"><div class="chips" data-chips="${name}" translate="no">${main.map(chip).join('')}`
+    + `<button type="button" class="chip ${curMore ? 'on' : ''}" data-v="${esc(curMore ? cur : '')}" data-more="1">${ic('search', 'sm')}${esc(curMore ? curMore[1] : main.length ? 'More…' : 'Choose language…')}</button></div>`
+    + `<div class="lmore" hidden><input type="search" placeholder="Search languages" autocomplete="off" data-nofocus="1"><div class="chips" translate="no">`
+    + more.map(([v, l]) => `<button type="button" class="chip ${v === cur ? 'on' : ''}" data-pick="${esc(v)}" data-s="${esc((l + ' ' + langEn(v) + ' ' + v).toLowerCase())}">${esc(l)}</button>`).join('')
+    + '</div></div>';
+}
+// "More…" opens / closes the search; a language picked there becomes the More chip's value and is clicked for wireChips
+document.addEventListener('click', e => {
+  const m = e.target.closest && e.target.closest('.chip[data-more]');
+  if (m && !m._go) {
+    e.stopPropagation(); e.preventDefault();
+    const p = m.parentNode.nextElementSibling;
+    if (p && p.classList.contains('lmore')) { p.hidden = !p.hidden; if (!p.hidden) { const i = $('input', p); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); i.focus(); } }
+    return;
+  }
+  const k = e.target.closest && e.target.closest('.lmore [data-pick]');
+  if (k) {
+    const p = k.closest('.lmore'), mm = p.previousElementSibling.querySelector('[data-more]');
+    p.querySelectorAll('[data-pick]').forEach(c => c.classList.toggle('on', c === k));
+    mm.dataset.v = k.dataset.pick; mm.innerHTML = ic('search', 'sm') + esc(k.textContent); p.hidden = true;
+    mm._go = true; mm.click(); mm._go = false;
+  }
+}, true);
+document.addEventListener('input', e => {
+  if (!e.target.matches || !e.target.matches('.lmore input')) return;
+  const q = e.target.value.trim().toLowerCase();
+  e.target.parentNode.querySelectorAll('[data-pick]').forEach(b => { b.hidden = !!q && !b.dataset.s.includes(q); });
+});
+/** Asks the language unless asking is off or there is one only, then calls cb(code): the main languages as buttons, the others searched. */
 function askLang(cb) {
   const L = sendLang(), all = custLangs();
   if (!L.ask || all.length < 2) return cb(L.def);
-  const order = [...all.filter(x => x[0] === L.def), ...all.filter(x => x[0] !== L.def)];
+  const main = mainLangs().map(c => all.find(x => x[0] === c)).filter(Boolean), more = all.filter(x => !main.includes(x));
   const card = sheet(`<h3>${ic('chat')}Send in which language?</h3>
-    <div class="sheet-acts">${order.map(([k, l], i) => `<button class="btn ${i ? 'light' : ''}" data-lang="${esc(k)}" translate="no">${esc(l)}</button>`).join('')}</div>
-    <p class="small muted" style="text-align:center;margin:10px 0 0">Change the first choice or stop asking: Settings → Language for customers</p>`);
+    ${main.length ? `<div class="sheet-acts">${main.map(([k, l]) => `<button class="btn ${k === L.def ? '' : 'light'}" data-lang="${esc(k)}" translate="no">${esc(l)}</button>`).join('')}</div>` : ''}
+    ${more.length ? `<label class="field" style="margin-top:${main.length ? 12 : 0}px"><span>${main.length ? 'Another language' : 'Language'}</span>
+      <input type="search" id="lq" placeholder="Search languages" autocomplete="off" data-nofocus="1"></label>
+      <div class="list" id="ll" style="box-shadow:none;margin:0;max-height:45vh;overflow:auto" translate="no">${[...more.filter(x => x[0] === L.def), ...more.filter(x => x[0] !== L.def)].map(([k, l]) =>
+        `<button type="button" class="row" data-lang="${esc(k)}" data-s="${esc((l + ' ' + langEn(k) + ' ' + k).toLowerCase())}" style="width:100%;text-align:left">
+          <span class="grow"><div class="t">${esc(l)}</div>${langEn(k) && langEn(k) !== l ? `<div class="d">${esc(langEn(k))}</div>` : ''}</span>${k === L.def ? `<span class="badge">default</span>` : ''}</button>`).join('')}</div>` : ''}
+    <p class="small muted" style="text-align:center;margin:10px 0 0">Main languages: Settings → Languages</p>`);
   card.querySelectorAll('[data-lang]').forEach(b => b.onclick = async () => { await closeSheet(); cb(b.dataset.lang); });
+  const q = $('#lq', card);
+  if (q) q.oninput = () => { const t = q.value.trim().toLowerCase(); card.querySelectorAll('#ll [data-lang]').forEach(b => { b.hidden = !!t && !b.dataset.s.includes(t); }); };
 }
 /** Words on the receipt / statement pictures and in their WhatsApp text, in Tamil. */
 const TA_PIC = {
@@ -667,7 +716,7 @@ function statementSheet(c) {
   let period = '7', seq = 0, cur = null, lang = sendLang().def;
   const card = sheet(`<h3>Due reminder</h3><p class="small muted" style="margin:-8px 0 10px">A picture of the account to share: pending, each day's sales and payments, balance due.</p>
     <div class="chips">${chipGroup('sp', [['1', 'Today'], ['3', '3 days'], ['7', '7 days'], ['30', '30 days'], ['month', 'This month'], ['last', 'Last month'], ['all', 'All'], ['custom', 'Dates…']], period)}</div>
-    ${custLangs().length > 1 ? `<div class="chips" style="margin-top:6px" translate="no">${chipGroup('sl', custLangs(), lang)}</div>` : ''}
+    ${custLangs().length > 1 ? `<div style="margin-top:6px">${langChips('sl', custLangs(), lang)}</div>` : ''}
     <div class="dates" id="cus" hidden><label class="field"><span>From</span><input type="date" id="f1" data-nofocus="1"></label>
       <label class="field"><span>To</span><input type="date" id="f2" data-nofocus="1" max="${ymd(new Date())}"></label></div>
     <div id="pv" class="pv"><div class="spin"></div></div>
@@ -2968,9 +3017,9 @@ async function langPage(main) {
   const s = S(), list = (s.langs && s.langs.list) || [{ code: 'en', name: 'English' }], me = uiLang(), L = sendLang();
   const name = c => (list.find(x => x.code === c) || r.all.find(x => x.code === c) || { name: c }).name;
   main.innerHTML = `<div class="card"><h2>${ic('globe')}This phone's language</h2><p class="small muted" style="margin:-4px 0 8px">The screens of Billora on this phone.</p>
-      <div class="chips" translate="no">${list.map(x => `<button class="chip ${x.code === me ? 'on' : ''}" data-ui="${esc(x.code)}">${esc(x.name)}</button>`).join('')}</div></div>
+      ${langChips('uiL', list.map(x => [x.code, x.name]), me)}</div>
     <div class="card"><h2>${ic('chat')}Language for customers</h2><p class="small muted" style="margin:-4px 0 8px">Bills, receipts, statements and WhatsApp messages.</p>
-      <div class="field" translate="no">${chipGroup('slDef', custLangs(), L.def)}</div>
+      <div class="field">${langChips('slDef', custLangs(), L.def)}</div>
       <div class="field"><span>Ask every time I send</span>${chipGroup('slAsk', [['1', 'Yes'], ['0', 'No']], L.ask ? '1' : '0')}</div>
       ${L.can_edit ? '' : '<p class="small muted" style="margin:0">Only someone allowed to change company settings can change this.</p>'}</div>
     ${r.can_edit ? `<div class="card"><h2>${ic('globe')}The shop's languages</h2>
@@ -2980,20 +3029,21 @@ async function langPage(main) {
         ${x.ready ? '' : `<button class="btn sm" data-build="${esc(x.code)}" style="width:auto">${ic('spark', 'sm')}Make words</button>`}
         <button class="icon-btn" data-words="${esc(x.code)}" aria-label="Own words">${ic('edit')}</button><button class="icon-btn" data-off="${esc(x.code)}" aria-label="Remove">${ic('trash')}</button></div>`).join('') || '<div class="empty">English only.</div>'}</div>
       <label class="field"><span>Add a language</span><select id="laddsel" translate="no"><option value="">Choose…</option>${r.all.filter(x => !x.on).map(x => `<option value="${esc(x.code)}">${esc(x.name)} — ${esc(x.en)}</option>`).join('')}</select></label>
+      ${r.all.some(x => x.on) ? `<div class="field"><span>Main languages — shown as buttons wherever a language is picked (up to two); the others are searched</span>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px" translate="no">${[0, 1].map(i => `<select data-main="${i}"><option value="">— None —</option>${[['en', 'English'], ...r.all.filter(x => x.on).map(x => [x.code, x.name])].map(([c, n]) =>
+          `<option value="${esc(c)}" ${(r.main || [])[i] === c ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`).join('')}</div></div>` : ''}
       <label class="field"><span>Default language (website, admin, new phones)</span><select id="ldef" translate="no"><option value="en">English</option>${r.all.filter(x => x.on).map(x => `<option value="${esc(x.code)}" ${x.code === r.default_lang ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
       ${r.ai ? '' : '<p class="small muted">Making the words needs the AI — ask your software provider.</p>'}</div>` : ''}`;
-  main.querySelectorAll('[data-ui]').forEach(b => b.onclick = async () => {
-    store.set(uiLangKey(), b.dataset.ui); toast(name(b.dataset.ui)); await applyUiLang(true); langPage(main);
-  });
-  wireChips(main, (k, v) => {
+  wireChips(main, async (k, v) => {
+    if (k === 'uiL') { store.set(uiLangKey(), v); toast(name(v)); await applyUiLang(true); return langPage(main); }
     if (k !== 'slDef' && k !== 'slAsk') return;
     const def = k === 'slDef' ? v : L.def, ask = k === 'slAsk' ? v === '1' : L.ask;
     if (!L.can_edit) { toast('Not allowed — ask the owner'); return langPage(main); }
     post('send_lang_save', { lang: def, ask: ask ? 1 : 0 }).then(x => { S().send_lang = Object.assign({}, S().send_lang, x.send_lang); saveShops(); toast(name(def) + (ask ? ' · asks every time' : '')); })
       .catch(e => { toast(e.message); langPage(main); });
   });
-  const setLangs = async (langs, def) => {
-    const x = await post('lang_set', { langs, default_lang: def });
+  const setLangs = async (langs, def, mainL) => {
+    const x = await post('lang_set', Object.assign({ langs, default_lang: def }, mainL ? { main: mainL } : {}));
     Object.assign(S(), { langs: x.langs, send_lang: x.send_lang }); saveShops(); return x;
   };
   const on = r.all.filter(x => x.on).map(x => x.code);
@@ -3002,6 +3052,10 @@ async function langPage(main) {
     try { await setLangs([...on, c]); await langPage(main); build(c); } catch (err) { toast(err.message); }
   };
   if ($('#ldef')) $('#ldef').onchange = async e => { try { await setLangs(on, e.target.value); toast('Default: ' + name(e.target.value)); langPage(main); } catch (err) { toast(err.message); } };
+  main.querySelectorAll('[data-main]').forEach(sel => sel.onchange = async () => {
+    const pick = [...main.querySelectorAll('[data-main]')].map(x => x.value).filter(Boolean);
+    try { await setLangs(on, undefined, pick.length ? [...new Set(pick)] : []); toast(pick.length ? 'Main languages: ' + [...new Set(pick)].map(name).join(', ') : 'No main languages'); langPage(main); } catch (err) { toast(err.message); }
+  });
   main.querySelectorAll('[data-off]').forEach(b => b.onclick = async () => {
     if (!confirm('Remove ' + name(b.dataset.off) + ' from the shop\'s languages?')) return;
     try { await setLangs(on.filter(c => c !== b.dataset.off)); applyUiLang(); langPage(main); } catch (err) { toast(err.message); }

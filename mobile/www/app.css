@@ -719,3 +719,9 @@ a.greet { color: inherit; text-decoration: none; display: inline-flex; align-ite
 .scope-list { max-height: 260px; overflow-y: auto; box-shadow: none; border: 1px solid var(--line); }
 .scope-list .row { gap: 10px; } .scope-list input { width: 20px; height: 20px; accent-color: var(--brand); }
 [dir=rtl] span.chev { transform: scaleX(-1); }
+
+/* language chips: "More…" opens a search of the shop's other languages (app.js langChips) */
+.lmore { margin-top: 8px; padding: 10px; border-radius: 12px; background: rgba(127,127,127,.1); }
+.lmore input[type=search] { width: 100%; margin-bottom: 8px; }
+.lmore .chips { max-height: 40vh; overflow: auto; }
+.chip[data-more] svg { width: 14px; height: 14px; vertical-align: -2px; margin-right: 3px; }

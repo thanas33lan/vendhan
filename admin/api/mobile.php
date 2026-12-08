@@ -192,7 +192,7 @@ function session_info(array $u): array
         'edition' => ['code' => $s['edition'], 'label' => edition_label(), 'demo_left' => $s['edition'] === 'demo' ? $s['left'] : null,
                       'trial_days_left' => $s['status'] === 'demo' && isset($s['left_days']) ? $s['left_days'] : null],
         'themes'  => edition_has('themes'),
-        'send_lang' => ['def' => send_lang_default(), 'ask' => send_lang_ask(), 'can_edit' => can('settings.company'), 'langs' => lang_customer_choices()],
+        'send_lang' => send_lang_info(can('settings.company')),
         'langs'   => lang_session_info(),   // app 1.39: the app's own screens in the shop's languages
         'perms'   => $perms,
         'settings' => mobile_settings_tabs(),   // app 1.39: which Settings sections this login may open
@@ -2209,7 +2209,7 @@ try {
         save_setting('bill_lang', lang_customer_ok((string) in('lang')));
         save_setting('send_lang_ask', in('ask') ? '1' : '0');
         save_setting('pdf_settings_ts', (string) time());   // saved bill PDFs are re-made in the new language
-        out(['ok' => true, 'send_lang' => ['def' => send_lang_default(), 'ask' => send_lang_ask(), 'can_edit' => true]]);
+        out(['ok' => true, 'send_lang' => send_lang_info(true)]);
 
     case 'company_save':
         mobile_need('settings.company');

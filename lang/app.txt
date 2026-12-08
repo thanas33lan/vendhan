@@ -1,10 +1,10 @@
 # Texts of the Billora app — made by tools/lang_app_phrases.php (do not edit by hand)
+% of the words
 (last closing {x1} + today's moves)
 (last closing)
 (less)
 (prefers-color-scheme: dark)
 (with GST)
-+ (ask ?
 + evening.time :
 + GST
 + GST {x1}%
@@ -31,6 +31,7 @@ A new code is on its way
 A photo of a hand-written bill or sum: every line and the total are checked — ✓ correct or ✗ wrong.
 A picture of the account to share: pending, each day's sales and payments, balance due.
 A product with this name is already there. Search for it in Stock.
+A screenshot of your QR, cut to the square code. Bills print it with the amount due.
 A short rating helps other shops find us. It takes a minute.
 A supplier named "
 A {x1} of the bill is kept with this purchase.
@@ -43,9 +44,10 @@ AbortError
 Account
 ACCOUNT SETTLED
 account settled ✓
+Account settled ✓
 ACCOUNT STATEMENT
 Account update
-Account update from {x1} ({x2}):
+Activate
 Activate on the website
 Add +
 Add a fingerprint in the phone's Settings to unlock with it.
@@ -53,6 +55,7 @@ Add at least one product with its quantity.
 Add at least one product.
 Add customer
 Add expense
+Add login
 Add one that is not in the list
 Add product
 Add reminder
@@ -67,12 +70,14 @@ Advance (they paid us)
 Advance now
 Advance with us
 advance with us:
+Advance with us: {amount}
 after rounding the rate
 After saving this purchase you will owe {x1} (less any later payments).
 after the update
 Against
 Against bill
 against bill
+against bill {no}
 Alert level saved
 Alert me when stock falls to
 All
@@ -96,12 +101,15 @@ Amount they gave us
 Amount with GST (as on the bill)
 Amount ₹
 and the {x1} paid with it is removed
+and up to
+Another language
 Another product already has this name.
 App lock
 App lock off
 App lock on
 App lock on — fingerprint or PIN
 App lock on — PIN
+App lock required
 App update
 App users
 Appearance
@@ -111,12 +119,15 @@ Apply ₹
 Apr
 Ask every time I send
 Ask the admin — making a barcode needs "Edit products".
+Ask the language every time I send
 Ask the shop to update the website first (delete requests).
 Ask to delete this
 Ask to delete this {x1}?
+asks every time
 at day end
 At the customer's shop tap
 Aug
+Authorised signature
 Auto
 Automatic bill reading is not set up on this shop's website.
 Back
@@ -132,16 +143,19 @@ Balance amount (all bills)
 Balance Due
 Balance due
 balance due:
+Balance due: {amount}
 Balance now
 balance payable
 balance payable to you:
 balance you owe us:
 Bank
 Bank account
+Bank details (on the bill)
 Bank Transfer
 Barcode
 Barcode label
 Before GST
+Before: {balance}
 Bill
 Bill date
 Bill from a photo
@@ -149,6 +163,7 @@ Bill No.
 Bill No:
 Bill not entered
 Bill not found.
+Bill number prefix
 Bill PDF
 Bill photo
 Bill removed
@@ -159,6 +174,7 @@ Bill total {x1}
 Bill {x1}
 Bill {x1} is already entered
 Bill, receipt or UPI screenshot · amount, date, paid to
+Bill, receipt, statement, due reminder
 Billing
 Billing on the web
 Billing — customer and payment
@@ -172,8 +188,9 @@ Billora {x1} is ready
 Billora-
 Bills
 Bills made
+Bills print your uploaded QR.
 Bills {x1} · Received
-Bills, receipts, statements and WhatsApp messages sent to customers.
+Bills, receipts, statements and WhatsApp messages.
 bill{x1} today · {x2} this month
 bill{x1} · {x2} · last
 Blood group
@@ -222,7 +239,6 @@ Change printer
 Change reminder
 Change stock
 Change the amount
-Change the first choice or stop asking: Settings → Language for customers
 Changes {x1}'s opening balance so the balance before this bill is {x2}.
 Charts on Home
 Check a photo
@@ -248,6 +264,7 @@ Choose a role.
 Choose both dates
 Choose dates
 Choose how many of which product go back.
+Choose language…
 Choose or type a category.
 Choose printer
 Choose supplier
@@ -260,6 +277,7 @@ Choose the supplier to compare the old balance with your books.
 Choose the supplier.
 Choose who gets it
 Choose your Bluetooth printer
+Classic (Tally style)
 Close
 Close day
 Close the cash of
@@ -297,7 +315,9 @@ Count and confirm — until then the alert stays at the top
 Count the cash at closing. The books say
 Count the cash in the drawer now. The books say
 Counted {x1} · the books say {x2}. {x3} Add each reason with its amount.
+Country code (phone)
 Cr
+Create login
 Credit
 Custom
 Customer
@@ -319,14 +339,16 @@ Dates…
 Day closed with
 Day closed ✓
 Day opened
-days)
 Dealer
 Dealer / Wholesale
 Dealer price
+Dear {name},
 Dear {x1},
 Dear {x1}, your pending balance with {x2} is {x3}. Kindly pay at the earliest. Thank you.
 Dear {x1},n{x2} — payment receipt {x3}n{x4} {x5}nOld {x6}n{x7}: {x8} ({x9}){x10}nNow {x11}nThank you!
 Dec
+Declaration (Classic design)
+Default:
 Delete
 delete asked
 Delete draft
@@ -341,7 +363,8 @@ Delete {x1} {x2} of {x3}?
 Deleted
 Deleting…
 Deposited in bank
-Details printed on bills
+Details, logo, bill design, UPI
+dict:
 Did
 Didn't hear that — tap to speak
 Different product
@@ -377,8 +400,11 @@ Edit product
 Edit product · name, brand, GST, prices
 Edit purchase
 Edit supplier
+Edition, trial, licence key
+Editions
 Electricity
 Email
+Email (optional — sign in with it, also in the app)
 Email me the code
 Email — the code is sent here
 Emergency contact (name · phone)
@@ -389,14 +415,16 @@ EMI ₹
 EMIs paid
 en-IN
 English
-English or தமிழ் on bills and messages
+English only.
 Enjoying Billora?
 Enter
+Enter a licence key
 Enter a price.
 Enter a purchase price.
 Enter a quantity.
 Enter a selling price.
 Enter by hand
+Enter licence key
 Enter the amount
 Enter the amount received.
 Enter the amount.
@@ -424,6 +452,7 @@ Every week
 Everything on this
 Expected
 Expense
+Expense categories
 Expense deleted
 Expense not found.
 Expense saved
@@ -458,6 +487,7 @@ From (bank, finance or person)
 From gallery
 from suppliers
 From the photo · pick {x1} more
+from the shop's languages?
 From:
 Fuel
 Gallery
@@ -503,6 +533,7 @@ I understood:
 ID
 IGST
 Illustrated
+image/*
 IMG
 In
 In bill
@@ -536,13 +567,16 @@ Keep it
 Kindly pay the balance at the earliest.
 Label sheets (A4 / label printer): on the website, Stock → the barcode button.
 Labels to print
+Language
 Language for customers
+Languages
 Last
 Last 100
 Last added
 last bill
 Last month
 last rate
+Last reset
 Later
 Latitude
 Lay the bill flat, in good light, the whole page in the picture.
@@ -550,6 +584,8 @@ Leave out
 Ledger
 Less
 Lesson
+Licence
+Licence key
 Light
 Light, dark, colour, background
 Likely HSN for
@@ -568,6 +604,7 @@ Location set · accuracy about
 Lock now
 Login
 Login not found.
+Logins, roles, what each one sees
 Long period: the picture shows the latest {x1} entries. The PDF has all.
 Longitude
 Look of the app
@@ -576,10 +613,14 @@ Low alert at
 m. Saved when you tap Save.
 Made by Billora from the product's number — scan it in bills and stock
 Main
+Main languages:
+Main languages: Settings → Languages
 Main photo
 Main photo changed
 Make a barcode from its number
 Make bill
+Make words
+Making the words needs the AI — ask your software provider.
 Making…
 Mar
 Mark done
@@ -587,6 +628,7 @@ Mark {x1} received
 Matches your books: you owed {x1} {x2} before this bill.
 matches ✓
 May
+May unlock with fingerprint
 MB
 MB). Take a photo instead.
 Me
@@ -596,9 +638,11 @@ Message not found.
 min left
 Mobile
 Mode
+Modern (blue)
 Money back by
 Money came into
 More
+More…
 Morning notification
 Morning reminders, evening closing
 Most bought
@@ -618,6 +662,8 @@ New bill for
 New business? Register free
 New customer
 New here? A short practice teaches you what to say — with your own products and customers.
+New login
+New password
 New photo
 New picture
 New product
@@ -635,6 +681,7 @@ No balance due. Thank you!
 No bill is kept with this purchase.
 No bill no.
 No bills yet
+No categories yet.
 No collections in this period.
 No connection to the shop. Check the internet and the shop address.
 No connection. Check the internet and try again.
@@ -652,6 +699,7 @@ No items yet
 No lines
 No loans. A loan taken comes into cash or the bank, and its EMI is reminded on time.
 No location yet
+No main languages
 No messages yet. Messages from your shop and from Billora show here.
 No name on the bill
 No pending dues 🎉
@@ -663,6 +711,7 @@ No products could be read
 No products yet
 No purchases in this period
 No purchases yet
+No QR on bills yet.
 No returns yet
 No sales in this period
 No sales or payments in this period
@@ -675,7 +724,9 @@ No. of EMIs
 No:
 None
 None in stock — type the number.
+None yet.
 Nos
+Not allowed — ask the owner
 Not found
 Not found.
 Not in stock yet? Add it here
@@ -704,6 +755,7 @@ notifications off
 Nov
 Now
 Now say:
+Now: {balance}
 Oct
 Of it
 of {x1} EMIs paid · {x2} left
@@ -724,9 +776,12 @@ On the day
 on the next screen. Your shops and data stay as they are.
 Once
 One more screen.
+One per line:
 One time only:
 Only
+Only the admin can change the licence.
 Only the admin can change these.
+Only their own
 Open
 Open a screen
 Open bill
@@ -763,6 +818,8 @@ Other charges
 Other state · IGST
 Out
 Out of stock
+own customers only
+Own words
 Owner took
 Owner's money
 Owner:
@@ -788,10 +845,12 @@ Pay by UPI:
 Pay EMI
 Pay from this phone
 Pay supplier
+Payee name (optional)
 Payment
 Payment changed
 Payment modes
 Payment not found.
+Payment QR (GPay / PhonePe / bank)
 PAYMENT RECEIPT
 payment receipt
 Payment receipt
@@ -802,7 +861,7 @@ Payments after the bill
 PDF
 PDF or receipt picture
 Pending amount
-Pending before
+Pending before {date}
 Pending dues
 Perfect!
 Period:
@@ -847,6 +906,8 @@ Print
 Print ID card
 Print on
 Printed
+Printed on bills, quotations and reports.
+Printed on the GST bill. A photo of the signature on white paper works.
 Printer or A4
 Printer:
 Printing failed
@@ -857,6 +918,7 @@ Product not found.
 Product photos need a website update.
 Product, {x1} or brand
 Product, {x1}, brand or barcode
+Products
 Products from them
 Profile
 Purchase
@@ -876,6 +938,7 @@ Purchases {x1} · Paid / returned
 Purchases · last 6 months
 Quantity
 Quantity must be more than 0 · use − to remove
+Quotation prefix
 Rack
 Rate before GST
 Rate Billora
@@ -908,6 +971,7 @@ Remind me
 Reminder
 Reminder added
 Reminder not found.
+Reminder texts sent to customers
 Reminders
 Reminders need the database update (migration V042). Ask your software provider.
 Remove
@@ -918,6 +982,7 @@ Remove this photo?
 Remove −
 Removing…
 Rent
+Rent, salary, tea…
 Rent, tea, transport…
 Repairs
 Repeat
@@ -935,12 +1000,12 @@ Round off
 Rs.
 Running low
 s closing…
+s language
 s sales” · “open stock”
 s settings
 Salary
 SALE
 Sales
-Sales (
 Sales return
 Sales returns
 Sales returns need the database update (V035).
@@ -987,6 +1052,7 @@ Scan supplier's bill
 Scan to pay by UPI
 Scanner:
 Search
+Search languages
 Search name
 Search {x1} contacts · name or number
 Selling price (with GST)
@@ -1002,6 +1068,7 @@ Sending…
 Sent for review: the delete is confirmed on the website. The bill stays until then.
 Sent to
 Sep
+Serial number box on every product line
 Serial numbers missing for
 Serial numbers — one per line
 Serial numbers — one per line ({x1} unit{x2})
@@ -1028,6 +1095,7 @@ Share the bill
 Shop
 shop board / visiting card
 Shop location
+Shop logo
 Shop name
 Shop photo
 Shop spending
@@ -1099,13 +1167,16 @@ Supplier:
 Suppliers
 Suppliers with purchases older than {x1} days not yet paid
 supplier{x1} · purchases over {x2} days
+Switch off
 Switch off the app lock? Anyone holding this phone can open Billora.
+Switch on
 Switch shop
 Switch, add or sign out
 System
 system-ui, -apple-system, Roboto, "Noto Sans", "Noto Sans Tamil", "Nirmala UI", sans-serif
 ta-IN
 Tagline
+Tagline (under the name on the bill)
 Take a loan
 Take off the dues
 Take photo
@@ -1149,11 +1220,13 @@ the Bluetooth printer
 The customer scans it with GPay, PhonePe, Paytm or any UPI app.
 The date is in the future.
 The download stopped. Opening it in your browser instead…
+The edition comes from the key. Your data stays as it is.
 The file is too big (up to 8 MB)
 The letters did not match. Type the new picture.
 The licence is not active.
 The logo could not be saved on the server (assets/uploads not writable).
 The maker's barcode
+The owner (Admin) always sees everything.
 The password needs at least 4 characters.
 The photo did not arrive — try again.
 The photo was not saved
@@ -1161,12 +1234,15 @@ The picture must be under
 The picture must be under 2 MB.
 the product or its label
 The receipt photo could not be read. Take it again.
+The screens of Billora on this phone.
 The server did not answer properly (
+The shop
 The shop did not answer properly (
 The shop's server is busy — try again in a minute.
 The update failed — try again
 The username needs at least 3 letters.
 The voice assistant comes with the Premium edition.
+The website needs its database update first (V047).
 The website needs its database update first (V056).
 The website needs its database update first (V058).
 their bill
@@ -1189,6 +1265,7 @@ This is not a valid licence key — check it for a typo. A key starts with VPRO-
 This month
 This phone cannot tell the location — type the latitude and longitude.
 This phone has no Bluetooth
+This phone, the shop, customers
 This photo could not be read
 This photo could not be read. Try another one.
 This product has no barcode from the maker.
@@ -1247,6 +1324,7 @@ Type the amount and the rate is worked out. Bill without GST (estimate)? Choose 
 Type the category name.
 Type the letters in the picture
 Type the letters in the picture.
+uiLang:
 Unit
 Unknown action.
 Unknown kind of photo.
@@ -1255,7 +1333,7 @@ Unknown report.
 Unlock Billora
 Unlock with fingerprint
 Unpaid
-Up to
+Up to {date}
 Update
 Update now
 Update stock
@@ -1265,8 +1343,11 @@ Update the Billora app to print on a Bluetooth printer.
 Update the Billora app to scan barcodes
 update the shop's website for period charts
 Updates, rate us, version
+Upgrade
 UPI
 UPI back
+UPI ID
+UPI QR
 UPI QR code
 UPI · QR
 UPI மூலம் செலுத்த:
@@ -1275,6 +1356,8 @@ Use current location
 use strict
 Username
 Username (to sign in)
+Username:
+Users
 Verify and create my company
 Version
 View bill
@@ -1283,9 +1366,11 @@ View purchase
 Visiting card, shop board or flex banner · the AI fills name, phone, GSTIN, address
 Voice
 Voice assistant
+VPRO-… / VENT-… / VPRM-…
 waiting for review on the website. Nothing has changed yet.
 Walk-in
 We bought
+We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.
 We owe
 we owe
 We owe (all bills)
@@ -1301,15 +1386,18 @@ Welcome,
 Well done!
 What
 What do you like? What should we make better?
+What each role may open and do — opens on the website
 What was it? (required)
 What's new
 WhatsApp
+WhatsApp messages
 When it finishes, tap the downloaded file and then
 Where did it come from?
 Where did it go?
 Which product is this?
 Who buys it
 Withdrawn from bank
+Without a QR picture, bills print a QR made from this UPI ID with the amount filled in.
 Without GST · GST was ₹
 Worked out
 Wrong item
@@ -1329,6 +1417,8 @@ Your admin keeps the app lock on for your login.
 Your app PIN was reset by the admin — sign in again
 Your books say {x1} before this bill — the bill says {x2} ({x3} by {x4}).
 Your company is ready — please sign in. (
+Your edition allows {x1} logins.
+Your edition uses the built-in Admin and Staff roles{x1}. Choosing what each role may do comes with the Enterprise edition.
 Your email and password.
 your login
 Your login may not add purchases
@@ -1345,6 +1435,8 @@ Your role may not change payments. Ask the admin.
 Your shop website:
 Your shop's website, username and password.
 Your words (optional)
+{from} to {to}
+{shop} — payment receipt {no}
 {x1} advance left
 {x1} goes to the customer's dues
 {x1} {x2} in stock
@@ -1356,6 +1448,9 @@ Your words (optional)
 — account statement
 — check the rates and GST
 — none —
+— None —
 — purchase bill {x1} dated
+— the English exactly as it shows on the screen. Yours win over the AI
 — the paper bill is more
 — the saved bill is more
+✓ ready

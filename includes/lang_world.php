@@ -156,8 +156,8 @@ function lang_session_info(): array
     $menu = langs_menu_fresh();
     $def = (string) setting('default_lang', 'en');
     $list = [];
-    foreach ($menu as $c => $n) $list[] = ['code' => $c, 'name' => $n, 'dir' => lang_dir($c), 'v' => $c === 'en' ? 'en' : lang_dict_version($c)];
-    return ['list' => $list, 'def' => isset($menu[$def]) ? $def : 'en'];
+    foreach ($menu as $c => $n) $list[] = ['code' => $c, 'name' => $n, 'en' => lang_name_en($c), 'dir' => lang_dir($c), 'v' => $c === 'en' ? 'en' : lang_dict_version($c)];
+    return ['list' => $list, 'def' => isset($menu[$def]) ? $def : 'en', 'main' => langs_main()];
 }
 
 /** Changes whenever the words of a language change (pack file, ta.txt, the shop's own words): the app downloads them again. */
@@ -171,7 +171,13 @@ function lang_dict_version(string $code): string
 /** Languages for what is sent to customers: [{code, name}] (English first). */
 function lang_customer_choices(): array
 {
-    return array_map(fn($c, $n) => ['code' => $c, 'name' => $n], array_keys(langs_menu()), langs_menu());
+    return array_map(fn($c, $n) => ['code' => $c, 'name' => $n, 'en' => lang_name_en($c)], array_keys(langs_menu()), langs_menu());
+}
+
+/** The app's "language for customers" block: default, ask every time, main languages (buttons) and every language (search list). */
+function send_lang_info(bool $canEdit): array
+{
+    return ['def' => send_lang_default(), 'ask' => send_lang_ask(), 'can_edit' => $canEdit, 'main' => langs_main(), 'langs' => lang_customer_choices()];
 }
 /** A language for customers, or English when the shop does not use it. */
 function lang_customer_ok(string $code): string { return isset(langs_menu()[$code]) ? $code : 'en'; }

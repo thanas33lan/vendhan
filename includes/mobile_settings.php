@@ -160,7 +160,7 @@ function mobile_settings_action(string $a, array $U): void
         }
         save_setting('pdf_settings_ts', (string) time());   // invoice PDFs get rebuilt with the new details
         out(['ok' => true, 'warn' => $warn, 'shop' => shop_info(), 'company' => mobile_company_full(),
-             'send_lang' => ['def' => send_lang_default(), 'ask' => send_lang_ask(), 'can_edit' => true]] + (function_exists('lang_session_info') ? ['langs' => lang_session_info()] : []));
+             'send_lang' => send_lang_info(true)] + (function_exists('lang_session_info') ? ['langs' => lang_session_info()] : []));
 
     case 'company_image':          // kind = logo | signature | payqr, image = data URL (the app crops it first)
     case 'company_image_remove':
@@ -240,7 +240,9 @@ function mobile_settings_action(string $a, array $U): void
         if (is_array($langs)) langs_on_save($langs);
         $def = (string) in('default_lang', '');
         if ($def !== '' && isset(langs_menu_fresh()[$def])) save_setting('default_lang', $def);
-        out(['ok' => true] + mobile_lang_info() + ['langs' => lang_session_info(), 'send_lang' => ['def' => send_lang_default(), 'ask' => send_lang_ask(), 'can_edit' => can('settings.company'), 'langs' => lang_customer_choices()]]);
+        $main = in('main', null);   // up to two main languages: buttons wherever a language is picked
+        if (is_array($main)) langs_main_save($main);
+        out(['ok' => true] + mobile_lang_info() + ['langs' => lang_session_info(), 'send_lang' => send_lang_info(can('settings.company'))]);
 
     case 'lang_build':  // one step of making a language's words (call again until ready)
         mobile_need('settings.language');
@@ -406,6 +408,6 @@ function mobile_lang_info(): array
         $st = in_array($c, $on, true) ? lang_pack_status($c) : null;
         $all[] = ['code' => $c, 'name' => $own, 'en' => $en, 'on' => $st !== null, 'pct' => $st['pct'] ?? null, 'ready' => $st['ready'] ?? null];
     }
-    return ['can_edit' => can('settings.language'), 'default_lang' => (string) setting('default_lang', 'en'), 'on' => $on, 'all' => $all,
+    return ['can_edit' => can('settings.language'), 'default_lang' => (string) setting('default_lang', 'en'), 'main' => langs_main(), 'on' => $on, 'all' => $all,
             'ai' => lang_ai_here() || support_api_url() !== '', 'web' => self_base() . 'admin/settings/index.php#tl'];
 }

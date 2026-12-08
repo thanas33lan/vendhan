@@ -64,6 +64,10 @@ test('main languages: buttons for up to two, the rest in a list; none chosen = o
     $links = wa_lang_links_html(fn($l) => 'https://wa.me/1?text=' . $l);
     eq(substr_count($links, 'class="wa"'), 2); ok(str_contains($links, 'text=hi') && str_contains($links, '<select class="wa-more"'), $links);
     ok(str_contains(send_lang_js(), '"main":["ta","en"]'), 'the Send box gets them');
+    $app = send_lang_info(true);
+    eq($app['main'], ['ta', 'en'], 'the app gets them too');
+    eq($app['langs'][2], ['code' => 'hi', 'name' => 'हिन्दी', 'en' => 'Hindi'], 'with English names to search');
+    eq(lang_session_info()['main'], ['ta', 'en']);
     langs_on_save(['hi', 'te']);
     eq(langs_main(), ['en'], 'a removed language drops out of the main ones');
     save_setting('langs_main', '[]');
