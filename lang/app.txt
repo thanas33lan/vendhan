@@ -374,7 +374,7 @@ Didn't hear that — tap to speak
 Different product
 differs by
 Differs by
-Disc.
+Disc
 Discount
 Discount on the bill
 Done
@@ -1465,4 +1465,5 @@ Your words (optional)
 — the English exactly as it shows on the screen. Yours win over the AI
 — the paper bill is more
 — the saved bill is more
+₹ or %
 ✓ ready

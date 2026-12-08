@@ -6,12 +6,12 @@ require_once __DIR__ . '/../../includes/login_directory.php';   // users' sign-i
 require_once __DIR__ . '/../../includes/owner_messages.php';    // users' photos (V056): users_photo_ready, review_logo_thumb
 require_once __DIR__ . '/../../includes/user_profile.php';      // V058: app lock per login, profile / ID card
 // page: privilege settings.view (checked by header.php); each tab / action has its own privilege
-const SETTINGS_TABS = ['tc' => 'settings.company', 'tm' => 'settings.messages', 'tcat' => 'settings.categories', 'tl' => 'settings.language', 'tu' => 'settings.users'];
+const SETTINGS_TABS = ['tc' => 'settings.company', 'tapp' => 'settings.company', 'tm' => 'settings.messages', 'tcat' => 'settings.categories', 'tl' => 'settings.language', 'tu' => 'settings.users'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $act = post('action');
     need(match ($act) {
-        'company', 'signature_remove', 'payqr_remove', 'logo_remove' => 'settings.company',
+        'company', 'signature_remove', 'payqr_remove', 'logo_remove', 'app_settings' => 'settings.company',
         'messages' => 'settings.messages',
         'cat_add', 'cat_del' => 'settings.categories',
         'lang_default', 'lang_site', 'lang_custom', 'lang_on', 'lang_build' => 'settings.language',
@@ -69,6 +69,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         redirect('admin/settings/index.php' . ($wc !== '' ? '?words=' . rawurlencode($wc) : '') . '#tl');
     }
+    if ($act === 'app_settings') {   // the App tab: what the Billora app shows (read by the app on its next refresh)
+        save_setting('gst_on', post('gst_on') ? '1' : '0');   // GST billing (app + new bills on the website): off = cash bills only
+        flash('App settings saved — phones pick them up the next time the app is opened.');
+        redirect('admin/settings/index.php#tapp');
+    }
     if ($act === 'company') {
         foreach (['company_name', 'company_address', 'company_phone', 'company_gstin', 'company_state', 'company_state_code',
                   'country_code', 'invoice_prefix', 'quote_prefix', 'invoice_terms', 'bank_details', 'company_email', 'company_tagline'] as $k) {
@@ -77,7 +82,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         save_setting('invoice_layout', post('invoice_layout') === 'tally' ? 'tally' : 'modern');   // bill design
         save_setting('invoice_declaration', trim(post('invoice_declaration')));
         save_setting('bill_lang', lang_customer_ok((string) post('bill_lang')));   // PDF bills in the shop's language (includes/pdf_lang.php)
-        save_setting('gst_on', post('gst_on') ? '1' : '0');   // GST billing (app + new bills on the website): off = cash bills only
         save_setting('send_lang_ask', post('send_lang_ask') ? '1' : '0');      // Send → ask English / தமிழ் (includes/send_lang.php)
         if (serials_ready()) save_setting('serials_all_lines', post('serials_all_lines') ? '1' : '0');   // serial box on every product line
         save_setting('pdf_settings_ts', (string) time());   // invoice PDFs get rebuilt with the new details
@@ -264,7 +268,7 @@ $roleName = array_column($roles, 'name', 'slug');
   <span class="btn btn-sm <?= $LS['status'] === 'demo' ? 'btn-primary' : 'btn-light' ?>"><i class="bi bi-key"></i> <?= $LS['edition'] === 'premium' ? 'Licence' : 'Upgrade' ?></span>
 </a>
 <?php endif; ?>
-<?php $first = array_key_first($tabs); $tabLbl = ['tc' => 'Company &amp; Invoice', 'tm' => 'WhatsApp Messages', 'tcat' => 'Expense Categories', 'tl' => 'Language', 'tu' => 'Users &amp; Roles']; ?>
+<?php $first = array_key_first($tabs); $tabLbl = ['tc' => 'Company &amp; Invoice', 'tapp' => '<i class="bi bi-phone"></i> App', 'tm' => 'WhatsApp Messages', 'tcat' => 'Expense Categories', 'tl' => 'Language', 'tu' => 'Users &amp; Roles']; ?>
 <ul class="nav nav-tabs mb-3" role="tablist">
   <?php foreach ($tabs as $t => $_): ?>
   <li class="nav-item"><button class="nav-link<?= $t === $first ? ' active' : '' ?>" data-bs-toggle="tab" data-bs-target="#<?= $t ?>"><?= $tabLbl[$t] ?></button></li>
@@ -323,9 +327,6 @@ $roleName = array_column($roles, 'name', 'slug');
         <div class="col-md-6"><label class="form-label">Company Name</label><input class="form-control" name="company_name" value="<?= $s('company_name') ?>"></div>
         <div class="col-md-3"><label class="form-label">Phone</label><input class="form-control" name="company_phone" value="<?= $s('company_phone') ?>"></div>
         <div class="col-md-3"><label class="form-label">GSTIN</label><input class="form-control" name="company_gstin" value="<?= $s('company_gstin') ?>"></div>
-        <div class="col-12"><div class="form-check form-switch"><input type="checkbox" class="form-check-input" role="switch" name="gst_on" id="gstOn" <?= gst_on() ? 'checked' : '' ?>>
-          <label class="form-check-label fw-semibold" for="gstOn">GST billing</label></div>
-          <div class="form-text mt-0">Off: the Billora app makes cash bills only — no GST bill, no HSN codes and no GST rates on its screens — and new bills on the website are cash bills. Bills already saved stay as they are.</div></div>
         <div class="col-md-6"><label class="form-label">Tagline <span class="fw-normal text-muted">(under the name on the invoice)</span></label><input class="form-control" name="company_tagline" value="<?= $s('company_tagline') ?>"></div>
         <div class="col-md-6"><label class="form-label">Email</label><input type="email" class="form-control" name="company_email" value="<?= $s('company_email') ?>"></div>
         <div class="col-12"><label class="form-label">Address</label><textarea class="form-control" name="company_address" rows="2"><?= $s('company_address') ?></textarea></div>
@@ -410,6 +411,25 @@ $roleName = array_column($roles, 'name', 'slug');
   </div>
 
   <?php endif; ?>
+<?php if (isset($tabs['tapp'])): ?>
+  <div class="tab-pane fade<?= $first === 'tapp' ? ' show active' : '' ?>" id="tapp">
+    <form method="post" class="card mb-3" style="max-width:820px"><div class="card-body">
+      <?= csrf_field() ?><input type="hidden" name="action" value="app_settings">
+      <h6 class="mb-1"><i class="bi bi-phone"></i> Billora app</h6>
+      <p class="text-muted small mb-3">What the app shows on every phone of this shop. Phones pick up a change the next time the app is opened.</p>
+      <div class="form-check form-switch"><input type="checkbox" class="form-check-input" role="switch" name="gst_on" id="gstOn" <?= gst_on() ? 'checked' : '' ?>>
+        <label class="form-check-label fw-semibold" for="gstOn">GST billing</label></div>
+      <div class="form-text mt-0 mb-3">Off: the app makes cash bills only — no GST bill, no HSN codes and no GST rates on its screens — and new bills on the website are cash bills. Bills already saved stay as they are.</div>
+      <button class="btn btn-primary">Save</button>
+    </div></form>
+    <div class="card" style="max-width:820px"><div class="card-body">
+      <h6 class="mb-1">Get the app</h6>
+      <p class="text-muted small mb-2">Android: download and install Billora, then sign in with this shop's website address, your username and password.</p>
+      <a class="btn btn-outline-primary btn-sm" href="https://codewemedia.com/downloads/billora" target="_blank" rel="noopener"><i class="bi bi-download"></i> Download Billora for Android</a>
+      <p class="text-muted small mb-0 mt-3">App lock (PIN / fingerprint) for each login: <?= isset($tabs['tu']) ? '<a href="#tu" onclick="bootstrap.Tab.getOrCreateInstance(document.querySelector(\'[data-bs-target=&quot;#tu&quot;]\')).show();return false">Users &amp; Roles</a>' : 'Users &amp; Roles' ?> → the login → App lock.</p>
+    </div></div>
+  </div>
+<?php endif; ?>
 <?php if (isset($tabs['tm'])): ?>
   <div class="tab-pane fade<?= $first === 'tm' ? ' show active' : '' ?>" id="tm">
     <form method="post" class="card" style="max-width:820px"><div class="card-body">

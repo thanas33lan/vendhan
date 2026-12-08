@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.42.0';
+const APP_VERSION = '1.43.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -3223,6 +3223,12 @@ routes.bill = async (kind, opt) => {
   const lineAmt = l => Math.max(0, r2(l.qty * l.rate - l.disc));
   /** app 1.42: a discount given as % on a product — its ₹ follows quantity × rate. */
   const pctDisc = l => { if (l.pct > 0) l.disc = r2(l.qty * l.rate * Math.min(100, l.pct) / 100); };
+  /** A discount typed on a product: "5%" = percent (follows qty × rate), "5" = ₹5. */
+  const setDisc = (l, raw) => {
+    raw = String(raw || '').trim(); const v = Math.max(0, parseFloat(raw) || 0);
+    if (raw.endsWith('%')) { l.pct = Math.min(100, v) || null; l.disc = 0; pctDisc(l); } else { l.pct = null; l.disc = v; }
+  };
+  const discText = l => l.pct ? (+l.pct) + '%' : l.disc ? String(+l.disc) : '';
   const dayBill = () => E ? E.bill.receipt : type === 'gst' && !B.cust && !!start.direct_id;   // walk-in GST sale joins today's day bill
   const igst = () => type === 'gst' && !dayBill() && !!B.cust && !!B.cust.state && B.cust.state !== start.state_code;
   const totals = () => {
@@ -3251,7 +3257,7 @@ routes.bill = async (kind, opt) => {
         <div class="bt-h"><span>#</span><span>Item</span><span>Qty</span><span>Rate (₹)</span><span>Amount (₹)</span><span></span></div>
         ${B.lines.map((l, i) => `<div class="bt-r" data-edit="${i}">
           <span class="n">${i + 1}</span>
-          <span class="it"><b>${esc(l.name)}</b><small>${l.disc ? 'Disc. ' + (l.pct ? (+l.pct) + '% = ' : '') + n2(l.disc) + ' · ' : ''}${type === 'gst' ? 'GST ' + (+l.gst) + '%' : ''}${l.stock !== null && l.qty > l.stock ? ' · <span class="due">only ' + qty(l.stock) + ' in stock</span>' : ''}</small>${snNote(l)}</span>
+          <span class="it"><b>${esc(l.name)}</b><label class="dscw">Disc<input class="dsc" data-d="${i}" value="${esc(discText(l))}" placeholder="₹ or %" autocomplete="off" aria-label="Discount: 5% or ₹5"></label><small>${l.pct ? '= ₹' + n2(l.disc) + ' off · ' : ''}${type === 'gst' ? 'GST ' + (+l.gst) + '%' : ''}${l.stock !== null && l.qty > l.stock ? ' · <span class="due">only ' + qty(l.stock) + ' in stock</span>' : ''}</small>${snNote(l)}</span>
           <input class="q num" data-q="${i}" inputmode="decimal" value="${qty(l.qty)}" aria-label="Quantity">
           <span class="num">${n2(l.rate)}</span>
           <span class="num b">${n2(lineAmt(l))}</span>
@@ -3291,7 +3297,8 @@ routes.bill = async (kind, opt) => {
     main.querySelectorAll('[data-ps]').forEach(b => b.onclick = () => pendingSearch(+b.dataset.ps));
     main.querySelectorAll('[data-pk]').forEach(b => b.onclick = () => { B.pending.splice(+b.dataset.pk, 1); draw(); });
     const od = $('#opendraft'); if (od) od.onclick = () => { useDraft(); draw(); };
-    main.querySelectorAll('[data-edit]').forEach(r => r.onclick = e => { if (!e.target.closest('input, [data-rm]')) editLine(+r.dataset.edit); });
+    main.querySelectorAll('[data-edit]').forEach(r => r.onclick = e => { if (!e.target.closest('input, label, [data-rm]')) editLine(+r.dataset.edit); });
+    main.querySelectorAll('[data-d]').forEach(d => { d.onchange = () => { setDisc(B.lines[+d.dataset.d], d.value); draw(); }; });
     main.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { B.lines.splice(+b.dataset.rm, 1); draw(); });
     main.querySelectorAll('[data-q]').forEach(q => {
       q.onfocus = () => q.select();
@@ -3396,27 +3403,18 @@ routes.bill = async (kind, opt) => {
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
         <label class="field"><span>Quantity</span><input name="qty" inputmode="decimal" value="${qty(l.qty)}" required></label>
         <label class="field"><span>Rate${type === 'gst' ? ' (with GST)' : ''}</span><input name="rate" inputmode="decimal" data-calc value="${l.rate}" required></label></div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-        <label class="field"><span>Discount %</span><input name="pct" inputmode="decimal" value="${l.pct || ''}" placeholder="0"></label>
-        <label class="field"><span>Discount ₹ (this line)</span><input name="disc" inputmode="decimal" value="${l.disc || ''}" placeholder="0"></label></div>
+      <label class="field"><span>Discount on this product — 5% for percent, 5 for ₹5</span><input name="disc" value="${esc(discText(l))}" placeholder="0" autocomplete="off"></label>
       ${l.serial ? `<label class="field"><span>Serial numbers — one per line</span><textarea name="serials" rows="3" autocapitalize="characters" placeholder="Type or tap one below">${esc(l.serials || '')}</textarea></label>
         <div class="small muted" style="margin:-4px 0 6px">In stock — tap to add</div><div class="chips snpick" id="snpick"><div class="spin"></div></div>` : ''}
       <button class="btn" type="submit">Update</button>
       <button class="btn light" type="button" id="rm" style="margin-top:8px">${ic('trash')}Remove from bill</button></form>`);
     const f = $('form', card);
-    const pctFill = () => {   // % typed → the ₹ box shows what it comes to
-      const p = parseFloat(f.pct.value), q2 = parseFloat(f.qty.value) || 0, rt = parseFloat(f.rate.value) || 0;
-      if (p > 0) f.disc.value = r2(q2 * rt * Math.min(100, p) / 100); else if (f.pct.value.trim() === '') return;
-    };
-    f.pct.oninput = pctFill; f.qty.addEventListener('input', pctFill); f.rate.addEventListener('input', pctFill);
-    f.disc.oninput = () => { f.pct.value = ''; };   // ₹ typed by hand: no % any more
     f.onsubmit = async e => {
       e.preventDefault();
-      const q2 = parseFloat(f.qty.value), rt = parseFloat(f.rate.value), pc = parseFloat(f.pct.value);
+      const q2 = parseFloat(f.qty.value), rt = parseFloat(f.rate.value);
       if (!(q2 > 0) || !(rt >= 0)) { toast('Enter the quantity and rate'); return; }
-      if (pc > 100) { toast('Discount % can be at most 100'); return; }
-      Object.assign(l, { custom: l.custom || rt !== l.rate, qty: q2, rate: rt, pct: pc > 0 ? pc : null, disc: Math.max(0, parseFloat(f.disc.value) || 0) });
-      pctDisc(l);
+      Object.assign(l, { custom: l.custom || rt !== l.rate, qty: q2, rate: rt });
+      setDisc(l, f.disc.value);
       if (f.serials) l.serials = snList({ serials: f.serials.value }).join('\n');
       await closeSheet(); draw();
     };
