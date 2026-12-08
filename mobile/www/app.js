@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.38.0';
+const APP_VERSION = '1.39.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -1522,7 +1522,8 @@ function shrinkPhoto(f, side = 1600, quality = 0.82) {
 function photoTiles(el, list, max, on) {
   el.innerHTML = list.map((t, i) => `<span class="bph"><img src="${esc(t.src)}" alt="" data-pv="${i}">${i === 0 && list.length > 1 ? '<em class="bph-main">Main</em>' : ''}
       <button type="button" data-prm="${i}" aria-label="Remove">${ic('close')}</button></span>`).join('')
-    + (list.length < max ? `<label class="bph bph-add">${ic('plus')}<small>${list.length ? 'Add another' : 'Add photo'}</small><input type="file" accept="image/*" hidden></label>` : '');
+    + (list.length < max ? `<label class="bph bph-add">${ic('camera')}<small>Camera</small><input type="file" accept="image/*" capture="environment" hidden></label>
+      <label class="bph bph-add">${ic('image')}<small>Gallery</small><input type="file" accept="image/*" hidden></label>` : '');
   const run = async (fn, t, msg) => { try { await fn(t); } catch (e) { toast(e.message || msg); } };
   el.querySelectorAll('[data-prm]').forEach(b => b.onclick = () => { if (confirm('Remove this photo?')) run(on.del, list[+b.dataset.prm]); });
   el.querySelectorAll('[data-pv]').forEach(im => im.onclick = () => {
@@ -1541,15 +1542,15 @@ function photoTiles(el, list, max, on) {
     };
     document.body.appendChild(v);
   });
-  const inp = $('input[type=file]', el);
-  if (inp) inp.onchange = async () => {
+  // + tiles: Camera (takes a new photo) and Gallery (picks one from the phone)
+  el.querySelectorAll('.bph-add input[type=file]').forEach(inp => inp.onchange = async () => {
     const f = inp.files[0]; inp.value = ''; if (!f) return;
     let photo;
     try { photo = await shrinkPhoto(f, 1600, 0.82); } catch (e) { return toast('This photo could not be read'); }
-    inp.closest('label').classList.add('busy');
+    el.querySelectorAll('.bph-add').forEach(l => l.classList.add('busy'));
     await run(on.add, photo, 'The photo was not saved');
-    const l = $('.bph-add', el); if (l) l.classList.remove('busy');
-  };
+    el.querySelectorAll('.bph-add').forEach(l => l.classList.remove('busy'));
+  });
 }
 const mapUrl = (lat, lng) => 'https://www.google.com/maps/search/?api=1&query=' + lat + ',' + lng;
 
