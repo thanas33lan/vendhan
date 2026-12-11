@@ -69,7 +69,10 @@ When ticked, for every user with that role:
 
 ### 3.4 Discount (set by admin only)
 - Admin sets the **discount % from MRP** per customer, optionally per brand / item (most specific wins:
-  item > brand > customer > role default).
+  item > brand > customer > **the product's own dealer price**). The product form already sets the dealer price as
+  "MRP − %", so with no rule the % is (MRP − dealer price incl. GST) ÷ MRP. (Decided 11-Dec-2026; replaces "role default".)
+- **Discounts are percentages only.** Typing `20` means **20 % off every product** — no `%` sign needed, never rupees.
+  This is also how the shop discounts at billing time: when a route quotation is billed, each line carries its %.
 - The route user sees it read-only; they **cannot change** the %. Admin can change rates when billing.
 
 ### 3.5 Settings (Settings → Route collection)

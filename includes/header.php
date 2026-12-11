@@ -43,6 +43,12 @@ $links = [
     'expenses'   => ['admin/expenses/index.php',     'Expenses',   'bi-cash-stack'],
     'books'      => ['admin/books/index.php',        'Cash & Bank', 'bi-bank2'],   // cash book, bank books, cheques
     'reminders'  => ['admin/reminders/index.php',    'Reminders',  'bi-whatsapp'],
+    // Route collection (V061): one group
+    'route_routes'    => ['admin/route/routes.php',    'Routes',          'bi-signpost-split'],
+    'route_schedule'  => ['admin/route/schedule.php',  'Weekly Schedule', 'bi-calendar-week'],
+    'route_reasons'   => ['admin/route/reasons.php',   'Route Reasons',   'bi-chat-left-text'],
+    'route_discounts' => ['admin/route/discounts.php', 'Route Discounts', 'bi-percent'],
+    'route_settings'  => ['admin/settings/index.php#troute', 'Route Settings', 'bi-gear'],
     // Reports menu (one entry with a sub-menu, see $MENU_GROUPS)
     'reports'    => ['admin/reports/index.php',      'Overview', 'bi-bar-chart'],   // Business Summary (P&L)
     'rep_sales'  => ['admin/reports/sales.php',      'Sales Report', 'bi-graph-up-arrow'],
@@ -62,9 +68,13 @@ $NAV_PERMS = ['quick' => 'bills.quick', 'dashboard' => 'dashboard.view', 'invoic
               'creditnotes' => 'creditnotes.view', 'quotations' => 'quotes.view', 'proformas' => 'quotes.view', 'challans' => 'quotes.view', 'gquotes' => 'quotes.view', 'items' => 'items.view', 'stockctl' => 'stock.free', 'godowns' => 'stock.godowns', 'purchases' => 'purchases.view', 'returns' => 'purchases.returns_view', 'porders' => 'purchases.orders', 'stockrep' => 'reports.stock', 'customers' => 'customers.view',
               'suppliers' => 'suppliers.view', 'expenses' => 'expenses.view', 'books' => 'books.view', 'pnl' => 'reports.pnl', 'daybook' => 'reports.daybook', 'reminders' => 'reminders.view',
               'reports' => 'reports.view', 'rep_sales' => 'reports.sales', 'rep_cust' => 'reports.customers', 'rep_purch' => 'reports.purchases',
-              'rep_exp' => 'reports.expenses', 'gstmonth' => 'reports.gst', 'gstr' => 'reports.gst', 'site' => 'site.manage'];
+              'rep_exp' => 'reports.expenses', 'gstmonth' => 'reports.gst', 'gstr' => 'reports.gst', 'site' => 'site.manage',
+              'route_routes' => 'route.routes', 'route_schedule' => 'route.schedule', 'route_reasons' => 'route.reasons', 'route_discounts' => 'route.discounts', 'route_settings' => 'route.settings'];
 $links = array_filter($links, fn($k) => can($NAV_PERMS[$k]), ARRAY_FILTER_USE_KEY);
 if (!edition_has('group_quotes')) unset($links['gquotes']);   // Enterprise only
+if (!route_ready()) unset($links['route_routes'], $links['route_schedule'], $links['route_reasons'], $links['route_discounts'], $links['route_settings']);   // until migration V061
+elseif (!can('settings.view')) unset($links['route_settings']);   // it is a tab of the Settings page
+route_daily_sync();   // once a day: route users lose the customers of one-day changes that have passed
 require_once __DIR__ . '/credit_notes.php';
 if (!credit_notes_ready()) unset($links['creditnotes']);   // until migration V035
 require_once __DIR__ . '/sales_docs.php';
@@ -93,12 +103,14 @@ $MENU_GROUPS = [
     'purchase'  => ['Purchases', 'bi-truck',           ['purchases', 'porders', 'returns']],
     'people'    => ['Parties',   'bi-people',          ['customers', 'suppliers', 'reminders']],   // customers + suppliers in one place
     'money'     => ['Money',     'bi-wallet2',         ['books', 'expenses']],
+    'route'     => ['Route Collection', 'bi-signpost-split', ['route_routes', 'route_schedule', 'route_reasons', 'route_discounts', 'route_settings']],
     'reports'   => ['Reports',   'bi-bar-chart-line',  ['reports', 'pnl', 'daybook', 'rep_sales', 'rep_cust', 'rep_purch', 'rep_exp', 'stockrep', 'gstmonth', 'gstr']],
 ];
 // shorter names inside a group (the group already says "Reports" / "Purchases"); the full name stays in titles,
 // breadcrumbs, the Ctrl+K finder and the item's tooltip
 $SUB_LABELS = ['creditnotes' => 'Returns', 'proformas' => 'Proforma', 'challans' => 'Challans', 'gquotes' => 'Group Quotes', 'rep_sales' => 'Sales', 'rep_cust' => 'Customers', 'rep_purch' => 'Purchases', 'rep_exp' => 'Expenses',
-               'stockrep' => 'Stock', 'returns' => 'Returns', 'pnl' => 'Profit & Loss', 'daybook' => 'Day Book', 'porders' => 'Orders'];
+               'stockrep' => 'Stock', 'returns' => 'Returns', 'pnl' => 'Profit & Loss', 'daybook' => 'Day Book', 'porders' => 'Orders',
+               'route_routes' => 'Routes', 'route_schedule' => 'Schedule', 'route_reasons' => 'Reasons', 'route_discounts' => 'Discounts', 'route_settings' => 'Settings'];
 $inGroup = [];
 foreach ($MENU_GROUPS as $g => [, , $keys]) foreach ($keys as $k) $inGroup[$k] = $g;
 $finder = [];

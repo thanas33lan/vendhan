@@ -27,11 +27,12 @@ function party_scope_ready(): bool
     return $ok[$k];
 }
 
-/** Is this login (default: the signed-in one) limited to its own customers / suppliers? The owner (admin) never is. */
+/** Is this login (default: the signed-in one) limited to its own customers / suppliers? The owner (admin) never is; a route user always is. */
 function party_scoped(?array $u = null): bool
 {
     $u = $u ?? (function_exists('current_user') ? current_user() : null);
-    return $u && !empty($u['party_scope']) && $u['role'] !== 'admin' && party_scope_ready();
+    if (!$u || $u['role'] === 'admin' || !party_scope_ready()) return false;
+    return !empty($u['party_scope']) || (function_exists('is_route_user') && is_route_user($u));   // V061: route users always are
 }
 
 /** Ids mapped to a login: [id => true]. */

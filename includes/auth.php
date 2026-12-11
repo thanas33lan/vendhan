@@ -13,6 +13,7 @@ if (session_status() === PHP_SESSION_NONE && PHP_SAPI !== 'cli' && !defined('MOB
 // Edition (Demo / Professional / Enterprise) and the licence lock — every page that loads this file is guarded.
 require_once __DIR__ . '/licence.php';
 licence_guard();
+require_once __DIR__ . '/route_collection.php';   // V061: route line collection roles (role_denied() below)
 
 /** Which database a login belongs to: a session made on one database is not valid after switching to another. */
 function session_db_key(): string
@@ -83,6 +84,8 @@ function role_denied(string $roleSlug, bool $fresh = false): array
             if ($roleSlug !== 'admin') $cache[$roleSlug] = array_fill_keys(['bills.delete', 'payments.delete', 'goods.edit', 'goods.delete',
                 'expenses.delete', 'settings.view', 'settings.company', 'settings.messages', 'settings.categories', 'settings.users'], true);
         }
+        // a route line collection role (V061) never has anything outside ROUTE_ROLE_ALLOW, even when a switch is turned back on
+        try { foreach (route_role_forced_denials($roleSlug) as $p) $cache[$roleSlug][$p] = true; } catch (PDOException $e) {}
         foreach (LOCKED_PERMS[$roleSlug] ?? [] as $p) unset($cache[$roleSlug][$p]);
     }
     return $cache[$roleSlug];

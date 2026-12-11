@@ -32,7 +32,8 @@ and `tests/party_scope.php` to follow the project's patterns. Plan before coding
 6. **Reasons page** `admin/route/reasons.php`: three tabs (No collection / Delay / Reject); add, rename,
    reorder, switch off (no hard delete — reasons are referenced later).
 7. **Discounts page** `admin/route/discounts.php`: discount % from MRP per customer, optional per brand / item;
-   function `route_discount_pct(int $customerId, int $itemId): float` (item > brand > customer > role default).
+   function `route_discount_pct(int $customerId, int $itemId): float` (item > brand > customer > the product's dealer price as % below MRP).
+   The % is typed as a plain number: `20` = 20 % off each product.
 8. **Settings → Route collection** section with the §3.5 settings.
 9. **Date range:** add presets `yesterday`, `week`, `last_month` to `date_preset()` and quick buttons + `‹ ›`
    step buttons to the `.js-daterange` picker (`assets/js/app.js`) without breaking existing pages.

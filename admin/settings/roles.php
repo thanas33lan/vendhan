@@ -16,9 +16,10 @@ $permKeys = array_column($perms, 'perm');
 function role_set(array $role, array $list, bool $allowed, array $permKeys): int
 {
     $locked = LOCKED_PERMS[$role['slug']] ?? [];
+    $forced = $allowed ? route_role_forced_denials($role['slug']) : [];   // V061: a route role keeps these off
     $n = 0;
     foreach (array_unique($list) as $p) {
-        if (!in_array($p, $permKeys, true) || in_array($p, $locked, true)) continue;
+        if (!in_array($p, $permKeys, true) || in_array($p, $locked, true) || in_array($p, $forced, true)) continue;
         q("INSERT INTO role_permissions (role_id, perm, allowed) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE allowed = VALUES(allowed)",
           [(int) $role['id'], $p, $allowed ? 1 : 0]);
         $n++;
@@ -39,6 +40,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header('Content-Type: application/json');
         echo json_encode(['ok' => true, 'allowed' => count($permKeys) - $denied, 'total' => count($permKeys)]);
         exit;
+    }
+    if ($act === 'route_flag' && $role && route_ready()) {   // V061: "Route line collection role"
+        try {
+            $on = post('is_route_collection') === '1';
+            route_role_apply((int) $role['id'], $on);
+            flash($on ? __('"{role}" is now a route collection role: billing, deletes, stock, purchases, suppliers, expenses, settings, shop-wide reports and purchase prices are off, and its users see only the customers on their routes.', ['role' => e($role['name'])])
+                      : __('"{role}" is no longer a route collection role. Its switches stay as they are — turn on what its users need.', ['role' => e($role['name'])]), $on ? 'success' : 'warning');
+        } catch (RuntimeException $e) { flash(e($e->getMessage()), 'danger'); }
+        redirect('admin/settings/roles.php?role=' . $role['id']);
     }
     if ($act === 'role_add') {
         $name = trim((string) post('name'));
@@ -85,6 +95,9 @@ foreach ($roles as $r) if ((int) $r['id'] === (int) get('role')) $sel = $r;
 $sel = $sel ?: $roles[0];
 $denied = array_flip(array_column(all("SELECT perm FROM role_permissions WHERE role_id = ? AND allowed = 0", [$sel['id']]), 'perm'));
 $locked = LOCKED_PERMS[$sel['slug']] ?? [];
+$RC = route_ready();                                            // V061
+$forced = $RC ? array_flip(route_role_forced_denials($sel['slug'])) : [];   // off for a route collection role, cannot be switched on
+$denied += $forced;
 $members = all("SELECT name, username, active FROM users WHERE role = ? ORDER BY name", [$sel['slug']]);
 $modules = [];
 foreach ($perms as $p) $modules[$p['module']][] = $p;
@@ -152,6 +165,18 @@ $allowedN = $total - count($denied);
           <?php endif; ?>
         </div>
       </div>
+      <?php if ($RC && $sel['slug'] !== 'admin'): ?>
+      <form method="post" class="rp-route mt-3 d-flex flex-wrap align-items-center gap-2"><?= csrf_field() ?>
+        <input type="hidden" name="action" value="route_flag"><input type="hidden" name="role_id" value="<?= (int) $sel['id'] ?>">
+        <input type="hidden" name="is_route_collection" value="0">
+        <div class="form-check form-switch m-0">
+          <input class="form-check-input" type="checkbox" role="switch" name="is_route_collection" value="1" id="rpRoute" <?= $sel['is_route_collection'] ? 'checked' : '' ?>
+                 onchange="if (!this.checked || confirm(<?= e(json_encode(__('Make this a route line collection role? Billing, deletes, stock, purchases, suppliers, expenses, settings, shop-wide reports and purchase prices are switched off, and its users see only the customers on their routes.'))) ?>)) this.form.submit(); else this.checked = false;">
+          <label class="form-check-label fw-semibold" for="rpRoute"><i class="bi bi-signpost-split"></i> Route line collection role</label>
+        </div>
+        <span class="small text-muted"><?= $sel['is_route_collection'] ? 'Its users visit the customers on their routes: statements, past bills and quotations only.' : 'Tick for field staff who visit customers on a route and collect payments.' ?></span>
+      </form>
+      <?php endif; ?>
       <form method="post" class="collapse mt-3" id="rpRename"><?= csrf_field() ?>
         <input type="hidden" name="action" value="role_rename"><input type="hidden" name="role_id" value="<?= (int) $sel['id'] ?>">
         <div class="row g-2"><div class="col-md-4"><input class="form-control" name="name" value="<?= e($sel['name']) ?>" maxlength="60" required></div>
@@ -182,11 +207,11 @@ $allowedN = $total - count($denied);
         </header>
         <div class="rp-note"><i class="bi bi-info-circle"></i> The page is blocked, so these actions cannot be reached.</div>
         <ul>
-          <?php foreach ($list as $p): $isLocked = in_array($p['perm'], $locked, true); $on = !isset($denied[$p['perm']]); ?>
+          <?php foreach ($list as $p): $isForced = isset($forced[$p['perm']]); $isLocked = in_array($p['perm'], $locked, true) || $isForced; $on = !isset($denied[$p['perm']]); ?>
           <li class="rp-row<?= $on ? '' : ' off' ?>" data-perm="<?= e($p['perm']) ?>" data-kind="<?= e($p['kind']) ?>" data-find="<?= e(mb_strtolower($p['label'] . ' ' . $p['description'] . ' ' . $m0['module_label'])) ?>">
             <span class="rp-kind <?= $p['kind'] ?>" title="<?= $p['kind'] === 'page' ? 'Opens a page' : 'An action on a page' ?>"><i class="bi <?= $p['kind'] === 'page' ? 'bi-window' : 'bi-lightning-charge' ?>"></i></span>
             <span class="flex-grow-1 min-w-0"><span class="rp-label"><?= e($p['label']) ?></span>
-              <?php if ($p['description'] || $isLocked): ?><span class="rp-desc"><?= $isLocked ? '<i class="bi bi-lock-fill"></i> Always on for ' . e($sel['name']) . ' — so you cannot lock yourself out.' : e($p['description']) ?></span><?php endif; ?></span>
+              <?php if ($p['description'] || $isLocked): ?><span class="rp-desc"><?= $isForced ? '<i class="bi bi-signpost-split"></i> Always off for a route collection role.' : ($isLocked ? '<i class="bi bi-lock-fill"></i> Always on for ' . e($sel['name']) . ' — so you cannot lock yourself out.' : e($p['description'])) ?></span><?php endif; ?></span>
             <span class="rp-state"><?= $on ? 'Allowed' : 'Denied' ?></span>
             <div class="form-check form-switch m-0"><input class="form-check-input rp-sw" type="checkbox" role="switch" <?= $on ? 'checked' : '' ?> <?= $isLocked ? 'disabled' : '' ?> aria-label="<?= e($p['label']) ?>"></div>
           </li>

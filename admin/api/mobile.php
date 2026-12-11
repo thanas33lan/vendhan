@@ -160,6 +160,7 @@ function token_user(): array
     sign_in_as((int) $row['id']);
     if (!can('mobile.use')) fail('Your login may not use the mobile app. Ask the admin.', 403);
     q("UPDATE mobile_tokens SET last_used_at = NOW() WHERE id = ?", [$row['tid']]);
+    route_daily_sync();   // V061: once a day, route users lose the customers of one-day changes that have passed
     return $row;
 }
 

@@ -329,13 +329,14 @@ document.addEventListener('DOMContentLoaded', function () {
     const $el = $(el), wrap = el.closest('.col-auto') || el.parentNode.parentNode;
     const hFrom = wrap.querySelector('input[name="from"]'), hTo = wrap.querySelector('input[name="to"]');
     const today = moment();
-    const ranges = {
+    const ranges = {   // same presets as date_preset() in includes/functions.php
       'Today': [today.clone(), today.clone()],
       'Yesterday': [today.clone().subtract(1, 'day'), today.clone().subtract(1, 'day')],
-      'Last 7 Days': [today.clone().subtract(6, 'days'), today.clone()],
-      'Last 30 Days': [today.clone().subtract(29, 'days'), today.clone()],
+      'This Week': [today.clone().startOf('isoWeek'), today.clone()],
       'This Month': [today.clone().startOf('month'), today.clone()],
       'Last Month': [today.clone().subtract(1, 'month').startOf('month'), today.clone().subtract(1, 'month').endOf('month')],
+      'Last 7 Days': [today.clone().subtract(6, 'days'), today.clone()],
+      'Last 30 Days': [today.clone().subtract(29, 'days'), today.clone()],
       'This Financial Year': [fyStart(today), today.clone()],
       'Last Financial Year': [fyStart(today).subtract(1, 'year'), fyStart(today).subtract(1, 'day')],
     };
@@ -348,12 +349,44 @@ document.addEventListener('DOMContentLoaded', function () {
       linkedCalendars: false, locale: { format: SHOW, firstDay: 1, customRangeLabel: 'Custom Range' },
       parentEl: el.closest('.modal') || 'body',   // inside a modal: keep the popup in its focus trap
     });
+    const show = (a, b) => a.isSame(b, 'day') ? a.format(SHOW) : a.format(SHOW) + ' – ' + b.format(SHOW);
+    const submit = () => { const form = el.closest('form'); if (form) form.requestSubmit ? form.requestSubmit() : form.submit(); };
     $el.on('apply.daterangepicker', (ev, p) => {
       if (p.chosenLabel === ALL) { hFrom.value = ''; hTo.value = ''; el.value = 'All dates'; }
-      else { hFrom.value = p.startDate.format(ISO); hTo.value = p.endDate.format(ISO);
-             el.value = p.startDate.isSame(p.endDate, 'day') ? p.startDate.format(SHOW) : p.startDate.format(SHOW) + ' – ' + p.endDate.format(SHOW); }
-      const form = el.closest('form');
-      if (form) form.requestSubmit ? form.requestSubmit() : form.submit();
+      else { hFrom.value = p.startDate.format(ISO); hTo.value = p.endDate.format(ISO); el.value = show(p.startDate, p.endDate); }
+      submit();
+    });
+    // ‹ › step back / forward by the same length: whole months move by months (This month → last month), whole weeks by weeks, anything else by
+    // its number of days (Today → yesterday, a 7-day range → the 7 days before). › never goes past today; All dates: no step.
+    const steps = el.parentNode.querySelectorAll('.js-drstep');
+    const stepRange = dir => {
+      const a = moment(hFrom.value, ISO, true), b = moment(hTo.value, ISO, true);
+      if (!a.isValid() || !b.isValid()) return null;
+      if (a.isSame(b, 'day')) return [a.clone().add(dir, 'day'), b.clone().add(dir, 'day')];   // one day (Today on the 1st / a Monday too)
+      const wholeMonths = a.date() === 1 && (b.isSame(b.clone().endOf('month'), 'day') || (dir < 0 && b.isSame(today, 'day') && a.isSame(b, 'month')));
+      if (wholeMonths) {
+        const n = b.clone().startOf('month').diff(a, 'months') + 1;
+        const na = a.clone().add(dir * n, 'months');
+        return [na, na.clone().add(n - 1, 'months').endOf('month')];
+      }
+      // whole weeks (Mon … Sun, or This week up to today) move by weeks
+      if (a.isoWeekday() === 1 && (b.isoWeekday() === 7 || (dir < 0 && b.isSame(today, 'day') && a.isSame(b, 'isoWeek')))) {
+        const n = b.clone().startOf('isoWeek').diff(a, 'weeks') + 1;
+        const na = a.clone().add(dir * n, 'weeks');
+        return [na, na.clone().add(n * 7 - 1, 'days')];
+      }
+      const days = b.diff(a, 'days') + 1;
+      return [a.clone().add(dir * days, 'days'), b.clone().add(dir * days, 'days')];
+    };
+    steps.forEach(btn => {
+      const dir = +btn.dataset.step, r = stepRange(dir);
+      btn.disabled = !r || (dir > 0 && r[0].isAfter(today, 'day'));
+      btn.addEventListener('click', () => {
+        const s = stepRange(dir); if (!s) return;
+        if (s[1].isAfter(today, 'day')) s[1] = today.clone();   // a month that has not ended yet: up to today
+        hFrom.value = s[0].format(ISO); hTo.value = s[1].format(ISO); el.value = show(s[0], s[1]);
+        submit();
+      });
     });
   }
 

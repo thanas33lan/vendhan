@@ -605,8 +605,11 @@ function date_preset(string $name): array
     $t = today();
     return match ($name) {
         'today' => [$t, $t],
+        'yesterday'  => [date('Y-m-d', strtotime($t . ' -1 day')), date('Y-m-d', strtotime($t . ' -1 day'))],
+        'week'       => [date('Y-m-d', strtotime($t . ' -' . (date('N', strtotime($t)) - 1) . ' days')), $t],   // Monday … today
         '7d'    => [date('Y-m-d', strtotime('-6 days')), $t],   // the default of list and report pages (user 2026-12-07)
         'month' => [date('Y-m-01'), $t],
+        'last_month' => [date('Y-m-01', strtotime(date('Y-m-01', strtotime($t)) . ' -1 month')), date('Y-m-t', strtotime(date('Y-m-01', strtotime($t)) . ' -1 month'))],
         'fy'    => [substr(fin_year_full($t), 0, 4) . '-04-01', $t],
         default => ['', ''],   // all dates
     };
@@ -631,13 +634,19 @@ function date_range(string $default = 'today'): array
     return ['from' => $f, 'to' => $t, 'sql_from' => $f ?: '1000-01-01', 'sql_to' => $t ?: '9999-12-31', 'label' => $label];
 }
 
-/** Date-range picker control (one box + hidden from/to). Changing it submits the surrounding form. */
+/**
+ * Date-range picker control (one box + hidden from/to). Changing it submits the surrounding form.
+ * ‹ › beside the box step back / forward by the same length (a day, a whole month, 7 days …); › stops at today (assets/js/app.js).
+ */
 function date_range_field(array $r, string $label = 'Date range'): string
 {
     return '<div class="col-auto"><label class="form-label">' . e($label) . '</label>'
-        . '<div class="input-group flex-nowrap"><span class="input-group-text"><i class="bi bi-calendar3"></i></span>'
+        . '<div class="input-group flex-nowrap">'
+        . '<button type="button" class="btn btn-outline-secondary js-drstep" data-step="-1" title="Previous period" aria-label="Previous period">‹</button>'
+        . '<span class="input-group-text"><i class="bi bi-calendar3"></i></span>'
         . '<input type="text" class="form-control js-daterange" readonly style="min-width:215px;background:#fff;cursor:pointer" value="' . e($r['label']) . '"'
-        . ' data-from="' . e($r['from']) . '" data-to="' . e($r['to']) . '"></div>'
+        . ' data-from="' . e($r['from']) . '" data-to="' . e($r['to']) . '">'
+        . '<button type="button" class="btn btn-outline-secondary js-drstep" data-step="1" title="Next period" aria-label="Next period">›</button></div>'
         . '<input type="hidden" name="from" value="' . e($r['from']) . '"><input type="hidden" name="to" value="' . e($r['to']) . '"></div>';
 }
 

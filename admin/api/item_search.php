@@ -31,4 +31,6 @@ $rows = all(
 );
 if ($sn) foreach ($rows as &$r) if ((int) $r['id'] === (int) $sn['item_id']) { $r['scan_serial'] = $sn['serial']; break; }
 unset($r);
+if (!can('items.cost')) foreach ($rows as &$r) unset($r['purchase_price']);   // purchase price only for logins that may see it (route users never)
+unset($r);
 echo json_encode($rows);

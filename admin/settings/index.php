@@ -6,13 +6,14 @@ require_once __DIR__ . '/../../includes/login_directory.php';   // users' sign-i
 require_once __DIR__ . '/../../includes/owner_messages.php';    // users' photos (V056): users_photo_ready, review_logo_thumb
 require_once __DIR__ . '/../../includes/user_profile.php';      // V058: app lock per login, profile / ID card
 // page: privilege settings.view (checked by header.php); each tab / action has its own privilege
-const SETTINGS_TABS = ['tc' => 'settings.company', 'tapp' => 'settings.company', 'tm' => 'settings.messages', 'tcat' => 'settings.categories', 'tl' => 'settings.language', 'tu' => 'settings.users'];
+const SETTINGS_TABS = ['tc' => 'settings.company', 'tapp' => 'settings.company', 'tm' => 'settings.messages', 'tcat' => 'settings.categories', 'tl' => 'settings.language', 'tu' => 'settings.users', 'troute' => 'route.settings'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $act = post('action');
     need(match ($act) {
         'company', 'signature_remove', 'payqr_remove', 'logo_remove', 'app_settings' => 'settings.company',
         'messages' => 'settings.messages',
+        'route_settings' => 'route.settings',
         'cat_add', 'cat_del' => 'settings.categories',
         'lang_default', 'lang_site', 'lang_custom', 'lang_on', 'lang_build' => 'settings.language',
         default => 'settings.users',
@@ -73,6 +74,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         save_setting('gst_on', post('gst_on') ? '1' : '0');   // GST billing (app + new bills on the website): off = cash bills only
         flash('App settings saved — phones pick them up the next time the app is opened.');
         redirect('admin/settings/index.php#tapp');
+    }
+    if ($act === 'route_settings' && route_ready()) {   // V061: Settings → Route collection
+        $errs = [];
+        foreach (ROUTE_SETTINGS as $k => [$label, $def]) {
+            $v = trim((string) post($k, $def));
+            if ($k === 'route_auto_end') { if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $v)) { $errs[] = $label; continue; } }
+            elseif ($k === 'route_rank_weights') {
+                $w = array_map('intval', array_map('trim', explode(',', $v)));
+                if (count($w) !== 4 || min($w) < 0 || array_sum($w) !== 100) { $errs[] = __('Rank weights must be four numbers that add up to 100'); continue; }
+                $v = implode(',', $w);
+            } else { if (!ctype_digit($v) || (int) $v < 1) { $errs[] = $label; continue; } }
+            save_setting($k, $v);
+        }
+        flash($errs ? __('Saved, except: {list}', ['list' => e(implode(' · ', $errs))]) : __('Route collection settings saved.'), $errs ? 'warning' : 'success');
+        redirect('admin/settings/index.php#troute');
     }
     if ($act === 'company') {
         foreach (['company_name', 'company_address', 'company_phone', 'company_gstin', 'company_state', 'company_state_code',
@@ -181,8 +197,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($why = login_email_problem($em)) { flash(e($why), 'danger'); redirect('admin/settings/index.php#tu'); }
         if (strlen($un) >= 3 && strlen(post('password')) >= 4 && !one("SELECT id FROM users WHERE username = ?", [$un])) {
             $role = scalar("SELECT slug FROM roles WHERE slug = ?", [post('role')]) ?: 'staff';
-            insert('users', ['name' => trim(post('name')) ?: $un, 'username' => $un,
+            $newId = insert('users', ['name' => trim(post('name')) ?: $un, 'username' => $un,
                 'password_hash' => password_hash(post('password'), PASSWORD_DEFAULT), 'role' => $role] + ($em !== '' ? ['email' => $em] : []));
+            route_user_assigned($newId);   // V061: a route role sees only its routes' customers
             if ($em !== '') login_dir_sync($em);
             flash('User created.');
         } else flash('Invalid or duplicate username / short password.', 'danger');
@@ -202,8 +219,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $u2 = one("SELECT id, role, name FROM users WHERE id = ?", [$id]);
         if (!$u2 || $u2['role'] === 'admin') flash('The owner (Admin) always sees everything.', 'danger');
         else {
-            q("UPDATE users SET party_scope = ? WHERE id = ?", [post('party_scope') ? 1 : 0, $id]);
-            party_set_for_user($id, 'customer', (array) ($_POST['customers'] ?? []));
+            $routeUser = is_route_user($u2);   // V061: customers come from the routes; always limited
+            q("UPDATE users SET party_scope = ? WHERE id = ?", [post('party_scope') || $routeUser ? 1 : 0, $id]);
+            if (!$routeUser) party_set_for_user($id, 'customer', (array) ($_POST['customers'] ?? []));
             party_set_for_user($id, 'supplier', (array) ($_POST['suppliers'] ?? []));
             if (item_scope_ready()) item_scope_set($id, (bool) post('item_scope'), (array) ($_POST['items'] ?? []));   // V060: own products
             flash(post('party_scope') ? e($u2['name']) . ' now sees only ' . count(party_ids('customer', $id)) . ' customer(s) and ' . count(party_ids('supplier', $id)) . ' supplier(s).' : e($u2['name']) . ' sees all customers and suppliers.');
@@ -216,6 +234,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $role = scalar("SELECT slug FROM roles WHERE slug = ?", [post('role')]);
         if ($role && (int) post('id') !== (int) $U['id']) {   // you cannot change your own role (no locking yourself out)
             q("UPDATE users SET role = ? WHERE id = ?", [$role, (int) post('id')]);
+            route_user_assigned((int) post('id'));   // V061: a route role sees only its routes' customers
             flash('Role changed.');
         } else flash('You cannot change your own role.', 'danger');
     } elseif (($act === 'user_photo' || $act === 'user_photo_del') && users_photo_ready()) {   // V056: the login's photo (app lock screen, reviews)
@@ -242,6 +261,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect('admin/settings/index.php#' . match (true) { str_starts_with((string) $act, 'user_') => 'tu', str_starts_with((string) $act, 'cat_') => 'tcat', $act === 'messages' => 'tm', default => 'tc' });
 }
 $tabs = array_filter(SETTINGS_TABS, 'can');
+if (!route_ready()) unset($tabs['troute']);   // until migration V061
 
 $s = fn($k, $d = '') => e(setting($k, $d));
 $cats = all("SELECT * FROM expense_categories ORDER BY name");
@@ -268,7 +288,7 @@ $roleName = array_column($roles, 'name', 'slug');
   <span class="btn btn-sm <?= $LS['status'] === 'demo' ? 'btn-primary' : 'btn-light' ?>"><i class="bi bi-key"></i> <?= $LS['edition'] === 'premium' ? 'Licence' : 'Upgrade' ?></span>
 </a>
 <?php endif; ?>
-<?php $first = array_key_first($tabs); $tabLbl = ['tc' => 'Company &amp; Invoice', 'tapp' => '<i class="bi bi-phone"></i> App', 'tm' => 'WhatsApp Messages', 'tcat' => 'Expense Categories', 'tl' => 'Language', 'tu' => 'Users &amp; Roles']; ?>
+<?php $first = array_key_first($tabs); $tabLbl = ['tc' => 'Company &amp; Invoice', 'tapp' => '<i class="bi bi-phone"></i> App', 'tm' => 'WhatsApp Messages', 'tcat' => 'Expense Categories', 'tl' => 'Language', 'tu' => 'Users &amp; Roles', 'troute' => '<i class="bi bi-signpost-split"></i> Route collection']; ?>
 <ul class="nav nav-tabs mb-3" role="tablist">
   <?php foreach ($tabs as $t => $_): ?>
   <li class="nav-item"><button class="nav-link<?= $t === $first ? ' active' : '' ?>" data-bs-toggle="tab" data-bs-target="#<?= $t ?>"><?= $tabLbl[$t] ?></button></li>
@@ -428,6 +448,27 @@ $roleName = array_column($roles, 'name', 'slug');
       <a class="btn btn-outline-primary btn-sm" href="https://codewemedia.com/downloads/billora" target="_blank" rel="noopener"><i class="bi bi-download"></i> Download Billora for Android</a>
       <p class="text-muted small mb-0 mt-3">App lock (PIN / fingerprint) for each login: <?= isset($tabs['tu']) ? '<a href="#tu" onclick="bootstrap.Tab.getOrCreateInstance(document.querySelector(\'[data-bs-target=&quot;#tu&quot;]\')).show();return false">Users &amp; Roles</a>' : 'Users &amp; Roles' ?> → the login → App lock.</p>
     </div></div>
+  </div>
+<?php endif; ?>
+<?php if (isset($tabs['troute'])): ?>
+  <div class="tab-pane fade<?= $first === 'troute' ? ' show active' : '' ?>" id="troute">
+    <form method="post" class="card" style="max-width:820px"><div class="card-body">
+      <?= csrf_field() ?><input type="hidden" name="action" value="route_settings">
+      <h6 class="mb-1"><i class="bi bi-signpost-split"></i> Route collection</h6>
+      <p class="text-muted small mb-3">How the app works for route users: check-in, check-out, tracking and rank. Phones pick up a change the next time the app is opened.</p>
+      <div class="row g-3">
+        <?php foreach (ROUTE_SETTINGS as $k => [$label, $def, $unit]): $isTime = $k === 'route_auto_end'; $isW = $k === 'route_rank_weights'; ?>
+        <div class="<?= $isW ? 'col-12' : 'col-sm-6' ?>"><label class="form-label small mb-1" for="rs_<?= $k ?>"><?= e($label) ?></label>
+          <div class="input-group input-group-sm">
+            <input class="form-control" id="rs_<?= $k ?>" name="<?= $k ?>" value="<?= e(route_setting($k)) ?>" required
+              <?= $isTime ? 'type="time"' : ($isW ? 'pattern="\\d+,\\d+,\\d+,\\d+" inputmode="numeric"' : 'type="number" min="1" step="1" inputmode="numeric"') ?>>
+            <?php if ($unit): ?><span class="input-group-text"><?= e($unit) ?></span><?php endif; ?>
+          </div>
+          <?php if ($isW): ?><div class="form-text">Four numbers that add up to 100. Default <?= e($def) ?>.</div><?php endif; ?></div>
+        <?php endforeach; ?>
+      </div>
+      <button class="btn btn-primary mt-3">Save</button>
+    </div></form>
   </div>
 <?php endif; ?>
 <?php if (isset($tabs['tm'])): ?>
@@ -678,11 +719,17 @@ $roleName = array_column($roles, 'name', 'slug');
               <button class="btn btn-sm <?= $u['party_scope'] ? 'btn-warning' : 'btn-outline-secondary' ?>" data-bs-toggle="collapse" data-bs-target="#ps<?= $u['id'] ?>" title="Customers and suppliers this login sees">
                 <i class="bi bi-people"></i> <?= $u['party_scope'] ? count($myC) . ' cust · ' . count($myS) . ' sup' : 'Sees all' ?><?= !empty($u['item_scope']) ? ' · ' . count($myI) . ' prod' : '' ?></button>
               <form method="post" class="collapse mt-2 text-start" id="ps<?= $u['id'] ?>"><?= csrf_field() ?><input type="hidden" name="action" value="user_parties"><input type="hidden" name="id" value="<?= $u['id'] ?>">
+                <?php if (is_route_user($u)): /* V061: customers come from the routes in the schedule */ ?>
+                <input type="hidden" name="party_scope" value="1">
+                <div class="small mb-2"><i class="bi bi-signpost-split"></i> Route user: <strong><?= count($myC) ?></strong> customer(s), set by their routes and
+                  <?= can('route.schedule') ? '<a href="' . url('admin/route/schedule.php') . '">weekly schedule</a>' : 'weekly schedule' ?>.</div>
+                <?php else: ?>
                 <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" name="party_scope" value="1" id="psOn<?= $u['id'] ?>" <?= $u['party_scope'] ? 'checked' : '' ?>>
                   <label class="form-check-label small" for="psOn<?= $u['id'] ?>">Only their own customers &amp; suppliers <span class="text-muted">(nothing picked = sees none; what they add becomes theirs)</span></label></div>
                 <label class="form-label small mb-0">Customers</label>
                 <select class="form-select form-select-sm js-search mb-2" name="customers[]" multiple data-placeholder="Pick customers">
                   <?php foreach ($psCust as $pc): ?><option value="<?= $pc['id'] ?>" <?= isset($myC[(int) $pc['id']]) ? 'selected' : '' ?>><?= e($pc['name']) ?><?= $pc['phone'] ? ' · ' . e($pc['phone']) : '' ?></option><?php endforeach; ?></select>
+                <?php endif; ?>
                 <label class="form-label small mb-0 mt-2">Suppliers</label>
                 <select class="form-select form-select-sm js-search mb-2" name="suppliers[]" multiple data-placeholder="Pick suppliers">
                   <?php foreach ($psSup as $ps): ?><option value="<?= $ps['id'] ?>" <?= isset($myS[(int) $ps['id']]) ? 'selected' : '' ?>><?= e($ps['name']) ?></option><?php endforeach; ?></select>
