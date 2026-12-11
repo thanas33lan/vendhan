@@ -9,6 +9,10 @@ $NAV = SALES_DOC_KINDS[$KIND][4];
 require_once __DIR__ . '/../../includes/header.php';
 
 need($id ? 'quotes.edit' : 'quotes.create');
+if (is_route_user()) {   // V062: a route user's prices are MRP − the admin's % — taken on My Route (or the app), never typed here
+    if ($existing && (int) $existing['created_by'] === (int) $U['id'] && $existing['customer_id']) redirect('admin/route/my.php?c=' . (int) $existing['customer_id'] . '&q=' . $id . '#quote');
+    redirect('admin/route/my.php');
+}
 if ($id && !$existing) { flash($KL . ' not found', 'danger'); redirect('admin/quotations/index.php?kind=' . $KIND); }
 if ($existing && $KIND === 'challan' && $existing['status'] !== 'pending') {   // billed / cancelled: its stock is settled
     flash('This delivery challan is ' . sales_doc_status($KIND, $existing['status']) . ' — it cannot be changed.', 'warning');

@@ -22,6 +22,7 @@ require_once __DIR__ . '/../../includes/serials.php';         // battery … ser
 require_once __DIR__ . '/../../includes/daily_brief.php';
 require_once __DIR__ . '/../../includes/user_profile.php';   // V058: profile, ID card, app lock from the website
 require_once __DIR__ . '/../../includes/mobile_settings.php';   // app 1.39: Settings like the website (licence, company, messages, categories, users)
+require_once __DIR__ . '/../../includes/mobile_route.php';   // route collection phase 2: rc_* actions of a route user (V062)
 require_once __DIR__ . '/../../includes/send_lang.php';   // English / தமிழ் for what is sent to customers   // customers_sql(), suppliers_sql(), the morning brief, own reminders
 
 header('Access-Control-Allow-Origin: *');   // token in a header, never a cookie: no other site can use a visitor's login
@@ -197,6 +198,7 @@ function session_info(array $u): array
         'gst' => gst_on(),   // app 1.41: GST billing off (website Settings) = cash bills only, no HSN / GST rates
         'langs'   => lang_session_info(),   // app 1.39: the app's own screens in the shop's languages
         'perms'   => $perms,
+        'route'   => mobile_route_info($u),   // app 1.45: a route collection login gets its own home (Today · Customers · Collections · Me)
         'settings' => mobile_settings_tabs(),   // app 1.39: which Settings sections this login may open
         // app 1.32 (V058): the app lock as set on the website (Settings → Users), and the login's profile + ID card
         'lock'    => applock_policy((int) $u['id']),
@@ -2356,6 +2358,7 @@ try {
         save_setting('pdf_settings_ts', (string) time());
         out(['ok' => true, 'shop' => shop_info()]);
     }
+    mobile_route_action($a, $U);      // rc_*: route collection (includes/mobile_route.php)
     mobile_settings_action($a, $U);
     fail('Unknown action.', 404);
 } catch (Throwable $e) {

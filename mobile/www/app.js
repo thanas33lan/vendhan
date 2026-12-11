@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.44.0';
+const APP_VERSION = '1.45.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -277,7 +277,7 @@ async function call(base, a, body, token, params) {
   } finally { loadBar(-1); }
   if (res.status === 401 && token) { signedOut(data.error); throw new Error(data.error || 'Please sign in again.'); }
   if (data && data.locked && data.activate_url) showLocked(data);   // trial over / licence cancelled: activate on the website
-  if (!res.ok || data.ok === false) throw new Error(data.error || 'Something went wrong (' + res.status + ').');
+  if (!res.ok || data.ok === false) { const err = new Error(data.error || 'Something went wrong (' + res.status + ').'); err.data = data; err.status = res.status; throw err; }   // app 1.45: err.data.ask (route collection)
   return data;
 }
 const api = (a, params) => call(S().base, a, null, S().token, params);
@@ -342,7 +342,7 @@ function normaliseBase(s) {
   return s + '/';
 }
 async function refreshMe() {   // privileges / edition / name may have changed on the web
-  try { const r = await api('me'); Object.assign(S(), { shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, themes: r.themes, send_lang: r.send_lang, biz: r.biz, ai: r.ai || {},
+  try { const r = await api('me'); Object.assign(S(), { shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, route: r.route || null, themes: r.themes, send_lang: r.send_lang, biz: r.biz, ai: r.ai || {},
     lock: r.lock || null, profile: r.profile || null, langs: r.langs || null, settings: r.settings || null, gst: r.gst !== false }); saveShops(); applyLook(); applyLockPolicy(); } catch (e) { /* offline: keep */ }
 }
 
@@ -355,6 +355,10 @@ const TABS = [
   ['purchases', 'Purchases', 'truck', () => can('purchases.view') || can('suppliers.view')],
   ['settings', 'More', 'menu', () => true],   // app 1.31: settings one tap away
 ];
+/** app 1.45: a route collection login (S().route.on) has only Today · Customers · Collections · Me; no billing, stock, purchases or deletes. */
+const isRoute = () => !!(S() && S().route && S().route.on);
+const RC_TABS = [['home', 'Today', 'cal', () => true], ['customers', 'Customers', 'users', () => true],
+  ['rcCollections', 'Collections', 'wallet', () => true], ['rcMe', 'Me', 'idcard', () => true]];
 /** The shop's own logo, else the built-in one (img/logo.png) until the shop uploads theirs on the website or in Settings. */
 function logoHtml(shop, cls = 'logo') {
   return `<img class="${cls}" src="${esc(shop && shop.logo ? shop.logo : 'img/logo.png')}" alt="" onerror="this.onerror=null;this.src='img/logo.png'">`;
@@ -367,13 +371,13 @@ function frame(tab, { title, sub, back, action } = {}) {
     ? `<button class="icon-btn" onclick="appBack()" aria-label="Back">${ic('back')}</button><h1>${esc(title)}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</h1>`
     : `<a href="#/settings" class="logolink" aria-label="Settings · website">${logoHtml(s.shop)}</a><h1>${esc(title || s.shop.name)}<span class="sub">${esc(sub ?? s.user.name + ' · ' + edLabel(s.edition))}</span></h1>`;
   // app 1.28: Home has the bell + ☰ menu (Filter by, Mic, Refresh, Calculator, Settings); every other screen has Mic + Calculator
-  const mic = voiceOk() && tab !== 'settings' ? `<button class="icon-btn micbtn" onclick="voiceMode()" aria-label="Voice assistant">${ic('mic')}</button>` : '';
+  const mic = voiceOk() && !isRoute() && tab !== 'settings' ? `<button class="icon-btn micbtn" onclick="voiceMode()" aria-label="Voice assistant">${ic('mic')}</button>` : '';
   const calc = tab !== 'settings' ? `<button class="icon-btn" onclick="calcOpen()" aria-label="Calculator">${ic('calc')}</button>` : '';
-  const right = tab === 'home' && !back
+  const right = tab === 'home' && !back && !isRoute()
     ? `${action || ''}${cashAlertHtml()}${bellHtml()}<button class="icon-btn" id="hmenu" onclick="homeMenu(this)" aria-label="Menu">${ic('menu')}</button>`
     : `${action || ''}${mic}${calc}${back || tab === 'settings' ? '' : cashAlertHtml() + bellHtml()}`;
   app.innerHTML = `<header class="top">${head}${right}</header><main id="main"><div class="spin"></div></main>
-    <nav class="tabs">${TABS.filter(t => t[3]()).map(t => `<a href="#/${t[0]}" class="${t[0] === tab ? 'on' : ''}">${ic(t[2])}${t[1]}</a>`).join('')}</nav>`;
+    <nav class="tabs">${(isRoute() ? RC_TABS : TABS).filter(t => t[3]()).map(t => `<a href="#/${t[0]}" class="${t[0] === tab ? 'on' : ''}">${ic(t[2])}${t[1]}</a>`).join('')}</nav>`;
   return $('#main');
 }
 function showError(main, e, retry) {
@@ -890,7 +894,7 @@ const routes = {};
 
 /** Signed in: keep the shop on this phone and open it. */
 function loginDone(base, r) {
-  const entry = { base, token: r.token, shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, themes: r.themes, send_lang: r.send_lang, biz: r.biz, ai: r.ai || {},
+  const entry = { base, token: r.token, shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, route: r.route || null, themes: r.themes, send_lang: r.send_lang, biz: r.biz, ai: r.ai || {},
                   lock: r.lock || null, profile: r.profile || null,   // app 1.32 (V058): app lock set on the website, profile + ID
                   langs: r.langs || null, settings: r.settings || null, gst: r.gst !== false };   // app 1.39: languages, Settings sections; 1.41: GST billing
   const i = shops.findIndex(s => s.base === base && s.user?.username === r.user.username);
@@ -1156,6 +1160,7 @@ function dashRange() {
 const dashHidden = () => store.get('dashHide', []);
 
 routes.home = async () => {
+  if (isRoute()) return routes.rcToday();   // app 1.45: a route user's home is Today's plan
   const main = frame('home');
   setTimeout(maybeAskReview, 2500);
   const [from, to] = dashRange();
@@ -1729,6 +1734,9 @@ const mapUrl = (lat, lng) => 'https://www.google.com/maps/search/?api=1&query=' 
 
 function periodRange(p) {
   const n = new Date(), y = n.getFullYear(), m = n.getMonth();
+  if (p === 'today') return [ymd(n), ymd(n)];   // app 1.45: today / yesterday / this week (Monday on)
+  if (p === 'yesterday') { const d = ymd(new Date(y, m, n.getDate() - 1)); return [d, d]; }
+  if (p === 'week') return [ymd(new Date(y, m, n.getDate() - (n.getDay() + 6) % 7)), ''];
   if (p === 'month') return [ymd(new Date(y, m, 1)), ''];
   if (p === 'last') return [ymd(new Date(y, m - 1, 1)), ymd(new Date(y, m, 0))];
   if (p === 'fy') return [ymd(new Date(m >= 3 ? y : y - 1, 3, 1)), ''];
@@ -1752,6 +1760,7 @@ routes.customer = async (id, tabArg) => {
       ${can('reminders.send') ? `<button class="btn light" id="duer">${ic('bell')}Due date</button>` : ''}
       ${can('customers.edit') ? `<button class="btn light" id="ed">${ic('edit')}Edit</button>` : ''}
     </div>
+    ${isRoute() ? `<div class="btns" style="margin-top:8px"><button class="btn" id="rcin">${ic('pin')}Check in here</button></div>` : ''}
     ${can('bills.create') || can('payments.receive') ? `<div class="btns" style="margin-top:8px">${can('bills.create') ? `<button class="btn" id="nbill">${ic('bill')}New bill</button>` : ''}
       ${can('payments.receive') ? `<button class="btn ${can('bills.create') ? 'light' : ''}" id="pay">${ic('cash')}Receive payment</button>` : ''}</div>` : ''}
     ${c.photo || c.lat != null ? `<div class="card shopcard">${c.photo ? `<img src="${c.photo}" alt="Shop photo" id="shopimg">` : ''}
@@ -1767,6 +1776,7 @@ routes.customer = async (id, tabArg) => {
   if ($('#duer')) $('#duer').onclick = () => { const t = new Date(); t.setDate(t.getDate() + 1);
     taskForm(null, { kind: 'payment', party_key: 'c:' + c.id, title: 'Collect payment', amount: c.balance > 0.5 ? c.balance : null, date: ymd(t), time: '10:00', remind_before: 0, back: '#/customer/' + c.id }); };
   if ($('#pay')) $('#pay').onclick = () => paymentForm(c, r.bills);
+  if ($('#rcin')) $('#rcin').onclick = e => rcCheckin({ customer_id: c.id, name: c.name, lat: c.lat, lng: c.lng, radius_m: S().route.radius_m }, e.currentTarget);
   if ($('#nbill')) $('#nbill').onclick = () => {   // a bill for this customer: GST or cash first
     if (!gstOn()) { billFor = { id: c.id, name: c.name, type: c.type, state: c.state || '', balance: c.balance }; return go('#/bill/cash'); }
     const card = sheet(`<h3>New bill for ${esc(c.name)}</h3><div class="newbill">
@@ -4590,6 +4600,638 @@ routes.me = async () => {
   load();
 };
 
+// ------------------------------------------------------------------ app 1.45: route collection (field staff) — Today · visit · collect · quotation
+// Server: includes/mobile_route.php (rc_*), rules in includes/route_visits.php. A route user sees only their own customers and data.
+let rcState = null;          // the last rc_today answer (open visit, questions, stops)
+let rcReasonList = null;     // reason lists, loaded once
+const rcUuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : r & 3 | 8).toString(16); }));
+const rcDur = m => m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min';
+const rcTime = s => { const d = new Date(String(s).replace(' ', 'T')); return isNaN(d) ? '' : d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }); };
+const rcKm = m => m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m';
+function rcDist(a, b, c, d) {   // straight-line metres (haversine), as the server measures
+  const R = 6371000, r = x => x * Math.PI / 180, dLat = r(c - a), dLng = r(d - b);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+/** The phone's position: {lat, lng, acc}. */
+function rcPos(timeout = 20000) {
+  return new Promise((ok, no) => {
+    if (!navigator.geolocation) return no(new Error('This phone cannot tell the location.'));
+    navigator.geolocation.getCurrentPosition(p => ok({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }),
+      e => no(new Error(e.code === 1 ? 'Allow location for Billora (phone Settings → Apps → Billora → Permissions).' : 'Could not find your location — is GPS on?')),
+      { enableHighAccuracy: true, timeout, maximumAge: 0 });
+  });
+}
+/** Due badge: red "Due ₹x · 23 d" (darker when overdue) + amber "₹y awaiting". */
+function rcDueHtml(d) {
+  if (!d) return '';
+  let h = d.due > 0.5 ? `<span class="rt-due ${d.overdue ? 'od' : ''}">Due ${inr(d.due)}${d.days != null ? ' · ' + d.days + ' d' : ''}</span>` : '<span class="rt-paid">No due</span>';
+  if (d.awaiting > 0.5) h += ` <span class="rt-aw">${inr(d.awaiting)} awaiting verify</span>`;
+  return h;
+}
+/** Live timers: every .rt-timer[data-min][data-t0] counts on; amber after the delay limit. */
+function rcTimers() {
+  const lim = (S() && S().route && S().route.delay_min) || 30;
+  document.querySelectorAll('.rt-timer[data-min]').forEach(t => {
+    const m = +t.dataset.min + Math.floor((Date.now() - +t.dataset.t0) / 60000);
+    t.textContent = '⏱ ' + rcDur(m); t.classList.toggle('late', m > lim);
+  });
+}
+setInterval(rcTimers, 20000);
+const rcTimerHtml = m => `<span class="rt-timer" data-min="${+m || 0}" data-t0="${Date.now()}">⏱ ${rcDur(+m || 0)}</span>`;
+
+async function rcReasons() {
+  if (!rcReasonList) rcReasonList = (await api('rc_reasons')).reasons;
+  return rcReasonList;
+}
+/** One question as a sheet: the reason (dropdown) first, the note second, one Save. Resolves {id, note, date} or null. */
+async function rcReasonSheet(type, who) {
+  let list;
+  try { list = (await rcReasons()).filter(r => r.type === type); } catch (e) { toast(e.message); return null; }
+  const title = type === 'delay' ? 'Why did the visit take long?' : 'Why was nothing collected?';
+  return new Promise(done => {
+    let answered = false;
+    const card = sheet(`<h3>${title}</h3>${who ? `<p class="small muted" style="margin:-8px 0 10px">${esc(who)}</p>` : ''}
+      <form><label class="field"><span>Reason</span><select name="r" required data-nofocus="1"><option value="">Choose…</option>
+        ${list.map(r => `<option value="${r.id}" data-d="${r.asks_date ? 1 : ''}" data-o="${r.other ? 1 : ''}">${esc(r.label)}</option>`).join('')}</select></label>
+      <label class="field" id="rdate" hidden><span>Promised to pay on</span><input type="date" name="d" min="${ymd(new Date())}" data-nofocus="1"></label>
+      <label class="field"><span id="rnl">Note (optional)</span><input name="n" maxlength="250" autocomplete="off" data-nofocus="1"></label>
+      <button class="btn" type="submit">${ic('check')}Save</button></form>`);
+    const f = $('form', card);
+    f.r.onchange = () => {
+      const o = f.r.selectedOptions[0];
+      $('#rdate', card).hidden = !o.dataset.d; f.d.required = !!o.dataset.d;
+      $('#rnl', card).textContent = o.dataset.o ? 'Note (needed for Other)' : 'Note (optional)'; f.n.required = !!o.dataset.o;
+    };
+    f.onsubmit = async e => { e.preventDefault(); answered = true; await closeSheet(); done({ id: +f.r.value, note: f.n.value.trim(), date: f.d.value }); };
+    addEventListener('popstate', () => setTimeout(() => { if (!answered) done(null); }), { once: true });
+  });
+}
+/**
+ * Check out of a visit, or answer the questions of a visit that was closed automatically. Asks each needed reason in turn.
+ * Resolves true when done.
+ */
+async function rcCheckout(visitId, who, btn) {
+  const body = { visit_id: visitId };
+  if (btn) busy(btn, true, 'Checking out…');
+  try { const p = await rcPos(8000); body.lat = p.lat; body.lng = p.lng; } catch (e) { /* the check-out works without GPS */ }
+  if (btn) busy(btn, false);
+  for (let i = 0; i < 4; i++) {
+    try { await post('rc_checkout', body); return true; }
+    catch (e) {
+      if (!(e.data && e.data.ask === 'reason')) { toast(e.message); return false; }
+      const t = e.data.data.type, a = await rcReasonSheet(t, who);
+      if (!a) return false;
+      body[t + '_reason'] = a.id; body[t + '_note'] = a.note;
+      if (t === 'nocollect') body.promise_date = a.date;
+    }
+  }
+  return false;
+}
+/** Questions left by automatic check-outs: answered one visit after another. */
+async function rcAnswer(ask) {
+  for (const q of ask || []) {
+    if (!await rcCheckout(q.visit_id, q.customer + ' · ' + rcTime(q.in_at) + '–' + rcTime(q.out_at) + (q.mode !== 'manual' ? ' · checked out automatically' : ''))) return false;
+  }
+  return true;
+}
+/** A yes / no sheet. */
+function rcConfirm(title, text, yes, no = 'Cancel') {
+  return new Promise(done => {
+    let answered = false;
+    const card = sheet(`<h3>${title}</h3><p class="small" style="margin:-4px 0 14px">${text}</p>
+      <button class="btn" id="cy">${yes}</button><button class="btn light" id="cn" style="margin-top:8px">${no}</button>`);
+    $('#cy', card).onclick = async () => { answered = true; await closeSheet(); done(true); };
+    $('#cn', card).onclick = async () => { answered = true; await closeSheet(); done(false); };
+    addEventListener('popstate', () => setTimeout(() => { if (!answered) done(false); }), { once: true });
+  });
+}
+
+/** Front camera, live (no gallery): a selfie with the customer, stamped with the time, GPS and the user's name. */
+function rcSelfie(stamp) {
+  return new Promise(async done => {
+    const ov = document.createElement('div'); ov.className = 'rt-cam';
+    ov.innerHTML = `<video playsinline autoplay muted></video><p class="rt-cam-hint">Selfie with the customer · front camera</p>
+      <div class="rt-cam-bar"><button class="btn light" data-x>Cancel</button><button class="rt-shutter" data-s aria-label="Take the selfie"></button><span></span></div>`;
+    document.body.appendChild(ov);
+    let stream = null;
+    const end = v => { if (stream) stream.getTracks().forEach(t => t.stop()); ov.remove(); done(v); };
+    $('[data-x]', ov).onclick = () => end(null);
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 } }, audio: false }); }
+    catch (e) { toast(e.name === 'NotAllowedError' ? 'Allow the camera for Billora (phone Settings → Apps → Billora → Permissions)' : 'The camera could not start'); return end(null); }
+    const v = $('video', ov); v.srcObject = stream;
+    $('[data-s]', ov).onclick = () => {
+      if (!v.videoWidth) return;
+      const k = Math.min(1, 1080 / Math.max(v.videoWidth, v.videoHeight)), w = Math.round(v.videoWidth * k), h = Math.round(v.videoHeight * k);
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      const g = cv.getContext('2d');
+      g.translate(w, 0); g.scale(-1, 1); g.drawImage(v, 0, 0, w, h); g.setTransform(1, 0, 0, 1, 0, 0);   // as seen in the preview
+      const fs = Math.max(14, Math.round(w / 32)), lh = fs * 1.35, pad = Math.round(fs * 0.6), bh = stamp.length * lh + pad * 2;
+      g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, h - bh, w, bh);
+      g.fillStyle = '#fff'; g.font = `600 ${fs}px sans-serif`; g.textBaseline = 'top';
+      stamp.forEach((t, i) => g.fillText(t, pad, h - bh + pad + i * lh));
+      end(cv.toDataURL('image/jpeg', 0.82));
+    };
+  });
+}
+
+/**
+ * Check in at a customer: another open visit → check out first; questions left → answer; no saved location → save it;
+ * GPS distance (the server checks again); live selfie; then the visit screen.
+ */
+async function rcCheckin(stop, btn) {
+  try { rcState = await api('rc_today'); } catch (e) { return toast(e.message); }
+  if (!rcState.day || rcState.day.ended_at) return toast('Start your day first (Today → Start Day)');
+  const open = rcState.open;
+  if (open && open.customer_id === stop.customer_id) return go('#/rcVisit/' + open.id);
+  if (open) {
+    if (!await rcConfirm('Check out first?', `You are still checked in at <b>${esc(open.customer)}</b>. Check out there before checking in here.`, 'Check out of ' + esc(open.customer))) return;
+    if (!await rcCheckout(open.id, open.customer)) return;
+  }
+  if (rcState.ask && rcState.ask.length && !await rcAnswer(rcState.ask)) return;
+  busy(btn, true, 'Finding you…');
+  let pos;
+  try { pos = await rcPos(); } catch (e) { busy(btn, false); return toast(e.message); }
+  busy(btn, false);
+  if (stop.lat == null) {
+    if (!await rcConfirm('Save the shop\'s location?', `<b>${esc(stop.name)}</b> has no location yet. Stand at the shop and save where you are now (accuracy about ${Math.round(pos.acc)} m). After that only the admin can change it.`, `${ic('pin')}Save location here`)) return;
+    try { await post('rc_save_location', { customer_id: stop.customer_id, lat: pos.lat, lng: pos.lng }); stop.lat = pos.lat; stop.lng = pos.lng; toast('Location saved'); }
+    catch (e) { return toast(e.message); }
+  }
+  const dist = rcDist(pos.lat, pos.lng, stop.lat, stop.lng), radius = stop.radius_m || (S().route && S().route.radius_m) || 100;
+  if (dist > radius) {
+    return sheet(`<h3>Too far from the shop</h3><p class="small">You are about <b>${rcKm(dist)}</b> from <b>${esc(stop.name)}</b>. Check in within ${radius} m of it.</p>
+      <a class="btn light" href="https://www.google.com/maps/dir/?api=1&destination=${stop.lat},${stop.lng}" target="_blank">${ic('pin')}Directions</a>`);
+  }
+  const now = new Date();
+  const selfie = await rcSelfie([dmy(ymd(now)) + ' ' + now.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) + ' · ' + S().user.name,
+    'GPS ' + pos.lat.toFixed(5) + ', ' + pos.lng.toFixed(5) + ' ±' + Math.round(pos.acc) + ' m', stop.name]);
+  if (!selfie) return;
+  const body = { customer_id: stop.customer_id, lat: pos.lat, lng: pos.lng, accuracy: pos.acc, selfie, client_uuid: rcUuid() };
+  for (let i = 0; i < 3; i++) {
+    try { const r = await post('rc_checkin', body); toast('Checked in at ' + stop.name); return go('#/rcVisit/' + r.visit.id); }
+    catch (e) {
+      const ask = e.data && e.data.ask;
+      if (ask === 'reasons') { if (!await rcAnswer(e.data.data.ask)) return; continue; }
+      return toast(e.message);
+    }
+  }
+}
+
+/** Optimized route: nearest-next from where you stand (straight lines, free); Confirm saves the order. */
+async function rcOptimize(btn) {
+  const stops = (rcState && rcState.stops || []).filter(s => s.status === 'planned');
+  const withGeo = stops.filter(s => s.lat != null);
+  if (withGeo.length < 2) return toast('Not enough stops with a saved location to order');
+  busy(btn, true, 'Finding you…');
+  let pos;
+  try { pos = await rcPos(); } catch (e) { busy(btn, false); return toast(e.message); }
+  busy(btn, false);
+  const left = withGeo.slice(), order = [];
+  let at = [pos.lat, pos.lng], total = 0;
+  while (left.length) {
+    let bi = 0, bd = Infinity;
+    left.forEach((s, i) => { const d = rcDist(at[0], at[1], s.lat, s.lng); if (d < bd) { bd = d; bi = i; } });
+    const s = left.splice(bi, 1)[0]; total += bd; order.push({ s, d: bd }); at = [s.lat, s.lng];
+  }
+  const noGeo = stops.filter(s => s.lat == null);
+  const card = sheet(`<h3>Optimized route</h3><p class="small muted" style="margin:-8px 0 10px">Nearest next from where you are · ≈ ${rcKm(total)} in all (straight lines)</p>
+    <div class="list">${order.map((o, i) => `<div class="row"><span class="av">${i + 1}</span><span class="grow"><div class="t">${esc(o.s.name)}</div><div class="d">≈ ${rcKm(o.d)}</div></span></div>`).join('')}
+    ${noGeo.map(s => `<div class="row"><span class="av">·</span><span class="grow"><div class="t">${esc(s.name)}</div><div class="d">No location · stays at the end</div></span></div>`).join('')}</div>
+    <div class="sheet-acts"><button class="btn" id="oc">${ic('check')}Confirm this order</button>
+    <a class="btn light" href="https://www.google.com/maps/dir/?api=1&destination=${order[0].s.lat},${order[0].s.lng}" target="_blank">${ic('pin')}Navigate to the first</a></div>`);
+  $('#oc', card).onclick = async e => {
+    busy(e.currentTarget, true, 'Saving…');
+    const done = (rcState.stops || []).filter(s => s.status !== 'planned').map(s => s.customer_id);
+    try { await post('rc_reorder', { order: [...done, ...order.map(o => o.s.customer_id), ...noGeo.map(s => s.customer_id)] }); await closeSheet(); toast('Order saved'); routes.rcToday(); }
+    catch (err) { busy(e.currentTarget, false); toast(err.message); }
+  };
+}
+
+routes.rcToday = async () => {
+  const main = frame('home', { title: "Today's plan", sub: dmy(ymd(new Date())) + ' · ' + S().user.name });
+  let t;
+  try { t = rcState = await api('rc_today'); } catch (e) { return showError(main, e, routes.rcToday); }
+  const started = t.day && !t.day.ended_at, ended = t.day && t.day.ended_at;
+  const route = (t.day && t.day.route) || (t.plan && !t.plan.absent ? t.plan.route : '');
+  let h = `<div class="card rt-plan"><div class="rt-ph"><span class="grow"><b>${esc(route || (t.plan && t.plan.absent ? 'Leave today' : 'No route today'))}</b>
+      <small>${t.summary.stops} stop${t.summary.stops === 1 ? '' : 's'} · ${t.summary.visited} visited · ${inr(t.summary.collected)}</small></span>
+      ${started ? `<button class="btn light sm" id="dend">End Day</button>` : ended ? `<button class="btn light sm" id="dstart">Start again</button>`
+        : (t.stops.length || t.any_customer) && !(t.plan && t.plan.absent) ? `<button class="btn sm" id="dstart">${ic('check')}Start Day</button>` : ''}</div>
+    ${started ? `<small class="muted">Started ${rcTime(t.day.started_at)}</small>` : ended ? `<small class="muted">Ended ${rcTime(t.day.ended_at)}${t.day.auto_ended ? ' (automatically)' : ''}</small>` : ''}
+    ${started && t.stops.filter(s => s.status === 'planned' && s.lat != null).length > 1 ? `<button class="btn light" id="opt" style="margin-top:10px">${ic('pin')}Optimized route</button>` : ''}</div>`;
+  if (t.plan && t.plan.absent) h += `<div class="card empty">${ic('cal')}<p>You are on leave today.${t.plan.note ? ' ' + esc(t.plan.note) : ''}</p></div>`;
+  else if (!t.stops.length) h += `<div class="card empty">${ic('cal')}<p>${t.any_customer ? 'No route today. You may visit any of your customers: open one in Customers and check in.' : 'No route today. Ask the admin to set your weekly schedule.'}</p></div>`;
+  if (t.ask && t.ask.length) h += `<button class="card rt-ask" id="ask">${ic('alert')}<span class="grow"><b>${t.ask.length} visit${t.ask.length === 1 ? '' : 's'} need${t.ask.length === 1 ? 's' : ''} a reason</b><small>Checked out automatically — answer before the next check-in</small></span>${ic('back', 'chev')}</button>`;
+  if (t.open) h += `<a class="card rt-open" href="#/rcVisit/${t.open.id}"><span class="grow"><small>Checked in at</small><b>${esc(t.open.customer)}</b></span>${rcTimerHtml(t.open.minutes)}</a>`;
+  if (!started && !ended && t.stops.length) h += `<p class="small muted" style="text-align:center;margin:8px 0">Tap <b>Start Day</b> to begin — check-in opens after that.</p>`;
+  const card = s => {
+    const st = { planned: ['Planned', ''], checked_in: ['Checked in', 'in'], visited: ['Visited', 'ok'], missed: ['Missed', 'miss'] }[s.status] || ['', ''];
+    if (s.status === 'visited') return `<a class="card rt-stop done" href="#/customer/${s.customer_id}"><span class="rt-seq">${s.seq}</span><span class="grow"><b>${esc(s.name)}</b>
+      <small>✓ Visited ${s.visit ? rcTime(s.visit.in_at) + (s.visit.minutes != null ? ' · ' + rcDur(s.visit.minutes) : '') : ''}</small></span></a>`;
+    return `<div class="card rt-stop ${st[1]}"><div class="rt-sh"><span class="rt-seq">${s.seq}</span><span class="grow"><b>${esc(s.name)}</b>
+        <small>${esc([s.type === 'dealer' ? W('dealer') : '', s.address].filter(Boolean).join(' · '))}${s.planned ? '' : ' · not planned'}</small></span><span class="rt-st ${st[1]}">${st[0]}</span></div>
+      <div class="rt-dues">${rcDueHtml(s.due)}${s.lat == null ? ' <span class="rt-noloc">No location</span>' : ''}</div>
+      <div class="rt-acts">${s.lat != null ? `<a class="icon-btn" href="https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}" target="_blank" aria-label="Map">${ic('pin')}</a>` : ''}
+        ${s.phone ? `<a class="icon-btn" href="tel:${esc(s.phone)}" aria-label="Call">${ic('phone')}</a>` : ''}
+        <a class="icon-btn" href="#/customer/${s.customer_id}" aria-label="Statement">${ic('file')}</a><span class="grow"></span>
+        ${s.status === 'checked_in' && t.open ? `<a class="btn sm" href="#/rcVisit/${t.open.id}">Open visit</a>`
+          : `<button class="btn sm" data-in="${s.customer_id}" ${started ? '' : 'disabled'}>Check In →</button>`}</div></div>`;
+  };
+  const pinned = t.stops.filter(s => s.status === 'checked_in'), rest = t.stops.filter(s => s.status !== 'checked_in');
+  h += `<div class="rt-stops">${[...pinned, ...rest.filter(s => s.status !== 'visited'), ...rest.filter(s => s.status === 'visited')].map(card).join('')}</div>`;
+  main.innerHTML = h;
+  rcTimers();
+  if ($('#dstart')) $('#dstart').onclick = async e => {
+    const b = e.currentTarget; busy(b, true, 'Starting…');
+    let p = {};
+    try { const x = await rcPos(10000); p = { lat: x.lat, lng: x.lng }; } catch (err) { /* starts without GPS */ }
+    try { await post('rc_day_start', p); toast('Day started'); routes.rcToday(); } catch (err) { busy(b, false); toast(err.message); }
+  };
+  if ($('#dend')) $('#dend').onclick = async e => {
+    const left = t.stops.filter(s => s.status === 'planned').length;
+    if (!await rcConfirm('End the day?', (t.open ? `You are checked in at <b>${esc(t.open.customer)}</b> — you will be checked out. ` : '') + (left ? `${left} stop${left === 1 ? '' : 's'} not visited will be marked missed.` : 'All stops are done.'), 'End Day')) return;
+    let p = {};
+    try { const x = await rcPos(8000); p = { lat: x.lat, lng: x.lng }; } catch (err) { /* ends without GPS */ }
+    try { await post('rc_day_end', p); toast('Day ended'); routes.rcToday(); } catch (err) { toast(err.message); }
+  };
+  if ($('#opt')) $('#opt').onclick = e => rcOptimize(e.currentTarget);
+  if ($('#ask')) $('#ask').onclick = async () => { if (await rcAnswer(t.ask)) { toast('Thank you — saved'); routes.rcToday(); } };
+  main.querySelectorAll('[data-in]').forEach(b => b.onclick = () => rcCheckin(t.stops.find(s => s.customer_id === +b.dataset.in), b));
+};
+
+routes.rcVisit = async (id) => {
+  const main = frame('home', { back: true, title: 'Visit' });
+  let v;
+  try { v = (await api('rc_visit', { id })).visit; } catch (e) { return showError(main, e, () => routes.rcVisit(id)); }
+  $('.top h1').innerHTML = esc(v.customer) + `<span class="sub">In ${rcTime(v.in_at)}${v.distance_m != null ? ' · ' + v.distance_m + ' m from the shop' : ''}</span>`;
+  const sum = m => v.collections.filter(c => c.mode === m).reduce((a, c) => a + c.amount, 0);
+  const did = [...Object.keys({ cash: 1, upi: 1, bank: 1, cheque: 1 }).filter(m => sum(m) > 0).map(m => inr(sum(m)) + ' ' + ({ cash: 'cash', upi: 'UPI', bank: 'bank', cheque: 'cheque' }[m])),
+    v.quotes ? v.quotes + ' quotation' + (v.quotes === 1 ? '' : 's') : ''].filter(Boolean);
+  const closed = !!v.out_at;
+  main.innerHTML = `<div class="card rt-vh"><div class="rt-sh"><span class="grow"><b>${esc(v.customer)}</b><small>${rcDueHtml(v.due)}</small></span>${closed ? `<span class="rt-st ok">Checked out</span>` : rcTimerHtml(v.minutes)}</div></div>
+    ${closed ? '' : `<div class="rt-tiles"><button class="rt-tile" id="tcol">${ic('cash')}<b>Collect ₹</b></button><button class="rt-tile" id="tq">${ic('bill')}<b>Quotation</b></button>
+      <button class="rt-tile" id="tst">${ic('file')}<b>Statement</b></button></div>`}
+    <p class="small muted rt-did">${did.length ? 'Today at this shop: ' + did.join(' · ') : 'Nothing collected or ordered here yet.'}</p>
+    <div id="vq"></div><div id="vc"></div>
+    <a class="btn light" href="#/customer/${v.customer_id}" style="margin-top:8px">${ic('bill')}Past bills &amp; ledger</a>
+    ${closed ? '' : `<div class="rt-bottom"><button class="btn" id="vout">${ic('logout')}Check out</button></div>`}`;
+  rcTimers();
+  if (v.collections.length) $('#vc').innerHTML = `<h4 class="rt-h">Collected in this visit</h4><div class="list">${v.collections.map(c => `<button class="row" data-c="${c.id}"><span class="grow"><div class="t">${inr2(c.amount)} · ${esc({ cash: 'Cash', upi: 'UPI', bank: 'Bank', cheque: 'Cheque' }[c.mode])}</div></span>${rcStatusHtml(c.status)}</button>`).join('')}</div>`;
+  main.querySelectorAll('[data-c]').forEach(b => b.onclick = () => rcCollectionSheet(+b.dataset.c, () => routes.rcVisit(id)));
+  if (v.quotes) api('rc_quotes', { customer_id: v.customer_id }).then(r => {
+    const el = $('#vq'); if (!el) return;
+    const mine = r.rows.filter(q => q.visit_id === v.id);
+    el.innerHTML = mine.length ? `<h4 class="rt-h">Quotations</h4><div class="list">${mine.map(q => `<a class="row" href="#/rcQuote/e/${q.id}"><span class="grow"><div class="t">${esc(q.no)} · ${inr2(q.total)}</div>
+      <div class="d">${q.lines.length} item${q.lines.length === 1 ? '' : 's'}${q.files.length ? ' · ' + q.files.length + ' voice / photo' : ''}</div></span><span class="rt-st ${q.status === 'taken' ? '' : 'ok'}">${esc(q.status_label)}</span></a>`).join('')}</div>` : '';
+  }).catch(() => {});
+  if (closed) return;
+  $('#tcol').onclick = () => rcCollect({ customer_id: v.customer_id, name: v.customer, visit_id: v.id }, null, () => routes.rcVisit(id));
+  $('#tq').onclick = () => go('#/rcQuote/' + v.id);
+  $('#tst').onclick = () => statementSheet({ id: v.customer_id, name: v.customer });
+  $('#vout').onclick = async e => { if (await rcCheckout(v.id, v.customer, e.currentTarget)) { toast('Checked out of ' + v.customer); go('#/home'); } };
+};
+
+const RC_MODES = [['cash', 'Cash'], ['upi', 'UPI'], ['bank', 'Bank'], ['cheque', 'Cheque']];
+const rcStatusHtml = s => `<span class="rt-cs ${s}">${esc({ awaiting: 'Awaiting', needs_correction: 'Needs correction', verified: 'Verified', rejected: 'Rejected', cancelled: 'Cancelled' }[s] || s)}</span>`;
+/**
+ * Collect money: mode, amount, the mode's details and a proof photo (camera; gallery only for UPI / bank screenshots).
+ * where = {customer_id, name, visit_id}; old = a collection to change (until verified). Saved as awaiting verification.
+ */
+function rcCollect(where, old, after) {
+  let mode = old ? old.mode : 'cash', proof = '';
+  const uuid = rcUuid();   // one per form: a retry after a network error never makes two
+  const card = sheet(`<h3>${old ? 'Change collection' : 'Collect from ' + esc(where.name)}</h3>
+    <form>${chipGroup('mode', RC_MODES, mode)}
+      <label class="field"><span>Amount ₹</span><input name="amount" inputmode="decimal" required value="${old ? old.amount : ''}" autocomplete="off"></label>
+      <div id="mf"></div>
+      <label class="field"><span>Note (optional)</span><input name="note" maxlength="250" value="${esc(old && old.note || '')}" data-nofocus="1"></label>
+      <div class="field"><span id="pl">Proof</span><div class="rt-proof"><img id="pimg" hidden alt="Proof"><span class="rt-pbtns">
+        <label class="btn light sm">${ic('camera')}Camera<input type="file" accept="image/*" capture="environment" hidden data-p></label>
+        <label class="btn light sm" id="pgal">${ic('image')}Screenshot<input type="file" accept="image/*" hidden data-p></label></span></div></div>
+      <button class="btn" type="submit">${ic('check')}${old ? 'Save changes' : 'Save · awaiting verification'}</button></form>`);
+  const f = $('form', card);
+  const fields = () => {
+    $('#mf', card).innerHTML = mode === 'upi' || mode === 'bank' ? `<label class="field"><span>${mode === 'upi' ? 'UPI' : 'Bank'} reference no.</span><input name="ref_no" required maxlength="60" value="${esc(old && old.ref_no || '')}" autocomplete="off" data-nofocus="1"></label>`
+      : mode === 'cheque' ? `<label class="field"><span>Cheque no.</span><input name="cheque_no" required maxlength="30" value="${esc(old && old.cheque_no || '')}" inputmode="numeric" data-nofocus="1"></label>
+        <div class="grid2"><label class="field"><span>Cheque date</span><input type="date" name="cheque_date" required value="${esc(old && old.cheque_date || '')}" data-nofocus="1"></label>
+        <label class="field"><span>Bank</span><input name="cheque_bank" required maxlength="80" value="${esc(old && old.cheque_bank || '')}" data-nofocus="1"></label></div>` : '';
+    $('#pl', card).textContent = { cash: 'Photo of the cash', upi: 'UPI screenshot', bank: 'Bank transfer screenshot', cheque: 'Photo of the cheque' }[mode] + (old ? ' (only to replace it)' : ' (needed)');
+    $('#pgal', card).hidden = !(mode === 'upi' || mode === 'bank');   // cash and cheques: the camera only
+  };
+  fields();
+  wireChips(card, (k, v) => { if (k === 'mode') { mode = v; fields(); } });
+  card.querySelectorAll('[data-p]').forEach(inp => inp.onchange = async () => {
+    const fl = inp.files[0]; inp.value = ''; if (!fl) return;
+    try { proof = await shrinkPhoto(fl, 1600, 0.82); $('#pimg', card).src = proof; $('#pimg', card).hidden = false; } catch (e) { toast('This photo could not be read'); }
+  });
+  f.onsubmit = async e => {
+    e.preventDefault();
+    if (!old && !proof) return toast($('#pl', card).textContent.replace(' (needed)', '') + ' is needed');
+    const b = $('button[type=submit]', f); busy(b, true, 'Saving…');
+    const body = Object.fromEntries(new FormData(f).entries());
+    Object.assign(body, old ? { id: old.id } : { client_uuid: uuid, customer_id: where.customer_id, visit_id: where.visit_id || '' }, proof ? { proof } : {});
+    try {
+      const r = await post(old ? 'rc_collect_edit' : 'rc_collect', body);
+      await closeSheet();
+      if (old) { toast('Saved'); after && after(); return; }
+      rcCollectDone(r.collection, where, after);
+    } catch (err) { busy(b, false); $('.err', f)?.remove(); f.insertAdjacentHTML('afterbegin', `<div class="err">${esc(err.message)}</div>`); }
+  };
+}
+/** After saving: share the acknowledgement, a photo of a written one, another payment (cash + UPI in one visit is normal). */
+function rcCollectDone(c, where, after) {
+  const card = sheet(`<div class="cdone">${ic('check', 'big')}<h3>${inr2(c.amount)} ${esc(c.mode_label)} saved</h3><p class="small muted">Awaiting verification by the office — not in the account yet.</p></div>
+    <div class="sheet-acts"><button class="btn wa" id="ash">${ic('share')}Share acknowledgement</button>
+    <label class="btn light">${ic('camera')}Photo of written ack<input type="file" accept="image/*" capture="environment" hidden id="ack"></label>
+    <button class="btn light" id="more">${ic('plus')}Add another payment</button><button class="btn light" id="dn">Done</button></div>`);
+  $('#ash', card).onclick = e => rcShareAck(c.id, e.currentTarget);
+  $('#ack', card).onchange = async e => {
+    const fl = e.target.files[0]; e.target.value = ''; if (!fl) return;
+    try { const ack = await shrinkPhoto(fl, 1600, 0.82); await post('rc_collect_edit', { id: c.id, ack }); toast('Acknowledgement photo saved'); }
+    catch (err) { toast(err.message || 'The photo was not saved'); }
+  };
+  $('#more', card).onclick = async () => { await closeSheet(); rcCollect(where, null, after); };
+  $('#dn', card).onclick = async () => { await closeSheet(); after && after(); };
+}
+/** The acknowledgement as a picture + text on WhatsApp: "Received ₹x by Cash on date, subject to verification". */
+async function rcShareAck(id, btn) {
+  busy(btn, true, 'Preparing…');
+  try {
+    const a = (await api('rc_ack', { id })).ack;
+    const W2 = 720, cv = document.createElement('canvas'), g = cv.getContext('2d');
+    cv.width = W2; cv.height = 560;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W2, 560);
+    g.fillStyle = '#1d4ed8'; g.fillRect(0, 0, W2, 92);
+    const tx = (t, x, y, sz, w, col, al = 'left') => { g.font = `${w} ${sz}px sans-serif`; g.fillStyle = col; g.textAlign = al; g.fillText(t, x, y); };
+    tx(a.shop, 36, 54, 30, '700', '#fff'); tx('Payment acknowledgement · ' + a.no, 36, 80, 17, '500', 'rgba(255,255,255,.85)');
+    tx('Received from', 36, 146, 18, '500', '#64748b'); tx(a.customer, 36, 182, 28, '700', '#0f172a');
+    tx(inr2(a.amount), 36, 262, 56, '800', '#0a7d1f');
+    tx('by ' + a.mode + (a.ref ? ' · ' + a.ref : ''), 36, 302, 22, '600', '#0f172a');
+    tx(a.when, 36, 340, 20, '500', '#334155'); tx('Collected by ' + a.by, 36, 372, 20, '500', '#334155');
+    g.fillStyle = '#fef3c7'; g.fillRect(36, 410, W2 - 72, 70);
+    tx('Subject to verification by the office.', 56, 440, 19, '600', '#92400e'); tx('The official receipt follows after it is verified.', 56, 466, 17, '500', '#92400e');
+    tx('Thank you!', W2 / 2, 528, 20, '600', '#0f172a', 'center');
+    busy(btn, false);
+    sharePicture(cv.toDataURL('image/png'), 'acknowledgement_' + a.no + '.png', a.text, a.phone);
+  } catch (e) { busy(btn, false); toast(e.message); }
+}
+/** A collection: status, proof photo, acknowledgement; change it while awaiting / needs correction. */
+async function rcCollectionSheet(id, after) {
+  let c;
+  try { c = (await api('rc_collection', { id })).collection; } catch (e) { return toast(e.message); }
+  const card = sheet(`<h3>${inr2(c.amount)} · ${esc(c.mode_label)}</h3><p class="small muted" style="margin:-8px 0 8px">${esc(c.customer)} · ${dmy(c.collected_at.slice(0, 10))} ${rcTime(c.collected_at)}</p>
+    <p>${rcStatusHtml(c.status)}${c.reject_reason ? ` <span class="small">${esc(c.reject_reason)}${c.reject_note ? ' — ' + esc(c.reject_note) : ''}</span>` : ''}</p>
+    ${c.ref_no ? `<p class="small">Ref ${esc(c.ref_no)}</p>` : ''}${c.cheque_no ? `<p class="small">Cheque ${esc(c.cheque_no)} · ${dmy(c.cheque_date)} · ${esc(c.cheque_bank)}</p>` : ''}${c.note ? `<p class="small">${esc(c.note)}</p>` : ''}
+    <div class="rt-pics"><div id="pp"><div class="spin"></div></div>${c.ack ? '<div id="pa"><div class="spin"></div></div>' : ''}</div>
+    <div class="sheet-acts">${c.editable ? `<button class="btn" id="ced">${ic('edit')}${c.status === 'needs_correction' ? 'Correct and send again' : 'Change'}</button>` : ''}
+      <button class="btn wa" id="cash2">${ic('share')}Share acknowledgement</button></div>`);
+  const pic = (w, el) => api('rc_picture', { id, w }).then(r => { const x = $(el, card); if (x) x.innerHTML = `<img class="pic" src="${r.photo}" alt="">`; }).catch(() => { const x = $(el, card); if (x) x.innerHTML = ''; });
+  if (c.proof) pic('proof', '#pp'); else $('#pp', card).innerHTML = '';
+  if (c.ack) pic('ack', '#pa');
+  if ($('#ced', card)) $('#ced', card).onclick = async () => { await closeSheet(); rcCollect({ customer_id: c.customer_id, name: c.customer }, c, after); };
+  $('#cash2', card).onclick = e => rcShareAck(c.id, e.currentTarget);
+}
+
+/** Quotation: Items (MRP → the admin's % → rate, read-only) and Voice / Photo (hold to record, up to 5 photos). */
+routes.rcQuote = async (a, b) => {
+  const editId = a === 'e' ? +b : 0, visitId = editId ? 0 : +a;
+  const main = frame('home', { back: true, title: editId ? 'Quotation' : 'New quotation' });
+  const Q = { uuid: rcUuid(), id: editId, visit_id: visitId, customer_id: 0, customer: '', lines: [], voices: [], photos: [], files: [], remove: [], notes: '', tab: 'items' };
+  try {
+    if (editId) {
+      const q = (await api('rc_quote', { id: editId })).quote;
+      if (!q.editable) toast('Seen by the admin — it can no longer be changed');
+      Object.assign(Q, { customer_id: q.customer_id, customer: q.customer, notes: q.notes, files: q.files, editable: q.editable, no: q.no,
+        lines: q.lines.map(l => ({ item_id: l.item_id, name: l.name, mrp: l.mrp, pct: l.pct, rate: l.rate, qty: l.qty })) });
+    } else {
+      const v = (await api('rc_visit', { id: visitId })).visit;
+      if (v.out_at) throw new Error('This visit is checked out.');
+      Object.assign(Q, { customer_id: v.customer_id, customer: v.customer, editable: true });
+    }
+  } catch (e) { return showError(main, e, () => routes.rcQuote(a, b)); }
+  $('.top h1').innerHTML = esc(Q.no || 'New quotation') + `<span class="sub">${esc(Q.customer)}</span>`;
+  const maxS = (S().route && S().route.voice_max_s) || 120, mmss = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  const total = () => Q.lines.reduce((t, l) => t + l.rate * l.qty, 0);
+  let rec = null;
+  const draw = () => {
+    const ro = !Q.editable;
+    main.innerHTML = `${chipGroup('qt', [['items', 'Items' + (Q.lines.length ? ' · ' + Q.lines.length : '')], ['cap', 'Voice / Photo' + (Q.voices.length + Q.photos.length + Q.files.length ? ' · ' + (Q.voices.length + Q.photos.length + Q.files.length) : '')]], Q.tab)}
+      <div id="qp"></div>
+      <label class="field" style="margin-top:12px"><span>Note (optional)</span><input id="qn" maxlength="400" value="${esc(Q.notes)}" ${ro ? 'disabled' : ''} data-nofocus="1"></label>
+      <div class="rt-bottom"><div class="kv total"><span>Total</span><span>${inr2(Math.round(total() * 100) / 100)}</span></div>
+        ${ro ? '' : `<button class="btn" id="qsave">${ic('check')}Save quotation</button>`}</div>`;
+    wireChips(main, (k, v) => { Q.tab = v; draw(); });
+    $('#qn').oninput = e => { Q.notes = e.target.value; };
+    const p = $('#qp');
+    if (Q.tab === 'items') {
+      p.innerHTML = `${ro ? '' : `<input class="search" id="qs" placeholder="Search products by name, part no. or brand" autocomplete="off" data-nofocus="1"><div id="qr"></div>`}
+        <div class="list">${Q.lines.map((l, i) => `<div class="row rt-ql"><span class="grow"><div class="t">${esc(l.name)}</div>
+          <div class="d">MRP ${inr2(l.mrp)} · <span class="rt-pct">−${+l.pct}%</span> → <b>${inr2(l.rate)}</b></div></span>
+          <span class="step"><button type="button" data-m="${i}" ${ro ? 'disabled' : ''}>−</button><input data-q="${i}" inputmode="decimal" value="${qty(l.qty)}" ${ro ? 'disabled' : ''}><button type="button" data-p="${i}" ${ro ? 'disabled' : ''}>+</button></span>
+          <span class="num rt-qa">${inr2(Math.round(l.rate * l.qty * 100) / 100)}</span></div>`).join('') || '<p class="small muted" style="text-align:center">No products yet. Search above, or record a voice order.</p>'}</div>`;
+      const setQ = (i, v) => { v = Math.round(v * 1000) / 1000; if (v > 0) Q.lines[i].qty = v; else Q.lines.splice(i, 1); draw(); };
+      p.querySelectorAll('[data-p]').forEach(x => x.onclick = () => setQ(+x.dataset.p, Q.lines[+x.dataset.p].qty + 1));
+      p.querySelectorAll('[data-m]').forEach(x => x.onclick = () => setQ(+x.dataset.m, Q.lines[+x.dataset.m].qty - 1));
+      p.querySelectorAll('[data-q]').forEach(x => { x.onfocus = () => x.select(); x.onchange = () => setQ(+x.dataset.q, parseFloat(x.value) || 0); });
+      const qs = $('#qs');
+      if (qs) {
+        let seq = 0;
+        const find = debounce(async () => {
+          const my = ++seq, r = $('#qr');
+          if (!qs.value.trim()) { r.innerHTML = ''; return; }
+          try {
+            const d = await api('rc_items', { customer_id: Q.customer_id, q: qs.value.trim() });
+            if (my !== seq) return;
+            r.innerHTML = `<div class="list">${d.rows.map((it, i) => `<button class="row" data-a="${i}"><span class="grow"><div class="t">${esc(it.name)}</div>
+              <div class="d">${esc([it.brand, it.part].filter(Boolean).join(' · '))}</div><div class="d">MRP ${inr2(it.mrp)} · <span class="rt-pct">−${+it.pct}%</span> → <b>${inr2(it.rate)}</b></div></span>${ic('plus')}</button>`).join('') || '<p class="small muted">Nothing found</p>'}</div>`;
+            r.querySelectorAll('[data-a]').forEach(x => x.onclick = () => {
+              const it = d.rows[+x.dataset.a], l = Q.lines.find(z => z.item_id === it.id);
+              if (l) l.qty += 1; else Q.lines.push({ item_id: it.id, name: it.name, mrp: it.mrp, pct: it.pct, rate: it.rate, qty: 1 });
+              toast(it.name + ' added'); draw(); setTimeout(() => $('#qs')?.focus(), 50);
+            });
+          } catch (e) { r.innerHTML = `<p class="small muted">${esc(e.message)}</p>`; }
+        }, 300);
+        qs.oninput = find;
+      }
+      return;
+    }
+    const nPh = Q.photos.length + Q.files.filter(f => f.kind === 'photo').length;
+    p.innerHTML = `${ro ? '' : `<div class="rt-rec"><button type="button" class="rt-hold" id="hold">${ic('mic')}<b>Hold to record</b><small>up to ${mmss(maxS)}</small></button></div>`}
+      <h4 class="rt-h">Voice orders</h4><div class="list">${[...Q.files.filter(f => f.kind === 'voice').map(f => ({ old: f })), ...Q.voices.map((x, i) => ({ nw: x, i }))].map((x, n) =>
+        `<div class="row"><span class="av">${ic('mic')}</span><span class="grow"><div class="t">Voice order ${n + 1}</div><div class="d">${mmss(x.old ? x.old.seconds || 0 : x.nw.seconds)}</div></span>
+        <button class="icon-btn" data-play="${x.old ? 'f' + x.old.id : 'n' + x.i}" aria-label="Play">▶</button>${ro ? '' : `<button class="icon-btn" data-rm="${x.old ? 'f' + x.old.id : 'n' + x.i}" aria-label="Remove">${ic('trash')}</button>`}</div>`).join('') || '<p class="small muted">None yet.</p>'}</div>
+      <h4 class="rt-h">Photos of the list <small class="muted">(${nPh} of 5)</small></h4><div class="rt-phs">
+        ${Q.files.filter(f => f.kind === 'photo').map(f => `<span class="bph"><img data-fimg="${f.id}" alt="">${ro ? '' : `<button type="button" data-rm="f${f.id}" aria-label="Remove">${ic('close')}</button>`}</span>`).join('')}
+        ${Q.photos.map((ph, i) => `<span class="bph"><img src="${ph}" alt="">${ro ? '' : `<button type="button" data-rm="p${i}" aria-label="Remove">${ic('close')}</button>`}</span>`).join('')}
+        ${!ro && nPh < 5 ? `<label class="bph bph-add">${ic('camera')}<small>Camera</small><input type="file" accept="image/*" capture="environment" hidden data-ph></label>
+          <label class="bph bph-add">${ic('image')}<small>Gallery</small><input type="file" accept="image/*" hidden data-ph></label>` : ''}</div>`;
+    p.querySelectorAll('[data-fimg]').forEach(im => api('rc_quote_file', { id: im.dataset.fimg }).then(r => { im.src = r.data; }).catch(() => {}));
+    p.querySelectorAll('[data-ph]').forEach(inp => inp.onchange = async () => {
+      const fl = inp.files[0]; inp.value = ''; if (!fl) return;
+      try { Q.photos.push(await shrinkPhoto(fl, 1600, 0.8)); draw(); } catch (e) { toast('This photo could not be read'); }
+    });
+    p.querySelectorAll('[data-rm]').forEach(x => x.onclick = () => {
+      const k = x.dataset.rm;
+      if (k[0] === 'f') { Q.remove.push(+k.slice(1)); Q.files = Q.files.filter(f => f.id !== +k.slice(1)); }
+      else if (k[0] === 'n') Q.voices.splice(+k.slice(1), 1); else Q.photos.splice(+k.slice(1), 1);
+      draw();
+    });
+    p.querySelectorAll('[data-play]').forEach(x => x.onclick = async () => {
+      const k = x.dataset.play;
+      try { const src = k[0] === 'n' ? Q.voices[+k.slice(1)].url : (await api('rc_quote_file', { id: k.slice(1) })).data; new Audio(src).play(); }
+      catch (e) { toast(e.message || 'Could not play'); }
+    });
+    const hold = $('#hold');
+    if (hold) {
+      const stop = () => { if (rec) rec.stop(); };
+      hold.onpointerdown = async e => {
+        e.preventDefault();
+        if (rec) return;
+        rec = { stop() { this.want = true; } };   // released before the microphone opened: stop at once
+        const mine = rec;
+        let stream;
+        try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+        catch (err) { rec = null; return toast(err.name === 'NotAllowedError' ? 'Allow the microphone for Billora (phone Settings → Apps → Billora → Permissions)' : 'The microphone could not start'); }
+        const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
+        const mr = new MediaRecorder(stream, type ? { mimeType: type } : undefined), chunks = [], t0 = Date.now();
+        mr.ondataavailable = ev => { if (ev.data.size) chunks.push(ev.data); };
+        mr.onstop = () => {
+          clearInterval(tick); stream.getTracks().forEach(t => t.stop()); hold.classList.remove('on'); rec = null;
+          const sec = Math.round((Date.now() - t0) / 1000);
+          if (sec < 1) return toast('Hold the button while you speak');
+          const blob = new Blob(chunks, { type: mr.mimeType || type || 'audio/webm' }), fr = new FileReader();
+          fr.onload = () => { Q.voices.push({ data: fr.result, seconds: Math.min(sec, maxS), url: URL.createObjectURL(blob) }); draw(); };
+          fr.readAsDataURL(blob);
+        };
+        rec = { stop() { if (mr.state !== 'inactive') mr.stop(); } };
+        mr.start(250); hold.classList.add('on');
+        const tick = setInterval(() => {
+          const left = maxS - Math.floor((Date.now() - t0) / 1000);
+          const lb = $('small', hold); if (lb) lb.textContent = mmss(Math.max(0, left)) + ' left · release to stop';
+          if (left <= 0) rec && rec.stop();
+        }, 250);
+        if (mine.want) rec.stop();
+      };
+      hold.onpointerup = hold.onpointerleave = hold.onpointercancel = stop;
+      hold.oncontextmenu = e => e.preventDefault();
+    }
+  };
+  draw();
+  main.addEventListener('click', async e => {
+    if (!e.target.closest('#qsave')) return;
+    const b = $('#qsave');
+    if (!Q.lines.length && !Q.voices.length && !Q.photos.length && !Q.files.length && !Q.notes.trim()) return toast('Add products, a voice order or a photo of the list');
+    busy(b, true, 'Saving…');
+    try {
+      const r = await post('rc_quote_save', { client_uuid: Q.uuid, id: Q.id || '', customer_id: Q.customer_id, visit_id: Q.visit_id || '', notes: Q.notes,
+        items: Q.lines.map(l => ({ item_id: l.item_id, qty: l.qty })), voices: Q.voices.map(v => ({ data: v.data, seconds: v.seconds })), photos: Q.photos, remove_files: Q.remove });
+      toast(r.quote.no + ' saved · ' + inr2(r.quote.total));
+      appBack();
+    } catch (err) { busy(b, false); toast(err.message); }
+  });
+};
+
+/**
+ * Period bar (UI guide §2.2): ‹ Today · 11-Dec-2026 ▾ › — tap the middle for presets / own dates; ‹ › step by the same length.
+ * Remembered per screen for the session. onChange(from, to) runs at once and after each change. Returns the HTML.
+ */
+function periodBar(key, def, onChange) {
+  const id = 'pb' + Math.random().toString(36).slice(2, 8), today = ymd(new Date());
+  let st; try { st = JSON.parse(sessionStorage.getItem('pb:' + key)); } catch (e) { st = null; }
+  const fromPreset = p => { const [f, t] = periodRange(p); return { from: f, to: t || today }; };
+  if (!st || !st.from) st = fromPreset(def);
+  const add = (d, n) => { const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() + n); return ymd(x); };
+  const label = () => {
+    const P = ['today', 'yesterday', 'week', 'month', 'last'].find(p => { const r = fromPreset(p); return r.from === st.from && r.to === st.to; });
+    const name = { today: 'Today', yesterday: 'Yesterday', week: 'This week', month: 'This month', last: 'Last month' }[P];
+    const dates = st.from === st.to ? dlong(st.from) : dmy(st.from) + ' – ' + dmy(st.to);
+    return name ? name + (P === 'today' || P === 'yesterday' ? ' · ' + dlong(st.from) : '') : dates;
+  };
+  const step = dir => {
+    const f = new Date(st.from + 'T00:00:00'), t = new Date(st.to + 'T00:00:00');
+    const monthStart = f.getDate() === 1, monthEnd = add(st.to, 1).slice(8) === '01' || st.to === today && monthStart;
+    if (st.from === st.to) st = { from: add(st.from, dir), to: add(st.to, dir) };
+    else if (monthStart && monthEnd) {   // whole months → the month before / after
+      const a = new Date(f.getFullYear(), f.getMonth() + dir, 1), z = new Date(a.getFullYear(), a.getMonth() + 1, 0);
+      st = { from: ymd(a), to: ymd(z) };
+    } else {
+      const n = Math.round((t - f) / 864e5) + 1, len = f.getDay() === 1 && st.to === today && n < 7 ? 7 : n;   // This week steps by weeks
+      st = { from: add(st.from, dir * len), to: add(st.from, dir * len + len - 1) };
+    }
+    if (st.to > today) st.to = today;
+  };
+  const fire = () => {
+    sessionStorage.setItem('pb:' + key, JSON.stringify(st));
+    const el = document.getElementById(id); if (!el) return;
+    $('.pb-l', el).textContent = label();
+    $('.pb-n', el).disabled = add(st.from, 1) > today || st.to >= today && st.from === st.to;
+    onChange(st.from, st.to);
+  };
+  setTimeout(() => {
+    const el = document.getElementById(id); if (!el) return;
+    $('.pb-p', el).onclick = () => { step(-1); fire(); };
+    $('.pb-n', el).onclick = () => { if (st.to < today) { step(1); fire(); } };
+    $('.pb-m', el).onclick = () => {
+      const card = sheet(`<h3>Period</h3>${chipGroup('pp', [['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'This week'], ['month', 'This month'], ['last', 'Last month'], ['custom', 'Custom…']], '')}
+        <div class="dates" id="pbc" hidden><label class="field"><span>From</span><input type="date" id="pf" max="${today}" value="${st.from}" data-nofocus="1"></label>
+        <label class="field"><span>To</span><input type="date" id="pt" max="${today}" value="${st.to}" data-nofocus="1"></label><button class="btn" id="pa">Apply</button></div>`);
+      wireChips(card, async (k, v) => {
+        if (v === 'custom') { $('#pbc', card).hidden = false; return; }
+        st = fromPreset(v); await closeSheet(); fire();
+      });
+      $('#pa', card).onclick = async () => {
+        let a = $('#pf', card).value, z = $('#pt', card).value || today;
+        if (!a) return toast('Pick the start date');
+        if (a > z) [a, z] = [z, a];
+        st = { from: a, to: z > today ? today : z }; await closeSheet(); fire();
+      };
+    };
+    fire();
+  });
+  return `<div class="pbar" id="${id}"><button type="button" class="pb-p" aria-label="Earlier">‹</button><button type="button" class="pb-m"><span class="pb-l">${esc(label())}</span> ▾</button><button type="button" class="pb-n" aria-label="Later">›</button></div>`;
+}
+
+routes.rcCollections = async () => {
+  const main = frame('rcCollections', { title: 'My collections', sub: S().user.name });
+  main.innerHTML = periodBar('rccol', 'today', (from, to) => load(from, to)) + '<div id="cl"><div class="spin"></div></div>';
+  let seq = 0;
+  const load = async (from, to) => {
+    const my = ++seq, el = $('#cl'); if (!el) return;
+    el.innerHTML = '<div class="spin"></div>';
+    let r;
+    try { r = await api('rc_collections', { from, to }); } catch (e) { return showError(el, e, () => load(from, to)); }
+    if (my !== seq) return;
+    const T = r.totals, part = m => r.rows.filter(x => (m === 'cash' ? x.mode === 'cash' : x.mode !== 'cash') && x.status !== 'cancelled' && x.status !== 'rejected');
+    const split = m => { const rows = part(m), v = rows.filter(x => x.status === 'verified').reduce((a, x) => a + x.amount, 0); return `verified ${inr(v)} · awaiting ${inr(rows.reduce((a, x) => a + x.amount, 0) - v)}`; };
+    el.innerHTML = `<div class="card rt-colh"><small>Collected</small><b>${inr(T.all)}</b>
+        <div class="kv"><span>Cash <small class="muted">${split('cash')}</small></span><b class="num">${inr(T.cash)}</b></div>
+        <div class="kv"><span>Online <small class="muted">${split('online')}</small></span><b class="num">${inr(T.online)}</b></div>
+        ${T.correction ? `<div class="kv warnline"><span>Needs correction</span><b>${T.correction}</b></div>` : ''}</div>
+      <div class="list">${r.rows.map(x => `<button class="row" data-c="${x.id}"><span class="grow"><div class="t">${esc(x.customer)}</div>
+        <div class="d">${esc(x.mode_label)} · ${dmy(x.collected_at.slice(0, 10))} ${rcTime(x.collected_at)}</div></span>
+        <span class="right"><div class="b num">${inr2(x.amount)}</div>${rcStatusHtml(x.status)}</span></button>`).join('') || '<div class="card empty">No collections in this period.</div>'}</div>`;
+    el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => rcCollectionSheet(+b.dataset.c, () => load(from, to)));
+  };
+};
+
+routes.rcMe = async () => {
+  const main = frame('rcMe', { title: S().user.name, sub: 'Me' });
+  let t = null;
+  try { t = await api('rc_today'); } catch (e) { /* offline: profile only */ }
+  const p = S().user.photo && /^data:image\//.test(S().user.photo);
+  const day = t && t.day, onFor = day ? Math.round(((day.ended_at ? new Date(day.ended_at.replace(' ', 'T')) : new Date()) - new Date(day.started_at.replace(' ', 'T'))) / 60000) : 0;
+  main.innerHTML = `<div class="mehead">${p ? `<img src="${S().user.photo}" alt="">` : `<span class="av">${esc(initials(S().user.name))}</span>`}
+      <div><b>${esc(S().user.name)}</b><small>Route collection${S().profile?.id_no ? ' · ' + esc(S().profile.id_no) : ''}</small></div><a class="btn light sm" href="#/settings/profile">Profile</a></div>
+    <div class="card"><h2>Today</h2>${day ? `<div class="kv"><span>Day started</span><b>${rcTime(day.started_at)}</b></div>
+      ${day.ended_at ? `<div class="kv"><span>Day ended</span><b>${rcTime(day.ended_at)}</b></div>` : ''}<div class="kv"><span>Time on duty</span><b>${rcDur(Math.max(0, onFor))}</b></div>
+      <div class="kv"><span>Visits</span><b>${t.summary.visited} of ${t.summary.stops}</b></div><div class="kv"><span>Collected</span><b>${inr(t.summary.collected)}</b></div>`
+      : '<p class="small muted" style="margin:0">The day has not been started.</p>'}
+      <a class="btn light" href="#/home" style="margin-top:10px">${ic('cal')}${day && !day.ended_at ? 'Today\'s plan · End Day' : 'Today\'s plan · Start Day'}</a></div>
+    <div class="card"><h2>My rank</h2><p class="small muted" style="margin:0">Your rank (collections, visits, overdue, proof) comes with the next update.</p></div>
+    <a class="btn light" href="#/settings">${ic('gear')}Settings</a>`;
+};
+
 // ------------------------------------------------------------------ app 1.36: one Share, one Print; sales / purchase returns
 /** Share a bill: it asks — the bill as a PDF (A4) or the receipt as a picture. A day-bill receipt has only the picture. */
 function billShare(id, btn, receiptOnly) {
@@ -4665,7 +5307,7 @@ routes.returns = async (kind) => {
 // ------------------------------------------------------------------ router
 // The app keeps its own list of screens; the phone's back button (MainActivity -> appBack) walks it:
 // sheet open -> close it · inner screen -> the one before · a tab -> Home · Home -> "press back again to exit".
-const ROOT_TABS = ['bills', 'customers', 'stock', 'purchases', 'settings'];
+const ROOT_TABS = ['bills', 'customers', 'stock', 'purchases', 'settings', 'rcCollections', 'rcMe'];
 let stack = [], backing = false, exitAt = 0;
 // app 1.34: where each screen was scrolled to — Back returns to the same place (More → Notifications → back: More, at Notifications)
 const scrollMem = {}; let shownHash = null;

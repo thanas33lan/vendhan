@@ -129,5 +129,15 @@ $pr = profile_ready();
       <div class="col-12"><button class="btn btn-primary"><i class="bi bi-check2"></i> Save</button></div>
     </form>
   </div></div>
-</div></div>
+</div>
+<?php if (count(langs_menu()) > 1): /* the language of the screens — moved here from the top bar */ ?>
+<div class="col-md-12 col-lg-9">
+  <div class="card"><div class="card-body p-4 d-flex flex-wrap align-items-center gap-3">
+    <div class="me-auto"><h5 class="mb-1"><i class="bi bi-translate"></i> Language</h5>
+      <p class="small text-muted mb-0">The language of the screens in this browser. The shop's default language is set by the admin in Settings → Languages.</p></div>
+    <?= lang_switch_html('nav-lang') ?>
+  </div></div>
+</div>
+<?php endif; ?>
+</div>
 <?php require __DIR__ . '/../includes/footer.php'; ?>

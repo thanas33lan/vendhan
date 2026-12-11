@@ -458,8 +458,11 @@ html.no-anim .rem-ticker-viewport { overflow-x:auto; mask-image:none; }
 html.dark .sidebar .nav-link .nav-key { background:transparent; color:#7c86a2; border-color:#2f3856; }
 
 /* top bar "Go to… Ctrl K" button */
-.iq-navbar .nav-finder { display:flex !important; align-items:center; gap:.4rem; height:28px; padding:0 .5rem !important; font-size:.75rem; font-weight:500;
-  color:#6b7280 !important; border:1px solid #e3e6ef; border-radius:.375rem; white-space:nowrap; }
+.iq-navbar .nav-finder { display:flex !important; align-items:center; gap:.5rem; height:34px; padding:0 .65rem !important; font-size:.82rem; font-weight:500;
+  color:#6b7280 !important; border:1px solid #e3e6ef; border-radius:.5rem; white-space:nowrap; background:var(--bs-body-bg, #fff); }
+/* Ctrl+K finder looks like a wide search box (the language switch and the app link left the top bar for it) */
+@media (min-width: 768px) { .iq-navbar .nav-finder { width:clamp(260px, 30vw, 460px); } .iq-navbar .nav-finder kbd { margin-left:auto; } }
+.iq-navbar .nav-finder .nf-text { overflow:hidden; text-overflow:ellipsis; }
 .iq-navbar .nav-finder:hover { color:var(--brand) !important; border-color:rgba(var(--brand-rgb),.5); background:var(--brand-soft); }
 .iq-navbar .nav-finder kbd { font-size:.62rem; padding:.05rem .3rem; background:rgba(127,127,127,.12); color:inherit; border:0; box-shadow:none; }
 html.dark .iq-navbar .nav-finder { color:#9aa3bb !important; border-color:#2f3856; }

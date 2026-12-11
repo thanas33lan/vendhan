@@ -101,6 +101,12 @@
     <!-- app 1.18: voice assistant — the microphone, and Android 11+ must be allowed to see the speech recogniser / text-to-speech -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- app 1.45 route collection: live selfie at check-in (front camera in the page, no gallery) and voice orders on a quotation
+         (MediaRecorder): Capacitor asks for these when the page opens the camera / microphone -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.front" android:required="false" />
     <queries>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>

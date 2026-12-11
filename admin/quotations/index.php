@@ -10,7 +10,12 @@ $status = get('status');
 $w = ['1=1']; $p = [];
 if (sales_docs_ready()) { $w[] = 'doc_kind = :k'; $p['k'] = $KIND; }
 if (in_array($status, ['pending', 'accepted', 'rejected', 'converted'])) { $w[] = 'status = :s'; $p['s'] = $status; }
+if (party_scoped()) $w[] = '(' . party_sql('customer', 'customer_id') . ' OR created_by = ' . (int) $U['id'] . ')';   // a limited login: its own customers' only
+if (is_route_user()) $w[] = 'created_by = ' . (int) $U['id'];                                                       // a route user: only what they took
 $rows = all("SELECT * FROM quotations WHERE " . implode(' AND ', $w) . " ORDER BY quote_date DESC, id DESC LIMIT 500", $p);
+$RV = rv_ready();   // V062: route quotations — voice orders / photos of the list, Taken → Seen by admin
+$QF = [];
+if ($RV && $rows) foreach (all("SELECT quotation_id, kind, COUNT(*) n FROM quotation_files WHERE quotation_id IN (" . implode(',', array_map(fn($r) => (int) $r['id'], $rows)) . ") GROUP BY quotation_id, kind") as $f) $QF[$f['quotation_id']][$f['kind']] = (int) $f['n'];
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h4 class="mb-0"><i class="bi <?= SALES_DOC_KINDS[$KIND][3] ?>"></i> <?= e($KL) ?>s</h4>
@@ -35,9 +40,9 @@ $rows = all("SELECT * FROM quotations WHERE " . implode(' AND ', $w) . " ORDER B
         <td><?= date('d-M-Y', strtotime($r['quote_date'])) ?></td>
         <?php if ($KIND === 'challan'): ?><td><?= e($r['vehicle_no'] ?? '') ?: '—' ?></td><?php else: ?>
         <td class="<?= $r['valid_until'] && $r['valid_until'] < today() && $r['status'] === 'pending' ? 'text-danger' : '' ?>"><?= $r['valid_until'] ? date('d-M-Y', strtotime($r['valid_until'])) : '—' ?></td><?php endif; ?>
-        <td><?= e($r['customer_name']) ?></td>
+        <td><?= e($r['customer_name']) ?><?php if ($RV && !empty($QF[$r['id']])): ?> <span class="small text-muted" title="Voice order / photos of the list"><?= isset($QF[$r['id']]['voice']) ? '🎤' . $QF[$r['id']]['voice'] : '' ?> <?= isset($QF[$r['id']]['photo']) ? '📷' . $QF[$r['id']]['photo'] : '' ?></span><?php endif; ?></td>
         <td class="num"><?= money($r['total']) ?></td>
-        <td><span class="badge bg-<?= ['pending' => 'warning text-dark', 'accepted' => 'info', 'converted' => 'success', 'rejected' => 'secondary'][$r['status']] ?>"><?= e(sales_doc_status($KIND, $r['status'])) ?></span></td>
+        <td><span class="badge bg-<?= ['pending' => 'warning text-dark', 'accepted' => 'info', 'converted' => 'success', 'rejected' => 'secondary'][$r['status']] ?>"><?= e(sales_doc_status($KIND, $r['status'])) ?></span><?php if ($RV && ($r['client_uuid'] ?? null) !== null && $r['status'] === 'pending'): ?> <span class="badge <?= ($r['seen_at'] ?? null) ? 'bg-light text-dark border' : 'bg-primary' ?>" title="Taken by a route user"><?= ($r['seen_at'] ?? null) ? 'Seen' : 'Taken' ?></span><?php endif; ?></td>
         <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="<?= url('admin/quotations/view.php?id=' . $r['id']) ?>"><i class="bi bi-eye"></i></a></td>
       </tr>
     <?php endforeach; ?>

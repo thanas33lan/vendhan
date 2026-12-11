@@ -23,6 +23,8 @@ $NAV = $NAV ?? '';
 $HU = url('assets/hope-ui/');
 
 $links = [
+    'route_my'   => ['admin/route/my.php',           'My Route',   'bi-signpost-2'],         // a route user's own day (V062)
+    'route_mycol'=> ['admin/route/my.php?tab=collections', 'My Collections', 'bi-cash-coin'],
     'quick'      => ['admin/invoices/quick.php',     'Quick Bill', 'bi-lightning-charge'],
     'dashboard'  => ['admin/index.php',             'Dashboard',  'bi-speedometer2'],
     'invoices'   => ['admin/invoices/index.php',     'Billing',    'bi-receipt'],
@@ -69,11 +71,14 @@ $NAV_PERMS = ['quick' => 'bills.quick', 'dashboard' => 'dashboard.view', 'invoic
               'suppliers' => 'suppliers.view', 'expenses' => 'expenses.view', 'books' => 'books.view', 'pnl' => 'reports.pnl', 'daybook' => 'reports.daybook', 'reminders' => 'reminders.view',
               'reports' => 'reports.view', 'rep_sales' => 'reports.sales', 'rep_cust' => 'reports.customers', 'rep_purch' => 'reports.purchases',
               'rep_exp' => 'reports.expenses', 'gstmonth' => 'reports.gst', 'gstr' => 'reports.gst', 'site' => 'site.manage',
+              'route_my' => 'customers.view', 'route_mycol' => 'customers.view',
               'route_routes' => 'route.routes', 'route_schedule' => 'route.schedule', 'route_reasons' => 'route.reasons', 'route_discounts' => 'route.discounts', 'route_settings' => 'route.settings'];
 $links = array_filter($links, fn($k) => can($NAV_PERMS[$k]), ARRAY_FILTER_USE_KEY);
 if (!edition_has('group_quotes')) unset($links['gquotes']);   // Enterprise only
 if (!route_ready()) unset($links['route_routes'], $links['route_schedule'], $links['route_reasons'], $links['route_discounts'], $links['route_settings']);   // until migration V061
 elseif (!can('settings.view')) unset($links['route_settings']);   // it is a tab of the Settings page
+require_once __DIR__ . '/route_visits.php';
+if (!rv_ready() || !is_route_user()) unset($links['route_my'], $links['route_mycol']);   // field pages: route users only, after V062
 route_daily_sync();   // once a day: route users lose the customers of one-day changes that have passed
 require_once __DIR__ . '/credit_notes.php';
 if (!credit_notes_ready()) unset($links['creditnotes']);   // until migration V035
@@ -431,12 +436,6 @@ document.addEventListener('DOMContentLoaded', () => {
               </a>
             </li>
             <?php endif; ?>
-            <?php if (($apk = app_apk_url()) && can('mobile.use')): ?>
-            <li class="nav-item me-2">
-              <a class="nav-link d-flex align-items-center gap-1" href="<?= e($apk) ?>" download title="Get the Android app (Billora)" aria-label="Get the Android app">
-                <i class="bi bi-phone"></i><span class="small d-none d-xl-inline">Get the app</span></a>
-            </li>
-            <?php endif; ?>
             <?php /* Exports panel (assets/js/exports.js): every download goes through it; shown once there is one */ ?>
             <li class="nav-item dropdown me-2 d-none" id="expNav">
               <a class="nav-link position-relative" href="#" id="expBtn" role="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Exports" aria-label="Exports">
@@ -462,10 +461,10 @@ document.addEventListener('DOMContentLoaded', () => {
               </form></div>
             </li>
             <?php endif; ?>
-            <li class="nav-item me-2"><?= lang_switch_html('nav-lang') ?></li>
-            <li class="nav-item me-2">
+            <?php /* the language is chosen in My profile (each login) and Settings → Languages (the shop's default), not up here */ ?>
+            <li class="nav-item me-2 nav-finder-item">
               <a class="nav-link nav-finder" href="#" data-finder-open title="Find any page<?= $NO_KEYS ? '' : ' (Ctrl+K)' ?>">
-                <i class="bi bi-search"></i><span class="d-none d-xl-inline">Go to…</span><?= $NO_KEYS ? '' : '<kbd>Ctrl K</kbd>' ?>
+                <i class="bi bi-search"></i><span class="nf-text d-none d-md-inline">Search pages, customers, products…</span><?= $NO_KEYS ? '' : '<kbd class="d-none d-md-inline">Ctrl K</kbd>' ?>
               </a>
             </li>
             <li class="nav-item dropdown me-2">

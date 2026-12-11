@@ -155,6 +155,10 @@ function need_page(): void
 /** First page this user may open (after sign-in, and the "Go back" of the no-access card). */
 function home_path(): string
 {
+    if (function_exists('is_route_user') && is_route_user()) {   // a route user starts at My Route (V062)
+        require_once __DIR__ . '/route_visits.php';
+        if (rv_ready()) return 'admin/route/my.php';
+    }
     foreach (['bills.quick' => 'admin/invoices/quick.php', 'dashboard.view' => 'admin/index.php', 'bills.view' => 'admin/invoices/index.php',
               'customers.view' => 'admin/customers/index.php', 'items.view' => 'admin/items/index.php', 'quotes.view' => 'admin/quotations/index.php',
               'purchases.view' => 'admin/purchases/index.php', 'reports.view' => 'admin/reports/index.php', 'settings.view' => 'admin/settings/index.php'] as $p => $path) {

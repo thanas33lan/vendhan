@@ -8,6 +8,20 @@ $PAGE_TITLE = $KL;
 $NAV = SALES_DOC_KINDS[$KIND][4];
 require_once __DIR__ . '/../../includes/header.php';
 if (!$qn) { flash('Quotation not found', 'danger'); redirect('admin/quotations/index.php'); }
+// a limited login: only its own customers' (a route user: only what they took)
+if ((is_route_user() && (int) $qn['created_by'] !== (int) $U['id'])
+    || (party_scoped() && (int) $qn['created_by'] !== (int) $U['id'] && !($qn['customer_id'] && party_allowed('customer', (int) $qn['customer_id'])))) {
+    flash('Quotation not found', 'danger'); redirect('admin/quotations/index.php');
+}
+$QFILES = rv_ready() ? all("SELECT id, kind, mime, seconds, bytes FROM quotation_files WHERE quotation_id = ? ORDER BY id", [$id]) : [];
+if (isset($_GET['file'])) {   // V062: a voice order / photo of the list
+    $f = rv_quote_file($U, (int) get('file'));
+    while (ob_get_level()) ob_end_clean();
+    if (!$f || !in_array((int) get('file'), array_map('intval', array_column($QFILES, 'id')), true)) { http_response_code(404); exit; }
+    header('Content-Type: ' . $f[0]); header('Content-Length: ' . strlen($f[1])); header('Cache-Control: private, max-age=300');
+    exit($f[1]);
+}
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') rv_quote_seen($id, $U);   // the admin opened it: the route user can no longer change it
 $items = all("SELECT * FROM quotation_items WHERE quotation_id = ?", [$id]);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -142,4 +156,18 @@ $shareMsg = strtr("Hello {name}, please find our " . strtolower($KL) . " {no} da
     </table></div>
   </div>
 </div></div>
+<?php if ($QFILES): ?>
+<div class="card mt-3 d-print-none" style="max-width:820px"><div class="card-body">
+  <h6 class="mb-2">Voice order and photos of the list<?= $qn['seen_at'] ? ' <span class="badge bg-light text-dark border">Seen ' . e(date('d-M h:i a', strtotime($qn['seen_at']))) . '</span>' : '' ?></h6>
+  <div class="d-flex flex-wrap gap-3 align-items-start">
+  <?php foreach ($QFILES as $f): $src = 'view.php?id=' . $id . '&file=' . (int) $f['id']; ?>
+    <?php if ($f['kind'] === 'voice'): ?>
+      <div><audio controls preload="none" src="<?= e($src) ?>"></audio><div class="small text-muted">🎤 <?= (int) $f['seconds'] ?> s</div></div>
+    <?php else: ?>
+      <a href="<?= e($src) ?>" target="_blank"><img src="<?= e($src) ?>" alt="Photo" style="max-height:160px;max-width:220px" class="rounded border"></a>
+    <?php endif; ?>
+  <?php endforeach; ?>
+  </div>
+</div></div>
+<?php endif; ?>
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>
