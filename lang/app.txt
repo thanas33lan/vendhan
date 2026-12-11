@@ -1,5 +1,6 @@
 # Texts of the Billora app — made by tools/lang_app_phrases.php (do not edit by hand)
 % of the words
+% off
 (automatically)
 (last closing {x1} + today's moves)
 (last closing)
@@ -179,6 +180,7 @@ Before GST
 Before: {balance}
 Bill
 Bill date
+Bill discount
 Bill from a photo
 Bill No.
 Bill No:
@@ -429,6 +431,8 @@ Differs by
 Directions
 Disc %
 Discount
+Discount (optional) — % of qty × rate, or ₹ off this line
+discount and
 Discount on the bill
 Done
 Done · move to next date
@@ -450,7 +454,8 @@ Due reminder
 e.g. Given to the manager
 e.g. the battery's warranty card — saved with the bill.
 e.g. the battery's warranty card.
-each before GST
+each after the discount, before GST
+each before
 Each unit's number
 Earlier
 Edit
@@ -1074,7 +1079,6 @@ Quotation
 Quotation prefix
 Quotations
 Rack
-Rate before GST
 Rate Billora
 Rate now
 Rates include GST
@@ -1387,6 +1391,8 @@ The camera could not start
 The customer scans it with GPay, PhonePe, Paytm or any UPI app.
 The date is in the future.
 The day has not been started.
+The discount cannot be more than 100 %
+The discount is more than the line (qty × rate)
 The download stopped. Opening it in your browser instead…
 The edition comes from the key. Your data stays as it is.
 The file is too big (up to 8 MB)
@@ -1663,5 +1669,6 @@ Your words (optional)
 — the saved bill is more
 — waiting for the office
 — you will be checked out.
+₹ off
 ✓ ready
 ✓ Visited

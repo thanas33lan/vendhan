@@ -904,8 +904,19 @@ function bill_review_form_from_post(array $P): array
             'bname' => trim((string) ($P['bname'][$i] ?? '')),   // the name as read from the bill (to remember the product picked)
         ];
     }
+    // the bill's own discount (before the taxable subtotal): % of the lines, or ₹ — spread over the lines' net rates
+    $bdisc = max(0, num($P['bill_disc'] ?? 0)); $bdtype = ($P['bill_disc_type'] ?? '') === 'amt' ? 'amt' : 'pct';
+    $sub = 0.0;
+    foreach ($lines as $l) $sub += max(0, $l['qty']) * $l['rate'];
+    $boff = $sub > 0 ? round(min($sub, $bdtype === 'amt' ? $bdisc : $sub * min($bdisc, 100) / 100), 2) : 0.0;
+    if ($boff > 0) {
+        $k = ($sub - $boff) / $sub;
+        foreach ($lines as &$l) { $l['rate'] = round($l['rate'] * $k, 2); }
+        unset($l);
+    }
     $optNum = fn($k) => (isset($P[$k]) && trim((string) $P[$k]) !== '') ? num($P[$k]) : null;
     return [
+        'bill_disc' => $bdisc, 'bill_disc_type' => $bdtype, 'bill_disc_off' => $boff,
         'supplier_choice' => (string) ($P['supplier_choice'] ?? ''),
         'new_supplier' => [
             'name' => trim((string) ($P['ns_name'] ?? '')), 'gstin' => strtoupper(trim((string) ($P['ns_gstin'] ?? ''))),
@@ -957,6 +968,7 @@ function bill_review_check(array $f, array $draft): array
     if ($f['other_charges'] < -9999999 || $f['other_charges'] > 9999999 || $f['paid_amount'] < 0 || $f['paid_amount'] > 99999999) {
         $errors[] = 'Check the other charges / paid amount.';
     }
+    if (($f['bill_disc'] ?? 0) > 100 && ($f['bill_disc_type'] ?? 'pct') === 'pct') $errors[] = 'The bill discount cannot be more than 100 %.';
     $lines = [];
     $newPns = []; $newNames = [];
     foreach ($f['lines'] as $i => $l) {

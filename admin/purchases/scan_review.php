@@ -314,6 +314,12 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
         <table class="table table-sm" id="totals">
           <colgroup><col><col style="width:28%"><col style="width:36%"></colgroup>
           <thead><tr><th></th><th class="num">Calculated</th><th class="num">On the bill</th></tr></thead>
+          <tr><td>Lines (after their discounts)</td><td class="num" id="linesSum">0.00</td><td></td></tr>
+          <tr><td>Bill discount</td><td colspan="2"><div class="input-group input-group-sm flex-nowrap">
+            <input class="form-control form-control-sm num" name="bill_disc" id="billDisc" value="<?= ($f['bill_disc'] ?? 0) > 0 ? e(rtrim(rtrim(number_format((float) $f['bill_disc'], 2, '.', ''), '0'), '.')) : '' ?>" placeholder="0" inputmode="decimal">
+            <select class="form-select form-select-sm" name="bill_disc_type" id="billDiscType" style="max-width:70px"><option value="pct"<?= ($f['bill_disc_type'] ?? 'pct') === 'pct' ? ' selected' : '' ?>>%</option><option value="amt"<?= ($f['bill_disc_type'] ?? 'pct') === 'amt' ? ' selected' : '' ?>>₹</option></select>
+            <span class="input-group-text" id="billDiscOff">− 0.00</span></div>
+            <div class="form-text">On the whole bill, before the taxable subtotal (spread over the lines' rates when saved).</div></td></tr>
           <tr data-k="sub"><td>Taxable subtotal</td><td class="num calc">0.00</td>
             <td><input class="form-control form-control-sm num billv <?= $cls($state('bill_subtotal')) ?>" name="bill_subtotal" value="<?= e($f['bill_subtotal'] ?? '') ?>"></td></tr>
           <tr data-k="gst"><td>GST</td><td class="num calc">0.00</td>
@@ -450,12 +456,15 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
 
   function calc() {
     let sub = 0, gst = 0;
-    tbody.querySelectorAll('tr').forEach(tr => {
-      const amt = lineAmt(tr);
-      tr.querySelector('.amt').textContent = money(amt);
-      sub += amt; gst += amt * val(tr.querySelector('.gst')) / 100;
-    });
-    sub = Math.round(sub * 100) / 100; gst = Math.round(gst * 100) / 100;
+    tbody.querySelectorAll('tr').forEach(tr => { const amt = lineAmt(tr); tr.querySelector('.amt').textContent = money(amt); sub += amt; });
+    // the bill's discount: a % of the lines, or ₹ — taken off before the taxable subtotal, GST on what is left
+    const bd = Math.max(0, val(document.getElementById('billDisc'))), lines = Math.round(sub * 100) / 100;
+    const off = Math.round(Math.min(lines, document.getElementById('billDiscType').value === 'amt' ? bd : lines * Math.min(bd, 100) / 100) * 100) / 100;
+    const k = lines > 0 ? (lines - off) / lines : 1;
+    tbody.querySelectorAll('tr').forEach(tr => { gst += lineAmt(tr) * k * val(tr.querySelector('.gst')) / 100; });
+    document.getElementById('linesSum').textContent = money(lines);
+    document.getElementById('billDiscOff').textContent = '− ' + money(off);
+    sub = Math.round((lines - off) * 100) / 100; gst = Math.round(gst * 100) / 100;
     const calcd = { sub, gst, total: Math.round((sub + gst + val(document.getElementById('other'))) * 100) / 100 };
     const msgs = [];
     document.querySelectorAll('#totals tr[data-k]').forEach(row => {
@@ -473,6 +482,7 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
     document.getElementById('confirmTotalsWrap').classList.toggle('d-none', !msgs.length);
   }
   document.getElementById('reviewForm').addEventListener('input', calc);
+  document.getElementById('billDiscType').addEventListener('change', calc);
   document.getElementById('supplierChoice').addEventListener('change', e => {
     document.getElementById('newSupplier').classList.toggle('d-none', e.target.value !== 'new');
     [e.target, e.target.tomselect && e.target.tomselect.wrapper].forEach(el => el && el.classList.toggle('field-missing', e.target.value === ''));

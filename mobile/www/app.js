@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.47.1';
+const APP_VERSION = '1.47.2';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -4045,7 +4045,7 @@ routes.buy = async (supArg, editId) => {
     action: !editId && aiScan() ? `<button class="icon-btn" id="scanhere" aria-label="Scan bill">${ic('spark')}</button>` : '' });
   if ($('#scanhere')) $('#scanhere').onclick = scanBill;
   if (!can('purchases.create')) return showError(main, new Error('Your login may not enter purchases. Ask the admin.'));
-  const P = { sup: null, billNo: '', date: ymd(new Date()), lines: [], paid: '', mode: 'Cash' };
+  const P = { sup: null, billNo: '', date: ymd(new Date()), lines: [], paid: '', mode: 'Cash', bdisc: '', bdtype: 'pct' };   // app 1.47.2: bdisc = discount on the whole bill (% or ₹), before the taxable value
   if (editId) {
     let r;
     try { r = await api('purchase', { id: editId }); } catch (e) { return showError(main, e, () => routes.buy(null, editId)); }
@@ -4075,10 +4075,22 @@ routes.buy = async (supArg, editId) => {
     warnAt = Date.now(); toast(editId ? 'Press back again to leave without saving' : 'Press back again to discard this purchase'); return false;
   };
   const r2 = n => Math.round(n * 100) / 100;
+  /**
+   * app 1.47.2: a line's discount — l.grate = rate before discount, l.disc + l.dtype (pct: % of qty × rate · amt: ₹ off the line);
+   * l.rate stays the net rate per unit (what is saved). A ₹ discount is per line, so the net rate follows the quantity.
+   */
+  const lineOff = (l, q = l.qty, g = l.grate) => (l.dtype === 'amt' ? +l.disc || 0 : q * g * Math.min(+l.disc || 0, 100) / 100);
+  const lineNet = l => { if (!(+l.disc > 0) || l.grate == null || !(l.qty > 0)) return; l.rate = r2(Math.max(0, l.qty * l.grate - lineOff(l)) / l.qty); };
+  /** The bill's own discount (before the taxable value): its ₹ and the share kept of every line (applied to the rates on save). */
+  const billOff = sub => { const d = Math.max(0, parseFloat(P.bdisc) || 0); return r2(Math.min(sub, P.bdtype === 'amt' ? d : sub * Math.min(d, 100) / 100)); };
   const totals = () => {
-    const sub = P.lines.reduce((t, l) => t + l.qty * l.rate, 0), gst = P.lines.reduce((t, l) => t + l.qty * l.rate * l.gst / 100, 0);
-    return { sub: r2(sub), gst: r2(gst), total: r2(sub + gst) };
+    P.lines.forEach(lineNet);
+    const sub = r2(P.lines.reduce((t, l) => t + l.qty * l.rate, 0)), off = billOff(sub), k = sub > 0 ? (sub - off) / sub : 1;
+    const gst = P.lines.reduce((t, l) => t + l.qty * l.rate * k * l.gst / 100, 0);
+    return { sub, off, k, taxable: r2(sub - off), gst: r2(gst), total: r2(sub - off + gst) };
   };
+  /** The lines to save: the bill discount spread over the net rates (so stock cost, GST and reports carry it). */
+  const saveLines = extra => { const t = totals(); return P.lines.map(l => ({ item_id: l.item_id, qty: l.qty, free: l.free, rate: t.off > 0 ? r2(l.rate * t.k) : l.rate, gst: l.gst, bill_name: l.bill_name || '', ...extra(l) })); };
   const scanCard = () => {
     if (!R) return '';
     const t = totals(), diff = R.bill_total !== null ? Math.round((R.bill_total - t.total - (R.other_charges || 0)) * 100) / 100 : null;
@@ -4140,7 +4152,7 @@ routes.buy = async (supArg, editId) => {
         <label class="field"><span>Bill date</span><input id="bdt" type="date" value="${P.date}" max="${ymd(new Date())}"></label></div>
       <div class="list" id="lines">${P.lines.map((l, i) => `<div class="row bl"><button data-edit="${i}" style="all:unset;flex:1;min-width:0">
           <div class="t" style="white-space:normal">${esc(l.name)}</div>
-          <div class="d">${inr2(l.rate)} + GST ${+l.gst}%${l.free ? ' · ' + qty(l.free) + ' free' : ''}${l.warn && l.warn.length ? ' · <span class="due">check</span>' : ''}${l.memo ? ' · <span class="adv">picked last time</span>' : ''}</div>
+          <div class="d">${+l.disc > 0 && l.grate != null ? `<s class="muted">${inr2(l.grate)}</s> ` : ''}${inr2(l.rate)} + GST ${+l.gst}%${+l.disc > 0 ? ` · <span class="adv">${l.dtype === 'amt' ? inr2(l.disc) + ' off' : +l.disc + '% off'}</span>` : ''}${l.free ? ' · ' + qty(l.free) + ' free' : ''}${l.warn && l.warn.length ? ' · <span class="due">check</span>' : ''}${l.memo ? ' · <span class="adv">picked last time</span>' : ''}</div>
           ${l.bill_name && l.bill_name.toUpperCase() !== String(l.name).toUpperCase() ? `<div class="d">On the bill: ${esc(l.bill_name)}</div>` : ''}
           ${l.serials ? `<div class="d">S/N: ${esc(l.serials.split('\n').join(', '))}</div>` : (l.serial && !editId ? '<div class="d"><span class="due">Tap to add serial no.</span></div>' : '')}</button>
           <span class="right"><button class="b num amt" data-amt="${i}" aria-label="Change the amount">${inr2(l.qty * l.rate * (1 + l.gst / 100))}</button>
@@ -4149,6 +4161,9 @@ routes.buy = async (supArg, editId) => {
       <button class="btn light" id="addp">${ic('plus')}Add product</button>
       ${P.lines.length ? `<div class="card">
         <div class="kv"><span>Items (${P.lines.length}) before GST</span><span>${inr2(t.sub)}</span></div>
+        <div class="kv bdisc"><span>Bill discount</span><span class="bd-in"><input id="bdisc" inputmode="decimal" placeholder="0" value="${esc(P.bdisc)}">${chipGroup('bdtype', [['pct', '%'], ['amt', '₹']], P.bdtype)}</span></div>
+        ${t.off > 0 ? `<div class="kv"><span class="muted">Discount</span><span class="adv">− ${inr2(t.off)}</span></div>` : ''}
+        <div class="kv"><span>Taxable value</span><span>${inr2(t.taxable)}</span></div>
         <div class="kv"><span>GST</span><span>${inr2(t.gst)}</span></div>
         <div class="kv total"><span>Total</span><span>${inr2(t.total)}</span></div></div>
       <div class="card"><div class="field"><span>Paid to supplier now</span>${chipGroup('mode', [['Cash', 'Cash'], ['UPI', 'UPI'], ['Bank', 'Bank'], ['Cheque', 'Cheque']], P.mode)}</div>
@@ -4167,7 +4182,8 @@ routes.buy = async (supArg, editId) => {
     });
     main.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editLine(+b.dataset.edit));
     main.querySelectorAll('[data-amt]').forEach(b => b.onclick = () => editLine(+b.dataset.amt, 'amount'));
-    wireChips(main, (k, v) => { if (k === 'mode') P.mode = v; });
+    wireChips(main, (k, v) => { if (k === 'mode') P.mode = v; if (k === 'bdtype') { P.bdtype = v; draw(); } });
+    const bd = $('#bdisc'); if (bd) { bd.onchange = () => { P.bdisc = bd.value.trim(); draw(); }; bd.onkeydown = e => { if (e.key === 'Enter') bd.blur(); }; }
     obWire();
     const pd = $('#paid'); if (pd) pd.oninput = () => { P.paid = pd.value; };
     const sv = $('#save'); if (sv) sv.onclick = save;
@@ -4310,8 +4326,9 @@ routes.buy = async (supArg, editId) => {
         <label class="field"><span>Quantity</span><input name="qty" inputmode="decimal" value="${qty(l.qty)}" required data-nofocus="1"></label>
         <label class="field"><span>Free (no charge)</span><input name="free" inputmode="decimal" value="${l.free || ''}" placeholder="0" data-nofocus="1"></label></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-        <label class="field"><span>Rate before GST</span><input name="rate" inputmode="decimal" data-calc value="${l.rate || ''}" required data-nofocus="1"></label>
+        <label class="field"><span>Rate before discount &amp; GST</span><input name="rate" inputmode="decimal" data-calc value="${(l.grate ?? l.rate) || ''}" required data-nofocus="1"></label>
         <div class="field"><span>GST</span><select name="gst">${[0, 0.25, 3, 5, 12, 18, 28].map(g => `<option value="${g}" ${+l.gst === g ? 'selected' : ''}>${g}%</option>`).join('')}</select></div></div>
+      <div class="field"><span>Discount (optional) — % of qty × rate, or ₹ off this line</span><div class="ld-row"><input name="disc" inputmode="decimal" data-calc value="${+l.disc > 0 ? l.disc : ''}" placeholder="0" data-nofocus="1">${chipGroup('dtype', [['pct', '%'], ['amt', '₹ off']], l.dtype || 'pct')}</div></div>
       <label class="field"><span>Amount with GST (as on the bill)</span><input name="amount" inputmode="decimal" data-calc value="${l.rate ? amt(l) : ''}" data-nofocus="1"></label>
       <p class="small muted" id="amh" style="margin:-4px 0 10px">Type the amount and the rate is worked out. Bill without GST (estimate)? Choose GST 0%.</p>
       ${editId ? '' : `<div class="field"><span>Has serial numbers? (battery, inverter … — asked on every purchase and bill)</span>${chipGroup('hasn', [['1', 'Yes'], ['0', 'No']], l.serial || l.serials ? '1' : '0')}</div>
@@ -4321,16 +4338,29 @@ routes.buy = async (supArg, editId) => {
       <button class="btn light" type="button" id="rm" style="margin-top:8px">${ic('trash')}Remove</button></form>`);
     const f = $('form', card), num = el => parseFloat(el.value);
     let hasSn = l.serial || l.serials ? '1' : '0';
-    wireChips(card, (k, v) => { if (k === 'hasn') { hasSn = v; $('#snf', card).hidden = v !== '1'; if (v === '1') f.serials.focus(); } });
+    const dt = () => f.dtype.value === 'amt' ? 'amt' : 'pct', dv = () => Math.max(0, parseFloat(f.disc.value) || 0);
+    /** net rate per unit for the typed qty / rate / discount */
+    const netFrom = (q2, g) => { const d = dv(); if (!(d > 0) || !(q2 > 0)) return g; return Math.max(0, q2 * g - (dt() === 'amt' ? d : q2 * g * Math.min(d, 100) / 100)) / q2; };
+    wireChips(card, (k, v) => {
+      if (k === 'hasn') { hasSn = v; $('#snf', card).hidden = v !== '1'; if (v === '1') f.serials.focus(); }
+      if (k === 'dtype') (last === 'amount' ? fromAmount() : fromRate());
+    });
     if ($('#chg', card)) $('#chg', card).onclick = async () => { await closeSheet(); changeProduct(i); };
     const fromAmount = () => {   // amount → rate (2 decimals, as stored), for the quantity and GST chosen
       const a = num(f.amount), q2 = num(f.qty), g = parseFloat(f.gst.value) || 0;
       if (!(a >= 0) || !(q2 > 0)) return;
-      const rt = Math.round(a / q2 / (1 + g / 100) * 100) / 100, back = amt({ qty: q2, rate: rt, gst: g });
+      const net = a / q2 / (1 + g / 100), d = dv();   // the amount is after the discount: the rate before it is worked back
+      const gr = !(d > 0) ? net : dt() === 'amt' ? (net * q2 + d) / q2 : d < 100 ? net / (1 - d / 100) : net;
+      const rt = Math.round(gr * 100) / 100, back = amt({ qty: q2, rate: Math.round(netFrom(q2, rt) * 100) / 100, gst: g });
       f.rate.value = rt;
-      $('#amh', card).textContent = inr2(rt) + ' each before GST' + (Math.abs(back - a) >= 0.01 ? ' · comes to ' + inr2(back) + ' after rounding the rate' : '');
+      $('#amh', card).textContent = inr2(rt) + ' each before ' + (d > 0 ? 'discount and ' : '') + 'GST' + (Math.abs(back - a) >= 0.01 ? ' · comes to ' + inr2(back) + ' after rounding the rate' : '');
     };
-    const fromRate = () => { const q2 = num(f.qty), rt = num(f.rate); if (q2 > 0 && rt >= 0) f.amount.value = amt({ qty: q2, rate: rt, gst: parseFloat(f.gst.value) || 0 }); };
+    const fromRate = () => {
+      const q2 = num(f.qty), rt = num(f.rate);
+      if (q2 > 0 && rt >= 0) f.amount.value = amt({ qty: q2, rate: Math.round(netFrom(q2, rt) * 100) / 100, gst: parseFloat(f.gst.value) || 0 });
+      if (dv() > 0 && q2 > 0 && rt >= 0) $('#amh', card).textContent = inr2(netFrom(q2, rt)) + ' each after the discount, before GST';
+    };
+    f.disc.oninput = () => (last === 'amount' ? fromAmount() : fromRate());
     let last = focus === 'amount' ? 'amount' : 'rate';   // which one the person typed: changing qty / GST keeps that one
     f.amount.oninput = () => { last = 'amount'; fromAmount(); };
     f.rate.oninput = () => { last = 'rate'; fromRate(); };
@@ -4339,9 +4369,10 @@ routes.buy = async (supArg, editId) => {
     f.onsubmit = async e => {
       e.preventDefault();
       if (last === 'amount') fromAmount();
-      const q2 = parseFloat(f.qty.value), rt = parseFloat(f.rate.value);
+      const q2 = parseFloat(f.qty.value), rt = parseFloat(f.rate.value), d = dv();
       if (!(q2 > 0) || !(rt >= 0)) { toast('Enter the quantity and rate'); return; }
-      Object.assign(l, { qty: q2, rate: rt, free: Math.max(0, parseFloat(f.free.value) || 0), gst: parseFloat(f.gst.value) || 0 });
+      if (d > 0 && (dt() === 'pct' ? d > 100 : d > q2 * rt + 0.005)) { toast(dt() === 'pct' ? 'The discount cannot be more than 100 %' : 'The discount is more than the line (qty × rate)'); return; }
+      Object.assign(l, { qty: q2, grate: rt, disc: d, dtype: dt(), rate: Math.round(netFrom(q2, rt) * 100) / 100, free: Math.max(0, parseFloat(f.free.value) || 0), gst: parseFloat(f.gst.value) || 0 });
       if (f.serials) {
         l.serial = hasSn === '1';
         l.serials = l.serial ? [...new Set(f.serials.value.split(/[\n,;]+/).map(x => x.trim().toUpperCase()).filter(Boolean))].join('\n') : '';
@@ -4361,7 +4392,7 @@ routes.buy = async (supArg, editId) => {
     if (editId) {
       try {
         const r = await post('purchase_update', { id: editId, bill_no: P.billNo, bill_date: P.date, mode: P.mode, paid: P.paid,
-          lines: P.lines.map(l => ({ item_id: l.item_id, qty: l.qty, free: l.free, rate: l.rate, gst: l.gst, bill_name: l.bill_name || '' })) });
+          lines: saveLines(() => ({})) });
         leaveGuard = null;
         toast('Purchase updated · ' + inr2(r.total) + ' · stock adjusted');
         stack.pop(); backing = true; go('#/purchase/' + editId);
@@ -4371,7 +4402,7 @@ routes.buy = async (supArg, editId) => {
     try {
       if (P.todo && P.todo.length && !confirm(P.todo.length + ' line(s) from the bill are not matched to a product and will be left out. Save anyway?')) { busy(btn, false); return; }
       const r = await post('purchase_save', { supplier_id: P.sup.id, bill_no: P.billNo, bill_date: P.date, mode: P.mode, paid: P.paid, draft_id: P.draft || 0,
-        lines: P.lines.map(l => ({ item_id: l.item_id, qty: l.qty, free: l.free, rate: l.rate, gst: l.gst, bill_name: l.bill_name || '', serials: l.serials || '', ...(l.serial === undefined ? {} : { has_serial: l.serial ? 1 : 0 }) })) });
+        lines: saveLines(l => ({ serials: l.serials || '', ...(l.serial === undefined ? {} : { has_serial: l.serial ? 1 : 0 }) })) });
       leaveGuard = null;
       main.innerHTML = `<div class="card saved">${ic('check', 'big')}<h2>Purchase saved</h2><div class="v">${inr2(r.total)}</div>
           <div class="sums"><div class="kv"><span>Supplier</span><span>${esc(P.sup.name)}</span></div>

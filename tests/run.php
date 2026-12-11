@@ -1109,6 +1109,14 @@ test('bill photo review: discount as % or ₹ per line → the net rate saved; r
     $d = bill_review_form_from_draft(['data' => ['supplier' => ['name' => null, 'gstin' => null, 'phone' => null, 'address' => null],
         'lines' => [['pn' => '', 'name' => 'Brake', 'hsn' => '', 'qty' => 5, 'rate' => 85, 'unit_rate' => 100, 'discount' => 15, 'gst' => 18, 'flags' => []]]]]);
     eq([$d['lines'][0]['grate'], $d['lines'][0]['disc'], $d['lines'][0]['rate']], [100.0, 15.0, 85]);
+    // the bill's own discount, before the taxable subtotal: spread over the net rates
+    $b = bill_review_form_from_post(['pn' => ['A', 'B'], 'name' => ['a', 'b'], 'qty' => [10, 2], 'rate' => [100, 500], 'disc' => ['10', ''], 'disc_type' => ['pct', 'pct'],
+        'gst' => [18, 18], 'match' => ['new', 'new'], 'bill_disc' => '190', 'bill_disc_type' => 'amt']);   // lines 900 + 1000 = 1900, ₹190 off = 10 %
+    eq([$b['lines'][0]['rate'], $b['lines'][1]['rate'], $b['bill_disc_off']], [81.0, 450.0, 190.0]);
+    $b2 = bill_review_form_from_post(['pn' => ['A'], 'name' => ['a'], 'qty' => [4], 'rate' => [250], 'gst' => [18], 'match' => ['new'], 'bill_disc' => '5', 'bill_disc_type' => 'pct']);
+    eq($b2['lines'][0]['rate'], 237.5, '5 % off the bill');
+    $none = bill_review_form_from_post(['pn' => ['A'], 'name' => ['a'], 'qty' => [4], 'rate' => [250], 'gst' => [18], 'match' => ['new']]);
+    eq([$none['lines'][0]['rate'], $none['bill_disc_off']], [250.0, 0.0]);
 });
 
 echo "App 1.28: messages, calculator check, edition switches, reviews, voice on the screen\n";
