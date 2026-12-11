@@ -909,7 +909,7 @@ try {
              'del_ok' => delreq_can_ask('cpay'),   // app 1.26+: a 🗑 on payment rows
              'rows' => array_map(fn($r) => ['date' => $r['date'], 'type' => $r['type'], 'id' => $r['id'], 'ref' => $r['ref'], 'text' => $r['particulars'],
                                             'invoice_id' => $r['invoice_id'], 'debit' => fnum($r['debit']), 'credit' => fnum($r['credit']), 'balance' => fnum($r['balance']),
-                                            'asked' => $r['type'] === 'payment' && isset($asked[(int) $r['id']])], $L['rows'])]);
+                                            'asked' => $r['type'] === 'payment' && isset($asked[(int) $r['id']])], array_reverse($L['rows']))]);   // newest first (each row keeps its own running balance)
 
     case 'timeline':   // the WhatsApp statement picture (same as the website's due reminder): pending, each day's sales and payments, balance
         mobile_need('customers.view');
@@ -1267,7 +1267,7 @@ try {
              'del_ok' => delreq_can_ask('spay'),   // app 1.26+: a 🗑 on payment rows
              'rows' => array_map(fn($r) => ['date' => $r['date'], 'type' => $r['type'], 'id' => $r['id'], 'ref' => $r['ref'], 'text' => $r['particulars'],
                                             'debit' => fnum($r['debit']), 'credit' => fnum($r['credit']), 'balance' => fnum($r['balance']),
-                                            'asked' => $r['type'] === 'payment' && isset($asked[(int) $r['id']])], $L['rows'])]);
+                                            'asked' => $r['type'] === 'payment' && isset($asked[(int) $r['id']])], array_reverse($L['rows']))]);   // newest first (each row keeps its own running balance)
 
     case 'supplier_payment':   // money given to the supplier (or, direction=in, money the supplier gave us) — same as the website's Supplier → Payment
         mobile_need('suppliers.pay');
