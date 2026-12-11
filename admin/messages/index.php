@@ -20,6 +20,12 @@ $me = (int) $U['id'];
 $canSend = can('messages.send') && edition_has('app_messages');
 $tab = in_array(get('tab'), ['inbox', 'send', 'sent'], true) && ($canSend || get('tab') === 'inbox') ? get('tab') : 'inbox';
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'read_all') {   // Inbox → Mark all as read
+    check_csrf();
+    $n = appmsg_mark_all_read($me);
+    flash($n ? ($n === 1 ? '1 message marked as read.' : $n . ' messages marked as read.') : 'All messages were already read.');
+    redirect('admin/messages/index.php?tab=inbox');
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'send' && $canSend) {
     try {
         $file = appmsg_file_from_upload($_FILES['file'] ?? null);
@@ -88,6 +94,10 @@ $when = fn(string $t) => date('d-M-y h:i A', strtotime($t));
       <?php endif; ?>
     <?php endif; ?>
   </div></div>
+  <?php endif; ?>
+  <?php if (appmsg_unread($me) > 0): ?>
+  <form method="post" class="d-flex justify-content-end mb-2"><?= csrf_field() ?><input type="hidden" name="action" value="read_all">
+    <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-check2-all"></i> Mark all as read</button></form>
   <?php endif; ?>
   <div class="card"><div class="card-body p-0">
     <?php $rows = appmsg_inbox($me, 100); if (!$rows): ?>

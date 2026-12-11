@@ -1638,6 +1638,10 @@ try {
         unset($row);
         out(['ok' => true, 'rows' => $rows, 'unread' => appmsg_unread((int) $U['id']), 'can_send' => can('messages.send') && edition_has('app_messages')]);
 
+    case 'notes_read_all':   // app 1.47.1: Notifications → Mark all as read
+        require_once APP_ROOT . '/includes/app_messages.php';
+        out(['ok' => true, 'marked' => appmsg_ready() ? appmsg_mark_all_read((int) $U['id']) : 0, 'unread' => 0]);
+
     case 'note':   // one message (opened = read): a photo comes as a picture, any file as a signed link to open / save
         require_once APP_ROOT . '/includes/app_messages.php';
         $nid = (int) in('id');

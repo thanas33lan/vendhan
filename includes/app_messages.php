@@ -220,6 +220,13 @@ function appmsg_mark_read(int $id, int $uid): void
     q("UPDATE app_message_to SET read_at = COALESCE(read_at, NOW()), delivered_at = COALESCE(delivered_at, NOW()) WHERE message_id = ? AND user_id = ?", [$id, $uid]);
 }
 
+/** "Mark all as read": every message to $uid not read yet. Returns how many. */
+function appmsg_mark_all_read(int $uid): int
+{
+    if (!appmsg_ready()) return 0;
+    return q("UPDATE app_message_to SET read_at = NOW(), delivered_at = COALESCE(delivered_at, NOW()) WHERE user_id = ? AND read_at IS NULL", [$uid])->rowCount();
+}
+
 function appmsg_unread(int $uid): int
 {
     if (!appmsg_ready()) return 0;

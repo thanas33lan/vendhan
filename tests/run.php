@@ -1094,6 +1094,23 @@ test('balance before a bill leaves out that bill, later bills and payments made 
     eq(supplier_balance_before($supC, '2026-12-06', 0), round(98000 + $base + 14115 - 500, 2));
 });
 
+test('bill photo review: discount as % or ₹ per line → the net rate saved; read discount % shown as rate before discount', function () {
+    $P = ['pn' => ['A', 'B', 'C', 'D'], 'name' => ['a', 'b', 'c', 'd'], 'qty' => [10, 4, 3, 2], 'rate' => [100, 250, 99.99, 50],
+          'disc' => ['10', '100', '', '120'], 'disc_type' => ['pct', 'amt', 'pct', 'pct'], 'gst' => [18, 18, 18, 18], 'match' => ['new', 'new', 'new', 'new']];
+    $f = bill_review_form_from_post($P);
+    eq($f['lines'][0]['rate'], 90.0, '10 % off 100');
+    eq($f['lines'][1]['rate'], 225.0, '₹100 off 4 × 250 = 900 → 225 each');
+    eq($f['lines'][2]['rate'], 99.99, 'no discount: rate as typed');
+    eq($f['lines'][0]['grate'], 100.0); eq($f['lines'][1]['disc_type'], 'amt');
+    $f2 = bill_review_form_from_post(['pn' => ['X'], 'name' => ['x'], 'qty' => [2], 'rate' => [50], 'disc' => ['150'], 'disc_type' => ['amt'], 'gst' => [18], 'match' => ['new']]);
+    eq($f2['lines'][0]['rate'], -25.0, 'more than the line');
+    $old = bill_review_form_from_post(['pn' => ['Y'], 'name' => ['y'], 'qty' => [3], 'rate' => [80], 'gst' => [18], 'match' => ['new']]);   // the app / an old page: no disc boxes
+    eq($old['lines'][0]['rate'], 80.0, 'no disc field: rate is the net rate');
+    $d = bill_review_form_from_draft(['data' => ['supplier' => ['name' => null, 'gstin' => null, 'phone' => null, 'address' => null],
+        'lines' => [['pn' => '', 'name' => 'Brake', 'hsn' => '', 'qty' => 5, 'rate' => 85, 'unit_rate' => 100, 'discount' => 15, 'gst' => 18, 'flags' => []]]]]);
+    eq([$d['lines'][0]['grate'], $d['lines'][0]['disc'], $d['lines'][0]['rate']], [100.0, 15.0, 85]);
+});
+
 echo "App 1.28: messages, calculator check, edition switches, reviews, voice on the screen\n";
 require_once __DIR__ . '/../includes/app_messages.php';
 require_once __DIR__ . '/../includes/owner_messages.php';
@@ -1122,6 +1139,12 @@ test('a message reaches only the users it was sent to; read marks it read', func
     appmsg_mark_read($id, $u2);
     eq(appmsg_unread($u2), 0);
     ok(appmsg_status($id)[0]['read_at'] !== null, 'status shows read');
+    // Mark all as read: only this user's unread ones
+    appmsg_create('A', 'a', null, [$u2, $u3]); appmsg_create('B', 'b', null, [$u2]);
+    eq(appmsg_unread($u2), 2);
+    eq(appmsg_mark_all_read($u2), 2, 'two marked');
+    eq(appmsg_unread($u2), 0); eq(appmsg_unread($u3), 1, 'the other user keeps theirs unread');
+    eq(appmsg_mark_all_read($u2), 0, 'nothing left');
 });
 test('edition switches: the owner can turn a feature on or off for an edition (not on the licence server)', function () {
     $ed = edition(); $before = edition_has('themes');

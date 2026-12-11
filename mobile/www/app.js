@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.47.0';
+const APP_VERSION = '1.47.1';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -1555,6 +1555,7 @@ routes.customers = async (arg) => {
         <span class="grow"><div class="t">${esc(c.name)}</div><div class="d">${esc(c.phone || '')}${c.last_bill ? ' · last bill ' + dmy(c.last_bill) : ''}</div></span>
         <span class="right"><div class="b num ${c.balance > 0.5 ? 'due' : c.balance < -0.5 ? 'adv' : 'muted'}">${Math.abs(c.balance) > 0.5 ? inr(Math.abs(c.balance)) : '—'}</div>
         <div class="d">${c.balance > 0.5 ? 'due' : c.balance < -0.5 ? 'advance' : 'settled'}</div></span></a>`).join('')}</div>` : '<div class="card empty">No customers found</div>';
+      if (q && can('customers.create') && mkNewWanted(r.rows, q)) { res.insertAdjacentHTML('beforeend', mkNewRow('customer', q)); $('[data-mknew]', res).onclick = () => customerForm(null, { name: q }); }
     } catch (e) { showError(res, e, load); }
   };
   $('#q').oninput = debounce(e => { q = e.target.value.trim(); load(); });
@@ -1563,10 +1564,17 @@ routes.customers = async (arg) => {
   load();
 };
 
-function customerForm(c) {
+/**
+ * app 1.47.1: a search did not find it → "Create new … “what was typed”" at the end of the list (also under results that
+ * are not that exact name). The new customer / supplier / product is made and used straight away.
+ */
+const mkNewRow = (what, q) => `<button class="row pickrow mknew" data-mknew style="margin-top:8px">${ic('plus')}<span class="grow"><div class="t">Create new ${what}${q ? ` “${esc(q)}”` : ''}</div><div class="d">Not in the list — add it${q ? ' with this name' : ''} and use it here</div></span></button>`;
+const mkNewWanted = (rows, q) => !rows.length || (!!q && !rows.some(r => String(r.name || '').trim().toLowerCase() === q.trim().toLowerCase()));
+/** opt: {name, onSaved({id, name, type})} — from a picker: prefilled name, and the new customer is used there (no jump to its page). */
+function customerForm(c, opt = {}) {
   const hasLoc = c && c.lat != null && c.lng != null;
   const card = sheet(`<h3>${c ? 'Edit customer' : 'New customer'}</h3>${c ? '' : photoFillHtml('customer') + contactBtn()}<form>
-    <label class="field"><span>Name</span><input name="name" required value="${esc(c?.name || '')}"></label>
+    <label class="field"><span>Name</span><input name="name" required value="${esc(c?.name || opt.name || '')}"></label>
     <label class="field"><span>Phone</span><input name="phone" inputmode="tel" value="${esc(c?.phone || '')}"></label><div class="dup" id="dup" hidden></div>
     <div class="field"><span>Type</span>${chipGroup('type', [['retail', 'Retail'], ['dealer', W('dealer') === 'Dealer' ? 'Dealer / Wholesale' : W('dealer')]], c?.type || 'retail')}</div>
     <label class="field"><span>GSTIN (optional)</span><input name="gstin" autocapitalize="characters" value="${esc(c?.gstin || '')}"></label>
@@ -1614,7 +1622,11 @@ function customerForm(c) {
       note.textContent = (e.code === 1 ? 'Location permission was refused (allow it in the phone settings)' : 'Could not find the location — is GPS on?') + ' · or type the latitude and longitude.';
     }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
   };
-  sheetForm(card, 'customer_save', r => { toast(r.warn || 'Customer saved'); c ? routes.customer(String(c.id)) : (location.hash = '#/customer/' + r.id); },
+  sheetForm(card, 'customer_save', r => {
+      toast(r.warn || 'Customer saved');
+      if (!c && opt.onSaved) { const f = $('form', card); return opt.onSaved({ id: r.id, name: f.elements.name.value.trim(), type: f.elements.type ? f.elements.type.value : 'retail' }); }
+      c ? routes.customer(String(c.id)) : (location.hash = '#/customer/' + r.id);
+    },
     () => ({ ...(c ? { id: c.id } : {}), ...(photo ? { photo } : {}), ...(photoRemove ? { photo_remove: 1 } : {}) }));
 }
 /**
@@ -1868,6 +1880,7 @@ routes.stock = async (f) => {
         <div class="d">${esc([it.part, it.brand, it.rack ? 'Rack ' + it.rack : ''].filter(Boolean).join(' · '))}</div></span>
         <span class="right"><div class="b num">${qty(it.qty)} <span class="small muted">${esc(it.unit)}</span></div><span class="badge ${st[it.state][0]}">${st[it.state][1]}${it.low_at > 0 ? ' · alert ' + qty(it.low_at) : ''}</span>${it.del_asked ? '<span class="badge out">delete asked</span>' : ''}</span></button>`).join('')}</div>
         ${r.rows.length >= 300 ? '<p class="small muted" style="text-align:center">First 300 shown — search to find more</p>' : ''}` : '<div class="card empty">Nothing here</div>';
+      if (q && can('items.create') && mkNewWanted(r.rows, q)) { res.insertAdjacentHTML('beforeend', mkNewRow('product', q)); $('[data-mknew]', res).onclick = () => productForm(it => { q = it.name; $('#q').value = it.name; filter = ''; load(); }, q); }
       res.querySelectorAll('[data-i]').forEach(b => b.onclick = () => itemSheet({ ...r.rows[+b.dataset.i], del_ok: !!r.del_ok, del_direct: !!r.del_direct }, load));
     } catch (e) { showError(res, e, load); }
   };
@@ -1992,6 +2005,7 @@ routes.purchases = async () => {
         <span class="grow"><div class="t">${esc(s.name)}</div><div class="d">${s.bills} bill${s.bills === 1 ? '' : 's'} · ${inr(s.purchased)}${s.last_bill ? ' · last ' + dmy(s.last_bill) : ''}</div></span>
         <span class="right"><div class="b num ${s.balance > 0.5 ? 'due' : 'muted'}">${s.balance > 0.5 ? inr(s.balance) : '—'}</div><div class="d">${s.balance > 0.5 ? 'to pay' : 'settled'}</div></span></a>`).join('')}</div>`
         : '<div class="card empty">No suppliers found</div>';
+      if (q && can('suppliers.create') && mkNewWanted(r.rows, q)) { res.insertAdjacentHTML('beforeend', mkNewRow('supplier', q)); $('[data-mknew]', res).onclick = () => supplierForm(x => { toast('Supplier added'); go('#/supplier/' + x.id); }, q); }
     } catch (e) { showError(res, e, load); }
   };
   $('#q').oninput = debounce(e => { q = e.target.value.trim(); load(); });
@@ -3358,6 +3372,12 @@ routes.bill = async (kind, opt) => {
             <span class="grow"><div class="t">${esc(it.name)}</div><div class="d">${esc([it.part, it.brand].filter(Boolean).join(' · '))}${it.part || it.brand ? ' · ' : ''}<span class="${it.qty <= 0 ? 'due' : ''}">${qty(it.qty)} ${esc(it.unit || '')} in stock</span></div></span>
             <span class="right"><div class="b num">${inr2(it.price)}</div><span class="chg" data-chg="${i}" role="button">${ic('edit', 'sm')}Change price</span></span></button>`).join('')}</div>`
           : '<div class="empty">No product found</div>';
+        if (q && can('items.create') && mkNewWanted(r.rows, q)) {   // app 1.47.1: make it and put it on the bill
+          el.insertAdjacentHTML('beforeend', mkNewRow('product', q));
+          $('[data-mknew]', el).onclick = async () => { await closeSheet(); productForm(async it => {
+            try { const x = (await api('bill_items', { ids: String(it.id), ctype: B.cust?.type })).rows.find(y => y.id === it.id); if (x) { addItem(x); draw(); } } catch (e) { toast(e.message); }
+          }, q); };
+        }
         const counted = id => { added++; lastId = id; $('[data-close].btn', card).textContent = `Done · ${added} added`; draw(); markPicked(el, r.rows, B.lines, lastId); };
         markPicked(el, r.rows, B.lines, lastId);
         el.querySelectorAll('[data-i]').forEach(b => b.onclick = e => {
@@ -3458,6 +3478,10 @@ routes.bill = async (kind, opt) => {
           <span class="grow"><div class="t">${esc(c.name)}</div><div class="d">${esc(c.phone || '')}${c.type === 'dealer' ? ' · ' + esc(W('dealer')) : ''}</div></span>
           ${c.balance > 0.5 ? `<span class="small due num">due ${inr(c.balance)}</span>` : c.balance < -0.5 ? `<span class="small adv num">advance ${inr(-c.balance)}</span>` : ''}</button>`).join('')}</div>` : '<div class="empty">No customer found</div>';
         el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const c = r.rows[+b.dataset.i]; setCust({ id: c.id, name: c.name, type: c.type, state: c.state || '', balance: c.balance }); });
+        if (q && can('customers.create') && mkNewWanted(r.rows, q)) {   // app 1.47.1: make the customer and put them on the bill
+          el.insertAdjacentHTML('beforeend', mkNewRow('customer', q));
+          $('[data-mknew]', el).onclick = async () => { await closeSheet(); customerForm(null, { name: q, onSaved: c => setCust({ id: c.id, name: c.name, type: c.type || 'retail', state: '', balance: 0 }) }); };
+        }
       } catch (e) { showError(el, e, () => load(q)); }
     };
     $('#cq', card).oninput = debounce(e => load(e.target.value.trim()));
@@ -3548,6 +3572,12 @@ routes.bill = async (kind, opt) => {
             <span class="grow"><div class="t">${esc(it.name)}</div><div class="d">${esc([it.part, it.brand].filter(Boolean).join(' · '))} · <span class="${it.qty <= 0 ? 'due' : ''}">${qty(it.qty)} in stock</span></div></span>
             <span class="right"><div class="b num">${inr2(p.rate != null ? p.rate : it.price)}</div></span></button>`).join('')}</div>` : '<div class="empty">No product found · try fewer words</div>';
         el.querySelectorAll('[data-k]').forEach(b => b.onclick = async () => { addItem(r.rows[+b.dataset.k], p.rate, p.qty); B.pending.splice(i, 1); await closeSheet(); draw(); });
+        if (can('items.create') && mkNewWanted(r.rows, q)) {   // app 1.47.1: a new product with the photo's name
+          el.insertAdjacentHTML('beforeend', mkNewRow('product', p.name));
+          $('[data-mknew]', el).onclick = async () => { await closeSheet(); productForm(async it => {
+            try { const x = (await api('bill_items', { ids: String(it.id), ctype: B.cust?.type })).rows.find(y => y.id === it.id); if (x) { addItem(x, p.rate, p.qty); B.pending.splice(i, 1); draw(); } } catch (e) { toast(e.message); }
+          }, p.name); };
+        }
       } catch (e) { showError(el, e, () => load(q)); }
     };
     $('#psq', card).oninput = debounce(e => load(e.target.value.trim()));
@@ -4206,6 +4236,10 @@ routes.buy = async (supArg, editId) => {
         el.innerHTML = r.rows.length ? `<div class="list" style="box-shadow:none;margin:8px 0 0">${r.rows.map((it, k) => `<button class="row" data-k="${k}" style="padding-left:2px;padding-right:2px">
           <span class="grow"><div class="t">${esc(it.name)}</div><div class="d">${esc([it.part, it.brand].filter(Boolean).join(' · '))}</div></span></button>`).join('')}</div>` : '<div class="empty">No product found — try fewer words</div>';
         el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => onPick(r.rows[+b.dataset.k]));
+        if (can('items.create') && mkNewWanted(r.rows, q)) {   // app 1.47.1: a new product with the bill's name, used for this line
+          el.insertAdjacentHTML('beforeend', mkNewRow('product', written));
+          $('[data-mknew]', el).onclick = async () => { await closeSheet(); productForm(it => onPick({ id: it.id, name: it.name, part: it.part, rate: it.rate, gst: it.gst, serial: false }), written); };
+        }
       } catch (e) { showError(el, e, () => load(q)); }
     };
     $('#fq', card).oninput = debounce(e => load(e.target.value.trim()));
@@ -4222,6 +4256,7 @@ routes.buy = async (supArg, editId) => {
         el.innerHTML = r.rows.length ? `<div class="list" style="box-shadow:none;margin:8px 0 0">${r.rows.slice(0, 60).map((x, i) => `<button class="row" data-i="${i}" style="padding-left:2px;padding-right:2px"><span class="av">${esc(initials(x.name))}</span>
           <span class="grow"><div class="t">${esc(x.name)}</div><div class="d">${esc(x.phone || '')}${x.last_bill ? ' · last ' + dmy(x.last_bill) : ''}</div></span>
           ${x.balance > 0.5 ? `<span class="small due num">owe ${inr(x.balance)}</span>` : ''}</button>`).join('')}</div>` : '<div class="empty">No supplier found</div>';
+        if (q && $('#newsup', card) && mkNewWanted(r.rows, q)) { el.insertAdjacentHTML('beforeend', mkNewRow('supplier', q)); $('[data-mknew]', el).onclick = () => $('#newsup', card).click(); }
         el.querySelectorAll('[data-i]').forEach(b => b.onclick = async () => { const x = r.rows[+b.dataset.i]; P.sup = { id: x.id, name: x.name }; await closeSheet(); draw(); });
       } catch (e) { showError(el, e, () => load(q)); }
     };
@@ -4250,6 +4285,7 @@ routes.buy = async (supArg, editId) => {
             <span class="grow"><div class="t">${esc(it.name)}</div><div class="d">${esc([it.part, it.brand].filter(Boolean).join(' · '))} · ${qty(it.qty)} ${esc(it.unit || '')} in stock</div></span>
             <span class="right">${it.rate !== null ? `<div class="b num">${inr2(it.rate)}</div><div class="d">+ GST ${+it.gst}%</div>` : ''}</span></button>`).join('')}</div>`
           : '<div class="empty">No product found</div>';
+        if (q && $('#newp', card) && mkNewWanted(r.rows, q)) { el.insertAdjacentHTML('beforeend', mkNewRow('product', q)); $('[data-mknew]', el).onclick = () => $('#newp', card).click(); }
         markPicked(el, r.rows, P.lines, lastId);
         el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
           const it = r.rows[+b.dataset.i];
@@ -5334,7 +5370,7 @@ function moneyView(el, r, m, fix, from, to) {
     $('#hos', card).onclick = async e => {
       const amount = +$('#hoa', card).value;
       if (!(amount > 0)) return toast('Enter the amount');
-      const stop = busy(e.currentTarget);
+      const bt = e.currentTarget; busy(bt, true, 'Saving…'); const stop = () => busy(bt, false);
       try { const r = await rcPost('rc_handover', { amount, note: $('#hon', card).value, client_uuid: uuid }, 'Hand over ' + inr2(amount)); await closeSheet();
         toast(r.queued ? 'No signal — kept on the phone, it uploads by itself' : 'Handed over ' + inr2(amount) + ' — waiting for the office'); routes.rcCollections(); }
       catch (er) { toast(er.message); } finally { stop(); }
@@ -5566,11 +5602,17 @@ routes.notes = async (id) => {
   // phone's notification bar)
   const pic = n => n.kind === 'update' ? `<span class="av nupd">${ic('download')}</span>` : n.kind === 'stock' ? `<span class="av nstk">${ic('box')}</span>` : `<span class="av">${ic('chat')}</span>`;
   main.innerHTML = `${canSendNotes ? `<a class="btn" href="#/notes/send" style="margin-bottom:10px">${ic('send')}Send a message</a>` : ''}
+    ${r.unread > 0 ? `<button class="btn light" id="nall" style="margin-bottom:10px">${ic('check')}Mark all as read</button>` : ''}
     ${r.rows.length ? `<div class="list">${r.rows.map(n => `<a class="row note-row ${n.read ? '' : 'unread'}" href="#/notes/${n.id}">
         ${pic(n)}<span class="grow"><div class="t">${esc(n.title || n.body.slice(0, 60) || (n.file ? n.file.name : 'Message'))}</div>
         <div class="d">${esc(n.from)} · ${esc(noteWhen(n.at))}${n.title && n.body ? ' · ' + esc(n.body.slice(0, 70)) : ''}</div></span>
         ${n.read ? '' : '<span class="badge low">New</span>'}</a>`).join('')}</div>`
       : `<div class="card empty">${ic('bell')}<p>No messages yet. Messages from your shop and from Billora show here.</p></div>`}`;
+  if ($('#nall')) $('#nall').onclick = async e => {   // app 1.47.1
+    const bt = e.currentTarget; busy(bt, true); const stop = () => busy(bt, false);
+    try { await post('notes_read_all', {}); setNoteCount(0); toast('All marked as read'); routes.notes(); }
+    catch (er) { stop(); toast(er.status === 404 ? 'Update the shop\'s website first' : er.message); }
+  };
 };
 function photoViewer(src) {
   const el = document.createElement('div');

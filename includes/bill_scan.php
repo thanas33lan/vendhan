@@ -880,12 +880,19 @@ function bill_review_form_from_post(array $P): array
 {
     $lines = [];
     foreach ((array) ($P['pn'] ?? []) as $i => $pn) {
+        // the rate box is the rate BEFORE discount; the discount box is a % of qty × rate, or ₹ off the line (disc_type = amt).
+        // The purchase keeps one net rate per unit (after discount): rate = (qty × rate − discount) ÷ qty.
+        $qty = num($P['qty'][$i] ?? 0); $grate = num($P['rate'][$i] ?? 0);
+        $disc = max(0, num($P['disc'][$i] ?? 0)); $dtype = ($P['disc_type'][$i] ?? '') === 'amt' ? 'amt' : 'pct';
+        $off = $dtype === 'amt' ? $disc : round($qty * $grate * min($disc, 100) / 100, 2);
+        $net = $disc > 0 && $qty > 0 ? round(($qty * $grate - $off) / $qty, 2) : $grate;
         $lines[] = [
             'pn'    => trim((string) $pn),
             'name'  => trim((string) ($P['name'][$i] ?? '')),
             'hsn'   => trim((string) ($P['hsn'][$i] ?? '')),
-            'qty'   => num($P['qty'][$i] ?? 0),
-            'rate'  => num($P['rate'][$i] ?? 0),
+            'qty'   => $qty,
+            'rate'  => $net,                                   // net per unit (after discount, before GST): what is saved
+            'grate' => $grate, 'disc' => $disc, 'disc_type' => $dtype, 'disc_off' => $off,   // as typed (shown again after a check)
             'gst'   => num($P['gst'][$i] ?? 0),
             'sell'  => num($P['sell'][$i] ?? 0),
             'mrp'   => num($P['mrp'][$i] ?? 0),
@@ -958,6 +965,8 @@ function bill_review_check(array $f, array $draft): array
         if ($l['qty'] <= 0) $errors[] = "Line $n: enter a quantity above zero.";
         if ($l['qty'] > 99999) $errors[] = "Line $n: quantity {$l['qty']} looks wrong.";
         if ($l['rate'] < 0) $errors[] = "Line $n: rate cannot be negative.";
+        if (($l['disc'] ?? 0) > 0 && ($l['disc_type'] ?? 'pct') === 'pct' && $l['disc'] > 100) $errors[] = "Line $n: the discount cannot be more than 100 %.";
+        elseif (($l['disc'] ?? 0) > 0 && ($l['disc_off'] ?? 0) > $l['qty'] * ($l['grate'] ?? $l['rate']) + 0.005) $errors[] = "Line $n: the discount ₹" . money($l['disc_off']) . " is more than the line (qty × rate).";
         if ($l['rate'] > 9999999 || $l['sell'] > 9999999 || $l['mrp'] > 9999999) $errors[] = "Line $n: an amount is too large — please check it.";
         if ($l['gst'] < 0 || $l['gst'] > 28) $errors[] = "Line $n: GST % must be between 0 and 28.";
         $line = ['pn' => $l['pn'], 'name' => $l['name'] !== '' ? $l['name'] : $l['pn'], 'hsn' => $l['hsn'],
@@ -1069,7 +1078,10 @@ function bill_review_form_from_draft(array $draft, int $preSupplier = 0): array
     foreach ($d['lines'] ?? [] as $l) {
         $mem = bill_memory_get($supId, (string) $l['pn'], (string) $l['name']);   // picked for this written name last time
         $m = $mem ? ['selected' => $mem] : match_item($l, null, ['supplier_name' => (string) ($sup['name'] ?? '')]);
+        // the bill's discount %: shown as rate before discount + "x %" (the net rate stays the one read from the bill)
+        $hasDisc = (float) ($l['discount'] ?? 0) > 0 && ($l['unit_rate'] ?? null) !== null;
         $lines[] = ['pn' => $l['pn'], 'name' => $l['name'], 'hsn' => $l['hsn'], 'qty' => $l['qty'], 'rate' => $l['rate'],
+            'grate' => $hasDisc ? (float) $l['unit_rate'] : $l['rate'], 'disc' => $hasDisc ? (float) $l['discount'] : 0, 'disc_type' => 'pct',
             'gst' => $l['gst'], 'sell' => 0, 'mrp' => 0, 'match' => $m['selected'] ? (string) $m['selected'] : '',
             'flags' => $l['flags'], 'note' => (string) ($l['note'] ?? ''), 'serials' => (string) ($l['serials'] ?? ''),
             'bname' => trim($l['pn'] . ' ' . $l['name']), 'memo' => (bool) $mem];

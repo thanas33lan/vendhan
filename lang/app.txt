@@ -93,6 +93,7 @@ all cash not yet handed to the office
 All clear 🎉
 All correct
 All lessons
+All marked as read
 All stops are done.
 Allow "Nearby devices" for Billora
 Allow "Nearby devices" for Billora to use the printer
@@ -368,6 +369,7 @@ Counted {x1} · the books say {x2}. {x3} Add each reason with its amount.
 Country code (phone)
 Cr
 Create login
+Create new
 Credit
 Custom
 Customer
@@ -703,6 +705,7 @@ Making the words needs the AI — ask your software provider.
 Making…
 Map
 Mar
+Mark all as read
 Mark done
 Mark {x1} received
 Matches your books: you owed {x1} {x2} before this bill.
@@ -833,6 +836,7 @@ Not enough stops with a saved location to order
 Not found
 Not found.
 Not in stock yet? Add it here
+Not in the list — add it{x1} and use it here
 Not needed
 not planned
 Not quite. I was expecting
@@ -1521,6 +1525,7 @@ Update the app
 Update the Billora app to get the evening summary.
 Update the Billora app to print on a Bluetooth printer.
 Update the Billora app to scan barcodes
+Update the shop's website first
 update the shop's website for period charts
 Updates, rate us, version
 Upgrade
@@ -1593,6 +1598,7 @@ Which product is this?
 Who buys it
 Why did the visit take long?
 Why was nothing collected?
+with this name
 Withdrawn from bank
 Without a QR picture, bills print a QR made from this UPI ID with the amount filled in.
 Without GST · GST was ₹
