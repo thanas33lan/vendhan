@@ -353,7 +353,7 @@ if ($edit && serials_ready()) {   // serial numbers of the saved lines (products
       <thead><tr>
         <th style="width:13%"><?= biz('code') ?></th><th style="min-width:200px">Description</th>
         <th style="width:7%">Qty</th><th style="width:11%" class="rexhead">Rate <span class="fw-normal">(excl. GST)</span></th>
-        <th style="width:11%" class="gstcol">Net rate <span class="fw-normal">(incl. GST)</span></th><th style="width:9%" title="Type 5% for a percentage, or 5 for ₹5">Disc <span class="fw-normal">(₹ or %)</span></th>
+        <th style="width:11%" class="gstcol">Net rate <span class="fw-normal">(incl. GST)</span></th><th style="width:9%" title="Discount in percent: 10 = 10 % off quantity × rate">Disc <span class="fw-normal">%</span></th>
         <th style="width:6%" class="gstcol">GST%</th><th class="num" style="width:11%">Amount <span class="fw-normal gstcol">(incl. GST)</span></th><th class="no-sort text-nowrap">Action</th>
       </tr></thead>
       <tbody></tbody>
@@ -421,7 +421,7 @@ if ($edit && serials_ready()) {   // serial numbers of the saved lines (products
       <input type="hidden" class="sp" name="set_price[]" value="">
       <button type="button" class="bill-sp d-none" title="Save this rate as the product's new price"><i class="bi bi-tag"></i> <span>Save price</span></button></td>
     <td class="gstcol"><input class="form-control form-control-sm rin num" inputmode="decimal" value="0" oninput="rateTyped(this, true)" title="Net rate per unit including GST"></td>
-    <td><input class="form-control form-control-sm dtxt num" value="" placeholder="0" oninput="calc()" title="Discount on this product: 5% = five percent, 5 = ₹5">
+    <td><input class="form-control form-control-sm dtxt num" value="" placeholder="0" inputmode="decimal" oninput="delete this.dataset.keep; calc()" title="Discount on this product in percent: 10 = 10 % off (no % sign needed)">
       <input type="hidden" class="disc" name="disc[]" value="0"><small class="dnote text-muted d-block text-end"></small></td>
     <td class="gstcol"><input class="form-control form-control-sm gst num" name="gst[]" value="<?= qty_fmt(biz_default_gst()) ?>" oninput="calc()"></td>
     <td><input class="form-control form-control-sm amt num fw-semibold" inputmode="decimal" value="0.00" oninput="amountTyped(this)" title="Line amount including GST — type it and the rates are worked out"></td>
@@ -457,7 +457,10 @@ function addRow(data) {
   pn.addEventListener('input', () => { tr.querySelector('.iid').value = ''; tr._item = null; tr.dataset.sp = ''; serialBox(tr, 0, false); calc(); });
   tr.querySelector('.bill-sp').addEventListener('click', () => { tr.dataset.sp = tr.dataset.sp === '1' ? '' : '1'; calc(); });
   if (data) Object.entries(data).forEach(([k, v]) => { const el = tr.querySelector('.' + k); if (el) el.value = v; });
-  if (data && +data.disc) tr.querySelector('.dtxt').value = data.disc;   // a saved line's ₹ discount
+  if (data && +data.disc) {   // a saved line's ₹ discount: shown as its percent; the exact ₹ stays until quantity, rate or discount change
+    const dt = tr.querySelector('.dtxt'), base = (parseFloat(data.qty) || 0) * (parseFloat(data.rate) || 0);
+    if (base > 0) { dt.value = +(data.disc / base * 100).toFixed(2); dt.dataset.keep = +data.disc; dt.dataset.base = base; }
+  }
   if (data && data.has_sn) { const go = () => serialBox(tr, data.iid, true, data.sn || ''); window.SerialBox ? go() : document.addEventListener('DOMContentLoaded', go); }
   calc();
   return tr;   // "Add Row" puts the cursor in its first box (part no.)
@@ -511,12 +514,14 @@ function calc(typing) {
     hsnNote(tr);
     const q = parseFloat(tr.querySelector('.qty').value) || 0;
     const r = parseFloat(tr.querySelector('.rate').value) || 0;
-    // Discount on the product: "5%" = percent of quantity × rate (follows them), "5" = ₹5
+    // Discount on the product is always a percent of quantity × rate: 10 = 10 % ("10%" works too), never rupees
     const dt = tr.querySelector('.dtxt');
     if (dt) {
-      const raw = dt.value.trim(), pc = raw.endsWith('%'), v = Math.max(0, parseFloat(raw) || 0);
-      tr.querySelector('.disc').value = pc ? round2(q * r * Math.min(100, v) / 100) : v;
-      const dn = tr.querySelector('.dnote'); if (dn) dn.textContent = pc && v > 0 ? '= ₹' + money(round2(q * r * Math.min(100, v) / 100)) : '';
+      const v = Math.min(100, Math.max(0, parseFloat(dt.value) || 0));
+      const keep = dt.dataset.keep !== undefined && Math.abs(q * r - parseFloat(dt.dataset.base)) < 0.005;   // saved bill, untouched
+      const rs = keep ? parseFloat(dt.dataset.keep) : round2(q * r * v / 100);
+      tr.querySelector('.disc').value = rs;
+      const dn = tr.querySelector('.dnote'); if (dn) dn.textContent = rs > 0 ? '= ₹' + money(rs) : '';
     }
     // "Save price": rate typed differs from the product's saved price for this customer's price list
     const spBtn = tr.querySelector('.bill-sp'), spIn = tr.querySelector('.sp');
@@ -582,7 +587,7 @@ function onInclChange() {
         rate.value = round2(incl ? rate.value * f : rate.value / f);
       }
       if (parseFloat(disc.value)) disc.value = round2(incl ? disc.value * f : disc.value / f);
-      const dt = tr.querySelector('.dtxt'); if (dt && dt.value.trim() !== '' && !dt.value.trim().endsWith('%')) dt.value = disc.value;
+      const dt = tr.querySelector('.dtxt'); if (dt && dt.dataset.keep !== undefined) { dt.dataset.keep = disc.value; dt.dataset.base = (parseFloat(tr.querySelector('.qty').value) || 0) * (parseFloat(rate.value) || 0); }   // the % stays; a saved ₹ follows the new rates
     });
     lastIncl = incl;
   }

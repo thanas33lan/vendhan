@@ -73,6 +73,7 @@ When ticked, for every user with that role:
   "MRP − %", so with no rule the % is (MRP − dealer price incl. GST) ÷ MRP. (Decided 11-Dec-2026; replaces "role default".)
 - **Discounts are percentages only.** Typing `20` means **20 % off every product** — no `%` sign needed, never rupees.
   This is also how the shop discounts at billing time: when a route quotation is billed, each line carries its %.
+  The product-row discount box on the website bill form and in the app (1.44.0) works the same way: `10` on a ₹1000 line = ₹100 off.
 - The route user sees it read-only; they **cannot change** the %. Admin can change rates when billing.
 
 ### 3.5 Settings (Settings → Route collection)
