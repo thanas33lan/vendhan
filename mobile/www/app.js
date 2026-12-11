@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.45.0';
+const APP_VERSION = '1.46.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -5202,6 +5202,10 @@ routes.rcCollections = async () => {
     let r;
     try { r = await api('rc_collections', { from, to }); } catch (e) { return showError(el, e, () => load(from, to)); }
     if (my !== seq) return;
+    let M = null;   // V063: the same numbers as the website dashboard (cash in hand, UPI / cheque / bank split)
+    if (S().route && S().route.money) { try { M = await api('rc_money', { from, to }); } catch (e) { M = null; } }
+    if (my !== seq) return;
+    if (M) return moneyView(el, r, M.money, M.needs_correction, from, to);
     const T = r.totals, part = m => r.rows.filter(x => (m === 'cash' ? x.mode === 'cash' : x.mode !== 'cash') && x.status !== 'cancelled' && x.status !== 'rejected');
     const split = m => { const rows = part(m), v = rows.filter(x => x.status === 'verified').reduce((a, x) => a + x.amount, 0); return `verified ${inr(v)} · awaiting ${inr(rows.reduce((a, x) => a + x.amount, 0) - v)}`; };
     el.innerHTML = `<div class="card rt-colh"><small>Collected</small><b>${inr(T.all)}</b>
@@ -5213,6 +5217,55 @@ routes.rcCollections = async () => {
         <span class="right"><div class="b num">${inr2(x.amount)}</div>${rcStatusHtml(x.status)}</span></button>`).join('') || '<div class="card empty">No collections in this period.</div>'}</div>`;
     el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => rcCollectionSheet(+b.dataset.c, () => load(from, to)));
   };
+};
+
+/** Collections tab (V063): Collected → Cash › / Online › (verified · awaiting), cash in hand [Hand over], needs correction ›, then the collections. */
+function moneyView(el, r, m, fix, from, to) {
+  const list = rows => rows.map(x => `<button class="row" data-c="${x.id}"><span class="grow"><div class="t">${esc(x.customer)}</div>
+      <div class="d">${esc(x.mode_label)} · ${dmy(x.collected_at.slice(0, 10))} ${rcTime(x.collected_at)}</div></span>
+      <span class="right"><div class="b num">${inr2(x.amount)}</div>${rcStatusHtml(x.status)}</span></button>`).join('');
+  const free = Math.max(0, m.in_hand - m.handover_pending);
+  el.innerHTML = `<div class="card rt-colh"><small>Collected</small><b>${inr(m.total)}</b>
+      <a class="kv rt-go" href="#/rcMoney/cash/${from}_${to}"><span>Cash<small class="muted">verified ${inr(m.cash_verified)} · awaiting ${inr(m.cash_awaiting)}</small></span><b class="num">${inr(m.cash)} ›</b></a>
+      <a class="kv rt-go" href="#/rcMoney/online/${from}_${to}"><span>Online<small class="muted">UPI ${inr(m.upi)} · Cheque ${inr(m.cheque)} · Bank ${inr(m.bank)}</small></span><b class="num">${inr(m.online)} ›</b></a></div>
+    <div class="card rt-colh"><div class="kv"><span>Cash in hand<small class="muted">${m.handover_pending > 0 ? inr(m.handover_pending) + ' handed over, waiting for the office' : 'all cash not yet handed to the office'}</small></span><b class="num">${inr(m.in_hand)}</b></div>
+      ${free > 0.5 ? `<button class="btn" id="cho" style="margin-top:8px">${ic('wallet')}Hand over</button>` : ''}</div>
+    ${fix.length ? `<h4 class="rt-h rt-warn">Needs correction · ${fix.length}</h4><div class="list">${list(fix)}</div>` : ''}
+    <h4 class="rt-h">Collections</h4><div class="list">${list(r.rows) || '<div class="card empty">No collections in this period.</div>'}</div>`;
+  el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => rcCollectionSheet(+b.dataset.c, () => routes.rcCollections()));
+  const ho = $('#cho', el);
+  if (ho) ho.onclick = () => {
+    const uuid = rcUuid();
+    const card = sheet(`<h3>Hand over cash</h3><p class="small muted" style="margin:-8px 0 8px">The office confirms it when they count it.</p>
+      <label class="field"><span>Amount</span><input type="number" inputmode="decimal" id="hoa" value="${Math.round(free * 100) / 100}" min="1" step="0.01"></label>
+      <label class="field"><span>Note (optional)</span><input id="hon" maxlength="255" placeholder="e.g. Given to the manager"></label>
+      <div class="sheet-acts"><button class="btn" id="hos">Hand over</button></div>`);
+    $('#hos', card).onclick = async e => {
+      const amount = +$('#hoa', card).value;
+      if (!(amount > 0)) return toast('Enter the amount');
+      const stop = busy(e.currentTarget);
+      try { await post('rc_handover', { amount, note: $('#hon', card).value, client_uuid: uuid }); await closeSheet(); toast('Handed over ' + inr2(amount) + ' — waiting for the office'); routes.rcCollections(); }
+      catch (er) { toast(er.message); } finally { stop(); }
+    };
+  };
+}
+
+/** Cash › / Online › — one row per customer: due before, collected, remaining, days overdue (red over the limit), "also paid". */
+routes.rcMoney = async (kind, span) => {
+  kind = kind === 'online' ? 'online' : 'cash';
+  let [from, to] = String(span || '').split('_'); const today = ymd(new Date());
+  if (!/^\d{4}-\d\d-\d\d$/.test(from || '')) from = today;
+  if (!/^\d{4}-\d\d-\d\d$/.test(to || '')) to = from;
+  const main = frame('rcCollections', { back: true, title: kind === 'cash' ? 'Cash' : 'Online', sub: from === to ? dlong(from) : dmy(from) + ' – ' + dmy(to) });
+  main.innerHTML = '<div class="spin"></div>';
+  let r;
+  try { r = await api('rc_money_list', { kind, from, to }); } catch (e) { return showError(main, e, () => routes.rcMoney(kind, span)); }
+  const tot = r.rows.reduce((a, x) => a + x.collected, 0);
+  main.innerHTML = `<div class="card rt-colh"><small>${kind === 'cash' ? 'Cash' : 'Online'} collected</small><b>${inr(tot)}</b></div>
+    <div class="list">${r.rows.map(c => `<a class="row" href="#/customer/${c.customer_id}"><span class="grow"><div class="t">${esc(c.name)}</div>
+      <div class="d">Due before ${inr(c.due_before)} · left ${inr(c.remaining)}${c.also > 0 ? ` · also paid ${inr(c.also)} ${kind === 'cash' ? 'online' : 'by cash'}` : ''}</div>
+      <div class="d">${esc(c.modes)}${c.days !== null ? ` · <span class="rt-od${c.overdue ? ' due' : ''}">${c.days} days</span>` : ''}</div></span>
+      <span class="right"><div class="b num">${inr2(c.collected)}</div>${rcStatusHtml(c.awaiting ? 'awaiting' : 'verified')}</span></a>`).join('') || '<div class="card empty">Nothing collected this way in this period.</div>'}</div>`;
 };
 
 routes.rcMe = async () => {

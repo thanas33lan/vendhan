@@ -11,6 +11,8 @@
  *   rc_collections    own collections of a period     rc_picture     a proof / ack photo     rc_ack   acknowledgement text
  *   rc_items          products with MRP → % → rate (never the purchase price)
  *   rc_quote_save     quotation (items, voice, photos)  rc_quotes  rc_quote  rc_quote_file
+ *   rc_money          own totals, cash in hand, needs correction (V063)   rc_money_list  cash / online per customer
+ *   rc_handover       hand cash to the office           rc_handovers  own handovers of a period
  *
  * A RouteAsk answers 409 with {ask, data}: the app opens what is needed (save location, reasons) and tries again.
  */
@@ -22,13 +24,18 @@ function mobile_route_info(array $U): ?array
     if (!rv_ready() || !is_route_user($U)) return null;
     return ['on' => true, 'any_customer' => !empty($U['route_any_customer']), 'radius_m' => (int) route_setting('route_radius_m'),
             'delay_min' => (int) route_setting('route_delay_min'), 'voice_max_s' => (int) route_setting('route_voice_max_s'),
-            'overdue_days' => (int) route_setting('route_overdue_days')];
+            'overdue_days' => (int) route_setting('route_overdue_days'), 'money' => rc_money_ready()];
 }
 
 function mobile_route_action(string $a, array $U): void
 {
     if (!str_starts_with($a, 'rc_')) return;
     $f = fn(string $k) => ($v = in($k, null)) === null || $v === '' ? null : (float) $v;
+    $range = function (): array {   // from / to of a period (default today)
+        $to = clean_date(in('to')) ?: today();
+        $from = clean_date(in('from')) ?: $to;
+        return $from > $to ? [$to, $from] : [$from, $to];
+    };
     try {
         rv_need_route_user($U);
         switch ($a) {
@@ -118,6 +125,31 @@ function mobile_route_action(string $a, array $U): void
             $file = rv_quote_file($U, (int) in('id'));
             if (!$file) fail('File not found.', 404);
             out(['ok' => true, 'data' => 'data:' . $file[0] . ';base64,' . base64_encode($file[1])]);
+
+        // ---------------------------------------------------------------- phase 3 (V063): own money — same numbers as the website dashboard
+        case 'rc_money':   // Collections tab: own totals of a period, cash in hand, needs correction
+            if (!rc_money_ready()) fail('Needs the database update (migration V063).');
+            [$from, $to] = $range();
+            $L = rc_level_user((int) $U['id'], $from, $to);
+            unset($L['user_id']);
+            $fix = array_map('rv_collection_row', all("SELECT * FROM route_collections WHERE user_id = ? AND status = 'needs_correction' ORDER BY collected_at DESC LIMIT 100", [(int) $U['id']]));
+            out(['ok' => true, 'from' => $from, 'to' => $to, 'money' => $L, 'needs_correction' => $fix]);
+
+        case 'rc_money_list':   // Cash / Online → one row per customer
+            if (!rc_money_ready()) fail('Needs the database update (migration V063).');
+            [$from, $to] = $range();
+            out(['ok' => true, 'from' => $from, 'to' => $to, 'kind' => in('kind') === 'online' ? 'online' : 'cash',
+                 'rows' => array_map(fn($r) => array_diff_key($r, ['ids' => 1]), rc_level_customers((int) $U['id'], $from, $to, (string) in('kind')))]);
+
+        case 'rc_handover':   // hand cash to the office (the admin confirms it)
+            if (!rc_money_ready()) fail('Needs the database update (migration V063).');
+            $h = rc_handover($U, (float) in('amount'), (string) in('note'), (string) in('client_uuid'));
+            out(['ok' => true, 'handover' => $h, 'in_hand' => rc_cash_in_hand((int) $U['id'])]);
+
+        case 'rc_handovers':
+            if (!rc_money_ready()) fail('Needs the database update (migration V063).');
+            [$from, $to] = $range();
+            out(['ok' => true, 'rows' => rc_handovers((int) $U['id'], $from, $to)]);
         }
     } catch (RouteAsk $e) {
         out(['ok' => false, 'error' => $e->getMessage(), 'ask' => $e->ask, 'data' => $e->data], 409);

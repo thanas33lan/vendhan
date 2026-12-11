@@ -784,5 +784,5 @@ function rv_quote_file(array $U, int $fileId): ?array
 function rv_quote_seen(int $quoteId, array $U): void
 {
     if (!rv_ready() || is_route_user($U)) return;
-    q("UPDATE quotations SET seen_at = NOW(), seen_by = ? WHERE id = ? AND seen_at IS NULL", [(int) $U['id'], $quoteId]);
+    q("UPDATE quotations SET seen_at = NOW(), seen_by = ? WHERE id = ? AND seen_at IS NULL AND client_uuid IS NOT NULL", [(int) $U['id'], $quoteId]);
 }

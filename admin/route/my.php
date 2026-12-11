@@ -42,6 +42,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     check_csrf();
     $cid = (int) post('customer_id') ?: $cid;
     try {
+        if (post('action') === 'handover' && rc_money_ready()) {   // V063: cash handed to the office (the admin confirms it)
+            $h = rc_handover($U, (float) post('amount'), (string) post('note'), (string) post('client_uuid'));
+            flash(sprintf(__('%s handed over — waiting for the office to confirm.'), inr($h['amount'])));
+            redirect('admin/route/my.php?tab=collections');
+        }
         if (post('action') === 'collect') {
             $d = [];
             foreach (['client_uuid', 'mode', 'amount', 'ref_no', 'cheque_no', 'cheque_date', 'cheque_bank', 'note'] as $k) $d[$k] = post($k);
@@ -62,6 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } catch (RuntimeException $e) {
         flash($e->getMessage(), 'danger');
+        if (post('action') === 'handover') redirect('admin/route/my.php?tab=collections');
         redirect('admin/route/my.php?c=' . $cid . (post('id') ? '&' . (post('action') === 'quote' ? 'q' : 'edit') . '=' . (int) post('id') : ''));
     }
     redirect('admin/route/my.php?c=' . $cid);
@@ -92,6 +98,17 @@ if (get('tab') === 'collections') {
       <div class="col-md-4"><div class="card"><div class="card-body"><div class="text-muted small">Online (UPI · Bank · Cheque)</div><div class="fs-4 fw-bold"><?= inr($sum(fn($r) => $r['mode'] !== 'cash')) ?></div>
         <div class="small text-muted">verified <?= inr($sum(fn($r) => $r['mode'] !== 'cash' && $r['status'] === 'verified')) ?> · awaiting <?= inr($sum(fn($r) => $r['mode'] !== 'cash' && $r['status'] !== 'verified')) ?></div></div></div></div>
     </div>
+    <?php if (rc_money_ready()): $M = rc_level_user((int) $U['id'], today(), today()); $free = max(0, $M['in_hand'] - $M['handover_pending']); ?>
+    <div class="card mb-3"><div class="card-body d-flex flex-wrap align-items-center gap-3">
+      <div class="me-auto"><div class="text-muted small">Cash in hand</div><div class="fs-4 fw-bold"><?= inr($M['in_hand']) ?></div>
+        <?php if ($M['handover_pending'] > 0): ?><div class="small text-warning-emphasis"><?= inr($M['handover_pending']) ?> handed over — waiting for the office</div><?php endif; ?></div>
+      <?php if ($free > 0.5): ?><form method="post" class="d-flex gap-2 m-0"><?= csrf_field() ?><input type="hidden" name="action" value="handover">
+        <input type="hidden" name="client_uuid" value="<?= e(rv_new_uuid()) ?>">
+        <input class="form-control" name="amount" type="number" min="1" step="0.01" max="<?= e((string) $free) ?>" value="<?= e((string) round($free, 2)) ?>" style="width:140px" required>
+        <input class="form-control" name="note" maxlength="255" placeholder="Note (optional)" style="width:200px">
+        <button class="btn btn-primary"><i class="bi bi-wallet2"></i> Hand over</button></form><?php endif; ?>
+    </div></div>
+    <?php endif; ?>
     <div class="card"><div class="table-responsive"><table class="table align-middle mb-0">
       <thead><tr><th>When</th><th>Customer</th><th>Mode</th><th class="text-end">Amount</th><th>Status</th><th>Proof</th><th></th></tr></thead><tbody>
       <?php foreach ($rows as $r): ?><tr>

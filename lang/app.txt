@@ -89,6 +89,7 @@ Alert level saved
 Alert me when stock falls to
 All
 All bills of
+all cash not yet handed to the office
 All clear 🎉
 All correct
 All lessons
@@ -101,6 +102,7 @@ Allow the camera for Billora (phone Settings → Apps → Billora → Permission
 Allow the microphone for Billora (phone Settings → Apps → Billora → Permissions)
 Already a {x1}:
 Already in your list:
+also paid
 Amount
 Amount paid
 AMOUNT PAID
@@ -220,6 +222,7 @@ Bought in all
 bought · last on
 Brand
 Buys most
+by cash
 By category
 by day
 by month
@@ -433,11 +436,13 @@ Downloading… 0%
 Draft from {x1} · {x2} item{x3}{x4}
 Drawing…
 Due
+Due before {x1} · left
 Due date
 Due now
 Due on this bill
 Due on this bill:
 Due reminder
+e.g. Given to the manager
 e.g. the battery's warranty card — saved with the bill.
 e.g. the battery's warranty card.
 each before GST
@@ -565,6 +570,10 @@ GST on sales
 GST {x1}%
 GSTIN (optional)
 GSTIN:
+Hand over
+Hand over cash
+Handed over
+handed over, waiting for the office
 has already gone back
 has no location yet. Stand at the shop and save where you are now (accuracy about {x1} m). After that only the admin can change it.
 Has serial numbers (battery, inverter …) — asked when billing
@@ -825,6 +834,7 @@ Note (optional)
 Note on the bill (optional)
 Nothing changes now. The admin reviews it on the website: deletes it, or hides it when it is already used on bills or payments, or keeps it.
 Nothing collected or ordered here yet.
+Nothing collected this way in this period.
 Nothing could be read
 Nothing due 🎉
 nothing found
@@ -1363,6 +1373,7 @@ The licence is not active.
 The logo could not be saved on the server (assets/uploads not writable).
 The maker's barcode
 The microphone could not start
+The office confirms it when they count it.
 The official receipt follows after it is verified.
 The owner (Admin) always sees everything.
 The password needs at least 4 characters.
@@ -1499,6 +1510,7 @@ UPI ID
 UPI QR
 UPI QR code
 UPI screenshot
+UPI {x1} · Cheque {x2} · Bank
 UPI · QR
 UPI மூலம் செலுத்த:
 UPI:
@@ -1622,6 +1634,7 @@ Your words (optional)
 — the English exactly as it shows on the screen. Yours win over the AI
 — the paper bill is more
 — the saved bill is more
+— waiting for the office
 — you will be checked out.
 ✓ ready
 ✓ Visited

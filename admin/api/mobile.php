@@ -984,9 +984,7 @@ try {
         $paidOn = clean_date(in('paid_on')) ?: today();
         $mode = in('mode');
         $mode = in_array($mode, ['Cash', 'UPI', 'Card', 'Bank', 'Cheque'], true) ? $mode : 'Cash';
-        $pid = insert('customer_payments', ['customer_id' => $id, 'invoice_id' => $invId, 'amount' => $amt, 'mode' => $mode, 'paid_on' => $paidOn,
-            'note' => mb_substr(trim((string) in('note')), 0, 255) ?: null, 'created_by' => $U['id'], 'created_at' => $paidOn . ' ' . date('H:i:s')]);
-        if ($invId) { refresh_invoice_status($invId); q("UPDATE invoices SET updated_at = NOW() WHERE id = ?", [$invId]); }
+        $pid = customer_payment_receive($id, $amt, $mode, $paidOn, $invId, (string) in('note'), (int) $U['id']);
         $slip = customer_payment_slip((int) $pid);   // the receipt picture: old balance, received, balance now
         out(['ok' => true, 'id' => $pid, 'balance' => customer_balance($id), 'slip' => $slip ? $slip + ['shop' => share_shop(), 'del' => mobile_del('cpay', (int) $pid), 'edit' => mobile_pay_edit('cpay', (int) $pid)] : null]);
 

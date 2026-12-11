@@ -246,3 +246,285 @@ function route_discount_set(int $customerId, string $brand, int $itemId, ?float 
     q("INSERT INTO route_discounts (customer_id, brand, item_id, pct, updated_by) VALUES (?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE pct = VALUES(pct), updated_by = VALUES(updated_by)", [$customerId, $brand, $itemId, round($pct, 2), $by ?: null]);
 }
+
+// ================================================================================================ phase 3 (V063): money
+// Verify / reject collections, cash handover, and the numbers of the collections dashboard. The website pages
+// (admin/route/verify.php, collections.php, cash.php) and the app (includes/mobile_route.php) use only these, so their
+// figures always agree. "Counted" = awaiting, needs correction or verified (rejected / cancelled count nowhere);
+// "awaiting" in totals includes needs correction (not in the ledger yet).
+
+const RC_COUNTED = "('awaiting','needs_correction','verified')";
+const RC_PAY_MODE = ['cash' => 'Cash', 'upi' => 'UPI', 'bank' => 'Bank', 'cheque' => 'Cheque'];   // route mode → customer_payments.mode
+
+/** V062 + V063 applied? */
+function rc_money_ready(): bool
+{
+    static $ok = [];
+    $k = function_exists('tenant_prefix') ? tenant_prefix() : '';
+    if (!isset($ok[$k])) {
+        try { q("SELECT id FROM route_collections LIMIT 0"); q("SELECT id FROM cash_handovers LIMIT 0"); $ok[$k] = route_ready(); }
+        catch (PDOException $e) { $ok[$k] = false; }
+    }
+    return $ok[$k];
+}
+
+/** A row of zero totals. */
+function rc_zero(): array
+{
+    return ['total' => 0.0, 'cash' => 0.0, 'online' => 0.0, 'upi' => 0.0, 'bank' => 0.0, 'cheque' => 0.0, 'verified' => 0.0, 'awaiting' => 0.0,
+            'cash_verified' => 0.0, 'cash_awaiting' => 0.0, 'online_verified' => 0.0, 'online_awaiting' => 0.0, 'count' => 0, 'correction' => 0];
+}
+
+/** Totals per user of a period (dates inclusive): [user_id => rc_zero() filled]. $userId: one user only. */
+function rc_totals(string $from, string $to, ?int $userId = null): array
+{
+    $p = [$from . ' 00:00:00', $to . ' 23:59:59'];
+    if ($userId) $p[] = $userId;
+    $o = [];
+    foreach (all("SELECT user_id, mode, status, SUM(amount) s, COUNT(*) n FROM route_collections WHERE status IN " . RC_COUNTED . " AND collected_at BETWEEN ? AND ?"
+                 . ($userId ? " AND user_id = ?" : '') . " GROUP BY user_id, mode, status", $p) as $r) {
+        $u = (int) $r['user_id']; $o[$u] ??= rc_zero();
+        $s = round((float) $r['s'], 2); $kind = $r['mode'] === 'cash' ? 'cash' : 'online'; $v = $r['status'] === 'verified' ? 'verified' : 'awaiting';
+        $o[$u]['total'] += $s; $o[$u][$kind] += $s; $o[$u][$v] += $s; $o[$u][$kind . '_' . $v] += $s; $o[$u]['count'] += (int) $r['n'];
+        if ($kind === 'online') $o[$u][$r['mode']] += $s;
+        if ($r['status'] === 'needs_correction') $o[$u]['correction'] += (int) $r['n'];
+    }
+    foreach ($o as &$t) foreach ($t as $k => $x) if (is_float($x)) $t[$k] = round($x, 2);
+    return $o;
+}
+
+/**
+ * Level 1: one card per route user (also anyone else who collected in the period), with the totals and cash in hand.
+ * $sort: total (top first), name, cash, online, awaiting.
+ */
+function rc_level_users(string $from, string $to, string $sort = 'total'): array
+{
+    $T = rc_totals($from, $to);
+    $users = [];
+    foreach (route_users() as $u) $users[(int) $u['id']] = $u['name'];
+    if ($T) foreach (all("SELECT id, name FROM users WHERE id IN (" . implode(',', array_map('intval', array_keys($T))) . ")") as $u) $users[(int) $u['id']] = $u['name'];
+    $o = [];
+    foreach ($users as $id => $name) $o[] = ['user_id' => $id, 'name' => $name, 'photo' => null] + ($T[$id] ?? rc_zero()) + ['in_hand' => rc_cash_in_hand($id)];
+    usort($o, match ($sort) {
+        'name' => fn($a, $b) => strcasecmp($a['name'], $b['name']),
+        'cash', 'online', 'awaiting' => fn($a, $b) => [$b[$sort], $a['name']] <=> [$a[$sort], $b['name']],
+        default => fn($a, $b) => [$b['total'], $a['name']] <=> [$a['total'], $b['name']],
+    });
+    return $o;
+}
+
+/** Level 2: one user's Cash / Online totals (UPI / cheque / bank split), each verified / awaiting, + cash in hand. */
+function rc_level_user(int $userId, string $from, string $to): array
+{
+    return (rc_totals($from, $to, $userId)[$userId] ?? rc_zero()) + ['user_id' => $userId, 'in_hand' => rc_cash_in_hand($userId),
+            'handover_pending' => round((float) scalar("SELECT COALESCE(SUM(amount), 0) FROM cash_handovers WHERE user_id = ? AND status = 'pending'", [$userId]), 2),
+            'name' => (string) scalar("SELECT name FROM users WHERE id = ?", [$userId])];
+}
+
+/**
+ * Level 3: one row per customer of the user's cash or online collections ($kind 'cash' | 'online') in the period:
+ * collected (this kind), also (the other kind, for the "also paid ₹x by …" note), due before, remaining (ledger balance
+ * less what is still awaiting verification), days overdue from the oldest unpaid bill (red when over the setting),
+ * the modes, whether anything awaits verification, and the collection ids (for the proof thumbnails).
+ */
+function rc_level_customers(int $userId, string $from, string $to, string $kind): array
+{
+    require_once __DIR__ . '/route_visits.php';
+    $kind = $kind === 'online' ? 'online' : 'cash';
+    $rows = all("SELECT r.id, r.customer_id, r.mode, r.status, r.amount, r.proof_id, c.name FROM route_collections r JOIN customers c ON c.id = r.customer_id
+                 WHERE r.user_id = ? AND r.status IN " . RC_COUNTED . " AND r.collected_at BETWEEN ? AND ? ORDER BY r.collected_at", [$userId, $from . ' 00:00:00', $to . ' 23:59:59']);
+    $C = [];
+    foreach ($rows as $r) {
+        $cid = (int) $r['customer_id'];
+        $C[$cid] ??= ['customer_id' => $cid, 'name' => $r['name'], 'collected' => 0.0, 'also' => 0.0, 'modes' => [], 'awaiting' => false, 'ids' => []];
+        $mine = ($r['mode'] === 'cash') === ($kind === 'cash');
+        if ($mine) {
+            $C[$cid]['collected'] += (float) $r['amount'];
+            $C[$cid]['modes'][RC_PAY_MODE[$r['mode']]] = true;
+            if ($r['status'] !== 'verified') $C[$cid]['awaiting'] = true;
+            if ($r['proof_id']) $C[$cid]['ids'][] = (int) $r['id'];
+        } else $C[$cid]['also'] += (float) $r['amount'];
+    }
+    $limit = (int) route_setting('route_overdue_days');
+    $o = [];
+    foreach ($C as $c) {
+        if ($c['collected'] <= 0) continue;   // paid only the other way: in the other list
+        $d = rv_due($c['customer_id']);
+        $remaining = round(max(0, $d['due'] - $d['awaiting']), 2);
+        $o[] = ['customer_id' => $c['customer_id'], 'name' => $c['name'], 'collected' => round($c['collected'], 2), 'also' => round($c['also'], 2),
+                'due_before' => round($remaining + $c['collected'] + $c['also'], 2), 'remaining' => $remaining,
+                'days' => $d['days'], 'overdue' => $d['days'] !== null && $d['days'] > $limit, 'modes' => implode(' · ', array_keys($c['modes'])),
+                'awaiting' => $c['awaiting'], 'ids' => $c['ids']];
+    }
+    usort($o, fn($a, $b) => [$b['collected'], $a['name']] <=> [$a['collected'], $b['name']]);
+    return $o;
+}
+
+// ------------------------------------------------------------------------------------------------ verify
+
+/** The verification queue: awaiting collections grouped user → date. [user_id => ['name', 'count', 'total', 'days' => [date => rows]]]. */
+function rc_queue(?int $userId = null): array
+{
+    $p = []; $w = "r.status = 'awaiting'";
+    if ($userId) { $w .= ' AND r.user_id = ?'; $p[] = $userId; }
+    $o = [];
+    foreach (all("SELECT r.*, c.name customer, u.name user_name FROM route_collections r JOIN customers c ON c.id = r.customer_id LEFT JOIN users u ON u.id = r.user_id
+                  WHERE $w ORDER BY u.name, r.user_id, r.collected_at, r.id LIMIT 2000", $p) as $r) {
+        $u = (int) $r['user_id'];
+        $o[$u] ??= ['user_id' => $u, 'name' => (string) ($r['user_name'] ?? ('User #' . $u)), 'count' => 0, 'total' => 0.0, 'days' => []];
+        $o[$u]['days'][substr($r['collected_at'], 0, 10)][] = $r;
+        $o[$u]['count']++; $o[$u]['total'] = round($o[$u]['total'] + (float) $r['amount'], 2);
+    }
+    return $o;
+}
+
+/** One collection for the admin. */
+function rc_get(int $id): array
+{
+    $c = $id > 0 ? one("SELECT * FROM route_collections WHERE id = ?", [$id]) : null;
+    if (!$c) throw new RuntimeException('Collection not found.');
+    return $c;
+}
+
+/**
+ * Verify: the money goes into the customer's account — a customer_payments row made the same way as any "Receive
+ * payment" (customer_payment_receive), dated and timed when it was collected, created_by = the route user; a cheque
+ * also gets its cheque register row (pending → cleared / bounced as usual). Returns the payment id.
+ */
+function rc_verify(int $id, int $by): int
+{
+    require_once __DIR__ . '/customer_ledger.php';
+    require_once __DIR__ . '/stock_ops.php';
+    if (is_file(__DIR__ . '/books.php')) require_once __DIR__ . '/books.php';
+    return in_tx(function () use ($id, $by) {
+        $c = one("SELECT * FROM route_collections WHERE id = ? FOR UPDATE", [$id]);
+        if (!$c) throw new RuntimeException('Collection not found.');
+        if ($c['status'] !== 'awaiting') throw new RuntimeException('This collection is ' . strtolower(rc_status_label($c['status'])) . ' — only awaiting ones can be verified.');
+        $who = (string) scalar("SELECT name FROM users WHERE id = ?", [$c['user_id']]);
+        $note = 'Route collection by ' . ($who ?: 'route user') . ($c['ref_no'] ? ' · Ref ' . $c['ref_no'] : '')
+              . ($c['cheque_no'] ? ' · Cheque ' . $c['cheque_no'] . ', ' . $c['cheque_bank'] : '') . ($c['note'] ? ' · ' . $c['note'] : '');
+        $pid = customer_payment_receive((int) $c['customer_id'], (float) $c['amount'], RC_PAY_MODE[$c['mode']], substr($c['collected_at'], 0, 10), null,
+                                        $note, (int) $c['user_id'], substr($c['collected_at'], 11, 8));
+        if ($c['mode'] === 'cheque' && function_exists('books_ready') && books_ready())
+            cheque_set_status('customer_payment', $pid, 'pending', ['cheque_no' => $c['cheque_no'], 'cheque_date' => $c['cheque_date'], 'bank_name' => $c['cheque_bank']], $by);
+        update('route_collections', ['status' => 'verified', 'verified_by' => $by, 'verified_at' => date('Y-m-d H:i:s'), 'payment_id' => $pid,
+                                     'reject_reason_id' => null, 'reject_note' => null], 'id = :id', ['id' => $id]);
+        return $pid;
+    });
+}
+
+/** Reject: back to the route user as "Needs correction" (reason from the Reject list; "Other" needs a note). Never in the ledger. */
+function rc_reject(int $id, int $reasonId, string $note, int $by): void
+{
+    $c = rc_get($id);
+    if ($c['status'] !== 'awaiting') throw new RuntimeException('Only collections awaiting verification can be sent back.');
+    $r = $reasonId > 0 ? one("SELECT * FROM route_reasons WHERE id = ? AND type = 'reject'", [$reasonId]) : null;
+    if (!$r) throw new RuntimeException('Choose why it is rejected.');
+    $note = mb_substr(trim($note), 0, 255);
+    if (strcasecmp(trim($r['label']), 'Other') === 0 && $note === '') throw new RuntimeException('Write a note for "Other".');
+    update('route_collections', ['status' => 'needs_correction', 'reject_reason_id' => (int) $r['id'], 'reject_note' => $note !== '' ? $note : null,
+                                 'verified_by' => $by, 'verified_at' => date('Y-m-d H:i:s')], 'id = :id AND status = :s', ['id' => $id, 's' => 'awaiting']);
+}
+
+/** Cancel a collection that will not be fixed (awaiting or needs correction). Never in the ledger. */
+function rc_cancel(int $id, int $by): void
+{
+    $c = rc_get($id);
+    if (!in_array($c['status'], ['awaiting', 'needs_correction'], true)) throw new RuntimeException('Only collections not verified yet can be cancelled.');
+    update('route_collections', ['status' => 'cancelled', 'verified_by' => $by, 'verified_at' => date('Y-m-d H:i:s')], 'id = :id', ['id' => $id]);
+}
+
+function rc_status_label(string $s): string
+{
+    return ['awaiting' => 'Awaiting verification', 'needs_correction' => 'Needs correction', 'verified' => 'Verified', 'rejected' => 'Rejected', 'cancelled' => 'Cancelled'][$s] ?? $s;
+}
+
+/** Receipt link of a verified collection's payment: the receipt page and the WhatsApp text (customer_payment_slip). */
+function rc_receipt(int $paymentId): ?array
+{
+    require_once __DIR__ . '/customer_ledger.php';
+    $sl = customer_payment_slip($paymentId);
+    if (!$sl) return null;
+    return ['page' => url('admin/customers/receipt.php?id=' . $paymentId),
+            'wa' => $sl['wa'] !== '' ? 'https://wa.me/' . $sl['wa'] . '?text=' . rawurlencode(customer_payment_slip_text($sl, company_name(), 'en')) : '',
+            'customer' => $sl['customer'], 'amount' => $sl['amount']];
+}
+
+// ------------------------------------------------------------------------------------------------ cash in hand / handover
+
+/** Cash in hand of a route user at the end of $asOf (default now): cash collected (counted) − cash the office received. */
+function rc_cash_in_hand(int $userId, ?string $asOf = null): float
+{
+    $end = ($asOf ?: today()) . ' 23:59:59';
+    $in = (float) scalar("SELECT COALESCE(SUM(amount), 0) FROM route_collections WHERE user_id = ? AND mode = 'cash' AND status IN " . RC_COUNTED . " AND collected_at <= ?", [$userId, $end]);
+    $out = (float) scalar("SELECT COALESCE(SUM(received_amount), 0) FROM cash_handovers WHERE user_id = ? AND status IN ('received','short') AND handed_at <= ?", [$userId, $end]);
+    return round($in - $out, 2);
+}
+
+/** Daily cash of a user: opening, collected, handed over (received by the office), closing — one row per day of the period. */
+function rc_cash_days(int $userId, string $from, string $to): array
+{
+    $o = []; $open = rc_cash_in_hand($userId, date('Y-m-d', strtotime($from . ' -1 day')));
+    for ($d = $from, $n = 0; $d <= $to && $n < 93; $d = date('Y-m-d', strtotime($d . ' +1 day')), $n++) {
+        $col = round((float) scalar("SELECT COALESCE(SUM(amount), 0) FROM route_collections WHERE user_id = ? AND mode = 'cash' AND status IN " . RC_COUNTED . " AND collected_at BETWEEN ? AND ?",
+                                    [$userId, $d . ' 00:00:00', $d . ' 23:59:59']), 2);
+        $out = round((float) scalar("SELECT COALESCE(SUM(received_amount), 0) FROM cash_handovers WHERE user_id = ? AND status IN ('received','short') AND handed_at BETWEEN ? AND ?",
+                                    [$userId, $d . ' 00:00:00', $d . ' 23:59:59']), 2);
+        $close = round($open + $col - $out, 2);
+        $o[] = ['date' => $d, 'opening' => $open, 'collected' => $col, 'handed' => $out, 'closing' => $close];
+        $open = $close;
+    }
+    return $o;
+}
+
+/** The route user hands cash to the office (waits for the admin to confirm). A retry with the same uuid returns the same row. */
+function rc_handover(array $U, float $amount, string $note, string $uuid = ''): array
+{
+    if (!is_route_user($U)) throw new RuntimeException('Only route collection logins hand over cash here.');
+    $uid = (int) $U['id'];
+    $uuid = preg_match('/^[A-Za-z0-9-]{8,40}$/', $uuid) ? $uuid : bin2hex(random_bytes(8)) . '-' . dechex(time());
+    if ($same = one("SELECT * FROM cash_handovers WHERE client_uuid = ?", [$uuid])) {
+        if ((int) $same['user_id'] !== $uid) throw new RuntimeException('Handover not found.');
+        return rc_handover_row($same);
+    }
+    $amount = round($amount, 2);
+    if ($amount <= 0) throw new RuntimeException('Enter the amount handed over.');
+    $free = rc_cash_in_hand($uid) - (float) scalar("SELECT COALESCE(SUM(amount), 0) FROM cash_handovers WHERE user_id = ? AND status = 'pending'", [$uid]);
+    if ($amount > $free + 0.5) throw new RuntimeException('That is more than the cash in hand (' . inr(max(0, $free)) . ' not handed over yet).');
+    $id = insert('cash_handovers', ['client_uuid' => $uuid, 'user_id' => $uid, 'amount' => $amount, 'note' => mb_substr(trim($note), 0, 255) ?: null, 'handed_at' => date('Y-m-d H:i:s')]);
+    return rc_handover_row(one("SELECT * FROM cash_handovers WHERE id = ?", [$id]));
+}
+
+/** The office confirms a handover: received (the full amount) or short (what was received); or cancels it (never happened). */
+function rc_handover_confirm(int $id, string $status, ?float $received, string $note, int $by): void
+{
+    $h = one("SELECT * FROM cash_handovers WHERE id = ?", [$id]);
+    if (!$h) throw new RuntimeException('Handover not found.');
+    if ($h['status'] !== 'pending') throw new RuntimeException('This handover is already ' . $h['status'] . '.');
+    $amt = (float) $h['amount'];
+    $row = ['status' => $status, 'confirmed_by' => $by, 'confirmed_at' => date('Y-m-d H:i:s'), 'confirm_note' => mb_substr(trim($note), 0, 255) ?: null];
+    if ($status === 'received') $row += ['received_amount' => $amt, 'short_amount' => 0];
+    elseif ($status === 'short') {
+        $received = round((float) $received, 2);
+        if ($received < 0 || $received >= $amt) throw new RuntimeException('Enter the amount actually received (less than ' . inr($amt) . ').');
+        $row += ['received_amount' => $received, 'short_amount' => round($amt - $received, 2)];
+    } elseif ($status !== 'cancelled') throw new RuntimeException('Unknown choice.');
+    update('cash_handovers', $row, 'id = :id AND status = :s', ['id' => $id, 's' => 'pending']);
+}
+
+function rc_handover_row(array $h): array
+{
+    return ['id' => (int) $h['id'], 'uuid' => $h['client_uuid'], 'user_id' => (int) $h['user_id'], 'amount' => round((float) $h['amount'], 2), 'note' => $h['note'],
+            'handed_at' => $h['handed_at'], 'status' => $h['status'], 'received' => $h['received_amount'] !== null ? round((float) $h['received_amount'], 2) : null,
+            'short' => round((float) $h['short_amount'], 2), 'confirmed_at' => $h['confirmed_at'], 'confirm_note' => $h['confirm_note']];
+}
+
+/** Handovers of a period (newest first); $userId: one user; $status: one status. */
+function rc_handovers(?int $userId, string $from, string $to, string $status = ''): array
+{
+    $w = ['h.handed_at BETWEEN ? AND ?']; $p = [$from . ' 00:00:00', $to . ' 23:59:59'];
+    if ($userId) { $w[] = 'h.user_id = ?'; $p[] = $userId; }
+    if ($status !== '') { $w[] = 'h.status = ?'; $p[] = $status; }
+    return array_map(fn($h) => rc_handover_row($h) + ['user' => (string) $h['user_name']],
+        all("SELECT h.*, u.name user_name FROM cash_handovers h LEFT JOIN users u ON u.id = h.user_id WHERE " . implode(' AND ', $w) . " ORDER BY h.handed_at DESC, h.id DESC LIMIT 500", $p));
+}

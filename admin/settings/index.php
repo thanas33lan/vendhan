@@ -87,6 +87,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else { if (!ctype_digit($v) || (int) $v < 1) { $errs[] = $label; continue; } }
             save_setting($k, $v);
         }
+        if (rc_money_ready()) save_setting('route_receipt_auto', post('route_receipt_auto') ? '1' : '0');   // V063
         flash($errs ? __('Saved, except: {list}', ['list' => e(implode(' · ', $errs))]) : __('Route collection settings saved.'), $errs ? 'warning' : 'success');
         redirect('admin/settings/index.php#troute');
     }
@@ -467,6 +468,11 @@ $roleName = array_column($roles, 'name', 'slug');
           <?php if ($isW): ?><div class="form-text">Four numbers that add up to 100. Default <?= e($def) ?>.</div><?php endif; ?></div>
         <?php endforeach; ?>
       </div>
+      <?php if (rc_money_ready()): ?>
+      <div class="form-check form-switch mt-3"><input class="form-check-input" type="checkbox" role="switch" id="rs_receipt" name="route_receipt_auto" value="1"<?= setting('route_receipt_auto', '1') === '1' ? ' checked' : '' ?>>
+        <label class="form-check-label" for="rs_receipt">Open the WhatsApp receipt as soon as a collection is verified</label>
+        <div class="form-text">Off: a "Send receipt" button appears after verifying, to send with one tap.</div></div>
+      <?php endif; ?>
       <button class="btn btn-primary mt-3">Save</button>
     </div></form>
   </div>

@@ -22,20 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $invId = $out ? null : ((int) post('invoice_id') ?: null);
             $paidOn = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) post('paid_on')) && strtotime(post('paid_on')) ? post('paid_on') : today();
             $paidAt = preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', (string) post('paid_time')) ? post('paid_time') . ':00' : date('H:i:s');
-            $payId = insert('customer_payments', [
-                'customer_id' => $id,
-                'invoice_id'  => $invId,
-                'amount'      => $out ? -$amt : $amt,
-                'mode'        => post('mode') ?: 'Cash',
-                'paid_on'     => $paidOn,
-                'note'        => trim(post('note')) ?: null,
-                'created_by'  => $U['id'],
-                'created_at'  => $paidOn . ' ' . $paidAt,   // time of the payment (shown on the payments list and the due reminder image)
-            ]);
-            if ($invId) {
-                refresh_invoice_status($invId);
-                q("UPDATE invoices SET updated_at = NOW() WHERE id = ?", [$invId]);   // a back-dated time must still rebuild the saved bill PDF
-            }
+            $payId = customer_payment_receive($id, $out ? -$amt : $amt, (string) (post('mode') ?: 'Cash'), $paidOn, $invId, (string) post('note'), (int) $U['id'], $paidAt);
             flash(($out ? 'Payment of ' . inr($amt) . ' to the customer' : 'Payment of ' . inr($amt)) . ' recorded. <a class="fw-semibold" target="_blank" href="' . url('admin/customers/receipt.php?id=' . (int) $payId) . '"><i class="bi bi-receipt"></i> Print / send the receipt</a>');
         }
     } elseif (post('action') === 'delete_payment') {

@@ -322,6 +322,29 @@ function customer_statement_pdf_bytes(array $L): string
 }
 
 /**
+ * Record money received from (or, negative, paid to) a customer — the one way a "Receive payment" is saved: the website
+ * ledger page, the app and verified route collections. $at = 'H:i:s' of the payment (default now). Returns the payment id.
+ */
+function customer_payment_receive(int $customerId, float $amount, string $mode, string $paidOn, ?int $invoiceId, ?string $note, int $by, ?string $at = null): int
+{
+    $payId = (int) insert('customer_payments', [
+        'customer_id' => $customerId,
+        'invoice_id'  => $invoiceId ?: null,
+        'amount'      => round($amount, 2),
+        'mode'        => $mode !== '' ? $mode : 'Cash',
+        'paid_on'     => $paidOn,
+        'note'        => ($note = mb_substr(trim((string) $note), 0, 255)) !== '' ? $note : null,
+        'created_by'  => $by ?: null,
+        'created_at'  => $paidOn . ' ' . ($at ?: date('H:i:s')),   // time of the payment (payments list, due reminder picture)
+    ]);
+    if ($invoiceId) {
+        refresh_invoice_status($invoiceId);
+        q("UPDATE invoices SET updated_at = NOW() WHERE id = ?", [$invoiceId]);   // a back-dated time must still rebuild the saved bill PDF
+    }
+    return $payId;
+}
+
+/**
  * One customer payment for its receipt (app picture + website print): what they owed before it, what was received,
  * and what is left after it — the ledger's running balance at that payment. Null when not found.
  * Balance: + = still to pay us, − = advance with us.

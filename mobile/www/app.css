@@ -804,3 +804,7 @@ a.greet { color: inherit; text-decoration: none; display: inline-flex; align-ite
 .pbar .pb-p, .pbar .pb-n { width: 44px; font-size: 22px; border-radius: 50%; }
 .pbar .pb-n:disabled { opacity: .3; }
 .pbar .pb-m { flex: 1; font-weight: 600; font-size: 14.5px; }
+/* Collections tab (V063): drill-down rows, overdue days, needs correction */
+.rt-colh a.rt-go { color: inherit; text-decoration: none; padding: 6px 0; }
+.rt-od { color: var(--muted); } .rt-od.due { color: var(--due); font-weight: 700; }
+.rt-h.rt-warn { color: var(--warn); } html.dark .rt-h.rt-warn { color: var(--warn); }
