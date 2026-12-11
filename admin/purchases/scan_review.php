@@ -210,11 +210,18 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
     <?php endif; ?>
     <div id="newSupplier" class="row g-2 mt-1 <?= $f['supplier_choice'] === 'new' ? '' : 'd-none' ?>">
       <div class="col-12 small text-muted">A new supplier will be created only when you save this purchase.</div>
-      <div class="col-md-6"><label class="form-label">Name</label><input class="form-control" name="ns_name" value="<?= e($f['new_supplier']['name']) ?>"></div>
-      <div class="col-md-6"><label class="form-label">GSTIN</label><input class="form-control" name="ns_gstin" value="<?= e($f['new_supplier']['gstin']) ?>" maxlength="15"></div>
+      <div class="col-md-6"><label class="form-label">GSTIN</label>
+        <div class="input-group"><input class="form-control" name="ns_gstin" id="nsGstin" value="<?= e($f['new_supplier']['gstin']) ?>" maxlength="15" style="text-transform:uppercase">
+          <?php if (can('suppliers.create')): ?><button type="button" class="btn btn-outline-primary" id="nsGstGo"><i class="bi bi-search"></i> Search GST</button><?php endif; ?></div>
+        <div class="small mt-1" id="nsGstMsg"></div></div>
+      <div class="col-md-6"><label class="form-label">Trade Name</label><input class="form-control" name="ns_name" id="nsName" value="<?= e($f['new_supplier']['name']) ?>"></div>
+      <?php if (supplier_legal_ready()): ?>
+      <div class="col-md-6"><label class="form-label">Legal Name</label><input class="form-control" name="ns_legal_name" id="nsLegal" value="<?= e($f['new_supplier']['legal_name'] ?? '') ?>" maxlength="200"></div>
+      <?php endif; ?>
       <div class="col-md-6"><label class="form-label">Phone</label><input class="form-control" name="ns_phone" value="<?= e($f['new_supplier']['phone']) ?>"></div>
-      <div class="col-md-6"><label class="form-label">Address</label><input class="form-control" name="ns_address" value="<?= e($f['new_supplier']['address']) ?>"></div>
+      <div class="col-12"><label class="form-label">Address</label><input class="form-control" name="ns_address" id="nsAddr" value="<?= e($f['new_supplier']['address']) ?>"></div>
     </div>
+    <div class="mt-2" id="supCard"></div><!-- the chosen supplier's details (assets/js/supplier-card.js) -->
 
     <div class="row g-3 mt-1">
       <div class="col-sm-6"><label class="form-label">Supplier Bill No.</label>
@@ -488,6 +495,33 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
     [e.target, e.target.tomselect && e.target.tomselect.wrapper].forEach(el => el && el.classList.toggle('field-missing', e.target.value === ''));
   });
   calc();
+})();
+</script>
+<?php require_once __DIR__ . '/../../includes/invoice_pdf.php'; ?>
+<script src="<?= url('assets/js/supplier-card.js') ?>"></script>
+<script>
+(() => {
+  const API = <?= json_encode(url('admin/api/supplier_card.php')) ?>, GST = <?= json_encode(url('admin/api/gstin.php')) ?>, TOKEN = <?= json_encode(csrf_token()) ?>;
+  SupplierCard({select: document.getElementById('supplierChoice'), host: document.getElementById('supCard'), billNo: document.getElementById('billNo'),
+    api: API, gstApi: GST, token: TOKEN, states: <?= json_encode(GST_STATES) ?>, canCreate: false, canEdit: <?= json_encode(can('suppliers.edit')) ?>});
+  // new supplier from this bill: the GSTIN fills the trade name, legal name and address from the GST records
+  const go = document.getElementById('nsGstGo'); if (!go) return;
+  const $ = id => document.getElementById(id), msg = $('nsGstMsg');
+  const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const fill = (el, v) => { if (el && v) { el.value = v; el.style.background = '#ecfdf3'; } };
+  go.addEventListener('click', async () => {
+    const g = $('nsGstin').value.toUpperCase().replace(/[^0-9A-Z]/g, '');
+    if (g.length !== 15) { msg.innerHTML = '<span class="text-danger">A GSTIN has 15 characters (' + g.length + ' typed).</span>'; return; }
+    go.disabled = true; msg.innerHTML = '<span class="text-muted"><span class="spinner-border spinner-border-sm"></span> Searching the GST records…</span>';
+    const fd = new FormData(); fd.append('_csrf', TOKEN); fd.append('gstin', g);
+    let d; try { d = await (await fetch(GST, {method: 'POST', body: fd, credentials: 'same-origin'})).json(); } catch (e) { d = {ok: false, error: 'Search failed. Try again.'}; }
+    go.disabled = false; $('nsGstin').value = g;
+    const ex = d.existing ? ` <span class="text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i> Already saved as <strong>${esc(d.existing.name)}</strong> — choose it in the list above.</span>` : '';
+    if (!d.ok) { msg.innerHTML = '<span class="text-danger">' + esc(d.error) + '</span>' + ex; return; }
+    fill($('nsName'), d.trade_name); fill($('nsLegal'), d.legal_name); fill($('nsAddr'), d.address);
+    msg.innerHTML = '<span class="text-success"><i class="bi bi-check-circle"></i> Filled from GST records</span>'
+      + (d.status ? ` <span class="badge ${/^active$/i.test(d.status) ? 'bg-success' : 'bg-danger'}">${esc(d.status)}</span>` : '') + ex;
+  });
 })();
 </script>
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>

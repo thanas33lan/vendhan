@@ -5,7 +5,7 @@ require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/stock_ops.php';
 
 $id = (int) get('id');
-$p  = one("SELECT p.*, s.name sup, s.phone sup_phone FROM purchases p JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = ?", [$id]);
+$p  = one("SELECT p.*, s.name sup, s.phone sup_phone, s.gstin sup_gstin, s.address sup_address, s.state_code sup_state" . (supplier_legal_ready() ? ', s.legal_name sup_legal' : '') . " FROM purchases p JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = ?", [$id]);
 party_guard_purchase($p ?: null);
 if (!$p) { flash('Purchase not found', 'danger'); redirect('admin/purchases/index.php'); }
 $items = all("SELECT * FROM purchase_items WHERE purchase_id = ?", [$id]);
@@ -78,7 +78,11 @@ if ($pc): $unseen = count(array_filter($pc, fn($c) => !$c['seen_at'])); ?>
 <?php endif; ?>
 <div class="card"><div class="card-body">
   <div class="row mb-3">
-    <div class="col-md-4"><strong>Supplier:</strong> <?= e($p['sup']) ?><br><strong>Date:</strong> <?= date('d-M-Y', strtotime($p['bill_date'])) ?></div>
+    <div class="col-md-4"><strong>Supplier:</strong> <?= e($p['sup']) ?>
+      <?php if (!empty($p['sup_legal']) && $p['sup_legal'] !== $p['sup']): ?><div class="small text-muted">Legal name: <?= e($p['sup_legal']) ?></div><?php endif; ?>
+      <div class="small text-muted"><?= $p['sup_gstin'] ? 'GSTIN <span class="font-monospace">' . e($p['sup_gstin']) . '</span>' : '<span class="text-danger">No GSTIN</span>' ?><?= $p['sup_phone'] ? ' · ' . e($p['sup_phone']) : '' ?></div>
+      <?php if ($p['sup_address']): ?><div class="small text-muted"><?= e($p['sup_address']) ?></div><?php endif; ?>
+      <strong>Date:</strong> <?= date('d-M-Y', strtotime($p['bill_date'])) ?></div>
     <div class="col-md-4"><strong>Bill No:</strong> <?= e($p['bill_no'] ?: '—') ?></div>
     <div class="col-md-4">
       <strong>Total:</strong> <?= inr($p['total']) ?><br>

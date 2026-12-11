@@ -44,7 +44,8 @@ function gstin_lookup(string $gstin): array
     if (($sig = gstin_cf_signature()) !== '') $head[] = 'x-cf-signature: ' . $sig;
     $c = curl_init($base . '/gstin');
     curl_setopt_array($c, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode(['GSTIN' => $gstin]),
-        CURLOPT_HTTPHEADER => $head, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 25, CURLOPT_CONNECTTIMEOUT => 10]);
+        CURLOPT_HTTPHEADER => $head, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 25, CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]);   // IPv4 only: Cashfree whitelists the server's IPv4 address
     $body = curl_exec($c);
     $code = (int) curl_getinfo($c, CURLINFO_RESPONSE_CODE);
     $cerr = curl_error($c);

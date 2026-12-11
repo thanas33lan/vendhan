@@ -5,8 +5,8 @@ require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/purchase.php';
 require_once __DIR__ . '/../../includes/bill_scan.php';   // the supplier's bill (photo / PDF) kept with the purchase
 
-$suppliers = all("SELECT id, name FROM suppliers WHERE active = 1 AND " . party_sql('supplier', 'id') . " ORDER BY " . supplier_last_activity_sql() . " DESC, name");   // recently active first
-$preSup = (int) get('supplier_id');
+$suppliers = all("SELECT id, name, gstin FROM suppliers WHERE active = 1 AND " . party_sql('supplier', 'id') . " ORDER BY " . supplier_last_activity_sql() . " DESC, name");   // recently active first
+$preSup = (int) ($_SERVER['REQUEST_METHOD'] === 'POST' ? post('supplier_id') : get('supplier_id'));   // kept when the form comes back with an error
 // receiving a purchase order: supplier and what is still to come are filled in (includes/purchase_orders.php)
 require_once __DIR__ . '/../../includes/purchase_orders.php';
 $poId = purchase_orders_ready() ? (int) ($_POST['po_id'] ?? get('po_id')) : 0;
@@ -88,12 +88,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <div class="col-md-4"><label class="form-label required">Supplier</label>
       <select class="form-select js-search" name="supplier_id" required>
         <option value="">— select —</option>
-        <?php foreach ($suppliers as $s): ?><option value="<?= $s['id'] ?>" <?= $preSup === (int) $s['id'] ? 'selected' : '' ?>><?= e($s['name']) ?></option><?php endforeach; ?>
+        <?php foreach ($suppliers as $s): ?><option value="<?= $s['id'] ?>" <?= $preSup === (int) $s['id'] ? 'selected' : '' ?>><?= e($s['name']) ?><?= $s['gstin'] ? ' · ' . e($s['gstin']) : '' ?></option><?php endforeach; ?>
       </select>
-      <small><a href="<?= url('admin/suppliers/edit.php') ?>" target="_blank">+ Add supplier</a></small>
+      <small><a href="#" id="supAdd"><i class="bi bi-plus-circle"></i> New supplier (search by GSTIN)</a></small>
     </div>
-    <div class="col-md-3"><label class="form-label">Supplier Bill No.</label><input class="form-control" name="bill_no"></div>
-    <div class="col-md-3"><label class="form-label">Bill Date</label><input type="date" class="form-control" name="bill_date" value="<?= today() ?>"></div>
+    <div class="col-md-3"><label class="form-label">Supplier Bill No.</label><input class="form-control" name="bill_no" id="billNo" value="<?= e((string) post('bill_no')) ?>"></div>
+    <div class="col-md-3"><label class="form-label">Bill Date</label><input type="date" class="form-control" name="bill_date" value="<?= e((string) (post('bill_date') ?: today())) ?>"></div>
+    <div class="col-12" id="supCard"></div><!-- the chosen supplier: GSTIN, legal name, address, state, phones, due (assets/js/supplier-card.js) -->
   </div>
 
   <div class="table-responsive">
@@ -208,4 +209,11 @@ addRow(); addRow();
 <?php endif; ?>
 </script>
 <script src="<?= url('assets/js/bill-file.js') ?>"></script>
+<?php require_once __DIR__ . '/../../includes/invoice_pdf.php'; ?>
+<script src="<?= url('assets/js/supplier-card.js') ?>"></script>
+<script>
+SupplierCard({select: document.querySelector('[name=supplier_id]'), host: document.getElementById('supCard'), billNo: document.getElementById('billNo'),
+  addBtn: document.getElementById('supAdd'), api: <?= json_encode(url('admin/api/supplier_card.php')) ?>, gstApi: <?= json_encode(url('admin/api/gstin.php')) ?>,
+  token: <?= json_encode(csrf_token()) ?>, states: <?= json_encode(GST_STATES) ?>, canCreate: <?= json_encode(can('suppliers.create')) ?>, canEdit: <?= json_encode(can('suppliers.edit')) ?>});
+</script>
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>

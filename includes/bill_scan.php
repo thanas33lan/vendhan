@@ -921,6 +921,7 @@ function bill_review_form_from_post(array $P): array
         'new_supplier' => [
             'name' => trim((string) ($P['ns_name'] ?? '')), 'gstin' => strtoupper(trim((string) ($P['ns_gstin'] ?? ''))),
             'phone' => trim((string) ($P['ns_phone'] ?? '')), 'address' => trim((string) ($P['ns_address'] ?? '')),
+            'legal_name' => trim((string) ($P['ns_legal_name'] ?? '')),
         ],
         'bill_no' => trim((string) ($P['bill_no'] ?? '')),
         'bill_date' => trim((string) ($P['bill_date'] ?? '')),
@@ -1055,7 +1056,7 @@ function bill_review_save(int $draftId, array $f, int $userId): int
                 'name' => $ns['name'], 'phone' => $ns['phone'] !== '' ? mb_substr($ns['phone'], 0, 20) : null,
                 'gstin' => $ns['gstin'] ?: null, 'state_code' => $ns['gstin'] ? substr($ns['gstin'], 0, 2) : null,
                 'address' => $ns['address'] ?: null,
-            ]);
+            ] + (supplier_legal_ready() ? ['legal_name' => mb_substr((string) ($ns['legal_name'] ?? ''), 0, 200) ?: null] : []));
             party_map_new('supplier', (int) $supplierId);
         }
         $notes = trim($f['notes'] . ' [Entered from bill photo #' . $draftId . ']');
