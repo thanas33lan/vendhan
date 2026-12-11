@@ -68,7 +68,7 @@ function party_make_customer(int $supplierId): int
     if ($cid = supplier_customer_id($supplierId)) return $cid;
     return (int) in_tx(function () use ($s) {
         $gst = trim((string) $s['gstin']);
-        $cid = insert('customers', ['name' => $s['name'], 'legal_name' => $gst !== '' ? $s['name'] : null, 'customer_type' => $gst !== '' ? 'dealer' : 'retail',
+        $cid = insert('customers', ['name' => $s['name'], 'legal_name' => $gst !== '' ? ($s['legal_name'] ?? null ?: $s['name']) : null, 'customer_type' => $gst !== '' ? 'dealer' : 'retail',
                                     'phone' => $s['phone'], 'whatsapp' => $s['phone'], 'gstin' => $gst ?: null, 'state_code' => $s['state_code'],
                                     'address' => $s['address'], 'opening_balance' => 0, 'active' => 1]);
         party_link((int) $s['id'], $cid);

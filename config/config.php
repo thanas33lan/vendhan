@@ -66,7 +66,10 @@ foreach (['ANTHROPIC_API_KEY' => '', 'BILL_STORAGE_DIR' => '/var/lib/vendhan/bil
           // LOGIN_DIRECTORY_HOSTS: the only hosts (and their sub-domains) it lists shops of
           'LOGIN_DIRECTORY_URL' => 'https://billora.codewemedia.com/', 'LOGIN_DIRECTORY_HOSTS' => 'codewemedia.com',
           // FIREBASE_SA_FILE: the Firebase service-account key (JSON) for phone notifications — outside the website, never in git
-          'FIREBASE_SA_FILE' => ''] as $k => $def) {
+          'FIREBASE_SA_FILE' => '',
+          // GSTIN search on the supplier form (includes/gstin_lookup.php): Cashfree Verification API keys — '' = no search.
+          // CASHFREE_ENV: production | sandbox. CASHFREE_PUBLIC_KEY: path to the PEM key, only if 2FA public key is on.
+          'CASHFREE_CLIENT_ID' => '', 'CASHFREE_CLIENT_SECRET' => '', 'CASHFREE_ENV' => 'production', 'CASHFREE_PUBLIC_KEY' => ''] as $k => $def) {
     if (!defined($k)) {
         $env = getenv($k);
         define($k, $env !== false && $env !== '' ? $env : $def);

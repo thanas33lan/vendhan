@@ -206,6 +206,7 @@ $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to
     <div class="mt-3"><?= party_card_html('supplier', $id) ?></div>
     <div class="card mt-3"><div class="card-body small">
       <div class="fw-semibold mb-1">Supplier details</div>
+      <?= !empty($s['legal_name']) && $s['legal_name'] !== $s['name'] ? 'Legal name: ' . e($s['legal_name']) . '<br>' : '' ?>
       <?= $s['address'] ? nl2br(e($s['address'])) . '<br>' : '' ?>
       <?= supplier_phones($s) !== '' ? 'Ph: ' . e(supplier_phones($s)) . '<br>' : '' ?>
       <?= $s['gstin'] ? 'GSTIN: ' . e($s['gstin']) . '<br>' : '' ?>

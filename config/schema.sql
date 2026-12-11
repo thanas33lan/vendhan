@@ -102,6 +102,7 @@ CREATE TABLE IF NOT EXISTS stock_movements (
 CREATE TABLE IF NOT EXISTS suppliers (
   id              INT AUTO_INCREMENT PRIMARY KEY,
   name            VARCHAR(150) NOT NULL,
+  legal_name      VARCHAR(200) DEFAULT NULL,          -- V065: legal name as per GST (name = trade name)
   phone           VARCHAR(20) DEFAULT NULL,
   phone2          VARCHAR(20) DEFAULT NULL,           -- V034: second phone
   gstin           VARCHAR(20) DEFAULT NULL,

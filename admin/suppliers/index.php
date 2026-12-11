@@ -6,9 +6,10 @@ require_once __DIR__ . '/../../includes/header.php';
 $search = trim(get('q'));
 $where = [party_sql('supplier', 'id')]; $params = [];
 if ($search !== '') {
-    $where[] = '(name LIKE :s1 OR phone LIKE :s2 OR gstin LIKE :s3' . (supplier_phone2_ready() ? ' OR phone2 LIKE :s4' : '') . ')';
+    $where[] = '(name LIKE :s1 OR phone LIKE :s2 OR gstin LIKE :s3' . (supplier_phone2_ready() ? ' OR phone2 LIKE :s4' : '') . (supplier_legal_ready() ? ' OR legal_name LIKE :s5' : '') . ')';
     $params['s1'] = $params['s2'] = $params['s3'] = "%$search%";
     if (supplier_phone2_ready()) $params['s4'] = "%$search%";
+    if (supplier_legal_ready()) $params['s5'] = "%$search%";
 }
 $rows = all("SELECT * FROM suppliers WHERE " . implode(' AND ', $where) . " ORDER BY " . supplier_last_activity_sql() . " DESC, id DESC LIMIT 500", $params);   // recently active first (latest purchase / payment); click a column header to sort
 $list = [];
@@ -30,7 +31,7 @@ $DELREQ_IDS = delreq_pending_ids('supplier');   // records the app asked to dele
     <tbody>
     <?php foreach ($list as $s): ?>
       <tr>
-        <td><a href="<?= url('admin/suppliers/view.php?id=' . $s['id']) ?>" class="fw-semibold"><?= e($s['name']) ?></a><?= isset($DELREQ_IDS[(int) $s['id']]) ? delreq_badge() : '' ?></td>
+        <td><a href="<?= url('admin/suppliers/view.php?id=' . $s['id']) ?>" class="fw-semibold"><?= e($s['name']) ?></a><?= !empty($s['legal_name']) && $s['legal_name'] !== $s['name'] ? '<div class="small text-muted">' . e($s['legal_name']) . '</div>' : '' ?><?= isset($DELREQ_IDS[(int) $s['id']]) ? delreq_badge() : '' ?></td>
         <td><?= e($s['phone']) ?><?= !empty($s['phone2']) ? '<br><span class="small text-muted">' . e($s['phone2']) . '</span>' : '' ?></td><td><?= e($s['gstin']) ?></td>
         <td class="num <?= $s['bal'] > 0.5 ? 'text-danger fw-semibold' : '' ?>"><?= money($s['bal']) ?></td>
         <td class="text-end text-nowrap">

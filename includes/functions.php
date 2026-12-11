@@ -135,6 +135,13 @@ function supplier_phone2_ready(): bool
     return $ok ??= (bool) all("SHOW COLUMNS FROM suppliers LIKE 'phone2'");
 }
 
+/** Has the database got suppliers.legal_name (migration V065)? Until then the legal-name box is hidden. */
+function supplier_legal_ready(): bool
+{
+    static $ok = null;
+    return $ok ??= (bool) all("SHOW COLUMNS FROM suppliers LIKE 'legal_name'");
+}
+
 /** GSTIN without spaces / punctuation, upper case — for comparing two GSTINs. */
 function norm_key_gstin(string $g): string
 {

@@ -27,6 +27,14 @@ defined('ANTHROPIC_API_KEY') || define('ANTHROPIC_API_KEY', '');
 // Optional: model used to read bills.
 // defined('BILL_OCR_MODEL') || define('BILL_OCR_MODEL', 'claude-haiku-5-5');   // cheapest; claude-sonnet-5-5 / claude-opus-5-5 read hard bills better
 
+// ---- GSTIN search on the supplier form: fills legal name, trade name, address, state from the GST records.
+// Cashfree Verification (https://merchant.cashfree.com → Secure ID → Developers → API keys). Charged per search.
+// Cashfree needs this server's IP whitelisted (Developers → Whitelisting), or the 2FA public key below.
+// defined('CASHFREE_CLIENT_ID') || define('CASHFREE_CLIENT_ID', '');
+// defined('CASHFREE_CLIENT_SECRET') || define('CASHFREE_CLIENT_SECRET', '');
+// defined('CASHFREE_ENV') || define('CASHFREE_ENV', 'production');   // or 'sandbox' with test keys
+// defined('CASHFREE_PUBLIC_KEY') || define('CASHFREE_PUBLIC_KEY', '/home/<user>/cashfree_public_key.pem');   // only if 2FA public key is on
+
 // ---- Phone notifications (app 1.28+, includes/fcm.php): the Firebase service-account key, OUTSIDE the website folder
 // defined('FIREBASE_SA_FILE') || define('FIREBASE_SA_FILE', '/home/<user>/vendhan-data/firebase-sa.json');
 
