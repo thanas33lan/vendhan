@@ -43,7 +43,16 @@ function rv_ready(): bool
     return $ok[$k];
 }
 
-function rv_now(): string { return date('Y-m-d H:i:s'); }
+/**
+ * Now — or, for something done on the phone while offline and uploaded later (V064 queue), the phone's time of it:
+ * $GLOBALS['RV_CLIENT_AT'] (set by the app API from client_at; only accepted within the last 3 days and not ahead).
+ */
+function rv_now(): string
+{
+    $c = $GLOBALS['RV_CLIENT_AT'] ?? null;
+    if (is_string($c) && preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $c) && ($t = strtotime($c)) && $t <= time() + 120 && $t >= time() - 3 * 86400) return $c;
+    return date('Y-m-d H:i:s');
+}
 
 /** Straight-line distance in metres (haversine). */
 function rv_distance_m(float $lat1, float $lng1, float $lat2, float $lng2): float
@@ -132,7 +141,9 @@ function rv_day(int $userId, string $date): ?array
 function rv_close_old_days(int $userId): void
 {
     $end = preg_match('/^\d{2}:\d{2}$/', route_setting('route_auto_end')) ? route_setting('route_auto_end') : '21:00';
-    foreach (all("SELECT * FROM route_days WHERE user_id = ? AND day < ? AND ended_at IS NULL", [$userId, today()]) as $d) {
+    // a day left open: yesterday's (or older), or today's after the auto End Day time (V064)
+    $todayToo = date('H:i') >= $end;
+    foreach (all("SELECT * FROM route_days WHERE user_id = ? AND (day < ? OR (day = ? AND ?)) AND ended_at IS NULL", [$userId, today(), today(), $todayToo ? 1 : 0]) as $d) {
         $at = max($d['started_at'], $d['day'] . ' ' . $end . ':00');
         rv_day_finish($d, true, $at);
     }
@@ -542,7 +553,7 @@ function rv_collection_row(array $c): array
             'amount' => round((float) $c['amount'], 2), 'ref_no' => $c['ref_no'], 'cheque_no' => $c['cheque_no'], 'cheque_date' => $c['cheque_date'],
             'cheque_bank' => $c['cheque_bank'], 'note' => $c['note'], 'status' => $c['status'], 'status_label' => RV_STATUS[$c['status']],
             'editable' => rv_collection_editable($c), 'proof' => (bool) $c['proof_id'], 'ack' => (bool) $c['ack_id'],
-            'reject_reason' => $c['reject_reason_id'] ? (string) scalar("SELECT label FROM route_reasons WHERE id = ?", [$c['reject_reason_id']]) : null,
+            'reject_reason' => $c['reject_reason_id'] && $c['status'] === 'needs_correction' ? (string) scalar("SELECT label FROM route_reasons WHERE id = ?", [$c['reject_reason_id']]) : null,
             'reject_note' => $c['reject_note'], 'collected_at' => $c['collected_at']];
 }
 

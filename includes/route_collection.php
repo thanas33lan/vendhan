@@ -407,8 +407,8 @@ function rc_verify(int $id, int $by): int
                                         $note, (int) $c['user_id'], substr($c['collected_at'], 11, 8));
         if ($c['mode'] === 'cheque' && function_exists('books_ready') && books_ready())
             cheque_set_status('customer_payment', $pid, 'pending', ['cheque_no' => $c['cheque_no'], 'cheque_date' => $c['cheque_date'], 'bank_name' => $c['cheque_bank']], $by);
-        update('route_collections', ['status' => 'verified', 'verified_by' => $by, 'verified_at' => date('Y-m-d H:i:s'), 'payment_id' => $pid,
-                                     'reject_reason_id' => null, 'reject_note' => null], 'id = :id', ['id' => $id]);
+        update('route_collections', ['status' => 'verified', 'verified_by' => $by, 'verified_at' => date('Y-m-d H:i:s'), 'payment_id' => $pid],   // a past rejection stays (rank: proof quality)
+               'id = :id', ['id' => $id]);
         return $pid;
     });
 }

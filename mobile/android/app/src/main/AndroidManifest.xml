@@ -58,6 +58,9 @@
             </intent-filter>
         </receiver>
 
+        <!-- app 1.47: route collection — on duty, the location every few minutes (a notification shows while it runs) -->
+        <service android:name=".DutyService" android:exported="false" android:foregroundServiceType="location" />
+
         <!-- app 1.28: messages and app updates through Firebase (data messages; PushService shows them) -->
         <service android:name=".PushService" android:exported="false">
             <intent-filter>
@@ -96,6 +99,9 @@
     <!-- customer's shop location: "Current location" in the customer form (WebView geolocation) -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- app 1.47: the on-duty location service (route collection) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <!-- New customer / supplier: search the phone's contacts and fill the name and number (only read, never sent anywhere) -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- app 1.18: voice assistant — the microphone, and Android 11+ must be allowed to see the speech recogniser / text-to-speech -->

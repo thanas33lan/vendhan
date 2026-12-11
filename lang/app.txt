@@ -96,9 +96,11 @@ All lessons
 All stops are done.
 Allow "Nearby devices" for Billora
 Allow "Nearby devices" for Billora to use the printer
+Allow location
 Allow location for Billora (phone Settings → Apps → Billora → Permissions).
 Allow notifications
 Allow the camera for Billora (phone Settings → Apps → Billora → Permissions)
+Allow the location to start your day — the office needs it while you are on duty
 Allow the microphone for Billora (phone Settings → Apps → Billora → Permissions)
 Already a {x1}:
 Already in your list:
@@ -334,6 +336,7 @@ Collected
 Collected by
 Collected in this visit
 Collected later: {x1} — stays as it is.
+Collection
 Collections
 Colour
 Colours and backgrounds come with the Professional edition and above.
@@ -618,6 +621,7 @@ is ready · free trial started
 It is a different bill
 It is no longer there.
 It is saved with the product, so scanning the label finds it in bills and stock.
+It is used for your visits, the day's route and km, and your rank. It stops at End Day.
 italic 400
 Item
 ITEM
@@ -800,6 +804,7 @@ No products yet. Search above, or record a voice order.
 No purchases in this period
 No purchases yet
 No QR on bills yet.
+No rank for this period.
 No returns yet
 No route today
 No route today. Ask the admin to set your weekly schedule.
@@ -807,6 +812,12 @@ No route today. You may visit any of your customers: open one in Customers and c
 No sales in this period
 No sales or payments in this period
 No shop signs in with this email.
+No signal — check-out needs the internet. When you leave the shop you are checked out by yourself.
+No signal — kept on the phone, it uploads by itself
+No signal — the collection is kept on the phone and uploads by itself
+No signal — the plan as it was at {x1}. Collections and quotations are kept on the phone and upload by themselves.
+No signal — the quotation is kept on the phone and uploads by itself
+No signal — the rank shows when online.
 No supplier found
 No suppliers found
 No thanks
@@ -827,6 +838,7 @@ not planned
 Not quite. I was expecting
 Not readable
 Not sure which product these are. Tap the right one, Search, or Skip. In a hurry? Save now — these go into the bill's note to add later.
+Not uploaded:
 NotAllowedError
 Note
 Note (needed for Other)
@@ -920,6 +932,7 @@ Other charges
 Other state · IGST
 Out
 Out of stock
+Overdue reduced
 own customers only
 Own words
 Owner took
@@ -1061,6 +1074,8 @@ Rate before GST
 Rate Billora
 Rate now
 Rates include GST
+rcq:
+rct:
 reach your account? Check the UPI app or the bank SMS first.
 Read by AI
 Read from the bill — check every line
@@ -1163,6 +1178,7 @@ Save the shop's location?
 Save · awaiting verification
 Saved
 Saved bill
+saved item
 Saved on {x1} for {x2}. Nothing is entered twice — check it against the paper bill below.
 Saved.
 Saving the bill…
@@ -1226,6 +1242,7 @@ Share picture
 Share receipt
 Share statement
 Share the bill
+Share your location while on duty
 Shop
 shop board / visiting card
 Shop location
@@ -1357,6 +1374,7 @@ That username is taken — choose another.
 The AI reads the supplier, bill number, date and every line, and fills in a New purchase. You check it before saving — nothing is saved until then.
 The amount could not be read
 The amount is booked in, and a reminder comes before every EMI.
+the app sends where you are every few minutes to the office, and shows a notification "On duty" while it does.
 The bill could not be read
 The bill date is in the future.
 The bill did not arrive — try again.
@@ -1377,6 +1395,7 @@ The office confirms it when they count it.
 The official receipt follows after it is verified.
 The owner (Admin) always sees everything.
 The password needs at least 4 characters.
+The phone storage is full — connect to the internet to upload
 The photo did not arrive — try again.
 The photo was not saved
 The picture must be under
@@ -1474,6 +1493,7 @@ Town / city (optional)
 Transport
 Try
 Try again
+Trying to upload…
 Turn on Bluetooth on the phone
 turn on “Allow from this source” for Billora, then come back — the install starts by itself.
 Type
@@ -1540,6 +1560,7 @@ Voice order
 Voice orders
 VPRO-… / VENT-… / VPRM-…
 waiting for review on the website. Nothing has changed yet.
+waiting to upload
 Walk-in
 Walk-in customer
 We bought
@@ -1610,7 +1631,6 @@ Your name
 Your password (the one you chose for {x1})
 Your photo shows on the lock screen, Home and your reviews. A new one replaces the old.
 your products
-Your rank (collections, visits, overdue, proof) comes with the next update.
 Your role does not see purchase rates.
 Your role may not change payments. Ask the admin.
 Your shop website:
@@ -1624,6 +1644,7 @@ Your words (optional)
 {x1} · due
 {x1} · tap + for what
 {x1} × {x2} + GST {x3}%
+{x1}% · {x2} pts
 × {x1} + GST {x2}%
 – {x1} · your own bills and collections
 — account statement

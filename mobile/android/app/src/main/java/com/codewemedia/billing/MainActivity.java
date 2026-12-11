@@ -130,6 +130,7 @@ public class MainActivity extends BridgeActivity {
         if (code == 42) w.evaluateJavascript("window.contactsState&&window.contactsState(" + contactsOk() + ")", null);
         if (code == 43) w.evaluateJavascript("window.voiceState&&window.voiceState(" + micOk() + ")", null);
         if (code == 44) w.evaluateJavascript("window.btState&&window.btState(" + btOk() + ")", null);
+        if (code == 45) w.evaluateJavascript("window.locState&&window.locState(" + DutyService.allowed(this) + ")", null);
     }
 
     @Override
@@ -186,6 +187,34 @@ public class MainActivity extends BridgeActivity {
     }
 
     private class NativeShare {
+        /** App 1.47 (route collection): may the app use the location? askLoc → window.locState(ok). */
+        @JavascriptInterface
+        public boolean locAllowed() { return DutyService.allowed(MainActivity.this); }
+
+        @JavascriptInterface
+        public void askLoc() {
+            if (DutyService.allowed(MainActivity.this)) { js("window.locState&&window.locState(true)"); return; }
+            runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this,
+                    new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 45));
+        }
+
+        /** On duty (Start Day … End Day): the location every few minutes, uploaded to the shop by DutyService. */
+        @JavascriptInterface
+        public boolean dutyStart(String base, String token, int minutes, String end) {
+            if (!DutyService.allowed(MainActivity.this)) return false;
+            try { DutyService.start(MainActivity.this, base, token, minutes, end); return true; } catch (Exception e) { return false; }
+        }
+
+        @JavascriptInterface
+        public void dutyStop() { DutyService.stop(MainActivity.this); }
+
+        @JavascriptInterface
+        public boolean dutyOn() { return DutyService.on(MainActivity.this); }
+
+        /** GPS points waiting on the phone to be uploaded. */
+        @JavascriptInterface
+        public int dutyQueued() { return DutyService.queued(MainActivity.this); }
+
         /** App 1.30: scans a barcode / QR with Google's code scanner → window.scanResult({ok, code} | {ok:false, cancel|msg}). */
         @JavascriptInterface
         public void scanCode() {

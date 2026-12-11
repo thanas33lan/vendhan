@@ -13,10 +13,13 @@
  *   rc_quote_save     quotation (items, voice, photos)  rc_quotes  rc_quote  rc_quote_file
  *   rc_money          own totals, cash in hand, needs correction (V063)   rc_money_list  cash / online per customer
  *   rc_handover       hand cash to the office           rc_handovers  own handovers of a period
+ *   rc_gps            GPS points from the on-duty service (V064; geofence auto check-out)   rc_rank  own rank card
+ * client_at (any action): the phone's time of something done offline and uploaded later.
  *
  * A RouteAsk answers 409 with {ask, data}: the app opens what is needed (save location, reasons) and tries again.
  */
 require_once __DIR__ . '/route_visits.php';
+require_once __DIR__ . '/route_tracking.php';
 
 /** What the app needs to know about the login's route role (in "me"). */
 function mobile_route_info(array $U): ?array
@@ -24,7 +27,8 @@ function mobile_route_info(array $U): ?array
     if (!rv_ready() || !is_route_user($U)) return null;
     return ['on' => true, 'any_customer' => !empty($U['route_any_customer']), 'radius_m' => (int) route_setting('route_radius_m'),
             'delay_min' => (int) route_setting('route_delay_min'), 'voice_max_s' => (int) route_setting('route_voice_max_s'),
-            'overdue_days' => (int) route_setting('route_overdue_days'), 'money' => rc_money_ready()];
+            'overdue_days' => (int) route_setting('route_overdue_days'), 'money' => rc_money_ready(),
+            'tracking' => rt_ready(), 'gps_min' => max(1, (int) route_setting('route_gps_min')), 'auto_end' => route_setting('route_auto_end')];
 }
 
 function mobile_route_action(string $a, array $U): void
@@ -36,6 +40,7 @@ function mobile_route_action(string $a, array $U): void
         $from = clean_date(in('from')) ?: $to;
         return $from > $to ? [$to, $from] : [$from, $to];
     };
+    $GLOBALS['RV_CLIENT_AT'] = in('client_at');   // V064: done offline on the phone, uploaded now — its real time (rv_now)
     try {
         rv_need_route_user($U);
         switch ($a) {
@@ -145,6 +150,18 @@ function mobile_route_action(string $a, array $U): void
             if (!rc_money_ready()) fail('Needs the database update (migration V063).');
             $h = rc_handover($U, (float) in('amount'), (string) in('note'), (string) in('client_uuid'));
             out(['ok' => true, 'handover' => $h, 'in_hand' => rc_cash_in_hand((int) $U['id'])]);
+
+        // ---------------------------------------------------------------- phase 4 (V064): GPS points, own rank
+        case 'rc_gps':   // points from the on-duty service (also late ones from offline): {points: [{uuid, at, lat, lng, acc, bat}]}
+            if (!rt_ready()) fail('Needs the database update (migration V064).');
+            $pts = in('points', []);
+            [$saved, $auto, $duty] = rt_save_points($U, is_array($pts) ? $pts : []);
+            out(['ok' => true, 'saved' => $saved, 'auto_out' => $auto, 'duty' => $duty]);
+
+        case 'rc_rank':   // Me tab: own rank card only — never other users' figures
+            if (!rt_ready()) fail('Needs the database update (migration V064).');
+            [$from, $to] = $range();
+            out(['ok' => true, 'from' => $from, 'to' => $to, 'rank' => route_rank($from, $to, (int) $U['id']) ?: null]);
 
         case 'rc_handovers':
             if (!rc_money_ready()) fail('Needs the database update (migration V063).');

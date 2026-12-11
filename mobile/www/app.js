@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.46.0';
+const APP_VERSION = '1.47.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -4667,6 +4667,85 @@ async function rcReasonSheet(type, who) {
     addEventListener('popstate', () => setTimeout(() => { if (!answered) done(null); }), { once: true });
   });
 }
+// ------------------------------------------------------------------ app 1.47: on duty (location), offline queue (route collection)
+/** The on-duty location service (DutyService): every few minutes while the day is started, uploaded by the phone itself. */
+const duty = {
+  has: () => nativeHas('dutyStart') && !!(S().route && S().route.tracking),
+  allowed: () => !nativeHas('locAllowed') || window.BilloraNative.locAllowed(),
+  on: () => nativeHas('dutyOn') && window.BilloraNative.dutyOn(),
+  start: () => { if (duty.has()) window.BilloraNative.dutyStart(S().base, S().token, +(S().route.gps_min || 2), String(S().route.auto_end || '21:00')); },
+  stop: () => { if (nativeHas('dutyStop')) window.BilloraNative.dutyStop(); },
+  /** Explains, then asks Android for the location. Resolves true when allowed. */
+  ask: () => new Promise(res => {
+    if (!duty.has() || duty.allowed()) return res(true);
+    const card = sheet(`<h3>${ic('pin')}Share your location while on duty</h3>
+      <p>From <b>Start Day</b> to <b>End Day</b> the app sends where you are every few minutes to the office, and shows a notification "On duty" while it does.</p>
+      <p class="small muted">It is used for your visits, the day's route and km, and your rank. It stops at End Day.</p>
+      <div class="sheet-acts"><button class="btn" id="la">${ic('check')}Allow location</button></div>`);
+    let done = false;
+    const fin = ok => { if (done) return; done = true; window.locState = null; res(ok); };
+    window.locState = ok => { closeSheet(); fin(!!ok); };
+    $('#la', card).onclick = () => window.BilloraNative.askLoc();
+    const mo = new MutationObserver(() => { if ($('#sheet').hidden) { mo.disconnect(); setTimeout(() => fin(duty.allowed()), 300); } });   // closed without choosing
+    mo.observe($('#sheet'), { attributes: true, attributeFilter: ['hidden'] });
+  }),
+  /** The service runs exactly while the day is started (after a phone restart, or a day ended on the website). */
+  sync: t => {
+    if (!duty.has()) return;
+    const started = t && t.day && !t.day.ended_at;
+    if (started && !duty.on() && duty.allowed()) duty.start();
+    else if (!started && duty.on()) duty.stop();
+  },
+};
+
+/** Things done with no signal wait here (per shop and login) and upload in order, with the time they were done. */
+const rcqKey = () => 'rcq:' + (S() ? S().base + ':' + (S().user && S().user.id) : '');
+const rcq = {
+  get: () => { try { return JSON.parse(localStorage.getItem(rcqKey())) || []; } catch (e) { return []; } },
+  set: q => { try { localStorage.setItem(rcqKey(), JSON.stringify(q)); } catch (e) { toast('The phone storage is full — connect to the internet to upload'); } rcqBadge(); },
+};
+const rcNowStr = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${ymd(d)} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
+const rcOffline = e => !e.status && /No connection/i.test(e.message || '');
+/** post() that keeps the call on the phone when there is no signal → {queued: true}. */
+async function rcPost(a, body, what) {
+  const b = Object.assign({}, body, { client_at: rcNowStr() });
+  try { return await post(a, b); }
+  catch (e) {
+    if (!rcOffline(e)) throw e;
+    const q = rcq.get(); q.push({ a, body: b, what: what || a, at: Date.now() }); rcq.set(q);
+    return { queued: true };
+  }
+}
+let rcqBusy = false;
+async function rcqSync() {
+  if (rcqBusy || !S() || !S().token || !rcq.get().length) return rcqBadge();
+  rcqBusy = true; let sent = 0;
+  try {
+    for (let guard = 0; guard < 200; guard++) {
+      const q = rcq.get(); if (!q.length) break;
+      const it = q[0];
+      try { await post(it.a, it.body); sent++; }
+      catch (e) {
+        if (rcOffline(e)) break;   // still no signal: try later
+        toast('Not uploaded: ' + it.what + ' — ' + e.message);   // the shop refused it: it leaves the queue
+      }
+      const now = rcq.get(); now.shift(); rcq.set(now);
+    }
+  } finally { rcqBusy = false; rcqBadge(); }
+  if (sent) toast(sent + ' saved item' + (sent === 1 ? '' : 's') + ' uploaded');
+}
+/** "3 waiting to upload" — offline items + GPS points the phone has not sent yet. Tap: try now. */
+function rcqBadge() {
+  if (!S() || !isRoute()) return;
+  const n = rcq.get().length, g = nativeHas('dutyQueued') ? +window.BilloraNative.dutyQueued() || 0 : 0;
+  let el = document.getElementById('rcqb');
+  if (!n && g < 3) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('button'); el.id = 'rcqb'; el.className = 'rt-qb'; el.onclick = () => { rcqSync(); toast('Trying to upload…'); }; document.body.appendChild(el); }
+  el.textContent = (n ? n + ' waiting to upload' : '') + (n && g >= 3 ? ' · ' : '') + (g >= 3 ? g + ' locations' : '');
+}
+window.addEventListener('online', () => rcqSync());
+setInterval(() => { if (S() && isRoute()) rcqSync(); }, 60000);
+
 /**
  * Check out of a visit, or answer the questions of a visit that was closed automatically. Asks each needed reason in turn.
  * Resolves true when done.
@@ -4679,7 +4758,7 @@ async function rcCheckout(visitId, who, btn) {
   for (let i = 0; i < 4; i++) {
     try { await post('rc_checkout', body); return true; }
     catch (e) {
-      if (!(e.data && e.data.ask === 'reason')) { toast(e.message); return false; }
+      if (!(e.data && e.data.ask === 'reason')) { toast(rcOffline(e) ? 'No signal — check-out needs the internet. When you leave the shop you are checked out by yourself.' : e.message); return false; }
       const t = e.data.data.type, a = await rcReasonSheet(t, who);
       if (!a) return false;
       body[t + '_reason'] = a.id; body[t + '_note'] = a.note;
@@ -4811,7 +4890,14 @@ async function rcOptimize(btn) {
 routes.rcToday = async () => {
   const main = frame('home', { title: "Today's plan", sub: dmy(ymd(new Date())) + ' · ' + S().user.name });
   let t;
-  try { t = rcState = await api('rc_today'); } catch (e) { return showError(main, e, routes.rcToday); }
+  let cached = null;
+  try { t = rcState = await api('rc_today'); try { localStorage.setItem('rct:' + rcqKey(), JSON.stringify({ at: Date.now(), date: ymd(new Date()), t })); } catch (e) { /* full */ } }
+  catch (e) {   // app 1.47: no signal → the plan saved the last time (today's only)
+    try { cached = JSON.parse(localStorage.getItem('rct:' + rcqKey())); } catch (x) { cached = null; }
+    if (!rcOffline(e) || !cached || cached.date !== ymd(new Date())) return showError(main, e, routes.rcToday);
+    t = rcState = cached.t;
+  }
+  duty.sync(t); rcqSync();
   const started = t.day && !t.day.ended_at, ended = t.day && t.day.ended_at;
   const route = (t.day && t.day.route) || (t.plan && !t.plan.absent ? t.plan.route : '');
   let h = `<div class="card rt-plan"><div class="rt-ph"><span class="grow"><b>${esc(route || (t.plan && t.plan.absent ? 'Leave today' : 'No route today'))}</b>
@@ -4820,6 +4906,7 @@ routes.rcToday = async () => {
         : (t.stops.length || t.any_customer) && !(t.plan && t.plan.absent) ? `<button class="btn sm" id="dstart">${ic('check')}Start Day</button>` : ''}</div>
     ${started ? `<small class="muted">Started ${rcTime(t.day.started_at)}</small>` : ended ? `<small class="muted">Ended ${rcTime(t.day.ended_at)}${t.day.auto_ended ? ' (automatically)' : ''}</small>` : ''}
     ${started && t.stops.filter(s => s.status === 'planned' && s.lat != null).length > 1 ? `<button class="btn light" id="opt" style="margin-top:10px">${ic('pin')}Optimized route</button>` : ''}</div>`;
+  if (cached) h = `<div class="card rt-off">${ic('alert')}<span>No signal — the plan as it was at ${new Date(cached.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Collections and quotations are kept on the phone and upload by themselves.</span></div>` + h;
   if (t.plan && t.plan.absent) h += `<div class="card empty">${ic('cal')}<p>You are on leave today.${t.plan.note ? ' ' + esc(t.plan.note) : ''}</p></div>`;
   else if (!t.stops.length) h += `<div class="card empty">${ic('cal')}<p>${t.any_customer ? 'No route today. You may visit any of your customers: open one in Customers and check in.' : 'No route today. Ask the admin to set your weekly schedule.'}</p></div>`;
   if (t.ask && t.ask.length) h += `<button class="card rt-ask" id="ask">${ic('alert')}<span class="grow"><b>${t.ask.length} visit${t.ask.length === 1 ? '' : 's'} need${t.ask.length === 1 ? 's' : ''} a reason</b><small>Checked out automatically — answer before the next check-in</small></span>${ic('back', 'chev')}</button>`;
@@ -4843,17 +4930,19 @@ routes.rcToday = async () => {
   main.innerHTML = h;
   rcTimers();
   if ($('#dstart')) $('#dstart').onclick = async e => {
-    const b = e.currentTarget; busy(b, true, 'Starting…');
+    const b = e.currentTarget;
+    if (!await duty.ask()) return toast('Allow the location to start your day — the office needs it while you are on duty');
+    busy(b, true, 'Starting…');
     let p = {};
     try { const x = await rcPos(10000); p = { lat: x.lat, lng: x.lng }; } catch (err) { /* starts without GPS */ }
-    try { await post('rc_day_start', p); toast('Day started'); routes.rcToday(); } catch (err) { busy(b, false); toast(err.message); }
+    try { await post('rc_day_start', p); duty.start(); toast('Day started'); routes.rcToday(); } catch (err) { busy(b, false); toast(err.message); }
   };
   if ($('#dend')) $('#dend').onclick = async e => {
     const left = t.stops.filter(s => s.status === 'planned').length;
     if (!await rcConfirm('End the day?', (t.open ? `You are checked in at <b>${esc(t.open.customer)}</b> — you will be checked out. ` : '') + (left ? `${left} stop${left === 1 ? '' : 's'} not visited will be marked missed.` : 'All stops are done.'), 'End Day')) return;
     let p = {};
     try { const x = await rcPos(8000); p = { lat: x.lat, lng: x.lng }; } catch (err) { /* ends without GPS */ }
-    try { await post('rc_day_end', p); toast('Day ended'); routes.rcToday(); } catch (err) { toast(err.message); }
+    try { await post('rc_day_end', p); duty.stop(); toast('Day ended'); routes.rcToday(); } catch (err) { toast(err.message); }
   };
   if ($('#opt')) $('#opt').onclick = e => rcOptimize(e.currentTarget);
   if ($('#ask')) $('#ask').onclick = async () => { if (await rcAnswer(t.ask)) { toast('Thank you — saved'); routes.rcToday(); } };
@@ -4932,8 +5021,9 @@ function rcCollect(where, old, after) {
     const body = Object.fromEntries(new FormData(f).entries());
     Object.assign(body, old ? { id: old.id } : { client_uuid: uuid, customer_id: where.customer_id, visit_id: where.visit_id || '' }, proof ? { proof } : {});
     try {
-      const r = await post(old ? 'rc_collect_edit' : 'rc_collect', body);
+      const r = old ? await post('rc_collect_edit', body) : await rcPost('rc_collect', body, 'Collection ' + inr2(+body.amount || 0));
       await closeSheet();
+      if (r.queued) { toast('No signal — the collection is kept on the phone and uploads by itself'); after && after(); return; }
       if (old) { toast('Saved'); after && after(); return; }
       rcCollectDone(r.collection, where, after);
     } catch (err) { busy(b, false); $('.err', f)?.remove(); f.insertAdjacentHTML('afterbegin', `<div class="err">${esc(err.message)}</div>`); }
@@ -5124,9 +5214,10 @@ routes.rcQuote = async (a, b) => {
     if (!Q.lines.length && !Q.voices.length && !Q.photos.length && !Q.files.length && !Q.notes.trim()) return toast('Add products, a voice order or a photo of the list');
     busy(b, true, 'Saving…');
     try {
-      const r = await post('rc_quote_save', { client_uuid: Q.uuid, id: Q.id || '', customer_id: Q.customer_id, visit_id: Q.visit_id || '', notes: Q.notes,
+      const r = await rcPost('rc_quote_save', { client_uuid: Q.uuid, id: Q.id || '', customer_id: Q.customer_id, visit_id: Q.visit_id || '', notes: Q.notes,
         items: Q.lines.map(l => ({ item_id: l.item_id, qty: l.qty })), voices: Q.voices.map(v => ({ data: v.data, seconds: v.seconds })), photos: Q.photos, remove_files: Q.remove });
-      toast(r.quote.no + ' saved · ' + inr2(r.quote.total));
+      if (r.queued) toast('No signal — the quotation is kept on the phone and uploads by itself');
+      else toast(r.quote.no + ' saved · ' + inr2(r.quote.total));
       appBack();
     } catch (err) { busy(b, false); toast(err.message); }
   });
@@ -5244,7 +5335,8 @@ function moneyView(el, r, m, fix, from, to) {
       const amount = +$('#hoa', card).value;
       if (!(amount > 0)) return toast('Enter the amount');
       const stop = busy(e.currentTarget);
-      try { await post('rc_handover', { amount, note: $('#hon', card).value, client_uuid: uuid }); await closeSheet(); toast('Handed over ' + inr2(amount) + ' — waiting for the office'); routes.rcCollections(); }
+      try { const r = await rcPost('rc_handover', { amount, note: $('#hon', card).value, client_uuid: uuid }, 'Hand over ' + inr2(amount)); await closeSheet();
+        toast(r.queued ? 'No signal — kept on the phone, it uploads by itself' : 'Handed over ' + inr2(amount) + ' — waiting for the office'); routes.rcCollections(); }
       catch (er) { toast(er.message); } finally { stop(); }
     };
   };
@@ -5268,6 +5360,20 @@ routes.rcMoney = async (kind, span) => {
       <span class="right"><div class="b num">${inr2(c.collected)}</div>${rcStatusHtml(c.awaiting ? 'awaiting' : 'verified')}</span></a>`).join('') || '<div class="card empty">Nothing collected this way in this period.</div>'}</div>`;
 };
 
+/** Me → My rank: "3 of 12 · 78 / 100" and the four parts as thin bars (own card only). */
+let rcRankSeq = 0;
+async function rcRank(from, to) {
+  const my = ++rcRankSeq, el = $('#rk'); if (!el) return;
+  el.innerHTML = '<div class="spin"></div>';
+  let r;
+  try { r = (await api('rc_rank', { from, to })).rank; } catch (e) { if (my === rcRankSeq && $('#rk')) $('#rk').innerHTML = `<p class="small muted">${esc(rcOffline(e) ? 'No signal — the rank shows when online.' : e.message)}</p>`; return; }
+  if (my !== rcRankSeq || !$('#rk')) return;
+  if (!r) { $('#rk').innerHTML = '<p class="small muted" style="margin:0">No rank for this period.</p>'; return; }
+  const bar = (label, v, w) => `<div class="rt-rb"><span>${label}<small class="muted"> · ${Math.round(v * 100)}% · ${w} pts</small></span><i><b style="width:${Math.round(v * 100)}%"></b></i></div>`;
+  $('#rk').innerHTML = `<div class="rt-rank"><b>${r.rank}</b><span>of ${r.of}</span><em>${r.score} / 100</em></div>
+    ${bar('Collection', r.parts.collection, r.weights[0])}${bar('Visits', r.parts.visits, r.weights[1])}${bar('Overdue reduced', r.parts.overdue, r.weights[2])}${bar('Proof', r.parts.proof, r.weights[3])}`;
+}
+
 routes.rcMe = async () => {
   const main = frame('rcMe', { title: S().user.name, sub: 'Me' });
   let t = null;
@@ -5281,7 +5387,7 @@ routes.rcMe = async () => {
       <div class="kv"><span>Visits</span><b>${t.summary.visited} of ${t.summary.stops}</b></div><div class="kv"><span>Collected</span><b>${inr(t.summary.collected)}</b></div>`
       : '<p class="small muted" style="margin:0">The day has not been started.</p>'}
       <a class="btn light" href="#/home" style="margin-top:10px">${ic('cal')}${day && !day.ended_at ? 'Today\'s plan · End Day' : 'Today\'s plan · Start Day'}</a></div>
-    <div class="card"><h2>My rank</h2><p class="small muted" style="margin:0">Your rank (collections, visits, overdue, proof) comes with the next update.</p></div>
+    ${S().route && S().route.tracking ? `<div class="card"><h2>My rank</h2>${periodBar('rcrank', 'month', (from, to) => rcRank(from, to))}<div id="rk"><div class="spin"></div></div></div>` : ''}
     <a class="btn light" href="#/settings">${ic('gear')}Settings</a>`;
 };
 
@@ -5714,6 +5820,7 @@ window.updateEvent = ev => {
   if (ev.type === 'error') { if (upd) upd.state = ''; toast(ev.message || 'The update failed — try again'); if (st) st.textContent = ''; if (go) go.disabled = false; }
 };
 window.appResumed = () => {
+  if (S() && isRoute()) { rcqSync(); rcqBadge(); }   // app 1.47: offline items and GPS points upload when the app comes back
   const N = window.BilloraNative;
   if (upd && upd.state === 'perm' && N && N.canInstallApps && N.canInstallApps()) { upd.state = 'ready'; N.installDownloaded(); }
   notesPoll();

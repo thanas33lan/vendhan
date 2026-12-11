@@ -808,3 +808,11 @@ a.greet { color: inherit; text-decoration: none; display: inline-flex; align-ite
 .rt-colh a.rt-go { color: inherit; text-decoration: none; padding: 6px 0; }
 .rt-od { color: var(--muted); } .rt-od.due { color: var(--due); font-weight: 700; }
 .rt-h.rt-warn { color: var(--warn); } html.dark .rt-h.rt-warn { color: var(--warn); }
+/* app 1.47: offline note, "waiting to upload" badge, rank card */
+.rt-off { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--warn); }
+.rt-qb { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(74px + var(--safe-bot)); border: 0; border-radius: 999px;
+  padding: 7px 14px; font: inherit; font-size: 12.5px; font-weight: 600; background: var(--warn); color: #111; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+.rt-rank { display: flex; align-items: baseline; gap: 6px; margin: 10px 0 8px; } .rt-rank b { font-size: 34px; line-height: 1; }
+.rt-rank span { color: var(--muted); } .rt-rank em { margin-left: auto; font-style: normal; font-weight: 700; font-size: 18px; color: var(--good); }
+.rt-rb { margin: 7px 0; font-size: 13px; } .rt-rb i { display: block; height: 5px; border-radius: 3px; background: var(--line); margin-top: 3px; overflow: hidden; }
+.rt-rb i b { display: block; height: 100%; background: var(--brand); border-radius: 3px; }
