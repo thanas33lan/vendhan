@@ -1,4 +1,6 @@
 # Texts of the Billora app — made by tools/lang_app_phrases.php (do not edit by hand)
+% a year
+% interest
 % of the words
 % off
 (automatically)
@@ -62,6 +64,7 @@ Add at least one product with its quantity.
 Add at least one product.
 Add customer
 Add expense
+Add loan / instalments
 Add login
 Add one that is not in the list
 Add product
@@ -86,6 +89,7 @@ Against
 Against bill
 against bill
 against bill {no}
+Agreed on
 Alert level saved
 Alert me when stock falls to
 All
@@ -95,6 +99,8 @@ All clear 🎉
 All correct
 All lessons
 All marked as read
+All overdue
+all paid
 All stops are done.
 Allow "Nearby devices" for Billora
 Allow "Nearby devices" for Billora to use the printer
@@ -115,6 +121,8 @@ Amount paid now
 AMOUNT RECEIVED
 Amount received
 AMOUNT REFUNDED
+Amount taken
+Amount taken ₹
 Amount they gave us
 Amount with GST (as on the bill)
 Amount ₹
@@ -170,6 +178,7 @@ balance payable
 balance payable to you:
 balance you owe us:
 Bank
+Bank / UPI
 Bank account
 Bank details (on the bill)
 Bank Transfer
@@ -211,6 +220,8 @@ Billora asks for your fingerprint or PIN when it opens, and after {x1} minutes a
 Billora {x1} is ready
 Billora-
 Bills
+Bills amount
+Bills amount ₹
 Bills made
 Bills print your uploaded QR.
 Bills {x1} · Received
@@ -271,6 +282,7 @@ Changes {x1}'s opening balance so the balance before this bill is {x2}.
 Charts on Home
 Check a photo
 Check for update
+check if saved
 Check in here
 Check In →
 Check out
@@ -324,6 +336,7 @@ Close
 Close day
 Close the cash of
 Close the day
+Close this loan? {x1}Its payments stay in the books and the reminders stop.
 Closing balance
 Closing:
 Code
@@ -373,6 +386,7 @@ Cr
 Create login
 Create new
 Credit
+Crop the photo
 Custom
 Customer
 Customer balance
@@ -414,6 +428,7 @@ Delete request sent · confirm it on the website
 delete requested
 Delete requested
 Delete this
+Delete this loan? Its money entry and reminder are removed too.
 Delete this payment
 Delete this purchase?
 Delete this {x1}?
@@ -421,6 +436,7 @@ Delete {x1} {x2} of {x3}?
 Deleted
 Deleting…
 Deposited in bank
+Details
 Details, logo, bill design, UPI
 dict:
 Did
@@ -442,7 +458,7 @@ Downloaded.
 Downloading in your browser.
 Downloading…
 Downloading… 0%
-Draft from {x1} · {x2} item{x3}{x4}
+Drag to move · pinch or slide to zoom
 Drawing…
 Due
 Due before {x1} · left
@@ -456,6 +472,8 @@ e.g. the battery's warranty card — saved with the bill.
 e.g. the battery's warranty card.
 each after the discount, before GST
 each before
+Each instalment
+Each instalment ₹
 Each unit's number
 Earlier
 Edit
@@ -474,11 +492,8 @@ Email (optional — sign in with it, also in the app)
 Email me the code
 Email — the code is sent here
 Emergency contact (name · phone)
-EMI
 EMI is paid
-EMI saved
 EMI ₹
-EMIs paid
 en-IN
 End Day
 End the day?
@@ -493,6 +508,7 @@ Enter a purchase price.
 Enter a quantity.
 Enter a selling price.
 Enter by hand
+Enter for how many months, or the amount of one instalment
 Enter licence key
 Enter the amount
 Enter the amount received.
@@ -509,8 +525,10 @@ Enter the shop name.
 Enter the supplier's name.
 Enter your PIN
 Entered at the cash count
+Entered by mistake · delete
 Entered twice, wrong entry…
 entr{x1} · {x2} –
+Escape
 Evening closing summary
 Every day
 Every day at this time: reminders due (cheques, payments, to-dos), money to collect from customers and suppliers to pay — for every shop signed in on this phone.
@@ -543,11 +561,16 @@ Fingerprint and PIN
 Fingerprint off — PIN only
 Fingerprint on
 Fingerprint unlock is switched off by your admin — PIN only.
+Finished
+Finishes on
 First 300 shown — search to find more
 First EMI on
+First instalment
+First instalment on
 Flat, in good light, the whole list in the picture.
 For
 For a supplier, say "supplier", the name, and "balance".
+For how many months
 For more than one product, join them with "and".
 Forgot PIN? Sign in again
 Free (no charge)
@@ -565,6 +588,7 @@ Generated
 Generated on
 GET
 Getting your practice ready…
+Give back
 goes back
 Good {x1},
 Goods
@@ -576,6 +600,8 @@ GST
 GST / cash bills
 GST bill
 GST bills
+GST for that month is filed. Late bills need a database update on the website first.
+GST for that month is filed: this is saved as a late bill with its own number, reported in {x1}.
 GST on sales
 GST {x1}%
 GSTIN (optional)
@@ -621,10 +647,15 @@ In stock — tap to add
 in stock, {x1} low, {x2} out
 In the Downloads list, tap the Billora file and then
 In the saved bill but not read on this one:
+instalments of
+Instalments paid
+Interest
 Interest % a year
+Interest in all
 Invoice No.
 is needed
 is ready · free trial started
+is still shown as not paid.
 It is a different bill
 It is no longer there.
 It is saved with the product, so scanning the label finds it in bills and stock.
@@ -635,9 +666,8 @@ ITEM
 Items
 Items ({x1})
 Items ({x1}) before GST
-Items, payment (cash / credit), customer
+Items, date, payment (cash / credit), customer
 item{x1} · Total
-item{x1}{x2} · {x3} · saved
 Its stock ({x1} product{x2}) goes back out{x3}. This can't be undone.
 Jan
 Joins today's day bill (direct customers)
@@ -679,10 +709,14 @@ line(s) are not matched to a product and will be left out. Go on?
 line(s) from the bill are not matched to a product and will be left out. Save anyway?
 line{x1} not matched to your products — pick each one, or add it as new:
 line{x1} on the paper bill {x2} not in the saved bill:
+Loan / account no.
+Loan / account no. (optional)
 Loan amount ₹
+Loan closed
+Loan deleted
+Loan or instalments
 Loan saved · EMI reminder set
 Loan taken
-Loans
 Location permission was refused (allow it in the phone settings)
 Location saved
 Location set · accuracy about
@@ -730,6 +764,7 @@ Mode
 Modern (blue)
 Money back by
 Money came into
+Money taken
 More
 More…
 Morning notification
@@ -790,16 +825,19 @@ No due
 No entries in this period
 No expenses in this period
 No GST · estimate / cash sale
+no interest
+No interest
 No internet for speech — check the connection
 No items
 No items yet
 No lines
-No loans. A loan taken comes into cash or the bank, and its EMI is reminded on time.
+No loans. Money taken comes into cash or the bank, and every instalment is reminded on time.
 No location
 No location yet
 No location · stays at the end
 No main languages
 No messages yet. Messages from your shop and from Billora show here.
+No money comes in. Each instalment you pay is saved as a payment to this supplier, so what you owe them goes down with it.
 No name on the bill
 No pending dues 🎉
 No problem, let's go to the next one. You can practise this again later.
@@ -838,6 +876,8 @@ None yet.
 Nos
 Not allowed — ask the owner
 Not enough stops with a saved location to order
+Not finished · kept in Purchases until you save or delete it
+Not finished · {x1} · {x2} item{x3}{x4}
 Not found
 Not found.
 Not in stock yet? Add it here
@@ -863,6 +903,7 @@ Nothing found
 Nothing here
 Nothing here for your login.
 Nothing in this period
+Nothing more to pay · close it
 Nothing overdue 🎉
 Nothing paid now · {x1} goes to the customer's dues.
 Nothing was heard.
@@ -877,7 +918,7 @@ Now say:
 Now: {balance}
 Oct
 Of it
-of {x1} EMIs paid · {x2} left
+of {x1} paid · {x2} left
 off the dues
 Okay. Say the bill again.
 Okay. Tap the ball and speak when you are ready.
@@ -933,6 +974,7 @@ Opening…
 Optimized route
 Optional
 or enter your PIN
+or no. of instalments
 or type the latitude and longitude.
 or vehicle
 Order saved
@@ -941,7 +983,9 @@ Other charges
 Other state · IGST
 Out
 Out of stock
+Overdue
 Overdue reduced
+overdue · {x1} instalment
 own customers only
 Own words
 Owner took
@@ -952,6 +996,7 @@ Paid a supplier
 Paid by
 Paid from
 Paid now
+Paid so far
 Paid to (optional)
 Paid to supplier now
 paid to them
@@ -968,6 +1013,7 @@ Pay
 Pay by UPI:
 Pay EMI
 Pay from this phone
+Pay instalment
 Pay supplier
 Payee name (optional)
 Payment
@@ -979,6 +1025,7 @@ Payment QR (GPay / PhonePe / bank)
 PAYMENT RECEIPT
 payment receipt
 Payment receipt
+Payment saved
 Payment saved · balance
 Payment saved · UPI
 Payments
@@ -994,6 +1041,7 @@ Period
 Period:
 Ph:
 Phone
+Phone (optional)
 Photo
 Photo / PDF
 Photo / PDF · AI fills it in
@@ -1029,7 +1077,6 @@ Practice again
 Practice done
 Practice stopped. Tap Practice at the top whenever you want to continue.
 Preparing…
-Press back again to discard this purchase
 Press back again to exit
 Press back again to leave without saving
 Previous advance
@@ -1140,6 +1187,7 @@ Return
 Return items
 Return to supplier
 Returned
+Rotate
 Round off
 Route collection
 Rs.
@@ -1169,7 +1217,6 @@ Save bill
 Save changes
 Save company details
 Save draft
-Save EMI
 Save expense
 Save loan
 Save location here
@@ -1185,9 +1232,11 @@ Save supplier
 Save the shop's location?
 Save · awaiting verification
 Saved
+Saved as a payment to {x1}: what you owe them goes down by this amount.
 Saved bill
 saved item
 Saved on {x1} for {x2}. Nothing is entered twice — check it against the paper bill below.
+Saved · a reminder comes before every instalment
 Saved.
 Saving the bill…
 Saving the photo…
@@ -1208,6 +1257,7 @@ Search languages
 Search name
 Search products by name, part no. or brand
 Search {x1} contacts · name or number
+Security given, agreed by …
 Seen by the admin — it can no longer be changed
 Selfie with the customer · front camera
 Selling price
@@ -1305,6 +1355,8 @@ Statement PDF (same dates)
 Statement slip
 Statement slip · this period
 Stationery
+Still to pay
+Still to pay in all
 Stock
 stock adjusted
 Stock is updated for {x1} product{x2}.
@@ -1321,6 +1373,8 @@ Supplier added
 Supplier balance
 Supplier bill no.
 Supplier bill · stock in
+Supplier bills
+Supplier bills in instalments
 Supplier name, phone or GSTIN
 Supplier not found.
 Supplier on the bill:
@@ -1349,6 +1403,7 @@ Take off the dues
 Take photo
 Take the selfie
 Taken from the advance {x1}{x2}.
+Taken on
 Tap
 Tap a bar to see its amount
 Tap a bar to see its details
@@ -1396,6 +1451,7 @@ The discount is more than the line (qty × rate)
 The download stopped. Opening it in your browser instead…
 The edition comes from the key. Your data stays as it is.
 The file is too big (up to 8 MB)
+The last one
 The letters did not match. Type the new picture.
 The licence is not active.
 The logo could not be saved on the server (assets/uploads not writable).
@@ -1497,6 +1553,8 @@ Total on the bill
 Total on the paper bill
 Total paid
 Total sales
+Total to give back
+Total to give back ₹
 Totals match
 Touch the sensor
 Town / city (optional)
@@ -1514,6 +1572,7 @@ Type the category name.
 Type the letters in the picture
 Type the letters in the picture.
 uiLang:
+unfinished bills on this phone
 Unit
 Unknown action.
 Unknown kind of photo.
@@ -1540,12 +1599,14 @@ UPI back
 UPI ID
 UPI QR
 UPI QR code
+UPI ref., receipt no. …
 UPI screenshot
 UPI {x1} · Cheque {x2} · Bank
 UPI · QR
 UPI மூலம் செலுத்த:
 UPI:
 Use current location
+Use photo
 use strict
 Username
 Username (to sign in)
@@ -1593,6 +1654,7 @@ Well done!
 What
 What do you like? What should we make better?
 What each role may open and do — opens on the website
+What is it?
 What was it? (required)
 What's new
 WhatsApp
@@ -1604,6 +1666,7 @@ Which product is this?
 Who buys it
 Why did the visit take long?
 Why was nothing collected?
+With interest
 with this name
 Withdrawn from bank
 Without a QR picture, bills print a QR made from this UPI ID with the amount filled in.
@@ -1648,6 +1711,7 @@ Your role may not change payments. Ask the admin.
 Your shop website:
 Your shop's website, username and password.
 Your words (optional)
+Zoom
 {from} to {to}
 {shop} — payment receipt {no}
 {x1} advance left

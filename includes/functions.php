@@ -193,6 +193,37 @@ function next_late_invoice_no(string $prefix, string $date): string
     return $stem . str_pad((string) ($seq + 1), 3, '0', STR_PAD_LEFT);
 }
 
+/** Why the date of a saved bill can never be changed, or null (then bill_date_error() checks the new date). */
+function bill_date_lock(array $inv): ?string
+{
+    if (!empty($inv['day_bill_id'])) return 'This receipt belongs to a day bill, so it keeps the day bill\'s date.';
+    if ($inv['invoice_type'] !== 'gst') return null;   // cash bills are in no GST return
+    if (!empty($inv['gst_period'])) return 'This is a late bill: its number and GST month are fixed, so the date stays.';
+    if (gst_month_filed($inv['invoice_date'])) return 'GST for ' . date('F Y', strtotime($inv['invoice_date'])) . ' is already filed, so the date of this bill stays.';
+    return null;
+}
+
+/** First date a saved GST bill may move to: its number carries the financial year, and filed GST months stay closed. '' = no limit (cash bill). */
+function bill_date_min(array $inv): string
+{
+    if ($inv['invoice_type'] !== 'gst') return '';
+    $fy = substr(fin_year_full($inv['invoice_date']), 0, 4) . '-04-01';
+    $f = gst_filed_upto();
+    return $f === '' ? $fy : max($fy, date('Y-m-d', strtotime($f . '-01 +1 month')));
+}
+
+/** May this saved bill be dated $new? An error text, or null when it may (or the date is unchanged). The bill number stays. */
+function bill_date_error(array $inv, string $new): ?string
+{
+    if ($new === $inv['invoice_date']) return null;
+    if ($why = bill_date_lock($inv)) return $why;
+    if ($new > today()) return 'The bill date is in the future.';
+    if ($inv['invoice_type'] !== 'gst') return null;
+    if (fin_year_full($new) !== fin_year_full($inv['invoice_date'])) return 'The bill number ' . $inv['invoice_no'] . ' belongs to the year ' . fin_year_full($inv['invoice_date']) . '. Choose a date in that year.';
+    if ($new < bill_date_min($inv)) return 'GST for ' . date('F Y', strtotime($new)) . ' is already filed. Choose a later date.';
+    return null;
+}
+
 /** Generate next document number: PREFIX/FY/0001 */
 function next_doc_no(string $table, string $col, string $prefix): string
 {

@@ -375,7 +375,7 @@ function mobile_learn_bill_names(int $supplierId): void
     }
 }
 
-function clean_date($v): string { return preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) && strtotime((string) $v) ? (string) $v : ''; }
+function clean_date($v): string { return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', (string) $v, $m) && checkdate((int) $m[2], (int) $m[3], (int) $m[1]) ? (string) $v : ''; }
 
 /** Shop details for pictures the app draws (receipt / statement image): logo as a data URI so the phone's canvas may use it. */
 /** V057 applied (expenses.photo)? */
@@ -982,6 +982,7 @@ try {
         $invId = (int) in('invoice_id') ?: null;
         if ($invId && !one("SELECT id FROM invoices WHERE id = ? AND customer_id = ?", [$invId, $id])) $invId = null;
         $paidOn = clean_date(in('paid_on')) ?: today();
+        if ($paidOn > today()) fail('The date is in the future.');
         $mode = in('mode');
         $mode = in_array($mode, ['Cash', 'UPI', 'Card', 'Bank', 'Cheque'], true) ? $mode : 'Cash';
         $pid = customer_payment_receive($id, $amt, $mode, $paidOn, $invId, (string) in('note'), (int) $U['id']);
@@ -1015,6 +1016,7 @@ try {
         $prefix = setting('invoice_prefix', 'VEN');   // next numbers, shown on the new bill (the real one is given on save)
         out(['ok' => true, 'direct_id' => $direct ?: null, 'state_code' => (string) setting('company_state_code', '33'),
              'next_no' => ['gst' => next_invoice_no($prefix, today()), 'non_gst' => next_doc_no('invoices', 'invoice_no', $prefix . '/C')], 'today' => today(),
+             'dates' => ['filed' => gst_filed_upto(), 'late_month' => date('F Y', strtotime(gst_late_period() . '-01'))],   // app 1.48: the bill date can be chosen
              'gstin' => (string) setting('company_gstin', ''), 'modes' => ['Cash', 'UPI', 'Card', 'Bank Transfer', 'Credit'], 'gst' => gst_on(),
              'photo_rights' => mobile_bill_photo_rights(),   // app 1.20+: photos with the bill (warranty card …)
              'recent' => can('bills.view') ? array_map(fn($b) => ['id' => (int) $b['id'], 'no' => $b['invoice_no'], 'date' => $b['invoice_date'], 'type' => $b['invoice_type'],
@@ -1077,7 +1079,10 @@ try {
         $isInter = $type === 'gst' && $c && $c['state_code'] && $c['state_code'] !== $companyState ? 1 : 0;   // other state: IGST
         if (is_direct_sale($custId, $type)) $isInter = 0;
         $incl = $type === 'gst' ? 1 : 0;   // the app always shows prices including GST
-        $billDate = today();
+        $billDate = clean_date(in('date')) ?: today();   // app 1.48: the bill date can be chosen
+        if ($billDate > today()) fail('The bill date is in the future.');
+        $late = $type === 'gst' && $billDate < date('Y-m-01') && gst_month_filed($billDate);   // that month's GST is filed: a late bill, as on the website
+        if ($late && !gst_late_ready()) fail('GST for that month is filed. Late bills need a database update on the website first.');
         $mode = in_array(in('mode'), ['Cash', 'UPI', 'Card', 'Bank Transfer', 'Credit'], true) ? in('mode') : 'Cash';
         $pdo = db();
         $pdo->beginTransaction();
@@ -1085,10 +1090,10 @@ try {
             [$lines, $tot] = compute_bill($lines, $type, (bool) $incl, (bool) $isInter, max(0, num(in('extra_discount'))));
             $total = $tot['total'];
             $paid = $mode === 'Credit' ? 0.0 : max(0, min(in('paid', null) === null || in('paid') === '' ? $total : num(in('paid')), $total));
-            $dayBill = is_direct_sale($custId, $type) ? open_day_bill($billDate, (int) $U['id']) : null;
+            $dayBill = !$late && is_direct_sale($custId, $type) ? open_day_bill($billDate, (int) $U['id']) : null;
             $prefix = setting('invoice_prefix', 'VEN');
-            $invNo = $dayBill ? next_receipt_no($dayBill)
-                   : ($type === 'gst' ? next_invoice_no($prefix, $billDate) : next_doc_no('invoices', 'invoice_no', $prefix . '/C'));
+            $invNo = $late ? next_late_invoice_no($prefix, $billDate) : ($dayBill ? next_receipt_no($dayBill)
+                   : ($type === 'gst' ? next_invoice_no($prefix, $billDate) : next_doc_no('invoices', 'invoice_no', $prefix . '/C')));
             $invId = insert('invoices', [
                 'invoice_no' => $invNo, 'invoice_type' => $type, 'day_bill_id' => $dayBill['id'] ?? null,
                 'customer_id' => $custId, 'customer_name' => $custName, 'customer_phone' => $custPhone,
@@ -1098,7 +1103,7 @@ try {
                 'status' => $paid <= 0 ? 'unpaid' : ($paid + 0.01 >= $total ? 'paid' : 'partial'),
                 'notes' => mb_substr(trim((string) in('notes')), 0, 500) ?: null,
                 'created_by' => $U['id'],
-            ]);
+            ] + ($late ? ['gst_period' => gst_late_period()] : []));
             foreach ($lines as $l) {
                 insert('invoice_items', bill_line_row($invId, $l, $type));
                 if ($l['item_id']) move_stock((int) $l['item_id'], -$l['qty'], 'sale', 'invoice', $invId, 'Bill ' . $invNo);
@@ -1114,8 +1119,9 @@ try {
             try { bill_file_add_data((int) $invId, (string) $ph, (int) $U['id']); } catch (Throwable $e) { $phBad[] = $e->getMessage(); }
         }
         require_once APP_ROOT . '/includes/low_stock.php'; low_stock_check(true);   // app 1.30: products that just went low → the admins' phones
-        out(['ok' => true, 'id' => (int) $invId, 'no' => $invNo, 'total' => fnum($total), 'paid' => fnum($paid), 'receipt' => (bool) $dayBill, 'balance' => $bal,
+        out(['ok' => true, 'id' => (int) $invId, 'no' => $invNo, 'date' => $billDate, 'total' => fnum($total), 'paid' => fnum($paid), 'receipt' => (bool) $dayBill, 'balance' => $bal,
              'notes' => array_values(array_filter([
+                 $late ? 'Late bill: reported in the ' . date('F Y', strtotime(gst_late_period() . '-01')) . ' GST return.' : null,
                  $warn ? 'Serial numbers: ' . implode(' · ', $warn) : null,
                  $free ? 'Give free: ' . implode(', ', array_map(fn($f) => $f[0] . ' × ' . qty_fmt($f[1]), $free)) : null,
                  $phBad ? 'Photo not saved: ' . $phBad[0] . ' Add it again on the bill.' : null]))]);
@@ -1134,6 +1140,7 @@ try {
         $c = $cid && $cid !== direct_customer_id() ? one("SELECT id, name, customer_type, state_code FROM customers WHERE id = ?", [$cid]) : null;
         $later = (float) scalar("SELECT COALESCE(SUM(amount),0) FROM customer_payments WHERE invoice_id = ?", [$inv['id']]);
         out(['ok' => true, 'bill' => ['id' => (int) $inv['id'], 'no' => $inv['invoice_no'], 'type' => $inv['invoice_type'], 'date' => $inv['invoice_date'],
+                'date_lock' => bill_date_lock($inv), 'date_min' => bill_date_min($inv),   // app 1.48: null = the date can be changed
                 'receipt' => (bool) $inv['day_bill_id'], 'mode' => $inv['payment_mode'] ?: 'Cash', 'paid' => fnum($inv['paid_amount']), 'later' => fnum($later),
                 'extra' => fnum($extra), 'notes' => (string) $inv['notes'],
                 'customer' => $c ? ['id' => (int) $c['id'], 'name' => $c['name'], 'type' => $c['customer_type'], 'state' => (string) $c['state_code'],
@@ -1155,6 +1162,8 @@ try {
         party_guard_bill($edit);
         if ($why = mobile_bill_edit_block($edit)) fail($why, 403);
         $type = $edit['invoice_type'];
+        $billDate = clean_date(in('date')) ?: $edit['invoice_date'];   // app 1.48: older apps send none — the date stays
+        if ($why = bill_date_error($edit, $billDate)) fail($why);
         $lines = [];
         foreach ((array) in('lines', []) as $l) {
             $iid = (int) ($l['item_id'] ?? 0);
@@ -1208,10 +1217,10 @@ try {
             q("DELETE FROM invoice_items WHERE invoice_id = ?", [$id]);
             serials_release_invoice($id);
             q("UPDATE invoices SET " . implode(', ', array_map(fn($k) => "$k = ?", array_keys($tot))) .
-              ", customer_id = ?, customer_name = ?, customer_phone = ?, is_interstate = ?, prices_include_gst = ?, paid_amount = ?, payment_mode = ?, notes = ?, updated_at = NOW() WHERE id = ?",
-              [...array_values($tot), $custId, $custName ?: 'Walk-in', $custPhone ?: null, $isInter, $incl, $paid, $mode, mb_substr(trim((string) in('notes')), 0, 500) ?: null, $id]);
+              ", invoice_date = ?, customer_id = ?, customer_name = ?, customer_phone = ?, is_interstate = ?, prices_include_gst = ?, paid_amount = ?, payment_mode = ?, notes = ?, updated_at = NOW() WHERE id = ?",
+              [...array_values($tot), $billDate, $custId, $custName ?: 'Walk-in', $custPhone ?: null, $isInter, $incl, $paid, $mode, mb_substr(trim((string) in('notes')), 0, 500) ?: null, $id]);
             foreach ($lines as $l) insert('invoice_items', bill_line_row($id, $l, $type));
-            $warn = serials_sell_invoice($id, $edit['invoice_date']);
+            $warn = serials_sell_invoice($id, $billDate);
             refresh_invoice_status($id);
             $free = apply_bill_offers($id, (int) $U['id']);
             $pdo->commit();
@@ -1221,7 +1230,7 @@ try {
         try { if ($dayBill && $dayBill['status'] === 'closed') save_day_bill_pdf((int) $dayBill['id']); elseif (!$dayBill) save_invoice_pdf($id); } catch (Throwable $e) { /* made on first open */ }
         $bal = !$walkin ? round(customer_balance($custId), 2) : null;
         $paidAll = invoice_paid_total($id);
-        out(['ok' => true, 'id' => $id, 'no' => $invNo, 'total' => fnum($total), 'paid' => fnum($paidAll), 'receipt' => (bool) $dayBill, 'balance' => $bal, 'edited' => true,
+        out(['ok' => true, 'id' => $id, 'no' => $invNo, 'date' => $billDate, 'total' => fnum($total), 'paid' => fnum($paidAll), 'receipt' => (bool) $dayBill, 'balance' => $bal, 'edited' => true,
              'notes' => array_values(array_filter([
                  $later > $total + 0.01 ? 'Already collected ' . inr($later) . ' against this bill — more than the new total.' : null,
                  $warn ? 'Serial numbers: ' . implode(' · ', $warn) : null,
@@ -1773,7 +1782,8 @@ try {
         out(['ok' => true, 'ready' => true, 'day' => $day, 'today' => today(), 'book' => $b, 'moves' => $moves,
              'opened' => $row && $row['opened_at'] ? ['amount' => (float) $row['opening'], 'at' => $row['opened_at']] : null,
              'closed' => $row && $row['closed_at'] ? ['amount' => (float) $row['closing'], 'at' => $row['closed_at']] : null,
-             'pending' => cash_pending(), 'banks' => $banks, 'loans' => loans_list(), 'can_manage' => can('books.manage'),
+             'pending' => cash_pending(), 'banks' => $banks, 'loans' => loans_list(true), 'loan2' => loan_details_ready(),   // app 1.48: loans in detail (V066)
+             'can_manage' => can('books.manage'),
              'categories' => array_column(all("SELECT name FROM expense_categories ORDER BY name"), 'name')]);
 
     case 'cash_adjust':   // one explanation of a difference between the count and the books (booked on that day)
@@ -1800,14 +1810,25 @@ try {
         mobile_need('books.manage');
         require_once APP_ROOT . '/includes/cash_day.php';
         if (!cash_ready()) fail('Needs the database update (V059).');
-        try { $id = loan_save(array_combine($k = ['lender', 'principal', 'interest_rate', 'emi_amount', 'emi_every', 'emis', 'first_emi', 'taken_on', 'into_acc', 'note'], array_map(fn($x) => in($x), $k)), (int) $U['id']); } catch (RuntimeException $e) { fail($e->getMessage()); }
+        if (in('kind') === 'supplier') { mobile_need('suppliers.pay'); party_guard('supplier', (int) in('supplier_id')); }
+        try { $id = loan_save(array_combine($k = ['lender', 'principal', 'interest_rate', 'emi_amount', 'emi_every', 'emis', 'first_emi', 'taken_on', 'into_acc', 'note', 'kind', 'supplier_id', 'repay_total', 'phone', 'ref_no'], array_map(fn($x) => in($x), $k)), (int) $U['id']); } catch (RuntimeException $e) { fail($e->getMessage()); }
         out(['ok' => true, 'id' => $id]);
 
     case 'loan_pay':
         mobile_need('books.manage');
         require_once APP_ROOT . '/includes/cash_day.php';
         if (!cash_ready()) fail('Needs the database update (V059).');
-        try { loan_pay((int) in('id'), (int) in('acc'), round(num(in('amount')), 2), (int) $U['id'], (string) in('on')); } catch (RuntimeException $e) { fail($e->getMessage()); }
+        $sid = loan_details_ready() ? (int) scalar("SELECT supplier_id FROM loans WHERE id = ?", [(int) in('id')]) : 0;
+        if ($sid) { mobile_need('suppliers.pay'); party_guard('supplier', $sid); }
+        try { loan_pay((int) in('id'), (int) in('acc'), round(num(in('amount')), 2), (int) $U['id'], (string) in('on'), (string) in('note')); } catch (RuntimeException $e) { fail($e->getMessage()); }
+        out(['ok' => true] + ($sid ? ['supplier_balance' => fnum(supplier_balance($sid))] : []));
+
+    case 'loan_close':   // app 1.48: settled before the end, or (remove=1) entered by mistake
+        mobile_need('books.manage');
+        require_once APP_ROOT . '/includes/cash_day.php';
+        if (!cash_ready()) fail('Needs the database update (V059).');
+        if (loan_details_ready() && ($sid = (int) scalar("SELECT supplier_id FROM loans WHERE id = ?", [(int) in('id')]))) party_guard('supplier', $sid);
+        try { loan_close((int) in('id'), (bool) in('remove')); } catch (RuntimeException $e) { fail($e->getMessage()); }
         out(['ok' => true]);
 
     case 'my_stats':   // My profile: time spent, bills made, money collected and from whom — this login, for a period (this month by default)
@@ -2150,7 +2171,7 @@ try {
         if (in('remove')) { q("UPDATE users SET photo = NULL WHERE id = ?", [$U['id']]); out(['ok' => true, 'photo' => null]); }
         $d = (string) in('photo');
         $raw = preg_match('~^data:image/[a-z+]+;base64,~', $d) ? base64_decode(substr($d, strpos($d, ',') + 1), true) : false;
-        $small = $raw ? review_logo_thumb($raw, 256) : null;   // made small again here: 256 px WebP, nothing else of the file kept
+        $small = $raw ? review_logo_thumb($raw, 256, true) : null;   // made small again here: 256 px WebP, nothing else of the file kept
         if ($small === null) fail('This photo could not be read. Try another one.');
         q("UPDATE users SET photo = ? WHERE id = ?", [$small, $U['id']]);
         out(['ok' => true, 'photo' => user_photo_data_url((int) $U['id'])]);

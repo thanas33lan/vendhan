@@ -92,7 +92,7 @@ $add = function (string $t) use (&$set) {
     $set[$t] = true;
 };
 
-$js = (string) file_get_contents("$root/mobile/www/app.js");
+$js = file_get_contents("$root/mobile/www/app.js") . "\n" . file_get_contents("$root/mobile/www/crop.js");
 foreach (js_literals($js) as [$s, $kind]) {
     $hasTag = (bool) preg_match('/<[a-zA-Z\/!]/', $s);
     if ($hasTag || $kind === 'tpl') {

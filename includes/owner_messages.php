@@ -416,20 +416,22 @@ function reviews_logo_ready(): bool
     return $ok;
 }
 
-/** A picture (any GD type) → a small copy, longest side $size px, transparency kept: WebP (PNG when WebP is missing). null = not a picture. */
-function review_logo_thumb(string $bytes, int $size = 200): ?string
+/** A picture (any GD type) → a small copy, longest side $size px, transparency kept: WebP (PNG when WebP is missing). $square: the middle 1:1 part (people's photos). null = not a picture. */
+function review_logo_thumb(string $bytes, int $size = 200, bool $square = false): ?string
 {
     if (!function_exists('imagecreatefromstring') || strlen($bytes) > 8 * 1048576 || @getimagesizefromstring($bytes) === false) return null;
     $src = @imagecreatefromstring($bytes);
     if (!$src) return null;
     $w = imagesx($src); $h = imagesy($src);
     if ($w < 1 || $h < 1) { imagedestroy($src); return null; }
+    $sx = $sy = 0;
+    if ($square && $w !== $h) { $m = min($w, $h); $sx = intdiv($w - $m, 2); $sy = intdiv($h - $m, 2); $w = $h = $m; }
     $k = min(1, $size / max($w, $h));
     $nw = max(1, (int) round($w * $k)); $nh = max(1, (int) round($h * $k));
     $dst = imagecreatetruecolor($nw, $nh);
     imagealphablending($dst, false); imagesavealpha($dst, true);
     imagefilledrectangle($dst, 0, 0, $nw, $nh, imagecolorallocatealpha($dst, 255, 255, 255, 127));
-    imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
+    imagecopyresampled($dst, $src, 0, 0, $sx, $sy, $nw, $nh, $w, $h);
     imagedestroy($src);
     ob_start();
     $ok = function_exists('imagewebp') ? imagewebp($dst, null, 85) : imagepng($dst, null, 9);

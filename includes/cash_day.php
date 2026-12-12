@@ -7,6 +7,7 @@
  *  - Close the day: count the cash at night, against the books; the same explanations. Until a day is closed the app shows an
  *    alert in its header.
  *  - Loans: taking one books the money in (cash or a bank), each EMI paid books it out; a repeating reminder tells when it is due.
+ *    V066: without interest too, the total to give back, what is overdue, and a supplier's bills paid in instalments.
  * Everything works before V059: cash_ready() is false and the app shows the old Expenses button.
  */
 require_once __DIR__ . '/books.php';
@@ -117,66 +118,217 @@ function cash_count(string $day, string $what, float $counted, int $uid, string 
 
 const LOAN_EVERY = ['day' => 'Every day', 'week' => 'Every week', 'month' => 'Every month'];
 
-/** Takes a loan: the money comes into cash / a bank, and a repeating reminder for the EMI. Returns the loan id. */
+/** V066 applied (no interest / total to return, supplier's bills in instalments)? Before it, loans work as they did. */
+function loan_details_ready(): bool
+{
+    static $ok = null;
+    if ($ok === null) { try { $ok = cash_ready() && all("SHOW COLUMNS FROM loans LIKE 'repay_total'") && all("SHOW COLUMNS FROM supplier_payments LIKE 'loan_id'"); } catch (Throwable $e) { $ok = false; } }
+    return (bool) $ok;
+}
+
+/** Due date of instalment $n (1 = the first). Months keep the first one's day (31 Jan → 28 Feb → 31 Mar). */
+function loan_due_date(string $first, string $every, int $n): string
+{
+    $n--;
+    if ($every !== 'month') return date('Y-m-d', strtotime($first . ' +' . ($every === 'day' ? $n : $n * 7) . ' days'));
+    [$y, $m, $d] = array_map('intval', explode('-', $first));
+    $m += $n; $y += intdiv($m - 1, 12); $m = ($m - 1) % 12 + 1;
+    return sprintf('%04d-%02d-%02d', $y, $m, min($d, (int) date('t', mktime(0, 0, 0, $m, 1, $y))));
+}
+
+/** Instalments due from the first one up to $day, that day included. */
+function loan_due_count(string $first, string $every, string $day): int
+{
+    if ($day < $first) return 0;
+    if ($every !== 'month') return intdiv((int) (new DateTime($first))->diff(new DateTime($day))->days, $every === 'day' ? 1 : 7) + 1;
+    $n = ((int) substr($day, 0, 4) - (int) substr($first, 0, 4)) * 12 + (int) substr($day, 5, 2) - (int) substr($first, 5, 2);
+    return $n + (loan_due_date($first, $every, $n + 1) <= $day ? 1 : 0);
+}
+
+/** Records a loan (money taken, or a supplier's bills to pay in instalments) with its repeating reminder. Returns the loan id. */
 function loan_save(array $d, int $uid): int
 {
+    $more = loan_details_ready();
+    $kind = $more && ($d['kind'] ?? '') === 'supplier' ? 'supplier' : 'money';
     $lender = mb_substr(trim((string) ($d['lender'] ?? '')), 0, 120);
+    $sup = null;
+    if ($kind === 'supplier') {
+        $sup = one("SELECT id, name FROM suppliers WHERE id = ?", [(int) ($d['supplier_id'] ?? 0)]);
+        if (!$sup) throw new RuntimeException('Choose the supplier.');
+        $lender = mb_substr($sup['name'], 0, 120);
+    }
     $amt = round((float) ($d['principal'] ?? 0), 2);
     $emi = round((float) ($d['emi_amount'] ?? 0), 2);
     $every = array_key_exists($d['emi_every'] ?? '', LOAN_EVERY) ? $d['emi_every'] : 'month';
     $first = (string) ($d['first_emi'] ?? '');
     $taken = (string) ($d['taken_on'] ?? '') ?: today();
-    $acc = (int) ($d['into_acc'] ?? 0);
+    $acc = $kind === 'supplier' ? 0 : (int) ($d['into_acc'] ?? 0);
+    $rate = max(0, min(100, round((float) ($d['interest_rate'] ?? 0), 2)));
+    $emis = max(0, min(5000, (int) ($d['emis'] ?? 0)));
+    $total = round((float) ($d['repay_total'] ?? 0), 2);   // to give back in all; 0 = not sent (older app)
     if ($lender === '') throw new RuntimeException('Who gave the loan? (bank, finance or person)');
-    if ($amt <= 0) throw new RuntimeException('Enter the loan amount.');
+    if ($amt <= 0) throw new RuntimeException($sup ? 'Enter the amount to pay in instalments.' : 'Enter the loan amount.');
     if ($emi < 0 || $emi > $amt * 2) throw new RuntimeException('The EMI does not look right.');
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $first) || !strtotime($first)) throw new RuntimeException('Choose the date of the first EMI.');
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $taken) || $taken > today()) throw new RuntimeException('The date the loan was taken does not look right.');
+    if ($first < $taken) throw new RuntimeException('The first instalment cannot be before the day the loan was taken.');
     if ($acc !== 0 && !one("SELECT id FROM bank_accounts WHERE id = ? AND active = 1", [$acc])) throw new RuntimeException('Choose where the money came: cash or a bank.');
-    $rate = max(0, min(100, round((float) ($d['interest_rate'] ?? 0), 2)));
-    $emis = max(0, min(1000, (int) ($d['emis'] ?? 0)));
+    if ($total > 0) {
+        if ($total < $amt) throw new RuntimeException('The total to give back is less than the amount taken.');
+        if ($emi <= 0 && $emis > 0) $emi = ceil($total / $emis);           // whole rupees; the last one is smaller
+        if ($emi <= 0) throw new RuntimeException('Enter how many instalments, or the amount of one.');
+        $emis = (int) ceil(round($total / $emi, 6));                       // as many as the total needs
+        if ($emis > 5000) throw new RuntimeException('That is too many instalments. Enter a bigger amount for one.');
+    }
     db()->beginTransaction();
     try {
-        $id = (int) insert('loans', ['lender' => $lender, 'principal' => $amt, 'interest_rate' => $rate, 'emi_amount' => $emi, 'emi_every' => $every, 'emis' => $emis,
-            'first_emi' => $first, 'taken_on' => $taken, 'into_acc' => $acc, 'note' => mb_substr(trim((string) ($d['note'] ?? '')), 0, 255) ?: null, 'created_by' => $uid]);
-        insert('money_transfers', ['entry_date' => $taken, 'from_acc' => null, 'to_acc' => $acc, 'amount' => $amt, 'note' => 'Loan from ' . $lender,
+        $row = ['lender' => $lender, 'principal' => $amt, 'interest_rate' => $rate, 'emi_amount' => $emi, 'emi_every' => $every, 'emis' => $emis,
+            'first_emi' => $first, 'taken_on' => $taken, 'into_acc' => $acc, 'note' => mb_substr(trim((string) ($d['note'] ?? '')), 0, 255) ?: null, 'created_by' => $uid];
+        if ($more) $row += ['kind' => $kind, 'supplier_id' => $sup['id'] ?? null, 'repay_total' => $total > 0 ? $total : null,
+            'phone' => mb_substr(trim((string) ($d['phone'] ?? '')), 0, 20) ?: null, 'ref_no' => mb_substr(trim((string) ($d['ref_no'] ?? '')), 0, 60) ?: null];
+        $id = (int) insert('loans', $row);
+        if ($kind === 'money') insert('money_transfers', ['entry_date' => $taken, 'from_acc' => null, 'to_acc' => $acc, 'amount' => $amt, 'note' => 'Loan from ' . $lender,
                                    'created_by' => $uid, 'loan_id' => $id]);
-        if ($emi > 0) {
-            $rid = (int) insert('task_reminders', ['kind' => 'payment', 'title' => 'EMI · ' . $lender, 'amount' => $emi, 'due_date' => $first,
-                                                    'remind_before' => $every === 'day' ? 0 : 1, 'repeat_every' => $every, 'note' => 'Loan ₹' . number_format($amt) . ($rate ? ' at ' . $rate . '%' : ''), 'created_by' => $uid]);
-            q("UPDATE loans SET reminder_id = ? WHERE id = ?", [$rid, $id]);
-        }
+        if ($emi > 0) loan_remind(one("SELECT * FROM loans WHERE id = ?", [$id]), $first, $total > 0 ? min($emi, $total) : $emi);
         db()->commit();
     } catch (Throwable $e) { db()->rollBack(); throw $e; }
     return $id;
 }
 
-/** Pays one EMI from cash / a bank (booked out of that account). */
-function loan_pay(int $id, int $acc, float $amount, int $uid, string $on = ''): void
+/** A repeating reminder for the instalments of a loan, from $due on. */
+function loan_remind(array $l, string $due, float $amount): void
 {
-    $l = one("SELECT * FROM loans WHERE id = ? AND active = 1", [$id]);
-    if (!$l) throw new RuntimeException('Loan not found.');
-    if ($amount <= 0) throw new RuntimeException('Enter the EMI amount.');
-    if ($acc !== 0 && !one("SELECT id FROM bank_accounts WHERE id = ? AND active = 1", [$acc])) throw new RuntimeException('Choose cash or a bank.');
-    $on = preg_match('/^\d{4}-\d{2}-\d{2}$/', $on) && $on <= today() ? $on : today();
-    $n = (int) scalar("SELECT COUNT(*) FROM money_transfers WHERE loan_id = ? AND to_acc IS NULL", [$id]) + 1;
-    insert('money_transfers', ['entry_date' => $on, 'from_acc' => $acc, 'to_acc' => null, 'amount' => round($amount, 2),
-                               'note' => 'EMI ' . $n . ($l['emis'] ? ' of ' . $l['emis'] : '') . ' · ' . $l['lender'], 'created_by' => $uid, 'loan_id' => $id]);
-    if ($l['emis'] && $n >= (int) $l['emis']) {   // the last EMI: the loan is over, its reminder stops
+    $sup = ($l['kind'] ?? 'money') === 'supplier';
+    $rid = (int) insert('task_reminders', ['kind' => 'payment', 'title' => mb_substr(($sup ? 'Instalment · ' : 'EMI · ') . $l['lender'], 0, 150), 'amount' => $amount, 'due_date' => $due,
+        'supplier_id' => $sup ? $l['supplier_id'] : null, 'remind_before' => $l['emi_every'] === 'day' ? 0 : 1, 'repeat_every' => $l['emi_every'],
+        'note' => ($sup ? 'Supplier bills ₹' : 'Loan ₹') . number_format((float) $l['principal']) . ((float) $l['interest_rate'] ? ' at ' . (float) $l['interest_rate'] . '%' : '')
+                . ((int) $l['emis'] ? ' · ' . (int) $l['emis'] . ' instalments' : ''), 'created_by' => $l['created_by']]);
+    q("UPDATE loans SET reminder_id = ?, active = 1 WHERE id = ?", [$rid, $l['id']]);
+}
+
+/** The payments made on a loan, oldest first: [id, date, amount, from]. */
+function loan_payments(array $l): array
+{
+    if (($l['kind'] ?? 'money') === 'supplier')
+        return array_map(fn($p) => ['id' => (int) $p['id'], 'date' => $p['paid_on'], 'amount' => (float) $p['amount'], 'from' => (string) $p['mode']],
+            all("SELECT id, paid_on, amount, mode FROM supplier_payments WHERE loan_id = ? ORDER BY paid_on, id", [$l['id']]));
+    $A = book_accounts(true);
+    return array_map(fn($p) => ['id' => (int) $p['id'], 'date' => $p['entry_date'], 'amount' => (float) $p['amount'], 'from' => $A[(int) $p['from_acc']]['name'] ?? ''],
+        all("SELECT id, entry_date, amount, from_acc FROM money_transfers WHERE loan_id = ? AND to_acc IS NULL ORDER BY entry_date, id", [$l['id']]));
+}
+
+/**
+ * Where a loan stands on $day, worked out from the money paid (so part payments and extra payments count): total, paid, left, done (whole
+ * instalments covered), next_due + next_amount, behind (amount overdue) + behind_n (instalments), ends (last due date).
+ */
+function loan_status(array $l, ?string $day = null): array
+{
+    $day ??= today();
+    $pay = loan_payments($l);
+    $paid = round(array_sum(array_column($pay, 'amount')), 2);
+    $emi = (float) $l['emi_amount']; $n = (int) $l['emis']; $first = $l['first_emi']; $every = $l['emi_every'];
+    $total = ($l['repay_total'] ?? null) !== null ? (float) $l['repay_total'] : ($n && $emi > 0 ? round($n * $emi, 2) : null);   // null = no fixed end
+    $left = $total === null ? null : max(0, round($total - $paid, 2));
+    $done = $emi > 0 ? (int) floor(($paid + 0.5) / $emi) : count($pay);
+    if ($total !== null && $left <= 0.5) $done = $n ?: $done;
+    $over = $total !== null && $left <= 0.5;
+    $r = ['payments' => $pay, 'paid' => $paid, 'total' => $total, 'left' => $left, 'done' => $n ? min($done, $n) : $done, 'over' => $over,
+          'next_due' => null, 'next_amount' => null, 'behind' => 0.0, 'behind_n' => 0, 'ends' => $n ? loan_due_date($first, $every, $n) : null];
+    if ($emi <= 0 || $over) return $r;
+    $r['next_due'] = loan_due_date($first, $every, $done + 1);
+    $r['next_amount'] = round(min(($done + 1) * $emi, $total ?? INF) - $paid, 2);   // what is still missing of that instalment
+    $due = loan_due_count($first, $every, date('Y-m-d', strtotime($day . ' -1 day')));   // overdue = due before today
+    if ($n) $due = min($due, $n);
+    $r['behind'] = max(0, round(min($due * $emi, $total ?? INF) - $paid, 2));
+    $r['behind_n'] = $r['behind'] > 0.5 ? max(1, $due - $done) : 0;
+    if ($r['behind'] <= 0.5) $r['behind'] = 0.0;
+    return $r;
+}
+
+/** After a payment: the loan ends when all is paid (its reminder goes), else its reminder moves to the next instalment. */
+function loan_refresh(int $id): void
+{
+    $l = one("SELECT * FROM loans WHERE id = ?", [$id]);
+    if (!$l || !$l['active']) return;
+    $s = loan_status($l);
+    if ($s['over']) {
         q("UPDATE loans SET active = 0 WHERE id = ?", [$id]);
         if ($l['reminder_id']) q("DELETE FROM task_reminders WHERE id = ?", [(int) $l['reminder_id']]);
+    } elseif ($l['reminder_id'] && $s['next_due']) {
+        q("UPDATE task_reminders SET due_date = ?, amount = ?, status = 'open' WHERE id = ?", [$s['next_due'], $s['next_amount'], (int) $l['reminder_id']]);
     }
 }
 
-/** Loans with what is paid so far. */
+/** The payment mode that books a supplier payment on this account (0 cash, a bank; -1 = Bank / UPI when the shop has no bank account). */
+function loan_supplier_mode(int $acc): string
+{
+    if ($acc === 0) return 'Cash';
+    $A = book_accounts();
+    if (isset($A[$acc])) foreach (array_unique(array_merge(['Bank Transfer', 'UPI', 'Card'], $A[$acc]['modes'])) as $m) if (book_mode_account($m, $A) === $acc) return $m;
+    throw new RuntimeException(isset($A[$acc]) ? 'Payments to suppliers do not go through ' . $A[$acc]['name'] . '. Choose cash or another bank.' : 'Choose cash or a bank.');
+}
+
+/** Pays one instalment (or any amount) from cash / a bank. For a supplier's bills it is a payment to the supplier. */
+function loan_pay(int $id, int $acc, float $amount, int $uid, string $on = '', string $note = ''): void
+{
+    $own = !db()->inTransaction();
+    if ($own) db()->beginTransaction();
+    try {
+        $l = one("SELECT * FROM loans WHERE id = ? AND active = 1 FOR UPDATE", [$id]);
+        if (!$l) throw new RuntimeException('Loan not found.');
+        if ($amount <= 0) throw new RuntimeException('Enter the EMI amount.');
+        $s = loan_status($l);
+        if ($s['left'] !== null && ($l['repay_total'] ?? null) !== null && $amount > $s['left'] + 0.5) throw new RuntimeException('Only ₹' . number_format($s['left'], 2) . ' is left to pay.');
+        $on = preg_match('/^\d{4}-\d{2}-\d{2}$/', $on) && $on <= today() ? $on : today();
+        $n = count($s['payments']) + 1;
+        $note = mb_substr(trim($note), 0, 100);
+        $supplier = ($l['kind'] ?? 'money') === 'supplier';
+        $text = mb_substr(($supplier ? 'Instalment ' : 'EMI ') . $n . ($l['emis'] ? ' of ' . $l['emis'] : '') . ($supplier ? '' : ' · ' . $l['lender']) . ($note !== '' ? ' · ' . $note : ''), 0, 255);
+        if ($supplier) {
+            insert('supplier_payments', ['supplier_id' => $l['supplier_id'], 'purchase_id' => null, 'amount' => round($amount, 2), 'mode' => loan_supplier_mode($acc),
+                                         'paid_on' => $on, 'note' => $text, 'created_by' => $uid, 'loan_id' => $id]);
+        } else {
+            if ($acc !== 0 && !one("SELECT id FROM bank_accounts WHERE id = ? AND active = 1", [$acc])) throw new RuntimeException('Choose cash or a bank.');
+            insert('money_transfers', ['entry_date' => $on, 'from_acc' => $acc, 'to_acc' => null, 'amount' => round($amount, 2), 'note' => $text, 'created_by' => $uid, 'loan_id' => $id]);
+        }
+        loan_refresh($id);
+        if ($own) db()->commit();
+    } catch (Throwable $e) { if ($own) db()->rollBack(); throw $e; }
+}
+
+/** Ends a loan by hand: nothing more to pay (settled / let off), its payments stay. One entered by mistake (nothing paid yet) is removed with its money entry. */
+function loan_close(int $id, bool $remove): void
+{
+    $l = one("SELECT * FROM loans WHERE id = ?", [$id]);
+    if (!$l) throw new RuntimeException('Loan not found.');
+    if ($remove && loan_payments($l)) throw new RuntimeException('Instalments are already paid on this loan. Close it instead.');
+    if (!$remove && !loan_details_ready()) throw new RuntimeException('Needs the database update (V066).');
+    db()->beginTransaction();
+    try {
+        if ($l['reminder_id']) q("DELETE FROM task_reminders WHERE id = ?", [(int) $l['reminder_id']]);
+        if ($remove) { q("DELETE FROM money_transfers WHERE loan_id = ?", [$id]); q("DELETE FROM loans WHERE id = ?", [$id]); }
+        else q("UPDATE loans SET active = 0, settled = 1 WHERE id = ?", [$id]);
+        db()->commit();
+    } catch (Throwable $e) { db()->rollBack(); throw $e; }
+}
+
+/** Loans with where each stands (loan_status); $all: the finished ones too. */
 function loans_list(bool $all = false): array
 {
-    $rows = all("SELECT l.*, COALESCE(SUM(CASE WHEN t.to_acc IS NULL THEN t.amount END), 0) paid, COUNT(CASE WHEN t.to_acc IS NULL THEN 1 END) emis_paid
-                 FROM loans l LEFT JOIN money_transfers t ON t.loan_id = l.id" . ($all ? '' : ' WHERE l.active = 1') . " GROUP BY l.id ORDER BY l.active DESC, l.taken_on DESC");
-    $r = $rows ? all("SELECT id, due_date FROM task_reminders WHERE id IN (" . implode(',', array_map(fn($x) => (int) $x['reminder_id'], $rows)) . ")") : [];
-    $due = array_column($r, 'due_date', 'id');
-    return array_map(fn($l) => ['id' => (int) $l['id'], 'lender' => $l['lender'], 'principal' => (float) $l['principal'], 'rate' => (float) $l['interest_rate'],
-        'emi' => (float) $l['emi_amount'], 'every' => $l['emi_every'], 'emis' => (int) $l['emis'], 'emis_paid' => (int) $l['emis_paid'], 'paid' => (float) $l['paid'],
-        'taken_on' => $l['taken_on'], 'next_due' => $due[(int) $l['reminder_id']] ?? null, 'into_acc' => (int) $l['into_acc'], 'active' => (bool) $l['active'],
-        'left' => $l['emis'] ? max(0, (int) $l['emis'] - (int) $l['emis_paid']) * (float) $l['emi_amount'] : null], $rows);
+    // a finished loan whose payment was deleted or changed since: open again, reminded again
+    if (loan_details_ready()) foreach (all("SELECT * FROM loans WHERE active = 0 AND settled = 0 AND repay_total IS NOT NULL") as $l) {
+        $s = loan_status($l);
+        if (!$s['over'] && $s['next_due']) loan_remind($l, $s['next_due'], $s['next_amount']);
+    }
+    $acc = array_map(fn($a) => $a['name'], book_accounts(true));
+    return array_map(function ($l) use ($acc) {
+        $s = loan_status($l);
+        return ['id' => (int) $l['id'], 'kind' => $l['kind'] ?? 'money', 'supplier_id' => (int) ($l['supplier_id'] ?? 0) ?: null, 'lender' => $l['lender'],
+            'phone' => (string) ($l['phone'] ?? ''), 'ref_no' => (string) ($l['ref_no'] ?? ''), 'note' => (string) $l['note'],
+            'principal' => (float) $l['principal'], 'rate' => (float) $l['interest_rate'], 'interest' => $s['total'] === null ? null : max(0, round($s['total'] - (float) $l['principal'], 2)),
+            'emi' => (float) $l['emi_amount'], 'every' => $l['emi_every'], 'emis' => (int) $l['emis'], 'emis_paid' => $s['done'], 'first_emi' => $l['first_emi'],
+            'taken_on' => $l['taken_on'], 'into_acc' => (int) $l['into_acc'], 'into' => $acc[(int) $l['into_acc']] ?? '', 'active' => (bool) $l['active'], 'settled' => !empty($l['settled']),
+            'paid' => $s['paid'], 'total' => $s['total'], 'left' => $s['left'], 'next_due' => $l['active'] ? $s['next_due'] : null, 'next_amount' => $s['next_amount'],
+            'behind' => $l['active'] ? $s['behind'] : 0, 'behind_n' => $l['active'] ? $s['behind_n'] : 0, 'ends' => $s['ends'], 'payments' => array_slice(array_reverse($s['payments']), 0, 100)];
+    }, all("SELECT * FROM loans" . ($all ? '' : ' WHERE active = 1') . " ORDER BY active DESC, taken_on DESC, id DESC LIMIT 200"));
 }

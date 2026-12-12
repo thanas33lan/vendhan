@@ -71,6 +71,41 @@ test('loan: money in, a repeating EMI reminder; EMIs out; the last one ends it',
     ok(!loans_list(), 'loan over'); ok(!one("SELECT id FROM task_reminders WHERE id = ?", [(int) $r['id']]), 'reminder stops');
     eq(scalar("SELECT note FROM money_transfers WHERE loan_id = ? ORDER BY id DESC LIMIT 1", [$id]), 'EMI 3 of 3 · Muthoot Finance');
 });
+test('loan without interest, every week for 12 months: instalments, next due, overdue, the reminder follows, the last one is smaller', function () use ($t) {
+    $first = date('Y-m-d', strtotime('-15 days'));   // three were due before today (day -15, -8, -1)
+    $id = loan_save(['lender' => 'KUMAR', 'principal' => 100000, 'repay_total' => 100000, 'emis' => 52, 'emi_every' => 'week', 'first_emi' => $first, 'taken_on' => date('Y-m-d', strtotime('-20 days')), 'phone' => '98', 'ref_no' => 'K1'], 1);
+    $l = loans_list()[0]; eq([$l['emi'], $l['emis'], $l['interest'], $l['left'], $l['phone'], $l['ref_no']], [1924.0, 52, 0.0, 100000.0, '98', 'K1']);
+    eq([$l['behind'], $l['behind_n'], $l['next_due'], $l['ends']], [5772.0, 3, $first, date('Y-m-d', strtotime("$first +357 days"))]);
+    loan_pay($id, 0, 1924, 1); loan_pay($id, 0, 1000, 1);   // one whole, then a part
+    $l = loans_list()[0]; eq([$l['emis_paid'], $l['next_due'], $l['next_amount'], $l['behind'], $l['behind_n']], [1, date('Y-m-d', strtotime("$first +7 days")), 924.0, 2848.0, 2]);
+    $r = one("SELECT r.* FROM task_reminders r JOIN loans l ON l.reminder_id = r.id WHERE l.id = ?", [$id]); eq([$r['due_date'], $r['amount']], [$l['next_due'], 924.0], 'reminder');
+    throws(fn() => loan_pay($id, 0, 97077, 1), 'is left to pay');
+    loan_pay($id, 0, 97076, 1);
+    ok(!loans_list(), 'all paid: over'); ok(!one("SELECT id FROM task_reminders WHERE id = ?", [$r['id']]), 'reminder gone');
+    $l = array_values(array_filter(loans_list(true), fn($x) => $x['id'] === $id))[0]; eq([$l['active'], $l['left'], $l['emis_paid']], [false, 0.0, 52]);
+    q("DELETE FROM money_transfers WHERE loan_id = ? AND amount = 97076", [$id]);   // the last payment was a mistake and is deleted
+    $l = loans_list()[0]; eq([$l['id'], $l['left']], [$id, 97076.0], 'open again'); ok(one("SELECT r.id FROM task_reminders r JOIN loans l ON l.reminder_id = r.id WHERE l.id = ? AND r.due_date = ?", [$id, $l['next_due']]), 'reminded again');
+    loan_pay($id, 0, 97076, 1);
+    throws(fn() => loan_save(['lender' => 'X', 'principal' => 100, 'repay_total' => 90, 'emis' => 2, 'first_emi' => $t], 1), 'less than the amount');
+});
+test('supplier bills in instalments: no money comes in; each instalment is a payment to the supplier', function () use ($t, $bank) {
+    $sup = insert('suppliers', ['name' => 'GANESH AGENCY', 'opening_balance' => 12000]);
+    $cash = cash_book($t)['closing']; $owe = supplier_balance($sup); $b0 = book_rows($bank, $t, $t)['closing'];
+    throws(fn() => loan_save(['kind' => 'supplier', 'principal' => 12000, 'repay_total' => 12000, 'emis' => 12, 'first_emi' => $t], 1), 'Choose the supplier');
+    $id = loan_save(['kind' => 'supplier', 'supplier_id' => $sup, 'principal' => 12000, 'repay_total' => 12000, 'emis' => 12, 'emi_every' => 'month', 'first_emi' => $t], 1);
+    eq([cash_book($t)['closing'], supplier_balance($sup)], [$cash, $owe], 'taking it moves nothing');
+    loan_pay($id, 0, 1000, 1); loan_pay($id, $bank, 1000, 1);
+    eq([cash_book($t)['closing'], book_rows($bank, $t, $t)['closing'], supplier_balance($sup)], [$cash - 1000, $b0 - 1000, $owe - 2000], 'cash, bank, what we owe');
+    $l = loans_list()[0]; eq([$l['kind'], $l['lender'], $l['paid'], $l['left'], $l['emis_paid']], ['supplier', 'GANESH AGENCY', 2000.0, 10000.0, 2]);
+    throws(fn() => loan_close($id, true), 'already paid');
+    loan_close($id, false); ok(!loans_list(), 'closed'); eq(supplier_balance($sup), $owe - 2000, 'its payments stay');
+    $m = loan_save(['lender' => 'MISTAKE', 'principal' => 500, 'emi_amount' => 500, 'emis' => 1, 'first_emi' => $t], 1);
+    loan_close($m, true); eq(cash_book($t)['closing'], $cash - 1000, 'removed with its money entry');
+});
+test('due dates: month ends, how many are due', function () {
+    eq([loan_due_date('2026-01-31', 'month', 2), loan_due_date('2026-01-31', 'month', 3), loan_due_date('2026-11-15', 'month', 3)], ['2026-02-28', '2026-03-31', '2027-01-15']);
+    eq([loan_due_count('2026-01-31', 'month', '2026-02-27'), loan_due_count('2026-01-31', 'month', '2026-02-28'), loan_due_count('2026-01-01', 'week', '2026-01-15'), loan_due_count('2026-01-02', 'day', '2026-01-01')], [1, 2, 3, 0]);
+});
 test('daily repeat: allowed after V059, next date +1 day', function () {
     ok(task_daily_ready()); eq(task_reminder_next('2026-12-30', 'day') >= '2026-12-31', true);
 });

@@ -85,7 +85,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     elseif ($ready) {
         $f = $_FILES['photo'] ?? null;
         $small = ($f && ($f['error'] ?? 1) === UPLOAD_ERR_OK && is_uploaded_file($f['tmp_name']) && filesize($f['tmp_name']) <= 15 * 1048576)
-            ? review_logo_thumb((string) file_get_contents($f['tmp_name']), 256) : null;
+            ? review_logo_thumb((string) file_get_contents($f['tmp_name']), 256, true) : null;
         if ($small === null) flash('Choose a photo (JPG, PNG or WebP, up to 15 MB).', 'danger');
         else { q("UPDATE users SET photo = ? WHERE id = ?", [$small, $U['id']]); flash('Photo saved — it replaced the old one.'); }
     }
@@ -96,6 +96,7 @@ $me = one("SELECT name FROM users WHERE id = ?", [$U['id']]);
 $P = profile_get((int) $U['id']);
 $pr = profile_ready();
 ?>
+<script src="<?= url('assets/js/photo_crop.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/photo_crop.js') ?>"></script>
 <div class="row justify-content-center g-3"><div class="col-md-5 col-lg-4">
   <div class="card h-100"><div class="card-body text-center p-4">
     <?php if (!$ready): ?><div class="alert alert-warning text-start">Photos need the database update (V056).</div><?php endif; ?>
@@ -105,11 +106,11 @@ $pr = profile_ready();
     <?php if ($pr && $P['id_no']): ?><div class="mb-3"><span class="badge bg-primary fs-6">ID <?= e($P['id_no']) ?></span><?php if ($P['blood_group']): ?> <span class="badge bg-danger fs-6">🩸 <?= e($P['blood_group']) ?></span><?php endif; ?></div><?php endif; ?>
     <?php if ($ready): ?>
     <form method="post" enctype="multipart/form-data" class="d-inline"><?= csrf_field() ?><input type="hidden" name="action" value="upload">
-      <label class="btn btn-primary"><i class="bi bi-camera"></i> <?= $photo ? 'Change photo' : 'Add a photo' ?><input type="file" name="photo" accept="image/*" hidden onchange="this.form.submit()"></label></form>
+      <label class="btn btn-primary"><i class="bi bi-camera"></i> <?= $photo ? 'Change photo' : 'Add a photo' ?><input type="file" name="photo" accept="image/*" hidden data-square></label></form>
     <?php if ($photo): ?><form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="action" value="remove"><button class="btn btn-outline-secondary" onclick="return confirm('Remove your photo?')"><i class="bi bi-trash"></i> Remove</button></form><?php endif; ?>
     <?php endif; ?>
     <?php if ($pr): ?><div class="mt-3"><a class="btn btn-outline-primary" href="<?= e(url('admin/profile.php')) ?>?card=1" target="_blank" rel="noopener"><i class="bi bi-person-badge"></i> ID card · print</a></div><?php endif; ?>
-    <p class="small text-muted mt-3 mb-0">A new photo replaces the old one. It is made small and nothing else of the picture is kept. It shows on the Billora app's lock screen, here at the top, on your ID card and on your reviews.</p>
+    <p class="small text-muted mt-3 mb-0">You crop the photo to a square before it is saved. A new photo replaces the old one. It is made small and nothing else of the picture is kept. It shows on the Billora app's lock screen, here at the top, on your ID card and on your reviews.</p>
   </div></div>
 </div>
 <div class="col-md-7 col-lg-5">

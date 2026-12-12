@@ -366,7 +366,7 @@ function mobile_settings_action(string $a, array $U): void
         $id = (int) in('id');
         if (in('remove')) q("UPDATE users SET photo = NULL WHERE id = ?", [$id]);
         else {
-            $small = review_logo_thumb(mobile_settings_image_bytes((string) in('photo'), 15 * 1048576), 256);
+            $small = review_logo_thumb(mobile_settings_image_bytes((string) in('photo'), 15 * 1048576), 256, true);
             if ($small === null) fail('Choose a photo (JPG, PNG or WebP).');
             q("UPDATE users SET photo = ? WHERE id = ?", [$small, $id]);
         }

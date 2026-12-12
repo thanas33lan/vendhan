@@ -244,7 +244,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         else {
             $f = $_FILES['photo'] ?? null;
             $small = ($f && ($f['error'] ?? 1) === UPLOAD_ERR_OK && is_uploaded_file($f['tmp_name']) && filesize($f['tmp_name']) <= 15 * 1048576)
-                ? review_logo_thumb((string) file_get_contents($f['tmp_name']), 256) : null;
+                ? review_logo_thumb((string) file_get_contents($f['tmp_name']), 256, true) : null;
             if ($small === null) flash('Choose a photo (JPG, PNG or WebP).', 'danger');
             else { q("UPDATE users SET photo = ? WHERE id = ?", [$small, $id]); flash('Photo saved — it shows on the app\'s lock screen and on this login\'s reviews.'); }
         }
@@ -685,7 +685,7 @@ $roleName = array_column($roles, 'name', 'slug');
               <form method="post" enctype="multipart/form-data" class="d-inline-block align-middle me-1 m-0"><?= csrf_field() ?><input type="hidden" name="action" value="user_photo"><input type="hidden" name="id" value="<?= $u['id'] ?>">
                 <label class="user-pic" title="<?= !empty($u['photo']) ? 'Change the photo' : 'Add a photo' ?>">
                   <?php if (!empty($u['photo'])): ?><img src="<?= e(url('admin/settings/user_photo.php')) ?>?id=<?= $u['id'] ?>&v=<?= substr(md5((string) $u['photo']), 0, 8) ?>" alt=""><?php else: ?><span><?= e(mb_strtoupper(mb_substr(trim((string) $u['name']) ?: '?', 0, 1))) ?></span><i class="bi bi-camera-fill"></i><?php endif; ?>
-                  <input type="file" name="photo" accept="image/*" hidden onchange="this.form.submit()"></label></form><?php endif; ?>
+                  <input type="file" name="photo" accept="image/*" hidden data-square></label></form><?php endif; ?>
               <?= e($u['name']) ?>
               <?php if (users_photo_ready() && !empty($u['photo'])): ?><form method="post" class="d-inline m-0"><?= csrf_field() ?><input type="hidden" name="action" value="user_photo_del"><input type="hidden" name="id" value="<?= $u['id'] ?>"><button class="btn btn-link btn-sm p-0 ms-1 text-muted small" title="Remove the photo" onclick="return confirm('Remove this photo?')"><i class="bi bi-x-circle"></i></button></form><?php endif; ?>
             </td><td><?= e($u['username']) ?>
@@ -846,4 +846,5 @@ document.addEventListener('DOMContentLoaded', () => {
   }));
 });
 </script>
+<script src="<?= url('assets/js/photo_crop.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/photo_crop.js') ?>"></script>
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>
