@@ -246,13 +246,13 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
     <?php endif; ?>
 
     <h6 class="mt-4 mb-2">Items</h6>
-    <div class="small text-muted mb-2">Rate is per unit <strong>before discount and GST</strong>; Disc is a <strong>%</strong> of qty × rate, or <strong>₹</strong> off the line (switch beside the box). Each line must be matched to a stock item, or set to create a new item.</div>
+    <div class="small text-muted mb-2">Rate is per unit <strong>with GST</strong>, before the discount; the small box under it is the rate before GST, as many bills print it — type in either one. Disc is a <strong>%</strong> of qty × rate, or <strong>₹</strong> off the line (switch beside the box). Each line must be matched to a stock item, or set to create a new item.</div>
     <div class="table-responsive">
     <table class="table table-sm line-table" id="lines">
       <thead><tr>
         <th style="min-width:230px">Stock item</th><th style="min-width:120px">Part No.</th><th style="min-width:180px">Description</th>
-        <th style="width:70px">Qty</th><th style="width:90px">Rate</th><th style="width:125px">Disc</th><th style="width:65px">GST%</th>
-        <th style="width:85px">Sell ₹</th><th style="width:85px">MRP ₹</th><th class="num">Amount</th><th class="no-sort text-nowrap">Action</th>
+        <th style="width:70px">Qty</th><th style="width:105px">Rate <small class="text-muted">with GST</small></th><th style="width:125px">Disc</th><th style="width:65px">GST%</th>
+        <th style="width:95px">Sell ₹ <small class="text-muted">with GST</small></th><th style="width:85px">MRP ₹</th><th class="num">Amount <small class="text-muted">with GST</small></th><th class="no-sort text-nowrap">Action</th>
       </tr></thead>
       <tbody>
       <?php
@@ -290,7 +290,7 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
             <input type="hidden" class="sn" name="serials[]" value="<?= e($l['serials'] ?? '') ?>"><div class="sn-host"></div>
             <input type="hidden" class="hsn-flag" name="has_sn[]" value="<?= e($l['has_sn'] ?? (($l['serials'] ?? '') !== '' ? '1' : '')) ?>"><label class="sn-ask small d-none"><input type="checkbox" class="form-check-input me-1">This product has serial numbers <span class="text-muted">(asked on every bill / purchase)</span></label></td>
           <td><input class="form-control form-control-sm qty num <?= $l['qty'] <= 0 ? 'field-missing' : ($l['flags'] ? 'field-check' : '') ?>" name="qty[]" value="<?= e(rtrim(rtrim(number_format((float) $l['qty'], 2, '.', ''), '0'), '.')) ?>"></td>
-          <td><input class="form-control form-control-sm rate num <?= $l['flags'] ? 'field-check' : '' ?>" name="rate[]" value="<?= e(number_format((float) ($l['grate'] ?? $l['rate']), 2, '.', '')) ?>"></td>
+          <td><input class="form-control form-control-sm rate num <?= $l['flags'] ? 'field-check' : '' ?>" name="rate[]" value="<?= e(round((float) ($l['grate'] ?? $l['rate']), 4)) ?>"></td>
           <td><div class="input-group input-group-sm flex-nowrap disc-g"><input class="form-control form-control-sm disc num" name="disc[]" value="<?= ($l['disc'] ?? 0) > 0 ? e(rtrim(rtrim(number_format((float) $l['disc'], 2, '.', ''), '0'), '.')) : '' ?>" placeholder="0" inputmode="decimal">
             <select class="form-select form-select-sm dtype" name="disc_type[]" title="% of qty × rate, or ₹ off the line" style="max-width:52px;padding-right:1.2rem"><option value="pct"<?= ($l['disc_type'] ?? 'pct') === 'pct' ? ' selected' : '' ?>>%</option><option value="amt"<?= ($l['disc_type'] ?? 'pct') === 'amt' ? ' selected' : '' ?>>₹</option></select></div></td>
           <td><input class="form-control form-control-sm gst num <?= in_array('GST % missing', $l['flags'], true) ? 'field-missing' : '' ?>" name="gst[]" value="<?= e((float) $l['gst']) ?>"></td>
@@ -321,7 +321,7 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
         <table class="table table-sm" id="totals">
           <colgroup><col><col style="width:28%"><col style="width:36%"></colgroup>
           <thead><tr><th></th><th class="num">Calculated</th><th class="num">On the bill</th></tr></thead>
-          <tr><td>Lines (after their discounts)</td><td class="num" id="linesSum">0.00</td><td></td></tr>
+          <tr><td>Lines before GST (after their discounts)</td><td class="num" id="linesSum">0.00</td><td></td></tr>
           <tr><td>Bill discount</td><td colspan="2"><div class="input-group input-group-sm flex-nowrap">
             <input class="form-control form-control-sm num" name="bill_disc" id="billDisc" value="<?= ($f['bill_disc'] ?? 0) > 0 ? e(rtrim(rtrim(number_format((float) $f['bill_disc'], 2, '.', ''), '0'), '.')) : '' ?>" placeholder="0" inputmode="decimal">
             <select class="form-select form-select-sm" name="bill_disc_type" id="billDiscType" style="max-width:70px"><option value="pct"<?= ($f['bill_disc_type'] ?? 'pct') === 'pct' ? ' selected' : '' ?>>%</option><option value="amt"<?= ($f['bill_disc_type'] ?? 'pct') === 'amt' ? ' selected' : '' ?>>₹</option></select>
@@ -416,13 +416,14 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
     if (o && /^\d+$/.test(o.value) && o.dataset.pp !== undefined) {
       const rate = Math.round(netRate(tr) * 100) / 100, gst = val(tr.querySelector('.gst'));
       const last = +o.dataset.pp || 0, mrp = +o.dataset.mrp || 0, sale = +o.dataset.sale || 0;
+      const gf = 1 + gst / 100;
       if (rate > 0 && last > 0) {
         const ch = (rate - last) / last * 100;
-        if (Math.abs(ch) >= 10) w.push('Price ' + (ch > 0 ? 'up' : 'down') + ' ' + Math.round(Math.abs(ch)) + '%: last cost ₹' + money(last) + ' → now ₹' + money(rate));
+        if (Math.abs(ch) >= 10) w.push('Price ' + (ch > 0 ? 'up' : 'down') + ' ' + Math.round(Math.abs(ch)) + '%: last cost ₹' + money(last * gf) + ' → now ₹' + money(rate * gf) + ' (with GST)');
       }
       const cost = rate * (1 + gst / 100);
       if (rate > 0 && mrp > 0 && cost >= mrp * 0.95) w.push('Cost with GST ₹' + money(cost) + ' is ' + (cost > mrp ? 'above' : 'close to') + ' the MRP ₹' + money(mrp) + ' — check the selling price');
-      else if (rate > 0 && sale > 0 && rate >= sale) w.push('Cost ₹' + money(rate) + ' is ' + (rate > sale ? 'above' : 'equal to') + ' your selling price ₹' + money(sale) + ' (both before GST)');
+      else if (rate > 0 && sale > 0 && rate >= sale) w.push('Cost ₹' + money(cost) + ' is ' + (rate > sale ? 'above' : 'equal to') + ' your selling price ₹' + money(sale * gf) + ' (both with GST)');
       const bh = tr.querySelector('.hsn').value.replace(/\D/g, ''), ih = (o.dataset.hsn || '').replace(/\D/g, '');
       if (bh && ih && !bh.startsWith(ih) && !ih.startsWith(bh)) w.push('HSN on the bill ' + bh + ', product has ' + ih + ' — saving will change the product\'s HSN to ' + bh);
       else if (!bh && ih && ![4, 6, 8].includes(ih.length)) w.push('The product\'s HSN ' + ih + ' looks wrong (' + ih.length + ' digits) — please check it');
@@ -430,7 +431,8 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
     box.innerHTML = w.map(x => '<div><i class="bi bi-exclamation-triangle"></i> ' + esc(x) + '</div>').join('');
   }
   function wire(tr) {
-    const sel = tr.querySelector('.match');
+    const sel = tr.querySelector('.match'), gstBox = tr.querySelector('.gst');
+    tr._gp = [gstPrice(tr.querySelector('.rate'), gstBox, { both: true }), gstPrice(tr.querySelector('.sell'), gstBox)];   // shown and typed with GST, posted before GST
     sel.addEventListener('change', () => {
       sel.classList.toggle('field-missing', sel.value === '');
       tr.classList.toggle('unmatched', sel.value === '');
@@ -452,6 +454,7 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
       if (!tr.querySelector('.hsn').value) tr.querySelector('.hsn').value = r.hsn_code || '';
       if (!val(tr.querySelector('.sell'))) tr.querySelector('.sell').value = parseFloat(r.sale_price) || 0;
       if (!val(tr.querySelector('.mrp'))) tr.querySelector('.mrp').value = parseFloat(r.mrp) || 0;
+      calc();
     }, { quickAdd: false });   // this screen has its own "new item" choice
     tr.querySelector('.del').addEventListener('click', () => { tr.remove(); calc(); });
   }
@@ -463,7 +466,7 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
 
   function calc() {
     let sub = 0, gst = 0;
-    tbody.querySelectorAll('tr').forEach(tr => { const amt = lineAmt(tr); tr.querySelector('.amt').textContent = money(amt); sub += amt; });
+    tbody.querySelectorAll('tr').forEach(tr => { const amt = lineAmt(tr); tr._gp.forEach(show => show()); tr.querySelector('.amt').textContent = money(amt * (1 + val(tr.querySelector('.gst')) / 100)); sub += amt; });
     // the bill's discount: a % of the lines, or ₹ — taken off before the taxable subtotal, GST on what is left
     const bd = Math.max(0, val(document.getElementById('billDisc'))), lines = Math.round(sub * 100) / 100;
     const off = Math.round(Math.min(lines, document.getElementById('billDiscType').value === 'amt' ? bd : lines * Math.min(bd, 100) / 100) * 100) / 100;

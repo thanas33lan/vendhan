@@ -1504,3 +1504,7 @@ select.nav-lang { padding:.22rem 1.4rem .22rem .6rem; font-size:.78rem; font-wei
 .ts-wrapper.nav-lang .ts-dropdown { font-size:.85rem; min-width:220px; }
 /* a menu opened inside a table's sticky column lies over the table's heading */
 td:has(.dropdown-menu.show){z-index:60!important}
+
+/* purchase lines: price with GST, the before-GST price small under it (gstPrice() in app.js) */
+.gst-ex { display:block; margin:3px 0 0; font-size:.68rem; line-height:1.2; color:var(--bs-secondary-color,#6c757d); white-space:nowrap; } .gst-ex[hidden] { display:none; }
+.gst-ex .form-control { height:22px; min-height:0; padding:0 .35rem; font-size:.72rem; }

@@ -36,9 +36,9 @@ $billIsPdf = $billPhoto && bill_pdf_path($billPhoto['image_file']);
 $billMaxMb = round(bill_effective_max_bytes() / 1048576, 1);
 ?>
 <?= delreq_banner('purchase', $id) ?>
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
   <h4 class="mb-0">Purchase <?= e($p['bill_no'] ?: '#' . $p['id']) ?> <span class="text-muted fs-6">· <?= e($p['sup']) ?></span></h4>
-  <div class="d-flex gap-2">
+  <div class="d-flex flex-wrap gap-2">
     <?php if ($billPhotoId): ?><a href="<?= url('admin/purchases/bill_image.php?' . ($billIsPdf ? 'pdf=1&' : '') . 'id=' . $billPhotoId) ?>" target="_blank" rel="noopener" class="btn btn-outline-secondary"><i class="bi bi-<?= $billIsPdf ? 'file-earmark-pdf' : 'image' ?>"></i> Bill <?= $billIsPdf ? 'PDF' : 'photo' ?></a><?php endif; ?>
     <?php if ($canBill): ?>
     <form method="post" enctype="multipart/form-data" class="d-inline" id="billAttachForm">
@@ -91,24 +91,26 @@ if ($pc): $unseen = count(array_filter($pc, fn($c) => !$c['seen_at'])); ?>
       <strong>Paid:</strong> <?= inr($p['paid_amount']) ?> · <strong>Due:</strong> <span class="<?= $pdue > 0.5 ? 'text-danger' : '' ?>"><?= inr($pdue) ?></span>
     </div>
   </div>
+  <div class="table-responsive">
   <table class="table table-sm" data-no-pager data-no-sort>
-    <thead><tr><th><?= biz('code') ?></th><th>Description</th><?php if ($hasExp): ?><th>Batch</th><th>Expiry</th><?php endif; ?><th class="num">Qty</th><th class="num">Rate</th><th class="num">GST%</th><th class="num">Amount</th></tr></thead>
+    <thead><tr><th><?= biz('code') ?></th><th>Description</th><?php if ($hasExp): ?><th>Batch</th><th>Expiry</th><?php endif; ?><th class="num">Qty</th><th class="num">Rate <small class="text-muted">with GST</small></th><th class="num">GST%</th><th class="num">Amount <small class="text-muted">with GST</small></th></tr></thead>
     <tbody>
     <?php foreach ($items as $it): ?>
       <tr><td><?= e($it['part_number']) ?></td><td><?= e($it['description']) ?><?php if (($sn = serials_note($it['serials'] ?? null)) !== ''): ?><br><small class="text-muted"><i class="bi bi-upc-scan"></i> <?= e($sn) ?></small><?php endif; ?></td>
       <?php if ($hasExp): $ex = $it['expiry_date']; ?><td class="small"><?= e($it['batch_no']) ?></td>
         <td class="small <?= $ex && $ex < today() ? 'text-danger fw-semibold' : ($ex && $ex <= date('Y-m-d', strtotime('+30 days')) ? 'text-warning' : '') ?>"><?= $ex ? date('d-M-Y', strtotime($ex)) : '' ?></td><?php endif; ?>
-      <td class="num"><?= qty_fmt($it['qty']) ?><?= (float) $it['free_qty'] > 0 ? '<br><span class="small text-success">+' . qty_fmt($it['free_qty']) . ' free</span>' : '' ?></td><td class="num"><?= money($it['rate']) ?></td>
-      <td class="num"><?= rtrim(rtrim($it['gst_rate'], '0'), '.') ?></td><td class="num"><?= money($it['amount']) ?></td></tr>
+      <td class="num"><?= qty_fmt($it['qty']) ?><?= (float) $it['free_qty'] > 0 ? '<br><span class="small text-success">+' . qty_fmt($it['free_qty']) . ' free</span>' : '' ?></td><td class="num"><?= money(with_gst($it['rate'], $it['gst_rate'])) ?><?php if ((float) $it['gst_rate'] > 0): ?><br><small class="text-muted"><?= money($it['rate']) ?> <span>before GST</span></small><?php endif; ?></td>
+      <td class="num"><?= rtrim(rtrim($it['gst_rate'], '0'), '.') ?></td><td class="num"><?= money(with_gst($it['amount'], $it['gst_rate'])) ?></td></tr>
     <?php endforeach; ?>
     </tbody>
     <tfoot>
-      <tr><th colspan="<?= $hasExp ? 7 : 5 ?>" class="num">Subtotal</th><th class="num"><?= money($p['subtotal']) ?></th></tr>
+      <tr><th colspan="<?= $hasExp ? 7 : 5 ?>" class="num">Before GST</th><th class="num"><?= money($p['subtotal']) ?></th></tr>
       <tr><th colspan="<?= $hasExp ? 7 : 5 ?>" class="num">GST</th><th class="num"><?= money($p['gst_amount']) ?></th></tr>
-      <?php if ($p['other_charges'] > 0): ?><tr><th colspan="<?= $hasExp ? 7 : 5 ?>" class="num">Other Charges</th><th class="num"><?= money($p['other_charges']) ?></th></tr><?php endif; ?>
+      <?php if (abs((float) $p['other_charges']) >= 0.005): ?><tr><th colspan="<?= $hasExp ? 7 : 5 ?>" class="num"><?= abs((float) $p['other_charges']) < 1 ? 'Round off' : 'Other Charges' ?></th><th class="num"><?= money($p['other_charges']) ?></th></tr><?php endif; ?>
       <tr><th colspan="<?= $hasExp ? 7 : 5 ?>" class="num">Total</th><th class="num"><?= money($p['total']) ?></th></tr>
     </tfoot>
   </table>
+  </div>
   <?php if ($returns): ?>
   <h6 class="mt-3"><i class="bi bi-arrow-return-left"></i> Returned to supplier</h6>
   <table class="table table-sm" data-no-pager data-no-sort><thead><tr><th>Date</th><th>Return No.</th><th><?= biz('items') ?></th><th>Reason</th><th class="num">Amount</th></tr></thead><tbody>

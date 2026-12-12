@@ -4,7 +4,7 @@
  *     table:  '#lines'        <table> with an empty <tbody>
  *     search: '#search'       product search box (attachItemSearch from app.js)
  *     rate:   r => number     starting rate for a picked product; omit = no rate column (free goods / wastage)
- *     gst:    true            show a GST % column (purchase return)
+ *     gst:    true            show a GST % column; the rate (kept before GST) is then shown and typed with GST (gstPrice in app.js)
  *     total:  '#total'        element for the total (qty × rate, + GST when gst is on)
  *     save:   '#save'         button enabled once a line exists
  *     empty:  '#empty'        hint hidden once a line exists
@@ -23,6 +23,7 @@ function lineTable(o) {
     tbody.querySelectorAll('tr').forEach(tr => {
       if (!o.rate) return;
       let a = num(tr.querySelector('.qty').value) * num(tr.querySelector('.rate').value);
+      if (tr._gp) tr._gp();
       if (o.gst) a *= 1 + num(tr.querySelector('.gst').value) / 100;
       tr.querySelector('.amt').textContent = fmt(a); t += a;
     });
@@ -48,6 +49,7 @@ function lineTable(o) {
       <td><button type="button" class="btn btn-sm btn-icon btn-outline-danger" title="Remove"><i class="bi bi-x-lg"></i></button></td>`;
     tr.querySelector('button').onclick = () => { tr.remove(); calc(); search && search.focus(); };
     tr.querySelectorAll('input.num').forEach(i => i.addEventListener('input', calc));
+    if (o.rate && o.gst) tr._gp = gstPrice(tr.querySelector('.rate'), tr.querySelector('.gst'), { both: true });
     tbody.appendChild(tr);
     if (o.serials && (+r.has_serial === 1 || window.SN_ALL) && window.SerialBox) {   // battery …: which units (serial numbers)
       const sn = tr.querySelector('.sn'), q = tr.querySelector('.qty');

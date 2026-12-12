@@ -339,10 +339,10 @@ function unseen_price_changes(int $itemId = 0, int $limit = 200): array
                 WHERE c.seen_at IS NULL $w ORDER BY c.id DESC LIMIT " . (int) $limit);
 }
 
-/** A price as the item shows it (its own incl./before GST mode; MRP is always incl. GST). */
+/** A price as the item shows it (its own incl./before GST mode; MRP and the purchase price are always incl. GST). */
 function price_show(array $row, string $field, $value): string
 {
-    if ($field !== 'mrp' && (int) $row['price_includes_gst'] === 1) $value = with_gst($value, $row['gst_rate']);
+    if ($field === 'purchase_price' || ($field !== 'mrp' && (int) $row['price_includes_gst'] === 1)) $value = with_gst($value, $row['gst_rate']);
     return inr((float) $value);
 }
 
@@ -402,7 +402,7 @@ function price_alert_html(int $itemId = 0): string
           <tr>
             <?php if (!$itemId): ?><td><a class="fw-semibold" href="<?= url('admin/items/edit.php?id=' . (int) $c['item_id']) ?>"><?= e($c['name']) ?></a><br><small class="text-muted"><?= e($c['part_number']) ?></small></td><?php endif; ?>
             <td><?= price_change_text($c) ?></td>
-            <td class="small"><?php if ($margin !== null && $c['field'] === 'purchase_price'): ?>Retail <?= price_show($c, 'sale_price', $sale) ?> · margin
+            <td class="small"><?php if ($margin !== null && $c['field'] === 'purchase_price'): ?>Retail <?= inr(with_gst($sale, $c['gst_rate'])) ?> · margin
               <span class="<?= $margin < 10 ? 'text-danger fw-semibold' : 'text-muted' ?>"><?= $margin ?>%</span><?php endif; ?></td>
             <td class="small text-muted"><?= price_change_source($c) ?><br><?= date('d-M-Y', strtotime($c['bill_date'] ?: $c['created_at'])) ?></td>
             <?php if (!$itemId): ?><td class="text-end"><a class="btn btn-sm btn-outline-primary" href="<?= url('admin/items/edit.php?id=' . (int) $c['item_id']) ?>#prices" title="Change selling price"><i class="bi bi-pencil"></i></a></td><?php endif; ?>

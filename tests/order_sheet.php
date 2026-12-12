@@ -131,15 +131,15 @@ test('PDF for the supplier: products and quantities, no prices', function () use
     $id = scalar("SELECT id FROM purchase_orders WHERE supplier_id = ?", [$sup]); $t = pdf_txt("id=$id");
     has(preg_replace('/\s/', '', $t), 'ORDERSHEET');
     foreach (['KAVIN AGENCIES', 'BRAKE PAD', 'MFR-777', 'TVS', 'CLUTCH CABLE', '9876543210'] as $w) has($t, $w);
-    has($t, '75.00', false); has($t, 'Order value', false);
-    $r = pdf_txt("id=$id&rates=1"); has($r, '75.00'); has($r, 'Order value');
+    has($t, '75.00', false); has($t, '88.50', false); has($t, 'Order value', false);
+    $r = pdf_txt("id=$id&rates=1"); has($r, '88.50'); has($r, 'Order value');
     has(web("admin/purchases/order.php?id=$id"), 'Send PDF to supplier');
 });
 test('a login without the cost price gets no rates, even with rates=1', function () use ($sup) {
     insert('users', ['name' => 'Staff', 'username' => 'staff', 'password_hash' => password_hash('pass1234', PASSWORD_DEFAULT), 'role' => 'staff']);
     foreach (['items.cost' => 0, 'purchases.orders' => 1] as $p => $a) q("INSERT INTO role_permissions (role_id, perm, allowed) SELECT id, ?, ? FROM roles WHERE slug = 'staff' ON DUPLICATE KEY UPDATE allowed = VALUES(allowed)", [$p, $a]);
     $GLOBALS['jar'] = []; web('admin/login.php', ['_csrf' => csrf(web('admin/login.php')), 'username' => 'staff', 'password' => 'pass1234']);
-    $t = pdf_txt('rates=1&id=' . scalar("SELECT id FROM purchase_orders WHERE supplier_id = ?", [$sup])); has($t, 'BRAKE PAD'); has($t, '75.00', false);
+    $t = pdf_txt('rates=1&id=' . scalar("SELECT id FROM purchase_orders WHERE supplier_id = ?", [$sup])); has($t, 'BRAKE PAD'); has($t, '75.00', false); has($t, '88.50', false);
     has(preg_replace('~<script.*?</script>~s', '', web('admin/purchases/reorder.php')), 'os-rate', false);
 });
 

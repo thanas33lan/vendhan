@@ -63,7 +63,7 @@ $PICS = item_main_photos($items);   // main photo of each product (thumbnail bef
     <table class="table table-sm table-hover mb-0">
       <thead><tr>
         <th><?= biz('code') ?></th><th>Name</th><?php if ($G): ?><th>Pack</th><?php endif; ?><th>Brand</th><th>Category</th>
-        <th class="num">Stock</th><?php if ($seeCost): ?><th class="num">Buy</th><?php endif; ?><th class="num">Retail</th><th class="num"><?= biz('dealer') ?></th><th class="num">MRP</th><th>GST</th><th class="no-sort text-nowrap">Action</th>
+        <th class="num">Stock</th><?php if ($seeCost): ?><th class="num">Buy <small class="text-muted">with GST</small></th><?php endif; ?><th class="num">Retail</th><th class="num"><?= biz('dealer') ?></th><th class="num">MRP</th><th>GST</th><th class="no-sort text-nowrap">Action</th>
       </tr></thead>
       <tbody>
       <?php foreach ($items as $it): ?>
@@ -77,8 +77,8 @@ $PICS = item_main_photos($items);   // main photo of each product (thumbnail bef
           <td class="num"><?= qty_fmt($it['stock_qty']) ?> <span class="text-muted small"><?= e($it['unit']) ?></span></td>
           <?php $pi = (int) $it['price_includes_gst'] === 1;   // show in the item's own mode
                 $px = fn($k) => money($pi ? with_gst($it[$k], $it['gst_rate']) : $it[$k]); ?>
-          <?php if ($seeCost): ?><td class="num"><?= $px('purchase_price') ?></td><?php endif; ?>
-          <td class="num"><?= $px('sale_price') ?><?= $pi ? '<br><span class="badge badge-soft-success">incl. GST</span>' : '' ?></td>
+          <?php if ($seeCost): ?><td class="num"><?= money(with_gst($it['purchase_price'], $it['gst_rate'])) ?></td><?php endif; ?>
+          <td class="num"><?= $px('sale_price') ?><?= $pi ? '<br><span class="badge badge-soft-success">incl. GST</span>' : ((float) $it['sale_price'] > 0 && (float) $it['gst_rate'] > 0 ? '<br><small class="text-muted">before GST</small>' : '') ?></td>
           <td class="num"><?= (float) $it['dealer_price'] > 0 ? $px('dealer_price') : '<span class="text-muted">—</span>' ?></td>
           <td class="num"><?= money($it['mrp']) ?></td>
           <td><?= rtrim(rtrim($it['gst_rate'], '0'), '.') ?>%</td>

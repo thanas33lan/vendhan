@@ -43,7 +43,7 @@ function mobile_orders_action(string $a, array $U): void
         out(['ok' => true, 'supplier' => ['id' => $sid, 'name' => $sup['name'] ?? ''],
              'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'part' => $r['part_number'], 'brand' => $r['brand'], 'unit' => $r['unit'],
                  'stock' => fqty($r['stock_qty']), 'level' => fqty($r['reorder_level']), 'sold' => fqty($r['sold30']), 'last' => $r['last_sold'], 'on_order' => fqty($r['on_order']),
-                 'suggest' => fqty($r['suggest'] ?: 1), 'rate' => $cost ? fnum($r['purchase_price']) : null], reorder_rows()[$sid] ?? []),
+                 'suggest' => fqty($r['suggest'] ?: 1), 'rate' => $cost ? fnum($r['purchase_price']) : null, 'gst' => fnum($r['gst_rate'])], reorder_rows()[$sid] ?? []),
              'open' => $sid ? array_map(fn($o) => ['id' => (int) $o['id'], 'no' => $o['po_no'], 'date' => $o['po_date']],
                  all("SELECT id, po_no, po_date FROM purchase_orders WHERE status = 'open' AND supplier_id = ? ORDER BY id DESC", [$sid])) : [],
              'suppliers' => $sid ? [] : mobile_order_suppliers()]);
@@ -69,7 +69,7 @@ function mobile_orders_action(string $a, array $U): void
         out(['ok' => true, 'order' => ['id' => (int) $po['id'], 'no' => $po['po_no'], 'date' => $po['po_date'], 'by' => $po['expected_date'], 'status' => $po['status'], 'notes' => (string) $po['notes'],
             'sup' => ['id' => (int) $po['supplier_id'], 'name' => $po['sup'], 'phone' => (string) ($po['phone'] ?: $po['phone2'])], 'total' => $cost ? fnum($po['total']) : null,
             'lines' => array_map(fn($l) => ['name' => $l['description'], 'part' => (string) $l['part_number'], 'qty' => fqty($l['qty']), 'got' => fqty($l['received_qty']), 'unit' => (string) $l['unit'],
-                'rate' => $cost ? fnum($l['rate']) : null], $lines)]]);
+                'rate' => $cost ? fnum($l['rate']) : null, 'gst' => fnum($l['gst_rate'])], $lines)]]);
 
     case 'order_share':
         $po = mobile_order_row((int) in('id'));

@@ -72,11 +72,11 @@ if ($id = (int) get('id')) {
   <hr>
   <div class="small mb-2"><strong>To (supplier):</strong><br><?= e($r['sup']) ?><br><?= nl2br(e($r['address'])) ?><?= $r['phone'] ? '<br>Ph: ' . e($r['phone']) : '' ?><?= $r['gstin'] ? '<br>GSTIN: ' . e($r['gstin']) : '' ?></div>
   <table>
-    <thead><tr><th>#</th><th>Description</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">GST%</th><th class="num">Amount</th></tr></thead>
+    <thead><tr><th>#</th><th>Description</th><th class="num">Qty</th><th class="num">Rate <small>with GST</small></th><th class="num">GST%</th><th class="num">Amount</th></tr></thead>
     <tbody>
     <?php foreach ($lines as $k => $l): ?>
-      <tr><td><?= $k + 1 ?></td><td><?= e($l['description']) ?><?php if (($sn = serials_note($l['serials'] ?? null)) !== ''): ?><br><small class="text-muted"><?= e($sn) ?></small><?php endif; ?></td><td class="num"><?= qty_fmt($l['qty']) ?></td><td class="num"><?= money($l['rate']) ?></td>
-        <td class="num"><?= qty_fmt($l['gst_rate']) ?></td><td class="num"><?= money($l['amount']) ?></td></tr>
+      <tr><td><?= $k + 1 ?></td><td><?= e($l['description']) ?><?php if (($sn = serials_note($l['serials'] ?? null)) !== ''): ?><br><small class="text-muted"><?= e($sn) ?></small><?php endif; ?></td><td class="num"><?= qty_fmt($l['qty']) ?></td><td class="num"><?= money(with_gst($l['rate'], $l['gst_rate'])) ?></td>
+        <td class="num"><?= qty_fmt($l['gst_rate']) ?></td><td class="num"><?= money(with_gst($l['amount'], $l['gst_rate'])) ?></td></tr>
     <?php endforeach; ?>
     </tbody>
   </table>
@@ -84,7 +84,7 @@ if ($id = (int) get('id')) {
     <div class="col-7 small"><strong>Reason:</strong> <?= e($r['reason'] ?: '—') ?><?php if ($r['note']): ?><br><strong>Note:</strong> <?= e($r['note']) ?><?php endif; ?>
       <br><strong>Amount in words:</strong> <?= e(amount_words($r['total'])) ?></div>
     <div class="col-5"><table class="totals">
-      <tr><td>Value</td><td class="num"><?= money($r['subtotal']) ?></td></tr>
+      <tr><td>Before GST</td><td class="num"><?= money($r['subtotal']) ?></td></tr>
       <tr><td>GST</td><td class="num"><?= money($r['gst_amount']) ?></td></tr>
       <tr class="fw-bold"><td>TOTAL</td><td class="num">₹ <?= money($r['total']) ?></td></tr>
     </table><div class="text-end mt-5 small">For <?= e(company_name()) ?><br><br>Authorised Signatory</div></div>
@@ -134,9 +134,9 @@ $snItems = serials_returns_ready() ? array_column(all("SELECT id FROM items WHER
     <div class="col-sm-5"><label class="form-label">Note</label><input class="form-control" name="note" maxlength="255" placeholder="e.g. sent back with the van driver"></div>
   </div>
   <?php if ($p): ?>
-    <p class="small text-muted mb-2">Bill <strong><?= e($p['bill_no'] ?: '#' . $p['id']) ?></strong> of <?= date('d-M-Y', strtotime($p['bill_date'])) ?> — type how many of each go back. The rate is the bill rate (before GST).</p>
+    <p class="small text-muted mb-2">Bill <strong><?= e($p['bill_no'] ?: '#' . $p['id']) ?></strong> of <?= date('d-M-Y', strtotime($p['bill_date'])) ?> — type how many of each go back. The rate is the bill rate (with GST).</p>
     <div class="table-responsive"><table class="table table-sm align-middle line-table" id="retLines" data-no-sort>
-      <thead><tr><th><?= biz('item') ?></th><th class="num">Bought</th><th class="num">Returned</th><th class="num">Can return</th><th style="width:110px">Return qty</th><th style="width:110px">Rate ₹</th><th class="num">GST%</th><th class="num">Amount</th></tr></thead>
+      <thead><tr><th><?= biz('item') ?></th><th class="num">Bought</th><th class="num">Returned</th><th class="num">Can return</th><th style="width:110px">Return qty</th><th style="width:120px">Rate ₹ <small class="text-muted">with GST</small></th><th class="num">GST%</th><th class="num">Amount</th></tr></thead>
       <tbody>
       <?php foreach ($left as $l): ?>
         <tr>
@@ -158,7 +158,7 @@ $snItems = serials_returns_ready() ? array_column(all("SELECT id FROM items WHER
   <?php else: ?>
     <input class="form-control mb-2" id="retSearch" placeholder="<?= e(biz('search_hint')) ?>" autocomplete="off">
     <div class="table-responsive"><table class="table table-sm align-middle line-table" id="retLines" data-no-sort>
-      <thead><tr><th><?= biz('item') ?></th><th class="num" style="width:90px">In stock</th><th style="width:100px">Qty</th><th style="width:110px">Rate ₹ <small class="text-muted">before GST</small></th><th style="width:80px">GST%</th><th class="num">Amount</th><th class="no-sort text-nowrap" style="width:40px">Action</th></tr></thead>
+      <thead><tr><th><?= biz('item') ?></th><th class="num" style="width:90px">In stock</th><th style="width:100px">Qty</th><th style="width:110px">Rate ₹ <small class="text-muted">with GST</small></th><th style="width:80px">GST%</th><th class="num">Amount</th><th class="no-sort text-nowrap" style="width:40px">Action</th></tr></thead>
       <tbody></tbody>
       <tfoot><tr class="fw-bold"><td colspan="5" class="text-end">Total (with GST) — taken off the supplier due</td><td class="num fs-5" id="retTotal">0.00</td><td></td></tr></tfoot>
     </table></div>
@@ -179,6 +179,7 @@ $snItems = serials_returns_ready() ? array_column(all("SELECT id FROM items WHER
       const a = (parseFloat(q.value) || 0) * (parseFloat(tr.querySelector('.rate').value) || 0) * (1 + (parseFloat(tr.querySelector('.gst').value) || 0) / 100);
       tr.querySelector('.amt').textContent = fmt(a); t += a; });
     document.getElementById('retTotal').textContent = fmt(t); };
+  document.querySelectorAll('#retLines tbody tr').forEach(tr => gstPrice(tr.querySelector('.rate'), tr.querySelector('.gst'), { both: true }));   // shown and typed with GST
   document.querySelectorAll('#retLines input').forEach(i => i.addEventListener('input', calc)); calc();
   // battery …: which units go back — the serials from this bill that are still in stock are offered
   document.addEventListener('DOMContentLoaded', () => document.querySelectorAll('#retLines .sn-host').forEach(h => {

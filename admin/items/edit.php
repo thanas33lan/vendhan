@@ -42,7 +42,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     ] + (serials_ready() ? ['has_serial' => post('has_serial') ? 1 : 0] : []);   // V031: battery … each unit has its own serial number
     // Prices are stored before GST. When entered including GST, take GST out (MRP always includes GST — stored as typed).
     if ($data['price_includes_gst']) {
-        foreach (['purchase_price', 'sale_price', 'dealer_price'] as $k) $data[$k] = without_gst($data[$k], $data['gst_rate']);
+        foreach (['sale_price', 'dealer_price'] as $k) $data[$k] = without_gst($data[$k], $data['gst_rate']);
+    }
+    // the purchase price is always typed with GST (buy_incl; a page opened before this change follows the switch). Not touched = kept exactly
+    if ($data['price_includes_gst'] || post('buy_incl')) {
+        $was = $id ? one("SELECT purchase_price p, gst_rate g FROM items WHERE id = ?", [$id]) : null;
+        $data['purchase_price'] = $was && (float) $was['g'] === $data['gst_rate'] && abs(with_gst($was['p'], $was['g']) - $data['purchase_price']) < 0.005
+            ? (float) $was['p'] : without_gst($data['purchase_price'], $data['gst_rate']);
     }
     if (!$seeCost) $data['purchase_price'] = $id ? (float) scalar("SELECT purchase_price FROM items WHERE id = ?", [$id]) : 0;
     $errors = [];
@@ -175,11 +181,11 @@ $suppliers = all("SELECT id, name, phone FROM suppliers WHERE ((active = 1 AND "
     <div class="col-12" id="prices">
       <div class="form-check form-switch"><input type="checkbox" class="form-check-input" role="switch" name="price_includes_gst" id="priceIncl" <?= $pIncl ? 'checked' : '' ?>>
         <label class="form-check-label fw-semibold" for="priceIncl">Prices include GST</label>
-        <small class="text-muted">— switch on to type Purchase / Retail / <?= e(biz('dealer')) ?> prices including GST. MRP always includes GST.</small></div>
+        <small class="text-muted">— switch on to type Retail / <?= e(biz('dealer')) ?> prices including GST. The purchase price and MRP always include GST.</small></div>
     </div>
     <?php if ($seeCost): ?>
-    <div class="col-md-3"><label class="form-label">Purchase Price (₹) <span class="text-muted small gstlbl"></span></label>
-      <input class="form-control num gstprice" name="purchase_price" data-calc value="<?= $pv('purchase_price') ?>"><small class="text-muted other"></small></div>
+    <div class="col-md-3"><label class="form-label">Purchase Price (₹) <span class="text-muted small">(incl. GST)</span></label>
+      <input type="hidden" name="buy_incl" value="1"><input class="form-control num" id="buyPrice" name="purchase_price" data-calc value="<?= number_format(with_gst($item['purchase_price'] ?? 0, $gstNow), 2, '.', '') ?>"><small class="text-muted" id="buyEx"></small></div>
     <?php endif; ?>
     <div class="col-md-3"><label class="form-label">Retail Price (₹) <span class="text-muted small gstlbl"></span></label>
       <input class="form-control num gstprice" name="sale_price" data-calc value="<?= $pv('sale_price') ?>"><small class="text-muted other"></small></div>
@@ -245,7 +251,9 @@ if ($history): ?>
   const sw = document.getElementById('priceIncl'), gst = document.querySelector('[name=gst_rate]');
   const f = () => 1 + (parseFloat(gst.value) || 0) / 100;
   const r2 = n => (Math.round((n + Number.EPSILON) * 100) / 100).toFixed(2);
+  const buy = document.getElementById('buyPrice'), buyEx = document.getElementById('buyEx');   // always with GST, whatever the switch says
   const show = () => {
+    if (buy) { const b = parseFloat(buy.value) || 0; buyEx.textContent = b ? '= ₹' + r2(b / f()) + ' before GST' : ''; }
     document.querySelectorAll('.gstlbl').forEach(el => el.textContent = sw.checked ? '(incl. GST)' : '(before GST)');
     document.querySelectorAll('.gstprice').forEach(inp => {
       const x = parseFloat(inp.value) || 0, hint = inp.closest('div').querySelector('.other');   // closest div: the 🧮 wrapper sits between
@@ -265,6 +273,7 @@ if ($history): ?>
     show();
   });
   document.querySelectorAll('.gstprice').forEach(inp => inp.addEventListener('input', show));
+  if (buy) buy.addEventListener('input', show);
   gst.addEventListener('change', show);
   show();
 })();

@@ -14,7 +14,6 @@
 ({x1} of 5)
 + evening.time :
 + GST
-+ GST {x1}%
 + notify.time :
 0 stock
 1 day before
@@ -86,7 +85,6 @@ Advance now
 Advance with us
 advance with us:
 Advance with us: {amount}
-after rounding the rate
 After saving this purchase you will owe {x1} (less any later payments).
 after the update
 Against
@@ -364,7 +362,6 @@ Collections
 Colour
 Colours and backgrounds come with the Professional edition and above.
 comes back
-comes to
 Coming up
 Company / shop name
 Company code — your shop website
@@ -456,7 +453,6 @@ Directions
 Disc %
 Discount
 Discount (optional) — % of qty × rate, or ₹ off this line
-discount and
 Discount on the bill
 Done
 Done · move to next date
@@ -477,12 +473,13 @@ Due reminder
 e.g. Given to the manager
 e.g. the battery's warranty card — saved with the bill.
 e.g. the battery's warranty card.
-each after the discount, before GST
-each before
+each after the discount, with GST
 Each change is saved at once.
 Each instalment
 Each instalment ₹
 Each unit's number
+each with GST
+each with GST, before the discount
 Earlier
 Edit
 Edit bill
@@ -1168,8 +1165,10 @@ Quotation prefix
 Quotations
 Rack
 Rate
+Rate before GST
 Rate Billora
 Rate now
+Rate with GST
 Rates include GST
 rcq:
 rct:
@@ -1620,9 +1619,9 @@ Trying to upload…
 Turn on Bluetooth on the phone
 turn on “Allow from this source” for Billora, then come back — the install starts by itself.
 Type
+Type any one — the other two are worked out. Bill without GST (estimate)? Choose GST 0%.
 Type more of the name to find others
 Type or tap one below
-Type the amount and the rate is worked out. Bill without GST (estimate)? Choose GST 0%.
 Type the category name.
 Type the letters in the picture
 Type the letters in the picture.
@@ -1722,6 +1721,7 @@ Which product is this?
 Who buys it
 Why did the visit take long?
 Why was nothing collected?
+with GST
 With interest
 with this name
 Withdrawn from bank
@@ -1778,9 +1778,9 @@ Zoom
 {x1} · due
 {x1} · tap + for what
 {x1} · {x2} item
-{x1} × {x2} + GST {x3}%
+{x1} × {x2} with GST
 {x1}% · {x2} pts
-× {x1} + GST {x2}%
+× {x1} with GST
 – {x1} · your own bills and collections
 — account statement
 — check the rates and GST

@@ -84,7 +84,7 @@ $seeCost = can('items.cost');
   </div>
   <div class="table-responsive"><table class="table table-sm table-sortable align-middle mb-0" data-no-sort>
     <thead><tr><th style="width:32px"><input type="checkbox" class="form-check-input os-all" title="Select all shown" aria-label="Select all shown"></th><th><?= biz('item') ?></th>
-      <th class="num sortable" data-sort="stock" tabindex="0">In stock</th><th class="num">Reorder at</th><th class="num sortable" data-sort="sold" tabindex="0">Sold 30 days</th><th class="sortable" data-sort="last" tabindex="0">Last sold</th><th class="num">On order</th><th style="width:110px">Order qty</th><?php if ($seeCost): ?><th style="width:120px">Rate ₹ <small class="text-muted">before GST</small></th><?php endif; ?></tr></thead>
+      <th class="num sortable" data-sort="stock" tabindex="0">In stock</th><th class="num">Reorder at</th><th class="num sortable" data-sort="sold" tabindex="0">Sold 30 days</th><th class="sortable" data-sort="last" tabindex="0">Last sold</th><th class="num">On order</th><th style="width:110px">Order qty</th><?php if ($seeCost): ?><th style="width:120px">Rate ₹ <small class="text-muted">with GST</small></th><?php endif; ?></tr></thead>
     <tbody>
     <?php foreach ($items as $r): $out = (float) $r['stock_qty'] <= 0; ?>
       <tr data-id="<?= (int) $r['id'] ?>" data-state="<?= $out ? 'out' : 'low' ?>" data-stock="<?= (float) $r['stock_qty'] ?>" data-sold="<?= $r['sold30'] ?>" data-last="<?= e((string) $r['last_sold']) ?>" data-q="<?= e(mb_strtolower($r['name'] . ' ' . $r['part_number'] . ' ' . $r['mfr_part_no'] . ' ' . $r['brand'])) ?>">
@@ -96,7 +96,7 @@ $seeCost = can('items.cost');
         <td class="small text-nowrap"><?= $r['last_sold'] ? date('d-M-Y', strtotime($r['last_sold'])) : '—' ?></td>
         <td class="num"><?= (float) $r['on_order'] > 0 ? $qn($r['on_order']) : '' ?></td>
         <td><input class="form-control form-control-sm num os-qty" inputmode="decimal" aria-label="Order qty" value="<?= $qn($r['suggest'] ?: 1) ?>"></td>
-        <?php if ($seeCost): ?><td><input class="form-control form-control-sm num os-rate" inputmode="decimal" aria-label="Rate" value="<?= number_format((float) $r['purchase_price'], 2, '.', '') ?>"></td><?php endif; ?>
+        <?php if ($seeCost): ?><td><input class="form-control form-control-sm num os-rate" inputmode="decimal" aria-label="Rate with GST" data-ex="<?= (float) $r['purchase_price'] ?>" data-gst="<?= (float) $r['gst_rate'] ?>" value="<?= number_format(with_gst($r['purchase_price'], $r['gst_rate']), 2, '.', '') ?>"></td><?php endif; ?>
       </tr>
     <?php endforeach; ?>
     </tbody>
@@ -111,6 +111,8 @@ $seeCost = can('items.cost');
   let show = <?= json_encode($show) ?>;
   const rows = f => [...f.querySelectorAll('tbody tr')], visible = f => rows(f).filter(r => !r.hidden), num = v => parseFloat(String(v).replace(/,/g, '')) || 0;
   const picked = f => rows(f).filter(r => r.querySelector('.os-pick').checked);
+  // the rate is shown and typed with GST; the order keeps it before GST (untouched = the product's own price, exactly)
+  const exRate = i => !i ? 0 : i.value === i.defaultValue ? +i.dataset.ex : Math.round(num(i.value) / (1 + num(i.dataset.gst) / 100) * 10000) / 10000;
   function count(f) {
     const n = picked(f).length, v = visible(f), on = v.filter(r => r.querySelector('.os-pick').checked).length, all = f.querySelector('.os-all');
     f.querySelector('.os-go').disabled = !n; f.querySelector('.os-c').textContent = n ? '(' + n + ')' : '';
@@ -171,7 +173,7 @@ $seeCost = can('items.cost');
         tr = document.createElement('tr'); tr.dataset.id = r.id; tr.dataset.state = ''; tr.dataset.stock = num(r.stock_qty); tr.dataset.q = (r.name + ' ' + (r.part_number || '') + ' ' + (r.brand || '')).toLowerCase();
         tr.innerHTML = `<td><input type="checkbox" class="form-check-input os-pick"></td><td><span translate="no">${escHtml(r.name)}</span> <span class="small text-muted">${escHtml(r.part_number || '')}</span></td>
           <td class="num">${num(r.stock_qty)} <span class="small text-muted">${escHtml(r.unit || '')}</span></td><td></td><td></td><td></td><td></td>
-          <td><input class="form-control form-control-sm num os-qty" inputmode="decimal" value="1"></td>${seeCost ? `<td><input class="form-control form-control-sm num os-rate" inputmode="decimal" value="${num(r.purchase_price).toFixed(2)}"></td>` : ''}`;
+          <td><input class="form-control form-control-sm num os-qty" inputmode="decimal" value="1"></td>${seeCost ? `<td><input class="form-control form-control-sm num os-rate" inputmode="decimal" aria-label="Rate with GST" data-ex="${num(r.purchase_price)}" data-gst="${num(r.gst_rate)}" value="${(num(r.purchase_price) * (1 + num(r.gst_rate) / 100)).toFixed(2)}"></td>` : ''}`;
         f.querySelector('tbody').appendChild(tr);
       }
       tr.hidden = false; tr.querySelector('.os-pick').checked = true; count(f);
@@ -181,7 +183,7 @@ $seeCost = can('items.cost');
       const bad = picked(f).find(r => num(r.querySelector('.os-qty').value) <= 0);
       if (bad) { ev.preventDefault(); const q = bad.querySelector('.os-qty'); q.classList.add('is-invalid'); q.focus(); }
     });
-    f.addEventListener('formdata', ev => ev.formData.set('lines', JSON.stringify(picked(f).map(r => ({ id: +r.dataset.id, qty: r.querySelector('.os-qty').value, rate: r.querySelector('.os-rate')?.value || 0 })))));
+    f.addEventListener('formdata', ev => ev.formData.set('lines', JSON.stringify(picked(f).map(r => ({ id: +r.dataset.id, qty: r.querySelector('.os-qty').value, rate: exRate(r.querySelector('.os-rate')) })))));
   });
   sortBy(sortBox.value); filter();
 })();

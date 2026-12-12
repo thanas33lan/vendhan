@@ -24,6 +24,28 @@ function purchase_totals(array $lines, float $other): array
 }
 
 /**
+ * The rates of a saved purchase with 4 decimals, for editing it. Lines keep 2 decimals (721 with 18% GST = 611.0169 is kept as
+ * 611.02), so saving them again would move the bill total by a few paise. Tried in turn: the rates as kept, worked back from the
+ * line amounts, worked back from the price with GST — the first that gives the saved total is right, else the nearest.
+ * $lines = purchase_items rows of purchase $p; returns the rates in the same order.
+ */
+function purchase_exact_rates(array $p, array $lines): array
+{
+    $kept = array_map(fn($l) => (float) $l['rate'], $lines);
+    $same = fn(float $new, array $l) => abs(round($new, 2) - (float) $l['rate']) < 0.005 ? round($new, 4) : (float) $l['rate'];
+    $tries = [$kept,
+        array_map(fn($l) => (float) $l['qty'] > 0 ? $same((float) $l['amount'] / (float) $l['qty'], $l) : (float) $l['rate'], $lines),
+        array_map(fn($l) => $same(round((float) $l['rate'] * (1 + $l['gst_rate'] / 100), 2) / (1 + $l['gst_rate'] / 100), $l), $lines)];
+    $best = $kept; $off = INF;
+    foreach ($tries as $rates) {
+        $t = purchase_totals(array_map(fn($l, $r) => ['qty' => $l['qty'], 'rate' => $r, 'gst' => $l['gst_rate']], $lines, $rates), (float) $p['other_charges']);
+        $d = abs($t['total'] - (float) $p['total']);
+        if ($d < $off - 0.001) { $best = $rates; $off = $d; }
+    }
+    return $best;
+}
+
+/**
  * Write a purchase, its lines, stock movements and the up-front payment.
  * MUST be called inside a transaction; the caller commits or rolls back.
  *
@@ -80,7 +102,7 @@ function create_purchase(array $p, int $userId, bool $autoCreateItems = true): i
                 'mfr_part_no' => ($l['pn'] ?? '') !== '' ? $l['pn'] : null, 'name' => $l['name'],
                 'hsn_code' => ($l['hsn'] ?? '') ?: null, 'gst_rate' => $l['gst'] ?: biz_default_gst(),
                 'purchase_price' => $l['rate'], 'sale_price' => $l['sell'] ?? 0, 'mrp' => $l['mrp'] ?? 0,
-                'stock_qty' => 0, 'unit' => biz_default_unit(),
+                'stock_qty' => 0, 'unit' => biz_default_unit(), 'price_includes_gst' => 1,   // its prices are shown and typed with GST
             ]);
         } else {
             $upd = ['purchase_price' => $l['rate']];

@@ -47,8 +47,8 @@ $waText = implode("\n", array_filter(['Dear ' . $sl['supplier'] . ',', $shop . '
     <tbody>
     <?php foreach ($sl['lines'] as $l): ?>
       <tr><td><?= e($l['name']) ?>
-        <span class="sub"><?= $q($l['qty']) ?><?= $l['unit'] ? ' ' . e($l['unit']) : '' ?><?= $l['free'] > 0 ? ' + ' . $q($l['free']) . ' free' : '' ?> × <?= money($l['rate']) ?> · GST <?= $q($l['gst']) ?>%<?= $l['hsn'] ? ' · HSN ' . e($l['hsn']) : '' ?></span></td>
-        <td class="r"><?= money($l['amount']) ?></td></tr>
+        <span class="sub"><?= $q($l['qty']) ?><?= $l['unit'] ? ' ' . e($l['unit']) : '' ?><?= $l['free'] > 0 ? ' + ' . $q($l['free']) . ' free' : '' ?> × <?= money(with_gst($l['rate'], $l['gst'])) ?> · <span>with GST</span> <?= $q($l['gst']) ?>%<?= $l['hsn'] ? ' · HSN ' . e($l['hsn']) : '' ?></span></td>
+        <td class="r"><?= money(with_gst($l['amount'], $l['gst'])) ?></td></tr>
     <?php endforeach; ?>
     </tbody>
   </table>

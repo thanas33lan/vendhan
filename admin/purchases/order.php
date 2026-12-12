@@ -73,15 +73,15 @@ if ($po && !get('edit')) {
   <hr>
   <div class="small mb-2"><strong>To (supplier):</strong><br><?= e($po['sup']) ?><?= $po['address'] ? '<br>' . nl2br(e($po['address'])) : '' ?><?= $po['phone'] ? '<br>Ph: ' . e(supplier_phones($po)) : '' ?><?= $po['gstin'] ? '<br>GSTIN: ' . e($po['gstin']) : '' ?></div>
   <table>
-    <thead><tr><th>#</th><th>Description</th><th class="num">Qty</th><?php if ($po['status'] !== 'open'): ?><th class="num d-print-none">Received</th><?php endif; ?><th class="num">Rate</th><th class="num">GST%</th><th class="num">Amount</th></tr></thead>
+    <thead><tr><th>#</th><th>Description</th><th class="num">Qty</th><?php if ($po['status'] !== 'open'): ?><th class="num d-print-none">Received</th><?php endif; ?><th class="num">Rate <small>with GST</small></th><th class="num">GST%</th><th class="num">Amount</th></tr></thead>
     <tbody><?php foreach ($lines as $k => $l): ?><tr><td><?= $k + 1 ?></td><td><?= e($l['description']) ?><br><small class="text-muted"><?= e($l['part_number']) ?></small></td>
       <td class="num"><?= qty_fmt($l['qty']) ?></td><?php if ($po['status'] !== 'open'): ?><td class="num d-print-none <?= (float) $l['received_qty'] + 0.0005 >= (float) $l['qty'] ? 'text-success' : 'text-warning-emphasis' ?>"><?= qty_fmt($l['received_qty']) ?></td><?php endif; ?>
-      <td class="num"><?= money($l['rate']) ?></td><td class="num"><?= qty_fmt($l['gst_rate']) ?></td><td class="num"><?= money($l['amount']) ?></td></tr><?php endforeach; ?></tbody>
+      <td class="num"><?= money(with_gst($l['rate'], $l['gst_rate'])) ?></td><td class="num"><?= qty_fmt($l['gst_rate']) ?></td><td class="num"><?= money(with_gst($l['amount'], $l['gst_rate'])) ?></td></tr><?php endforeach; ?></tbody>
   </table>
   <div class="row mt-2">
     <div class="col-7 small"><?php if ($po['notes']): ?><strong>Note:</strong> <?= e($po['notes']) ?><br><?php endif; ?>
       <?php if ($po['last_purchase_id']): ?><span class="d-print-none">Last received on <a href="<?= url('admin/purchases/view.php?id=' . $po['last_purchase_id']) ?>">purchase #<?= (int) $po['last_purchase_id'] ?></a></span><?php endif; ?></div>
-    <div class="col-5"><table class="totals"><tr><td>Value</td><td class="num"><?= money($po['subtotal']) ?></td></tr><tr><td>GST</td><td class="num"><?= money($po['gst_amount']) ?></td></tr>
+    <div class="col-5"><table class="totals"><tr><td>Before GST</td><td class="num"><?= money($po['subtotal']) ?></td></tr><tr><td>GST</td><td class="num"><?= money($po['gst_amount']) ?></td></tr>
       <tr class="fw-bold"><td>TOTAL</td><td class="num">₹ <?= money($po['total']) ?></td></tr></table>
       <div class="text-end mt-5 small">For <?= e(company_name()) ?><br><br>Authorised Signatory</div></div>
   </div>
@@ -128,7 +128,7 @@ $init = $po ? array_map(fn($l) => ['id' => (int) $l['item_id'], 'name' => $l['de
   </div>
   <input class="form-control mb-2" id="poSearch" placeholder="<?= e(biz('search_hint')) ?>" autocomplete="off">
   <div class="table-responsive"><table class="table table-sm align-middle line-table" id="poLines" data-no-sort>
-    <thead><tr><th><?= biz('item') ?></th><th class="num" style="width:90px">In stock</th><th style="width:100px">Qty</th><th style="width:110px">Rate ₹ <small class="text-muted">before GST</small></th><th style="width:80px">GST%</th><th class="num">Amount</th><th style="width:40px"></th></tr></thead>
+    <thead><tr><th><?= biz('item') ?></th><th class="num" style="width:90px">In stock</th><th style="width:100px">Qty</th><th style="width:110px">Rate ₹ <small class="text-muted">with GST</small></th><th style="width:80px">GST%</th><th class="num">Amount</th><th style="width:40px"></th></tr></thead>
     <tbody></tbody>
     <tfoot><tr class="fw-bold"><td colspan="5" class="text-end">Order value (with GST)</td><td class="num fs-5" id="poTotal">0.00</td><td></td></tr></tfoot>
   </table></div>

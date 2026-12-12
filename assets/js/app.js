@@ -145,7 +145,7 @@ function quickAddItem(term, onCreated, opts = {}) {
     <div class="qa-prices mt-3">
       <div class="d-flex align-items-center mb-2">
         <span class="fw-semibold me-auto"><i class="bi bi-tags"></i> Prices</span>
-        <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="qaIncl" name="incl" value="1">
+        <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="qaIncl" name="incl" value="1" checked>
           <label class="form-check-label small" for="qaIncl">Prices include GST</label></div>
       </div>
       <div class="row g-2">
@@ -634,3 +634,35 @@ document.addEventListener('DOMContentLoaded', () => {
   priceCalcFields();
   new MutationObserver(() => { if (document.querySelector('input[data-calc]:not([data-calcd])')) priceCalcFields(); }).observe(document.body, { childList: true, subtree: true });
 });
+
+/*
+ * Purchase screens: prices are KEPT before GST (bill totals, GST returns and profit need that) but SHOWN and TYPED with GST.
+ *   gstPrice(inp, gst, { both: true })
+ * inp = the line's before-GST box (posted as it is), gst = its GST % box. Puts a "with GST" box in front of it; the before-GST
+ * box stays small under it (both: true — for bills that print the rate before GST) or is hidden. Whichever was typed last is kept
+ * when the GST % changes. Returns show(): call it from the screen's calc() — fills the box after a product is picked.
+ */
+function gstPrice(inp, gst, o = {}) {
+  const num = v => parseFloat(String(v).replace(/,/g, '')) || 0, f = () => 1 + num(gst.value) / 100;
+  const box = document.createElement('input');
+  box.className = 'form-control form-control-sm num gst-in' + (inp.classList.contains('field-check') ? ' field-check' : '');
+  box.inputMode = 'decimal'; box.setAttribute('aria-label', 'Price with GST');
+  if (inp.hasAttribute('data-calc')) { box.setAttribute('data-calc', ''); inp.removeAttribute('data-calc'); }
+  inp.before(box);
+  let ex = null;
+  if (o.both) { ex = document.createElement('label'); ex.className = 'gst-ex'; ex.innerHTML = '<span>before GST</span>'; inp.after(ex); ex.appendChild(inp); inp.classList.remove('field-check'); }
+  else inp.type = 'hidden';
+  let typed = null, txt = '';   // txt = the typed with-GST price, typed = the before-GST value worked out from it; anything else in inp = came from the bill / product
+  const take = () => { typed = inp.value = String(Math.round(num(txt) / f() * 10000) / 10000); inp.dispatchEvent(new Event('input', { bubbles: true })); };
+  const show = () => {
+    if (ex) ex.hidden = f() === 1;
+    if (document.activeElement === box) return;
+    if (typed !== null && typed === inp.value) { box.value = num(txt) ? txt : '0'; return; }
+    box.value = num(inp.value) ? String(Math.round((num(inp.value) * f() + Number.EPSILON) * 100) / 100) : '0';
+  };
+  box.addEventListener('input', () => { txt = box.value; take(); });
+  inp.addEventListener('input', show);
+  gst.addEventListener('input', () => { if (typed !== null && typed === inp.value) take(); else show(); });
+  show();
+  return show;
+}

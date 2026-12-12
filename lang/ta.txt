@@ -2215,3 +2215,24 @@ Product, {x1}, brand or serial no.	பொருள், {x1}, பிராண்�
 Not entered yet — similar to S/N {x1}	இன்னும் பதிவாகவில்லை — S/N {x1} போன்றது
 No product for “{x1}”.	“{x1}” எண்ணுக்குப் பொருள் இல்லை.
 A serial number is found once it was entered on a purchase or a bill.	கொள்முதலிலோ பில்லிலோ பதிந்த வரிசை எண் மட்டுமே கிடைக்கும்.
+
+# ---- purchase prices with GST
+with GST	GST உடன்
+Before GST	GST-க்கு முன்
+Rate with GST	விலை (GST உடன்)
+Rate before GST	விலை (GST-க்கு முன்)
+Price with GST	விலை (GST உடன்)
+= ₹{x1} before GST	= ₹{x1} GST-க்கு முன்
+Lines before GST (after their discounts)	வரிகள், GST-க்கு முன் (தள்ளுபடிக்குப் பின்)
+, before the discount; the small box under it is the rate before GST, as many bills print it — type in either one. Disc is a	, தள்ளுபடிக்கு முன்; அதன் கீழ் உள்ள சிறிய பெட்டி பல பில்களில் அச்சிடப்படும் GST-க்கு முன் விலை — ஏதாவது ஒன்றில் தட்டச்சு செய்யுங்கள். தள்ளுபடி என்பது
+— switch on to type Retail / {x1} prices including GST. The purchase price and MRP always include GST.	— சில்லறை / {x1} விலைகளை GST உடன் தட்டச்சு செய்ய இதை இயக்குங்கள். கொள்முதல் விலையும் MRP-யும் எப்போதும் GST உட்பட.
+of {x1} — type how many of each go back. The rate is the bill rate (with GST).	தேதி {x1} — ஒவ்வொன்றிலும் எத்தனை திரும்பச் செல்கின்றன எனத் தட்டச்சு செய்யுங்கள். விலை பில்லில் உள்ள விலை (GST உடன்).
+Price up {x1}%: last cost ₹{x2} → now ₹{x3} (with GST)	விலை {x1}% உயர்ந்தது: கடைசி விலை ₹{x2} → இப்போது ₹{x3} (GST உடன்)
+Price down {x1}%: last cost ₹{x2} → now ₹{x3} (with GST)	விலை {x1}% குறைந்தது: கடைசி விலை ₹{x2} → இப்போது ₹{x3} (GST உடன்)
+Cost ₹{x1} is above your selling price ₹{x2} (both with GST)	வாங்கிய விலை ₹{x1} உங்கள் விற்பனை விலை ₹{x2}-ஐ விட அதிகம் (இரண்டும் GST உடன்)
+Cost ₹{x1} is equal to your selling price ₹{x2} (both with GST)	வாங்கிய விலை ₹{x1} உங்கள் விற்பனை விலை ₹{x2}-க்குச் சமம் (இரண்டும் GST உடன்)
+{x1} each with GST	ஒன்றுக்கு {x1} (GST உடன்)
+{x1} each with GST, before the discount	ஒன்றுக்கு {x1} (GST உடன், தள்ளுபடிக்கு முன்)
+{x1} each after the discount, with GST	ஒன்றுக்கு {x1} (தள்ளுபடிக்குப் பின், GST உடன்)
+Type any one — the other two are worked out. Bill without GST (estimate)? Choose GST 0%.	ஏதாவது ஒன்றைத் தட்டச்சு செய்யுங்கள் — மற்ற இரண்டும் கணக்கிடப்படும். GST இல்லாத பில்லா (எஸ்டிமேட்)? GST 0% தேர்வு செய்யுங்கள்.
+{x1} with GST	{x1} (GST உடன்)

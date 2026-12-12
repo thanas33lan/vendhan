@@ -802,12 +802,12 @@ function bill_line_warnings(array $line, ?array $item): array
     $last = (float) ($item['purchase_price'] ?? 0);
     if ($rate > 0 && $last > 0) {
         $ch = ($rate - $last) / $last * 100;
-        if (abs($ch) >= 10) $w[] = sprintf('Price %s %d%%: last cost ₹%s → now ₹%s', $ch > 0 ? 'up' : 'down', round(abs($ch)), money($last), money($rate));
+        if (abs($ch) >= 10) $w[] = sprintf('Price %s %d%%: last cost ₹%s → now ₹%s (with GST)', $ch > 0 ? 'up' : 'down', round(abs($ch)), money(with_gst($last, $gst)), money(with_gst($rate, $gst)));
     }
     $cost = $rate * (1 + $gst / 100);
     $mrp = (float) ($item['mrp'] ?? 0); $sale = (float) ($item['sale_price'] ?? 0);
     if ($rate > 0 && $mrp > 0 && $cost >= $mrp * 0.95) $w[] = sprintf('Cost with GST ₹%s is %s the MRP ₹%s — check the selling price', money($cost), $cost > $mrp ? 'above' : 'close to', money($mrp));
-    elseif ($rate > 0 && $sale > 0 && $rate >= $sale) $w[] = sprintf('Cost ₹%s is %s your selling price ₹%s (both before GST)', money($rate), $rate > $sale ? 'above' : 'equal to', money($sale));   // sale_price is stored before GST
+    elseif ($rate > 0 && $sale > 0 && $rate >= $sale) $w[] = sprintf('Cost ₹%s is %s your selling price ₹%s (both with GST)', money($cost), $rate > $sale ? 'above' : 'equal to', money(with_gst($sale, $gst)));   // sale_price is stored before GST
     $bh = preg_replace('/\D/', '', (string) ($line['hsn'] ?? '')); $ih = preg_replace('/\D/', '', (string) ($item['hsn_code'] ?? ''));
     if ($bh !== '' && $ih !== '' && !str_starts_with($bh, $ih) && !str_starts_with($ih, $bh)) {
         $w[] = "HSN on the bill $bh, product has $ih — saving will change the product's HSN to $bh";
@@ -885,7 +885,7 @@ function bill_review_form_from_post(array $P): array
         $qty = num($P['qty'][$i] ?? 0); $grate = num($P['rate'][$i] ?? 0);
         $disc = max(0, num($P['disc'][$i] ?? 0)); $dtype = ($P['disc_type'][$i] ?? '') === 'amt' ? 'amt' : 'pct';
         $off = $dtype === 'amt' ? $disc : round($qty * $grate * min($disc, 100) / 100, 2);
-        $net = $disc > 0 && $qty > 0 ? round(($qty * $grate - $off) / $qty, 2) : $grate;
+        $net = $disc > 0 && $qty > 0 ? round(($qty * $grate - $off) / $qty, 4) : $grate;
         $lines[] = [
             'pn'    => trim((string) $pn),
             'name'  => trim((string) ($P['name'][$i] ?? '')),
@@ -911,7 +911,7 @@ function bill_review_form_from_post(array $P): array
     $boff = $sub > 0 ? round(min($sub, $bdtype === 'amt' ? $bdisc : $sub * min($bdisc, 100) / 100), 2) : 0.0;
     if ($boff > 0) {
         $k = ($sub - $boff) / $sub;
-        foreach ($lines as &$l) { $l['rate'] = round($l['rate'] * $k, 2); }
+        foreach ($lines as &$l) { $l['rate'] = round($l['rate'] * $k, 4); }
         unset($l);
     }
     $optNum = fn($k) => (isset($P[$k]) && trim((string) $P[$k]) !== '') ? num($P[$k]) : null;

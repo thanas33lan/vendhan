@@ -103,8 +103,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <th style="width:<?= feature_on('batch') ? 14 : 22 ?>%"><?= biz('code') ?></th><th style="min-width:200px">Description</th>
         <th style="width:8%">Qty</th><th style="width:7%" title="Free from the supplier — goes into stock, not charged">Free</th>
         <?php if (feature_on('batch')): ?><th style="width:8%">Batch</th><th style="width:10%">Expiry</th><?php endif; ?>
-        <th style="width:11%">Rate</th><th style="width:7%">GST%</th>
-        <th style="width:11%">Sell ₹</th><th style="width:11%">MRP ₹</th><th class="num">Amount</th><th class="no-sort text-nowrap">Action</th>
+        <th style="width:12%">Rate <small class="text-muted">with GST</small></th><th style="width:7%">GST%</th>
+        <th style="width:11%">Sell ₹ <small class="text-muted">with GST</small></th><th style="width:11%">MRP ₹</th><th class="num">Amount <small class="text-muted">with GST</small></th><th class="no-sort text-nowrap">Action</th>
       </tr></thead>
       <tbody></tbody>
     </table>
@@ -119,7 +119,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </div>
     <div class="col-md-6">
       <table class="table table-sm">
-        <tr><td>Subtotal</td><td class="num" id="t_sub">0.00</td></tr>
+        <tr><td>Before GST</td><td class="num" id="t_sub">0.00</td></tr>
         <tr><td>GST</td><td class="num" id="t_gst">0.00</td></tr>
         <tr><td>Other Charges ₹</td><td class="num"><input class="form-control form-control-sm num" name="other_charges" value="0" oninput="calc()"></td></tr>
         <tr class="fw-bold"><td>Total</td><td class="num" id="t_total">0.00</td></tr>
@@ -165,7 +165,8 @@ function addRow(data) {
   const tpl = document.getElementById('rowTpl').content.cloneNode(true);
   document.querySelector('#lines tbody').appendChild(tpl);
   const tr = document.querySelector('#lines tbody tr:last-child');
-  const pn = tr.querySelector('.pn');
+  const pn = tr.querySelector('.pn'), gstBox = tr.querySelector('.gst');
+  tr._gp = [gstPrice(tr.querySelector('.rate'), gstBox, { both: true }), gstPrice(tr.querySelector('.sell'), gstBox)];   // shown and typed with GST
   attachItemSearch(pn, r => {
     pn.value = r.part_number;
     tr.querySelector('.iid').value = r.id;
@@ -188,11 +189,12 @@ function calc() {
   let sub = 0, gst = 0;
   document.querySelectorAll('#lines tbody tr').forEach(tr => {
     if (tr._sn) tr._sn.refresh();
+    if (tr._gp) tr._gp.forEach(show => show());
     const q = parseFloat(tr.querySelector('.qty').value) || 0;
     const r = parseFloat(tr.querySelector('.rate').value) || 0;
     const g = parseFloat(tr.querySelector('.gst').value) || 0;
     const amt = q * r;
-    tr.querySelector('.amt').textContent = money(amt);
+    tr.querySelector('.amt').textContent = money(amt * (1 + g / 100));
     sub += amt; gst += amt * g / 100;
   });
   const other = parseFloat(document.querySelector('[name=other_charges]').value) || 0;

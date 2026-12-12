@@ -809,7 +809,7 @@ try {
                         WHERE $match AND i.account_only = 0 AND " . party_bill_sql('i.') . " AND i.invoice_date BETWEEN ? AND ?
                         GROUP BY c.id, c.name ORDER BY bills DESC, q DESC LIMIT 10", $P) : [];
             $sups = $it && can('purchases.view') ? all("SELECT s.id, s.name, SUM(pi.qty + pi.free_qty) q, MAX(p.bill_date) last,
-                        SUBSTRING_INDEX(GROUP_CONCAT(pi.rate ORDER BY p.bill_date DESC, p.id DESC), ',', 1) rate
+                        SUBSTRING_INDEX(GROUP_CONCAT(ROUND(pi.rate * (1 + pi.gst_rate / 100), 2) ORDER BY p.bill_date DESC, p.id DESC), ',', 1) rate
                         FROM purchase_items pi JOIN purchases p ON p.id = pi.purchase_id JOIN suppliers s ON s.id = p.supplier_id
                         WHERE pi.item_id = ? AND " . party_purchase_sql('p.') . " GROUP BY s.id, s.name ORDER BY last DESC LIMIT 8", [(int) $it['id']]) : [];
             out(['ok' => true, 'name' => $it ? $it['name'] : $name, 'id' => $it ? (int) $it['id'] : 0, 'code' => $it['part_number'] ?? '',
@@ -834,7 +834,7 @@ try {
             $sp = one("SELECT id, name FROM suppliers WHERE id = ?", [$id]) ?: fail('Supplier not found.', 404);
             $sum = one("SELECT COALESCE(SUM(total),0) v, COUNT(*) n, MAX(bill_date) last FROM purchases WHERE supplier_id = ? AND bill_date BETWEEN ? AND ?", [$id, $from, $to]);
             $items = all("SELECT it.id, it.name, SUM(pi.qty + pi.free_qty) q, SUM(pi.qty * pi.rate * (1 + pi.gst_rate / 100)) v,
-                          SUBSTRING_INDEX(GROUP_CONCAT(pi.rate ORDER BY p.bill_date DESC, p.id DESC), ',', 1) rate
+                          SUBSTRING_INDEX(GROUP_CONCAT(ROUND(pi.rate * (1 + pi.gst_rate / 100), 2) ORDER BY p.bill_date DESC, p.id DESC), ',', 1) rate
                           FROM purchase_items pi JOIN purchases p ON p.id = pi.purchase_id JOIN items it ON it.id = pi.item_id
                           WHERE p.supplier_id = ? AND p.bill_date BETWEEN ? AND ? GROUP BY it.id, it.name ORDER BY v DESC LIMIT 12", [$id, $from, $to]);
             out(['ok' => true, 'name' => $sp['name'], 'id' => (int) $sp['id'], 'amount' => fnum($sum['v']), 'bills' => (int) $sum['n'], 'last' => $sum['last'],
@@ -1376,6 +1376,8 @@ try {
         $canEdit = can('purchases.create') && can('purchases.edit');
         $cost = can('items.cost') || $canEdit;   // editing needs the rates
         $lines = all("SELECT pi.*, i.name item_name, i.unit FROM purchase_items pi LEFT JOIN items i ON i.id = pi.item_id WHERE pi.purchase_id = ? ORDER BY pi.id", [$p['id']]);
+        require_once APP_ROOT . '/includes/purchase.php';
+        $exact = $cost ? purchase_exact_rates($p, $lines) : [];   // saving an edit must not move the bill total
         $pay = one("SELECT amount, mode FROM supplier_payments WHERE purchase_id = ? AND note = 'Paid with purchase entry' ORDER BY id LIMIT 1", [$p['id']]);
         out(['ok' => true, 'purchase' => ['id' => (int) $p['id'], 'bill_no' => $p['bill_no'], 'date' => $p['bill_date'], 'supplier' => $p['supplier'], 'supplier_id' => (int) $p['supplier_id'],
                 'subtotal' => fnum($p['subtotal']), 'gst' => fnum($p['gst_amount']), 'other' => fnum($p['other_charges']), 'total' => fnum($p['total']), 'notes' => $p['notes'],
@@ -1383,8 +1385,8 @@ try {
                 'can_edit' => $canEdit, 'slip' => $cost, 'can_delete' => can('purchases.create') && can('purchases.delete'), 'locked' => purchase_locked_reason((int) $p['id']),
                 'no_delete' => purchase_delete_blocked((int) $p['id']), 'del' => mobile_del('purchase', (int) $p['id']),
                 'bill' => mobile_purchase_bill((int) $p['id'])],   // app 1.15+: the supplier's bill kept with it
-             'lines' => array_map(fn($l) => ['item_id' => (int) $l['item_id'], 'name' => $l['item_name'] ?: $l['description'], 'part' => $l['part_number'], 'qty' => fqty($l['qty']), 'free' => fqty($l['free_qty']),
-                'unit' => $l['unit'], 'rate' => $cost ? fnum($l['rate']) : null, 'gst' => fnum($l['gst_rate']), 'amount' => $cost ? fnum($l['amount']) : null], $lines)]);
+             'lines' => array_map(fn($l, $i) => ['item_id' => (int) $l['item_id'], 'name' => $l['item_name'] ?: $l['description'], 'part' => $l['part_number'], 'qty' => fqty($l['qty']), 'free' => fqty($l['free_qty']),
+                'unit' => $l['unit'], 'rate' => $cost ? $exact[$i] : null, 'gst' => fnum($l['gst_rate']), 'amount' => $cost ? fnum($l['amount']) : null], $lines, array_keys($lines))]);
 
     case 'purchase_bill':          // the supplier's bill kept with a purchase: the picture (data URI), or a signed link to the PDF
     case 'purchase_bill_save':     // attach / replace it: a photo the app shrank, or a PDF, as a data URL

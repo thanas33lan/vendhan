@@ -338,7 +338,7 @@ test('warnings: price rise, cost with GST near MRP, HSN differs / looks wrong', 
     ok(str_contains(implode(' ', bill_line_warnings(['rate' => 374.58, 'gst' => 18, 'hsn' => ''], $ll)), 'looks wrong (7 digits)'));
     eq(bill_line_warnings(['rate' => 300, 'gst' => 18, 'hsn' => '2710'], $take), [], 'small change, HSN prefix: no warning');
     eq(bill_line_warnings(['rate' => 300, 'gst' => 18], null), [], 'new item: nothing to compare');
-    ok(str_contains(implode(' ', bill_line_warnings(['rate' => 450, 'gst' => 18], ['purchase_price' => 440, 'sale_price' => 440, 'mrp' => 0])), 'above your selling price ₹440.00 (both before GST)'));
+    ok(str_contains(implode(' ', bill_line_warnings(['rate' => 450, 'gst' => 18], ['purchase_price' => 440, 'sale_price' => 440, 'mrp' => 0])), 'above your selling price ₹519.20 (both with GST)'));
     eq(bill_line_warnings(['rate' => 300, 'gst' => 18], ['purchase_price' => 300, 'sale_price' => 340, 'mrp' => 0]), [], 'cost with GST above the before-GST sale price is fine');
 });
 test('our own GSTIN (the buyer on the bill) never matches a supplier, and is flagged', function () use ($supA) {

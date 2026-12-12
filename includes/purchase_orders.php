@@ -34,7 +34,7 @@ function save_purchase_order(array $d, int $userId, int $id = 0): int
         $qty = round((float) ($l['qty'] ?? 0), 3);
         $item = one("SELECT id, part_number, name FROM items WHERE id = ?", [(int) ($l['item_id'] ?? 0)]);
         if ($qty <= 0 || !$item) continue;
-        $lines[] = ['item' => $item, 'qty' => $qty, 'rate' => max(0, round((float) ($l['rate'] ?? 0), 2)), 'gst' => max(0, (float) ($l['gst'] ?? 0))];
+        $lines[] = ['item' => $item, 'qty' => $qty, 'rate' => max(0, round((float) ($l['rate'] ?? 0), 4)), 'gst' => max(0, (float) ($l['gst'] ?? 0))];
     }
     if (!$lines) throw new RuntimeException('Add at least one product with a quantity.');
     $date = fn($v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) ? $v : null;
@@ -45,8 +45,8 @@ function save_purchase_order(array $d, int $userId, int $id = 0): int
         else $id = insert('purchase_orders', $head + ['po_no' => next_po_no(), 'created_by' => $userId]);
         $sub = $gst = 0.0;
         foreach ($lines as $l) {
-            $amt = round($l['qty'] * $l['rate'], 2);
-            $sub += $amt; $gst += $amt * $l['gst'] / 100;
+            $raw = $l['qty'] * $l['rate']; $amt = round($raw, 2);
+            $sub += $raw; $gst += $raw * $l['gst'] / 100;   // not rounded line by line: a rate typed with GST comes to its exact total
             insert('purchase_order_items', ['order_id' => $id, 'item_id' => $l['item']['id'], 'part_number' => $l['item']['part_number'],
                                             'description' => $l['item']['name'], 'qty' => $l['qty'], 'rate' => $l['rate'], 'gst_rate' => $l['gst'], 'amount' => $amt]);
         }
@@ -223,13 +223,13 @@ function po_pdf_bytes(array $po, bool $rates): string
   <?php if ($po['status'] === 'cancelled'): ?><div class="b" style="color:#b91c1c; font-size:11pt; margin-top:8pt">CANCELLED</div><?php endif; ?>
   <table class="li">
     <thead><tr><th style="width:20pt">#</th><th>Product</th><th style="width:88pt">Part no.</th><th class="r" style="width:48pt">Qty</th><th style="width:38pt">Unit</th>
-      <?php if ($rates): ?><th class="r" style="width:54pt">Rate</th><th class="r" style="width:32pt">GST%</th><th class="r" style="width:62pt">Amount</th><?php endif; ?></tr></thead>
+      <?php if ($rates): ?><th class="r" style="width:60pt">Rate with GST</th><th class="r" style="width:32pt">GST%</th><th class="r" style="width:62pt">Amount</th><?php endif; ?></tr></thead>
     <tbody><?php foreach ($lines as $n => $l): ?>
       <tr<?= $n % 2 ? ' class="alt"' : '' ?>><td class="muted"><?= $n + 1 ?></td>
         <td><?= pdf_text((string) $l['description'], 8.6) ?><?php if (trim((string) $l['brand']) !== ''): ?><div class="muted" style="font-size:7pt"><?= pdf_text((string) $l['brand'], 7, false, '#6b7280') ?></div><?php endif; ?></td>
         <td style="font-size:7.6pt"><?= e(trim((string) $l['mfr_part_no']) ?: (string) $l['part_number']) ?></td>
         <td class="r q"><?= e(qty_fmt($l['qty'])) ?></td><td><?= e($l['unit'] ?? '') ?></td>
-        <?php if ($rates): ?><td class="r"><?= money($l['rate']) ?></td><td class="r"><?= e(qty_fmt($l['gst_rate'])) ?></td><td class="r"><?= money($l['amount']) ?></td><?php endif; ?></tr>
+        <?php if ($rates): ?><td class="r"><?= money(with_gst($l['rate'], $l['gst_rate'])) ?></td><td class="r"><?= e(qty_fmt($l['gst_rate'])) ?></td><td class="r"><?= money(with_gst($l['amount'], $l['gst_rate'])) ?></td><?php endif; ?></tr>
     <?php endforeach; ?></tbody>
   </table>
   <table style="margin-top:10pt; page-break-inside:avoid"><tr>

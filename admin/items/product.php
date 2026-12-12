@@ -76,7 +76,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'data' => [
                 'pack_size' => $size !== '' ? $size : null, 'name' => mb_substr(pack_item_name($base, $size), 0, 180),
                 'unit' => trim((string) ($_POST['unit'][$n] ?? '')) ?: 'Pkt', 'barcode' => $barcode,
-                'purchase_price' => $px('purchase_price'), 'sale_price' => $px('sale_price'), 'dealer_price' => $px('dealer_price'),
+                'purchase_price' => post('buy_incl') ? without_gst(num($_POST['purchase_price'][$n] ?? 0), $g) : $px('purchase_price'),   // always typed with GST
+                'sale_price' => $px('sale_price'), 'dealer_price' => $px('dealer_price'),
                 'mrp' => round(num($_POST['mrp'][$n] ?? 0), 2), 'reorder_level' => num($_POST['reorder'][$n] ?? 0),
                 'active' => !empty($_POST['row_active'][$n]) ? 1 : 0,
             ],
@@ -185,11 +186,12 @@ $cats = array_values(array_unique(array_merge(array_column(all("SELECT DISTINCT 
       <label class="form-check-label" for="priceIncl">Prices include GST</label></div>
     <small class="text-muted">MRP always includes GST. <?= biz('dealer_price') ?> = rate for shops buying wholesale (empty = same as retail).</small>
   </div>
+  <input type="hidden" name="buy_incl" value="1">
   <div class="table-responsive">
     <table class="table table-sm align-middle line-table pack-table" id="sizes" data-no-sort>
       <thead><tr>
         <th style="min-width:120px">Pack size</th><th style="min-width:105px">Unit</th>
-        <?php if ($seeCost): ?><th style="width:110px">Buy ₹</th><?php endif; ?>
+        <?php if ($seeCost): ?><th style="width:110px">Buy ₹ <small class="text-muted">with GST</small></th><?php endif; ?>
         <th style="width:110px">Retail ₹ <span class="text-danger">*</span></th><th style="width:110px"><?= biz('dealer') ?> ₹</th><th style="width:100px">MRP ₹</th>
         <th style="width:90px" title="Below this, the product shows in the reorder list">Reorder at</th><th style="width:100px">Stock</th><th style="min-width:130px">Barcode</th><th style="width:60px" title="Available for billing">Active</th>
       </tr></thead>
@@ -198,7 +200,7 @@ $cats = array_values(array_unique(array_merge(array_column(all("SELECT DISTINCT 
         <tr>
           <td><input type="hidden" name="row_id[]" value="<?= $rid ?>"><input class="form-control form-control-sm fw-semibold text-uppercase" name="size[]" value="<?= e($sz['pack_size'] ?? '') ?>" list="packs" placeholder="50 GM"></td>
           <td><select class="form-select form-select-sm" name="unit[]"><?php foreach ($units as $u): ?><option <?= ($sz['unit'] ?? 'Pkt') === $u ? 'selected' : '' ?>><?= e($u) ?></option><?php endforeach; ?></select></td>
-          <?php if ($seeCost): ?><td><input class="form-control form-control-sm num" name="purchase_price[]" value="<?= $pv($sz, 'purchase_price') ?>"></td><?php endif; ?>
+          <?php if ($seeCost): ?><td><input class="form-control form-control-sm num" name="purchase_price[]" value="<?= (float) ($sz['purchase_price'] ?? 0) ? number_format(with_gst($sz['purchase_price'], $gstNow), 2, '.', '') : '' ?>"></td><?php endif; ?>
           <td><input class="form-control form-control-sm num" name="sale_price[]" value="<?= $pv($sz, 'sale_price') ?>"></td>
           <td><input class="form-control form-control-sm num" name="dealer_price[]" value="<?= $pv($sz, 'dealer_price') ?>" placeholder="same"></td>
           <td><input class="form-control form-control-sm num" name="mrp[]" value="<?= (float) ($sz['mrp'] ?? 0) ? e($sz['mrp']) : '' ?>"></td>
@@ -260,7 +262,7 @@ $cats = array_values(array_unique(array_merge(array_column(all("SELECT DISTINCT 
   // switching "Prices include GST" converts the typed prices
   const sw = document.getElementById('priceIncl'), gst = document.getElementById('gstRate');
   const f = () => 1 + (parseFloat(gst.value) || 0) / 100;
-  sw.addEventListener('change', () => document.querySelectorAll('[name="purchase_price[]"],[name="sale_price[]"],[name="dealer_price[]"]').forEach(i => {
+  sw.addEventListener('change', () => document.querySelectorAll('[name="sale_price[]"],[name="dealer_price[]"]').forEach(i => {
     const x = parseFloat(i.value); if (!x) return;
     i.value = sw.checked ? (Math.round(x * f() * 100) / 100).toFixed(2) : String(Math.round(x / f() * 10000) / 10000);
   }));

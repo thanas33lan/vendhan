@@ -99,8 +99,8 @@ test('make an order, add to it, list it', function () use ($good, $err, $sup, $o
 });
 test('PDF link: without prices, with rates, not with a changed link', function () use ($good, $pdf, &$po) {
     $r = $good(app('order_share', ['id' => $po])); eq($r['phone'], '919876543210');
-    $t = $pdf($r['url']); eq([str_contains($t, 'CLUTCH CABLE'), str_contains($t, '80.00')], [true, false]);
-    eq(str_contains($pdf($good(app('order_share', ['id' => $po, 'rates' => 1]))['url']), '80.00'), true, 'rates');
+    $t = $pdf($r['url']); eq([str_contains($t, 'CLUTCH CABLE'), str_contains($t, '80.00') || str_contains($t, '94.40')], [true, false]);
+    eq(str_contains($pdf($good(app('order_share', ['id' => $po, 'rates' => 1]))['url']), '94.40'), true, 'rates, shown with GST');
     eq(str_contains($pdf(str_replace('w=po&', 'w=por&', $r['url'])), 'CLUTCH'), false, 'link changed to the one with rates');
 });
 test('app switch off: gone in the app, still on the website', function () use ($good, $err, $set, $sees, $staffRole) {
