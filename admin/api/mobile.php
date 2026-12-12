@@ -1110,6 +1110,7 @@ try {
             }
             $warn = serials_sell_invoice((int) $invId, $billDate);
             $free = apply_bill_offers((int) $invId, (int) $U['id']);
+            $extraMsg = $mode === 'Credit' ? [] : bill_extra_paid($custId, num(in('paid')), $total, $mode, $billDate, $invNo, (int) $U['id']);   // more than the bill: to the old balance
             $pdo->commit();
         } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
         if (!$dayBill) { try { require_once APP_ROOT . '/includes/invoice_pdf.php'; save_invoice_pdf((int) $invId); } catch (Throwable $e) { /* made on first open */ } }
@@ -1121,6 +1122,7 @@ try {
         require_once APP_ROOT . '/includes/low_stock.php'; low_stock_check(true);   // app 1.30: products that just went low → the admins' phones
         out(['ok' => true, 'id' => (int) $invId, 'no' => $invNo, 'date' => $billDate, 'total' => fnum($total), 'paid' => fnum($paid), 'receipt' => (bool) $dayBill, 'balance' => $bal,
              'notes' => array_values(array_filter([
+                 ...$extraMsg,
                  $late ? 'Late bill: reported in the ' . date('F Y', strtotime(gst_late_period() . '-01')) . ' GST return.' : null,
                  $warn ? 'Serial numbers: ' . implode(' · ', $warn) : null,
                  $free ? 'Give free: ' . implode(', ', array_map(fn($f) => $f[0] . ' × ' . qty_fmt($f[1]), $free)) : null,
@@ -1232,6 +1234,7 @@ try {
         $paidAll = invoice_paid_total($id);
         out(['ok' => true, 'id' => $id, 'no' => $invNo, 'date' => $billDate, 'total' => fnum($total), 'paid' => fnum($paidAll), 'receipt' => (bool) $dayBill, 'balance' => $bal, 'edited' => true,
              'notes' => array_values(array_filter([
+                 $mode !== 'Credit' && num(in('paid')) > max(0, $total - $later) + 0.01 ? 'Only ' . inr($paid) . ' is kept as paid on this bill. Enter the extra ' . inr(num(in('paid')) - $paid) . ' with Receive payment.' : null,
                  $later > $total + 0.01 ? 'Already collected ' . inr($later) . ' against this bill — more than the new total.' : null,
                  $warn ? 'Serial numbers: ' . implode(' · ', $warn) : null,
                  $free ? 'Give free: ' . implode(', ', array_map(fn($f) => $f[0] . ' × ' . qty_fmt($f[1]), $free)) : null]))]);

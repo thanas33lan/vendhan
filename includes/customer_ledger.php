@@ -345,6 +345,31 @@ function customer_payment_receive(int $customerId, float $amount, string $mode, 
 }
 
 /**
+ * The customer gave more than the new bill ("₹2,000 for a ₹1,000 bill, old due ₹4,000"): the bill is paid in full and the
+ * extra is a payment on account against the old balance, up to what they owe. Call after the bill is saved, inside its
+ * transaction. Returns messages for the person billing: what went to the old balance, and what was more than everything owed
+ * (not recorded: change to give back, or an advance to enter with Receive payment).
+ */
+function bill_extra_paid(?int $customerId, float $given, float $billTotal, ?string $mode, string $date, string $invNo, int $by): array
+{
+    $extra = round($given - $billTotal, 2);
+    if ($extra < 0.01) return [];
+    require_once __DIR__ . '/day_bill.php';
+    $known = $customerId && $customerId !== direct_customer_id();
+    $old = $known ? min($extra, max(0.0, customer_balance($customerId))) : 0.0;   // the bill itself is paid: what is left is the old due
+    $msg = [];
+    if ($old >= 0.01) {
+        $mode = ['Credit' => 'Cash', 'Bank Transfer' => 'Bank', '' => 'Cash'][(string) $mode] ?? (string) $mode;
+        customer_payment_receive($customerId, $old, $mode, $date, null, 'Extra paid with bill ' . $invNo, $by);
+        $msg[] = inr($old) . ' extra was taken to the old balance. Balance now: ' . inr(max(0, customer_balance($customerId))) . '.';
+    }
+    $left = round($extra - $old, 2);
+    if ($left >= 0.01) $msg[] = inr($left) . ' is more than ' . ($known ? 'everything owed' : 'the bill') . ' and was not recorded. Give it back as change'
+        . ($known ? ', or enter it with Receive payment to keep it as an advance.' : '.');
+    return $msg;
+}
+
+/**
  * One customer payment for its receipt (app picture + website print): what they owed before it, what was received,
  * and what is left after it — the ledger's running balance at that payment. Null when not found.
  * Balance: + = still to pay us, − = advance with us.

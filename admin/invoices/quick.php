@@ -600,8 +600,11 @@ function renderTotals() {
   const due = t.total - paid;
   let after = '';
   if (S.cust && !isDirect() && S.cust.balance !== undefined) {
-    const prev = num(S.cust.balance), next = prev + due;
-    after = `Old balance ${rupee(prev)} → <strong class="${next > 0.5 ? 'text-danger' : 'text-success'}">new balance ${rupee(next)}</strong>`;
+    const extra = Math.max(0, round2(num(S.paid) - t.total)), prev = num(S.cust.balance);
+    const toOld = Math.min(extra, Math.max(0, prev)), over = round2(extra - toOld), next = prev + due - toOld;   // more than the bill: to the old balance
+    after = `Old balance ${rupee(prev)} → <strong class="${next > 0.5 ? 'text-danger' : 'text-success'}">new balance ${rupee(next)}</strong>`
+      + (toOld > 0 ? `<br>${rupee(toOld)} extra goes to the old balance.` : '')
+      + (over > 0 ? `<br><span class="text-danger">${rupee(over)} is more than everything owed: give it back as change.</span>` : '');
   } else if (due > 0.5) {
     after = `<span class="text-danger">${rupee(due)} will be on credit</span>`;
   }
@@ -659,7 +662,7 @@ function saveBill() {
   if (!S.lines.length) { $('qbQ').focus(); return; }
   if (!S.cust && !S.newCust.name.trim()) { $('qbNewName').classList.add('is-invalid'); $('qbNewName').focus(); return; }
   const t = totals(), f = $('qbForm');
-  const paid = S.paid === null ? (S.mode === 'Credit' ? 0 : t.total) : Math.min(num(S.paid), t.total);
+  const paid = S.paid === null ? (S.mode === 'Credit' ? 0 : t.total) : num(S.paid);   // more than the bill: the server takes the extra to the old balance
   const add = (name, value) => { const i = document.createElement('input'); i.type = 'hidden'; i.name = name; i.value = value; f.appendChild(i); };
   f.querySelectorAll('input:not([name=_csrf]):not([name=after])').forEach(i => i.remove());
   add('invoice_type', S.type);

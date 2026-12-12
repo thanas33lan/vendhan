@@ -64,6 +64,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         require_once __DIR__ . '/../../includes/invoice_pdf.php';
         delete_invoice_pdf($inv);
         flash('Bill cancelled and stock restored.');
+        $xp = $inv['customer_id'] ? (float) scalar("SELECT COALESCE(SUM(amount),0) FROM customer_payments WHERE customer_id = ? AND note = ?", [$inv['customer_id'], 'Extra paid with bill ' . $inv['invoice_no']]) : 0;
+        if ($xp > 0) flash(inr($xp) . ' paid extra with this bill stays on the customer\'s account. Delete that payment on the customer\'s page if the money was given back.', 'warning');
         redirect('admin/invoices/index.php');
     }
     redirect('admin/invoices/view.php?id=' . $id);

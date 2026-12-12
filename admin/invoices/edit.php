@@ -177,6 +177,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
                 $snWarn = serials_sell_invoice((int) $invId, $billDate);
+                require_once APP_ROOT . '/includes/customer_ledger.php';
+                $extraMsg = bill_extra_paid($custId ? (int) $custId : null, num(post('paid_amount')), $roundedTotal, (string) post('payment_mode'), $billDate, $invNo, (int) $U['id']);   // more than the bill: to the old balance
 
                 // optional service reminder
                 if (post('rem_type') && $custId) {
@@ -209,6 +211,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             require_once APP_ROOT . '/includes/bill_files.php';
             [$nPh, $badPh] = bill_files_save_upload((int) $invId, 'bill_photos', (int) $U['id']);
             foreach ($badPh as $b) flash('Photo not added — ' . e($b), 'warning');
+            foreach ($extraMsg ?? [] as $m) flash(e($m), 'info');
+            if ($edit && num(post('paid_amount')) > $paid + 0.01) flash('Only ' . inr($paid) . ' is kept as paid on this bill. Enter the extra ' . inr(num(post('paid_amount')) - $paid) . ' with Receive payment on the customer\'s page.', 'warning');
             if (!empty($snWarn)) flash('<i class="bi bi-upc-scan"></i> Serial numbers: ' . e(implode(' · ', $snWarn)) . '.', 'warning');
             if ($freeGiven) {
                 flash('<i class="bi bi-gift-fill"></i> Offer — given free: ' . implode(', ', array_map(fn($f) => '<strong>' . e($f[0]) . '</strong> × ' . qty_fmt($f[1]), $freeGiven))
