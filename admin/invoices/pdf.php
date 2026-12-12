@@ -35,9 +35,9 @@ if ($dayBillNo && !$receipt && !$noGst) {
     $data[0]['_receipt_of'] = $dayBillNo;
     $path = invoice_pdf_path($inv);
     $bytes = invoice_pdf_bytes_for($data);
-} elseif ($noGst || $noQr || $otherLang) {   // a one-off copy: the saved file stays the full bill
+} elseif ($noGst || $noQr || $otherLang) {   // a one-off copy: the saved file stays the full bill. Without GST only when asked (nogst=1)
     $path = $receipt ? receipt_pdf_path($inv) : invoice_pdf_path($inv);
-    $bytes = $receipt ? receipt_pdf_bytes($id, true) : invoice_pdf_bytes($id, true);
+    $bytes = $receipt ? receipt_pdf_bytes($id, $noGst) : invoice_pdf_bytes($id, $noGst);
 } elseif ($receipt) {
     // Always rebuilt: it shows paid / balance, which change with every payment.
     try {
