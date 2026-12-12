@@ -84,6 +84,7 @@ public class MorningBrief extends BroadcastReceiver {
     @Override
     public void onReceive(Context ctx, Intent intent) {
         String action = intent.getAction();
+        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) AppUpdate.clean(ctx);   // app 1.50: installed, so its file goes
         if (!ACTION_FIRE.equals(action)) { schedule(ctx, 0); return; }   // phone restarted / app updated
         final int retry = intent.getIntExtra(EXTRA_RETRY, 0);
         final PendingResult pending = goAsync();

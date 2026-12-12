@@ -511,10 +511,18 @@ html.dark .dupl { color: var(--warn); }
 .av.nupd { background: #dcfce7; color: #16a34a; }
 .av.nlet { font-weight: 700; font-size: 17px; color: #fff; background: linear-gradient(135deg, var(--brand), #7c3aed); }
 
-.updbar { height: 8px; border-radius: 6px; background: var(--line); overflow: hidden; margin-bottom: 6px; }
-.updbar i { display: block; height: 100%; background: var(--brand); transition: width .3s; }
+/* app 1.50: the Update button while it downloads: percentage in it, a bar filling under it */
+.btn .updfill { display: none; }
+.btn.updown { position: relative; overflow: hidden; opacity: 1; }
+.btn.updown > svg, .btn.updown > .ic { display: none; }
+.btn.updown { padding-left: 6px; padding-right: 6px; padding-bottom: 10px; font-size: 13.5px; white-space: nowrap; }
+.btn.updown .updfill { display: block; position: absolute; left: 12px; bottom: 5px; height: 4px; border-radius: 2px; background: currentColor; transition: width .3s; }
+.btn.updown::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 5px; height: 4px; border-radius: 2px; background: currentColor; opacity: .25; }
+.btn.updown .rdot { display: none !important; }
+.updtx { font-variant-numeric: tabular-nums; }
+.btn:not(.updchk) > .rdot { display: none; }
 .updchk { position: relative; }
-.updchk .rdot { display: none; position: absolute; top: -4px; right: -4px; width: 12px; height: 12px; border-radius: 50%; background: #ef4444; border: 2px solid var(--card, #fff); }
+.updchk .rdot { display: none; position: absolute; top: 5px; right: 5px; width: 12px; height: 12px; border-radius: 50%; background: #ef4444; border: 2px solid var(--card, #fff); }
 .updchk.has .rdot { display: block; }
 
 /* app 1.29: the app lock — photo, "Welcome, name", fingerprint and the PIN pad together */

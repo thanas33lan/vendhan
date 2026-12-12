@@ -225,7 +225,6 @@ Billora
 Billora app
 Billora asks for your fingerprint or PIN when it opens, and after {x1} minutes away.
 Billora {x1} is ready
-Billora-
 Bills
 Bills amount
 Bills amount ₹
@@ -462,10 +461,9 @@ Done
 Done · move to next date
 Done · next on
 Done · {x1} added
-Downloaded.
+Downloaded. Install it now or later — your shops and data stay as they are.
 Downloading in your browser.
-Downloading…
-Downloading… 0%
+Downloading… {p}%
 Drag to move · pinch or slide to zoom
 Drawing…
 Due
@@ -657,8 +655,9 @@ In stock — tap to add
 in stock, {x1} low, {x2} out
 In stock: highest first
 In stock: lowest first
-In the Downloads list, tap the Billora file and then
 In the saved bill but not read on this one:
+Install
+Install {v}
 instalments of
 Instalments paid
 Interest
@@ -823,6 +822,7 @@ New roles are made on the website: Settings → Roles.
 New sales
 New supplier
 New version
+New version downloaded — tap Install in Settings
 Next
 next number
 NFKD
@@ -1498,7 +1498,6 @@ The date is in the future.
 The day has not been started.
 The discount cannot be more than 100 %
 The discount is more than the line (qty × rate)
-The download stopped. Opening it in your browser instead…
 The edition comes from the key. Your data stays as it is.
 The file is too big (up to 8 MB)
 The last one
@@ -1738,6 +1737,7 @@ You are not allowed to change the bill of a purchase.
 You are on leave today.
 You are ready. Tap the ball and speak whenever you want.
 You are still checked in at
+You can close this and go on working.
 You cannot change your own role.
 You cannot switch off your own login.
 You got {x1} of {x2} right.

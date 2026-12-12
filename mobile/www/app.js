@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.49.0';
+const APP_VERSION = '1.50.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -2953,6 +2953,7 @@ routes.settings = async (sec) => {   // app 1.31: More = a short menu; each row 
   };
   if ($('#lkbio')) $('#lkbio').onchange = e => { const L = lockGet(); if (L) { L.bio = e.target.checked; store.set('lock', L); toast(L.bio ? 'Fingerprint on' : 'Fingerprint off — PIN only'); } };
   $('#rate').onclick = reviewSheet;
+  updPaint(); if (updStage() >= 0 && updStage() < 100 && !updTimer) updWatch();
   $('#updchk').onclick = () => checkUpdate(true);
   main.querySelectorAll('[data-web]').forEach(b => b.onclick = () => window.open(s.base + b.dataset.web, '_system'));   // the phone's browser
   wireChips(main, (k, v) => {
@@ -6020,7 +6021,7 @@ routes.notes = async (id) => {
     if ($('#nsave')) $('#nsave').onclick = () => sharePicture(f.data, (f.name || 'photo.jpg').replace(/\.[^.]+$/, '') + '.jpg', '', '');
     if ($('#nopen')) $('#nopen').onclick = () => window.open(f.url, '_system');
     if ($('#nshare')) $('#nshare').onclick = () => { window.BilloraNative.sharePdf(f.url, f.name, '', ''); toast('Opening share…'); };
-    if ($('#nupd')) $('#nupd').onclick = () => checkUpdate(true);
+    if ($('#nupd')) { updPaint(); $('#nupd').onclick = () => checkUpdate(true); }
     return;
   }
   main.innerHTML = '<div class="spin"></div>';
@@ -6231,69 +6232,86 @@ let upd = null;   // {version, url, notes, state}
 const verNewer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 // app 1.28.5: a red dot on "Check for update" while a newer version is waiting
 const updReady = () => { const v = store.get('updAvail', ''); return !!v && verNewer(v, APP_VERSION); };
-const updDot = () => { const b = document.getElementById('updchk'); if (b) b.classList.toggle('has', updReady()); };
+const updDot = () => { const b = document.getElementById('updchk'); if (b) b.classList.toggle('has', updReady()); updPaint(); };
 async function checkUpdate(show) {
   if (!S() || !S().token) return;
   try {
     const r = await api('app_latest', show ? { fresh: 1 } : undefined);
-    if (!r.version || !verNewer(r.version, APP_VERSION)) { store.set('updAvail', ''); updDot(); if (show) toast('You have the newest version (' + APP_VERSION + ')'); return; }
-    store.set('updAvail', r.version); updDot();
-    upd = { version: r.version, url: r.url, notes: r.notes || [], size: r.size };
+    if (!r.version || !verNewer(r.version, APP_VERSION)) { store.set('updAvail', ''); store.set('updInfo', null); updDot(); if (show) toast('You have the newest version (' + APP_VERSION + ')'); return; }
+    store.set('updAvail', r.version);
+    upd = { version: r.version, url: r.url, notes: r.notes || [], size: r.size, state: upd && upd.version === r.version ? upd.state : '' };
+    store.set('updInfo', upd); updDot();
     if (show || store.get('updSeen', '') !== r.version + ymd(new Date())) { store.set('updSeen', r.version + ymd(new Date())); updateSheet(); }
-  } catch (e) { if (show) toast(e.message); }
+  } catch (e) {
+    if (!show) return;
+    if (!upd) upd = store.get('updInfo', null);   // no internet: a version already on the phone can still be installed
+    if (updStage() === 100) updateSheet(); else toast(e.message);
+  }
+}
+// app 1.50: -1 not on the phone, 0–99 downloading, 100 downloaded (kept until it is installed, also when the app is closed)
+function updStage() {
+  const v = store.get('updAvail', '');
+  if (!v || !verNewer(v, APP_VERSION) || !nativeHas('updateState')) return -1;
+  try { return window.BilloraNative.updateState(v); } catch (e) { return -1; }
+}
+// the Update button of the sheet, of the message and of Settings: Update now → Downloading… 42% with a bar → Install
+function updPaint() {
+  const p = updStage(), down = p >= 0 && p < 100;
+  const set = (b, icon, label) => {
+    if (!b) return;
+    const key = down ? 'down' : p === 100 ? 'ready' : 'new';
+    if (b.dataset.stage !== key) { b.dataset.stage = key; b.classList.toggle('updown', down); b.innerHTML = `${ic(icon)}<span class="updtx"></span><i class="rdot" aria-label="New version"></i><i class="updfill"></i>`; }
+    const tx = b.querySelector('.updtx'); if (tx.textContent !== label) tx.textContent = label;
+    b.querySelector('.updfill').style.width = `calc((100% - 24px) * ${down ? p / 100 : 0})`;
+  };
+  const label = first => down ? uiT('Downloading… {p}%', { p }) : p === 100 ? uiT('Install') : uiT(first), icon = first => p >= 0 ? 'download' : first;
+  const go = document.getElementById('updgo'), st = document.getElementById('updst');
+  set(go, icon('refresh'), label('Update now')); if (go) go.disabled = down;
+  set(document.getElementById('nupd'), icon('refresh'), label('Update the app'));
+  set(document.getElementById('updchk'), icon('refresh'), p === 100 ? uiT('Install {v}', { v: store.get('updAvail', '') }) : label('Check for update'));
+  const line = down ? uiT('You can close this and go on working.') : p === 100 ? uiT('Downloaded. Install it now or later — your shops and data stay as they are.') : '';
+  if (st && !(upd && upd.state === 'perm') && st.textContent !== line) st.textContent = line;
+}
+let updTimer = 0;
+function updWatch() {   // while it downloads: the buttons follow, wherever they are
+  clearInterval(updTimer);
+  updTimer = setInterval(() => {
+    const p = updStage(); updPaint();
+    if (p >= 0 && p < 100) return;
+    clearInterval(updTimer); updTimer = 0;
+    if (p === 100 && ($('#sheet').hidden || !document.getElementById('updgo'))) toast('New version downloaded — tap Install in Settings');
+  }, 400);
 }
 function updateSheet() {
   if (!upd) return;
   const card = sheet(`<h3>${ic('refresh')}Billora ${esc(upd.version)} is ready</h3>
     <p class="small muted" style="margin:-6px 0 8px">You have ${APP_VERSION}${upd.size ? ' · download ' + (upd.size / 1048576).toFixed(1) + ' MB' : ''}</p>
     ${upd.notes.length ? `<div class="card" style="box-shadow:none;border:1px solid var(--line)"><b>What's new</b><ul class="upd-notes">${upd.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>` : ''}
-    <div id="updst" class="small muted" style="margin:8px 0"></div>
+    <div id="updst" class="small muted" style="margin:8px 0" aria-live="polite"></div>
     <div class="btns"><button class="btn" id="updgo">${ic('refresh')}Update now</button><button class="btn light" data-close>Later</button></div>`);
-  // app 1.28.5: the app downloads the new version itself (progress here) and opens Android's install screen — no browser.
-  // Older app shells: 1.28.4's download service, else the browser.
+  updPaint();
   $('#updgo', card).onclick = () => {
-    const st = $('#updst', card), N = window.BilloraNative;
-    if (N && N.installUpdate) {
-      $('#updgo', card).disabled = true; upd.state = 'down';
-      st.innerHTML = '<div class="updbar"><i style="width:0%"></i></div><span>Downloading… 0%</span>';
-      N.installUpdate(upd.url, upd.version);
-      return;
-    }
-    let ok = false;
-    try { ok = !!(N && N.downloadUpdate && N.downloadUpdate(upd.url, 'Billora-' + upd.version + '.apk')); } catch (e) { ok = false; }
-    if (!ok) {
-      window.open(upd.url, '_system');
-      st.innerHTML = '<b>Downloading in your browser.</b> When it finishes, tap the downloaded file and then <b>Update</b>. Your shops and data stay as they are.';
-      return;
-    }
-    $('#updgo', card).disabled = true;
-    st.innerHTML = '<div class="updbar"><i style="width:0%"></i></div><span>Downloading… 0%</span>';
-    window.updProgress = (pct, state) => {
-      const box = document.getElementById('updst'); if (!box) return;
-      if (state === 'running') { box.querySelector('.updbar i').style.width = pct + '%'; box.querySelector('span').textContent = 'Downloading… ' + pct + '%'; return; }
-      if (state === 'done') { box.innerHTML = '<b>Downloaded.</b> In the Downloads list, tap the Billora file and then <b>Update</b>.'; return; }
-      box.innerHTML = 'The download stopped. Opening it in your browser instead…';
-      window.open(upd.url, '_system');
-    };
+    const N = window.BilloraNative, p = updStage();
+    if (p === 100) { N.installDownloaded(upd.version); return; }   // Android asks once more, then installs
+    if (nativeHas('fetchUpdate')) { if (p < 0) N.fetchUpdate(upd.url, upd.version); updPaint(); updWatch(); return; }
+    window.open(upd.url, '_system');
+    $('#updst', card).innerHTML = '<b>Downloading in your browser.</b> When it finishes, tap the downloaded file and then <b>Update</b>. Your shops and data stay as they are.';
   };
 }
 window.updateEvent = ev => {
-  const st = document.getElementById('updst'), go = document.getElementById('updgo');
-  if (ev.type === 'progress' && st) {
-    const bar = st.querySelector('.updbar i'), tx = st.querySelector('span');
-    if (bar) bar.style.width = ev.p + '%'; if (tx) tx.textContent = 'Downloading… ' + ev.p + '%';
-  }
+  const st = document.getElementById('updst');
   if (ev.type === 'permission') {
     if (upd) upd.state = 'perm';
     if (st) st.innerHTML = '<b>One time only:</b> turn on “Allow from this source” for Billora, then come back — the install starts by itself.';
   }
-  if (ev.type === 'ready') { if (upd) upd.state = 'ready'; if (st) st.innerHTML = 'Tap <b>Update</b> on the next screen. Your shops and data stay as they are.'; if (go) go.disabled = false; }
-  if (ev.type === 'error') { if (upd) upd.state = ''; toast(ev.message || 'The update failed — try again'); if (st) st.textContent = ''; if (go) go.disabled = false; }
+  if (ev.type === 'ready') { if (upd) upd.state = ''; if (st) st.innerHTML = 'Tap <b>Update</b> on the next screen. Your shops and data stay as they are.'; }
+  if (ev.type === 'error') { if (upd) upd.state = ''; clearInterval(updTimer); updTimer = 0; updPaint(); toast(ev.message || 'The update failed — try again'); }
 };
 window.appResumed = () => {
   if (S() && isRoute()) { rcqSync(); rcqBadge(); }   // app 1.47: offline items and GPS points upload when the app comes back
   const N = window.BilloraNative;
-  if (upd && upd.state === 'perm' && N && N.canInstallApps && N.canInstallApps()) { upd.state = 'ready'; N.installDownloaded(); }
+  if (upd && upd.state === 'perm' && N && N.canInstallApps && N.canInstallApps()) { upd.state = ''; N.installDownloaded(upd.version); }
+  else if (updStage() >= 0) { updPaint(); if (updStage() < 100 && !updTimer) updWatch(); }
   notesPoll();
 };
 
