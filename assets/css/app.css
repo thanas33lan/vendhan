@@ -467,3 +467,27 @@ html.dark .iph-add { border-color:rgba(255,255,255,.2); }
 .fitbar { container-type: inline-size; }
 .fitbar .tools { display: flex; gap: .375rem; flex-wrap: nowrap; }
 @container (max-width: 860px) { .fitbar .bl { display: none; } .fitbar .tools .btn { padding-left: .7rem; padding-right: .7rem; } }
+
+/* Two-panel bulk picker (assets/js/dual-pick.js) */
+.dp { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: .75rem; }
+.dp-panel { border: 1px solid var(--bs-border-color); border-radius: .5rem; display: flex; flex-direction: column; min-width: 0; }
+.dp-head { display: flex; align-items: center; gap: .4rem; padding: .5rem .6rem; min-height: 46px; }
+.dp-head .dp-sort { width: auto; margin-left: auto; }
+.dp-panel > .dp-q { margin: 0 .6rem .4rem; width: auto; }
+.dp-all { display: flex; align-items: center; gap: .55rem; padding: .35rem .6rem; border-block: 1px solid var(--bs-border-color); font-size: .85rem; cursor: pointer; }
+.dp-all input, .dp-row input { margin: 0; flex: none; }
+.dp-list { height: min(48vh, 420px); overflow: auto; }
+.dp-row { display: flex; align-items: center; gap: .55rem; padding: .35rem .6rem; cursor: pointer; border-bottom: 1px solid var(--bs-border-color-translucent); }
+.dp-row:hover { background: var(--bs-tertiary-bg); }
+.dp-row:has(input:checked) { background: var(--bs-primary-bg-subtle); }
+.dp-txt { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+.dp-sub { display: block; font-size: .78rem; color: var(--bs-secondary-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dp-last { flex: none; font-size: .75rem; color: var(--bs-secondary-color); white-space: nowrap; }
+.dp-none { padding: 2rem 1rem; text-align: center; color: var(--bs-secondary-color); }
+.dp-mid { display: flex; flex-direction: column; justify-content: center; gap: .5rem; min-width: 9rem; }
+@media (max-width: 767px) {
+  .dp { grid-template-columns: minmax(0, 1fr); }
+  .dp-mid { flex-direction: row; }
+  .dp-mid i { display: inline-block; transform: rotate(90deg); }
+  .dp-list { height: 30vh; }
+}

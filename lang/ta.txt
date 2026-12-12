@@ -2097,3 +2097,18 @@ Balance amount	மீதித் தொகை
 This bill due	இந்த பில் நிலுவை
 Previous balance	முந்தைய நிலுவை
 Previous advance	முந்தைய முன்பணம்
+Recently used first	சமீபத்தில் பயன்படுத்தியவை முதலில்
+Not assigned	ஒதுக்கப்படாதவை
+Assigned	ஒதுக்கப்பட்டவை
+Select all ({n})	அனைத்தையும் தேர்வு செய் ({n})
+{n} selected	{n} தேர்வு செய்யப்பட்டன
+Nothing assigned yet	இன்னும் எதுவும் ஒதுக்கப்படவில்லை
+Everything is assigned	அனைத்தும் ஒதுக்கப்பட்டுள்ளன
+Last used	கடைசியாகப் பயன்படுத்தியது
+Add many	பலவற்றைச் சேர்
+Customers of this route	இந்த ரூட்டின் வாடிக்கையாளர்கள்
+Use these customers	இந்த வாடிக்கையாளர்களைப் பயன்படுத்து
+New customers go to the end of the route; change the visiting order afterwards, then save the route.	புதிய வாடிக்கையாளர்கள் ரூட்டின் இறுதியில் சேர்க்கப்படுவர்; பிறகு செல்லும் வரிசையை மாற்றி, ரூட்டைச் சேமிக்கவும்.
+The switch above is off, so this login sees everything. The picks are saved but not used until it is on.	மேலே உள்ள சுவிட்ச் ஆஃப்; எனவே இந்த லாகின் அனைத்தையும் பார்க்கும். தேர்வுகள் சேமிக்கப்படும், ஆனால் சுவிட்ச் ஆன் ஆகும் வரை பயன்படாது.
+Could not load the list. Check the connection and try again.	பட்டியலை ஏற்ற முடியவில்லை. இணைப்பைச் சரிபார்த்து மீண்டும் முயலவும்.
+The customers of the route did not arrive. Please save again.	ரூட்டின் வாடிக்கையாளர்கள் வந்து சேரவில்லை. மீண்டும் சேமிக்கவும்.

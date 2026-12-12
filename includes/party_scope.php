@@ -98,7 +98,10 @@ function party_set_for_user(int $userId, string $type, array $ids): void
 {
     party_ids_reset();
     q("DELETE FROM user_parties WHERE user_id = ? AND party_type = ?", [$userId, $type]);
-    foreach (array_unique(array_filter(array_map('intval', $ids))) as $id) q("INSERT IGNORE INTO user_parties (user_id, party_type, party_id) VALUES (?, ?, ?)", [$userId, $type, $id]);
+    foreach (array_chunk(array_unique(array_filter(array_map('intval', $ids))), 500) as $some) {   // many at once (bulk picker)
+        q("INSERT IGNORE INTO user_parties (user_id, party_type, party_id) VALUES " . implode(',', array_fill(0, count($some), '(?, ?, ?)')),
+          array_merge(...array_map(fn($id) => [$userId, $type, $id], $some)));
+    }
 }
 
 /** Replace the limited logins that see one party. */

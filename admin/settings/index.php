@@ -222,9 +222,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         else {
             $routeUser = is_route_user($u2);   // V061: customers come from the routes; always limited
             q("UPDATE users SET party_scope = ? WHERE id = ?", [post('party_scope') || $routeUser ? 1 : 0, $id]);
-            if (!$routeUser) party_set_for_user($id, 'customer', (array) ($_POST['customers'] ?? []));
-            party_set_for_user($id, 'supplier', (array) ($_POST['suppliers'] ?? []));
-            if (item_scope_ready()) item_scope_set($id, (bool) post('item_scope'), (array) ($_POST['items'] ?? []));   // V060: own products
+            // ids come as one field each ("3,8,12"); a field that was not sent leaves that list as it is
+            require_once APP_ROOT . '/includes/assign_list.php';
+            if (!$routeUser && isset($_POST['customers'])) party_set_for_user($id, 'customer', assign_ids($_POST['customers']));
+            if (isset($_POST['suppliers'])) party_set_for_user($id, 'supplier', assign_ids($_POST['suppliers']));
+            if (item_scope_ready()) item_scope_set($id, (bool) post('item_scope'), isset($_POST['items']) ? assign_ids($_POST['items']) : null);   // V060: own products
             flash(post('party_scope') ? e($u2['name']) . ' now sees only ' . count(party_ids('customer', $id)) . ' customer(s) and ' . count(party_ids('supplier', $id)) . ' supplier(s).' : e($u2['name']) . ' sees all customers and suppliers.');
         }
     } elseif ($act === 'user_toggle') {
@@ -268,10 +270,7 @@ $s = fn($k, $d = '') => e(setting($k, $d));
 $cats = all("SELECT * FROM expense_categories ORDER BY name");
 $users = all("SELECT * FROM users ORDER BY id");
 $PS = party_scope_ready();   // V047: map logins to their customers / suppliers
-$psCust = $PS ? all("SELECT id, name, phone FROM customers WHERE active = 1 ORDER BY name") : [];
-$psSup = $PS ? all("SELECT id, name FROM suppliers WHERE active = 1 ORDER BY name") : [];
 $IS = item_scope_ready();   // V060: also their own products
-$psItems = $IS ? all("SELECT id, name, part_number FROM items WHERE active = 1 ORDER BY name LIMIT 5000") : [];
 $roles = all("SELECT r.*, (SELECT COUNT(*) FROM users u WHERE u.role = r.slug) AS n FROM roles r ORDER BY r.is_system DESC, r.name");
 $roleName = array_column($roles, 'name', 'slug');
 ?>
@@ -722,32 +721,8 @@ $roleName = array_column($roles, 'name', 'slug');
               </div>
               <?php endif; ?>
               <?php if ($PS && $u['role'] !== 'admin'): $myC = party_ids('customer', (int) $u['id']); $myS = party_ids('supplier', (int) $u['id']); $myI = $IS ? party_ids('item', (int) $u['id']) : []; ?>
-              <button class="btn btn-sm <?= $u['party_scope'] ? 'btn-warning' : 'btn-outline-secondary' ?>" data-bs-toggle="collapse" data-bs-target="#ps<?= $u['id'] ?>" title="Customers and suppliers this login sees">
+              <button type="button" class="btn btn-sm <?= $u['party_scope'] ? 'btn-warning' : 'btn-outline-secondary' ?>" data-scope-user="<?= $u['id'] ?>" title="Customers, suppliers and products this login sees">
                 <i class="bi bi-people"></i> <?= $u['party_scope'] ? count($myC) . ' cust · ' . count($myS) . ' sup' : 'Sees all' ?><?= !empty($u['item_scope']) ? ' · ' . count($myI) . ' prod' : '' ?></button>
-              <form method="post" class="collapse mt-2 text-start" id="ps<?= $u['id'] ?>"><?= csrf_field() ?><input type="hidden" name="action" value="user_parties"><input type="hidden" name="id" value="<?= $u['id'] ?>">
-                <?php if (is_route_user($u)): /* V061: customers come from the routes in the schedule */ ?>
-                <input type="hidden" name="party_scope" value="1">
-                <div class="small mb-2"><i class="bi bi-signpost-split"></i> Route user: <strong><?= count($myC) ?></strong> customer(s), set by their routes and
-                  <?= can('route.schedule') ? '<a href="' . url('admin/route/schedule.php') . '">weekly schedule</a>' : 'weekly schedule' ?>.</div>
-                <?php else: ?>
-                <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" name="party_scope" value="1" id="psOn<?= $u['id'] ?>" <?= $u['party_scope'] ? 'checked' : '' ?>>
-                  <label class="form-check-label small" for="psOn<?= $u['id'] ?>">Only their own customers &amp; suppliers <span class="text-muted">(nothing picked = sees none; what they add becomes theirs)</span></label></div>
-                <label class="form-label small mb-0">Customers</label>
-                <select class="form-select form-select-sm js-search mb-2" name="customers[]" multiple data-placeholder="Pick customers">
-                  <?php foreach ($psCust as $pc): ?><option value="<?= $pc['id'] ?>" <?= isset($myC[(int) $pc['id']]) ? 'selected' : '' ?>><?= e($pc['name']) ?><?= $pc['phone'] ? ' · ' . e($pc['phone']) : '' ?></option><?php endforeach; ?></select>
-                <?php endif; ?>
-                <label class="form-label small mb-0 mt-2">Suppliers</label>
-                <select class="form-select form-select-sm js-search mb-2" name="suppliers[]" multiple data-placeholder="Pick suppliers">
-                  <?php foreach ($psSup as $ps): ?><option value="<?= $ps['id'] ?>" <?= isset($myS[(int) $ps['id']]) ? 'selected' : '' ?>><?= e($ps['name']) ?></option><?php endforeach; ?></select>
-                <?php if ($IS): ?>
-                <div class="form-check form-switch mt-2"><input class="form-check-input" type="checkbox" name="item_scope" value="1" id="isOn<?= $u['id'] ?>" <?= !empty($u['item_scope']) ? 'checked' : '' ?>>
-                  <label class="form-check-label small" for="isOn<?= $u['id'] ?>">Only their own products too <span class="text-muted">(nothing picked = no products; what they add becomes theirs)</span></label></div>
-                <label class="form-label small mb-0 mt-1">Products</label>
-                <select class="form-select form-select-sm js-search mb-2" name="items[]" multiple data-placeholder="Pick products">
-                  <?php foreach ($psItems as $pi): ?><option value="<?= $pi['id'] ?>" <?= isset($myI[(int) $pi['id']]) ? 'selected' : '' ?>><?= e($pi['name']) ?> · <?= e($pi['part_number']) ?></option><?php endforeach; ?></select>
-                <?php endif; ?>
-                <button class="btn btn-sm btn-primary mt-2">Save</button>
-              </form>
               <?php endif; ?>
               <form method="post" class="collapse mt-1" id="pw<?= $u['id'] ?>"><?= csrf_field() ?><input type="hidden" name="action" value="user_pw"><input type="hidden" name="id" value="<?= $u['id'] ?>">
                 <div class="input-group input-group-sm"><input class="form-control" name="password" placeholder="new password"><button class="btn btn-primary">Set</button></div>
@@ -761,6 +736,72 @@ $roleName = array_column($roles, 'name', 'slug');
   </div>
 <?php endif; ?>
 </div>
+<?php if (isset($tabs['tu']) && $PS): /* what a login sees: one window for every login, two-panel bulk picker (assets/js/dual-pick.js) */ ?>
+<div class="modal fade" id="scopeModal" tabindex="-1" aria-labelledby="scopeTitle">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-md-down"><form method="post" class="modal-content" id="scopeForm">
+    <?= csrf_field() ?><input type="hidden" name="action" value="user_parties"><input type="hidden" name="id">
+    <div class="modal-header py-2"><h6 class="modal-title" id="scopeTitle"><i class="bi bi-people"></i> What <span id="scopeName" translate="no"></span> sees</h6>
+      <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-body">
+      <div id="scopeLoad" class="text-center p-5"><div class="spinner-border text-primary"></div></div>
+      <div id="scopeBody" hidden>
+        <div class="alert alert-light border py-2 small" id="scopeRoute" hidden><i class="bi bi-signpost-split"></i> Route user: <strong id="scopeRouteN"></strong> customer(s), set by their routes and
+          <?= can('route.schedule') ? '<a href="' . url('admin/route/schedule.php') . '">weekly schedule</a>' : 'weekly schedule' ?>.</div>
+        <div class="form-check form-switch" id="scopeOnBox"><input class="form-check-input" type="checkbox" role="switch" name="party_scope" value="1" id="scopeOn">
+          <label class="form-check-label small" for="scopeOn">Only their own customers &amp; suppliers <span class="text-muted">(nothing picked = sees none; what they add becomes theirs)</span></label></div>
+        <?php if ($IS): ?><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="item_scope" value="1" id="scopeItems">
+          <label class="form-check-label small" for="scopeItems">Only their own products too <span class="text-muted">(nothing picked = no products; what they add becomes theirs)</span></label></div><?php endif; ?>
+        <ul class="nav nav-tabs mt-3 mb-3" role="tablist">
+          <?php foreach (['customer' => 'Customers', 'supplier' => 'Suppliers'] + ($IS ? ['item' => 'Products'] : []) as $k => $lbl): ?>
+          <li class="nav-item" role="presentation"><button type="button" class="nav-link" role="tab" data-bs-toggle="tab" data-bs-target="#scope_<?= $k ?>"><?= $lbl ?> <span class="badge text-bg-light" data-n="<?= $k ?>"></span></button></li>
+          <?php endforeach; ?>
+        </ul>
+        <div class="alert alert-warning py-2 small" id="scopeOffNote" hidden><i class="bi bi-exclamation-triangle"></i> The switch above is off, so this login sees everything. The picks are saved but not used until it is on.</div>
+        <div class="tab-content">
+          <?php foreach (['customer' => 'customers', 'supplier' => 'suppliers'] + ($IS ? ['item' => 'items'] : []) as $k => $field): ?>
+          <div class="tab-pane" role="tabpanel" id="scope_<?= $k ?>"><input type="hidden" name="<?= $field ?>" disabled><div data-pick="<?= $k ?>"></div></div>
+          <?php endforeach; ?>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer py-2"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+      <button class="btn btn-primary" id="scopeSave" disabled><i class="bi bi-check2"></i> Save</button></div>
+  </form></div>
+</div>
+<script src="<?= url('assets/js/dual-pick.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/dual-pick.js') ?>"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const el = document.getElementById('scopeModal'), form = document.getElementById('scopeForm'), $ = id => document.getElementById(id);
+  const modal = bootstrap.Modal.getOrCreateInstance(el), tabBtn = k => el.querySelector(`[data-bs-target="#scope_${k}"]`);
+  let open = 0, kind = '';   // open: the login asked for last (a slow answer for another one is dropped)
+  const offNote = () => { const on = kind === 'item' ? $('scopeItems').checked : $('scopeOn').checked || !$('scopeRoute').hidden; $('scopeOffNote').hidden = on; };
+  form.addEventListener('change', offNote);
+  el.querySelectorAll('[data-bs-toggle=tab]').forEach(b => b.addEventListener('shown.bs.tab', () => { kind = b.dataset.bsTarget.slice(7); offNote(); }));
+  document.querySelectorAll('[data-scope-user]').forEach(btn => btn.addEventListener('click', async () => {
+    const id = open = btn.dataset.scopeUser;
+    form.elements.id.value = id; $('scopeName').textContent = ''; $('scopeSave').disabled = true;
+    $('scopeBody').hidden = true; $('scopeLoad').hidden = false; $('scopeLoad').innerHTML = '<div class="spinner-border text-primary"></div>';
+    modal.show();
+    let r;
+    try { r = await fetch(<?= json_encode(url('admin/api/assign_list.php')) ?> + '?user=' + id).then(x => x.json()); } catch (e) { r = { ok: false, error: window.t('Could not load the list. Check the connection and try again.') }; }
+    if (open !== id) return;
+    if (!r.ok) { $('scopeLoad').innerHTML = '<div class="alert alert-danger mb-0"></div>'; $('scopeLoad').firstChild.textContent = r.error; return; }
+    $('scopeName').textContent = r.name;
+    $('scopeRoute').hidden = !r.route; $('scopeRouteN').textContent = r.route_customers; $('scopeOnBox').hidden = r.route;
+    $('scopeOn').checked = r.party_scope; if ($('scopeItems')) $('scopeItems').checked = r.item_scope;
+    el.querySelectorAll('[data-pick]').forEach(box => {
+      const k = box.dataset.pick, K = r.kinds[k], inp = box.previousElementSibling, n = el.querySelector(`[data-n="${k}"]`);
+      tabBtn(k).parentNode.hidden = !K; inp.disabled = !K;
+      if (!K) return;
+      const set = ids => { inp.value = ids.join(','); n.textContent = ids.length; };
+      set(new DualPick(box, { rows: K.rows, chosen: K.chosen, onChange: set }).ids());
+    });
+    $('scopeLoad').hidden = true; $('scopeBody').hidden = false; $('scopeSave').disabled = false;
+    kind = Object.keys(r.kinds)[0]; bootstrap.Tab.getOrCreateInstance(tabBtn(kind)).show(); offNote();
+  }));
+});
+</script>
+<?php endif; ?>
 <script>
 // open the tab named in the address (#tu after a user change, #tcat …)
 window.addEventListener('load', () => { const b = location.hash && document.querySelector('.nav-tabs [data-bs-target="' + location.hash + '"]'); if (b) bootstrap.Tab.getOrCreateInstance(b).show(); });

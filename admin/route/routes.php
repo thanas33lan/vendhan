@@ -2,6 +2,7 @@
 /**
  * Route collection → Routes (V061): a route = customers in visiting order, shown on a map (Leaflet + OpenStreetMap).
  *   ?id=<route>  edit that route    ?new=1  a new route    ?find=<text>  JSON: customers to add (name / phone / address)
+ * "Add many customers" = the two-panel bulk picker (assets/js/dual-pick.js), recently used first.
  * Saving a route re-maps the customers of every route user who visits it (route_sync_parties()).
  */
 $PAGE_TITLE = 'Routes';
@@ -37,8 +38,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!one("SELECT id FROM routes WHERE id = ?", [$id])) throw new RuntimeException('Route not found.');
             update('routes', $row, 'id = :id', ['id' => $id]);
         } else $id = insert('routes', $row + ['created_by' => (int) $U['id']]);
+        // the stops come as one field [[customer, radius], …]: a field per stop would stop at PHP's max_input_vars (1000)
         $rows = [];
-        foreach ((array) ($_POST['cust'] ?? []) as $n => $cid) $rows[] = [(int) $cid, $_POST['radius'][$n] ?? null];
+        if (isset($_POST['stops'])) {
+            $stopsIn = json_decode((string) $_POST['stops'], true);
+            if (!is_array($stopsIn)) throw new RuntimeException(__('The customers of the route did not arrive. Please save again.'));
+            foreach ($stopsIn as $r) if (is_array($r)) $rows[] = [(int) ($r[0] ?? 0), $r[1] ?? null];
+        } else foreach ((array) ($_POST['cust'] ?? []) as $n => $cid) $rows[] = [(int) $cid, $_POST['radius'][$n] ?? null];
         route_save_customers($id, $rows);
         flash(__('Route "{name}" saved with {n} customer(s).', ['name' => e($name), 'n' => count(array_filter($rows, fn($r) => $r[0] > 0))]));
         redirect('admin/route/routes.php?id=' . $id);
@@ -97,7 +103,8 @@ $radiusDef = (int) route_setting('route_radius_m');
         <h6 class="mb-0">Customers in visiting order <span class="badge text-bg-light" id="rtCount"><?= count($stops) ?></span></h6>
         <span class="small text-muted">Drag <i class="bi bi-grip-vertical"></i> or use ↑ ↓ to reorder</span>
       </div>
-      <select id="rtAdd" placeholder="Add customer — type a name, phone or place"></select>
+      <div class="d-flex gap-2"><div class="flex-grow-1 min-w-0"><select id="rtAdd" placeholder="Add customer — type a name, phone or place"></select></div>
+        <button type="button" class="btn btn-outline-primary text-nowrap" id="rtBulk"><i class="bi bi-ui-checks"></i> Add many</button></div>
       <ul class="list-group mt-2 rt-stops" id="rtStops">
         <?php foreach ($stops as $c): ?>
         <li class="list-group-item rt-stop" draggable="true" data-id="<?= (int) $c['id'] ?>" data-lat="<?= e($c['lat']) ?>" data-lng="<?= e($c['lng']) ?>">
@@ -128,6 +135,15 @@ $radiusDef = (int) route_setting('route_radius_m');
   </div>
 </div>
 
+<div class="modal fade" id="rtModal" tabindex="-1" aria-labelledby="rtModalT">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-md-down"><div class="modal-content">
+    <div class="modal-header py-2"><h6 class="modal-title" id="rtModalT"><i class="bi bi-ui-checks"></i> Customers of this route</h6><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-body"><div id="rtPick"></div></div>
+    <div class="modal-footer py-2"><span class="small text-muted me-auto">New customers go to the end of the route; change the visiting order afterwards, then save the route.</span>
+      <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-primary" id="rtPickOk" disabled><i class="bi bi-check2"></i> Use these customers</button></div>
+  </div></div>
+</div>
+
 <template id="rtTpl">
   <li class="list-group-item rt-stop" draggable="true">
     <input type="hidden" name="cust[]">
@@ -154,6 +170,7 @@ $radiusDef = (int) route_setting('route_radius_m');
 <?php
 $FOOT_JS = ($FOOT_JS ?? '') . '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="' . url('assets/js/dual-pick.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/dual-pick.js') . '"></script>
 <script>
 (() => {
   const list = document.getElementById("rtStops"), tpl = document.getElementById("rtTpl");
@@ -215,7 +232,7 @@ $FOOT_JS = ($FOOT_JS ?? '') . '<link rel="stylesheet" href="https://cdn.jsdelivr
     after ? list.insertBefore(drag, after) : list.appendChild(drag);
   });
   // add a customer (search)
-  function addStop(c) {
+  function addStop(c, many) {
     if (list.querySelector(`.rt-stop[data-id="${c.id}"]`)) { pick(String(c.id), true); return; }
     const li = tpl.content.firstElementChild.cloneNode(true);
     li.dataset.id = c.id; li.dataset.lat = c.lat ?? ""; li.dataset.lng = c.lng ?? "";
@@ -223,8 +240,40 @@ $FOOT_JS = ($FOOT_JS ?? '') . '<link rel="stylesheet" href="https://cdn.jsdelivr
     li.querySelector(".rt-name").textContent = c.name;
     li.querySelector(".rt-sub").textContent = [c.phone, c.address].filter(Boolean).join(" · ");
     if (c.lat === null) li.querySelector(".rt-sub").insertAdjacentHTML("afterend", `<span class="badge text-bg-warning rt-noloc"><i class="bi bi-geo-alt"></i> ${T("No location")}</span>`);
-    list.appendChild(li); renumber(); pick(String(c.id), true);
+    list.appendChild(li);
+    if (!many) { renumber(); pick(String(c.id), true); }
   }
+  // the stops are sent as one field, however many there are
+  document.getElementById("rtForm").addEventListener("formdata", ev => {
+    ev.formData.delete("cust[]"); ev.formData.delete("radius[]");
+    ev.formData.set("stops", JSON.stringify([...list.querySelectorAll(".rt-stop")].map(li => [+li.dataset.id, li.querySelector(".rt-radius input").value])));
+  });
+  // add / remove many (two panels)
+  const pickBox = document.getElementById("rtPick"), pickOk = document.getElementById("rtPickOk");
+  let pool = null, dual = null;
+  document.getElementById("rtBulk").addEventListener("click", async () => {
+    const modal = bootstrap.Modal.getOrCreateInstance("#rtModal");
+    pickOk.disabled = true; pickBox.className = ""; pickBox.innerHTML = `<div class="text-center p-5"><div class="spinner-border text-primary"></div></div>`;
+    modal.show();
+    try {
+      if (!pool) { const r = await fetch("' . url('admin/api/assign_list.php') . '?route=1").then(x => x.json()); if (!r.ok) throw new Error(r.error); pool = r.rows; }
+    } catch (e) {
+      pickBox.innerHTML = `<div class="alert alert-danger mb-0">${T("Could not load the list. Check the connection and try again.")}</div>`; return;
+    }
+    const stops = [...list.querySelectorAll(".rt-stop")], known = new Set(pool.map(r => r.id));
+    // a stop that is not in the list (customer switched off) stays on the route
+    const extra = stops.filter(li => !known.has(+li.dataset.id)).map(li => ({ id: +li.dataset.id, name: li.querySelector(".fw-semibold").textContent, sub: "", last: null, off: true }));
+    dual = new DualPick(pickBox, { rows: pool.concat(extra), chosen: stops.map(li => +li.dataset.id), ordered: true });
+    pickOk.disabled = false;
+  });
+  pickOk.addEventListener("click", () => {
+    const ids = dual.ids(), on = new Set(ids);
+    list.querySelectorAll(".rt-stop").forEach(li => { if (!on.has(+li.dataset.id)) li.remove(); });   // the others keep their place and radius
+    const here = new Set([...list.querySelectorAll(".rt-stop")].map(li => +li.dataset.id));
+    ids.filter(id => !here.has(id)).forEach(id => { const c = dual.byId.get(id); addStop({ id, name: c.name, phone: c.sub, address: "", lat: c.lat ?? null, lng: c.lng ?? null }, true); });
+    renumber();
+    bootstrap.Modal.getOrCreateInstance("#rtModal").hide();
+  });
   const found = {};
   if (window.TomSelect) {
     const ts = new TomSelect("#rtAdd", {
