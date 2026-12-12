@@ -238,6 +238,7 @@ document.addEventListener('DOMContentLoaded', () => {
 </script>
 <?php endif; ?>
 <script src="<?= url('assets/js/shortcuts.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/shortcuts.js') ?>" defer></script>
+<script src="<?= url('assets/js/tab-badge.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/tab-badge.js') ?>" defer></script>
 <script src="<?= url('assets/js/sortable.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/sortable.js') ?>" defer></script>
 <script src="<?= url('assets/js/pager.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/pager.js') ?>" defer></script>
 <?php require_once APP_ROOT . '/includes/send_lang.php'; echo send_lang_js(); /* Send → English / தமிழ் */ ?>
@@ -436,7 +437,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (!r.ok || !b) return;
                 b.textContent = r.unread; b.classList.toggle('d-none', !r.unread);
               }).catch(() => {});
-              setInterval(() => { if (!document.hidden) tick(); }, 60000);
+              setInterval(tick, 60000);   // also in the background: the tab's icon shows the count (assets/js/tab-badge.js)
               document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
             });
             </script>
