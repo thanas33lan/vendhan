@@ -2138,3 +2138,9 @@ Add another product to this order — type its name or part no.	இந்த ஆ
 Order sheet made. Open the PDF, or send it to the supplier.	ஆர்டர் தாள் உருவாக்கப்பட்டது. PDF-ஐத் திறக்கவும், அல்லது சப்ளையருக்கு அனுப்பவும்.
 Products added to the order. Open the PDF, or send it to the supplier.	பொருட்கள் ஆர்டரில் சேர்க்கப்பட்டன. PDF-ஐத் திறக்கவும், அல்லது சப்ளையருக்கு அனுப்பவும்.
 That order is not open any more. Make a new one.	அந்த ஆர்டர் இப்போது திறந்த நிலையில் இல்லை. புதியதை உருவாக்கவும்.
+Last sold: newest first	கடைசி விற்பனை: புதியது முதலில்
+Last sold: oldest first	கடைசி விற்பனை: பழையது முதலில்
+Sold 30 days: most first	30 நாள் விற்பனை: அதிகம் முதலில்
+Sold 30 days: least first	30 நாள் விற்பனை: குறைவு முதலில்
+In stock: lowest first	இருப்பு: குறைவு முதலில்
+In stock: highest first	இருப்பு: அதிகம் முதலில்
