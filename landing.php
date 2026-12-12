@@ -20,7 +20,7 @@ $signin = url('signin.php');
 $signup = url('register.php');
 $css    = url('assets/css/landing.css') . '?v=' . @filemtime(APP_ROOT . '/assets/css/landing.css');
 $logo   = url('assets/img/logo-default.png');
-$logoS  = url('assets/img/billora-app-icon.png');   // small: the header
+$logoS  = url('assets/img/billora-mark.webp') . '?v=1';   // header: transparent
 $img    = fn(string $n) => url('assets/img/landing/' . $n . '.webp') . '?v=' . @filemtime(APP_ROOT . '/assets/img/landing/' . $n . '.webp');   // real screens, sample shop
 $ic     = fn(string $n) => '<i class="bi bi-' . $n . '"></i>';
 $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https' ? 'https' : 'http';
@@ -92,7 +92,7 @@ $ld = ['@context' => 'https://schema.org', '@graph' => [
 
 <header class="nav" id="top">
   <div class="wrap navin">
-    <a class="logo" href="#top"><img src="<?= $logoS ?>" alt="" width="38" height="38"><b>Billora</b></a>
+    <a class="logo" href="#top"><img src="<?= $logoS ?>" alt="" width="44" height="43"><b>Billora</b></a>
     <nav class="links" id="links" aria-label="Page">
       <a href="#new">What's new</a><a href="#ai">AI</a><a href="#features">All features</a><a href="#app">Mobile app</a><a href="#how">Get started</a><a href="#editions">Editions</a><a href="#faq">FAQ</a><a class="inphone" href="<?= $signin ?>">Sign in</a>
     </nav>
