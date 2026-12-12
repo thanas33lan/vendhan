@@ -13,6 +13,7 @@ if (!purchase_orders_ready()) {
 $id = (int) get('id');
 $po = $id ? one("SELECT o.*, s.name AS sup, s.phone, s.phone2, s.gstin, s.address FROM purchase_orders o JOIN suppliers s ON s.id = o.supplier_id WHERE o.id = ?", [$id]) : null;
 if ($id && !$po) { flash('Order not found', 'danger'); redirect('admin/purchases/orders.php'); }
+if ($po) party_guard('supplier', (int) $po['supplier_id']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
@@ -31,7 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         foreach ((array) ($_POST['item_id'] ?? []) as $n => $iid) $lines[] = ['item_id' => (int) $iid, 'qty' => num($_POST['qty'][$n] ?? 0), 'rate' => num($_POST['rate'][$n] ?? 0), 'gst' => num($_POST['gst'][$n] ?? 0)];
         $newId = save_purchase_order(['supplier_id' => (int) post('supplier_id'), 'po_date' => post('po_date'), 'expected_date' => post('expected_date'),
                                       'notes' => post('notes'), 'lines' => $lines], (int) $U['id'], $id);
-        flash('Purchase order saved. Send it to the supplier by WhatsApp or print it.');
+        flash('Purchase order saved. Open the order sheet PDF, or send it to the supplier.');
         redirect('admin/purchases/order.php?id=' . $newId);
     } catch (Throwable $e) { flash(e($e->getMessage()), 'danger'); redirect('admin/purchases/order.php?' . ($id ? 'id=' . $id . '&edit=1' : 'supplier_id=' . (int) post('supplier_id'))); }
 }
@@ -45,8 +46,15 @@ if ($po && !get('edit')) {
   <h4 class="mb-0"><?= e($po['po_no']) ?> <span class="badge bg-secondary"><?= $po['status'] === 'partial' ? 'part received' : e($po['status']) ?></span></h4>
   <div class="d-flex flex-wrap gap-2">
     <?php if ($open && can('purchases.create')): ?><a class="btn btn-success" href="<?= url('admin/purchases/edit.php?po_id=' . $id) ?>"><i class="bi bi-box-arrow-in-down"></i> Receive goods (purchase entry)</a><?php endif; ?>
-    <button class="btn btn-outline-primary" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>
-    <?php if ($wa): ?><a class="btn btn-outline-success" target="_blank" rel="noopener" href="<?= e(wa_link($wa, po_whatsapp_text($id))) ?>"><i class="bi bi-whatsapp"></i> Send to supplier</a><?php endif; ?>
+    <?php $pdfUrl = url('admin/purchases/order_pdf.php?id=' . $id); ?>
+    <div class="btn-group"><a class="btn btn-primary" target="_blank" href="<?= e($pdfUrl) ?>"><i class="bi bi-file-earmark-pdf"></i> Order sheet PDF</a>
+      <button type="button" class="btn btn-primary dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" aria-label="More"></button>
+      <ul class="dropdown-menu dropdown-menu-end"><li><a class="dropdown-item" href="<?= e($pdfUrl . '&dl=1') ?>"><i class="bi bi-download"></i> Download</a></li>
+        <?php if (can('items.cost')): ?><li><a class="dropdown-item" target="_blank" href="<?= e($pdfUrl . '&rates=1') ?>"><i class="bi bi-currency-rupee"></i> PDF with rates</a></li><?php endif; ?>
+        <li><button type="button" class="dropdown-item" onclick="window.print()"><i class="bi bi-printer"></i> Print this page</button></li></ul></div>
+    <div class="btn-group"><button type="button" class="btn btn-success" id="poSend"><i class="bi bi-whatsapp"></i> Send PDF to supplier</button>
+      <button type="button" class="btn btn-success dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" aria-label="More"></button>
+      <ul class="dropdown-menu dropdown-menu-end"><li><a class="dropdown-item" target="_blank" rel="noopener" href="<?= e($wa ? wa_link($wa, po_whatsapp_text($id)) : 'https://wa.me/?text=' . rawurlencode(po_whatsapp_text($id))) ?>">Send as a text message</a></li></ul></div>
     <?php if ($po['status'] === 'open'): ?><a class="btn btn-outline-primary" href="?id=<?= $id ?>&edit=1"><i class="bi bi-pencil"></i> Edit</a><?php endif; ?>
     <?php if ($open): ?><form method="post" onsubmit="return confirm('Cancel this order?')"><?= csrf_field() ?><input type="hidden" name="action" value="cancel"><button class="btn btn-outline-danger"><i class="bi bi-x-circle"></i> Cancel</button></form><?php endif; ?>
     <?php if ($po['status'] === 'cancelled'): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="reopen"><button class="btn btn-outline-secondary">Reopen</button></form><?php endif; ?>
@@ -78,6 +86,21 @@ if ($po && !get('edit')) {
       <div class="text-end mt-5 small">For <?= e(company_name()) ?><br><br>Authorised Signatory</div></div>
   </div>
 </div></div>
+<script>
+// phones / tablets: share the PDF itself; computers: save it and open the supplier's WhatsApp chat to attach it
+document.getElementById('poSend').addEventListener('click', async () => {
+  const pdf = <?= json_encode($pdfUrl) ?>, msg = <?= json_encode('Order ' . $po['po_no'] . ' from ' . company_name() . ' (' . count($lines) . ' products). Please see the order sheet attached.', JSON_UNESCAPED_UNICODE) ?>;
+  const wa = <?= json_encode($wa && wa_link($wa, '') !== '#' ? wa_link($wa, '') : 'https://wa.me/?text=') ?> + encodeURIComponent(msg);
+  try {
+    const res = await fetch(pdf, { credentials: 'same-origin' });
+    if (!res.ok) throw new Error('File ' + res.status);
+    const blob = await res.blob(), file = new File([blob], <?= json_encode(po_pdf_name($po)) ?>, { type: 'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: msg }); return; }
+  } catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = pdf + '&dl=1'; document.body.appendChild(a); a.click(); a.remove();
+  window.open(wa, '_blank');
+});
+</script>
 <?php
     require_once __DIR__ . '/../../includes/footer.php';
     exit;

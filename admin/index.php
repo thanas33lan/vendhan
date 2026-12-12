@@ -274,7 +274,7 @@ function stat_card($label, $value, $sub = '', $icon = 'bi-cash', $color = 'var(-
     </div>
 
     <div class="card">
-      <div class="card-header d-flex justify-content-between"><span>Low Stock</span><span class="small"><?php if (can('purchases.orders')): ?><a href="<?= url('admin/purchases/reorder.php') ?>"><i class="bi bi-cart-check"></i> Reorder</a> · <?php endif; ?><a href="<?= url('admin/items/index.php?filter=low') ?>">All →</a></span></div>
+      <div class="card-header d-flex justify-content-between"><span>Low Stock</span><span class="small"><?php if (can('purchases.orders')): ?><a href="<?= url('admin/purchases/reorder.php') ?>"><i class="bi bi-cart-check"></i> Order sheets</a> · <?php endif; ?><a href="<?= url('admin/items/index.php?filter=low') ?>">All →</a></span></div>
       <div class="table-responsive">
         <table class="table table-sm mb-0">
           <tbody>

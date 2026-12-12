@@ -35,6 +35,7 @@ $PICS = item_main_photos($items);   // main photo of each product (thumbnail bef
 </div>
 
 <?= price_alert_html() ?>
+<?php if ($filter === 'low' && can('purchases.orders')): ?><a class="btn btn-primary btn-sm mb-2" href="<?= url('admin/purchases/reorder.php') ?>"><i class="bi bi-file-earmark-text"></i> Prepare order sheets</a><?php endif; ?>
 
 <div class="card mb-3"><div class="card-body py-2">
   <form class="row g-2 align-items-center" data-live-search>

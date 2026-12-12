@@ -11,7 +11,7 @@ if (!purchase_orders_ready()) {
     exit;
 }
 $st = in_array(get('status'), ['open', 'partial', 'received', 'cancelled'], true) ? get('status') : '';
-$w = ['1 = 1']; $p = [];
+$w = [party_sql('supplier', 'o.supplier_id')]; $p = [];
 if ($st !== '') { $w[] = 'o.status = ?'; $p[] = $st; }
 elseif (get('status') === null || get('status') === '') { /* all */ }
 if ($sid = (int) get('supplier_id')) { $w[] = 'o.supplier_id = ?'; $p[] = $sid; }
@@ -22,7 +22,7 @@ $BADGE = ['open' => 'warning text-dark', 'partial' => 'info', 'received' => 'suc
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <h4 class="mb-0"><i class="bi bi-clipboard-check"></i> Purchase Orders</h4>
-  <div class="d-flex gap-2"><a class="btn btn-outline-primary" href="<?= url('admin/purchases/reorder.php') ?>"><i class="bi bi-cart-check"></i> Reorder list</a>
+  <div class="d-flex gap-2"><a class="btn btn-outline-primary" href="<?= url('admin/purchases/reorder.php') ?>"><i class="bi bi-cart-check"></i> Order sheets (low stock)</a>
   <a class="btn btn-primary" href="<?= url('admin/purchases/order.php') ?>"><i class="bi bi-plus-lg"></i> New purchase order</a></div>
 </div>
 <div class="mb-3"><?php foreach (['' => 'All', 'open' => 'Open', 'partial' => 'Part received', 'received' => 'Received', 'cancelled' => 'Cancelled'] as $k => $l): ?>

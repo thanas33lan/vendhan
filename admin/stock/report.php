@@ -40,6 +40,7 @@ $bar = fn($v, $max) => '<div class="rep-bar"><span style="width:' . ($max > 0 ? 
   <div class="d-none d-print-block mb-2"><strong><?= e(company_name()) ?></strong> — <?= $TABS[$tab][0] ?> · <?= e($R['label']) ?></div>
 <?php endif; ?>
 
+<?php require_once APP_ROOT . '/includes/purchase_orders.php'; $canPo = can('purchases.orders') && purchase_orders_ready(); ?>
 <?php if ($tab === 'status'):
     // One row per active product with what it needs to be put in a status:
     //   out      no stock left
@@ -121,6 +122,7 @@ $bar = fn($v, $max) => '<div class="rep-bar"><span style="width:' . ($max > 0 ? 
     <?php endforeach; ?>
   </div>
   <div class="d-none d-print-block mb-2"><strong><?= e(company_name()) ?></strong> — Stock status<?= $st ? ': ' . e($ST[$st][0]) : '' ?> · <?= date('d-M-Y') ?></div>
+  <?php if ($canPo && in_array($st, ['', 'out', 'reorder'], true)): ?><a class="btn btn-primary btn-sm mb-2 d-print-none" href="<?= url('admin/purchases/reorder.php?' . http_build_query(array_filter(['supplier_id' => $sid, 'show' => ['out' => 'out', 'reorder' => 'low'][$st] ?? '']))) ?>"><i class="bi bi-file-earmark-text"></i> Prepare order sheets</a><?php endif; ?>
   <p class="small text-muted mb-2"><?= $st ? 'Showing <strong>' . e($ST[$st][0]) . '</strong> — tap the card again to see all.' : 'Tap a card to see only those.' ?>
     <?= number_format($shown) ?> <?= strtolower(biz('items')) ?><?= $shown > 1000 ? ' (first 1,000 shown — narrow the filters)' : '' ?>. "Old MRP" assumes the oldest stock is sold first.</p>
   <div class="table-responsive"><table class="table table-sm" data-export="<?= e('Stock status' . ($st ? ' – ' . $ST[$st][0] : '')) ?>">
@@ -244,12 +246,14 @@ rkChart("chSpendCat", "Spend by category", { chart: { type: "donut", height: 300
       <?php foreach ([7, 15, 30, 45, 60, 90] as $d): ?><option value="<?= $d ?>" <?= $days === $d ? 'selected' : '' ?>><?= $d ?> days</option><?php endforeach; ?></select></div>
   </form>
   <p class="small text-muted">Suggested qty = average sale of the last <?= $days ?> days × <?= $days ?> days + reorder level − stock in hand. Set a product's reorder level on its product page.</p>
+  <?php if ($canPo): ?><a class="btn btn-primary mb-3 d-print-none" href="<?= url('admin/purchases/reorder.php' . ($sid ? '?supplier_id=' . $sid : '')) ?>"><i class="bi bi-file-earmark-text"></i> Prepare order sheets</a><?php endif; ?>
   <h6 class="text-danger"><i class="bi bi-exclamation-triangle"></i> At or below reorder level — order now (<?= count($need) ?>)</h6>
   <?php foreach ($groups as $gs => $list): $s = $sup[$gs] ?? null;
       $msg = "Order from " . company_name() . ":\n" . implode("\n", array_map(fn($r) => '• ' . $r['name'] . ' — ' . qty_fmt($r['suggest']) . ' ' . $r['unit'], $list)); ?>
     <div class="d-flex flex-wrap align-items-center gap-2 mt-3 mb-1">
       <strong><?= $s ? e($s['name']) : 'Supplier not set' ?></strong>
       <?php if ($s && $s['phone']): ?><a class="btn btn-sm btn-success d-print-none" target="_blank" rel="noopener" href="<?= e(wa_link($s['phone'], $msg)) ?>"><i class="bi bi-whatsapp"></i> Send order on WhatsApp</a><?php endif; ?>
+      <?php if ($s && $canPo): ?><a class="btn btn-sm btn-primary d-print-none" href="<?= url('admin/purchases/reorder.php?supplier_id=' . $s['id']) ?>"><i class="bi bi-file-earmark-text"></i> Prepare order sheet</a><?php endif; ?>
       <?php if ($s): ?><a class="btn btn-sm btn-outline-primary d-print-none" href="<?= url('admin/purchases/edit.php?supplier_id=' . $s['id']) ?>"><i class="bi bi-truck"></i> Enter purchase</a><?php endif; ?>
     </div>
     <div class="table-responsive"><table class="table table-sm" data-export="<?= e('Reorder – ' . ($s ? $s['name'] : 'Supplier not set')) ?>">
