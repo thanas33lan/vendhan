@@ -299,7 +299,7 @@ function lang_font(string $code): string
 /** <head> tags for the browser side: Tamil font + dictionary + lang.js. Nothing in English. */
 function lang_head(): string
 {
-    if (lang_is_en()) return '';
+    if (lang_is_en()) return '<script>window.t = (s, v) => Object.entries(v || {}).reduce((x, [k, n]) => x.split("{" + k + "}").join(n), s);</script>';   // as lang.js, without a translation
     $D = lang_dict();
     $code = lang(); $font = lang_font($code);
     // JS regex source (PHP's preg_quote escapes are not all valid in a JS /u regex, so build it again)

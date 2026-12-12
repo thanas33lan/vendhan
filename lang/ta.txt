@@ -2175,3 +2175,27 @@ Always off for route collection	ரூட் வசூலுக்கு எப�
 A route collection role: everything outside its work is always off.	ரூட் வசூல் பொறுப்பு: அதன் வேலைக்கு வெளியே உள்ள அனைத்தும் எப்போதும் ஆஃப்.
 New roles are made on the website: Settings → Roles.	புதிய பொறுப்புகள் இணையதளத்தில் உருவாக்கப்படும்: அமைப்புகள் → பொறுப்புகள்.
 This one cannot be changed for this role.	இந்தப் பொறுப்பிற்கு இதை மாற்ற முடியாது.
+Edit login	லாகினைத் திருத்து
+Login saved.	லாகின் சேமிக்கப்பட்டது.
+Reset password	கடவுச்சொல்லை மாற்று
+Set password	கடவுச்சொல்லை அமை
+New password	புதிய கடவுச்சொல்
+They sign in with this — tell them when you change it.	இதைக் கொண்டே அவர்கள் உள்நுழைவார்கள் — மாற்றினால் அவர்களிடம் தெரிவிக்கவும்.
+Customers, suppliers & products	வாடிக்கையாளர்கள், சப்ளையர்கள் & பொருட்கள்
+What this role may do	இந்தப் பொறுப்பு என்ன செய்யலாம்
+Last reset {at}	கடைசி ரீசெட் {at}
+Reset the app PIN? Their phones ask for the password and a new PIN.	ஆப் PIN-ஐ ரீசெட் செய்யவா? அவர்களின் போன்கள் கடவுச்சொல்லும் புதிய PIN-உம் கேட்கும்.
+Quick actions	விரைவு செயல்கள்
+Go to section	பகுதிக்குச் செல்
+Turn on all App switches	எல்லா ஆப் சுவிட்சுகளையும் ஆன் செய்
+Turn off all App switches	எல்லா ஆப் சுவிட்சுகளையும் ஆஃப் செய்
+Turn off every App switch of this role? The website stays as it is.	இந்தப் பொறுப்பின் எல்லா ஆப் சுவிட்சுகளையும் ஆஃப் செய்யவா? இணையதளம் அப்படியே இருக்கும்.
+Update now	இப்போது புதுப்பி
+Update the app	செயலியைப் புதுப்பி
+Check for update	புதிய பதிப்பு உள்ளதா எனப் பார்
+Install	நிறுவு
+Install {v}	{v} நிறுவு
+Downloading… {p}%	பதிவிறக்கம் {p}%
+You can close this and go on working.	இதை மூடிவிட்டு வேலையைத் தொடரலாம்.
+Downloaded. Install it now or later — your shops and data stay as they are.	பதிவிறங்கியது. இப்போதோ பிறகோ நிறுவலாம் — உங்கள் கடைகளும் தரவும் அப்படியே இருக்கும்.
+New version downloaded — tap Install in Settings	புதிய பதிப்பு பதிவிறங்கியது — அமைப்புகளில் நிறுவு என்பதைத் தட்டவும்

@@ -204,6 +204,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($em !== '') login_dir_sync($em);
             flash('User created.');
         } else flash('Invalid or duplicate username / short password.', 'danger');
+    } elseif ($act === 'user_edit') {   // Action → Edit: name, username, email and role in one go (nothing is saved when one of them is wrong)
+        $id = (int) post('id');
+        $old = one("SELECT * FROM users WHERE id = ?", [$id]);
+        $name = mb_substr(trim((string) post('name')), 0, 100); $un = mb_substr(trim((string) post('username')), 0, 50);
+        $em = users_email_ready() ? login_email_norm((string) post('email')) : '';
+        $role = $id === (int) $U['id'] ? null : scalar("SELECT slug FROM roles WHERE slug = ?", [post('role')]);   // your own role stays
+        $why = !$old ? 'Login not found.' : ($name === '' ? 'Enter the name.' : (strlen($un) < 3 ? 'The username needs at least 3 letters.'
+             : (one("SELECT id FROM users WHERE username = ? AND id <> ?", [$un, $id]) ? 'That username is taken — choose another.' : (users_email_ready() ? login_email_problem($em, $id) : null))));
+        if ($why) flash(e($why), 'danger');
+        else {
+            $set = ['name' => $name, 'username' => $un] + (users_email_ready() ? ['email' => $em !== '' ? $em : null] : []) + ($role ? ['role' => $role] : []);
+            update('users', $set, 'id = :id', ['id' => $id]);
+            if ($role && $role !== $old['role']) route_user_assigned($id);   // V061: a route role sees only its routes' customers
+            if (users_email_ready() && $em !== (string) $old['email']) { if ((string) $old['email'] !== '') login_dir_sync((string) $old['email']); if ($em !== '') login_dir_sync($em); }
+            flash('Login saved.');
+        }
     } elseif ($act === 'user_email' && users_email_ready()) {   // V046: sign in with this email (the app finds the shop from it)
         $id = (int) post('id');
         $old = (string) scalar("SELECT email FROM users WHERE id = ?", [$id]);
@@ -273,6 +289,7 @@ $PS = party_scope_ready();   // V047: map logins to their customers / suppliers
 $IS = item_scope_ready();   // V060: also their own products
 $roles = all("SELECT r.*, (SELECT COUNT(*) FROM users u WHERE u.role = r.slug) AS n FROM roles r ORDER BY r.is_system DESC, r.name");
 $roleName = array_column($roles, 'name', 'slug');
+$roleId = array_column($roles, 'id', 'slug');
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><h4 class="mb-0">Settings</h4>
   <a class="btn btn-outline-primary" href="<?= url('admin/settings/ai_usage.php') ?>"><i class="bi bi-stars"></i> AI usage</a></div>
@@ -696,37 +713,27 @@ $roleName = array_column($roles, 'name', 'slug');
               <?php else: ?><form method="post" class="m-0"><?= csrf_field() ?><input type="hidden" name="action" value="user_role"><input type="hidden" name="id" value="<?= $u['id'] ?>">
                 <select class="form-select form-select-sm role-pick" name="role" onchange="this.form.submit()" title="Change role">
                   <?php foreach ($roles as $ro): ?><option value="<?= e($ro['slug']) ?>" <?= $ro['slug'] === $u['role'] ? 'selected' : '' ?>><?= e($ro['name']) ?></option><?php endforeach; ?>
-                </select></form><?php endif; ?></td>
+                </select></form><?php endif; ?>
+              <?php if ($PS && $u['role'] !== 'admin' && ($u['party_scope'] || !empty($u['item_scope']))): ?><a href="#" class="small text-nowrap" data-scope-user="<?= $u['id'] ?>" title="Customers, suppliers and products this login sees"><i class="bi bi-people"></i>
+                <?= $u['party_scope'] ? count(party_ids('customer', (int) $u['id'])) . ' cust · ' . count(party_ids('supplier', (int) $u['id'])) . ' sup' : '' ?><?= !empty($u['item_scope']) ? ($u['party_scope'] ? ' · ' : '') . count(party_ids('item', (int) $u['id'])) . ' prod' : '' ?></a><?php endif; ?></td>
             <td><?= $u['active'] ? '<span class="text-success">active</span>' : '<span class="text-muted">disabled</span>' ?></td>
-            <td class="text-end text-nowrap">
-              <?php if ($u['id'] != $U['id']): ?>
-              <form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="action" value="user_toggle"><input type="hidden" name="id" value="<?= $u['id'] ?>"><button class="btn btn-sm btn-outline-secondary"><?= $u['active'] ? 'Disable' : 'Enable' ?></button></form>
-              <?php endif; ?>
-              <button class="btn btn-sm btn-outline-primary" data-bs-toggle="collapse" data-bs-target="#pw<?= $u['id'] ?>">Reset PW</button>
-              <?php if (profile_ready()): $lk = applock_policy((int) $u['id']); ?>
-              <button class="btn btn-sm <?= $lk['required'] ? 'btn-outline-success' : 'btn-outline-warning' ?>" data-bs-toggle="collapse" data-bs-target="#lk<?= $u['id'] ?>" title="Fingerprint / PIN on this login's phones">
-                <i class="bi bi-<?= $lk['required'] ? 'lock' : 'unlock' ?>"></i> App lock</button>
-              <div class="collapse mt-2 text-start" id="lk<?= $u['id'] ?>">
-                <form method="post" class="m-0"><?= csrf_field() ?><input type="hidden" name="action" value="user_lock"><input type="hidden" name="id" value="<?= $u['id'] ?>">
-                  <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="required" value="1" id="lkR<?= $u['id'] ?>" <?= $lk['required'] ? 'checked' : '' ?>>
-                    <label class="form-check-label small" for="lkR<?= $u['id'] ?>">App lock required <span class="text-muted">(off = they may switch it off in the app)</span></label></div>
-                  <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" name="bio" value="1" id="lkB<?= $u['id'] ?>" <?= $lk['bio'] ? 'checked' : '' ?>>
-                    <label class="form-check-label small" for="lkB<?= $u['id'] ?>">May unlock with fingerprint <span class="text-muted">(off = PIN only)</span></label></div>
-                  <button class="btn btn-sm btn-primary">Save</button>
-                </form>
-                <form method="post" class="mt-2"><?= csrf_field() ?><input type="hidden" name="action" value="user_lock_reset"><input type="hidden" name="id" value="<?= $u['id'] ?>">
-                  <button class="btn btn-sm btn-outline-danger" onclick="return confirm('Reset the app PIN of <?= e(addslashes($u['name'])) ?>? Their phones ask for the password and a new PIN.')"><i class="bi bi-arrow-counterclockwise"></i> Reset PIN</button>
-                  <?php if ($lk['reset']): ?><small class="text-muted d-block">Last reset <?= e(date('d-M-Y h:i A', $lk['reset'])) ?></small><?php endif; ?>
-                </form>
+            <td class="text-end">
+              <?php $lk = profile_ready() ? applock_policy((int) $u['id']) : null; $me = $u['id'] == $U['id'];
+                    $UD = ['id' => (int) $u['id'], 'name' => $u['name'], 'username' => $u['username'], 'email' => (string) ($u['email'] ?? ''), 'role' => $u['role'], 'me' => $me,
+                           'required' => (bool) ($lk['required'] ?? true), 'bio' => (bool) ($lk['bio'] ?? true), 'reset' => !empty($lk['reset']) ? date('d-M-Y h:i A', $lk['reset']) : '']; ?>
+              <div class="dropdown" data-user="<?= e(json_encode($UD, JSON_UNESCAPED_UNICODE)) ?>">
+                <button type="button" class="btn btn-sm btn-outline-primary dropdown-toggle text-nowrap" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false">Action</button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                  <li><button type="button" class="dropdown-item" data-user-open="edit"><i class="bi bi-pencil me-2"></i>Edit</button></li>
+                  <li><button type="button" class="dropdown-item" data-user-open="pw"><i class="bi bi-key me-2"></i>Reset password</button></li>
+                  <?php if ($lk): ?><li><button type="button" class="dropdown-item" data-user-open="lock"><i class="bi bi-<?= $lk['required'] ? 'lock' : 'unlock' ?> me-2"></i>App lock</button></li><?php endif; ?>
+                  <?php if ($PS && $u['role'] !== 'admin'): ?><li><button type="button" class="dropdown-item" data-scope-user="<?= $u['id'] ?>"><i class="bi bi-people me-2"></i>Customers, suppliers &amp; products</button></li><?php endif; ?>
+                  <?php if (edition_has('privileges') && isset($roleId[$u['role']])): ?><li><a class="dropdown-item" href="<?= url('admin/settings/roles.php?role=' . $roleId[$u['role']]) ?>"><i class="bi bi-shield-lock me-2"></i>What this role may do</a></li><?php endif; ?>
+                  <?php if (!$me): ?><li><hr class="dropdown-divider"></li>
+                  <li><form method="post" class="m-0"><?= csrf_field() ?><input type="hidden" name="action" value="user_toggle"><input type="hidden" name="id" value="<?= $u['id'] ?>">
+                    <button class="dropdown-item <?= $u['active'] ? 'text-danger' : 'text-success' ?>"><i class="bi bi-<?= $u['active'] ? 'slash-circle' : 'check-circle' ?> me-2"></i><?= $u['active'] ? 'Disable' : 'Enable' ?></button></form></li><?php endif; ?>
+                </ul>
               </div>
-              <?php endif; ?>
-              <?php if ($PS && $u['role'] !== 'admin'): $myC = party_ids('customer', (int) $u['id']); $myS = party_ids('supplier', (int) $u['id']); $myI = $IS ? party_ids('item', (int) $u['id']) : []; ?>
-              <button type="button" class="btn btn-sm <?= $u['party_scope'] ? 'btn-warning' : 'btn-outline-secondary' ?>" data-scope-user="<?= $u['id'] ?>" title="Customers, suppliers and products this login sees">
-                <i class="bi bi-people"></i> <?= $u['party_scope'] ? count($myC) . ' cust · ' . count($myS) . ' sup' : 'Sees all' ?><?= !empty($u['item_scope']) ? ' · ' . count($myI) . ' prod' : '' ?></button>
-              <?php endif; ?>
-              <form method="post" class="collapse mt-1" id="pw<?= $u['id'] ?>"><?= csrf_field() ?><input type="hidden" name="action" value="user_pw"><input type="hidden" name="id" value="<?= $u['id'] ?>">
-                <div class="input-group input-group-sm"><input class="form-control" name="password" placeholder="new password"><button class="btn btn-primary">Set</button></div>
-              </form>
             </td>
           </tr>
         <?php endforeach; ?>
@@ -736,6 +743,53 @@ $roleName = array_column($roles, 'name', 'slug');
   </div>
 <?php endif; ?>
 </div>
+<?php if (isset($tabs['tu'])): /* Action menu of a login: one window each for Edit, password and app lock, filled from the row (data-user) */ ?>
+<div class="modal fade" id="userEdit" tabindex="-1" aria-labelledby="userEditT"><div class="modal-dialog"><form method="post" class="modal-content"><?= csrf_field() ?><input type="hidden" name="action" value="user_edit"><input type="hidden" name="id">
+  <div class="modal-header py-2"><h6 class="modal-title" id="userEditT"><i class="bi bi-pencil"></i> Edit login</h6><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+  <div class="modal-body row g-3">
+    <div class="col-12"><label class="form-label" for="ueName">Full Name</label><input class="form-control" id="ueName" name="name" maxlength="100" required></div>
+    <div class="col-12"><label class="form-label" for="ueUser">Username</label><input class="form-control" id="ueUser" name="username" minlength="3" maxlength="50" autocomplete="off" required><small class="text-muted">They sign in with this — tell them when you change it.</small></div>
+    <?php if (users_email_ready()): ?><div class="col-12"><label class="form-label" for="ueMail">Email <small class="text-muted">(optional — sign in with it, also in the app)</small></label><input class="form-control" type="email" id="ueMail" name="email" autocomplete="off"></div><?php endif; ?>
+    <div class="col-12"><label class="form-label" for="ueRole">Role</label><select class="form-select" id="ueRole" name="role"><?php foreach ($roles as $ro): ?><option value="<?= e($ro['slug']) ?>"><?= e($ro['name']) ?></option><?php endforeach; ?></select>
+      <small class="text-muted" data-me hidden>You cannot change your own role.</small></div>
+  </div>
+  <div class="modal-footer py-2"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary"><i class="bi bi-check2"></i> Save</button></div></form></div></div>
+<div class="modal fade" id="userPw" tabindex="-1" aria-labelledby="userPwT"><div class="modal-dialog modal-sm"><form method="post" class="modal-content"><?= csrf_field() ?><input type="hidden" name="action" value="user_pw"><input type="hidden" name="id">
+  <div class="modal-header py-2"><h6 class="modal-title" id="userPwT"><i class="bi bi-key"></i> <span data-user-name translate="no"></span></h6><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+  <div class="modal-body"><label class="form-label" for="upPw">New password</label><input class="form-control" id="upPw" name="password" minlength="4" autocomplete="new-password" required></div>
+  <div class="modal-footer py-2"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary">Set password</button></div></form></div></div>
+<?php if (profile_ready()): ?>
+<div class="modal fade" id="userLock" tabindex="-1" aria-labelledby="userLockT"><div class="modal-dialog"><div class="modal-content">
+  <div class="modal-header py-2"><h6 class="modal-title" id="userLockT"><i class="bi bi-lock"></i> App lock · <span data-user-name translate="no"></span></h6><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+  <div class="modal-body">
+    <form method="post" class="m-0"><?= csrf_field() ?><input type="hidden" name="action" value="user_lock"><input type="hidden" name="id">
+      <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="required" value="1" id="ulReq"><label class="form-check-label" for="ulReq">App lock required <span class="text-muted">(off = they may switch it off in the app)</span></label></div>
+      <div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" name="bio" value="1" id="ulBio"><label class="form-check-label" for="ulBio">May unlock with fingerprint <span class="text-muted">(off = PIN only)</span></label></div>
+      <button class="btn btn-primary"><i class="bi bi-check2"></i> Save</button></form>
+    <hr>
+    <form method="post" class="m-0" id="ulReset"><?= csrf_field() ?><input type="hidden" name="action" value="user_lock_reset"><input type="hidden" name="id">
+      <button class="btn btn-sm btn-outline-danger"><i class="bi bi-arrow-counterclockwise"></i> Reset PIN</button> <small class="text-muted" data-reset></small></form>
+  </div></div></div></div>
+<?php endif; ?>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const ids = { edit: 'userEdit', pw: 'userPw', lock: 'userLock' };
+  document.querySelectorAll('[data-user-open]').forEach(b => b.addEventListener('click', () => {
+    const u = JSON.parse(b.closest('[data-user]').dataset.user), el = document.getElementById(ids[b.dataset.userOpen]);
+    el.querySelectorAll('input[name=id]').forEach(i => { i.value = u.id; });
+    el.querySelectorAll('[data-user-name]').forEach(i => { i.textContent = u.name; });
+    const set = (n, v) => { const f = el.querySelector(`[name="${n}"]`); if (f) f.type === 'checkbox' ? f.checked = v : f.value = v; };
+    if (b.dataset.userOpen === 'edit') {
+      ['name', 'username', 'email', 'role'].forEach(k => set(k, u[k]));
+      el.querySelector('[name=role]').disabled = u.me; el.querySelector('[data-me]').hidden = !u.me;
+    } else if (b.dataset.userOpen === 'pw') set('password', '');
+    else { set('required', u.required); set('bio', u.bio); el.querySelector('[data-reset]').textContent = u.reset ? window.t('Last reset {at}', { at: u.reset }) : ''; }
+    bootstrap.Modal.getOrCreateInstance(el).show();
+  }));
+  document.getElementById('ulReset')?.addEventListener('submit', ev => { if (!confirm(window.t('Reset the app PIN? Their phones ask for the password and a new PIN.'))) ev.preventDefault(); });
+});
+</script>
+<?php endif; ?>
 <?php if (isset($tabs['tu']) && $PS): /* what a login sees: one window for every login, two-panel bulk picker (assets/js/dual-pick.js) */ ?>
 <div class="modal fade" id="scopeModal" tabindex="-1" aria-labelledby="scopeTitle">
   <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-md-down"><form method="post" class="modal-content" id="scopeForm">
@@ -777,7 +831,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const offNote = () => { const on = kind === 'item' ? $('scopeItems').checked : $('scopeOn').checked || !$('scopeRoute').hidden; $('scopeOffNote').hidden = on; };
   form.addEventListener('change', offNote);
   el.querySelectorAll('[data-bs-toggle=tab]').forEach(b => b.addEventListener('shown.bs.tab', () => { kind = b.dataset.bsTarget.slice(7); offNote(); }));
-  document.querySelectorAll('[data-scope-user]').forEach(btn => btn.addEventListener('click', async () => {
+  document.querySelectorAll('[data-scope-user]').forEach(btn => btn.addEventListener('click', async ev => {
+    ev.preventDefault();
     const id = open = btn.dataset.scopeUser;
     form.elements.id.value = id; $('scopeName').textContent = ''; $('scopeSave').disabled = true;
     $('scopeBody').hidden = true; $('scopeLoad').hidden = false; $('scopeLoad').innerHTML = '<div class="spinner-border text-primary"></div>';

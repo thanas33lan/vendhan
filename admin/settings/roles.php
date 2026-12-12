@@ -146,14 +146,20 @@ $allowedN = $total - count($denied);
             <?php foreach ($members as $m): ?><span class="rp-member<?= $m['active'] ? '' : ' off' ?>"><?= e($m['name']) ?></span><?php endforeach; ?>
             <?php else: ?><span class="text-muted">No users have this role yet.</span><?php endif; ?></div>
         </div>
-        <div class="d-flex gap-2 flex-wrap">
-          <button class="btn btn-sm btn-outline-success" data-all="1"><i class="bi bi-check2-all"></i> Allow all</button>
-          <button class="btn btn-sm btn-outline-danger" data-all="0"><i class="bi bi-slash-circle"></i> Deny all</button>
-          <?php if (!$sel['is_system']): ?>
-          <form method="post" class="m-0" onsubmit="return confirm('Delete the role <?= e(addslashes($sel['name'])) ?>?')"><?= csrf_field() ?>
-            <input type="hidden" name="action" value="role_delete"><input type="hidden" name="role_id" value="<?= (int) $sel['id'] ?>">
-            <button class="btn btn-sm btn-outline-secondary" title="Delete role"><i class="bi bi-trash"></i></button></form>
-          <?php endif; ?>
+        <div class="dropdown">
+          <button type="button" class="btn btn-outline-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-lightning-charge"></i> Quick actions</button>
+          <ul class="dropdown-menu dropdown-menu-end">
+            <li><button type="button" class="dropdown-item" data-all="1"><i class="bi bi-check2-all me-2 text-success"></i>Allow all</button></li>
+            <li><button type="button" class="dropdown-item" data-all="0"><i class="bi bi-slash-circle me-2 text-danger"></i>Deny all</button></li>
+            <?php if ($APP): ?><li><hr class="dropdown-divider"></li>
+            <li><button type="button" class="dropdown-item" data-all-app="1"><i class="bi bi-phone me-2 text-success"></i>Turn on all App switches</button></li>
+            <li><button type="button" class="dropdown-item" data-all-app="0"><i class="bi bi-phone me-2 text-danger"></i>Turn off all App switches</button></li><?php endif; ?>
+            <li><hr class="dropdown-divider"></li>
+            <li><button type="button" class="dropdown-item" data-bs-toggle="collapse" data-bs-target="#rpRename"><i class="bi bi-pencil me-2"></i>Rename</button></li>
+            <?php if (!$sel['is_system']): ?><li><form method="post" class="m-0" onsubmit="return confirm('Delete the role <?= e(addslashes($sel['name'])) ?>?')"><?= csrf_field() ?>
+              <input type="hidden" name="action" value="role_delete"><input type="hidden" name="role_id" value="<?= (int) $sel['id'] ?>">
+              <button class="dropdown-item text-danger"><i class="bi bi-trash me-2"></i>Delete role</button></form></li><?php endif; ?>
+          </ul>
         </div>
       </div>
       <?php if ($RC && $sel['slug'] !== 'admin'): ?>
@@ -174,7 +180,16 @@ $allowedN = $total - count($denied);
           <div class="col-md-6"><input class="form-control" name="description" value="<?= e($sel['description']) ?>" maxlength="255" placeholder="What is this role for?"></div>
           <div class="col-md-2"><button class="btn btn-primary w-100">Save</button></div></div>
       </form>
-      <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+    </div></div>
+
+    <div class="card rp-tools mb-3"><div class="card-body py-2">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <div class="dropdown">
+          <button type="button" class="btn btn-outline-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-list-ul"></i> Go to section</button>
+          <ul class="dropdown-menu rp-goto">
+            <?php foreach ($modules as $mod => $list): ?><li><button type="button" class="dropdown-item d-flex align-items-center gap-2" data-goto="<?= e($mod) ?>"><i class="bi <?= e($list[0]['module_icon']) ?>"></i><span class="flex-grow-1"><?= e($list[0]['module_label']) ?></span><span class="small text-muted" data-goto-n></span></button></li><?php endforeach; ?>
+          </ul>
+        </div>
         <div class="rp-search flex-grow-1"><i class="bi bi-search"></i><input type="search" class="form-control" id="rpFind" placeholder="Find a privilege — e.g. delete, price, GST…" autocomplete="off"></div>
         <div class="btn-group btn-group-sm rp-filter" role="group">
           <button class="btn btn-outline-secondary active" data-show="all">All</button>
@@ -229,6 +244,7 @@ $allowedN = $total - count($denied);
     grid.querySelectorAll('.rp-mod').forEach(m => {
       const rows = [...m.querySelectorAll('.rp-row')], on = rows.filter(r => r.querySelector('.rp-sw').checked);
       m.querySelector('[data-cnt]').textContent = on.length;
+      document.querySelector(`[data-goto="${m.dataset.mod}"] [data-goto-n]`).textContent = on.length + '/' + rows.length;
       m.querySelector('.rp-master').checked = on.length === rows.length;
       m.querySelector('.rp-master').indeterminate = on.length > 0 && on.length < rows.length;
       const pages = rows.filter(r => r.dataset.kind === 'page');
@@ -274,6 +290,23 @@ $allowedN = $total - count($denied);
     refresh();
     save('*', on, () => sws.forEach((s, i) => s.checked = before[i]));
   });
+  document.querySelectorAll('[data-all-app]').forEach(b => b.onclick = () => {
+    const on = b.dataset.allApp === '1';
+    if (!on && !confirm(window.t('Turn off every App switch of this role? The website stays as it is.'))) return;
+    const sws = [...grid.querySelectorAll('.rp-app:not([data-lock])')], before = sws.map(s => s.checked);
+    sws.forEach(s => s.checked = on);
+    refresh();
+    save('*', on, () => sws.forEach((s, i) => s.checked = before[i]), 'app');
+  });
+  const toolTop = () => grid.style.setProperty('--rp-top', document.querySelector('.rp-tools').offsetHeight + 20 + 'px');   // the bar stays on top: sections stop below it
+  toolTop(); addEventListener('resize', toolTop);
+  // Go to section: a search or filter that hides it is cleared first
+  document.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => {
+    const m = grid.querySelector(`.rp-mod[data-mod="${b.dataset.goto}"]`);
+    if (m.classList.contains('d-none')) { document.getElementById('rpFind').value = ''; document.querySelector('.rp-filter [data-show="all"]').click(); }
+    m.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    m.classList.remove('rp-here'); void m.offsetWidth; m.classList.add('rp-here');
+  }));
   // find + "denied only"
   let mode = 'all';
   function applyFilter() {
@@ -287,7 +320,7 @@ $allowedN = $total - count($denied);
       m.classList.toggle('d-none', !any);
     });
   }
-  document.getElementById('rpFind').addEventListener('input', applyFilter);
+  document.getElementById('rpFind').addEventListener('input', () => { applyFilter(); const t = document.querySelector('.rp-tools'); if (t.getBoundingClientRect().top < 20) t.nextElementSibling.scrollIntoView({ block: 'start' }); });   // scrolled down: show what was found
   document.querySelectorAll('.rp-filter [data-show]').forEach(b => b.onclick = () => {
     mode = b.dataset.show;
     document.querySelectorAll('.rp-filter [data-show]').forEach(x => x.classList.toggle('active', x === b));
