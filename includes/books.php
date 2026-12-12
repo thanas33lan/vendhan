@@ -10,14 +10,21 @@
  *   documents  bills, purchases, sales & purchase returns — shown in the day book, no money of their own
  *
  * Where money lands: mode "Cash" → cash in hand (account 0); "Cheque" → the bank on the day the cheque clears
- * (cheques table); "Set off" / "Cheque bounced" → no money; any other mode (UPI, Card, Bank Transfer …) → the bank
+ * (cheques table); "Set off" / "Cheque bounced" and the old software's "Adjustment" / "Purchase Return" / "Sales Return" /
+ * "Discount" entries → no money; any other mode (UPI, Card, Bank Transfer …) → the bank
  * account whose `modes` lists it, else the default bank account. Without any bank account the virtual account -1
  * "Bank / UPI" holds it. Imported credit-book entries (account_only = 1) are not money of this business period.
  */
 require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/credit_notes.php';
 
-const BOOK_NO_MONEY = ['Set off', 'Cheque bounced'];
+const BOOK_NO_MONEY = ['Set off', 'Cheque bounced', 'Adjustment', 'Purchase Return', 'Sales Return', 'Discount'];
+
+/** A payment entry that only settles an account (a bounced cheque is not one: in the day book it takes back the cheque's money). */
+function book_account_only_mode(?string $mode): bool
+{
+    return $mode !== 'Cheque bounced' && in_array(trim((string) $mode), BOOK_NO_MONEY, true);
+}
 
 /** Has the database got the cash & bank tables (migration V037)? */
 function books_ready(): bool
@@ -72,6 +79,7 @@ function cheque_rows(): array
  * Everything that happened between $from and $to, oldest first. Each row:
  *   date, at (created_at), kind, label, ref, link, party, doc (bill / document amount, 0 for pure money),
  *   in, out, mode, acc (account id, 'cheque' or null), src ('invoice:12' …)
+ * Entries that only settle an account (set off, adjustment, return, discount) show their amount in doc, never in / out.
  * $docs = include documents without money (day book). Cheques land on their clearing date in the books (see book_rows).
  */
 function money_events(string $from, string $to, bool $docs = true): array
@@ -91,17 +99,19 @@ function money_events(string $from, string $to, bool $docs = true): array
     foreach (all("SELECT p.*, c.name FROM customer_payments p JOIN customers c ON c.id = p.customer_id
                   WHERE p.account_only = 0 AND p.paid_on BETWEEN ? AND ?", [$from, $to]) as $p) {
         $a = (float) $p['amount'];
+        $still = book_account_only_mode($p['mode']);   // no money moved
         $ev[] = $row(['date' => $p['paid_on'], 'at' => $p['created_at'], 'kind' => $a >= 0 ? 'receipt' : 'paid_customer',
-            'label' => $p['mode'] === 'Set off' ? 'Set off (no money)' : ($a >= 0 ? 'Payment received' : (str_starts_with((string) $p['note'], 'Refund') ? 'Refund to customer' : 'Paid to customer')),
+            'label' => $still ? $p['mode'] . ' (no money)' : ($a >= 0 ? 'Payment received' : (str_starts_with((string) $p['note'], 'Refund') ? 'Refund to customer' : 'Paid to customer')),
             'ref' => (string) $p['note'], 'link' => 'admin/customers/view.php?id=' . $p['customer_id'], 'party' => $p['name'],
-            'in' => max(0, $a), 'out' => max(0, -$a), 'mode' => (string) $p['mode'], 'acc' => book_mode_account($p['mode'], $A), 'src' => 'customer_payment:' . $p['id']]);
+            'doc' => $still ? $a : 0.0, 'in' => $still ? 0.0 : max(0, $a), 'out' => $still ? 0.0 : max(0, -$a), 'mode' => (string) $p['mode'], 'acc' => book_mode_account($p['mode'], $A), 'src' => 'customer_payment:' . $p['id']]);
     }
     foreach (all("SELECT p.*, s.name FROM supplier_payments p JOIN suppliers s ON s.id = p.supplier_id WHERE p.paid_on BETWEEN ? AND ?", [$from, $to]) as $p) {
         $a = (float) $p['amount'];
+        $still = book_account_only_mode($p['mode']);   // no money moved
         $ev[] = $row(['date' => $p['paid_on'], 'at' => $p['created_at'], 'kind' => $a >= 0 ? 'payment' : 'received_supplier',
-            'label' => $p['mode'] === 'Set off' ? 'Set off (no money)' : ($a >= 0 ? 'Paid to supplier' : 'Received from supplier'),
+            'label' => $still ? $p['mode'] . ' (no money)' : ($a >= 0 ? 'Paid to supplier' : 'Received from supplier'),
             'ref' => (string) $p['note'], 'link' => 'admin/suppliers/view.php?id=' . $p['supplier_id'], 'party' => $p['name'],
-            'in' => max(0, -$a), 'out' => max(0, $a), 'mode' => (string) $p['mode'], 'acc' => book_mode_account($p['mode'], $A), 'src' => 'supplier_payment:' . $p['id']]);
+            'doc' => $still ? $a : 0.0, 'in' => $still ? 0.0 : max(0, -$a), 'out' => $still ? 0.0 : max(0, $a), 'mode' => (string) $p['mode'], 'acc' => book_mode_account($p['mode'], $A), 'src' => 'supplier_payment:' . $p['id']]);
     }
     foreach (all("SELECT * FROM expenses WHERE spent_on BETWEEN ? AND ?", [$from, $to]) as $x) {
         $ev[] = $row(['date' => $x['spent_on'], 'at' => $x['created_at'], 'kind' => 'expense', 'label' => 'Expense · ' . $x['category'],

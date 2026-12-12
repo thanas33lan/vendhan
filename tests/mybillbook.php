@@ -129,6 +129,24 @@ test('books: cash from bills / expenses, UPI to the default bank, transfers, ope
     eq(book_rows(0, '2026-11-12', '2026-11-30')['opening'], 700.0, 'opening carries forward');
 });
 
+test('books: adjustments, returns, discounts and set off entries are not money', function () use ($reg, $sup) {
+    $bank = (int) scalar("SELECT id FROM bank_accounts LIMIT 1");
+    $sum = function () { $e = money_events('2026-11-01', '2026-11-30'); return [array_sum(array_column($e, 'in')), array_sum(array_column($e, 'out'))]; };
+    $close = fn() => [book_rows(0, '2026-11-01', '2026-11-30')['closing'], book_rows($bank, '2026-11-01', '2026-11-30')['closing']];
+    $books = $close(); $money = $sum();
+    $ids = [];
+    foreach (['Adjustment', 'Purchase Return', 'Set off'] as $m) $ids['supplier_payments'][] = insert('supplier_payments', ['supplier_id' => $sup, 'amount' => 70, 'mode' => $m, 'paid_on' => '2026-11-14']);
+    foreach (['Sales Return', 'Discount'] as $m) $ids['customer_payments'][] = insert('customer_payments', ['customer_id' => $reg, 'amount' => 30, 'mode' => $m, 'paid_on' => '2026-11-14']);
+    eq($close(), $books, 'cash and bank books unchanged');
+    eq($sum(), $money, 'day book money in / out unchanged');
+    $adj = array_values(array_filter(money_events('2026-11-14', '2026-11-14'), fn($e) => $e['mode'] === 'Adjustment'));
+    eq([count($adj), $adj[0]['label'], $adj[0]['doc']], [1, 'Adjustment (no money)', 70.0], 'still listed, with its amount');
+    $sp = insert('supplier_payments', ['supplier_id' => $sup, 'amount' => 25, 'mode' => 'Bank Transfer', 'paid_on' => '2026-11-14']);
+    eq($close(), [$books[0], $books[1] - 25], 'a real bank payment still counts');
+    q("DELETE FROM supplier_payments WHERE id = ?", [$sp]);
+    foreach ($ids as $t => $l) foreach ($l as $id) q("DELETE FROM $t WHERE id = ?", [$id]);
+});
+
 test('cheques: pending is not in the bank, cleared is, bounced reverses the customer payment', function () use ($reg) {
     $bank = (int) scalar("SELECT id FROM bank_accounts LIMIT 1");
     $pid = insert('customer_payments', ['customer_id' => $reg, 'amount' => 400, 'mode' => 'Cheque', 'paid_on' => '2026-11-15']);
