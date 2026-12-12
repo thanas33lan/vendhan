@@ -1045,13 +1045,14 @@ try {
         $w = 'active = 1 AND ' . item_sql('id');   // V060: a login limited to its own products
         if ($ids = array_filter(array_map('intval', explode(',', (string) in('ids'))))) {   // re-price products already on the bill
             $w .= ' AND id IN (' . implode(',', $ids) . ')'; $term = '';
-        } elseif ($term !== '') { $w .= ' AND (name LIKE ? OR part_number LIKE ? OR brand LIKE ? OR barcode = ?)'; array_push($P, "%$term%", "%$term%", "%$term%", $term); }
+        } elseif ($term !== '') array_push($P, "%$term%", "%$term%", "%$term%", $term);
         // recently used products first (newest sale / purchase / adjustment), never used last; a search keeps names starting with it on top
-        $rows = all("SELECT * FROM items WHERE $w ORDER BY " . ($term !== '' ? '(name LIKE ?) DESC, ' : '') . item_last_used_sql() . " DESC, id DESC LIMIT 60",
-                    $term !== '' ? [...$P, $term . '%'] : $P);
+        $run = fn(string $or = '', array $op = []) => all("SELECT * FROM items WHERE $w" . ($term !== '' ? " AND (name LIKE ? OR part_number LIKE ? OR brand LIKE ? OR barcode = ?$or)" : '') . " ORDER BY " . ($term !== '' ? '(name LIKE ?) DESC, ' : '') . item_last_used_sql() . " DESC, id DESC LIMIT 60",
+                    $term !== '' ? [...$P, ...$op, $term . '%'] : $P);
+        [$rows, $units] = $term !== '' ? serials_search($term, $run) : [$run(), []];   // app 1.51: scan a battery's serial number
         out(['ok' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'part' => $r['part_number'], 'brand' => $r['brand'],
             'hsn' => $r['hsn_code'], 'unit' => $r['unit'], 'qty' => fqty($r['stock_qty']), 'gst' => fnum($r['gst_rate']),
-            'price' => item_price_for($r, $ctype, true), 'mrp' => fnum($r['mrp']),
+            'price' => item_price_for($r, $ctype, true), 'mrp' => fnum($r['mrp']), 'sn' => serials_unit_info($units[(int) $r['id']] ?? null),
             'serial' => serials_ready() && !empty($r['has_serial']),   // app 1.21+: ask for the serial numbers
             'cost' => can('items.cost') ? with_gst($r['purchase_price'], $r['gst_rate']) : null], $rows)]);
 
@@ -1517,12 +1518,13 @@ try {
         if (!can('purchases.orders')) mobile_need('purchases.create');   // app 1.49: also for an order sheet
         $term = trim((string) in('q'));
         $P = []; $w = 'active = 1 AND ' . item_sql('id');   // V060
-        if ($term !== '') { $w .= ' AND (name LIKE ? OR part_number LIKE ? OR mfr_part_no LIKE ? OR brand LIKE ? OR barcode = ?)'; array_push($P, "%$term%", "%$term%", "%$term%", "%$term%", $term); }
-        $rows = all("SELECT * FROM items WHERE $w ORDER BY " . ($term !== '' ? '(name LIKE ?) DESC, ' : '') . item_last_used_sql() . " DESC, id DESC LIMIT 60", $term !== '' ? [...$P, $term . '%'] : $P);   // recently used first
+        if ($term !== '') array_push($P, "%$term%", "%$term%", "%$term%", "%$term%", $term);
+        $run = fn(string $or = '', array $op = []) => all("SELECT * FROM items WHERE $w" . ($term !== '' ? " AND (name LIKE ? OR part_number LIKE ? OR mfr_part_no LIKE ? OR brand LIKE ? OR barcode = ?$or)" : '') . " ORDER BY " . ($term !== '' ? '(name LIKE ?) DESC, ' : '') . item_last_used_sql() . " DESC, id DESC LIMIT 60", $term !== '' ? [...$P, ...$op, $term . '%'] : $P);   // recently used first
+        [$rows, $units] = $term !== '' ? serials_search($term, $run) : [$run(), []];
         $cost = can('items.cost');
         out(['ok' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'part' => $r['part_number'], 'brand' => $r['brand'],
             'unit' => $r['unit'], 'qty' => fqty($r['stock_qty']), 'gst' => fnum($r['gst_rate']), 'rate' => $cost ? round((float) $r['purchase_price'], 2) : null,
-            'serial' => !empty($r['has_serial'])], $rows)]);
+            'serial' => !empty($r['has_serial']), 'sn' => serials_unit_info($units[(int) $r['id']] ?? null)], $rows)]);
 
     case 'purchase_save':   // same as the website's New Purchase (create_purchase): stock in, prices noted, supplier dues
         mobile_need('purchases.create');
@@ -2322,18 +2324,16 @@ try {
         $f = (string) in('f');
         $w = ['active = 1', item_sql('id')]; $P = [];   // V060: own products only for a limited login
         if (in_array($f, ['ok', 'low', 'out'], true)) $w[] = STOCK_STATE_SQL . " = '$f'";
-        if (($term = trim((string) in('q'))) !== '') {
-            $w[] = '(name LIKE ? OR part_number LIKE ? OR brand LIKE ? OR barcode = ?)';
-            array_push($P, "%$term%", "%$term%", "%$term%", $term);
-        }
+        if (($term = trim((string) in('q'))) !== '') array_push($P, "%$term%", "%$term%", "%$term%", $term);
         $order = $f === 'low' || $f === 'out' ? 'stock_qty - reorder_level, name' : item_last_used_sql() . ' DESC, id DESC';   // recently used first
-        $rows = all("SELECT id, group_id, part_number, name, brand, unit, stock_qty, reorder_level, sale_price, purchase_price, gst_rate, mrp, rack_location, " . STOCK_STATE_SQL . " state
-                     FROM items WHERE " . implode(' AND ', $w) . " ORDER BY $order LIMIT 300", $P);
+        $run = fn(string $or = '', array $op = []) => all("SELECT id, group_id, part_number, name, brand, unit, stock_qty, reorder_level, sale_price, purchase_price, gst_rate, mrp, rack_location, " . STOCK_STATE_SQL . " state
+                     FROM items WHERE " . implode(' AND ', $w) . ($term !== '' ? " AND (name LIKE ? OR part_number LIKE ? OR brand LIKE ? OR barcode = ?$or)" : '') . " ORDER BY $order LIMIT 300", [...$P, ...$op]);
+        [$rows, $units] = $term !== '' ? serials_search($term, $run) : [$run(), []];   // app 1.51: a battery's serial number (QR) finds its product
         require_once APP_ROOT . '/includes/delete_requests.php';
         $delAsk = delreq_can_ask('item'); $delIds = $delAsk ? delreq_pending_ids('item') : [];
         require_once APP_ROOT . '/includes/item_photos.php';
         $pics = item_main_photos($rows);   // app 1.23+: thumbnail in the list, the photo on the product sheet
-        out(['ok' => true, 'counts' => stock_counts(), 'del_ok' => $delAsk, 'del_direct' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'part' => $r['part_number'], 'name' => $r['name'], 'del_asked' => isset($delIds[(int) $r['id']]),
+        out(['ok' => true, 'counts' => stock_counts(), 'del_ok' => $delAsk, 'del_direct' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'part' => $r['part_number'], 'name' => $r['name'], 'del_asked' => isset($delIds[(int) $r['id']]), 'sn' => serials_unit_info($units[(int) $r['id']] ?? null),
             'thumb' => isset($pics[(int) $r['id']]) ? abs_url(item_thumb_url($pics[(int) $r['id']])) : null,
             'photo' => isset($pics[(int) $r['id']]) ? abs_url(item_photo_url($pics[(int) $r['id']])) : null,
             'brand' => $r['brand'], 'unit' => $r['unit'], 'qty' => fqty($r['stock_qty']), 'low_at' => fqty($r['reorder_level']), 'state' => $r['state'],

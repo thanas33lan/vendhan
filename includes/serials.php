@@ -151,3 +151,90 @@ function serials_note(?string $text, string $prefix = 'S/N: '): string
     $s = serials_parse($text);
     return $s ? $prefix . implode(', ', $s) : '';
 }
+
+/**
+ * A scanned QR / barcode or a typed number → the units (and so the products) it may mean, best first:
+ *   exact    the number itself, also inside a longer QR ("S/N:EAE4447A406565;MFG:11/26", a web address, several lines)
+ *   part     typed / scanned only partly (4 letters or more of a number)
+ *   similar  never entered here, but the products whose numbers look the same (same length, same start): only a hint
+ * $guess = false: only exact. Rows: item_id, serial, status, purchase_id, invoice_id, sold_on, match. Only products this login may see.
+ */
+function serials_find(string $code, bool $guess = true, int $limit = 20): array
+{
+    $code = trim($code);
+    if (!serials_ready() || mb_strlen($code) < 3) return [];
+    $cols = "SELECT s.id, s.item_id, s.serial, s.status, s.purchase_id, s.invoice_id, s.sold_on FROM item_serials s JOIN items i ON i.id = s.item_id AND i.active = 1 WHERE " . item_sql('s.item_id');
+    $tag = fn(array $rows, string $m) => array_map(fn($r) => $r + ['match' => $m], $rows);
+    $words = serials_code_words($code);
+    $rows = all("$cols AND s.serial IN (" . implode(',', array_fill(0, count($words), '?')) . ") ORDER BY s.status = 'in_stock' DESC, CHAR_LENGTH(s.serial) DESC, s.id DESC LIMIT " . (int) $limit, $words);
+    if ($rows) return $tag($rows, 'exact');
+    if (!$guess || mb_strlen($code) < 4 || !preg_match('/\d/', $code) || (preg_match('/\s/', $code) && !serials_is_qr($code))) return [];   // a product name being typed
+    $like = fn(string $s) => str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $s);
+    $rows = all("$cols AND s.serial LIKE ? ORDER BY s.status = 'in_stock' DESC, s.id DESC LIMIT " . (int) $limit, ['%' . $like($code) . '%']);
+    if ($rows) return $tag($rows, 'part');
+    foreach ($words as $w) {   // same batch: EAE4447A4065|99 ~ EAE4447A4065|65
+        if (mb_strlen($w) < 8 || !preg_match('/\d/', $w)) continue;
+        for ($n = mb_strlen($w) - 1; $n >= max(6, (int) ceil(mb_strlen($w) / 2)); $n--) {
+            $ids = all("SELECT MAX(s.id) id FROM item_serials s JOIN items i ON i.id = s.item_id AND i.active = 1 WHERE " . item_sql('s.item_id') . " AND s.serial LIKE ? AND CHAR_LENGTH(s.serial) = ? GROUP BY s.item_id ORDER BY id DESC LIMIT 5",
+                       [$like(mb_substr($w, 0, $n)) . '%', mb_strlen($w)]);
+            if ($ids) return $tag(all("$cols AND s.id IN (" . implode(',', array_map('intval', array_column($ids, 'id'))) . ") ORDER BY s.id DESC"), 'similar');
+        }
+    }
+    return [];
+}
+
+/** The whole code and every word of it that can be a serial number / barcode / part number (at most 12). */
+function serials_code_words(string $code): array
+{
+    $w = [mb_substr(trim($code), 0, 80)];
+    foreach (preg_split('~[\s,;|/=&?#:"<>()\[\]{}]+~u', $code) ?: [] as $x) {
+        $x = trim($x, " .-_'");
+        if (mb_strlen($x) >= 4 && mb_strlen($x) <= 80 && preg_match('/\d/', $x)) $w[] = $x;
+    }
+    return array_slice(array_values(array_unique($w)), 0, 12);
+}
+
+/** Several fields in one code (a QR), not a typed word or name? */
+function serials_is_qr(string $code): bool { return (bool) preg_match('~[;|=:/\r\n]~', $code); }
+
+/**
+ * Product search of the app and the website: $run(string $or, array $params) does the screen's own query with " OR …" added
+ * to its name / code / barcode condition ($or may be ''). The number itself always counts; a part of a number or a number
+ * that only looks the same is tried when nothing else was found. Returns [rows, item_id => unit]. The QR's part number / barcode counts too.
+ */
+function serials_search(string $code, callable $run): array
+{
+    $units = fn(array $found) => array_reduce($found, function ($o, $r) { $o[(int) $r['item_id']] ??= $r; return $o; }, []);
+    $or = fn(array $u) => $u ? ' OR id IN (' . implode(',', array_keys($u)) . ')' : '';
+    $u = $units(serials_find($code, false)); $sql = $or($u); $p = [];
+    if (serials_is_qr($code) && ($words = array_slice(serials_code_words($code), 1))) {
+        $in = implode(',', array_fill(0, count($words), '?'));
+        $sql .= " OR barcode IN ($in) OR part_number IN ($in) OR mfr_part_no IN ($in)";
+        $p = [...$words, ...$words, ...$words];
+    }
+    $rows = $run($sql, $p);
+    if (!$rows && !$u && ($u = $units(serials_find($code)))) $rows = $run($or($u), []);
+    // the scanned unit's product comes first
+    if ($u) usort($rows, fn($a, $b) => isset($u[(int) $b['id']]) <=> isset($u[(int) $a['id']]));
+    return [$rows, $u];
+}
+
+/** A found unit for the screens: {serial, status, match, text}. Bill / supplier only for logins that may open them. */
+function serials_unit_info(?array $r): ?array
+{
+    if (!$r) return null;
+    $t = '';
+    if ($r['match'] !== 'similar') {
+        if ($r['status'] === 'sold') {
+            $b = $r['invoice_id'] ? one("SELECT id, invoice_no, invoice_date, customer_name, customer_id FROM invoices WHERE id = ?", [$r['invoice_id']]) : null;
+            $see = $b && can('bills.view') && scalar("SELECT 1 FROM invoices WHERE id = ? AND " . party_bill_sql(), [$b['id']]);
+            $t = 'Sold' . ($r['sold_on'] ? ' on ' . date('d-m-Y', strtotime($r['sold_on'])) : '') . ($see ? ' · bill ' . $b['invoice_no'] . ' · ' . $b['customer_name'] : '');
+        } elseif ($r['status'] === 'returned') $t = 'Returned to the supplier';
+        else $t = 'In stock';
+        if ($r['purchase_id'] && can('purchases.view')) {
+            $b = one("SELECT p.bill_date, p.supplier_id, s.name FROM purchases p LEFT JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = ?", [$r['purchase_id']]);
+            if ($b) $t .= ' · bought ' . date('d-m-Y', strtotime($b['bill_date'])) . ($b['name'] && party_allowed('supplier', (int) $b['supplier_id']) ? ' from ' . $b['name'] : '');
+        }
+    }
+    return ['serial' => $r['serial'], 'status' => $r['status'], 'match' => $r['match'], 'text' => $t];
+}

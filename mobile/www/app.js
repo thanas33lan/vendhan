@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.50.0';
+const APP_VERSION = '1.51.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -1863,10 +1863,13 @@ function paymentForm(c, bills) {
 }
 
 // ---------- stock
+/** app 1.51: the unit a scanned / typed serial number belongs to, under its product. similar = never entered, only looks the same. */
+const snFound = sn => !sn ? '' : `<div class="d snf ${sn.match === 'similar' ? 'sim' : sn.status === 'in_stock' ? 'ok' : 'gone'}">${ic('barcode', 'sm')}<span>${sn.match === 'similar' ? `Not entered yet — similar to S/N ${esc(sn.serial)}` : `S/N ${esc(sn.serial)} · ${esc(sn.text)}`}</span></div>`;
+const scanMiss = code => `<div class="card empty">${ic('scan')}<p>No product for “${esc(code.slice(0, 80))}”.</p><p class="small muted">A serial number is found once it was entered on a purchase or a bill.</p></div>`;
 routes.stock = async (f) => {
   const main = frame('stock', { title: 'Stock', sub: '' });
-  let filter = ['ok', 'low', 'out'].includes(f) ? f : '', q = stockFind || ''; stockFind = '';
-  main.innerHTML = `<div id="cnt"></div><div class="search">${ic('search')}<input id="q" type="search" placeholder="Product, ${esc(codeWord())} or brand" value="${esc(q)}">${nativeHas('scanCode') ? `<button type="button" class="scanbtn" id="qscan" aria-label="Scan barcode">${ic('scan')}</button>` : ''}</div><div id="res"><div class="spin"></div></div>
+  let filter = ['ok', 'low', 'out'].includes(f) ? f : '', q = stockFind || '', scanned = ''; stockFind = '';
+  main.innerHTML = `<div id="cnt"></div><div class="search">${ic('search')}<input id="q" type="search" placeholder="Product, ${esc(codeWord())}, brand or serial no." value="${esc(q)}">${nativeHas('scanCode') ? `<button type="button" class="scanbtn" id="qscan" aria-label="Scan barcode">${ic('scan')}</button>` : ''}</div><div id="res"><div class="spin"></div></div>
     ${can('items.create') ? `<button class="fab" id="addp" aria-label="New product">${ic('plus')}</button>` : ''}`;
   const load = async () => {
     const res = $('#res');
@@ -1880,15 +1883,15 @@ routes.stock = async (f) => {
       const st = { ok: ['ok', 'In stock'], low: ['low', 'Low'], out: ['out', 'Out'] };
       const anyPic = r.rows.some(it => it.thumb);   // photos on the website (product page → Photos): a thumbnail on every row
       res.innerHTML = r.rows.length ? `<div class="list">${r.rows.map((it, i) => `<button class="row" data-i="${i}">${anyPic ? `<span class="ithumb">${it.thumb ? `<img src="${esc(it.thumb)}" alt="" loading="lazy">` : ic('image')}</span>` : ''}<span class="grow"><div class="t">${esc(it.name)}</div>
-        <div class="d">${esc([it.part, it.brand, it.rack ? 'Rack ' + it.rack : ''].filter(Boolean).join(' · '))}</div></span>
+        <div class="d">${esc([it.part, it.brand, it.rack ? 'Rack ' + it.rack : ''].filter(Boolean).join(' · '))}</div>${snFound(it.sn)}</span>
         <span class="right"><div class="b num">${qty(it.qty)} <span class="small muted">${esc(it.unit)}</span></div><span class="badge ${st[it.state][0]}">${st[it.state][1]}${it.low_at > 0 ? ' · alert ' + qty(it.low_at) : ''}</span>${it.del_asked ? '<span class="badge out">delete asked</span>' : ''}</span></button>`).join('')}</div>
-        ${r.rows.length >= 300 ? '<p class="small muted" style="text-align:center">First 300 shown — search to find more</p>' : ''}` : '<div class="card empty">Nothing here</div>';
-      if (q && can('items.create') && mkNewWanted(r.rows, q)) { res.insertAdjacentHTML('beforeend', mkNewRow('product', q)); $('[data-mknew]', res).onclick = () => productForm(it => { q = it.name; $('#q').value = it.name; filter = ''; load(); }, q); }
+        ${r.rows.length >= 300 ? '<p class="small muted" style="text-align:center">First 300 shown — search to find more</p>' : ''}` : q && q === scanned ? scanMiss(q) : '<div class="card empty">Nothing here</div>';
+      if (q && q !== scanned && !r.rows.some(x => x.sn) && can('items.create') && mkNewWanted(r.rows, q)) { res.insertAdjacentHTML('beforeend', mkNewRow('product', q)); $('[data-mknew]', res).onclick = () => productForm(it => { q = it.name; $('#q').value = it.name; filter = ''; load(); }, q); }
       res.querySelectorAll('[data-i]').forEach(b => b.onclick = () => itemSheet({ ...r.rows[+b.dataset.i], del_ok: !!r.del_ok, del_direct: !!r.del_direct }, load));
     } catch (e) { showError(res, e, load); }
   };
   $('#q').oninput = debounce(e => { q = e.target.value.trim(); load(); });
-  if ($('#qscan')) $('#qscan').onclick = async () => { const code = await scanCode(); if (!code) return; q = code; $('#q').value = code; filter = ''; load(); };   // app 1.30
+  if ($('#qscan')) $('#qscan').onclick = async () => { const code = await scanCode(); if (!code) return; q = scanned = code.trim(); $('#q').value = q; filter = ''; load(); };   // app 1.30
   if (f === 'find') setTimeout(() => $('#q') && $('#q').focus(), 250);   // the "Stock" shortcut on the app icon
   if ($('#addp')) $('#addp').onclick = () => productForm(it => { q = it.name; $('#q').value = it.name; filter = ''; load(); });
   load();
@@ -1948,6 +1951,7 @@ function delWire(root, kind, id, what, reload, gone) {
 function itemSheet(it, reload) {
   const card = sheet(`<h3>${esc(it.name)}</h3>
     ${it.photo ? `<img class="iphoto" id="iphoto" src="${esc(it.photo)}" alt="Photo of ${esc(it.name)}">` : ''}
+    ${snFound(it.sn)}
     <div class="kv"><span>${esc(W('code'))}</span><span>${esc(it.part || '—')}</span></div>
     ${it.brand ? `<div class="kv"><span>Brand</span><span>${esc(it.brand)}</span></div>` : ''}
     <div class="kv"><span>In stock</span><span class="b">${qty(it.qty)} ${esc(it.unit)}</span></div>
@@ -3621,16 +3625,16 @@ routes.bill = async (kind, opt) => {
   function pickProduct() {
     const card = sheet(`<h3>Add product</h3><div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="pq" type="search" placeholder="Product, ${esc(codeWord())}, brand or barcode">${nativeHas('scanCode') ? `<button type="button" class="scanbtn" id="pscan" aria-label="Scan barcode">${ic('scan')}</button>` : ''}</div>
       <div id="pr"><div class="spin"></div></div><button class="btn" data-close style="margin-top:12px">Done</button>`);
-    let added = 0, lastId = null;
+    let added = 0, lastId = null, scanned = '';
     const load = async q => {
       const el = $('#pr', card);
       try {
         const r = await api('bill_items', { q, ctype: B.cust?.type });
         el.innerHTML = r.rows.length ? `<div class="list" style="box-shadow:none;margin:8px 0 0">${r.rows.map((it, i) => `<button class="row" data-i="${i}" style="padding-left:2px;padding-right:2px">
-            <span class="grow"><div class="t">${esc(it.name)}</div><div class="d">${esc([it.part, it.brand].filter(Boolean).join(' · '))}${it.part || it.brand ? ' · ' : ''}<span class="${it.qty <= 0 ? 'due' : ''}">${qty(it.qty)} ${esc(it.unit || '')} in stock</span></div></span>
+            <span class="grow"><div class="t">${esc(it.name)}</div><div class="d">${esc([it.part, it.brand].filter(Boolean).join(' · '))}${it.part || it.brand ? ' · ' : ''}<span class="${it.qty <= 0 ? 'due' : ''}">${qty(it.qty)} ${esc(it.unit || '')} in stock</span></div>${snFound(it.sn)}</span>
             <span class="right"><div class="b num">${inr2(it.price)}</div><span class="chg" data-chg="${i}" role="button">${ic('edit', 'sm')}Change price</span></span></button>`).join('')}</div>`
           : '<div class="empty">No product found</div>';
-        if (q && can('items.create') && mkNewWanted(r.rows, q)) {   // app 1.47.1: make it and put it on the bill
+        if (q && q !== scanned && !r.rows.some(x => x.sn) && can('items.create') && mkNewWanted(r.rows, q)) {   // app 1.47.1: make it and put it on the bill
           el.insertAdjacentHTML('beforeend', mkNewRow('product', q));
           $('[data-mknew]', el).onclick = async () => { await closeSheet(); productForm(async it => {
             try { const x = (await api('bill_items', { ids: String(it.id), ctype: B.cust?.type })).rows.find(y => y.id === it.id); if (x) { addItem(x); draw(); } } catch (e) { toast(e.message); }
@@ -3669,16 +3673,21 @@ routes.bill = async (kind, opt) => {
             };
             return;
           }
-          addItem(it); b.classList.add('added'); setTimeout(() => b.classList.remove('added'), 600); counted(it.id);
+          const unit = it.sn && it.sn.match === 'exact' && it.sn.status === 'in_stock' ? it.sn.serial : '';   // app 1.51: the scanned battery goes onto the line
+          if (unit && B.lines.some(l => l.item_id === it.id && snList(l).includes(unit))) { toast('S/N ' + unit + ' is already on this bill'); return; }
+          addItem(it);
+          if (unit) { const l = B.lines.find(x => x.item_id === it.id && x.rate === it.price); if (l) { l.serial = true; l.serials = [...snList(l), unit].join('\n'); } }
+          b.classList.add('added'); setTimeout(() => b.classList.remove('added'), 600); counted(it.id);
         });
       } catch (e) { showError(el, e, () => load(q)); }
     };
     $('#pq', card).oninput = debounce(e => load(e.target.value.trim()));
     if ($('#pscan', card)) $('#pscan', card).onclick = async () => {   // app 1.30: scan → one product found = added at once
       const code = await scanCode(); if (!code) return;
-      $('#pq', card).value = code; await load(code);
+      scanned = code.trim(); $('#pq', card).value = scanned; await load(scanned);
       const found = $('#pr', card).querySelectorAll('[data-i]');
-      if (found.length === 1) found[0].click(); else if (!found.length) toast('No product with barcode ' + code);
+      // a unit already sold, or a number that only looks the same, is shown but not put on the bill by itself
+      if (found.length === 1 && !found[0].querySelector('.snf.sim, .snf.gone')) found[0].click(); else if (!found.length) toast('No product for ' + scanned);
     };
     load('');
   }
@@ -4570,7 +4579,7 @@ routes.buy = async (supArg, editId) => {
       try {
         const r = await api('purchase_items', { q });
         el.innerHTML = r.rows.length ? `<div class="list" style="box-shadow:none;margin:8px 0 0">${r.rows.map((it, i) => `<button class="row" data-i="${i}" style="padding-left:2px;padding-right:2px">
-            <span class="grow"><div class="t">${esc(it.name)}</div><div class="d">${esc([it.part, it.brand].filter(Boolean).join(' · '))} · ${qty(it.qty)} ${esc(it.unit || '')} in stock</div></span>
+            <span class="grow"><div class="t">${esc(it.name)}</div><div class="d">${esc([it.part, it.brand].filter(Boolean).join(' · '))} · ${qty(it.qty)} ${esc(it.unit || '')} in stock</div>${snFound(it.sn)}</span>
             <span class="right">${it.rate !== null ? `<div class="b num">${inr2(it.rate)}</div><div class="d">+ GST ${+it.gst}%</div>` : ''}</span></button>`).join('')}</div>`
           : '<div class="empty">No product found</div>';
         if (q && $('#newp', card) && mkNewWanted(r.rows, q)) { el.insertAdjacentHTML('beforeend', mkNewRow('product', q)); $('[data-mknew]', el).onclick = () => $('#newp', card).click(); }

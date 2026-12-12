@@ -20,6 +20,8 @@ $signin = url('signin.php');
 $signup = url('register.php');
 $css    = url('assets/css/landing.css') . '?v=' . @filemtime(APP_ROOT . '/assets/css/landing.css');
 $logo   = url('assets/img/logo-default.png');
+$logoS  = url('assets/img/billora-app-icon.png');   // small: the header
+$img    = fn(string $n) => url('assets/img/landing/' . $n . '.webp') . '?v=' . @filemtime(APP_ROOT . '/assets/img/landing/' . $n . '.webp');   // real screens, sample shop
 $ic     = fn(string $n) => '<i class="bi bi-' . $n . '"></i>';
 $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https' ? 'https' : 'http';
 $origin = $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost');
@@ -30,8 +32,9 @@ $faqs   = [
     ['Can I use it on the phone and the computer at the same time?', 'Yes. Both sign in to the same company, so a bill made on the phone is on the website straight away.'],
     ['Is my data safe? Can other shops see it?', 'Every company is kept separate and only your own users can sign in to it. Everything is backed up every night.'],
     ['What happens after the ' . $days . '-day trial?', 'The website and the app ask for a licence key. Enter it and carry on — nothing you made during the trial is lost.'],
-    ['Can I add my staff?', 'Yes. Add users under Settings → Users and choose what each one may see and change.'],
-    ['Does it work in Tamil?', 'Bills, receipts, statements and due reminders can be sent in English or தமிழ் — you choose each time or set a default.'],
+    ['Can I add my staff?', 'Yes. Add users under Settings → Users and choose what each one may see and change, separately for the website and the app.'],
+    ['Does it work in Tamil?', 'Yes. The screens, bills, receipts, statements and due reminders work in English and தமிழ். More languages can be switched on in Settings → Languages.'],
+    ['Can I find a battery by its serial number?', 'Yes. Scan the QR or type the number in Stock. Billora shows the product and whether that unit is in stock or sold, once its number was entered on a purchase or a bill.'],
     ['I forgot my company address.', 'Use Sign in and enter your email — we send you the sign-in links of your company.'],
 ];
 $asked = [];
@@ -43,7 +46,7 @@ $ld = ['@context' => 'https://schema.org', '@graph' => [
      'applicationCategory' => 'BusinessApplication', 'applicationSubCategory' => 'GST billing and invoicing',
      'operatingSystem' => 'Web browser, Android', 'downloadUrl' => $apk, 'inLanguage' => ['en', 'ta'],
      'description' => 'GST billing and invoicing software for Indian shops: GST and cash bills, stock, customers, suppliers, payments, GST reports, on the web and the Android app.',
-     'featureList' => ['GST invoices with CGST, SGST and IGST', 'Stock and low-stock alerts', 'Customer and supplier ledgers', 'Payments and dues', 'GSTR-1, GSTR-3B and HSN summary', 'Bills on WhatsApp', 'Android app'],
+     'featureList' => ['GST invoices with CGST, SGST and IGST', 'Stock and low-stock alerts', 'Customer and supplier ledgers', 'Payments and dues', 'GSTR-1, GSTR-3B and HSN summary', 'Bills on WhatsApp', 'Supplier order sheets from low stock', 'Serial number and QR search', 'Route collection with live map', 'Roles with separate website and app rights', 'AI reading of supplier bills', 'Voice assistant in Tamil and English', 'Android app'],
      'offers' => ['@type' => 'Offer', 'price' => '0', 'priceCurrency' => 'INR', 'description' => 'Free ' . $days . '-day trial'],
      'publisher' => ['@id' => 'https://codewemedia.com/#org']],
     ['@type' => 'FAQPage', 'mainEntity' => array_map(fn($f) => ['@type' => 'Question', 'name' => $f[0], 'acceptedAnswer' => ['@type' => 'Answer', 'text' => $f[1]]],
@@ -57,7 +60,7 @@ $ld = ['@context' => 'https://schema.org', '@graph' => [
 <meta name="author" content="CodeWeMedia">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="application-name" content="Billora">
-<meta name="theme-color" content="#1d4ed8">
+<meta name="theme-color" content="#1c3bb8">
 <meta name="format-detection" content="telephone=no">
 <link rel="canonical" href="<?= e($self) ?>">
 <!-- Open Graph / WhatsApp / Facebook / LinkedIn -->
@@ -81,328 +84,190 @@ $ld = ['@context' => 'https://schema.org', '@graph' => [
 <link rel="icon" type="image/png" sizes="192x192" href="<?= url('assets/img/favicon-192.png') ?>">
 <link rel="apple-touch-icon" href="<?= url('assets/img/apple-touch-icon.png') ?>">
 <script type="application/ld+json"><?= json_encode($ld, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..800&family=Anek+Tamil:wght@400..700&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 <link href="<?= $css ?>" rel="stylesheet">
 </head><body>
 
 <header class="nav" id="top">
   <div class="wrap navin">
-    <a class="logo" href="#top"><img src="<?= $logo ?>" alt="Billora logo" width="36" height="36"><b>Billora</b></a>
-    <nav class="links" id="links">
-      <a href="#ai">AI</a><a href="#features">Features</a><a href="#web">Website</a><a href="#app">Mobile app</a>
-      <a href="#how">Get started</a><a href="#editions">Editions</a><a href="#faq">FAQ</a>
+    <a class="logo" href="#top"><img src="<?= $logoS ?>" alt="" width="38" height="38"><b>Billora</b></a>
+    <nav class="links" id="links" aria-label="Page">
+      <a href="#new">What's new</a><a href="#ai">AI</a><a href="#features">All features</a><a href="#app">Mobile app</a><a href="#how">Get started</a><a href="#editions">Editions</a><a href="#faq">FAQ</a><a class="inphone" href="<?= $signin ?>">Sign in</a>
     </nav>
     <div class="navbtn">
-      <a class="btn ghost" href="<?= $signin ?>">Sign in</a>
+      <a class="btn line" href="<?= $signin ?>">Sign in</a>
       <a class="btn" href="<?= $signup ?>">Sign up free</a>
-      <button class="menu" type="button" aria-label="Menu" onclick="document.body.classList.toggle('open')"><?= $ic('list') ?></button>
+      <button class="menu" type="button" aria-label="Menu" aria-controls="links" aria-expanded="false" onclick="this.setAttribute('aria-expanded', document.body.classList.toggle('open'))"><?= $ic('list') ?></button>
     </div>
   </div>
 </header>
 
+<main>
 <!-- ================================================================ hero -->
 <section class="hero">
   <div class="wrap heroin">
     <div class="herotxt">
-      <span class="pill"><?= $ic('stars') ?> AI-powered billing for Indian shops</span>
-      <h1>GST billing on the <span>web</span> and on your <span>mobile</span>.</h1>
-      <p class="lead">GST invoices, stock, dues and GST returns — and an AI that reads your supplier bills, listens to your
-        voice and checks your sums. From the counter computer or your phone, one account, the same data everywhere.</p>
+      <h1>The bill book that bills, collects and reorders.</h1>
+      <p class="lead">Billora is GST billing for Indian shops. Make the bill, send it on WhatsApp, see who owes you and what is running out — on the counter computer and on your phone, always the same data.</p>
       <div class="cta">
-        <a class="btn big" href="<?= $signup ?>"><?= $ic('rocket-takeoff') ?> Start free — <?= $days ?> days</a>
-        <a class="btn big ghost" href="<?= $signin ?>"><?= $ic('box-arrow-in-right') ?> Sign in</a>
+        <a class="btn big sun" href="<?= $signup ?>">Start free for <?= $days ?> days</a>
+        <a class="btn big line" href="<?= $apk ?>"><?= $ic('android2') ?> Get the Android app</a>
       </div>
-      <ul class="ticks">
-        <li><?= $ic('check-circle-fill') ?> No card needed</li>
-        <li><?= $ic('check-circle-fill') ?> Website + Android app</li>
-        <li><?= $ic('check-circle-fill') ?> English &amp; தமிழ்</li>
-      </ul>
+      <p class="fine">No card needed. Works in English and <span lang="ta">தமிழ்</span>.</p>
     </div>
-
-    <div class="heroart" aria-hidden="true">
-      <div class="phone">
-        <div class="notch"></div>
-        <div class="scr">
-          <div class="pbar"><?= $ic('list') ?><b>New Invoice</b><?= $ic('three-dots-vertical') ?></div>
-          <div class="phead">
-            <div><small>Customer</small><b>ABC Traders <?= $ic('chevron-down') ?></b></div>
-            <div><small>Invoice No.</small><b>INV-10045</b><small>Date</small><b>31 May 2026 <?= $ic('calendar3') ?></b></div>
-          </div>
-          <table class="ptab">
-            <tr><th>#</th><th>Item</th><th>Qty</th><th>Rate</th><th>Amount</th></tr>
-            <tr><td>1</td><td>Product A</td><td>2</td><td>1,000.00</td><td>2,000.00</td></tr>
-            <tr><td>2</td><td>Product B</td><td>1</td><td>1,500.00</td><td>1,500.00</td></tr>
-            <tr><td>3</td><td>Service C</td><td>1</td><td>800.00</td><td>800.00</td></tr>
-          </table>
-          <div class="padd">+ Add product</div>
-          <div class="ptot">
-            <p><span>Sub Total</span><span>₹ 4,300.00</span></p>
-            <p><span>CGST (9%)</span><span>₹ 387.00</span></p>
-            <p><span>SGST (9%)</span><span>₹ 387.00</span></p>
-            <p class="g"><span>Total Amount</span><span>₹ 5,074.00</span></p>
-          </div>
-          <div class="pbtns"><span class="o"><?= $ic('file-earmark') ?> Save draft</span><span><?= $ic('send') ?> Save &amp; Send</span></div>
-          <div class="ptabs"><span><?= $ic('house') ?>Home</span><span class="on"><?= $ic('receipt') ?>Billing</span><span><?= $ic('box-seam') ?>Stock</span><span><?= $ic('people') ?>Customers</span><span><?= $ic('cart') ?>Purchases</span></div>
-        </div>
-      </div>
-      <div class="receipt">
-        <span class="okbadge"><?= $ic('check-lg') ?></span>
-        <h4>TAX INVOICE</h4><small>INV-10045</small>
-        <p class="to"><b>ABC Traders</b><br>Coimbatore, Tamil Nadu</p>
-        <p><span>Product A × 2</span><span>₹ 2,000.00</span></p>
-        <p><span>Product B × 1</span><span>₹ 1,500.00</span></p>
-        <p><span>Service C × 1</span><span>₹ 800.00</span></p>
-        <p class="t"><span>Total</span><span>₹ 5,074.00</span></p>
-        <em>Thank you! Visit again.</em>
-      </div>
-      <div class="float wa"><?= $ic('whatsapp') ?> Bill sent on WhatsApp</div>
-      <div class="float cloud"><?= $ic('cloud-check') ?> Synced</div>
-      <div class="float ai"><span><?= $ic('stars') ?></span><div><b>AI read 7 lines</b><small>Supplier bill matched ✓</small></div></div>
-      <div class="float mic"><?= $ic('mic-fill') ?> “2 Amaron 35Ah for Ravi, UPI”</div>
+    <div class="heroart">
+      <div class="screen"><img src="<?= $img('web-dashboard') ?>" width="1280" height="817" alt="Billora on the computer: the dashboard with sales, collections, dues and low stock"></div>
+      <div class="phone"><img src="<?= $img('app-home') ?>" width="560" height="1148" alt="Billora on the phone: today's reminders, GST bill and cash bill buttons, this month's sales"></div>
     </div>
   </div>
-  <p class="wrap sample">App preview · sample data</p>
 </section>
 
-<div class="trust"><div class="wrap trustin">
-  <span><?= $ic('patch-check-fill') ?> GST ready — CGST, SGST, IGST</span><span><?= $ic('phone-fill') ?> Website + Android app</span>
-  <span><?= $ic('translate') ?> English &amp; தமிழ்</span><span><?= $ic('shield-lock-fill') ?> Backed up every night</span><span><?= $ic('whatsapp') ?> Bills on WhatsApp</span>
-</div></div>
-
-<!-- ================================================================ AI -->
-<section class="sec ai" id="ai">
+<!-- ================================================================ what's new: the yellow copy -->
+<section class="copy yellow" id="new">
   <div class="wrap">
-    <div class="head light"><span class="kick"><?= $ic('stars') ?> Billora AI</span><h2>Less typing. <span class="grad">More selling.</span></h2>
-      <p>Billora's AI does the slow work at the counter — reading bills, matching products, checking sums — and you only check and save.</p></div>
-    <div class="bento">
+    <div class="head"><h2>New in Billora</h2>
+      <p>Four big additions from December 2026, and everything else we added on the way. All of it is in the app and on the website today.</p></div>
+    <div class="news">
       <?php foreach ([
-        ['receipt-cutoff', 'AI reads supplier bills', 'Take a photo or pick the PDF. Billora reads the supplier, bill number, every line, GST and the total — and fills in the purchase for you to check and save.', 'Enterprise'],
-        ['bookmark-check', 'Remembers your products', 'Each supplier writes products their own way. Pick your product once and Billora remembers it — the next bill from that supplier picks it by itself.', 'Enterprise'],
-        ['files', 'Never enters a bill twice', 'Scan a bill that is already entered and Billora says so, sets every line against the saved one, compares the totals and the old balance (O/B).', 'Enterprise'],
-        ['person-vcard', 'New party from a photo', 'A visiting card or shop board becomes a customer, a supplier\'s bill becomes a supplier, a product label becomes a product.', 'Enterprise'],
-        ['mic', 'Voice assistant — Tamil & English', 'Say “2 Amaron 35Ah for Ravi, UPI” and the bill is made. Ask stock, price, dues or today\'s sales and hear the answer — it works on the screen you are on.', 'Premium'],
-        ['calculator', 'AI photo calculator', 'Photograph a hand-written bill or sum: every line and the total are checked — ✓ right or ✗ wrong, with the right figure.', 'Premium'],
-      ] as $n => [$i, $t, $d, $ed]): ?>
-        <div class="aic reveal<?= $n === 0 ? ' big' : '' ?><?= $n === 4 ? ' wide' : '' ?>">
-          <span class="aico"><?= $ic($i) ?></span><em class="aed"><?= e($ed) ?></em>
-          <h3><?= e($t) ?></h3><p><?= e($d) ?></p>
-          <?php if ($n === 0): ?>
-          <div class="scanv" aria-hidden="true"><div class="paper"><i></i><i></i><i></i><i></i><i></i><b class="beam"></b></div>
-            <div class="lines"><p><span>Engine oil 20W-40 1L</span><b>₹ 3,900</b><em><?= $ic('check-lg') ?></em></p><p><span>Brake shoe Pulsar</span><b>₹ 1,440</b><em><?= $ic('check-lg') ?></em></p><p><span>Chain sprocket kit</span><b>₹ 2,350</b><em><?= $ic('check-lg') ?></em></p><p class="t"><span>Total · GST 18%</span><b>₹ 9,069</b></p></div></div>
-          <?php elseif ($n === 4): ?>
-          <div class="wave" aria-hidden="true"><?php for ($k = 0; $k < 28; $k++): ?><i style="--d:<?= ($k * 37) % 100 / 100 ?>s"></i><?php endfor; ?></div>
-          <?php endif; ?>
-        </div>
+        ['app-scan', 'Scan a battery, see its product', 'Point the phone at the QR or serial number. Billora shows the product, when you bought that unit and from whom — or the bill it was sold on. Handy at the counter and for warranty.', 'Stock and billing, app and website'],
+        ['app-order', 'Order sheets for suppliers', 'Low and sold-out products, sorted by supplier, with a suggested quantity from your last 30 days of sales. Tick, change the numbers, send one PDF.', 'Professional and up'],
+        ['app-route', 'Route collection', 'Your collection staff start the day, see their customers in visiting order with the dues, check in at the shop and record the money. You check it on a live map and at cash handover.', 'Works without internet too'],
+        ['app-roles', 'Separate rights for website and app', 'Decide what each role may open and do, with one switch for the website and another for the app. Changes reach a phone that is already open.', 'Enterprise and Premium'],
+      ] as [$im, $t, $d, $n]): ?>
+      <article><div class="shot"><img src="<?= $img($im) ?>" width="560" height="1148" alt="<?= e($t) ?> — app screen" loading="lazy"></div>
+        <h3><?= $t ?></h3><p><?= $d ?></p><small><?= $n ?></small></article>
       <?php endforeach; ?>
     </div>
-    <p class="ai-note"><?= $ic('shield-check') ?> Your photos and words are read only to give you the answer — nobody else sees them. AI can make mistakes, so Billora always shows what it read for you to check.</p>
-  </div>
-</section>
 
-<!-- ================================================================ features -->
-<section class="sec" id="features">
-  <div class="wrap">
-    <div class="head"><span class="kick">What Billora does</span><h2>Everything your counter needs.</h2>
-      <p>Sell, collect, restock and file GST — without spreadsheets or a notebook.</p></div>
-    <div class="grid six">
+    <h3 class="also">Also new</h3>
+    <dl class="ledger">
       <?php foreach ([
-        ['file-earmark-text', 'Create GST invoices', 'Professional GST and cash bills in seconds. CGST + SGST or IGST worked out from the customer’s state; your GSTIN, logo and HSN on every bill.'],
-        ['box-seam', 'Manage items', 'Products with part numbers or pack sizes, purchase and sale prices, GST rate and HSN. Stock moves with every sale and purchase.'],
-        ['people', 'Manage customers', 'Find anyone by name, phone or vehicle number. Full ledger, bills, receipts and dues of each customer in one place.'],
-        ['credit-card-2-front', 'Track payments', 'Cash, UPI, card, bank transfer, cheque or credit. Record part payments and see who owes what at a glance.'],
-        ['bar-chart-line', 'Business reports', 'Sales, purchases, expenses, profit & loss, day book and best-selling items — for any month or year.'],
-        ['cloud-check', 'Cloud sync', 'Your data lives safely online with daily backups. Bill on the phone, see it on the computer the same moment.'],
-      ] as [$i, $t, $d]): ?>
-        <div class="card reveal"><span class="ico"><?= $ic($i) ?></span><h3><?= $t ?></h3><p><?= $d ?></p></div>
-      <?php endforeach; ?>
-    </div>
+        ['Choose your start page', 'After signing in, open on the dashboard, Quick Bill, stock or any page you like. Each person can have their own.'],
+        ['Bill from a hand-written list', 'Photograph a chit or a WhatsApp order; the products are matched and put on the bill.'],
+        ['Edit a bill on the phone', 'Items, discount, payment, customer and date. Stock and dues follow.'],
+        ['Returns on the phone', 'Sales and purchase returns by line, back into stock or marked damaged.'],
+        ['Day-end cash check', 'Count the drawer, compare it with the books, and explain every difference.'],
+        ['Extra money goes to old dues', 'A customer pays more than the bill? The rest comes off the old balance by itself.'],
+        ['Drafts keep themselves', 'A bill or order you left half-way is still there when you come back.'],
+        ['Discount by percent', 'Type 10 on a product row for 10 % off. Bill discounts too.'],
+        ['Loans and instalments', 'Loans taken or given, and big supplier bills paid in weekly parts.'],
+        ['App lock', 'A 4-digit PIN or your fingerprint. The admin decides who must use it.'],
+        ['Barcode labels and scanning', 'Print labels, then scan products straight onto a bill.'],
+        ['Bluetooth receipt printer', 'Print a receipt from the phone, anywhere.'],
+        ['Morning and evening summary', 'What to collect and pay in the morning; what came in at closing time.'],
+        ['Staff photo and ID card', 'Each login has a profile and an ID card ready to print.'],
+        ['Reports you can open up', 'Tap a bar to see the bills, the customers and the products behind it.'],
+        ['Updates without fuss', 'The app shows the download, then Install — now or later.'],
+      ] as [$t, $d]): ?><div><dt><?= $t ?></dt><dd><?= $d ?></dd></div><?php endforeach; ?>
+    </dl>
   </div>
 </section>
 
-<!-- ================================================================ website -->
-<section class="sec alt" id="web">
-  <div class="wrap split">
-    <div>
-      <span class="kick"><?= $ic('display') ?> On the website</span>
-      <h2>The full back office, in any browser.</h2>
-      <p class="lead2">Open <b><?= e($host) ?>/<em>yourshop</em></b> on the counter computer, laptop or tablet.
-        Everything from the first quotation to the GST return.</p>
-      <div class="blist">
-        <?php foreach ([
-          ['receipt', 'Billing', 'GST bills, cash bills and quick counter bills, quotations, delivery challans, credit notes and sales returns. A4 or thermal printing, PDF download.'],
-          ['cart-check', 'Purchases', 'Supplier bills, purchase orders and purchase returns. Take a photo of a supplier bill and Billora reads the items for you.'],
-          ['boxes', 'Stock', 'Live stock, low-stock alerts, adjustments, stock issues, several godowns, offers, and import of items from Excel / CSV.'],
-          ['person-vcard', 'Customers &amp; suppliers', 'Ledgers, dues, statements, due reminders on WhatsApp, and money you owe each supplier.'],
-          ['bank', 'Cash, bank &amp; books', 'Cash and bank accounts, cheques given and received, expenses, day book and profit &amp; loss.'],
-          ['clipboard2-data', 'GST reports', 'GSTR-1, GSTR-3B summary and HSN summary, monthly GST register and export for your auditor.'],
-          ['bell', 'Reminders', 'Cheque, payment and to-do reminders, plus a morning summary of what to collect and what to pay.'],
-          ['globe2', 'Your shop website', 'A free one-page website for your shop with your logo, products, offers and a WhatsApp button.'],
-          ['shield-lock', 'Users &amp; roles', 'Add staff with their own login and decide what each one can see and change.'],
-        ] as [$i, $t, $d]): ?>
-          <div class="feat"><span><?= $ic($i) ?></span><div><b><?= $t ?></b><p><?= $d ?></p></div></div>
-        <?php endforeach; ?>
-      </div>
-    </div>
-    <div class="browser" aria-hidden="true">
-      <div class="bbar"><i></i><i></i><i></i><span><?= e($host) ?>/yourshop/admin</span></div>
-      <div class="bbody">
-        <aside><b>Billora</b><span class="on">Dashboard</span><span>Billing</span><span>Purchases</span><span>Stock</span><span>Customers</span><span>Suppliers</span><span>Cash &amp; Bank</span><span>Reports</span><span>Settings</span></aside>
-        <main>
-          <div class="kpis"><div><small>This month</small><b>₹4,86,250</b><em>↗ 14%</em></div><div><small>To collect</small><b>₹38,400</b></div><div><small>Low stock</small><b>7 items</b></div></div>
-          <div class="chart"><?php foreach ([38, 52, 44, 66, 58, 74, 62, 88, 70, 92, 80, 96] as $h): ?><i style="height:<?= $h ?>%"></i><?php endforeach; ?></div>
-          <div class="rows"><p><span>INV-1048 · Murugan Motors</span><b>₹12,480</b><em class="pd">Paid</em></p><p><span>INV-1047 · Selvam Garage</span><b>₹6,920</b><em class="du">Due</em></p><p><span>CB-311 · Walk-in</span><b>₹1,150</b><em class="pd">Paid</em></p></div>
-        </main>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ================================================================ app -->
-<section class="sec" id="app">
-  <div class="wrap split rev">
-    <div class="appshots" aria-hidden="true">
-      <div class="mini"><div class="mt"><?= $ic('house') ?> Home</div>
-        <div class="mk"><small>Sales · this month</small><b>₹4,86,250</b></div>
-        <div class="mbars"><?php foreach ([40, 65, 50, 80, 60, 90, 75] as $h): ?><i style="height:<?= $h ?>%"></i><?php endforeach; ?></div>
-        <div class="ml"><span>To collect</span><b>₹38,400</b></div><div class="ml"><span>To pay</span><b>₹21,900</b></div><div class="ml"><span>Low stock</span><b>7</b></div>
-      </div>
-      <div class="mini b"><div class="mt"><?= $ic('bell') ?> Good morning!</div>
-        <div class="nt"><b>Cheque · Sri Balaji Agencies</b><small>₹25,000 due today</small></div>
-        <div class="nt"><b>Collect · Selvam Garage</b><small>₹6,920 · 32 days</small></div>
-        <div class="nt"><b>Pay · KM Distributors</b><small>₹14,200</small></div>
-      </div>
+<!-- ================================================================ AI: the pink copy -->
+<section class="copy pink" id="ai">
+  <div class="wrap aiin">
+    <div class="aiart" aria-hidden="true">
+      <div class="chit"><b>Selvam Garage</b><span>Engine oil – 4</span><span>Brake shoe pulsar – 2</span><span>H4 bulb – 1</span></div>
+      <div class="slip"><p><span>Engine Oil 20W-40 1L × 4</span><b>₹1,560</b></p><p><span>Brake Shoe Pulsar 150 × 2</span><b>₹480</b></p><p><span>Halogen Bulb H4 × 1</span><b>₹160</b></p><p class="t"><span>Total with GST</span><b>₹2,200</b></p></div>
+      <p class="say"><?= $ic('mic-fill') ?> “2 Amaron 35Ah for Ravi, UPI”</p>
     </div>
     <div>
-      <span class="kick"><?= $ic('phone') ?> In the mobile app</span>
-      <h2>Your shop in your pocket.</h2>
-      <p class="lead2">The Billora Android app signs in to the same company — bill at the counter, collect at the
-        customer’s door, check stock from home.</p>
-      <div class="blist">
+      <h2>Show it or say it. The bill fills itself.</h2>
+      <p class="lead2">Billora's AI reads paper, photos and your voice. You check what it read, then save.</p>
+      <dl class="ledger one">
         <?php foreach ([
-          ['speedometer2', 'Dashboard', 'Sales, dues, purchases, top suppliers and stock as charts — today, this month or any period.'],
-          ['receipt-cutoff', 'Invoice-style billing', 'GST and cash bills laid out like the printed invoice. Save a draft and finish later, or Save &amp; Send in one tap.'],
-          ['whatsapp', 'Send on WhatsApp', 'Bills as PDF, receipts and customer statements as pictures, straight into the customer’s chat — in English or தமிழ்.'],
-          ['cash-coin', 'Receive payments', 'Record a payment against a bill, see the balance, send the receipt.'],
-          ['box-seam', 'Stock &amp; products', 'Add products, change prices, adjust stock, set low-stock levels.'],
-          ['truck', 'Purchases &amp; suppliers', 'Add suppliers and purchase bills, see what you owe.'],
-          ['alarm', 'Morning notification', 'Every morning: cheques due, customers to collect from, suppliers to pay.'],
-          ['camera', 'Scan supplier bills', 'Photograph a supplier bill — the AI fills in the purchase; products it knows are picked for you.'],
-          ['mic', 'Voice assistant', 'Tap the mic and speak a bill or a question in Tamil or English.'],
-          ['calculator', 'Calculator on every screen', 'Quick sums with GST buttons; Premium checks a photo of a hand-written bill.'],
-          ['bell', 'Notifications', 'Messages, photos and files from your admin, right in the app.'],
-          ['arrow-repeat', 'Updates inside the app', 'A new version shows what is new and installs with one tap.'],
-          ['palette', 'Your look', 'Light or dark mode, accent colours and backgrounds; your logo on every bill.'],
-        ] as [$i, $t, $d]): ?>
-          <div class="feat"><span><?= $ic($i) ?></span><div><b><?= $t ?></b><p><?= $d ?></p></div></div>
-        <?php endforeach; ?>
-      </div>
-      <div class="cta">
-        <a class="btn" href="<?= $apk ?>"><?= $ic('android2') ?> Download for Android</a>
-        <span class="muted small">Free · Android 7 or newer</span>
-      </div>
+          ['Reads supplier bills', 'Photo or PDF: supplier, bill number, every line, serial numbers, GST and total, ready as a purchase.', 'Enterprise'],
+          ['Reads hand-written lists', 'A customer\'s chit or estimate becomes bill lines from your own products.', 'Enterprise'],
+          ['Remembers your products', 'Pick your product once for a supplier\'s wording; the next bill picks it by itself.', 'Enterprise'],
+          ['Catches a bill entered twice', 'It compares every line, the total and the old balance with the saved bill.', 'Enterprise'],
+          ['New party from a photo', 'A visiting card or shop board becomes a customer; a bill becomes a supplier.', 'Enterprise'],
+          ['Voice assistant', 'Speak a whole bill, or ask for stock, a price, dues or today\'s sales, in Tamil or English.', 'Premium'],
+          ['Photo calculator', 'Photograph a hand-written sum; each line and the total are checked.', 'Premium'],
+        ] as [$t, $d, $ed]): ?><div><dt><?= $t ?> <em><?= $ed ?></em></dt><dd><?= $d ?></dd></div><?php endforeach; ?>
+      </dl>
+      <p class="fine">Your photos and words are read only to give you the answer. AI can make mistakes, so Billora always shows what it read before you save.</p>
     </div>
   </div>
 </section>
 
-<!-- ================================================================ get started: a step-by-step guide -->
-<section class="sec alt" id="how">
+<!-- ================================================================ everything: the white copy -->
+<section class="copy white" id="features">
   <div class="wrap">
-    <div class="head"><span class="kick"><?= $ic('signpost-2') ?> Get started</span><h2>From sign-up to your first bill.</h2>
-      <p>No installation, no server, no waiting for anyone. Follow these steps — most shops are billing in ten minutes.</p></div>
+    <div class="head"><h2>Everything in the book</h2><p>One account covers the counter, the store room, the road and the auditor.</p></div>
+    <div class="index">
+      <?php foreach ([
+        ['Sell', ['GST bills with CGST + SGST or IGST', 'Cash bills and Quick Bill for the counter', 'Quotations, proforma and delivery challans', 'One price list for several customers', 'Sales returns and credit notes', 'A4 or 2 / 3 inch receipt, UPI QR on the bill']],
+        ['Collect', ['Ledger, dues and statement for each customer', 'Due reminders on WhatsApp', 'Part payments, advances, cheques', 'Receipt as a picture in the customer\'s chat', 'Route collection with live map', 'Cash handover and verification']],
+        ['Buy', ['Purchases from a bill photo or by hand', 'Order sheets and purchase orders', 'Purchase returns', 'Supplier dues and payments', 'Supplier\'s bill kept with the purchase', 'Alert when a supplier\'s price changes']],
+        ['Stock', ['Stock moves with every bill and purchase', 'Low-stock alerts and reorder levels', 'Serial numbers for batteries and inverters', 'Barcode labels and product photos', 'Several godowns', 'Offers, free goods and wastage']],
+        ['Money', ['Cash and bank accounts', 'Expenses by category', 'Day book and profit &amp; loss', 'Cheques given and received', 'Loans and instalments', 'Day-end cash check']],
+        ['GST and reports', ['GSTR-1 and GSTR-3B summary', 'HSN summary', 'Monthly GST register for your auditor', 'Sales, purchase, customer and stock reports', 'Charts that open to the bills behind them', 'Download as PDF or Excel']],
+        ['Staff', ['A login for each person', 'Roles, with separate website and app rights', 'Logins limited to their own customers', 'A start page for each login', 'Messages to your staff in the app', 'Photo, profile and ID card']],
+        ['Your shop', ['Your logo, signature and bill number style', 'Bills in English, <span lang="ta">தமிழ்</span> and more languages', 'A free one-page website for the shop', 'Import products from Excel / CSV', 'Backed up every night', 'Help by chat and WhatsApp']],
+      ] as [$g, $ls]): ?><section><h3><?= $g ?></h3><ul><?php foreach ($ls as $l): ?><li><?= $l ?></li><?php endforeach; ?></ul></section><?php endforeach; ?>
+    </div>
+    <p class="fine">Some of these need a certain edition — see <a href="#editions">Editions</a>. The free trial opens all of them.</p>
+  </div>
+</section>
+
+<!-- ================================================================ website + app -->
+<section class="copy blue" id="app">
+  <div class="wrap">
+    <div class="head"><h2>Same shop on the computer and the phone</h2><p>A bill made on the phone is on the counter screen straight away. Sign in with one login on both.</p></div>
+    <div class="both">
+      <figure id="web"><div class="screen"><img src="<?= $img('web-quick') ?>" width="1280" height="817" alt="Quick Bill on the website" loading="lazy"></div>
+        <figcaption><h3>On the website</h3><p>Open <b><?= e($host) ?>/yourshop</b> in any browser. Quick Bill works from the keyboard: F2 to search, F4 for the customer, Ctrl + Enter to save.</p><a class="btn line" href="<?= $signin ?>">Sign in</a></figcaption></figure>
+      <figure><div class="pair"><div class="phone"><img src="<?= $img('app-bill') ?>" width="560" height="1148" alt="A saved GST bill in the app" loading="lazy"></div><div class="phone"><img src="<?= $img('app-reports') ?>" width="560" height="1148" alt="Reports in the app" loading="lazy"></div></div>
+        <figcaption><h3>In the Android app</h3><p>Bill at the counter, collect at the customer's door, check stock from home. Scan, speak, share on WhatsApp.</p><a class="btn sun" href="<?= $apk ?>"><?= $ic('android2') ?> Download for Android</a> <small>Free · Android 7 or newer</small></figcaption></figure>
+    </div>
+    <p class="fine">Screens show a sample shop.</p>
+  </div>
+</section>
+
+<!-- ================================================================ get started -->
+<section class="copy white" id="how">
+  <div class="wrap">
+    <div class="head"><h2>From sign-up to your first bill</h2><p>Nothing to install on the computer. Most of the time goes into adding your products.</p></div>
     <ol class="guide">
       <?php foreach ([
-        ['person-plus', 'Register your business', 'Press <b>Sign up free</b>. Fill in the shop name, your name, mobile, email, state and GSTIN (if you have one), pick a username and password, and tick that you agree to the terms.', 'Your shop gets its own address: <b>' . e($host) . '/<em>yourshop</em></b>'],
-        ['envelope-check', 'Confirm the email code', 'We email a 6-digit code. Type it in and your company is ready — the ' . $days . '-day free trial starts with every feature open.', 'No email? Look in Spam, or press “Send a new code”.'],
-        ['phone', 'Install the app and sign in', 'Download the Android app below. Sign in with your email (or your shop address), username and password — the same login as the website.', 'Add your staff later in Settings → Users, each with their own login.'],
-        ['shop', 'Set up your shop', 'In Settings add your logo, address, bank / UPI details and the bill number style. They appear on every bill.', 'Bills can be A4 or thermal (2 / 3 inch) — choose in Settings.'],
-        ['box-seam', 'Add your products', 'Add products one by one, import them from Excel / CSV, or just scan your first supplier bills — the AI adds the products with prices and GST.', 'Set a low-stock level and Billora tells you what to reorder.'],
-        ['receipt', 'Make your first bill', 'Tap <b>New bill</b>, choose GST or cash bill, add the customer and the products (search, scan or speak), take the payment and press <b>Save &amp; Send</b>.', 'The bill goes to the customer on WhatsApp as a PDF, in English or தமிழ்.'],
-      ] as $n => [$i, $t, $d, $tip]): ?>
-        <li class="reveal"><span class="gnum"><?= $n + 1 ?></span><span class="gico"><?= $ic($i) ?></span>
-          <div><h3><?= $t ?></h3><p><?= $d ?></p><small><?= $ic('lightbulb') ?> <?= $tip ?></small></div></li>
-      <?php endforeach; ?>
+        ['Register your business', 'Shop name, mobile, email, state and GSTIN if you have one. Choose a username and password.', 'Your shop gets its own address: <b>' . e($host) . '/yourshop</b>'],
+        ['Confirm the email code', 'Type the 6-digit code we send. The ' . $days . '-day trial starts with every feature open.', 'No email? Look in Spam, or ask for a new code.'],
+        ['Install the app', 'Download the Android app and sign in with the same login.', 'Staff get their own login in Settings → Users.'],
+        ['Set up your shop', 'Add your logo, address, UPI details and bill number style.', 'Print on A4 or a 2 / 3 inch receipt printer.'],
+        ['Add your products', 'Type them, import from Excel / CSV, or scan your first supplier bills.', 'Set a low-stock level and Billora tells you what to reorder.'],
+        ['Make your first bill', 'Search, scan or speak the products, take the payment, then Save &amp; Send.', 'The customer gets the PDF on WhatsApp.'],
+      ] as [$t, $d, $tip]): ?><li><h3><?= $t ?></h3><p><?= $d ?></p><small><?= $tip ?></small></li><?php endforeach; ?>
     </ol>
-    <div class="cta center"><a class="btn big" href="<?= $signup ?>"><?= $ic('rocket-takeoff') ?> Start step 1 — it's free</a>
-      <a class="btn big ghost" href="<?= $apk ?>"><?= $ic('android2') ?> Get the Android app</a></div>
   </div>
 </section>
 
 <!-- ================================================================ editions (short lists, as on the licence page: EDITION_HIGHLIGHTS) -->
-<section class="sec alt" id="editions">
+<section class="copy yellow" id="editions">
   <div class="wrap">
-    <div class="head"><span class="kick"><?= $ic('stars') ?> Editions</span><h2>Pick the edition that fits your shop.</h2>
-      <p>Web + Android app in every edition. The free trial opens everything.</p></div>
+    <div class="head"><h2>Pick the edition that fits your shop</h2><p>Website and Android app in every edition.</p></div>
     <div class="eds">
       <?php foreach (EDITIONS as $ek => [$eName, $eLine, $eIcon]): ?>
-      <div class="ed ed-<?= $ek ?> reveal">
-        <?php if ($ek === 'enterprise'): ?><span class="ed-tag">Most popular</span><?php elseif ($ek === 'premium'): ?><span class="ed-tag ai"><?= $ic('mic-fill') ?> Voice + AI</span><?php endif; ?>
-        <span class="ico"><i class="bi <?= e($eIcon) ?>"></i></span>
-        <h3><?= e($eName) ?></h3>
-        <p class="ed-line"><?= e($eLine) ?></p>
-        <ul>
-          <?php foreach (EDITION_HIGHLIGHTS[$ek] as $t): ?><li><i class="bi bi-check-circle-fill"></i><?= e($t) ?></li><?php endforeach; ?>
-        </ul>
-      </div>
+      <div class="ed ed-<?= $ek ?>"><h3><?= e($eName) ?></h3><p><?= e($eLine) ?></p>
+        <ul><?php foreach (EDITION_HIGHLIGHTS[$ek] as $t): ?><li><?= e($t) ?></li><?php endforeach; ?></ul></div>
       <?php endforeach; ?>
     </div>
-    <p class="muted small ed-note"><?= $ic('info-circle') ?> AI bill reading on Billora: up to <?= AI_MONTHLY_LIMIT ?> supplier bills a month are included. Your bills are read only to fill in your purchase — nobody else sees them.</p>
-  </div>
-</section>
-
-<!-- ================================================================ trial -->
-<section class="sec" id="trial">
-  <div class="wrap">
-    <div class="trial">
-      <div>
-        <span class="kick light">Free trial</span>
-        <h2><?= $days ?> days free. Everything included.</h2>
-        <p>Try the website and the full mobile app with your real shop for <?= $days ?> days. When the trial ends,
-          activate with a licence key and keep every bill, customer and product you made.</p>
-        <ul class="ticks light">
-          <li><?= $ic('check-circle-fill') ?> Your data stays yours</li>
-          <li><?= $ic('check-circle-fill') ?> Daily backups</li>
-          <li><?= $ic('check-circle-fill') ?> Help on WhatsApp</li>
-        </ul>
-      </div>
-      <div class="trialbtn">
-        <a class="btn big white" href="<?= $signup ?>"><?= $ic('rocket-takeoff') ?> Start free trial</a>
-        <a class="btn big outline" href="<?= e($wa) ?>" target="_blank" rel="noopener"><?= $ic('whatsapp') ?> Ask about a licence</a>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ================================================================ who -->
-<section class="sec alt">
-  <div class="wrap">
-    <div class="head"><span class="kick">Made for</span><h2>Every shop and business.</h2></div>
-    <div class="grid three">
-      <?php foreach ([
-          ['shop', 'Retail shops', 'Counter billing in seconds, cash or GST bills, customer dues and UPI on the bill.'],
-          ['truck', 'Wholesale & distributors', 'Wholesale and retail prices, credit customers, purchase orders and supplier dues.'],
-          ['tools', 'Hardware & electricals', 'Thousands of items with codes and brands, low-stock alerts and a reorder list.'],
-          ['phone', 'Mobiles & electronics', 'Serial / IMEI numbers on bills, warranty notes and quick product search.'],
-          ['bag', 'Textiles, footwear & more', 'Sizes and pack sizes as separate stock, offers and free goods.'],
-          ['briefcase', 'Services & small businesses', 'Quotations, delivery challans, GST invoices, expenses and payments.'],
-      ] as [$i, $t, $d]): ?>
-        <div class="card"><span class="ico"><?= $ic($i) ?></span><h3><?= e($t) ?></h3><p><?= e($d) ?></p></div>
-      <?php endforeach; ?>
-    </div>
-    <p class="center muted" style="margin-top:18px">Turn on only what you need — pack sizes, batch &amp; expiry, vehicle numbers — in Settings.</p>
+    <p class="fine">AI bill reading: up to <?= AI_MONTHLY_LIMIT ?> supplier bills a month are included. <a href="<?= e($wa) ?>" target="_blank" rel="noopener">Ask about a licence on WhatsApp</a></p>
   </div>
 </section>
 
 <!-- ================================================================ reviews (approved on the licence server, testimonials.php) -->
-<section class="sec reviews" id="reviews" hidden>
-  <div class="wrap"><div class="head"><span class="kick"><?= $ic('star-fill') ?> Reviews</span><h2>Shop owners on Billora.</h2><p id="rvAvg"></p></div></div>
+<section class="copy white reviews" id="reviews" hidden>
+  <div class="wrap"><div class="head"><h2>Shop owners on Billora</h2><p id="rvAvg"></p></div></div>
   <div class="rvnav" id="rvNav" hidden><button type="button" id="rvPrev" aria-label="Previous review"><?= $ic('chevron-left') ?></button><button type="button" id="rvNext" aria-label="Next review"><?= $ic('chevron-right') ?></button></div>
   <div class="rvtrack" id="rvTrack"><div class="rvrow" id="rvRow"></div></div>
 </section>
 
 <!-- ================================================================ faq -->
-<section class="sec" id="faq">
+<section class="copy white" id="faq">
   <div class="wrap narrow">
-    <div class="head"><span class="kick">Questions</span><h2>Good to know.</h2></div>
+    <div class="head"><h2>Questions</h2></div>
     <?php foreach ($faqs as [$q, $a]): ?>
       <details><summary><?= e($q) ?></summary><p><?= e($a) ?></p></details>
     <?php endforeach; ?>
@@ -425,17 +290,14 @@ $ld = ['@context' => 'https://schema.org', '@graph' => [
 </section>
 
 <!-- ================================================================ final -->
-<section class="sec final">
-  <div class="wrap center">
-    <img src="<?= $logo ?>" alt="" class="flogo">
-    <h2>Ready to make your first bill?</h2>
-    <p>Register in two minutes. Free for <?= $days ?> days.</p>
-    <div class="cta center">
-      <a class="btn big" href="<?= $signup ?>"><?= $ic('person-plus') ?> Sign up free</a>
-      <a class="btn big ghost" href="<?= $signin ?>"><?= $ic('box-arrow-in-right') ?> I have an account</a>
-    </div>
+<section class="copy blue final" id="trial">
+  <div class="wrap">
+    <h2>Make your first bill today</h2>
+    <p><?= $days ?> days free with everything open. When the trial ends, a licence key carries on with every bill, customer and product you made.</p>
+    <div class="cta"><a class="btn big sun" href="<?= $signup ?>">Sign up free</a><a class="btn big line" href="<?= $signin ?>">I have an account</a></div>
   </div>
 </section>
+</main>
 
 <footer class="foot">
   <div class="wrap footin">
@@ -503,13 +365,6 @@ $ld = ['@context' => 'https://schema.org', '@graph' => [
 })();
 </script>
 <script>
-/* fade sections in as they scroll into view */
-(() => {
-  const els = document.querySelectorAll('.reveal');
-  if (!('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) { els.forEach(e => e.classList.add('in')); return; }
-  const io = new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { x.target.classList.add('in'); io.unobserve(x.target); } }), { rootMargin: '0px 0px -8% 0px' });
-  els.forEach(e => io.observe(e));
-})();
 /* reviews from the Billora app, shown only after the owner approved them: the writer's photo, else the shop's logo, else the first letter; name,
    shop · town, the words and the stars. Each review once, standing still; more than 3 → ‹ › move one review left / right */
 (() => {
@@ -545,5 +400,5 @@ $ld = ['@context' => 'https://schema.org', '@graph' => [
   }).catch(() => {});
 })();
 </script>
-<script>document.querySelectorAll('#links a').forEach(a => a.addEventListener('click', () => document.body.classList.remove('open')));</script>
+<script>document.querySelectorAll('#links a').forEach(a => a.addEventListener('click', () => { document.body.classList.remove('open'); document.querySelector('.menu').setAttribute('aria-expanded', 'false'); }));</script>
 </body></html>

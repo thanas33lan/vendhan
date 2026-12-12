@@ -19,8 +19,9 @@ foreach (array_slice(preg_split('/\s+/', $term), 0, 6) as $n => $w) {
     foreach (['a', 'b', 'c', 'd', 'e', 'f'] as $k) $p["w$n$k"] = $like;
 }
 // a scanned / typed serial number of a unit in stock (battery …) finds its product, with that serial ready to bill
-$sn = serials_ready() && mb_strlen($term) >= 3 ? one("SELECT item_id, serial FROM item_serials WHERE serial = ? AND status = 'in_stock' ORDER BY id LIMIT 1", [$term]) : null;
-$rows = all(
+// (also inside a longer QR); a sold one still finds its product (return, warranty). A part of a number only when nothing else is found.
+$sn = serials_find($term, false)[0] ?? null;
+$run = fn(?array $sn) => all(
     "SELECT id, part_number, mfr_part_no, barcode, name, base_name, pack_size, group_id, brand, category, hsn_code, unit, gst_rate, price_includes_gst,
             sale_price, dealer_price, mrp, purchase_price, stock_qty, " . (serials_ready() ? 'has_serial' : '0 AS has_serial') . "
      FROM items
@@ -29,7 +30,9 @@ $rows = all(
      LIMIT 25",
     $p + ['bc' => $term, 'x1' => $term, 'x2' => $term, 'x3' => $term, 'sn1' => (int) ($sn['item_id'] ?? 0), 'sn2' => (int) ($sn['item_id'] ?? 0)]
 );
-if ($sn) foreach ($rows as &$r) if ((int) $r['id'] === (int) $sn['item_id']) { $r['scan_serial'] = $sn['serial']; break; }
+$rows = $run($sn);
+if (!$rows && ($sn = serials_find($term)[0] ?? null)) $rows = $run($sn);
+if ($sn && $sn['match'] === 'exact' && $sn['status'] === 'in_stock') foreach ($rows as &$r) if ((int) $r['id'] === (int) $sn['item_id']) { $r['scan_serial'] = $sn['serial']; break; }
 unset($r);
 if (!can('items.cost')) foreach ($rows as &$r) unset($r['purchase_price']);   // purchase price only for logins that may see it (route users never)
 unset($r);

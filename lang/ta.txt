@@ -2199,3 +2199,19 @@ Downloading… {p}%	பதிவிறக்கம் {p}%
 You can close this and go on working.	இதை மூடிவிட்டு வேலையைத் தொடரலாம்.
 Downloaded. Install it now or later — your shops and data stay as they are.	பதிவிறங்கியது. இப்போதோ பிறகோ நிறுவலாம் — உங்கள் கடைகளும் தரவும் அப்படியே இருக்கும்.
 New version downloaded — tap Install in Settings	புதிய பதிப்பு பதிவிறங்கியது — அமைப்புகளில் நிறுவு என்பதைத் தட்டவும்
+Start page	தொடக்கப் பக்கம்
+The page that opens after you sign in on the website.	இணையதளத்தில் உள்நுழைந்ததும் திறக்கும் பக்கம்.
+As the shop	கடையின் அமைப்புப்படி
+Automatic	தானாக
+Automatic (first page the role may open)	தானாக (இந்தப் பொறுப்பு திறக்கக்கூடிய முதல் பக்கம்)
+Start page after signing in	உள்நுழைந்த பின் தொடக்கப் பக்கம்
+For every login	எல்லா உள்நுழைவுகளுக்கும்
+(after signing in on the website)	(இணையதளத்தில் உள்நுழைந்த பின்)
+One login can start somewhere else: Action → Edit, or each person in My profile.	ஒருவருக்கு வேறு பக்கம் வைக்கலாம்: செயல் → திருத்து, அல்லது அவரவர் என் சுயவிவரத்தில்.
+A page the role may not open is skipped. Route users always start at My Route.	இந்தப் பொறுப்பு திறக்க முடியாத பக்கம் தவிர்க்கப்படும். வழித்தடப் பணியாளர்கள் எப்போதும் என் வழித்தடத்தில் தொடங்குவர்.
+Start page saved. It opens the next time you sign in.	தொடக்கப் பக்கம் சேமிக்கப்பட்டது. அடுத்த முறை உள்நுழையும்போது திறக்கும்.
+Start page saved. Logins with their own choice keep it.	தொடக்கப் பக்கம் சேமிக்கப்பட்டது. தனி விருப்பம் வைத்தவர்களுக்கு அது அப்படியே இருக்கும்.
+Product, {x1}, brand or serial no.	பொருள், {x1}, பிராண்ட் அல்லது வரிசை எண்
+Not entered yet — similar to S/N {x1}	இன்னும் பதிவாகவில்லை — S/N {x1} போன்றது
+No product for “{x1}”.	“{x1}” எண்ணுக்குப் பொருள் இல்லை.
+A serial number is found once it was entered on a purchase or a bill.	கொள்முதலிலோ பில்லிலோ பதிந்த வரிசை எண் மட்டுமே கிடைக்கும்.

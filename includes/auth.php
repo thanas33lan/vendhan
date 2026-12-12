@@ -165,6 +165,8 @@ function home_path(): string
         require_once __DIR__ . '/route_visits.php';
         if (rv_ready()) return 'admin/route/my.php';
     }
+    require_once __DIR__ . '/start_page.php';   // chosen in My profile / Settings → Users
+    if (($u = current_user()) && ($p = start_page_path((int) $u['id']))) return $p;
     foreach (['bills.quick' => 'admin/invoices/quick.php', 'dashboard.view' => 'admin/index.php', 'bills.view' => 'admin/invoices/index.php',
               'customers.view' => 'admin/customers/index.php', 'items.view' => 'admin/items/index.php', 'quotes.view' => 'admin/quotations/index.php',
               'purchases.view' => 'admin/purchases/index.php', 'reports.view' => 'admin/reports/index.php', 'settings.view' => 'admin/settings/index.php'] as $p => $path) {

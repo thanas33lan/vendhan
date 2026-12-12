@@ -8,7 +8,7 @@ $filter = get('filter');
 $where  = [item_sql('id')];   // V060: a login limited to its own products sees only those
 $params = [];
 if ($search !== '') {
-    $where[] = '(part_number LIKE :s1 OR name LIKE :s2 OR brand LIKE :s3 OR category LIKE :s4 OR mfr_part_no LIKE :s5 OR barcode = :s6)';
+    $where[] = '(part_number LIKE :s1 OR name LIKE :s2 OR brand LIKE :s3 OR category LIKE :s4 OR mfr_part_no LIKE :s5 OR barcode = :s6 /*sn*/)';
     $params['s1'] = $params['s2'] = $params['s3'] = $params['s4'] = $params['s5'] = "%$search%";
     $params['s6'] = $search;
 }
@@ -18,7 +18,13 @@ if ($filter === '' || $filter === 'all') { /* all */ }
 
 $G = feature_on('packs');
 // grocery: the sizes of one product stay together (product name, then the order the sizes were added)
-$items = all("SELECT * FROM items WHERE " . implode(' AND ', $where) . ($G ? " ORDER BY COALESCE(NULLIF(base_name, ''), name), COALESCE(group_id, id), id LIMIT 800" : " ORDER BY " . item_last_used_sql() . " DESC, id DESC LIMIT 500"), $params);   // recently used first (latest sale / purchase / adjustment); click a column header to sort
+$list = fn(string $or = '') => all("SELECT * FROM items WHERE " . str_replace('/*sn*/', $or, implode(' AND ', $where)) . ($G ? " ORDER BY COALESCE(NULLIF(base_name, ''), name), COALESCE(group_id, id), id LIMIT 800" : " ORDER BY " . item_last_used_sql() . " DESC, id DESC LIMIT 500"), $params);   // recently used first (latest sale / purchase / adjustment); click a column header to sort
+// a battery's serial number typed or scanned finds its product (part of it / a number that looks the same: only when nothing else is found)
+require_once __DIR__ . '/../../includes/serials.php';
+$units = [];
+$snOr = function (array $found) use (&$units) { foreach ($found as $u) $units[(int) $u['item_id']] ??= $u; return $units ? ' OR id IN (' . implode(',', array_keys($units)) . ')' : ''; };
+$items = $list($search !== '' ? $snOr(serials_find($search, false)) : '');
+if (!$items && $search !== '' && ($or = $snOr(serials_find($search)))) $items = $list($or);
 $priceNew = array_flip(array_map('intval', array_column(all("SELECT DISTINCT item_id FROM item_price_changes WHERE seen_at IS NULL"), 'item_id')));
 $seeCost = can('items.cost');
 $stockValue = (float) scalar("SELECT COALESCE(SUM(stock_qty * purchase_price),0) FROM items WHERE active = 1 AND " . item_sql('id'));
@@ -63,7 +69,8 @@ $PICS = item_main_photos($items);   // main photo of each product (thumbnail bef
       <?php foreach ($items as $it): ?>
         <tr class="<?= $it['stock_qty'] <= $it['reorder_level'] ? 'table-warning' : '' ?>">
           <td class="fw-semibold text-nowrap"><?= e($it['part_number']) ?><?php if ($it['mfr_part_no']): ?><br><small class="text-muted fw-normal">Mfr: <?= e($it['mfr_part_no']) ?></small><?php endif; ?></td>
-          <td><?php if ($PICS): $pic = $PICS[(int) $it['id']] ?? null; ?><a href="<?= url('admin/items/edit.php?id=' . $it['id']) ?>" class="ithumb float-start me-2"><?= $pic ? '<img src="' . e(item_thumb_url($pic)) . '" alt="" loading="lazy">' : '<i class="bi bi-image"></i>' ?></a><?php endif; ?><?= e($G && $it['base_name'] ? $it['base_name'] : $it['name']) ?><?= $seeCost && isset($priceNew[(int) $it['id']]) ? ' <a href="' . url('admin/items/edit.php?id=' . $it['id']) . '" class="pa-dot" title="New price from supplier"><i class="bi bi-bell-fill"></i></a>' : '' ?><?= $it['active'] ? '' : ' <span class="badge bg-secondary">inactive</span>' ?><?= isset($DELREQ_IDS[(int) $it['id']]) ? delreq_badge() : '' ?><?php if (trim((string) $it['hsn_code']) !== ''): ?><br><small class="text-muted">HSN <?= e($it['hsn_code']) ?></small><?php endif; ?></td>
+          <td><?php if ($PICS): $pic = $PICS[(int) $it['id']] ?? null; ?><a href="<?= url('admin/items/edit.php?id=' . $it['id']) ?>" class="ithumb float-start me-2"><?= $pic ? '<img src="' . e(item_thumb_url($pic)) . '" alt="" loading="lazy">' : '<i class="bi bi-image"></i>' ?></a><?php endif; ?><?= e($G && $it['base_name'] ? $it['base_name'] : $it['name']) ?><?= $seeCost && isset($priceNew[(int) $it['id']]) ? ' <a href="' . url('admin/items/edit.php?id=' . $it['id']) . '" class="pa-dot" title="New price from supplier"><i class="bi bi-bell-fill"></i></a>' : '' ?><?= $it['active'] ? '' : ' <span class="badge bg-secondary">inactive</span>' ?><?= isset($DELREQ_IDS[(int) $it['id']]) ? delreq_badge() : '' ?><?php if (trim((string) $it['hsn_code']) !== ''): ?><br><small class="text-muted">HSN <?= e($it['hsn_code']) ?></small><?php endif; ?>
+            <?php if ($u = serials_unit_info($units[(int) $it['id']] ?? null)): ?><br><small class="<?= $u['match'] === 'similar' ? 'text-warning-emphasis' : 'text-success-emphasis' ?>"><i class="bi bi-upc-scan"></i> <?= $u['match'] === 'similar' ? 'This number is not entered yet — similar to S/N ' . e($u['serial']) : 'S/N ' . e($u['serial']) . ' · ' . e($u['text']) ?></small><?php endif; ?></td>
           <?php if ($G): ?><td class="text-nowrap fw-semibold"><?= e($it['pack_size']) ?></td><?php endif; ?>
           <td><?= e($it['brand']) ?></td>
           <td><?= e($it['category']) ?></td>

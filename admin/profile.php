@@ -75,13 +75,16 @@ $PAGE_TITLE = 'My profile';
 require_once __DIR__ . '/../includes/header.php';
 require_once APP_ROOT . '/includes/owner_messages.php';
 
+require_once APP_ROOT . '/includes/start_page.php';
+
 $ready = users_photo_ready();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $act = post('action');
     if ($act === 'profile') {
         try { profile_save((int) $U['id'], $_POST); flash('Profile saved.'); }
         catch (RuntimeException $e) { flash($e->getMessage(), 'danger'); }
-    } elseif ($ready && $act === 'remove') { q("UPDATE users SET photo = NULL WHERE id = ?", [$U['id']]); flash('Photo removed.'); }
+    } elseif ($act === 'start_page') { start_page_save((string) post('start_page'), (int) $U['id']); flash('Start page saved. It opens the next time you sign in.'); }
+    elseif ($ready && $act === 'remove') { q("UPDATE users SET photo = NULL WHERE id = ?", [$U['id']]); flash('Photo removed.'); }
     elseif ($ready) {
         $f = $_FILES['photo'] ?? null;
         $small = ($f && ($f['error'] ?? 1) === UPLOAD_ERR_OK && is_uploaded_file($f['tmp_name']) && filesize($f['tmp_name']) <= 15 * 1048576)
@@ -131,6 +134,19 @@ $pr = profile_ready();
     </form>
   </div></div>
 </div>
+<?php if (!is_route_user()): /* where this login starts after signing in (includes/start_page.php) */ ?>
+<div class="col-md-12 col-lg-9">
+  <div class="card"><div class="card-body p-4">
+    <form method="post" class="d-flex flex-wrap align-items-center gap-3 m-0"><?= csrf_field() ?><input type="hidden" name="action" value="start_page">
+      <div class="me-auto"><h5 class="mb-1"><i class="bi bi-house-door"></i> Start page</h5>
+        <p class="small text-muted mb-0">The page that opens after you sign in on the website.</p></div>
+      <?php $sd = start_page_key(); ?>
+      <select class="form-select w-auto" name="start_page" aria-label="Start page" onchange="this.form.submit()"><?= start_page_options(start_page_key((int) $U['id']), $sd !== '' && start_page_allowed($sd) ? 'As the shop' : 'Automatic', true) ?></select>
+      <noscript><button class="btn btn-primary">Save</button></noscript>
+    </form>
+  </div></div>
+</div>
+<?php endif; ?>
 <?php if (count(langs_menu()) > 1): /* the language of the screens — moved here from the top bar */ ?>
 <div class="col-md-12 col-lg-9">
   <div class="card"><div class="card-body p-4 d-flex flex-wrap align-items-center gap-3">

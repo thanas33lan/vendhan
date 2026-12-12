@@ -40,6 +40,7 @@ A picture of the account to share: pending, each day's sales and payments, balan
 A product with this name is already there. Search for it in Stock.
 A route collection role: everything outside its work is always off.
 A screenshot of your QR, cut to the square code. Bills print it with the amount due.
+A serial number is found once it was entered on a purchase or a bill.
 A short rating helps other shops find us. It takes a minute.
 A supplier named "
 A {x1} of the bill is kept with this purchase.
@@ -862,6 +863,7 @@ No name on the bill
 No orders yet
 No pending dues 🎉
 No problem, let's go to the next one. You can practise this again later.
+No product for “{x1}”.
 No product found
 No product found · try fewer words
 No product found — try fewer words
@@ -898,6 +900,7 @@ None yet.
 Nos
 Not allowed — ask the owner
 Not enough stops with a saved location to order
+Not entered yet — similar to S/N
 Not finished · kept in Purchases until you save or delete it
 Not finished · {x1} · {x2} item{x3}{x4}
 Not found
@@ -1135,8 +1138,8 @@ Product
 Product name
 Product not found.
 Product photos need a website update.
-Product, {x1} or brand
 Product, {x1}, brand or barcode
+Product, {x1}, brand or serial no.
 Products
 Products from them
 Profile

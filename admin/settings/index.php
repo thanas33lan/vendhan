@@ -4,6 +4,7 @@ $NAV = 'settings';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/login_directory.php';   // users' sign-in email (V046)
 require_once __DIR__ . '/../../includes/owner_messages.php';    // users' photos (V056): users_photo_ready, review_logo_thumb
+require_once __DIR__ . '/../../includes/start_page.php';        // the page a login opens after signing in
 require_once __DIR__ . '/../../includes/user_profile.php';      // V058: app lock per login, profile / ID card
 // page: privilege settings.view (checked by header.php); each tab / action has its own privilege
 const SETTINGS_TABS = ['tc' => 'settings.company', 'tapp' => 'settings.company', 'tm' => 'settings.messages', 'tcat' => 'settings.categories', 'tl' => 'settings.language', 'tu' => 'settings.users', 'troute' => 'route.settings'];
@@ -216,10 +217,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         else {
             $set = ['name' => $name, 'username' => $un] + (users_email_ready() ? ['email' => $em !== '' ? $em : null] : []) + ($role ? ['role' => $role] : []);
             update('users', $set, 'id = :id', ['id' => $id]);
+            if (isset($_POST['start_page'])) start_page_save((string) post('start_page'), $id);
             if ($role && $role !== $old['role']) route_user_assigned($id);   // V061: a route role sees only its routes' customers
             if (users_email_ready() && $em !== (string) $old['email']) { if ((string) $old['email'] !== '') login_dir_sync((string) $old['email']); if ($em !== '') login_dir_sync($em); }
             flash('Login saved.');
         }
+    } elseif ($act === 'start_page') {   // the whole shop's start page after signing in
+        start_page_save((string) post('start_page'));
+        flash('Start page saved. Logins with their own choice keep it.');
     } elseif ($act === 'user_email' && users_email_ready()) {   // V046: sign in with this email (the app finds the shop from it)
         $id = (int) post('id');
         $old = (string) scalar("SELECT email FROM users WHERE id = ?", [$id]);
@@ -691,7 +696,13 @@ $roleId = array_column($roles, 'id', 'slug');
             <?php foreach ($roles as $ro): ?><option value="<?= e($ro['slug']) ?>" <?= $ro['slug'] === 'staff' ? 'selected' : '' ?>><?= e($ro['name']) ?></option><?php endforeach; ?></select></div>
           <div class="col-12"><button class="btn btn-primary w-100">Create</button></div>
         </form>
-      </div></div></div>
+      </div></div>
+      <div class="card mt-3"><div class="card-header"><i class="bi bi-house-door"></i> Start page after signing in</div><div class="card-body">
+        <form method="post" class="m-0"><?= csrf_field() ?><input type="hidden" name="action" value="start_page">
+          <label class="form-label" for="spAll">For every login</label>
+          <div class="d-flex gap-2"><select class="form-select" id="spAll" name="start_page"><?= start_page_options(start_page_key(), 'Automatic (first page the role may open)') ?></select><button class="btn btn-primary text-nowrap flex-shrink-0">Save</button></div>
+          <small class="text-muted d-block mt-2">One login can start somewhere else: Action → Edit, or each person in My profile.</small>
+        </form></div></div></div>
       <div class="col-md-7"><div class="card"><div class="table-responsive"><table class="table table-sm mb-0">
         <thead><tr><th>Name</th><th>Username<?= users_email_ready() ? ' / email' : '' ?></th><th>Role</th><th>Status</th><th class="no-sort text-nowrap">Action</th></tr></thead>
         <tbody>
@@ -719,7 +730,7 @@ $roleId = array_column($roles, 'id', 'slug');
             <td><?= $u['active'] ? '<span class="text-success">active</span>' : '<span class="text-muted">disabled</span>' ?></td>
             <td class="text-end">
               <?php $lk = profile_ready() ? applock_policy((int) $u['id']) : null; $me = $u['id'] == $U['id'];
-                    $UD = ['id' => (int) $u['id'], 'name' => $u['name'], 'username' => $u['username'], 'email' => (string) ($u['email'] ?? ''), 'role' => $u['role'], 'me' => $me,
+                    $UD = ['id' => (int) $u['id'], 'name' => $u['name'], 'username' => $u['username'], 'email' => (string) ($u['email'] ?? ''), 'role' => $u['role'], 'me' => $me, 'start_page' => start_page_key((int) $u['id']),
                            'required' => (bool) ($lk['required'] ?? true), 'bio' => (bool) ($lk['bio'] ?? true), 'reset' => !empty($lk['reset']) ? date('d-M-Y h:i A', $lk['reset']) : '']; ?>
               <div class="dropdown" data-user="<?= e(json_encode($UD, JSON_UNESCAPED_UNICODE)) ?>">
                 <button type="button" class="btn btn-sm btn-outline-primary dropdown-toggle text-nowrap" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false">Action</button>
@@ -752,6 +763,8 @@ $roleId = array_column($roles, 'id', 'slug');
     <?php if (users_email_ready()): ?><div class="col-12"><label class="form-label" for="ueMail">Email <small class="text-muted">(optional — sign in with it, also in the app)</small></label><input class="form-control" type="email" id="ueMail" name="email" autocomplete="off"></div><?php endif; ?>
     <div class="col-12"><label class="form-label" for="ueRole">Role</label><select class="form-select" id="ueRole" name="role"><?php foreach ($roles as $ro): ?><option value="<?= e($ro['slug']) ?>"><?= e($ro['name']) ?></option><?php endforeach; ?></select>
       <small class="text-muted" data-me hidden>You cannot change your own role.</small></div>
+    <div class="col-12"><label class="form-label" for="ueStart">Start page <small class="text-muted">(after signing in on the website)</small></label><select class="form-select" id="ueStart" name="start_page"><?= start_page_options('', 'As the shop') ?></select>
+      <small class="text-muted">A page the role may not open is skipped. Route users always start at My Route.</small></div>
   </div>
   <div class="modal-footer py-2"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary"><i class="bi bi-check2"></i> Save</button></div></form></div></div>
 <div class="modal fade" id="userPw" tabindex="-1" aria-labelledby="userPwT"><div class="modal-dialog modal-sm"><form method="post" class="modal-content"><?= csrf_field() ?><input type="hidden" name="action" value="user_pw"><input type="hidden" name="id">
@@ -780,7 +793,7 @@ document.addEventListener('DOMContentLoaded', () => {
     el.querySelectorAll('[data-user-name]').forEach(i => { i.textContent = u.name; });
     const set = (n, v) => { const f = el.querySelector(`[name="${n}"]`); if (f) f.type === 'checkbox' ? f.checked = v : f.value = v; };
     if (b.dataset.userOpen === 'edit') {
-      ['name', 'username', 'email', 'role'].forEach(k => set(k, u[k]));
+      ['name', 'username', 'email', 'role', 'start_page'].forEach(k => set(k, u[k]));
       el.querySelector('[name=role]').disabled = u.me; el.querySelector('[data-me]').hidden = !u.me;
     } else if (b.dataset.userOpen === 'pw') set('password', '');
     else { set('required', u.required); set('bio', u.bio); el.querySelector('[data-reset]').textContent = u.reset ? window.t('Last reset {at}', { at: u.reset }) : ''; }

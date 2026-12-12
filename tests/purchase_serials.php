@@ -82,6 +82,24 @@ test('bill scan: the schema asks for serials per line; the reading keeps them (o
     ok(str_contains(BILL_EXTRACT_PROMPT, 'NOT separate product lines'));
 });
 
+test('a scanned battery finds its product: the number, inside a QR, a part of it, one that only looks the same; sold = with its bill', function () use ($bat, $bat2, $oil) {
+    $names = fn(string $code) => serials_search($code, fn(string $or = '', array $p = []) => all("SELECT id, name, part_number FROM items WHERE (name LIKE ? OR part_number LIKE ? OR barcode = ?$or) ORDER BY id", ["%$code%", "%$code%", $code, ...$p]));
+    [$r, $u] = $names('eae4447a406565');
+    eq(array_column($r, 'id'), [$bat]); eq($u[$bat]['match'], 'exact'); eq(serials_unit_info($u[$bat])['serial'], 'EAE4447A406565');
+    foreach (["S/N:EAE4447A406565;MFG:11/2026;PZTZ4L", "https://battery.example/v?sn=EAE4447A406565&m=9", "AMARON\r\nEAE4447A406565\r\n12V", '{"sn":"EAE4447A406565"}'] as $qr) {
+        [$r, $u] = $names($qr); eq((int) ($r[0]['id'] ?? 0), $bat, $qr); eq($u[$bat]['match'], 'exact');
+    }
+    [$r] = $names('MODEL=VEN-0003;LOT=77812'); eq(array_column($r, 'id'), [$oil], 'the part number inside a QR');
+    [$r, $u] = $names('A40656'); eq(array_column($r, 'id'), [$bat]); eq($u[$bat]['match'], 'part');
+    [$r, $u] = $names('EAE4447A406599'); eq(array_column($r, 'id'), [$bat]); eq($u[$bat]['match'], 'similar'); eq(serials_unit_info($u[$bat])['text'], '');
+    [$r, $u] = $names('ZZZ9999X000111'); eq($r, []); eq($u, []);
+    [$r, $u] = $names('ENGINE'); eq(array_column($r, 'id'), [$oil]); eq($u, []);
+    [$r, $u] = $names('100% _x1'); eq($r, []);
+    $inv = insert('invoices', ['invoice_no' => 'T/1', 'invoice_date' => today(), 'customer_name' => 'RAVI', 'total' => 1]);
+    serials_sold($bat, ['EAE4447A406566'], $inv, today());
+    [$r, $u] = $names('EAE4447A406566'); eq($u[$bat]['status'], 'sold'); ok(str_starts_with(serials_unit_info($u[$bat])['text'], 'Sold on ' . date('d-m-Y')));
+});
+
 db()->exec('DROP DATABASE IF EXISTS vendhan_test_psn');
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

@@ -135,6 +135,18 @@ test('before the database update (V067) everything works with the website switch
     eq($good(app('role', ['id' => $staffRole]))['app_ready'], true);
 });
 
+require_once __DIR__ . '/../includes/serials.php';
+$bat = insert('items', ['part_number' => 'BAT-35', 'name' => 'AMARON 35AH', 'gst_rate' => 18, 'stock_qty' => 2, 'sale_price' => 3000, 'has_serial' => 1]);
+foreach (['EAE4447A406565', 'EAE4447A406566'] as $sn) insert('item_serials', ['item_id' => $bat, 'serial' => $sn]);
+test('a battery\'s serial number (QR) finds its product: stock, bill, purchase and the website search', function () use ($good, $bat) {
+    $qr = "S/N:EAE4447A406565;MFG:11/2026";
+    $r = $good(app('stock', ['q' => $qr]))['rows']; eq(array_column($r, 'id'), [$bat]); eq([$r[0]['sn']['serial'], $r[0]['sn']['match'], $r[0]['sn']['text']], ['EAE4447A406565', 'exact', 'In stock']);
+    foreach (['bill_items', 'purchase_items'] as $a) { $r = $good(app($a, ['q' => $qr]))['rows']; eq([count($r), $r[0]['sn']['serial']], [1, 'EAE4447A406565'], $a); }
+    eq($good(app('stock', ['q' => 'EAE4447A406999']))['rows'][0]['sn']['match'], 'similar');
+    eq($good(app('stock', ['q' => 'AMARON']))['rows'][0]['sn'], null); eq($good(app('stock', ['q' => 'NOSUCH12345']))['rows'], []);
+    eq(count($good(app('stock', ['q' => '', 'f' => '']))['rows']) > 3, true);
+});
+
 if (in_array('--keep', $argv, true)) { echo "http://127.0.0.1:$port/ token tok, supplier $sup\n"; for ($i = 0; $i < 600 && !is_file(sys_get_temp_dir() . '/vendhan_or_stop'); $i++) sleep(1); @unlink(sys_get_temp_dir() . '/vendhan_or_stop'); }
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);
