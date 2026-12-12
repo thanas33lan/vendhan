@@ -84,6 +84,12 @@ function role_denied(string $roleSlug, bool $fresh = false): array
             if ($roleSlug !== 'admin') $cache[$roleSlug] = array_fill_keys(['bills.delete', 'payments.delete', 'goods.edit', 'goods.delete',
                 'expenses.delete', 'settings.view', 'settings.company', 'settings.messages', 'settings.categories', 'settings.users'], true);
         }
+        // V067: on requests of the mobile app also what is switched off for the app alone (includes/role_privileges.php)
+        if (defined('MOBILE_API')) {
+            try {
+                foreach (all("SELECT rp.perm FROM role_permissions rp JOIN roles r ON r.id = rp.role_id WHERE r.slug = ? AND rp.app_allowed = 0", [$roleSlug]) as $r) $cache[$roleSlug][$r['perm']] = true;
+            } catch (PDOException $e) {}   // before V067: the app follows the website
+        }
         // a route line collection role (V061) never has anything outside ROUTE_ROLE_ALLOW, even when a switch is turned back on
         try { foreach (route_role_forced_denials($roleSlug) as $p) $cache[$roleSlug][$p] = true; } catch (PDOException $e) {}
         foreach (LOCKED_PERMS[$roleSlug] ?? [] as $p) unset($cache[$roleSlug][$p]);

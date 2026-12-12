@@ -829,3 +829,22 @@ a.greet { color: inherit; text-decoration: none; display: inline-flex; align-ite
 .ld-row { display: flex; gap: 8px; align-items: center; } .ld-row input { flex: 1; min-width: 0; } .ld-row .chips { margin: 0; flex: none; }
 .kv.bdisc { align-items: center; } .bd-in { display: flex; gap: 6px; align-items: center; } .bd-in input { width: 84px; text-align: right; padding: 6px 8px; }
 .bd-in .chips { margin: 0; }
+
+/* ---------- 1.49: order sheets, roles & privileges */
+.os-head b { font-size: 17px; }
+.os-tools { display: flex; gap: 8px; margin: 8px 0; } .os-tools select { flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 12px; padding: 10px; }
+.os-tools .btn { width: auto; padding: 10px 14px; font-size: 14px; white-space: nowrap; }
+.os-row { align-items: center; gap: 8px; } .os-row.on { background: var(--brand-soft); }
+.os-pick { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 10px; }
+.os-pick > input { width: 22px; height: 22px; flex: none; margin: 0; accent-color: var(--brand); }
+.os-pick .d { display: block; } .os-pick .d:empty { display: none; }
+.os-name { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.os-qty { flex: none; display: flex; align-items: center; border: 1px solid var(--line); border-radius: 12px; background: var(--card); overflow: hidden; }
+.os-qty button { border: 0; background: none; color: var(--brand); width: 34px; height: 42px; display: grid; place-items: center; padding: 0; } .os-qty svg { width: 18px; height: 18px; }
+.os-qty input { width: 46px; height: 42px; border: 0; background: none; color: var(--text); text-align: center; font-weight: 700; outline: none; padding: 0; }
+.os-bar { position: sticky; bottom: calc(var(--safe-bot) + 72px); z-index: 3; padding: 10px 0; background: color-mix(in srgb, var(--bg) 92%, transparent); }
+.os-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .os-top h2 { margin: 0; }
+.rl-h { display: flex; align-items: center; gap: 0; font-size: 11.5px; color: var(--muted); margin: 16px 14px 6px 0; } .rl-h .mgroup { flex: 1; margin: 0 6px; } .rl-h span:not(.mgroup) { width: 58px; text-align: center; }
+.rl-row b { display: block; font-weight: 600; } .rl-row small { display: block; color: var(--muted); font-size: 12.5px; }
+.rl-row { gap: 0; } .rl-sw { width: 58px; flex: none; display: grid; place-items: center; }
+.rl-sw input { width: 24px; height: 24px; margin: 0; accent-color: var(--brand); }

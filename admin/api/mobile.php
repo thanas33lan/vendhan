@@ -22,6 +22,7 @@ require_once __DIR__ . '/../../includes/serials.php';         // battery … ser
 require_once __DIR__ . '/../../includes/daily_brief.php';
 require_once __DIR__ . '/../../includes/user_profile.php';   // V058: profile, ID card, app lock from the website
 require_once __DIR__ . '/../../includes/mobile_settings.php';   // app 1.39: Settings like the website (licence, company, messages, categories, users)
+require_once __DIR__ . '/../../includes/mobile_orders.php';  // app 1.49: order sheets for suppliers (os_*, orders, order)
 require_once __DIR__ . '/../../includes/mobile_route.php';   // route collection phase 2: rc_* actions of a route user (V062)
 require_once __DIR__ . '/../../includes/send_lang.php';   // English / தமிழ் for what is sent to customers   // customers_sql(), suppliers_sql(), the morning brief, own reminders
 
@@ -42,7 +43,8 @@ const MOBILE_PERMS = ['dashboard.view', 'bills.view', 'bills.create', 'bills.edi
                       'reminders.view', 'reminders.send', 'suppliers.pay', 'purchases.scan',
                       'expenses.view', 'expenses.add', 'reports.view', 'mobile.reports',   // app 1.32: every screen follows the role
                       'books.view', 'books.manage',   // app 1.35: Cash & Bank (day open / close, loans)
-                      'creditnotes.view', 'creditnotes.create', 'purchases.return', 'purchases.returns_view'];   // app 1.36: returns
+                      'creditnotes.view', 'creditnotes.create', 'purchases.return', 'purchases.returns_view',   // app 1.36: returns
+                      'purchases.orders'];   // app 1.49: order sheets
 
 function out(array $data, int $code = 200): never
 {
@@ -331,7 +333,7 @@ function pdf_url(string $what, int $id, int $tid, string $from = '', string $to 
 {
     $exp = time() + MOBILE_PDF_MINUTES * 60;
     $receipt = $receipt && $what === 'bill';
-    $key = $what === 'stmt' ? "stmt:$id:$from:$to" : ($what === 'pbill' || $what === 'note' ? "$what:$id" : "bill:$id" . ($receipt ? ':receipt' : ''));
+    $key = $what === 'stmt' ? "stmt:$id:$from:$to" : (in_array($what, ['pbill', 'note', 'po', 'por'], true) ? "$what:$id" : "bill:$id" . ($receipt ? ':receipt' : ''));
     $qs = ['a' => 'pdf', 'w' => $what, 'id' => $id, 'tid' => $tid, 'exp' => $exp] + ($what === 'stmt' ? ['from' => $from, 'to' => $to] : [])
         + ($receipt ? ['fmt' => 'receipt'] : []) + ($lang !== '' && isset(langs_menu()[$lang]) ? ['lang' => $lang] : []) + ['sig' => pdf_sig($key, $tid, $exp)];
     return self_base() . 'admin/api/mobile.php?' . http_build_query($qs);
@@ -541,7 +543,7 @@ try {
         $tid = (int) get('tid'); $exp = (int) get('exp'); $what = (string) get('w'); $id = (int) get('id');
         $from = clean_date(get('from')); $to = clean_date(get('to'));
         $fmt = get('fmt') === 'receipt' ? 'receipt' : '';
-        $key = $what === 'stmt' ? "stmt:$id:$from:$to" : ($what === 'pbill' || $what === 'note' ? "$what:$id" : "bill:$id" . ($fmt ? ':receipt' : ''));
+        $key = $what === 'stmt' ? "stmt:$id:$from:$to" : (in_array($what, ['pbill', 'note', 'po', 'por'], true) ? "$what:$id" : "bill:$id" . ($fmt ? ':receipt' : ''));
         if ($exp < time() || !hash_equals(pdf_sig($key, $tid, $exp), (string) get('sig'))) { require_once APP_ROOT . '/includes/error_page.php'; $_SERVER['SCRIPT_NAME'] = 'pdf'; error_page(403, 'This link has expired', 'For safety, these links work for 10 minutes. Open the bill again from the app.', [], 'link'); }
         $uid = (int) scalar("SELECT t.user_id FROM mobile_tokens t JOIN users u ON u.id = t.user_id AND u.active = 1 WHERE t.id = ?", [$tid]);
         if (!$uid) { require_once APP_ROOT . '/includes/error_page.php'; $_SERVER['SCRIPT_NAME'] = 'pdf'; error_page(403, 'Please sign in again', 'Sign in again in the app, then open the bill again.', [], 'lock'); }
@@ -553,6 +555,18 @@ try {
             $f = appmsg_file($id, $uid);
             if (!$f) { require_once APP_ROOT . '/includes/error_page.php'; $_SERVER['SCRIPT_NAME'] = 'pdf'; error_page(404, 'File not found', 'It may have been removed.', [], 'search'); }
             appmsg_file_out($f, (bool) get('dl'));
+        }
+        if ($what === 'po' || $what === 'por') {   // app 1.49: order sheet for the supplier (por = with rates)
+            mobile_need('purchases.orders');
+            if ($what === 'por') mobile_need('items.cost');
+            $po = mobile_order_row($id);
+            $bytes = po_pdf_bytes($po, $what === 'por');
+            header('Content-Type: application/pdf');
+            header('Content-Length: ' . strlen($bytes));
+            header('Content-Disposition: inline; filename="' . po_pdf_name($po) . '"');
+            header('Cache-Control: private, no-store');
+            echo $bytes;
+            exit;
         }
         if ($what === 'pbill') {   // the supplier's bill PDF kept with a purchase
             mobile_need('purchases.view');
@@ -1500,7 +1514,7 @@ try {
         out(['ok' => true, 'id' => (int) $sid, 'name' => $name]);
 
     case 'purchase_items':   // product search for a purchase: last purchase rate (before GST) and GST %
-        mobile_need('purchases.create');
+        if (!can('purchases.orders')) mobile_need('purchases.create');   // app 1.49: also for an order sheet
         $term = trim((string) in('q'));
         $P = []; $w = 'active = 1 AND ' . item_sql('id');   // V060
         if ($term !== '') { $w .= ' AND (name LIKE ? OR part_number LIKE ? OR mfr_part_no LIKE ? OR brand LIKE ? OR barcode = ?)'; array_push($P, "%$term%", "%$term%", "%$term%", "%$term%", $term); }
@@ -2385,6 +2399,7 @@ try {
         out(['ok' => true, 'shop' => shop_info()]);
     }
     mobile_route_action($a, $U);      // rc_*: route collection (includes/mobile_route.php)
+    mobile_orders_action($a, $U);
     mobile_settings_action($a, $U);
     fail('Unknown action.', 404);
 } catch (Throwable $e) {

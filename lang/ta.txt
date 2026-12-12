@@ -2144,3 +2144,34 @@ Sold 30 days: most first	30 நாள் விற்பனை: அதிகம�
 Sold 30 days: least first	30 நாள் விற்பனை: குறைவு முதலில்
 In stock: lowest first	இருப்பு: குறைவு முதலில்
 In stock: highest first	இருப்பு: அதிகம் முதலில்
+App	ஆப்
+Off in the app	ஆப்பில் ஆஃப்
+In the mobile app	மொபைல் ஆப்பில்
+The switch is for the website and the app.	இந்த சுவிட்ச் இணையதளத்திற்கும் ஆப்பிற்கும்.
+off: not in the mobile app, still on the website.	ஆஃப்: மொபைல் ஆப்பில் இல்லை, இணையதளத்தில் தொடரும்.
+Low and sold-out products	குறைந்த மற்றும் தீர்ந்த பொருட்கள்
+Orders made	உருவாக்கிய ஆர்டர்கள்
+Order sheets made	உருவாக்கிய ஆர்டர் தாள்கள்
+Order sheet	ஆர்டர் தாள்
+Order sheet made	ஆர்டர் தாள் உருவாக்கப்பட்டது
+Search suppliers…	சப்ளையர்களைத் தேடு…
+Order from another supplier	வேறு சப்ளையரிடம் ஆர்டர் செய்
+Nothing to reorder	மறு ஆர்டர் செய்ய எதுவும் இல்லை
+Tick the products and set how much to order.	பொருட்களை டிக் செய்து, ஆர்டர் அளவை அமைக்கவும்.
+Add another product	வேறு பொருள் சேர்
+Select all	அனைத்தையும் தேர்ந்தெடு
+Select none	தேர்வை நீக்கு
+Part received	பகுதி பெறப்பட்டது
+No orders yet	இன்னும் ஆர்டர்கள் இல்லை
+Send PDF	PDF அனுப்பு
+Send PDF with rates	விலையுடன் PDF அனுப்பு
+Order value	ஆர்டர் மதிப்பு
+What each role may do, on the website and in the app	ஒவ்வொரு பொறுப்பும் இணையதளத்திலும் ஆப்பிலும் என்ன செய்யலாம்
+Each change is saved at once.	ஒவ்வொரு மாற்றமும் உடனே சேமிக்கப்படும்.
+App off: not in the app, still on the website. Website off: off in both.	ஆப் ஆஃப்: ஆப்பில் இல்லை, இணையதளத்தில் தொடரும். இணையதளம் ஆஃப்: இரண்டிலும் இல்லை.
+Find a privilege…	அனுமதியைத் தேடு…
+Always on for this role	இந்தப் பொறுப்பிற்கு எப்போதும் ஆன்
+Always off for route collection	ரூட் வசூலுக்கு எப்போதும் ஆஃப்
+A route collection role: everything outside its work is always off.	ரூட் வசூல் பொறுப்பு: அதன் வேலைக்கு வெளியே உள்ள அனைத்தும் எப்போதும் ஆஃப்.
+New roles are made on the website: Settings → Roles.	புதிய பொறுப்புகள் இணையதளத்தில் உருவாக்கப்படும்: அமைப்புகள் → பொறுப்புகள்.
+This one cannot be changed for this role.	இந்தப் பொறுப்பிற்கு இதை மாற்ற முடியாது.

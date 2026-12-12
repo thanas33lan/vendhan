@@ -89,7 +89,7 @@ if ($po && !get('edit')) {
 <script>
 // phones / tablets: share the PDF itself; computers: save it and open the supplier's WhatsApp chat to attach it
 document.getElementById('poSend').addEventListener('click', async () => {
-  const pdf = <?= json_encode($pdfUrl) ?>, msg = <?= json_encode('Order ' . $po['po_no'] . ' from ' . company_name() . ' (' . count($lines) . ' products). Please see the order sheet attached.', JSON_UNESCAPED_UNICODE) ?>;
+  const pdf = <?= json_encode($pdfUrl) ?>, msg = <?= json_encode(po_send_text($po, count($lines)), JSON_UNESCAPED_UNICODE) ?>;
   const wa = <?= json_encode($wa && wa_link($wa, '') !== '#' ? wa_link($wa, '') : 'https://wa.me/?text=') ?> + encodeURIComponent(msg);
   try {
     const res = await fetch(pdf, { credentials: 'same-origin' });

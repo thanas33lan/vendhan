@@ -247,3 +247,27 @@ function po_pdf_bytes(array $po, bool $rates): string
     $canvas->page_text($canvas->get_width() - 98, $canvas->get_height() - 24, 'Page {PAGE_NUM} of {PAGE_COUNT}', $font, 6.5, [0.42, 0.45, 0.5]);
     return $pdf->output();
 }
+
+/**
+ * Make an order sheet from ticked products (website and app): a new order for $sid, or more on its open order $orderId.
+ * $lines: [[id, qty, rate (before GST; only used when this login may see cost)], …]. Returns the order id.
+ */
+function order_sheet_save(int $sid, int $orderId, array $lines, int $userId): int
+{
+    $cost = can('items.cost');
+    $ids = array_filter(array_map(fn($l) => (int) ($l['id'] ?? 0), $lines));
+    $items = [];
+    if ($ids) foreach (all("SELECT id, gst_rate, purchase_price FROM items WHERE " . item_sql('id') . " AND id IN (" . implode(',', $ids) . ")") as $r) $items[(int) $r['id']] = $r;
+    $out = [];
+    foreach ($lines as $l) {
+        $it = $items[(int) ($l['id'] ?? 0)] ?? null;
+        if ($it) $out[] = ['item_id' => (int) $it['id'], 'qty' => num($l['qty'] ?? 0), 'rate' => $cost && isset($l['rate']) ? num($l['rate']) : (float) $it['purchase_price'], 'gst' => (float) $it['gst_rate']];
+    }
+    return $orderId ? po_add_lines($orderId, $sid, $out, $userId) : save_purchase_order(['supplier_id' => $sid, 'po_date' => today(), 'lines' => $out], $userId);
+}
+
+/** The message that goes with the order sheet PDF. */
+function po_send_text(array $po, int $products): string
+{
+    return 'Order ' . $po['po_no'] . ' from ' . company_name() . ' (' . $products . ' products). Please see the order sheet attached.';
+}

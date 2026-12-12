@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.48.0';
+const APP_VERSION = '1.49.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -352,7 +352,7 @@ const TABS = [
   ['bills', 'Billing', 'bill', () => can('bills.create') || can('bills.view')],
   ['customers', 'Customers', 'users', () => can('customers.view')],
   ['stock', 'Stock', 'box', () => can('items.view')],
-  ['purchases', 'Purchases', 'truck', () => can('purchases.view') || can('suppliers.view')],
+  ['purchases', 'Purchases', 'truck', () => can('purchases.view') || can('suppliers.view') || can('purchases.orders')],
   ['settings', 'More', 'menu', () => true],   // app 1.31: settings one tap away
 ];
 /** app 1.45: a route collection login (S().route.on) has only Today · Customers · Collections · Me; no billing, stock, purchases or deletes. */
@@ -1875,6 +1875,7 @@ routes.stock = async (f) => {
       const c = r.counts;
       $('#cnt').innerHTML = `<div class="tiles" style="grid-template-columns:repeat(4,1fr);gap:8px">${[['', 'All', c.total, 'var(--text)'], ['ok', 'In stock', c.ok, 'var(--good)'], ['low', 'Low', c.low, '#b07800'], ['out', 'Out', c.out, 'var(--bad)']]
         .map(([k, l, v, col]) => `<button class="tile" data-f="${k}" style="border:0;text-align:left;${filter === k ? 'box-shadow:0 0 0 2px var(--brand)' : ''}"><div class="l">${l}</div><div class="v" style="font-size:18px;color:${col}">${v}</div></button>`).join('')}</div>`;
+      if (can('purchases.orders') && (filter === 'low' || filter === 'out')) $('#cnt').insertAdjacentHTML('beforeend', `<a class="linkrow" href="#/ordersheets/${filter}" style="margin-top:10px">${ic('bill')}Prepare order sheets${ic('back', 'chev')}</a>`);
       $('#cnt').querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f; load(); });
       const st = { ok: ['ok', 'In stock'], low: ['low', 'Low'], out: ['out', 'Out'] };
       const anyPic = r.rows.some(it => it.thumb);   // photos on the website (product page → Photos): a thumbnail on every row
@@ -1990,13 +1991,14 @@ function itemSheet(it, reload) {
 
 // ---------- purchases (suppliers → purchase bills → lines)
 routes.purchases = async () => {
+  if (!can('purchases.view') && !can('suppliers.view') && can('purchases.orders')) return routes.ordersheets();   // this login only orders
   const main = frame('purchases', { title: 'Purchases', sub: 'Suppliers' });
   let sort = 'bought', q = '';
   const newBtns = (can('purchases.create') || can('suppliers.create')) ? `<div class="newbill">
       ${can('purchases.create') ? `<a class="nb gst" href="#/buy">${ic('truck')}<b>New purchase</b><span>Supplier bill · stock in</span></a>` : ''}
       ${can('suppliers.create') ? `<button class="nb cash" id="nsup" style="border:0;text-align:left">${ic('users')}<b>New supplier</b><span>Name, phone, GSTIN</span></button>` : ''}
       ${aiScan() ? `<button class="nb scan" id="scanb" style="border:0;text-align:left">${ic('spark')}<b>Scan bill</b><span>Photo / PDF · AI fills it in</span></button>` : ''}</div>` : '';
-  main.innerHTML = `${newBtns}${draftsCard([...(can('purchases.create') ? ['buy'] : []), ...(can('suppliers.pay') ? ['spay'] : [])])}${can('purchases.returns_view') ? `<a class="linkrow" href="#/returns/purchase">${ic('undo')}Purchase returns${ic('back', 'chev')}</a>` : ''}<div class="search">${ic('search')}<input id="q" type="search" placeholder="Supplier name, phone or GSTIN"></div>
+  main.innerHTML = `${newBtns}${draftsCard([...(can('purchases.create') ? ['buy'] : []), ...(can('suppliers.pay') ? ['spay'] : []), ...(can('purchases.orders') ? ['osheet'] : [])])}${can('purchases.orders') ? `<a class="linkrow" href="#/ordersheets">${ic('bill')}Order sheets${ic('back', 'chev')}</a>` : ''}${can('purchases.returns_view') ? `<a class="linkrow" href="#/returns/purchase">${ic('undo')}Purchase returns${ic('back', 'chev')}</a>` : ''}<div class="search">${ic('search')}<input id="q" type="search" placeholder="Supplier name, phone or GSTIN"></div>
     <div class="chips">${chipGroup('sort', [['bought', 'Most bought'], ['due', 'We owe most'], ['name', 'A – Z']], sort)}</div><div id="res"><div class="spin"></div></div>`;
   wireChips(main, (k, v) => { sort = v; load(); });
   draftsWire(main, () => routes.purchases());
@@ -2015,6 +2017,192 @@ routes.purchases = async () => {
   if ($('#nsup')) $('#nsup').onclick = () => supplierForm(r => { toast('Supplier added'); go('#/supplier/' + r.id); });
   if ($('#scanb')) $('#scanb').onclick = scanBill;
   load();
+};
+
+// ---------- app 1.49: order sheets — low / sold-out products by supplier, how much to order, one PDF per supplier
+const OS_SHOW = [['', 'All'], ['low', 'Running low'], ['out', 'Out of stock']];
+const OS_SORT = [['last-desc', 'Last sold: newest first'], ['last-asc', 'Last sold: oldest first'], ['sold-desc', 'Sold 30 days: most first'], ['sold-asc', 'Sold 30 days: least first'], ['stock-asc', 'In stock: lowest first'], ['stock-desc', 'In stock: highest first']];
+const PO_STATE = { open: ['ed', 'Open'], partial: ['low', 'Part received'], received: ['ok', 'Received'], cancelled: ['out', 'Cancelled'] };
+let osShow = '';   // All / Low / Out, kept from the supplier list to the products
+routes.ordersheets = async f => {
+  if (f === 'low' || f === 'out') osShow = f;
+  const main = frame('purchases', { back: true, title: 'Order sheets', sub: 'Low and sold-out products' });
+  let r; try { r = await api('os_suppliers'); } catch (e) { return showError(main, e, () => routes.ordersheets()); }
+  let q = '';
+  main.innerHTML = `<a class="linkrow" href="#/orders">${ic('truck')}Orders made${ic('back', 'chev')}</a>${draftsCard(['osheet'])}
+    <div class="search">${ic('search')}<input id="q" type="search" placeholder="Search suppliers…"></div>
+    <div class="chips">${chipGroup('show', OS_SHOW, osShow)}</div><div id="res"></div>
+    <button class="btn light" id="osany" style="margin-top:10px">${ic('plus')}Order from another supplier</button>`;
+  draftsWire(main, () => routes.ordersheets());
+  const draw = () => {
+    const n = x => osShow === 'low' ? x.low : osShow === 'out' ? x.out : x.low + x.out;
+    const rows = r.rows.filter(x => n(x) && (!q || x.name.toLowerCase().includes(q)));
+    $('#res').innerHTML = rows.length ? `<div class="list">${rows.map(x => `<a class="row" href="#/ordersheet/${x.id}"><span class="av">${x.id ? esc(initials(x.name)) : '?'}</span>
+      <span class="grow"><div class="t">${x.id ? `<span translate="no">${esc(x.name)}</span>` : 'No supplier yet'}</div><div class="d">${[x.out ? `<span class="due">${x.out} out of stock</span>` : '', x.low ? `${x.low} low` : ''].filter(Boolean).join(' · ')}</div></span>
+      <span class="chev">›</span></a>`).join('')}</div>` : `<div class="card empty">${q ? 'No supplier found' : 'Nothing to reorder'}</div>`;
+  };
+  wireChips(main, (k, v) => { osShow = v; draw(); });
+  $('#q').oninput = debounce(e => { q = e.target.value.trim().toLowerCase(); draw(); });
+  $('#osany').onclick = () => osPickSupplier(r.suppliers, x => go('#/ordersheet/' + x.id));
+  draw();
+};
+/** Choose the supplier to order from: onPick({id, name}) */
+function osPickSupplier(list, onPick) {
+  const card = sheet(`<h3>Order from</h3><div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="sq" type="search" placeholder="Search suppliers…"></div><div id="sr"></div>`);
+  const draw = q => {
+    const rows = list.filter(x => !q || x.name.toLowerCase().includes(q)).slice(0, 80);
+    $('#sr', card).innerHTML = rows.length ? `<div class="list flat">${rows.map(x => `<button class="row" data-i="${x.id}"><span class="av">${esc(initials(x.name))}</span><span class="grow"><div class="t" translate="no">${esc(x.name)}</div></span></button>`).join('')}</div>` : '<div class="empty">No supplier found</div>';
+    card.querySelectorAll('[data-i]').forEach(b => b.onclick = async () => { await closeSheet(); onPick(list.find(x => x.id === +b.dataset.i)); });
+  };
+  $('#sq', card).oninput = e => draw(e.target.value.trim().toLowerCase());
+  draw('');
+}
+routes.ordersheet = async id => {
+  const sid = +id || 0, did = 'osheet' + sid, main = frame('purchases', { back: true, title: 'Order sheet', sub: '' });
+  let r; try { r = await api('os_items', { supplier_id: sid }); } catch (e) { return showError(main, e, () => routes.ordersheet(id)); }
+  const rows = r.rows, picks = new Map(), was = draftGet(did);   // picks: product id → quantity
+  if (was) was.lines.forEach(l => { picks.set(l.id, l.qty); if (!rows.some(x => x.id === l.id)) rows.push({ ...l.it, added: true }); });
+  let q = '', sort = store.get('osSort', 'last-desc'), unsure = !!(was && was.unsure), done = false;
+  const keep = () => {
+    if (done) return;
+    if (!picks.size) { draftDel(did); return; }
+    draftPut(did, 'osheet', { sup: r.supplier, unsure, lines: [...picks].map(([pid, n]) => ({ id: pid, qty: n, it: rows.find(x => x.id === pid) })) });
+  };
+  main.innerHTML = `<div class="card os-head"><b translate="no">${r.supplier.id ? esc(r.supplier.name) : ''}</b>${r.supplier.id ? '' : '<b>No supplier yet</b>'}<div class="small muted">Tick the products and set how much to order.</div></div>${draftUnsure(was)}
+    <div class="search">${ic('search')}<input id="q" type="search" placeholder="Search in the list…"></div>
+    <div class="chips">${chipGroup('show', OS_SHOW, osShow)}</div>
+    <div class="os-tools"><select id="osort" aria-label="Sort by">${OS_SORT.map(([k, l]) => `<option value="${k}" ${k === sort ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn light" id="osall">Select all</button></div>
+    <div id="res"></div><button class="addrow" id="osadd">${ic('plus')}Add another product</button>
+    <div class="os-bar"><button class="btn" id="osgo" disabled>${ic('bill')}<span>Make order sheet</span></button></div>`;
+  const state = x => x.stock <= 0 ? 'out' : 'low';
+  const seen = () => {
+    const [key, dir] = sort.split('-'), up = dir === 'asc' ? 1 : -1, w = q.split(/\s+/).filter(Boolean);
+    return rows.filter(x => picks.has(x.id) || ((!osShow || (!x.added && state(x) === osShow)) && w.every(t => (x.name + ' ' + (x.part || '') + ' ' + (x.brand || '')).toLowerCase().includes(t))))
+      .sort((a, b) => { const x = a[key] ?? '', y = b[key] ?? ''; if (x === '' || y === '') return (x === '') - (y === ''); return up * (key === 'last' ? (x < y ? -1 : x > y ? 1 : 0) : x - y); });
+  };
+  const bar = () => {
+    $('#osgo').disabled = !picks.size; $('#osgo span').textContent = picks.size ? `Make order sheet (${picks.size})` : 'Make order sheet';
+    const v = seen(); $('#osall').textContent = v.length && v.every(x => picks.has(x.id)) ? 'Select none' : 'Select all';
+  };
+  const draw = () => {
+    const v = seen();
+    $('#res').innerHTML = v.length ? `<div class="list">${v.map(x => `<div class="row os-row${picks.has(x.id) ? ' on' : ''}" data-id="${x.id}"><label class="os-pick"><input type="checkbox" ${picks.has(x.id) ? 'checked' : ''}>
+      <span class="grow"><span class="os-name" translate="no">${esc(x.name)}</span><span class="d" translate="no">${esc([x.part, x.brand].filter(Boolean).join(' · '))}</span>
+      <span class="d"><span class="${x.stock <= 0 ? 'due' : ''}">${qty(x.stock)} ${esc(x.unit || '')} in stock</span>${x.sold > 0 ? ` · ${qty(x.sold)} sold in 30 days` : ''}</span>
+      <span class="d">${[x.last ? 'Last sold ' + dmy(x.last) : '', x.on_order > 0 ? `<b>${qty(x.on_order)} on order</b>` : '', x.rate != null ? 'Rate ' + inr2(x.rate) : ''].filter(Boolean).join(' · ')}</span></span></label>
+      <span class="os-qty"><button type="button" data-d="-1" aria-label="Less">${ic('minus')}</button><input inputmode="decimal" aria-label="Quantity" value="${qty(picks.get(x.id) ?? x.suggest)}"><button type="button" data-d="1" aria-label="More">${ic('plus')}</button></span></div>`).join('')}</div>`
+      : '<div class="card empty">Nothing here</div>';
+    bar();
+  };
+  const num = v => parseFloat(String(v).replace(/,/g, '')) || 0;
+  const setPick = (row, on, n) => {   // without drawing again: the list must not move under the finger
+    const pid = +row.dataset.id, box = $('.os-pick input', row);
+    on ? picks.set(pid, n) : picks.delete(pid);
+    box.checked = on; row.classList.toggle('on', on); bar(); keep();
+  };
+  $('#res').addEventListener('change', e => { if (!e.target.matches('.os-pick input')) return; const row = e.target.closest('.os-row'), f = $('.os-qty input', row); if (e.target.checked && num(f.value) <= 0) f.value = 1; setPick(row, e.target.checked, num(f.value)); });
+  $('#res').addEventListener('input', e => { if (!e.target.matches('.os-qty input')) return; const n = num(e.target.value); setPick(e.target.closest('.os-row'), n > 0, n); });
+  $('#res').addEventListener('click', e => {
+    const b = e.target.closest('[data-d]'); if (!b) return;
+    const row = b.closest('.os-row'), f = $('.os-qty input', row), n = Math.max(0, num(f.value) + (picks.has(+row.dataset.id) ? +b.dataset.d : 0));   // the first tap takes the suggested quantity
+    f.value = qty(n); setPick(row, n > 0, n);
+  });
+  wireChips(main, (k, v) => { osShow = v; draw(); });
+  $('#q').oninput = debounce(e => { q = e.target.value.trim().toLowerCase(); draw(); });
+  $('#osort').onchange = e => { sort = e.target.value; store.set('osSort', sort); draw(); };
+  $('#osall').onclick = () => { const v = seen(), all = v.every(x => picks.has(x.id)); v.forEach(x => all ? picks.delete(x.id) : picks.has(x.id) || picks.set(x.id, x.suggest)); draw(); keep(); };
+  $('#osadd').onclick = () => {
+    const card = sheet(`<h3>Add product</h3><div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="pq" type="search" placeholder="Product, ${esc(codeWord())}, brand or barcode"></div><div id="pr"><div class="spin"></div></div><button class="btn" data-close style="margin-top:12px">Done</button>`);
+    const load = async t => {
+      const el = $('#pr', card);
+      try {
+        const x = await api('purchase_items', { q: t });
+        el.innerHTML = x.rows.length ? `<div class="list flat">${x.rows.map((it, i) => `<button class="row" data-i="${i}"><span class="grow"><div class="t" translate="no">${esc(it.name)}</div><div class="d">${esc([it.part, it.brand].filter(Boolean).join(' · '))} · ${qty(it.qty)} ${esc(it.unit || '')} in stock</div></span>${picks.has(it.id) ? ic('check') : ''}</button>`).join('')}</div>` : '<div class="empty">No product found</div>';
+        el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
+          const it = x.rows[+b.dataset.i];
+          if (!rows.some(y => y.id === it.id)) rows.push({ id: it.id, name: it.name, part: it.part, brand: it.brand, unit: it.unit, stock: it.qty, sold: '', last: '', on_order: 0, suggest: 1, rate: it.rate, added: true });
+          if (!picks.has(it.id)) { picks.set(it.id, rows.find(y => y.id === it.id).suggest); b.insertAdjacentHTML('beforeend', ic('check')); }
+          draw(); keep();
+        });
+      } catch (e) { showError(el, e, () => load(t)); }
+    };
+    $('#pq', card).oninput = debounce(e => load(e.target.value.trim()));
+    load('');
+  };
+  const save = async (supplier, order, btn) => {
+    busy(btn, true, 'Saving…'); unsure = true; keep();
+    try {
+      const x = await post('os_save', { supplier_id: supplier, order_id: order, lines: [...picks].map(([pid, n]) => ({ id: pid, qty: n })) });
+      done = true; draftDel(did); await closeSheet(); toast('Order sheet made'); stack = stack.filter(h => h !== '#/ordersheet/' + id); go('#/order/' + x.id);
+    } catch (e) { if (e.status) { unsure = false; keep(); } toast(e.message); busy(btn, false); }
+  };
+  $('#osgo').onclick = e => {
+    const btn = e.currentTarget;
+    if (!sid) return osPickSupplier(r.suppliers, x => save(x.id, 0, btn));
+    if (!r.open.length) return save(sid, 0, btn);
+    const card = sheet(`<h3>Make order sheet</h3><div class="list flat"><button class="row" data-o="0">${ic('plus')}<span class="grow"><div class="t">New order sheet</div></span></button>
+      ${r.open.map(o => `<button class="row" data-o="${o.id}">${ic('bill')}<span class="grow"><div class="t">Add to ${esc(o.no)}</div><div class="d">${dmy(o.date)}</div></span></button>`).join('')}</div>`);
+    card.querySelectorAll('[data-o]').forEach(b => b.onclick = async () => { const o = +b.dataset.o; await closeSheet(); save(sid, o, btn); });
+  };
+  draw();
+};
+routes.orders = async () => {
+  const main = frame('purchases', { back: true, title: 'Orders', sub: 'Order sheets made' });
+  let r; try { r = await api('orders'); } catch (e) { return showError(main, e, () => routes.orders()); }
+  main.innerHTML = `<a class="linkrow" href="#/ordersheets">${ic('plus')}Prepare order sheets${ic('back', 'chev')}</a>` + (r.rows.length ? `<div class="list">${r.rows.map(o => `<a class="row" href="#/order/${o.id}"><span class="grow"><div class="t" translate="no">${esc(o.sup)}</div>
+    <div class="d">${esc(o.no)} · ${dmy(o.date)} · ${o.n} item${o.n === 1 ? '' : 's'}</div></span><span class="right">${o.total != null ? `<div class="b num">${inr2(o.total)}</div>` : ''}<span class="badge ${PO_STATE[o.status][0]}">${PO_STATE[o.status][1]}</span></span></a>`).join('')}</div>` : '<div class="card empty">No orders yet</div>');
+};
+routes.order = async id => {
+  const main = frame('purchases', { back: true, title: 'Order', sub: '' });
+  let o; try { o = (await api('order', { id })).order; } catch (e) { return showError(main, e, () => routes.order(id)); }
+  main.innerHTML = `<div class="card"><div class="os-top"><h2 translate="no">${esc(o.sup.name)}</h2><span class="badge ${PO_STATE[o.status][0]}">${PO_STATE[o.status][1]}</span></div>
+      <div class="small muted">${esc(o.no)} · ${dmy(o.date)}</div>${o.by ? `<div class="small muted">Deliver by ${dmy(o.by)}</div>` : ''}${o.notes ? `<p class="small" style="margin:8px 0 0">${esc(o.notes)}</p>` : ''}
+      ${o.status === 'cancelled' ? '' : `<button class="btn" id="osend" style="margin-top:12px">${ic('share')}Send PDF</button>${o.total != null ? `<button class="btn light" id="osendr" style="margin-top:8px">${ic('share')}Send PDF with rates</button>` : ''}`}</div>
+    <div class="list">${o.lines.map(l => `<div class="row"><span class="grow"><span class="os-name" translate="no">${esc(l.name)}</span><div class="d">${esc([l.part, l.rate != null ? 'Rate ' + inr2(l.rate) : ''].filter(Boolean).join(' · '))}</div></span>
+      <span class="right"><div class="b num">${qty(l.qty)} <span class="small muted">${esc(l.unit)}</span></div>${l.got > 0 ? `<div class="d">${qty(l.got)} received</div>` : ''}</span></div>`).join('')}</div>
+    ${o.total != null ? `<div class="card btot" style="margin-top:12px"><div class="kv total"><span>Order value</span><b class="num">${inr2(o.total)}</b></div></div>` : ''}`;
+  const send = async (rates, btn) => {
+    busy(btn, true, 'Preparing…');
+    try {
+      const x = await post('order_share', { id: o.id, rates });
+      if (nativeHas('sharePdf')) { window.BilloraNative.sharePdf(x.url, x.file, x.text, x.phone || ''); toast('Opening share…'); }
+      else if (navigator.share) { try { await navigator.share({ text: x.text, url: x.url }); } catch (e) { } }
+      else window.open(x.url, '_system');
+    } catch (e) { toast(e.message); }
+    setTimeout(() => busy(btn, false), 1200);
+  };
+  if ($('#osend')) $('#osend').onclick = e => send(0, e.currentTarget);
+  if ($('#osendr')) $('#osendr').onclick = e => send(1, e.currentTarget);
+};
+
+// ---------- app 1.49: Roles & privileges — what each role may do, on the website and in the app
+routes.roles = async () => {
+  const main = frame('settings', { back: true, title: 'Roles & privileges', sub: '' });
+  let r; try { r = await api('roles'); } catch (e) { return showError(main, e, () => routes.roles()); }
+  main.innerHTML = `<div class="list">${r.rows.map(x => `<a class="row" href="#/role/${x.id}">${ic('lock')}<span class="grow"><div class="t">${esc(x.name)}</div><div class="d">${x.users} user${x.users === 1 ? '' : 's'}${x.route ? ' · Route collection' : ''}</div></span><span class="chev">›</span></a>`).join('')}</div>
+    <p class="small muted">New roles are made on the website: Settings → Roles.</p>`;
+};
+routes.role = async id => {
+  const main = frame('settings', { back: true, title: 'Roles & privileges', sub: '' });
+  let r; try { r = await api('role', { id }); } catch (e) { return showError(main, e, () => routes.role(id)); }
+  const two = r.app_ready, box = (p, side) => `<span class="rl-sw">${side === 'app' && p.app === null ? '' : `<input type="checkbox" data-side="${side}" aria-label="${esc(p.label)} — ${side === 'app' ? 'App' : 'Website'}" ${p[side] ? 'checked' : ''} ${p.lock || (side === 'app' && !p.web) ? 'disabled' : ''}>`}</span>`;
+  main.innerHTML = `<div class="card"><b>${esc(r.role.name)}</b><div class="small muted">${r.role.route ? 'A route collection role: everything outside its work is always off.' : 'Each change is saved at once.'}</div>
+      ${two ? '<div class="small muted">App off: not in the app, still on the website. Website off: off in both.</div>' : '<div class="small muted">Separate App switches come with the next database update of the website.</div>'}</div>
+    <div class="search">${ic('search')}<input id="q" type="search" placeholder="Find a privilege…"></div>
+    <div id="rl">${r.modules.map(m => `<section><div class="rl-h"><span class="mgroup">${esc(m.label)}</span><span>Website</span>${two ? '<span>App</span>' : ''}</div><div class="list">${m.perms.map(p => `<div class="row rl-row" data-p="${esc(p.perm)}" data-n="${esc((m.label + ' ' + p.label + ' ' + p.desc).toLowerCase())}">
+      <span class="grow"><b>${esc(p.label)}</b>${p.lock ? `<small>${p.lock === 'on' ? 'Always on for this role' : 'Always off for route collection'}</small>` : p.desc ? `<small>${esc(p.desc)}</small>` : ''}</span>${box(p, 'web')}${two ? box(p, 'app') : ''}</div>`).join('')}</div></section>`).join('')}</div>`;
+  $('#q').oninput = debounce(e => {
+    const q = e.target.value.trim().toLowerCase();
+    main.querySelectorAll('#rl section').forEach(sec => { let any = false; sec.querySelectorAll('.rl-row').forEach(x => { x.hidden = !!q && !x.dataset.n.includes(q); any = any || !x.hidden; }); sec.hidden = !any; });
+  });
+  $('#rl').addEventListener('change', async e => {
+    const b = e.target, row = b.closest('.rl-row'), on = b.checked, app = row.querySelector('[data-side="app"]');
+    b.disabled = true;
+    try { await post('role_set', { id: r.role.id, perms: [row.dataset.p], side: b.dataset.side, on: on ? 1 : 0 }); toast('Saved'); if (b.dataset.side === 'web' && app) app.disabled = !on; }
+    catch (err) { b.checked = !on; toast(err.message); }
+    b.disabled = false;
+    refreshMe();   // it may be this login's own role
+  });
 };
 
 /** New supplier (name, phone, GSTIN, address, old dues) — or, with s, edit that supplier (1.36). onSaved({id, name}) */
@@ -2965,12 +3153,12 @@ async function catPage(main, list) {
 async function usersPage(main, data) {
   if (!data) { main.innerHTML = '<div class="card"><div class="spin"></div></div>'; try { data = await api('users'); } catch (e) { return showError(main, e, () => usersPage(main)); } }
   const D = data;
-  main.innerHTML = `${D.roles_web ? `<button class="card mrow-card" id="rolesweb">${ic('lock')}<span class="grow"><b>Roles & privileges</b><small>What each role may open and do — opens on the website</small></span><span class="chev">›</span></button>`
+  main.innerHTML = `${D.roles_web ? `<button class="card mrow-card" id="rolesweb">${ic('lock')}<span class="grow"><b>Roles & privileges</b><small>${D.roles_app ? 'What each role may do, on the website and in the app' : 'What each role may open and do — opens on the website'}</small></span><span class="chev">›</span></button>`
       : `<div class="card"><p class="small muted" style="margin:0">Your edition uses the built-in Admin and Staff roles${D.limit ? ' and up to ' + D.limit + ' logins' : ''}. Choosing what each role may do comes with the Enterprise edition.</p></div>`}
     <div class="btns">${D.can_add ? `<button class="btn" id="uadd">${ic('plus')}Add login</button>` : `<div class="err">Your edition allows ${D.limit} logins. <a href="#/settings/licence">Upgrade</a></div>`}</div>
     <div class="list">${D.users.map(u => `<button class="row" data-u="${u.id}"><span class="pf-av sm">${u.photo ? `<img src="${esc(u.photo)}" alt="">` : `<span>${esc((u.name || '?').trim().charAt(0).toUpperCase())}</span>`}</span>
       <span class="grow"><div class="t">${esc(u.name)}${u.me ? ' · you' : ''}</div><div class="d">${esc(u.username)}${u.email ? ' · ' + esc(u.email) : ''} · ${esc(u.role_name)}${u.active ? '' : ' · <b class="bad">off</b>'}${u.scope ? ' · own customers only' : ''}</div></span><span class="chev">›</span></button>`).join('')}</div>`;
-  if ($('#rolesweb')) $('#rolesweb').onclick = () => window.open(D.roles_web, '_system');
+  if ($('#rolesweb')) $('#rolesweb').onclick = () => D.roles_app ? go('#/roles') : window.open(D.roles_web, '_system');
   if ($('#uadd')) $('#uadd').onclick = () => userSheet(null, D, main);
   main.querySelectorAll('[data-u]').forEach(b => b.onclick = () => userSheet(D.users.find(u => u.id === +b.dataset.u), D, main));
 }
@@ -3200,13 +3388,13 @@ const draftSum = d => d.lines.reduce((t, l) => t + Math.max(0, l.qty * l.rate - 
 const draftWhen = d => { const t = new Date(d.at); return dmy(ymd(t)) + ' ' + t.toTimeString().slice(0, 5); };
 let openPay = '';   // a payment draft was tapped: the customer / supplier screen opens its form ('cpay5')
 function draftsCard(kinds) {
-  const N = { gst: 'GST bill', non_gst: 'Cash bill', buy: 'Purchase', cpay: 'Payment received', spay: 'Supplier payment' };
+  const N = { gst: 'GST bill', non_gst: 'Cash bill', buy: 'Purchase', cpay: 'Payment received', spay: 'Supplier payment', osheet: 'Order sheet' };
   const ds = draftsAll().filter(d => kinds.includes(d.kind));
-  const href = d => d.kind === 'buy' ? '#/buy/d-' + d.id : d.kind === 'cpay' ? '#/customer/' + d.party.id : d.kind === 'spay' ? '#/supplier/' + d.party.id : `#/bill/${d.kind === 'gst' ? 'gst' : 'cash'}/d-${d.id}`;
-  const who = d => d.kind === 'cpay' || d.kind === 'spay' ? d.party.name : d.kind === 'buy' ? (d.sup ? d.sup.name : 'No supplier yet') : d.cust ? d.cust.name : 'Walk-in';
+  const href = d => d.kind === 'osheet' ? '#/ordersheet/' + d.sup.id : d.kind === 'buy' ? '#/buy/d-' + d.id : d.kind === 'cpay' ? '#/customer/' + d.party.id : d.kind === 'spay' ? '#/supplier/' + d.party.id : `#/bill/${d.kind === 'gst' ? 'gst' : 'cash'}/d-${d.id}`;
+  const who = d => d.kind === 'cpay' || d.kind === 'spay' ? d.party.name : d.kind === 'buy' || d.kind === 'osheet' ? (d.sup && d.sup.name ? d.sup.name : 'No supplier yet') : d.cust ? d.cust.name : 'Walk-in';
   const pick = d => (d.pending || d.todo || []).length;
   const info = d => d.kind === 'cpay' || d.kind === 'spay' ? (parseFloat(d.f.amount) > 0 ? inr2(parseFloat(d.f.amount)) : 'No amount yet')
-    : `${d.lines.length} item${d.lines.length === 1 ? '' : 's'}${pick(d) ? ' · <span class="due">' + pick(d) + ' to pick</span>' : ''} · ${inr(Math.round(d.kind === 'buy' ? d.total || 0 : draftSum(d)))}`;
+    : d.kind === 'osheet' ? `${d.lines.length} item${d.lines.length === 1 ? '' : 's'}` : `${d.lines.length} item${d.lines.length === 1 ? '' : 's'}${pick(d) ? ' · <span class="due">' + pick(d) + ' to pick</span>' : ''} · ${inr(Math.round(d.kind === 'buy' ? d.total || 0 : draftSum(d)))}`;
   return ds.length ? `<div class="card" style="padding-bottom:4px"><h2>${ic('draft')}Not finished · on this phone</h2><div class="list flat">${ds.map(d => `<div class="row">
       <a class="grow" href="${href(d)}"${d.party ? ` data-dpay="${d.id}"` : ''} style="color:inherit"><div class="t">${N[d.kind]} · ${esc(who(d))}</div>
       <div class="d">${info(d)} · ${draftWhen(d)}${d.unsure ? ' · <span class="due">check if saved</span>' : ''}</div></a>
@@ -5786,6 +5974,8 @@ async function notesPoll() {
 }
 setInterval(notesPoll, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) notesPoll(); });
+let meAt = Date.now();   // app 1.49: rights changed by the admin reach an app that stays open: asked again on coming back, at most every 2 minutes
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S() && S().token && Date.now() - meAt > 120000) { meAt = Date.now(); refreshMe(); } });
 window.pushArrived = () => { notesPoll(); if (/^#\/notes\/?$/.test(location.hash)) routes.notes(); };
 
 /** Tell every shop on this phone where to send notifications (Firebase address), the app version and the address it uses. */

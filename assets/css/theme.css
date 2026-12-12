@@ -843,6 +843,10 @@ html.dark .roles-banner .small{color:#9aa3b8}
 .rp-row .form-check-input{width:2.6em;height:1.35em;cursor:pointer}
 .rp-row .form-check-input:checked,.rp-mod .rp-master:checked{background-color:#16a34a!important;border-color:#16a34a!important}
 .rp-row .form-check-input:disabled{opacity:.7;cursor:not-allowed}
+.rp-appsw{flex:none;width:62px;margin:0;cursor:pointer}.rp-appsw input{position:absolute;opacity:0;width:1px;height:1px}
+.rp-appsw span{display:block;text-align:center;font-size:.72rem;font-weight:600;padding:3px 6px;border-radius:999px;border:1px solid #16a34a;color:#16a34a}
+.rp-appsw input:not(:checked)+span{border-color:#dc2626;color:#dc2626;text-decoration:line-through}.rp-appsw input:disabled+span{opacity:.45;cursor:not-allowed}
+.rp-appsw input:focus-visible+span{outline:2px solid rgba(var(--brand-rgb,58,87,232),.5);outline-offset:2px}
 .rp-note{display:none;padding:6px 14px;font-size:.78rem;background:rgba(239,68,68,.08);color:#b91c1c}
 .rp-mod.page-off .rp-note{display:block}
 .rp-mod.page-off .rp-row[data-kind=action]{opacity:.45}

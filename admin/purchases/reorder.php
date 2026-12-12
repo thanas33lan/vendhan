@@ -20,14 +20,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // all lines in one field: a field each would stop at PHP's max_input_vars (1000)
         $lines = json_decode((string) post('lines'), true);
         if (!is_array($lines)) throw new RuntimeException('The products did not arrive. Please try again.');
-        $gst = []; $cost = [];
-        $ids = array_filter(array_map(fn($l) => (int) ($l['id'] ?? 0), $lines));
-        if ($ids) foreach (all("SELECT id, gst_rate, purchase_price FROM items WHERE " . item_sql('id') . " AND id IN (" . implode(',', $ids) . ")") as $r) { $gst[(int) $r['id']] = (float) $r['gst_rate']; $cost[(int) $r['id']] = (float) $r['purchase_price']; }
-        $lines = array_map(fn($l) => ['item_id' => (int) $l['id'], 'qty' => num($l['qty'] ?? 0), 'rate' => can('items.cost') ? num($l['rate'] ?? 0) : $cost[(int) $l['id']], 'gst' => $gst[(int) $l['id']]],
-                           array_values(array_filter($lines, fn($l) => isset($gst[(int) ($l['id'] ?? 0)]))));
         if ($sid) party_guard('supplier', $sid);
         $to = (int) post('order_id');
-        $newId = $to ? po_add_lines($to, $sid, $lines, (int) $U['id']) : save_purchase_order(['supplier_id' => $sid, 'po_date' => today(), 'lines' => $lines], (int) $U['id']);
+        $newId = order_sheet_save($sid, $to, array_filter($lines, 'is_array'), (int) $U['id']);
         flash(($to ? 'Products added to the order.' : 'Order sheet made.') . ' Open the PDF, or send it to the supplier.');
         redirect('admin/purchases/order.php?id=' . $newId);
     } catch (Throwable $e) { flash(e($e->getMessage()), 'danger'); redirect('admin/purchases/reorder.php'); }

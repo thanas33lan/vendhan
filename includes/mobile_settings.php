@@ -8,6 +8,7 @@
  *                                      Company & Invoice: every field, features, words, bill design, UPI, logo / signature / QR
  *   msg_templates / msg_templates_save WhatsApp messages
  *   exp_cats / exp_cat_add / exp_cat_del  Expense categories
+ *   roles / role / role_set            Roles & privileges: the switches of each role, website and app side (app 1.49)
  *   users / user_save / user_toggle / user_pw / user_lock / user_photo
  *                                      Users: add, edit, role, enable / disable, password, app lock, photo.
  *                                      Changing what a role may do (Roles & privileges) stays on the website: the app opens it.
@@ -275,6 +276,37 @@ function mobile_settings_action(string $a, array $U): void
         mobile_need('settings.users');
         out(mobile_users_list($U));
 
+    // ------------------------------------------------------------------ Roles & privileges (app 1.49; the website's page = admin/settings/roles.php)
+    case 'roles':
+    case 'role':        // the switches of one role
+    case 'role_set':    // {id, perms: [...], side: web | app, on}
+        mobile_need('settings.users');
+        if (!edition_has('privileges')) fail('Roles & privileges is not in the ' . edition_label() . ' edition.', 403);
+        require_once APP_ROOT . '/includes/role_privileges.php';
+        if ($a === 'roles') out(['ok' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'users' => (int) $r['n'], 'route' => is_route_role($r['slug'])],
+            all("SELECT r.id, r.slug, r.name, (SELECT COUNT(*) FROM users u WHERE u.role = r.slug) n FROM roles r ORDER BY r.is_system DESC, r.name"))]);
+        $role = one("SELECT * FROM roles WHERE id = ?", [(int) in('id')]);
+        if (!$role) fail('Role not found.', 404);
+        if ($a === 'role_set') {
+            try { $n = role_perms_set($role, (array) in('perms', []), (bool) in('on'), in('side') === 'app' ? 'app' : 'web'); }
+            catch (PDOException $e) { throw $e; }
+            catch (RuntimeException $e) { fail($e->getMessage()); }
+            if (!$n) fail('This one cannot be changed for this role.');
+            out(['ok' => true]);
+        }
+        $off = array_fill_keys(array_column(all("SELECT perm FROM role_permissions WHERE role_id = ? AND allowed = 0", [$role['id']]), 'perm'), true);
+        $appOff = role_app_off((int) $role['id']);
+        $forced = array_fill_keys(route_role_forced_denials($role['slug']), true);
+        $keep = LOCKED_PERMS[$role['slug']] ?? [];
+        $mods = [];
+        foreach (all("SELECT * FROM permissions ORDER BY sort") as $p) {
+            $k = $p['perm']; $lock = in_array($k, $keep, true) ? 'on' : (isset($forced[$k]) ? 'off' : '');
+            $mods[$p['module']] ??= ['label' => $p['module_label'], 'perms' => []];
+            $mods[$p['module']]['perms'][] = ['perm' => $k, 'label' => $p['label'], 'desc' => (string) $p['description'], 'lock' => $lock,
+                'web' => $lock === 'on' || ($lock === '' && !isset($off[$k])), 'app' => in_array($k, APP_PERMS, true) ? $lock === 'on' || !isset($appOff[$k]) : null];
+        }
+        out(['ok' => true, 'role' => ['id' => (int) $role['id'], 'name' => $role['name'], 'route' => is_route_role($role['slug'])], 'app_ready' => app_perms_ready(), 'modules' => array_values($mods)]);
+
     case 'user_save':   // new login (no id) or change one: name, email, role; a new login also needs username + password
         mobile_need('settings.users');
         require_once APP_ROOT . '/includes/login_directory.php';
@@ -395,6 +427,7 @@ function mobile_users_list(array $U): array
     return ['ok' => true, 'users' => $list, 'roles' => array_map(fn($r) => ['slug' => $r['slug'], 'name' => $r['name']], $roles),
             'email' => users_email_ready(), 'limit' => $limit, 'can_add' => edition_limit_msg('users') === null,
             'roles_web' => edition_has('privileges') ? self_base() . 'admin/settings/roles.php' : null,
+            'roles_app' => edition_has('privileges'),   // app 1.49: Roles & privileges in the app
             'users_web' => self_base() . 'admin/settings/index.php#tu', 'upgrade_web' => self_base() . 'activate.php'];
 }
 

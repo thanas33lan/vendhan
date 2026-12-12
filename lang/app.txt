@@ -38,6 +38,7 @@ A new code is on its way
 A photo of a hand-written bill or sum: every line and the total are checked — ✓ correct or ✗ wrong.
 A picture of the account to share: pending, each day's sales and payments, balance due.
 A product with this name is already there. Search for it in Stock.
+A route collection role: everything outside its work is always off.
 A screenshot of your QR, cut to the square code. Bills print it with the amount due.
 A short rating helps other shops find us. It takes a minute.
 A supplier named "
@@ -60,6 +61,7 @@ Activate on the website
 Add +
 Add a fingerprint in the phone's Settings to unlock with it.
 Add another payment
+Add another product
 Add at least one product with its quantity.
 Add at least one product.
 Add customer
@@ -72,6 +74,7 @@ Add products, a voice order or a photo of the list
 Add reminder
 Add shop
 Add the customer with the word "for", and say how they pay: cash, UPI or credit.
+Add to
 Add {x1} as a new supplier
 Add {x1} line{x2} to bill
 Address
@@ -113,6 +116,8 @@ Allow the microphone for Billora (phone Settings → Apps → Billora → Permis
 Already a {x1}:
 Already in your list:
 also paid
+Always off for route collection
+Always on for this role
 Amount
 Amount paid
 AMOUNT PAID
@@ -130,12 +135,14 @@ and the {x1} paid with it is removed
 and up to
 Another language
 Another product already has this name.
+App
 App lock
 App lock off
 App lock on
 App lock on — fingerprint or PIN
 App lock on — PIN
 App lock required
+App off: not in the app, still on the website. Website off: off in both.
 App update
 App users
 Appearance
@@ -435,6 +442,7 @@ Delete this {x1}?
 Delete {x1} {x2} of {x3}?
 Deleted
 Deleting…
+Deliver by
 Deposited in bank
 Details
 Details, logo, bill design, UPI
@@ -472,6 +480,7 @@ e.g. the battery's warranty card — saved with the bill.
 e.g. the battery's warranty card.
 each after the discount, before GST
 each before
+Each change is saved at once.
 Each instalment
 Each instalment ₹
 Each unit's number
@@ -553,6 +562,7 @@ Filled in · check it, then Save
 Filled in — please check the details, then save.
 Filling forms from a photo comes with the Enterprise edition.
 Filter by
+Find a privilege…
 Finding location…
 Finding your shop…
 Finding you…
@@ -645,6 +655,8 @@ In stock
 in stock
 In stock — tap to add
 in stock, {x1} low, {x2} out
+In stock: highest first
+In stock: lowest first
 In the Downloads list, tap the Billora file and then
 In the saved bill but not read on this one:
 instalments of
@@ -689,6 +701,9 @@ last bill
 Last month
 last rate
 Last reset
+Last sold
+Last sold: newest first
+Last sold: oldest first
 Later
 Latitude
 Lay the bill flat, in good light, the whole page in the picture.
@@ -729,6 +744,7 @@ Longitude
 Look of the app
 Low
 Low alert at
+Low and sold-out products
 m from the shop
 m. Saved when you tap Save.
 Made by Billora from the product's number — scan it in bills and stock
@@ -739,6 +755,8 @@ Main photo
 Main photo changed
 Make a barcode from its number
 Make bill
+Make order sheet
+Make order sheet ({x1})
 Make words
 Making the words needs the AI — ask your software provider.
 Making…
@@ -793,6 +811,7 @@ New business? Register free
 New customer
 New here? A short practice teaches you what to say — with your own products and customers.
 New login
+New order sheet
 New password
 New photo
 New picture
@@ -800,6 +819,7 @@ New product
 New purchase
 New quotation
 New reminder
+New roles are made on the website: Settings → Roles.
 New sales
 New supplier
 New version
@@ -839,6 +859,7 @@ No main languages
 No messages yet. Messages from your shop and from Billora show here.
 No money comes in. Each instalment you pay is saved as a payment to this supplier, so what you owe them goes down with it.
 No name on the bill
+No orders yet
 No pending dues 🎉
 No problem, let's go to the next one. You can practise this again later.
 No product found
@@ -865,6 +886,7 @@ No signal — the plan as it was at {x1}. Collections and quotations are kept on
 No signal — the quotation is kept on the phone and uploads by itself
 No signal — the rank shows when online.
 No supplier found
+No supplier yet
 No suppliers found
 No thanks
 No UPI app on this phone
@@ -906,6 +928,7 @@ Nothing in this period
 Nothing more to pay · close it
 Nothing overdue 🎉
 Nothing paid now · {x1} goes to the customer's dues.
+Nothing to reorder
 Nothing was heard.
 Nothing yet.
 Notifications
@@ -931,6 +954,7 @@ Old balance set to
 old line
 On account (no single bill)
 on bills · {x1} old dues
+on order
 On the bill:
 On the day
 on the next screen. Your shops and data stay as they are.
@@ -977,12 +1001,24 @@ or enter your PIN
 or no. of instalments
 or type the latitude and longitude.
 or vehicle
+Order
+Order from
+Order from another supplier
+Order not found.
 Order saved
+Order sheet
+Order sheet made
+Order sheets
+Order sheets made
+Order value
+Orders
+Orders made
 Other
 Other charges
 Other state · IGST
 Out
 Out of stock
+out of stock
 Overdue
 Overdue reduced
 overdue · {x1} instalment
@@ -1007,6 +1043,7 @@ Paired in the phone's Bluetooth settings
 Paper
 Part no.
 Part paid
+Part received
 Password
 Password changed.
 Pay
@@ -1076,6 +1113,7 @@ Practice
 Practice again
 Practice done
 Practice stopped. Tap Practice at the top whenever you want to continue.
+Prepare order sheets
 Preparing…
 Press back again to exit
 Press back again to leave without saving
@@ -1126,6 +1164,7 @@ Quotation
 Quotation prefix
 Quotations
 Rack
+Rate
 Rate Billora
 Rate now
 Rates include GST
@@ -1187,6 +1226,7 @@ Return
 Return items
 Return to supplier
 Returned
+Role not found.
 Rotate
 Round off
 Route collection
@@ -1253,12 +1293,16 @@ Scan to pay by UPI
 Scanner:
 Screenshot
 Search
+Search in the list…
 Search languages
 Search name
 Search products by name, part no. or brand
+Search suppliers…
 Search {x1} contacts · name or number
 Security given, agreed by …
 Seen by the admin — it can no longer be changed
+Select all
+Select none
 Selfie with the customer · front camera
 Selling price
 Selling price (with GST)
@@ -1267,6 +1311,8 @@ Send a message
 Send a new code
 Send delete request
 Send in which language?
+Send PDF
+Send PDF with rates
 Send them from the website
 Sending messages is not in this edition.
 Sending the code…
@@ -1274,6 +1320,7 @@ Sending…
 Sent for review: the delete is confirmed on the website. The bill stays until then.
 Sent to
 Sep
+Separate App switches come with the next database update of the website.
 Serial number box on every product line
 Serial numbers missing for
 Serial numbers — one per line
@@ -1331,10 +1378,13 @@ sn due
 Soft glow
 Software by
 Sold
+Sold 30 days: least first
+Sold 30 days: most first
 Some are overdue
 Something went wrong (
 Something went wrong on the server. Try again.
 Something went wrong.
+Sort by
 Speak slowly and clearly, a little closer to the phone.
 Spent
 STAFF IDENTITY CARD
@@ -1476,6 +1526,7 @@ The shop's server is busy — try again in a minute.
 The update failed — try again
 The username needs at least 3 letters.
 The voice assistant comes with the Premium edition.
+The website needs its database update first (V038).
 The website needs its database update first (V047).
 The website needs its database update first (V056).
 The website needs its database update first (V058).
@@ -1497,6 +1548,7 @@ This file could not be read
 This is how fast I will talk.
 This is not a valid licence key — check it for a typo. A key starts with VPRO-, VENT- or VPRM- (copy and paste it if you can).
 This month
+This one cannot be changed for this role.
 This phone cannot tell the location — type the latitude and longitude.
 This phone cannot tell the location.
 This phone has no Bluetooth
@@ -1510,6 +1562,7 @@ This visit is checked out.
 This week
 This year
 Tick the charts you want to see. Saved on this phone.
+Tick the products and set how much to order.
 Time
 Time (optional · the phone rings then)
 Time in Billora
@@ -1653,6 +1706,7 @@ Welcome,
 Well done!
 What
 What do you like? What should we make better?
+What each role may do, on the website and in the app
 What each role may open and do — opens on the website
 What is it?
 What was it? (required)
@@ -1716,9 +1770,11 @@ Zoom
 {shop} — payment receipt {no}
 {x1} advance left
 {x1} goes to the customer's dues
+{x1} sold in 30 days
 {x1} {x2} in stock
 {x1} · due
 {x1} · tap + for what
+{x1} · {x2} item
 {x1} × {x2} + GST {x3}%
 {x1}% · {x2} pts
 × {x1} + GST {x2}%

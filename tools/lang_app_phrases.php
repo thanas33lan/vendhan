@@ -105,7 +105,7 @@ foreach (js_literals($js) as [$s, $kind]) {
     }
 }
 // messages of the app's API
-foreach (["$root/admin/api/mobile.php", "$root/includes/mobile_settings.php"] as $f) {
+foreach (["$root/admin/api/mobile.php", "$root/includes/mobile_settings.php", "$root/includes/mobile_orders.php"] as $f) {
     $php = (string) file_get_contents($f);
     if (preg_match_all("/(?:fail|toast)\\(\\s*'((?:[^'\\\\]|\\\\.)*)'/", $php, $m)) foreach ($m[1] as $v) $add(stripslashes($v));
     if (preg_match_all("/'(?:message|error|label|warn|hint)'\\s*=>\\s*'((?:[^'\\\\]|\\\\.)*)'/", $php, $m)) foreach ($m[1] as $v) $add(stripslashes($v));

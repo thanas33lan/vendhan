@@ -2,30 +2,17 @@
 /**
  * Roles & privileges: what each role may open (pages) and do (actions).
  * Catalogue: table `permissions`. Switches: table `role_permissions` (no row = allowed). Every switch saves at once.
+ * V067: what the mobile app uses has a second switch, "App" — off = not in the app, still on the website.
  * Page privilege: settings.users (permissions.pages) — the Admin role always keeps it (LOCKED_PERMS).
  */
 $PAGE_TITLE = 'Roles & Privileges';
 $NAV = 'settings';
 require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/role_privileges.php';
 need_feature('privileges', 'Roles & privileges');   // Enterprise only
 
 $perms = all("SELECT * FROM permissions ORDER BY sort");
 $permKeys = array_column($perms, 'perm');
-
-/** Save allow / deny for some privileges of a role (locked ones are skipped). Returns how many were saved. */
-function role_set(array $role, array $list, bool $allowed, array $permKeys): int
-{
-    $locked = LOCKED_PERMS[$role['slug']] ?? [];
-    $forced = $allowed ? route_role_forced_denials($role['slug']) : [];   // V061: a route role keeps these off
-    $n = 0;
-    foreach (array_unique($list) as $p) {
-        if (!in_array($p, $permKeys, true) || in_array($p, $locked, true) || in_array($p, $forced, true)) continue;
-        q("INSERT INTO role_permissions (role_id, perm, allowed) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE allowed = VALUES(allowed)",
-          [(int) $role['id'], $p, $allowed ? 1 : 0]);
-        $n++;
-    }
-    return $n;
-}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $act = post('action');
@@ -34,7 +21,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($act === 'set' && $role) {   // a switch (or a whole module / everything) — saved immediately, answered with JSON
         $list = post('perm') === '*' ? $permKeys : (array) post('perms', []);
-        role_set($role, $list, post('allowed') === '1', $permKeys);
+        $side = post('side') === 'app' && app_perms_ready() ? 'app' : 'web';
+        role_perms_set($role, $list, post('allowed') === '1', $side);
         $denied = (int) scalar("SELECT COUNT(*) FROM role_permissions WHERE role_id = ? AND allowed = 0", [$role['id']]);
         while (ob_get_level()) ob_end_clean();   // header.php buffers the layout: send only the JSON
         header('Content-Type: application/json');
@@ -58,7 +46,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         else {
             $id = insert('roles', ['slug' => mb_substr($slug, 0, 40), 'name' => mb_substr($name, 0, 60), 'description' => trim((string) post('description')) ?: null]);
             if ($from = (int) post('copy_from')) {   // start with the same switches as another role
-                q("INSERT INTO role_permissions (role_id, perm, allowed) SELECT ?, perm, allowed FROM role_permissions WHERE role_id = ?", [$id, $from]);
+                $cols = 'perm, allowed' . (app_perms_ready() ? ', app_allowed' : '');
+                q("INSERT INTO role_permissions (role_id, $cols) SELECT ?, $cols FROM role_permissions WHERE role_id = ?", [$id, $from]);
             }
             flash('Role "' . e($name) . '" created — every privilege is allowed until you switch it off.');
             redirect('admin/settings/roles.php?role=' . $id);
@@ -98,6 +87,8 @@ $locked = LOCKED_PERMS[$sel['slug']] ?? [];
 $RC = route_ready();                                            // V061
 $forced = $RC ? array_flip(route_role_forced_denials($sel['slug'])) : [];   // off for a route collection role, cannot be switched on
 $denied += $forced;
+$APP = app_perms_ready();                                       // V067
+$appOff = role_app_off((int) $sel['id']);
 $members = all("SELECT name, username, active FROM users WHERE role = ? ORDER BY name", [$sel['slug']]);
 $modules = [];
 foreach ($perms as $p) $modules[$p['module']][] = $p;
@@ -188,6 +179,7 @@ $allowedN = $total - count($denied);
         <div class="btn-group btn-group-sm rp-filter" role="group">
           <button class="btn btn-outline-secondary active" data-show="all">All</button>
           <button class="btn btn-outline-secondary" data-show="off">Denied only</button>
+          <?php if ($APP): ?><button class="btn btn-outline-secondary" data-show="app">Off in the app</button><?php endif; ?>
         </div>
       </div>
     </div></div>
@@ -207,19 +199,22 @@ $allowedN = $total - count($denied);
         </header>
         <div class="rp-note"><i class="bi bi-info-circle"></i> The page is blocked, so these actions cannot be reached.</div>
         <ul>
-          <?php foreach ($list as $p): $isForced = isset($forced[$p['perm']]); $isLocked = in_array($p['perm'], $locked, true) || $isForced; $on = !isset($denied[$p['perm']]); ?>
+          <?php foreach ($list as $p): $isForced = isset($forced[$p['perm']]); $isLocked = in_array($p['perm'], $locked, true) || $isForced; $on = !isset($denied[$p['perm']]);
+                $hasApp = $APP && in_array($p['perm'], APP_PERMS, true); $appOn = $isLocked || !isset($appOff[$p['perm']]); ?>
           <li class="rp-row<?= $on ? '' : ' off' ?>" data-perm="<?= e($p['perm']) ?>" data-kind="<?= e($p['kind']) ?>" data-find="<?= e(mb_strtolower($p['label'] . ' ' . $p['description'] . ' ' . $m0['module_label'])) ?>">
             <span class="rp-kind <?= $p['kind'] ?>" title="<?= $p['kind'] === 'page' ? 'Opens a page' : 'An action on a page' ?>"><i class="bi <?= $p['kind'] === 'page' ? 'bi-window' : 'bi-lightning-charge' ?>"></i></span>
             <span class="flex-grow-1 min-w-0"><span class="rp-label"><?= e($p['label']) ?></span>
               <?php if ($p['description'] || $isLocked): ?><span class="rp-desc"><?= $isForced ? '<i class="bi bi-signpost-split"></i> Always off for a route collection role.' : ($isLocked ? '<i class="bi bi-lock-fill"></i> Always on for ' . e($sel['name']) . ' — so you cannot lock yourself out.' : e($p['description'])) ?></span><?php endif; ?></span>
             <span class="rp-state"><?= $on ? 'Allowed' : 'Denied' ?></span>
             <div class="form-check form-switch m-0"><input class="form-check-input rp-sw" type="checkbox" role="switch" <?= $on ? 'checked' : '' ?> <?= $isLocked ? 'disabled' : '' ?> aria-label="<?= e($p['label']) ?>"></div>
+            <?php if ($APP): ?><label class="rp-appsw<?= $hasApp ? '' : ' none' ?>" title="In the mobile app"><?php if ($hasApp): ?><input type="checkbox" class="rp-app" <?= $appOn ? 'checked' : '' ?> <?= $isLocked ? 'data-lock="1" disabled' : '' ?> aria-label="<?= e($p['label']) ?> — App"><span><i class="bi bi-phone"></i> App</span><?php endif; ?></label><?php endif; ?>
           </li>
           <?php endforeach; ?>
         </ul>
       </section>
       <?php endforeach; ?>
     </div>
+    <?php if ($APP): ?><div class="text-muted small mt-3"><i class="bi bi-phone"></i> The switch is for the website and the app. <strong>App</strong> off: not in the mobile app, still on the website.</div><?php endif; ?>
     <div class="text-muted small mt-3"><i class="bi bi-info-circle"></i> Changes save as you switch and apply to these users on their next click.
       New privileges added in future updates start <strong>allowed</strong>.</div>
   </div>
@@ -238,14 +233,15 @@ $allowedN = $total - count($denied);
       m.querySelector('.rp-master').indeterminate = on.length > 0 && on.length < rows.length;
       const pages = rows.filter(r => r.dataset.kind === 'page');
       m.classList.toggle('page-off', pages.length > 0 && pages.every(r => !r.querySelector('.rp-sw').checked));
-      rows.forEach(r => { const c = r.querySelector('.rp-sw').checked; r.classList.toggle('off', !c); r.querySelector('.rp-state').textContent = c ? 'Allowed' : 'Denied'; });
+      rows.forEach(r => { const c = r.querySelector('.rp-sw').checked; r.classList.toggle('off', !c); r.querySelector('.rp-state').textContent = c ? 'Allowed' : 'Denied';
+        const a = r.querySelector('.rp-app'); if (a) { a.disabled = !c || !!a.dataset.lock; r.classList.toggle('app-off', c && !a.checked); } });
     });
     applyFilter();
   };
   const ring = n => { const el = document.getElementById('rpRing'); el.style.setProperty('--p', Math.round(n / total * 100)); document.getElementById('rpRingTxt').innerHTML = n + '<small>/' + total + '</small>'; };
-  async function save(perms, allowed, revert) {
+  async function save(perms, allowed, revert, side = 'web') {
     const body = new FormData();
-    body.append('_csrf', CSRF); body.append('action', 'set'); body.append('role_id', roleId); body.append('allowed', allowed ? '1' : '0');
+    body.append('_csrf', CSRF); body.append('action', 'set'); body.append('role_id', roleId); body.append('allowed', allowed ? '1' : '0'); body.append('side', side);
     if (perms === '*') body.append('perm', '*'); else perms.forEach(p => body.append('perms[]', p));
     try {
       const res = await (await fetch(location.pathname, { method: 'POST', body, headers: { Accept: 'application/json' } })).json();
@@ -256,7 +252,10 @@ $allowedN = $total - count($denied);
   }
   grid.addEventListener('change', ev => {
     const t = ev.target;
-    if (t.classList.contains('rp-sw')) {
+    if (t.classList.contains('rp-app')) {
+      refresh();
+      save([t.closest('.rp-row').dataset.perm], t.checked, () => { t.checked = !t.checked; }, 'app');
+    } else if (t.classList.contains('rp-sw')) {
       const row = t.closest('.rp-row');
       refresh();
       save([row.dataset.perm], t.checked, () => { t.checked = !t.checked; });
@@ -282,7 +281,7 @@ $allowedN = $total - count($denied);
     grid.querySelectorAll('.rp-mod').forEach(m => {
       let any = false;
       m.querySelectorAll('.rp-row').forEach(r => {
-        const show = (!q || r.dataset.find.includes(q)) && (mode === 'all' || r.classList.contains('off'));
+        const show = (!q || r.dataset.find.includes(q)) && (mode === 'all' || r.classList.contains(mode === 'app' ? 'app-off' : 'off'));
         r.classList.toggle('d-none', !show); any = any || show;
       });
       m.classList.toggle('d-none', !any);
