@@ -1,6 +1,7 @@
 <?php
 /**
- * Plain-text email (registration codes, "your company links").
+ * Email (registration codes, welcome): plain text, or text + HTML (includes/mail_design.php).
+ * To stay out of Spam: send by SMTP from a real mailbox, with SPF, DKIM and DMARC records on the sender's domain.
  *   SMTP   when MAIL_SMTP_HOST is set in config/local.php: MAIL_SMTP_PORT (465 = SSL, 587 = STARTTLS), MAIL_SMTP_USER, MAIL_SMTP_PASS
  *   log    MAIL_LOG_FILE set (tests / a copy without email): the message is appended to that file instead
  *   mail() otherwise (Hostinger delivers it when MAIL_FROM is a mailbox of the domain)
@@ -8,31 +9,41 @@
  */
 require_once __DIR__ . '/../config/config.php';
 
-function send_mail(string $to, string $subject, string $text): bool
+/** $c: other MAIL_* values than this site's own (Settings → Configure, test email); $err: why it was not sent. */
+function send_mail(string $to, string $subject, string $text, string $html = '', ?array $c = null, string &$err = ''): bool
 {
+    if ($c === null) foreach (['MAIL_FROM', 'MAIL_FROM_NAME', 'MAIL_SMTP_HOST', 'MAIL_SMTP_PORT', 'MAIL_SMTP_USER', 'MAIL_SMTP_PASS'] as $k) if (defined($k)) $c[$k] = constant($k);
     if (!filter_var($to, FILTER_VALIDATE_EMAIL)) return false;
-    $from = defined('MAIL_FROM') ? MAIL_FROM : 'no-reply@' . preg_replace('/^www\./', '', (string) ($_SERVER['HTTP_HOST'] ?? 'localhost'));
-    $name = defined('MAIL_FROM_NAME') ? MAIL_FROM_NAME : APP_NAME;
+    $from = $c['MAIL_FROM'] ?? 'no-reply@' . preg_replace('/^www\./', '', (string) ($_SERVER['HTTP_HOST'] ?? 'localhost'));
+    $name = $c['MAIL_FROM_NAME'] ?? APP_NAME;
     $subj = '=?UTF-8?B?' . base64_encode($subject) . '?=';
     $head = ['From' => '=?UTF-8?B?' . base64_encode($name) . "?= <$from>", 'Reply-To' => $from, 'MIME-Version' => '1.0',
              'Content-Type' => 'text/plain; charset=UTF-8', 'Content-Transfer-Encoding' => '8bit'];
+    $body = $text;
+    if ($html !== '') {
+        $b = 'b' . bin2hex(random_bytes(12));
+        $part = fn(string $type, string $c) => "--$b\nContent-Type: $type; charset=UTF-8\nContent-Transfer-Encoding: base64\n\n" . chunk_split(base64_encode($c), 76, "\n") . "\n";
+        $body = $part('text/plain', $text) . $part('text/html', $html) . "--$b--\n";
+        $head['Content-Type'] = 'multipart/alternative; boundary="' . $b . '"';
+        unset($head['Content-Transfer-Encoding']);
+    }
     if (defined('MAIL_LOG_FILE') && MAIL_LOG_FILE !== '') {
         return @file_put_contents(MAIL_LOG_FILE, "To: $to\nSubject: $subject\n\n$text\n----\n", FILE_APPEND | LOCK_EX) !== false;
     }
-    if (defined('MAIL_SMTP_HOST') && MAIL_SMTP_HOST !== '') {
-        try { return smtp_send($from, $to, $subj, $head, $text); }
-        catch (Throwable $e) { error_log('send_mail: ' . $e->getMessage()); return false; }
+    if (($c['MAIL_SMTP_HOST'] ?? '') !== '') {
+        try { return smtp_send($from, $to, $subj, $head, $body, $c); }
+        catch (Throwable $e) { $err = $e->getMessage(); error_log('send_mail: ' . $err); return false; }
     }
     $h = '';
     foreach ($head as $k => $v) $h .= "$k: $v\r\n";
-    return @mail($to, $subj, $text, $h, '-f' . $from);
+    return @mail($to, $subj, $body, $h, '-f' . $from);
 }
 
 /** Minimal SMTP client: AUTH LOGIN over SSL (465) or STARTTLS (587). */
-function smtp_send(string $from, string $to, string $subj, array $head, string $text): bool
+function smtp_send(string $from, string $to, string $subj, array $head, string $text, array $c): bool
 {
-    $port = defined('MAIL_SMTP_PORT') ? (int) MAIL_SMTP_PORT : 465;
-    $fp = @stream_socket_client(($port === 465 ? 'ssl://' : 'tcp://') . MAIL_SMTP_HOST . ':' . $port, $errno, $err, 20);
+    $port = (int) ($c['MAIL_SMTP_PORT'] ?? 465);
+    $fp = @stream_socket_client(($port === 465 ? 'ssl://' : 'tcp://') . $c['MAIL_SMTP_HOST'] . ':' . $port, $errno, $err, 20);
     if (!$fp) throw new RuntimeException("SMTP connect: $err");
     stream_set_timeout($fp, 20);
     $read = function () use ($fp): string {
@@ -55,8 +66,8 @@ function smtp_send(string $from, string $to, string $subj, array $head, string $
         $cmd("EHLO $host", 250);
     }
     $cmd('AUTH LOGIN', 334);
-    $cmd(base64_encode(defined('MAIL_SMTP_USER') ? MAIL_SMTP_USER : $from), 334);
-    $cmd(base64_encode(defined('MAIL_SMTP_PASS') ? MAIL_SMTP_PASS : ''), 235);
+    $cmd(base64_encode($c['MAIL_SMTP_USER'] ?? $from), 334);
+    $cmd(base64_encode($c['MAIL_SMTP_PASS'] ?? ''), 235);
     $cmd("MAIL FROM:<$from>", 250);
     $cmd("RCPT TO:<$to>", 250);
     $cmd('DATA', 354);

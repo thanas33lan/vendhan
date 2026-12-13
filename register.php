@@ -80,6 +80,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($r['ok']) $msg = 'A new code is on its way.'; else $errors['otp'] = $r['error'];
             break;
     }
+} elseif (isset($_GET['t'])) {   // the button in the email: that registration's code page (the code comes after the #)
+    if ($w = signup_get((string) $_GET['t'])) { $_SESSION['signup'] = $w['token']; $_SESSION['signup_email'] = $w['email']; $step = 'code'; }
+    else $errors['_'] = 'This code was already used or is too old. If your shop is open, sign in. If not, fill in the form again.';
 }
 $v = fn(string $k, string $d = '') => htmlspecialchars((string) ($f[$k] ?? $d));
 $bad = fn(string $k) => isset($errors[$k]) ? ' bad' : '';
@@ -112,8 +115,15 @@ echo pub_header([], '<a class="btn line small" href="' . url('signin.php') . '">
   <?php if ($msg): ?><div class="note" role="status"><?= e($msg) ?></div><?php endif; ?>
   <form method="post"><?= $csrf ?><input type="hidden" name="do" value="verify">
     <label class="f"><span>6-digit code</span><input class="otp<?= $bad('otp') ?>" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required autofocus><?= $err('otp') ?: '<small class="hint">It works for ' . SIGNUP_CODE_MINUTES . ' minutes.</small>' ?></label>
+    <p class="copyrow" id="copyRow" hidden><button class="btn line small" type="button" id="copyBtn"><?= pub_ic('copy') ?> <span>Copy code</span></button><small class="hint">Signing up in the app? Copy the code and go back to the app.</small></p>
     <button class="btn grad" type="submit">Open my shop <?= pub_ic('arrow-right') ?></button>
   </form>
+  <script>(() => {   /* opened from the email: the code is after the # */
+    const c = (location.hash.match(/^#(\d{6})$/) || [])[1]; if (!c) return;
+    const i = document.querySelector('[name=otp]'), b = document.getElementById('copyBtn');
+    i.value = c; document.getElementById('copyRow').hidden = false; document.querySelector('main h1').textContent = 'Your code is filled in'; document.querySelector('main .sub').textContent = 'Press Open my shop to finish.'; history.replaceState(null, '', location.pathname);
+    b.onclick = async () => { try { await navigator.clipboard.writeText(i.value); } catch (e) { i.select(); document.execCommand('copy'); } b.querySelector('span').textContent = 'Copied'; };
+  })();</script>
   <form method="post" class="alt"><?= $csrf ?><input type="hidden" name="do" value="resend">
     No code? <button type="submit" class="link">Send a new code</button> or <a href="<?= url('register.php') ?>">change details</a></form>
 <?php else: ?>

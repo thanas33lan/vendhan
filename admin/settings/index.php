@@ -286,6 +286,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 $tabs = array_filter(SETTINGS_TABS, 'can');
 if (!route_ready()) unset($tabs['troute']);   // until migration V061
+if (licence_manager_allowed()) $tabs['tcfg'] = true;   // Configure: every site's config, SSH and FTP (owner on the licence server only)
 
 $s = fn($k, $d = '') => e(setting($k, $d));
 $cats = all("SELECT * FROM expense_categories ORDER BY name");
@@ -310,7 +311,7 @@ $roleId = array_column($roles, 'id', 'slug');
   <span class="btn btn-sm <?= $LS['status'] === 'demo' ? 'btn-primary' : 'btn-light' ?>"><i class="bi bi-key"></i> <?= $LS['edition'] === 'premium' ? 'Licence' : 'Upgrade' ?></span>
 </a>
 <?php endif; ?>
-<?php $first = array_key_first($tabs); $tabLbl = ['tc' => 'Company &amp; Invoice', 'tapp' => '<i class="bi bi-phone"></i> App', 'tm' => 'WhatsApp Messages', 'tcat' => 'Expense Categories', 'tl' => 'Language', 'tu' => 'Users &amp; Roles', 'troute' => '<i class="bi bi-signpost-split"></i> Route collection']; ?>
+<?php $first = array_key_first($tabs); $tabLbl = ['tc' => 'Company &amp; Invoice', 'tapp' => '<i class="bi bi-phone"></i> App', 'tm' => 'WhatsApp Messages', 'tcat' => 'Expense Categories', 'tl' => 'Language', 'tu' => 'Users &amp; Roles', 'troute' => '<i class="bi bi-signpost-split"></i> Route collection', 'tcfg' => '<i class="bi bi-sliders2"></i> Configure']; ?>
 <ul class="nav nav-tabs mb-3" role="tablist">
   <?php foreach ($tabs as $t => $_): ?>
   <li class="nav-item"><button class="nav-link<?= $t === $first ? ' active' : '' ?>" data-bs-toggle="tab" data-bs-target="#<?= $t ?>"><?= $tabLbl[$t] ?></button></li>
@@ -472,6 +473,7 @@ $roleId = array_column($roles, 'id', 'slug');
     </div></div>
   </div>
 <?php endif; ?>
+<?php if (isset($tabs['tcfg'])) require __DIR__ . '/configure_tab.php'; ?>
 <?php if (isset($tabs['troute'])): ?>
   <div class="tab-pane fade<?= $first === 'troute' ? ' show active' : '' ?>" id="troute">
     <form method="post" class="card" style="max-width:820px"><div class="card-body">

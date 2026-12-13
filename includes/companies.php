@@ -10,6 +10,7 @@
 require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/migrate.php';
 require_once __DIR__ . '/mailer.php';
+require_once __DIR__ . '/mail_design.php';
 require_once __DIR__ . '/licence.php';   // trial_days()
 require_once __DIR__ . '/captcha.php';
 
@@ -164,18 +165,24 @@ function signup_start(array $in): array
     insert('company_signups', ['token' => $token, 'email' => $f['email'], 'code' => $f['code'], 'data' => json_encode($data, JSON_UNESCAPED_UNICODE),
         'otp_hash' => password_hash($otp, PASSWORD_DEFAULT), 'sent_at' => date('Y-m-d H:i:s'),
         'expires_at' => date('Y-m-d H:i:s', time() + SIGNUP_CODE_MINUTES * 60), 'ip' => client_ip()]);
-    if (!signup_mail($f['email'], $f['owner_name'], $f['company_name'], $otp)) {
+    if (!signup_mail($f['email'], $f['owner_name'], $f['company_name'], $otp, $token)) {
         q("DELETE FROM company_signups WHERE token = ?", [$token]);
         return ['ok' => false, 'errors' => ['email' => 'The code could not be emailed. Check the address or try again later.']];
     }
     return ['ok' => true, 'token' => $token, 'email' => $f['email'], 'code' => $f['code']];
 }
 
-function signup_mail(string $email, string $owner, string $company, string $otp): bool
+/** The code. The button opens register.php with the code filled in and a Copy button (an email itself cannot copy);
+ *  the code is after the #, so it is in no server log. */
+function signup_mail(string $email, string $owner, string $company, string $otp, string $token): bool
 {
-    return send_mail($email, "$otp is your " . APP_NAME . ' code',
-        "Hello $owner,\n\nYour code to finish registering $company on " . APP_NAME . " is:\n\n    $otp\n\n"
-        . 'It works for ' . SIGNUP_CODE_MINUTES . " minutes. If you did not ask for it, ignore this email.\n\n— " . APP_NAME);
+    $app = APP_NAME; $mins = SIGNUP_CODE_MINUTES;
+    $link = mail_site('register?t=' . $token . '#' . $otp);
+    $why = "You get this email because someone entered this address to open a shop on $app. If it was not you, ignore it: no shop is opened without the code.";
+    return send_mail($email, "$otp is your $app verification code",
+        "Hello $owner,\n\nYour verification code to open $company on $app is:\n\n    $otp\n\nIt works for $mins minutes.\n\nOr open this page, where the code is filled in:\n$link\n\n$why\n\n$app is made by " . VENDOR_NAME . "\n" . VENDOR_URL,
+        mail_page('Open your shop', "Use it within $mins minutes to open $company.", mail_p("Hello $owner,") . mail_p("Enter this code to open $company on $app. It works for $mins minutes.")
+            . mail_code($otp) . mail_button($link, 'Copy or use this code') . mail_p('Never share this code. We will not ask you for it by phone or WhatsApp.'), $why));
 }
 
 /** A waiting registration by its token (not finished, not expired), or null. */
@@ -196,7 +203,7 @@ function signup_resend(string $token): array
     $otp = (string) random_int(100000, 999999);
     q("UPDATE company_signups SET otp_hash = ?, tries = 0, sent_at = NOW(), expires_at = ? WHERE id = ?",
         [password_hash($otp, PASSWORD_DEFAULT), date('Y-m-d H:i:s', time() + SIGNUP_CODE_MINUTES * 60), $s['id']]);
-    return signup_mail($s['email'], $d['owner_name'], $d['company_name'], $otp) ? ['ok' => true] : ['ok' => false, 'error' => 'The code could not be emailed. Try again later.'];
+    return signup_mail($s['email'], $d['owner_name'], $d['company_name'], $otp, $token) ? ['ok' => true] : ['ok' => false, 'error' => 'The code could not be emailed. Try again later.'];
 }
 
 /**
@@ -225,11 +232,16 @@ function signup_verify(string $token, string $otp): array
         q("UPDATE company_signups SET done_at = NULL WHERE id = ?", [$s['id']]);
         return ['ok' => false, 'error' => 'Setting up your company failed. Please try again in a minute. (' . $e->getMessage() . ')'];
     }
-    send_mail($d['email'], 'Welcome to ' . APP_NAME . ' — ' . $d['company_name'],
-        "Hello {$d['owner_name']},\n\n{$d['company_name']} is ready. Your free trial runs for " . trial_days() . " days.\n\n"
-        . "Website:  " . company_url($d['code'], 'admin/login') . "\nUsername: {$d['username']}\n\n"
-        . "Mobile app: sign in with\n  Shop website: " . preg_replace('#^https?://#', '', rtrim(company_url($d['code']), '/')) . "\n  Username: {$d['username']}\n\n"
-        . "Keep this email — it has your company's address.\n\n— " . APP_NAME);
+    $app = APP_NAME; $days = trial_days();
+    $login = company_url($d['code'], 'admin/login');
+    $addr = preg_replace('#^https?://#', '', rtrim(company_url($d['code']), '/'));
+    $why = "You get this email because you opened {$d['company_name']} on $app. Keep it: it has your shop address.";
+    send_mail($d['email'], "{$d['company_name']} is ready on $app",
+        "Hello {$d['owner_name']},\n\n{$d['company_name']} is ready. Your free trial runs for $days days.\n\nSign in: $login\nShop address: $addr\nUsername: {$d['username']}\n\n"
+        . "In the Android app, sign in with your email and password.\n\n$why\n\n$app is made by " . VENDOR_NAME . "\n" . VENDOR_URL,
+        mail_page("{$d['company_name']} is ready", "Your shop address and username are inside. Free for $days days.", mail_p("Hello {$d['owner_name']},") . mail_p("Your shop is open, and your free trial runs for $days days with every feature.")
+            . mail_facts(['Shop address' => $addr, 'Username' => $d['username'], 'Email' => $d['email']]) . mail_button($login, 'Sign in to my shop')
+            . mail_p('In the Android app, sign in with the same email and password.'), $why));
     return ['ok' => true, 'company' => $d['code'], 'name' => $d['company_name'], 'username' => $d['username'],
             'url' => company_url($d['code'], 'admin/login'), 'app_site' => preg_replace('#^https?://#', '', rtrim(company_url($d['code']), '/'))];
 }

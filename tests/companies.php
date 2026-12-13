@@ -126,7 +126,7 @@ test('register Acme: code emailed, wrong code refused, right code makes the comp
     eq($good['app_site'], 'billora.example.com' . BASE_URL . 'acme');
     ok(!signup_verify($r['token'], last_otp())['ok'], 'second use refused');
     eq(company_code_problem('acme'), 'This code is taken. Choose another.');
-    ok(str_contains((string) file_get_contents(MAIL_LOG_FILE), 'Welcome to'), 'welcome email');
+    ok(str_contains((string) file_get_contents(MAIL_LOG_FILE), 'is ready on Billora'), 'welcome email');
 });
 test('Acme has every table, its owner login, settings and a 14-day trial', function () {
     $n = (int) scalar("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name LIKE 'c\\_acme\\_%'");
