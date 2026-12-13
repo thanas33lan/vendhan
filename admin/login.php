@@ -3,6 +3,7 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/captcha.php';
 require_once __DIR__ . '/../includes/seo.php';
+require_once __DIR__ . '/../includes/signin_notice.php';
 require_once __DIR__ . '/../includes/site.php';   // the login page wears the website's theme (Admin → Website → Theme)
 lang_start();
 
@@ -17,7 +18,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $capErr = 'The letters did not match. Type the new picture.';
         $error = 'Type the letters in the picture.';
     } elseif (login_attempt(trim(post('username')), post('password'))) {
-        require_once APP_ROOT . '/includes/signin_notice.php';
         signin_note_web(current_user());
         redirect(home_path());
     } else {
@@ -73,6 +73,7 @@ echo seo_head(['title' => 'Sign in · ' . company_name(), 'path' => 'admin/login
     </div>
     <?= captcha_html($capErr, 'inp') ?>
     <button type="submit" class="btn btn-p" id="goBtn"><i class="bi bi-arrow-repeat spin-i"></i>Sign in <i class="bi bi-arrow-right go-i"></i></button>
+    <?php if (signin_mail_ready(['email' => 'a@example.com'])): ?><p class="auth-alt"><a href="<?= url('admin/forgot.php') ?>">Forgot password?</a></p><?php endif; ?>
     <div class="auth-foot"><i class="bi bi-lock-fill"></i> Staff only &middot; ask the owner for a login</div>
     <?php if ($apk = app_apk_url()): ?>
     <a class="app-get" href="<?= e($apk) ?>" download>

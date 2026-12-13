@@ -2236,3 +2236,23 @@ Cost ₹{x1} is equal to your selling price ₹{x2} (both with GST)	வாங்
 {x1} each after the discount, with GST	ஒன்றுக்கு {x1} (தள்ளுபடிக்குப் பின், GST உடன்)
 Type any one — the other two are worked out. Bill without GST (estimate)? Choose GST 0%.	ஏதாவது ஒன்றைத் தட்டச்சு செய்யுங்கள் — மற்ற இரண்டும் கணக்கிடப்படும். GST இல்லாத பில்லா (எஸ்டிமேட்)? GST 0% தேர்வு செய்யுங்கள்.
 {x1} with GST	{x1} (GST உடன்)
+
+# ---- forgot password (admin/forgot.php)
+Forgot password?	கடவுச்சொல் மறந்துவிட்டதா?
+Forgot password	கடவுச்சொல் மறந்துவிட்டது
+We send an OTP to the email of your login. Then you choose a new password.	உங்கள் உள்நுழைவின் மின்னஞ்சலுக்கு OTP அனுப்புவோம். பிறகு புதிய கடவுச்சொல்லைத் தேர்ந்தெடுக்கலாம்.
+Send OTP	OTP அனுப்பு
+Send a new OTP	புதிய OTP அனுப்பு
+Back to sign in	உள்நுழைவுக்குத் திரும்பு
+Enter the OTP	OTP-ஐ உள்ளிடவும்
+Change password	கடவுச்சொல்லை மாற்று
+Password changed	கடவுச்சொல் மாற்றப்பட்டது
+You are signed out on every phone and computer. Sign in with your new password.	எல்லா ஃபோன்களிலும் கணினிகளிலும் வெளியேற்றப்பட்டீர்கள். புதிய கடவுச்சொல்லுடன் உள்நுழையவும்.
+This OTP is wrong, used or too old. Check it, or ask for a new one.	இந்த OTP தவறானது, பயன்படுத்தப்பட்டது அல்லது காலாவதியானது. சரிபார்க்கவும், அல்லது புதியதைக் கேட்கவும்.
+Please wait a minute before asking for a new OTP.	புதிய OTP கேட்பதற்கு முன் ஒரு நிமிடம் காத்திருக்கவும்.
+A new OTP is on its way. Use the newest one.	புதிய OTP வந்துகொண்டிருக்கிறது. கடைசியாக வந்ததைப் பயன்படுத்தவும்.
+No email? Look in Spam, or ask your shop admin for a new password.	மின்னஞ்சல் வரவில்லையா? Spam-இல் பாருங்கள், அல்லது கடை நிர்வாகியிடம் புதிய கடவுச்சொல் கேளுங்கள்.
+If this login has an email address, a 6-digit OTP is on its way to it. It works for {m} minutes.	இந்த உள்நுழைவுக்கு மின்னஞ்சல் இருந்தால், 6 இலக்க OTP அதற்கு அனுப்பப்படுகிறது. இது {m} நிமிடங்கள் செல்லும்.
+Password changed. Sign in with the new one.	கடவுச்சொல் மாற்றப்பட்டது. புதியதுடன் உள்நுழையவும்.
+Type your shop website first	முதலில் உங்கள் கடை இணைய முகவரியை உள்ளிடவும்
+This shop cannot send emails. Ask your shop admin for a new password.	இந்தக் கடையால் மின்னஞ்சல் அனுப்ப முடியாது. கடை நிர்வாகியிடம் புதிய கடவுச்சொல் கேளுங்கள்.

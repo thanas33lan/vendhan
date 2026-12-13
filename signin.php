@@ -56,6 +56,7 @@ echo pub_header([], '<a class="btn line small" href="' . url('register.php') . '
     <button class="btn grad" type="submit">Sign in <?= pub_ic('arrow-right') ?></button>
   </form>
   <?php if (!$here): ?><script>document.querySelector('.captnew').click(); setTimeout(() => document.querySelector('[name=password]').focus(), 1200);</script><?php endif; ?>
+  <form class="alt" method="post" action="<?= e($shop['base']) ?>admin/forgot.php"><input type="hidden" name="username" value="<?= e($email) ?>"><button type="submit" class="link">Forgot password?</button></form>
   <p class="alt">Not your shop? <a href="<?= url('signin.php') ?>">Use another email</a></p>
 <?php elseif ($pick): ?>
   <h1>Choose your shop</h1>
@@ -88,7 +89,7 @@ echo pub_header([], '<a class="btn line small" href="' . url('register.php') . '
     <li><b>Type your password</b><span>Add the letters from the picture, and you are in.</span></li>
   </ol>
   <h3>Forgot your password?</h3>
-  <p>Ask your shop admin to set a new one in Settings, then Users. If you are the only admin, <a href="<?= e(support_whatsapp('Hello CodeWeMedia, I forgot my Billora password.')) ?>" target="_blank" rel="noopener">message us on WhatsApp</a>.</p>
+  <p>Enter your email, then press Forgot password. We email you an OTP and you choose a new one. No email on your login? Ask your shop admin to set a new one in Settings, then Users. If you are the only admin, <a href="<?= e(support_whatsapp('Hello CodeWeMedia, I forgot my Billora password.')) ?>" target="_blank" rel="noopener">message us on WhatsApp</a>.</p>
   <h3>No email on your login?</h3>
   <p>Use your shop address and the username your shop gave you.</p>
 </div></aside>

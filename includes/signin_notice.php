@@ -74,11 +74,17 @@ function signin_mail_later(array $u, string $device): void
 {
     if (!signin_mail_ready($u)) return;
     $when = date('d M Y, h:i A');
-    register_shutdown_function(function () use ($u, $device, $when) {
+    mail_after_answer(fn() => signin_mail($u['email'], $u['name'], company_name(), $when, $device));
+}
+
+/** Sends after the person already has the page or the app's answer (a mail server can take seconds). */
+function mail_after_answer(callable $send): void
+{
+    register_shutdown_function(function () use ($send) {
         if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
         while (ob_get_level()) ob_end_flush();
         foreach (['fastcgi_finish_request', 'litespeed_finish_request'] as $f) if (function_exists($f)) { $f(); break; }
-        try { signin_mail($u['email'], $u['name'], company_name(), $when, $device); } catch (Throwable $e) { error_log('signin_mail: ' . $e->getMessage()); }
+        try { $send(); } catch (Throwable $e) { error_log('mail_after_answer: ' . $e->getMessage()); }
     });
 }
 
@@ -86,7 +92,7 @@ function signin_mail(string $email, string $name, string $company, string $when,
 {
     $app = APP_NAME;
     $why = "You get this email because this address belongs to a login of $company on $app.";
-    $steps = ['Change the password' => "The shop's admin does it in Settings → Users & Roles. Choose one you use nowhere else.", 'Tell us' => 'Write to ' . VENDOR_EMAIL . ' or call ' . VENDOR_PHONE . '.'];
+    $steps = ['Change the password' => 'Press "Forgot password?" on the sign-in page. Choose one you use nowhere else.', 'Tell us' => 'Write to ' . VENDOR_EMAIL . ' or call ' . VENDOR_PHONE . '.'];
     $intro = "Your login was used to sign in to $company on a phone or computer we have not seen before.";
     return send_mail($email, "New sign-in to $company",
         "Hello $name,\n\n$intro\n\nTime: $when\nDevice: $device\n\nIf it was you, there is nothing to do.\n\n" . mail_steps_text('If it was not you', $steps) . "\n" . mail_foot_text($why),

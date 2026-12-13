@@ -184,7 +184,7 @@ function signup_mail(string $email, string $owner, string $company, string $otp)
     return send_mail($email, "$otp is your OTP verification code for $app",
         "Hello $owner,\n\n{$line[0]}$otp{$line[1]}\n\nOTP:\n\n    $otp\n\n$never\n\n" . mail_foot_text($why),
         mail_page('OTP verification', "{$line[0]}$otp{$line[1]}", mail_p("Hello $owner,") . mail_p($line[0], $otp, $line[1])
-            . mail_code($otp) . mail_button(mail_site('copy') . '#' . $otp, 'Copy code') . mail_p($never), $why));
+            . mail_code($otp) . mail_button(mail_copy_url($otp), 'Copy code') . mail_p($never), $why));
 }
 
 /** After the code: the shop address, the username and how to start. */

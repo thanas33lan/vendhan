@@ -6,6 +6,9 @@
  */
 const MAIL_FONT = "font-family:'DM Sans',Arial,Helvetica,sans-serif;";
 
+/** copy.php of Billora's public site: only the code (after the #, so it is in no server log) and a Copy button. */
+function mail_copy_url(string $code): string { return rtrim((string) LOGIN_DIRECTORY_URL, '/') . '/copy#' . $code; }
+
 /** A page of this copy. */
 function mail_site(string $path = ''): string { return rtrim(company_url(''), '/') . '/' . $path; }
 
@@ -19,7 +22,7 @@ function mail_p(string $text, string $bold = '', string $after = ''): string
 function mail_code(string $code): string
 {
     return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 22px"><tr><td align="center" bgcolor="#e8f4fd" style="background:#e8f4fd;border-radius:8px;padding:22px 12px">'
-        . '<p style="margin:0 0 6px;' . MAIL_FONT . 'font-size:14px;line-height:1.4;font-weight:bold;color:#3c5269">Your OTP verification code</p>'
+        . '<p style="margin:0 0 6px;' . MAIL_FONT . 'font-size:14px;line-height:1.4;font-weight:bold;color:#3c5269">Your OTP</p>'
         . '<p style="margin:0;font-family:\'Space Grotesk\',Arial,Helvetica,sans-serif;font-size:42px;line-height:1.2;font-weight:bold;letter-spacing:8px;color:#001f43">' . e($code) . '</p></td></tr></table>';
 }
 

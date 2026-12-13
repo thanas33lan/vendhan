@@ -340,7 +340,7 @@ input.otpin { font-size: 26px; letter-spacing: .35em; text-align: center; }
 .capimg { border-radius: 10px; border: 1px solid var(--line, #e3e7ef); background: #f4f7fe; width: 190px; max-width: calc(100% - 52px); height: auto; }
 .capnew { border: 1px solid var(--line, #e3e7ef); background: transparent; color: var(--brand); border-radius: 10px; width: 44px; height: 44px; display: grid; place-items: center; }
 .capin { letter-spacing: .25em; text-transform: uppercase; }
-.capbox[hidden] { display: none !important; }
+#forgot[hidden], .capbox[hidden] { display: none !important; }
 
 /* customer's shop: photo + location (customer form, customer screen) */
 .shoppic img { display: block; width: 100%; max-height: 220px; object-fit: cover; border-radius: 12px; border: 1px solid var(--line); margin-bottom: 8px; }

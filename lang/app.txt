@@ -277,6 +277,7 @@ Change
 Change collection
 Change details
 Change logo
+Change password
 Change PIN
 Change price
 Change printer
@@ -521,6 +522,7 @@ Enter the amount.
 Enter the cash counted
 Enter the code we emailed you
 Enter the customer's name.
+Enter the OTP
 Enter the product name.
 Enter the quantity and rate
 Enter the rate of
@@ -578,6 +580,8 @@ For
 For a supplier, say "supplier", the name, and "balance".
 For how many months
 For more than one product, join them with "and".
+Forgot password
+Forgot password?
 Forgot PIN? Sign in again
 Free (no charge)
 Free trial
@@ -641,6 +645,7 @@ I have activated · try again
 I have read and agree to the
 I understood:
 ID
+If this login has an email address, a 6-digit OTP is on its way to it. It works for {x1} minutes.
 IGST
 Illustrated
 image/*
@@ -840,6 +845,7 @@ No customer bills in this period
 No customer found
 No customers found
 No due
+No email? Look in Spam, or ask your shop admin for a new password.
 No entries in this period
 No expenses in this period
 No GST · estimate / cash sale
@@ -1016,6 +1022,7 @@ Orders made
 Other
 Other charges
 Other state · IGST
+OTP
 Out
 Out of stock
 out of stock
@@ -1046,6 +1053,7 @@ Part paid
 Part received
 Password
 Password changed.
+Password changed. Sign in with the new one.
 Pay
 Pay by UPI:
 Pay EMI
@@ -1311,8 +1319,10 @@ Selling price (with GST)
 Send
 Send a message
 Send a new code
+Send a new OTP
 Send delete request
 Send in which language?
+Send OTP
 Send PDF
 Send PDF with rates
 Send them from the website
@@ -1550,6 +1560,7 @@ This is how fast I will talk.
 This is not a valid licence key — check it for a typo. A key starts with VPRO-, VENT- or VPRM- (copy and paste it if you can).
 This month
 This one cannot be changed for this role.
+This OTP is wrong, used or too old. Check it, or ask for a new one.
 This phone cannot tell the location — type the latitude and longitude.
 This phone cannot tell the location.
 This phone has no Bluetooth
@@ -1557,6 +1568,7 @@ This phone, the shop, customers
 This photo could not be read
 This photo could not be read. Try another one.
 This product has no barcode from the maker.
+This shop cannot send emails. Ask your shop admin for a new password.
 This shop's software needs an update before the app can sign in (database update V040).
 This supplier's bill {x1} is already entered.
 This visit is checked out.
@@ -1595,6 +1607,7 @@ Today's reminders
 Today's sales
 today's sales
 Too far from the shop
+Too many tries. Try again in
 Too many wrong passwords. Try again in
 Too many wrong PINs — sign in with your password
 Top collection · customers
@@ -1625,6 +1638,8 @@ Type or tap one below
 Type the category name.
 Type the letters in the picture
 Type the letters in the picture.
+Type your email or username first.
+Type your shop website first
 uiLang:
 unfinished bills on this phone
 Unit
@@ -1664,6 +1679,7 @@ Use photo
 use strict
 Username
 Username (to sign in)
+Username or email
 Username:
 Users
 Verified
@@ -1699,6 +1715,7 @@ We owe most
 We owe {x1} (all bills)
 We owe · closing
 We paid them
+We send an OTP to the email of your login. Then you choose a new password.
 We sent a 6-digit code to
 Website
 Website admin login

@@ -59,6 +59,8 @@ html[data-theme="dark"] .auth-err { color: #fca5a5; }
 .auth-card .btn .spin-i { display: none; animation: spin 1s linear infinite; }
 .auth-card .btn.busy .spin-i { display: inline-block; }
 .auth-card .btn.busy .go-i { display: none; }
+.auth-alt { margin: 16px 0 0; text-align: center; font-size: .92rem; } .auth-alt a, .auth-alt button { color: var(--p); font: inherit; font-weight: 600; background: none; border: 0; padding: 6px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.auth-ok { display: flex; gap: .6rem; padding: .8rem 1rem; margin-bottom: 20px; border-radius: 12px; background: rgba(22, 163, 74, .1); border: 1px solid rgba(22, 163, 74, .35); font-size: .92rem; line-height: 1.5; }
 .auth-foot { margin-top: 22px; text-align: center; font-size: .8rem; color: var(--faint); display: flex; align-items: center; justify-content: center; gap: .4rem; }
 
 /* ---------------------------------------------------------------- right: brand showcase */

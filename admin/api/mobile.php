@@ -540,6 +540,29 @@ try {
         out(['token' => $tok] + session_info($u));
     }
 
+    // ------------------------------------------------------------------------- forgot password (app 1.53): the OTP, then the new password
+    if ($a === 'forgot' || $a === 'forgot_reset') {
+        if (!mobile_ready()) fail('This shop\'s software needs an update before the app can sign in (database update V040).', 503);
+        licence_json_block();
+        require_once APP_ROOT . '/includes/password_reset.php';
+        if (!pw_reset_offered()) fail('This shop cannot send emails. Ask your shop admin for a new password.');
+        $login = trim((string) in('username'));
+        if ($login === '') fail('Type your email or username first.');
+        $ip = substr((string) ($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45);
+        if ($a === 'forgot') {
+            require_once APP_ROOT . '/includes/captcha.php';
+            if (!captcha_check((string) in('captcha_token'), (string) in('captcha'))) out(['error' => 'The letters did not match. Type the new picture.', 'captcha' => true], 400);
+            mail_after_answer(fn() => pw_reset_send($login));   // the same answer whether the login exists or not
+            out(['ok' => true, 'minutes' => PW_OTP_MINUTES]);
+        }
+        q("DELETE FROM mobile_login_fails WHERE at < NOW() - INTERVAL 1 DAY");
+        if ((int) scalar("SELECT COUNT(*) FROM mobile_login_fails WHERE ip = ? AND at > NOW() - INTERVAL " . MOBILE_FAILS_MINUTES . " MINUTE", [$ip]) >= MOBILE_FAILS_MAX) fail('Too many tries. Try again in ' . MOBILE_FAILS_MINUTES . ' minutes.', 429);
+        try { $done = pw_reset_finish($login, (string) in('otp'), (string) in('password')); }
+        catch (InvalidArgumentException $e) { fail($e->getMessage()); }
+        if (!$done) { insert('mobile_login_fails', ['ip' => $ip]); fail('This OTP is wrong, used or too old. Check it, or ask for a new one.'); }
+        out(['ok' => true]);
+    }
+
     // ------------------------------------------------------------------------- signed PDF (opened in the phone's browser)
     if ($a === 'pdf') {
         $tid = (int) get('tid'); $exp = (int) get('exp'); $what = (string) get('w'); $id = (int) get('id');

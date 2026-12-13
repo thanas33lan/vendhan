@@ -32,6 +32,10 @@ function current_user(bool $reset = false): ?array
         unset($_SESSION['uid']);
         return null;
     }
+    if (!defined('MOBILE_API') && (int) ($_SESSION['at'] ?? 0) < (int) setting('pw_reset_at_' . (int) $_SESSION['uid'], 0)) {   // the password was reset by OTP after this sign-in
+        unset($_SESSION['uid']);
+        return null;
+    }
     if ($u === null) {
         $u = one("SELECT * FROM users WHERE id = ? AND active = 1", [$_SESSION['uid']]);
     }
@@ -195,6 +199,7 @@ function login_attempt(string $username, string $password): bool
         session_regenerate_id(true);
         $_SESSION['uid'] = $u['id'];
         $_SESSION['db'] = session_db_key();
+        $_SESSION['at'] = time();
         return true;
     }
     return false;

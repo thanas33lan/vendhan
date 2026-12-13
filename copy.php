@@ -1,6 +1,6 @@
 <?php
 /**
- * "Copy code" of the OTP email: the code (after the # of the address, so it never reaches the server) and one button.
+ * "Copy code" of the OTP emails: the code (after the # of the address, so it never reaches the server) and one button.
  * Nothing else here — no sign-up or sign-in.
  */
 define('LICENCE_NO_GUARD', true);
@@ -17,14 +17,14 @@ header('Referrer-Policy: no-referrer');
   <h1 id="t">Your OTP</h1>
   <div class="bigotp" id="c"></div>
   <button class="btn grad" type="button" id="b">Copy code</button>
-  <p id="m" role="status">Then go back to the sign-up page or the app and paste it.</p>
+  <p id="m" role="status">Then go back to the page or app that asked for it and paste it.</p>
 </main>
 <script>
 (() => {
   const $ = id => document.getElementById(id), code = (location.hash.match(/^#(\d{6})$/) || [])[1];
   if (!code) { $('t').textContent = 'No code here'; $('c').remove(); $('b').remove(); $('m').textContent = 'Press the Copy code button in the email again, or type the code from the email.'; return; }
   $('c').textContent = code;
-  const done = () => { $('b').textContent = 'Copied'; $('m').textContent = 'Copied. Go back to the sign-up page or the app and paste it.'; };
+  const done = () => { $('b').textContent = 'Copied'; $('m').textContent = 'Copied. Go back to the page or app that asked for it and paste it.'; };
   const old = () => { const i = document.createElement('input'); i.value = code; document.body.append(i); i.select(); const ok = document.execCommand('copy'); i.remove(); return ok; };
   $('b').onclick = async () => {   // the old way first: it works at once in every browser
     if (old()) return done();

@@ -138,6 +138,31 @@ test('device names', function () {
     eq(signin_mail_ready(['email' => '']), false);
 });
 
+test('forgot password: OTP once, 5 tries, one a minute, app signed out', function () use ($made) {
+    require_once __DIR__ . '/../includes/password_reset.php'; global $mailLog;
+    tenant_use($made[0]);
+    $u = one("SELECT * FROM users WHERE email IS NOT NULL LIMIT 1"); $uid = (int) $u['id'];
+    $mails = fn() => substr_count((string) file_get_contents($mailLog), 'OTP to reset');
+    $back = fn() => save_setting('pw_reset_' . $uid, json_encode(['sent' => []] + (json_decode((string) scalar("SELECT v FROM settings WHERE k = ?", ['pw_reset_' . $uid]), true) ?: [])));
+    $n = $mails(); pw_reset_send('nobody@example.com'); eq($mails(), $n);
+    insert('mobile_tokens', ['user_id' => $uid, 'token_hash' => str_repeat('a', 64)]);
+    pw_reset_send($u['email']); ok($mails() > $n, 'mail sent'); $n = $mails(); $otp = last_otp();
+    pw_reset_send($u['email']); eq($mails(), $n, 'one a minute');
+    ok(!str_contains((string) scalar("SELECT v FROM settings WHERE k = ?", ['pw_reset_' . $uid]), $otp), 'not stored in clear');
+    eq(pw_reset_finish('nobody@example.com', $otp, 'newpass1'), false);
+    for ($i = 0; $i < 5; $i++) eq(pw_reset_finish($u['email'], '000000', 'newpass1'), false);
+    eq(pw_reset_finish($u['email'], $otp, 'newpass1'), false, 'locked after 5 tries');
+    $back(); pw_reset_send($u['username']); $otp = last_otp();
+    try { pw_reset_finish($u['email'], $otp, 'abc'); ok(false, 'short password'); } catch (InvalidArgumentException $e) {}
+    eq(pw_reset_finish($u['email'], $otp, 'newpass1'), true);
+    ok(password_verify('newpass1', scalar("SELECT password_hash FROM users WHERE id = ?", [$uid])), 'new password');
+    eq((int) scalar("SELECT COUNT(*) FROM mobile_tokens WHERE user_id = ?", [$uid]), 0);
+    eq(pw_reset_finish($u['email'], $otp, 'newpass2'), false, 'used once');
+    $back(); pw_reset_send($u['email']); $otp = last_otp(); $s = json_decode((string) scalar("SELECT v FROM settings WHERE k = ?", ['pw_reset_' . $uid]), true); $s['exp'] = time() - 1; save_setting('pw_reset_' . $uid, json_encode($s));
+    eq(pw_reset_finish($u['email'], $otp, 'newpass2'), false, 'too old');
+    $n = $mails(); save_setting('pw_reset_' . $uid, json_encode(['sent' => array_fill(0, 5, time() - 300)])); pw_reset_send($u['email']); eq($mails(), $n, '5 an hour');
+});
+
 $root->exec('DROP DATABASE IF EXISTS vendhan_test_le');
 @unlink($mailLog);
 foreach ($made as $c) foreach (['assets/uploads/c/' . $c, 'bills/c/' . $c] as $dir) @rmdir(APP_ROOT . '/' . $dir);

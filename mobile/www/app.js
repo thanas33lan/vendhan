@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.52.0';
+const APP_VERSION = '1.53.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -929,16 +929,18 @@ routes.login = (how) => {
       </div>
       <button class="btn" type="submit">Next</button>
     </form>
-    <button class="btn light" id="bysite" style="margin-top:4px">${ic('shop')}Sign in with shop address and username</button>
+    <button class="btn light" style="margin-top:8px" id="forgot" hidden>Forgot password?</button>
+    <button class="btn light" id="bysite" style="margin-top:8px">${ic('shop')}Sign in with shop address and username</button>
     ${regLinkHtml()}
     ${creditHtml()}<p class="small muted" style="text-align:center;margin:0">Version ${APP_VERSION}</p></div>`;
   wirePills();
   const f = $('#ef'), step2 = $('#step2'), btn = $('button[type=submit]', f);
   const cap = capWire(f);
   let base = '';
-  const reset = () => { base = ''; step2.hidden = true; f.password.required = false; btn.textContent = 'Next'; cap.load(''); };
+  const reset = () => { base = ''; step2.hidden = true; $('#forgot').hidden = true; f.password.required = false; btn.textContent = 'Next'; cap.load(''); };
   f.email.oninput = () => { if (base) reset(); };
   $('#chg').onclick = () => { reset(); f.email.focus(); };
+  $('#forgot').onclick = () => forgotPassword(base, $('#shopName').textContent, f.email.value.trim().toLowerCase());
   $('#bysite').onclick = () => { store.set('loginHow', 'site'); loginSite(); };
   f.onsubmit = async e => {
     e.preventDefault();
@@ -958,7 +960,7 @@ routes.login = (how) => {
       if (!d.ok || !d.shops || !d.shops.length) return err(d.error || 'No shop signs in with this email.');
       base = d.shops[0].base;
       $('#shopName').textContent = d.shops[0].name;
-      step2.hidden = false; f.password.required = true; btn.textContent = 'Sign in';
+      step2.hidden = false; $('#forgot').hidden = false; f.password.required = true; btn.textContent = 'Sign in';
       store.set('lastEmail', email);
       await cap.load(base);
       f.password.focus();
@@ -992,7 +994,8 @@ function loginSite() {
       ${capHtml()}
       <button class="btn" type="submit">Sign in</button>
     </form>
-    <button class="btn light" id="byemail" style="margin-top:4px">${ic('mail')}Sign in with email</button>
+    <button class="btn light" style="margin-top:8px" id="forgot">Forgot password?</button>
+    <button class="btn light" id="byemail" style="margin-top:8px">${ic('mail')}Sign in with email</button>
     ${regLinkHtml()}
     <p class="small muted" style="text-align:center;margin:8px 0 14px">Registered with us? Your shop website is <b>${esc(REG_BASE.replace(/^https:\/\//, '').replace(/\/$/, ''))}/yourcode</b></p>
     ${creditHtml()}<p class="small muted" style="text-align:center;margin:0">Version ${APP_VERSION}</p></div>`;
@@ -1004,6 +1007,10 @@ function loginSite() {
   const siteBase = () => { const v = f.site.value.trim(); return /\.[a-z]{2,}/i.test(v) ? normaliseBase(v) : ''; };
   f.site.oninput = () => { clearTimeout(ct); ct = setTimeout(() => { if (siteBase() !== cap.base()) cap.load(siteBase()); }, 700); };
   cap.load(siteBase());
+  $('#forgot').onclick = () => {
+    if (!siteBase()) { toast('Type your shop website first'); return f.site.focus(); }
+    forgotPassword(siteBase(), f.site.value.trim(), f.username.value.trim());
+  };
   if (last) f.password.focus();
   f.onsubmit = async e => {
     e.preventDefault();
@@ -1021,6 +1028,59 @@ function loginSite() {
     }
   };
 };
+
+/** Forgot password (app 1.53): 1. username or email + picture → an OTP by email, 2. the OTP + a new password. The shop's own server does both. */
+function forgotPassword(base, shopName, login) {
+  const step1 = () => {
+    app.innerHTML = `<div class="login">
+      <div class="brandmark"><img src="img/logo.png" alt=""><b>${APP_NAME}</b></div>
+      <h1>Forgot password</h1><p class="lead">We send an OTP to the email of your login. Then you choose a new password.</p>
+      <form id="ff">
+        <div class="card" style="padding:10px 12px;margin:0 0 12px"><div class="small muted">Shop</div><b id="fshop"></b></div>
+        <label class="field"><span>Username or email</span><input name="username" autocapitalize="off" autocorrect="off" autocomplete="username" required></label>
+        ${capHtml()}
+        <button class="btn" type="submit">Send OTP</button>
+      </form>
+      <button class="btn light" style="margin-top:8px" id="back">Back to sign in</button></div>`;
+    $('#fshop').textContent = shopName;
+    $('#back').onclick = () => routes.login();
+    const f = $('#ff'), cap = capWire(f);
+    f.username.value = login;
+    cap.load(base);
+    f.onsubmit = async e => {
+      e.preventDefault(); $('.err', f)?.remove();
+      login = f.username.value.trim();
+      const btn = $('button[type=submit]', f); busy(btn, true, 'Sending…');
+      try { const r = await call(base, 'forgot', { username: login, ...cap.fields() }); step2(r.minutes); }
+      catch (x) { f.insertAdjacentHTML('afterbegin', `<div class="err">${esc(x.message)}</div>`); busy(btn, false); cap.load(); }
+    };
+  };
+  const step2 = minutes => {
+    app.innerHTML = `<div class="login">
+      <div class="brandmark"><img src="img/logo.png" alt=""><b>${APP_NAME}</b></div>
+      <h1>Enter the OTP</h1><p class="lead">If this login has an email address, a 6-digit OTP is on its way to it. It works for ${minutes} minutes.</p>
+      <form id="ff">
+        <div class="card" style="padding:10px 12px;margin:0 0 12px"><div class="small muted">Username or email</div><b id="flogin" style="overflow-wrap:anywhere"></b></div>
+        <label class="field"><span>OTP</span><input name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required></label>
+        <label class="field"><span>New password</span><input name="password" type="password" minlength="6" autocomplete="new-password" required></label>
+        <button class="btn" type="submit">Change password</button>
+      </form>
+      <button class="btn light" style="margin-top:8px" id="again">Send a new OTP</button>
+      <button class="btn light" style="margin-top:8px" id="back">Back to sign in</button>
+      <p class="small muted" style="text-align:center">No email? Look in Spam, or ask your shop admin for a new password.</p></div>`;
+    $('#flogin').textContent = login;
+    $('#back').onclick = () => routes.login();
+    $('#again').onclick = step1;
+    const f = $('#ff'); f.otp.focus();
+    f.onsubmit = async e => {
+      e.preventDefault(); $('.err', f)?.remove();
+      const btn = $('button[type=submit]', f); busy(btn, true, 'Saving…');
+      try { await call(base, 'forgot_reset', { username: login, otp: f.otp.value, password: f.password.value }); routes.login(); toast('Password changed. Sign in with the new one.'); }
+      catch (x) { f.insertAdjacentHTML('afterbegin', `<div class="err">${esc(x.message)}</div>`); busy(btn, false); }
+    };
+  };
+  step1();
+}
 
 /** Register a new business (REG_BASE register.php?api=…): form → emailed code → the company is made → signed in. */
 routes.register = async () => {

@@ -351,7 +351,7 @@ function licence_guard(): void
     if ($s['status'] === 'revoked') {
         // the shop's admin signs in and talks to the provider on the licence page; every other page goes there
         $script = (string) ($_SERVER['SCRIPT_NAME'] ?? '');
-        if (str_ends_with($script, '/admin/login.php') || str_ends_with($script, '/admin/logout.php')) return;
+        if (str_ends_with($script, '/admin/login.php') || str_ends_with($script, '/admin/forgot.php') || str_ends_with($script, '/admin/logout.php')) return;
         // signed-in staff go to the licence page; visitors of the public site just see "under construction"
         if (function_exists('current_user') && current_user() && !str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json') && !str_contains($script, '/api/')) {
             header('Location: ' . url('activate.php'), true, 302);
