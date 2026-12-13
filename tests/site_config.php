@@ -47,7 +47,7 @@ test('lines written by hand are refused', function () use ($src) {
     throws(fn() => cfg_change($src, [], ['CLI_ONLY']), 'by hand');
 });
 test('values are checked', function () {
-    eq(cfg_clean('MAIL_SMTP_PORT', ' 465 '), 465); eq(cfg_clean('MAIL_SMTP_PASS', ' a b '), ' a b '); eq(cfg_clean('VOICE_USE_AI', '0'), false);
+    eq(cfg_clean('MAIL_SMTP_PORT', ' 465 '), 465); eq(cfg_clean('MAIL_SMTP_PASS', ' a b '), ' a b '); eq(cfg_clean('VOICE_USE_AI', '0'), false); eq(cfg_clean('MAIL_SMTP_USER', 'emailapikey'), 'emailapikey');
     throws(fn() => cfg_clean('MAIL_FROM', 'x'), 'email'); throws(fn() => cfg_clean('MAIL_SMTP_HOST', 'ssl://x'), 'server name');
     throws(fn() => cfg_clean('LICENCE_SERVER_URL', 'javascript:1'), 'https'); throws(fn() => cfg_clean('MAIL_FROM_NAME', "a\nb"), 'characters');
     throws(fn() => cfg_clean('LICENCE_SIGN_SECRET', 'x'), 'cannot be changed'); throws(fn() => cfg_clean('BACKUP_DIR', 'x/y'), 'starting with /');

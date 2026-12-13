@@ -15,10 +15,10 @@ const CFG_KEYS = [
     'mail' => ['Email', 'bi-envelope', 'Sign-up codes and welcome emails. Set the SMTP lines so the mail leaves from a real mailbox and stays out of Spam.', [
         'MAIL_FROM' => ['Sender address', 'email', 'Example: no-reply@codewemedia.com'],
         'MAIL_FROM_NAME' => ['Sender name', 'text', 'The name people see, example: Billora'],
-        'MAIL_SMTP_HOST' => ['Mail server', 'host', 'Hostinger: smtp.hostinger.com'],
+        'MAIL_SMTP_HOST' => ['Mail server', 'host', 'Hostinger: smtp.hostinger.com · Zoho: smtp.zeptomail.in'],
         'MAIL_SMTP_PORT' => ['Mail server port', 'int', '465 (SSL) or 587 (STARTTLS)'],
-        'MAIL_SMTP_USER' => ['Mailbox', 'email', 'The full mailbox address'],
-        'MAIL_SMTP_PASS' => ['Mailbox password', 'secret', 'Password of that mailbox'],
+        'MAIL_SMTP_USER' => ['Mail user name', 'text', 'The full mailbox address; for Zoho: emailapikey'],
+        'MAIL_SMTP_PASS' => ['Mail password', 'secret', 'Password of the mailbox; for Zoho the password on the agent\'s SMTP page'],
     ]],
     'db' => ['Database', 'bi-database', 'The site stops working with wrong values here, so the new values are tried first and refused when the database does not open.', [
         'DB_HOST' => ['Host', 'host', 'Usually localhost'],
