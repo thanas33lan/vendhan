@@ -179,11 +179,15 @@ function signup_mail(string $email, string $owner, string $company, string $otp,
     $app = APP_NAME; $mins = SIGNUP_CODE_MINUTES;
     $link = mail_site('register?t=' . $token . '#' . $otp);
     $why = "You get this email because someone entered this address to open a shop on $app. If it was not you, ignore it: no shop is opened without the code.";
-    $steps = ['Enter the code' => 'Type it on the sign-up page, or press the button above and the code is filled in for you.', 'Your shop opens' => 'You get your own shop address and a welcome email with your username.', 'Sign in' => 'Use your email and the password you chose, on the website or in the Android app.'];
-    return send_mail($email, "$otp is your $app verification code",
-        "Hello $owner,\n\nYour verification code to open $company on $app is:\n\n    $otp\n\nIt works for $mins minutes.\n\nOr open this page, where the code is filled in:\n$link\n\n" . mail_steps_text('What happens next', $steps) . "\nNever share this code. We will not ask you for it by phone or WhatsApp.\n\n" . mail_foot_text($why),
-        mail_page('Open your shop', "Use it within $mins minutes to open $company.", mail_p("Hello $owner,") . mail_p("Enter this code to open $company on $app. It works for $mins minutes.")
-            . mail_code($otp) . mail_button($link, 'Copy or use this code') . mail_steps('What happens next', $steps) . mail_p('Never share this code. We will not ask you for it by phone or WhatsApp.'), $why));
+    $steps = ['Enter the OTP' => 'Type it on the sign-up page, or press the button above and it is filled in for you.', 'Your shop opens' => 'You get your own shop address and a welcome email with your username.', 'Sign in' => 'Use your email and the password you chose, on the website or in the Android app.'];
+    // "OTP", "verification code" and the number in one plain sentence near the top: Gmail and phones then offer their own "Copy code"
+    $line = ["The OTP to verify your email on $app is ", ". It is valid for $mins minutes and can be used only once."];
+    $never = "Never share this OTP with anyone. $app and " . VENDOR_NAME . ' will not ask you for it by phone, email or WhatsApp.';
+    $private = 'This email is meant only for the person it is addressed to. If it reached you by mistake, please delete it and tell us at ' . VENDOR_EMAIL . '.';
+    return send_mail($email, "OTP verification code for your $app account",
+        "Hello $owner,\n\n{$line[0]}$otp{$line[1]}\n\nOTP to open $company:\n\n    $otp\n\nOr open this page, where the OTP is filled in:\n$link\n\n" . mail_steps_text('What happens next', $steps) . "\n$never\n\n$private\n\n" . mail_foot_text($why),
+        mail_page('OTP verification', "{$line[0]}$otp{$line[1]}", mail_p("Hello $owner,") . mail_p($line[0], $otp, $line[1])
+            . mail_code($otp) . mail_button($link, 'Copy or use this OTP') . mail_p($never) . mail_steps('What happens next', $steps) . mail_p($private), $why));
 }
 
 /** After the code: the shop address, the username and how to start. */

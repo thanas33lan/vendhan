@@ -9,16 +9,17 @@ const MAIL_FONT = "font-family:'DM Sans',Arial,Helvetica,sans-serif;";
 /** A page of this copy. */
 function mail_site(string $path = ''): string { return rtrim(company_url(''), '/') . '/' . $path; }
 
-function mail_p(string $text): string
+/** A paragraph; $bold and $after: a highlighted piece in the middle of it. */
+function mail_p(string $text, string $bold = '', string $after = ''): string
 {
-    return '<p style="margin:0 0 16px;' . MAIL_FONT . 'font-size:16px;line-height:1.6;color:#3c5269">' . e($text) . '</p>';
+    return '<p style="margin:0 0 16px;' . MAIL_FONT . 'font-size:16px;line-height:1.6;color:#3c5269">' . e($text) . ($bold !== '' ? '<strong style="color:#001f43">' . e($bold) . '</strong>' : '') . e($after) . '</p>';
 }
 
 /** The code, as one piece of text: easy to select, and mail programs that offer "Copy code" find it. */
 function mail_code(string $code): string
 {
     return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 22px"><tr><td align="center" bgcolor="#e8f4fd" style="background:#e8f4fd;border-radius:8px;padding:22px 12px">'
-        . '<p style="margin:0 0 6px;' . MAIL_FONT . 'font-size:14px;line-height:1.4;font-weight:bold;color:#3c5269">Your verification code</p>'
+        . '<p style="margin:0 0 6px;' . MAIL_FONT . 'font-size:14px;line-height:1.4;font-weight:bold;color:#3c5269">Your OTP verification code</p>'
         . '<p style="margin:0;font-family:\'Space Grotesk\',Arial,Helvetica,sans-serif;font-size:42px;line-height:1.2;font-weight:bold;letter-spacing:8px;color:#001f43">' . e($code) . '</p></td></tr></table>';
 }
 
