@@ -165,29 +165,26 @@ function signup_start(array $in): array
     insert('company_signups', ['token' => $token, 'email' => $f['email'], 'code' => $f['code'], 'data' => json_encode($data, JSON_UNESCAPED_UNICODE),
         'otp_hash' => password_hash($otp, PASSWORD_DEFAULT), 'sent_at' => date('Y-m-d H:i:s'),
         'expires_at' => date('Y-m-d H:i:s', time() + SIGNUP_CODE_MINUTES * 60), 'ip' => client_ip()]);
-    if (!signup_mail($f['email'], $f['owner_name'], $f['company_name'], $otp, $token)) {
+    if (!signup_mail($f['email'], $f['owner_name'], $f['company_name'], $otp)) {
         q("DELETE FROM company_signups WHERE token = ?", [$token]);
         return ['ok' => false, 'errors' => ['email' => 'The code could not be emailed. Check the address or try again later.']];
     }
     return ['ok' => true, 'token' => $token, 'email' => $f['email'], 'code' => $f['code']];
 }
 
-/** The code. The button opens register.php with the code filled in and a Copy button (an email itself cannot copy);
- *  the code is after the #, so it is in no server log. */
-function signup_mail(string $email, string $owner, string $company, string $otp, string $token): bool
+/** The OTP. An email cannot copy anything itself: the button opens copy.php, a page with only the code and "Copy code"
+ *  (the code is after the #, so it is in no server log). */
+function signup_mail(string $email, string $owner, string $company, string $otp): bool
 {
     $app = APP_NAME; $mins = SIGNUP_CODE_MINUTES;
-    $link = mail_site('register?t=' . $token . '#' . $otp);
-    $why = "You get this email because someone entered this address to open a shop on $app. If it was not you, ignore it: no shop is opened without the code.";
-    $steps = ['Enter the OTP' => 'Type it on the sign-up page, or press the button above and it is filled in for you.', 'Your shop opens' => 'You get your own shop address and a welcome email with your username.', 'Sign in' => 'Use your email and the password you chose, on the website or in the Android app.'];
-    // "OTP", "verification code" and the number in one plain sentence near the top: Gmail and phones then offer their own "Copy code"
+    $why = "You get this email because someone entered this address to open $company on $app. If it was not you, ignore it: no shop is opened without the OTP.";
+    // "OTP", "verification code" and the number in one plain sentence: mail programs and phones can then offer to copy it
     $line = ["The OTP to verify your email on $app is ", ". It is valid for $mins minutes and can be used only once."];
     $never = "Never share this OTP with anyone. $app and " . VENDOR_NAME . ' will not ask you for it by phone, email or WhatsApp.';
-    $private = 'This email is meant only for the person it is addressed to. If it reached you by mistake, please delete it and tell us at ' . VENDOR_EMAIL . '.';
-    return send_mail($email, "OTP verification code for your $app account",
-        "Hello $owner,\n\n{$line[0]}$otp{$line[1]}\n\nOTP to open $company:\n\n    $otp\n\nOr open this page, where the OTP is filled in:\n$link\n\n" . mail_steps_text('What happens next', $steps) . "\n$never\n\n$private\n\n" . mail_foot_text($why),
+    return send_mail($email, "$otp is your OTP verification code for $app",
+        "Hello $owner,\n\n{$line[0]}$otp{$line[1]}\n\nOTP:\n\n    $otp\n\n$never\n\n" . mail_foot_text($why),
         mail_page('OTP verification', "{$line[0]}$otp{$line[1]}", mail_p("Hello $owner,") . mail_p($line[0], $otp, $line[1])
-            . mail_code($otp) . mail_button($link, 'Copy or use this OTP') . mail_p($never) . mail_steps('What happens next', $steps) . mail_p($private), $why));
+            . mail_code($otp) . mail_button(mail_site('copy') . '#' . $otp, 'Copy code') . mail_p($never), $why));
 }
 
 /** After the code: the shop address, the username and how to start. */
@@ -225,7 +222,7 @@ function signup_resend(string $token): array
     $otp = (string) random_int(100000, 999999);
     q("UPDATE company_signups SET otp_hash = ?, tries = 0, sent_at = NOW(), expires_at = ? WHERE id = ?",
         [password_hash($otp, PASSWORD_DEFAULT), date('Y-m-d H:i:s', time() + SIGNUP_CODE_MINUTES * 60), $s['id']]);
-    return signup_mail($s['email'], $d['owner_name'], $d['company_name'], $otp, $token) ? ['ok' => true] : ['ok' => false, 'error' => 'The code could not be emailed. Try again later.'];
+    return signup_mail($s['email'], $d['owner_name'], $d['company_name'], $otp) ? ['ok' => true] : ['ok' => false, 'error' => 'The code could not be emailed. Try again later.'];
 }
 
 /**
