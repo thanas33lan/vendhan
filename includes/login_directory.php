@@ -117,6 +117,18 @@ function login_dir_find(string $email): array
     return $r ? [['base' => $r['site'], 'name' => $r['shop'] ?: $r['site']]] : [];
 }
 
+/** login_dir_find() for a person asking (the app through find.php, the website's signin.php): at most 20 in 15 minutes
+ *  per address. Returns [shops, '' | 'many' (too many tries)]. */
+function login_dir_lookup(string $email): array
+{
+    login_dir_table();
+    $ip = substr((string) ($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45);
+    q("DELETE FROM login_find_hits WHERE at < NOW() - INTERVAL 1 DAY");
+    if ((int) scalar("SELECT COUNT(*) FROM login_find_hits WHERE ip = ? AND at > NOW() - INTERVAL 15 MINUTE", [$ip]) >= 20) return [[], 'many'];
+    q("INSERT INTO login_find_hits (ip) VALUES (?)", [$ip]);
+    return [login_dir_find($email), ''];
+}
+
 /** Ask $site whether it has $email, then list / unlist it. Returns ['ok' => bool, 'listed' => bool, 'error' => …]. */
 function login_dir_check(string $email, string $site): array
 {

@@ -298,15 +298,12 @@ function initials_of(string $name): string
     return strtoupper($out);
 }
 
-/** Email the sign-in links of every company registered with this address (the answer never says whether there are any). */
-function companies_mail_links(string $email): void
+/** Active companies registered with this email: [['base' => address, 'name' => …]] — for signin.php when no login carries the email. */
+function companies_by_email(string $email): array
 {
     companies_ready();
     $email = strtolower(trim($email));
-    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) return;
-    $rows = all("SELECT code, name FROM companies WHERE email = ? AND status = 'active' ORDER BY id", [$email]);
-    if (!$rows) return;
-    $lines = array_map(fn($r) => "{$r['name']}\n  Website: " . company_url($r['code'], 'admin/login')
-        . "\n  Mobile app shop website: " . preg_replace('#^https?://#', '', rtrim(company_url($r['code']), '/')), $rows);
-    send_mail($email, 'Your ' . APP_NAME . ' sign-in links', "Hello,\n\nHere are your companies on " . APP_NAME . ":\n\n" . implode("\n\n", $lines) . "\n\n— " . APP_NAME);
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) return [];
+    return array_map(fn($r) => ['base' => company_url($r['code']), 'name' => $r['name']],
+        all("SELECT code, name FROM companies WHERE email = ? AND status = 'active' ORDER BY id", [$email]));
 }

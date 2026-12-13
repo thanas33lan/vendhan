@@ -93,11 +93,12 @@ function captcha_png(string $code): string
     return (string) ob_get_clean();
 }
 
-/** HTML block for a website form: picture, new-picture button, answer box, hidden token. */
-function captcha_html(string $error = '', string $class = 'f'): string
+/** HTML block for a website form: picture, new-picture button, answer box, hidden token.
+ *  $from: captcha.php of another copy that will check the answer; its picture is fetched when the page opens. */
+function captcha_html(string $error = '', string $class = 'f', string $from = ''): string
 {
-    $c = captcha_new();
-    $u = function_exists('url') ? url('captcha.php') : 'captcha.php';
+    $c = $from === '' ? captcha_new() : ['token' => '', 'image' => 'data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA='];
+    $u = $from !== '' ? $from : (function_exists('url') ? url('captcha.php') : 'captcha.php');
     return '<div class="' . $class . ' capt"><span>Type the letters in the picture</span>'
         . '<div class="captrow"><img class="captimg" src="' . $c['image'] . '" alt="Captcha picture" width="190" height="64">'
         . '<button type="button" class="captnew" title="New picture" aria-label="New picture" data-u="' . htmlspecialchars($u) . '"'

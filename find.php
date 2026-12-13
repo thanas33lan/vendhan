@@ -28,14 +28,8 @@ try {
 
     if ($a === 'find') {
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) $say(['ok' => false, 'error' => 'Enter your email address.'], 400);
-        login_dir_table();
-        $ip = substr((string) ($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45);
-        q("DELETE FROM login_find_hits WHERE at < NOW() - INTERVAL 1 DAY");
-        if ((int) scalar("SELECT COUNT(*) FROM login_find_hits WHERE ip = ? AND at > NOW() - INTERVAL 15 MINUTE", [$ip]) >= 20) {
-            $say(['ok' => false, 'error' => 'Too many tries. Wait 15 minutes, or sign in with your shop address.'], 429);
-        }
-        q("INSERT INTO login_find_hits (ip) VALUES (?)", [$ip]);
-        $shops = login_dir_find($email);
+        [$shops, $why] = login_dir_lookup($email);
+        if ($why === 'many') $say(['ok' => false, 'error' => 'Too many tries. Wait 15 minutes, or sign in with your shop address.'], 429);
         if (!$shops) $say(['ok' => false, 'error' => 'No shop signs in with this email. Check it, or sign in with your shop address.'], 404);
         $say(['ok' => true, 'shops' => $shops]);
     }
