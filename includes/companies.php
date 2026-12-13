@@ -179,10 +179,28 @@ function signup_mail(string $email, string $owner, string $company, string $otp,
     $app = APP_NAME; $mins = SIGNUP_CODE_MINUTES;
     $link = mail_site('register?t=' . $token . '#' . $otp);
     $why = "You get this email because someone entered this address to open a shop on $app. If it was not you, ignore it: no shop is opened without the code.";
+    $steps = ['Enter the code' => 'Type it on the sign-up page, or press the button above and the code is filled in for you.', 'Your shop opens' => 'You get your own shop address and a welcome email with your username.', 'Sign in' => 'Use your email and the password you chose, on the website or in the Android app.'];
     return send_mail($email, "$otp is your $app verification code",
-        "Hello $owner,\n\nYour verification code to open $company on $app is:\n\n    $otp\n\nIt works for $mins minutes.\n\nOr open this page, where the code is filled in:\n$link\n\n$why\n\n$app is made by " . VENDOR_NAME . "\n" . VENDOR_URL,
+        "Hello $owner,\n\nYour verification code to open $company on $app is:\n\n    $otp\n\nIt works for $mins minutes.\n\nOr open this page, where the code is filled in:\n$link\n\n" . mail_steps_text('What happens next', $steps) . "\nNever share this code. We will not ask you for it by phone or WhatsApp.\n\n" . mail_foot_text($why),
         mail_page('Open your shop', "Use it within $mins minutes to open $company.", mail_p("Hello $owner,") . mail_p("Enter this code to open $company on $app. It works for $mins minutes.")
-            . mail_code($otp) . mail_button($link, 'Copy or use this code') . mail_p('Never share this code. We will not ask you for it by phone or WhatsApp.'), $why));
+            . mail_code($otp) . mail_button($link, 'Copy or use this code') . mail_steps('What happens next', $steps) . mail_p('Never share this code. We will not ask you for it by phone or WhatsApp.'), $why));
+}
+
+/** After the code: the shop address, the username and how to start. */
+function welcome_mail(string $email, string $owner, string $company, string $code, string $username): bool
+{
+    $app = APP_NAME; $days = trial_days();
+    $login = company_url($code, 'admin/login');
+    $addr = preg_replace('#^https?://#', '', rtrim(company_url($code), '/'));
+    $why = "You get this email because you opened $company on $app. Keep it: it has your shop address.";
+    $steps = ['Sign in' => 'Open your shop address and sign in with your email and password.', 'Fill in your shop details' => 'Settings → Company & Invoice: address, GSTIN, phone, logo and bank details. They are printed on every bill.',
+        'Add your products' => 'Type them in, or take a photo of a purchase bill and let Billora read it.', 'Make the first bill' => 'Press Quick Bill, choose the products, then print it or send it on WhatsApp.',
+        'Use it on your phone' => 'Install the Android app from codewemedia.com/downloads/billora and sign in with the same email and password.', 'Add your staff' => 'Settings → Users & Roles: give each person a login and choose what they may see.'];
+    return send_mail($email, "$company is ready on $app",
+        "Hello $owner,\n\n$company is ready. Your free trial runs for $days days with every feature.\n\nSign in: $login\nShop address: $addr\nUsername: $username\n\n" . mail_steps_text('How to start', $steps) . "\nNeed help? Write to " . VENDOR_EMAIL . ' or call ' . VENDOR_PHONE . ".\n\n" . mail_foot_text($why),
+        mail_page("$company is ready", "Your shop address, username and first steps are inside. Free for $days days.", mail_p("Hello $owner,") . mail_p("Welcome to $app. Your shop is open, and your free trial runs for $days days with every feature.")
+            . mail_facts(['Shop address' => $addr, 'Username' => $username, 'Email' => $email]) . mail_button($login, 'Sign in to my shop')
+            . mail_steps('How to start', $steps) . mail_p('Need help? Write to ' . VENDOR_EMAIL . ' or call ' . VENDOR_PHONE . '.'), $why));
 }
 
 /** A waiting registration by its token (not finished, not expired), or null. */
@@ -232,16 +250,7 @@ function signup_verify(string $token, string $otp): array
         q("UPDATE company_signups SET done_at = NULL WHERE id = ?", [$s['id']]);
         return ['ok' => false, 'error' => 'Setting up your company failed. Please try again in a minute. (' . $e->getMessage() . ')'];
     }
-    $app = APP_NAME; $days = trial_days();
-    $login = company_url($d['code'], 'admin/login');
-    $addr = preg_replace('#^https?://#', '', rtrim(company_url($d['code']), '/'));
-    $why = "You get this email because you opened {$d['company_name']} on $app. Keep it: it has your shop address.";
-    send_mail($d['email'], "{$d['company_name']} is ready on $app",
-        "Hello {$d['owner_name']},\n\n{$d['company_name']} is ready. Your free trial runs for $days days.\n\nSign in: $login\nShop address: $addr\nUsername: {$d['username']}\n\n"
-        . "In the Android app, sign in with your email and password.\n\n$why\n\n$app is made by " . VENDOR_NAME . "\n" . VENDOR_URL,
-        mail_page("{$d['company_name']} is ready", "Your shop address and username are inside. Free for $days days.", mail_p("Hello {$d['owner_name']},") . mail_p("Your shop is open, and your free trial runs for $days days with every feature.")
-            . mail_facts(['Shop address' => $addr, 'Username' => $d['username'], 'Email' => $d['email']]) . mail_button($login, 'Sign in to my shop')
-            . mail_p('In the Android app, sign in with the same email and password.'), $why));
+    welcome_mail($d['email'], $d['owner_name'], $d['company_name'], $d['code'], $d['username']);
     return ['ok' => true, 'company' => $d['code'], 'name' => $d['company_name'], 'username' => $d['username'],
             'url' => company_url($d['code'], 'admin/login'), 'app_site' => preg_replace('#^https?://#', '', rtrim(company_url($d['code']), '/'))];
 }

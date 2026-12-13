@@ -532,6 +532,8 @@ try {
         sign_in_as((int) $u['id']);
         if (!can('mobile.use')) fail('Your login may not use the mobile app. Ask the admin.', 403);
         $tok = bin2hex(random_bytes(32));
+        require_once APP_ROOT . '/includes/signin_notice.php';
+        signin_note_app($u, trim((string) in('device')));   // before the token: phones signed in earlier count as known
         insert('mobile_tokens', ['user_id' => $u['id'], 'token_hash' => hash('sha256', $tok),
                                  'device' => mb_substr(trim((string) in('device')), 0, 100) ?: null, 'last_used_at' => date('Y-m-d H:i:s')]);
         q("DELETE FROM mobile_login_fails WHERE ip = ?", [$ip]);

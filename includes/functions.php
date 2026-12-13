@@ -506,6 +506,9 @@ function wa_link(?string $phone, string $message): string
 /** The software provider, credited (with a link) on every screen. */
 const VENDOR_NAME = 'CodeWeMedia';
 const VENDOR_URL  = 'https://codewemedia.com';
+const VENDOR_EMAIL = 'ceo@codewemedia.com';
+const VENDOR_PHONE = '+91 99437 34726';
+const VENDOR_ADDRESS = 'Sambavarvadakarai, Tenkasi, Tamil Nadu 627856, India';
 
 /** <a> to the provider's website around $inner (default: "Software by CodeWeMedia"). */
 function vendor_credit(string $inner = '', string $class = 'vendor-credit', string $style = ''): string

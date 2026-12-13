@@ -17,6 +17,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $capErr = 'The letters did not match. Type the new picture.';
         $error = 'Type the letters in the picture.';
     } elseif (login_attempt(trim(post('username')), post('password'))) {
+        require_once APP_ROOT . '/includes/signin_notice.php';
+        signin_note_web(current_user());
         redirect(home_path());
     } else {
         $error = 'Wrong username / email or password.';

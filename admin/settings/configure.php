@@ -79,7 +79,11 @@ function cfg_testmail(string $id, string $to): array
     $c += ['MAIL_FROM' => 'no-reply@' . $site['label'], 'MAIL_FROM_NAME' => 'Billora', 'MAIL_SMTP_HOST' => ''];
     cfg_log($id, 'test email');
     $err = '';
-    $ok = send_mail($to, 'Test email from ' . $site['label'], "This is a test email from {$site['label']}.\n\nIf you can read it in the Inbox (not in Spam), the email settings are right.\n\nBillora — CodeWeMedia", '', $c, $err);
+    require_once APP_ROOT . '/includes/companies.php';   // the design of every email
+    $t = "This is a test email from {$site['label']}."; $t2 = 'If you can read it in the Inbox (not in Spam), the email settings are right.';
+    $why = 'You get this email because the owner sent a test to this address.';
+    $ok = send_mail($to, 'Test email from ' . $site['label'], "$t\n\n$t2\n\n" . mail_foot_text($why),
+        mail_page('Email works', $t, mail_p($t) . mail_p($t2) . mail_facts(['Website' => $site['label'], 'Sender' => $c['MAIL_FROM'], 'Mail server' => $smtp ? $c['MAIL_SMTP_HOST'] : 'None set — can land in Spam']), $why), $c, $err);
     if (!$ok) throw new RuntimeException('The test email was not sent. ' . ($err !== '' ? mb_substr($err, 0, 200) : 'The server refused it.'));
     return ['smtp' => $smtp];
 }

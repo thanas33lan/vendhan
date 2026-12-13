@@ -119,6 +119,25 @@ test('clean addresses: pages lose .php, endpoints keep it', function () {
     eq(clean_path('assets/x.js'), 'assets/x.js');
 });
 
+test('new sign-in email: the first device is only remembered, a new one is told, a known one is not', function () use ($made) {
+    require_once __DIR__ . '/../includes/signin_notice.php';
+    tenant_use($made[0]);
+    eq(signin_is_new(901, 'web:a'), false); eq(signin_is_new(901, 'web:a'), false); eq(signin_is_new(901, 'web:b'), true); eq(signin_is_new(901, 'web:b'), false); eq(signin_is_new(901, 'web:a'), false);
+    eq(signin_is_new(902, 'app:X'), false);                      // another login has its own list
+    eq(signin_is_new(903, 'app:SM-1', ['app:SM-2']), true);      // signed in on another phone before this was added
+    for ($i = 0; $i < 30; $i++) signin_is_new(904, "web:$i");
+    eq(count(json_decode(setting('signin_dev_904'), true)), 20);
+});
+test('device names', function () {
+    $wv = fn($v) => "Mozilla/5.0 (Linux; Android 14; SM-A155F Build/UP1A.231005.007; wv) AppleWebKit/537.36 Chrome/$v";
+    eq(signin_phone_model($wv('120.0')), 'SM-A155F'); eq(signin_phone_model($wv('143.0')), 'SM-A155F'); eq(signin_phone_model(''), 'Phone');
+    eq(signin_phone_model(substr($wv('1'), 0, 60)), 'SM-A155F');
+    eq(signin_browser_name('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36'), 'Chrome on Windows');
+    ok(signin_mail('a@example.com', 'Ravi', 'R & Sons', '13 Dec 2026, 12:30 PM', 'Chrome on Windows')); global $mailLog;
+    ok(str_contains((string) file_get_contents($mailLog), 'New sign-in to R & Sons'));
+    eq(signin_mail_ready(['email' => '']), false);
+});
+
 $root->exec('DROP DATABASE IF EXISTS vendhan_test_le');
 @unlink($mailLog);
 foreach ($made as $c) foreach (['assets/uploads/c/' . $c, 'bills/c/' . $c] as $dir) @rmdir(APP_ROOT . '/' . $dir);
