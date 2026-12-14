@@ -491,3 +491,22 @@ html.dark .iph-add { border-color:rgba(255,255,255,.2); }
   .dp-mid i { display: inline-block; transform: rotate(90deg); }
   .dp-list { height: 30vh; }
 }
+
+/* Dashboard: today's reminders + shortcuts, like the app's Home */
+.dash-rem { border-radius: 16px; color: #fff; background: linear-gradient(135deg, #d97706, #c2410c); overflow: hidden; }
+.dash-rem.late { background: linear-gradient(135deg, #ea580c, #b91c1c); }
+.dash-rem a { color: inherit; text-decoration: none; }
+.dash-rem-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; }
+.dash-rem-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.dash-rem-title > i { width: 46px; height: 46px; border-radius: 14px; background: rgba(255, 255, 255, .22); display: grid; place-items: center; font-size: 22px; flex: none; }
+.dash-rem small { display: block; font-size: 12.5px; opacity: .92; }
+.dash-rem-title b { display: block; font-size: 22px; line-height: 1.2; }
+.dash-rem-add { flex: none; padding: 8px 14px; border-radius: 12px; background: rgba(255, 255, 255, .22); font-weight: 600; }
+.dash-rem-add:hover, .dash-rem-list a:hover { background: rgba(255, 255, 255, .32); }
+.dash-rem-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 8px; padding: 0 16px 14px; max-height: 232px; overflow-y: auto; }
+.dash-rem-list a { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; background: rgba(255, 255, 255, .15); min-width: 0; }
+.dash-rem-list a > i { font-size: 18px; flex: none; }
+.dash-rem-list span { min-width: 0; overflow-wrap: anywhere; }
+.dash-go { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.dash-go a { flex-direction: row; align-items: center; gap: 10px; padding: 12px; color: inherit; text-decoration: none; }
+.dash-go a:hover { outline: 2px solid var(--brand); }

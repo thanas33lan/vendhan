@@ -21,6 +21,7 @@ const START_PAGES = [
     'suppliers' => ['admin/suppliers/index.php', 'Suppliers', ['suppliers.view']],
     'reminders' => ['admin/reminders/index.php', 'Reminders', ['reminders.view']],
     'expenses'  => ['admin/expenses/index.php', 'Expenses', ['expenses.view']],
+    'books'     => ['admin/books/index.php', 'Cash & Bank', ['books.view']],
     'reports'   => ['admin/reports/index.php', 'Reports', ['reports.view']],
 ];
 
@@ -29,6 +30,7 @@ function start_page_allowed(string $key): bool
 {
     [$path, , $perms] = START_PAGES[$key] ?? ['', '', []];
     if ($path === '' || (party_scoped() && in_array($key, ['dashboard', 'reports'], true))) return false;
+    if ($key === 'books') { require_once __DIR__ . '/books.php'; if (!books_ready()) return false; }   // until migration V037
     return (bool) array_filter($perms, 'can');
 }
 

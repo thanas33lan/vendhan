@@ -113,9 +113,10 @@ function dash_chart(string $key, string $cols, string $title, string $hint = '')
     echo '<div class="' . e($cols) . ' dash-chart" data-dash="' . e($key) . '" data-title="' . e($title) . '">' . rk_chart('ch_' . $key, $title, $hint) . '</div>';
 }
 
-function stat_card($label, $value, $sub = '', $icon = 'bi-cash', $color = 'var(--brand)') {
+/** $href = the page the card opens ('' = not a link). */
+function stat_card($label, $value, $sub = '', $icon = 'bi-cash', $color = 'var(--brand)', string $href = '') {
     echo '<div class="col-6 col-lg-3"><div class="card stat-card h-100" style="border-left-color:' . $color . '"><div class="card-body">';
-    echo '<div class="stat-label">' . e($label) . '</div>';
+    echo '<div class="stat-label">' . ($href !== '' ? '<a class="stretched-link text-reset text-decoration-none" href="' . e(url($href)) . '">' . e($label) . '</a>' : e($label)) . '</div>';
     echo '<div class="stat-value">' . $value . '</div>';
     if ($sub) echo '<div class="text-muted small">' . e($sub) . '</div>';
     echo '</div></div></div>';
@@ -123,7 +124,7 @@ function stat_card($label, $value, $sub = '', $icon = 'bi-cash', $color = 'var(-
 ?>
 <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-3">
   <h4 class="mb-0">Dashboard <span class="text-muted fs-6">· <?= date('D, d-M-Y') ?></span></h4>
-  <div class="d-flex align-items-end gap-2">
+  <div class="d-flex align-items-end flex-wrap gap-2">
     <form class="row g-2 align-items-end"><?= date_range_field($R, 'Period') ?></form>
     <div class="dropdown">
       <button class="btn btn-outline-primary dropdown-toggle" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"><i class="bi bi-bar-chart"></i> Charts</button>
@@ -137,20 +138,61 @@ function stat_card($label, $value, $sub = '', $icon = 'bi-cash', $color = 'var(-
   </div>
 </div>
 
+<?php /* like the app's Home: today's reminders, then the same shortcuts */
+require_once APP_ROOT . '/includes/daily_brief.php';
+$remRows = [];   // [icon, text, small line, link, overdue]
+$remLate = false;
+if (can('reminders.view')) {
+    $B = daily_brief(1);
+    foreach ($B['tasks'] as $t) {
+        $remLate = $remLate || $t['days'] < 0;
+        $remRows[] = [['cheque' => 'bi-bank', 'payment' => 'bi-cash-coin'][$t['kind']] ?? 'bi-check2-square', $t['text'], $t['when'], 'admin/reminders/index.php?tab=todo', $t['days'] < 0];
+    }
+    if ($B['collect'] && $B['collect']['count']) $remRows[] = ['bi-people', 'Collect ' . inr($B['collect']['total']),
+        $B['collect']['count'] . ' customer' . ($B['collect']['count'] === 1 ? '' : 's') . ' · ' . $B['collect']['top'][0]['name'] . ' ' . inr($B['collect']['top'][0]['amount']), 'admin/reminders/index.php?tab=due', false];
+    if ($B['pay'] && $B['pay']['count']) $remRows[] = ['bi-truck', 'Pay ' . inr($B['pay']['total']),
+        $B['pay']['count'] . ' supplier' . ($B['pay']['count'] === 1 ? '' : 's') . ' · purchases over ' . $B['pay']['days'] . ' days', 'admin/reminders/index.php?tab=todo', false];
+    if ($B['service']) $remRows[] = ['bi-tools', $B['service'] . ' service reminder' . ($B['service'] === 1 ? '' : 's') . ' due', 'Send on WhatsApp', 'admin/reminders/index.php?tab=service', false];
+}
+$goLinks = array_filter([   // [link, name, icon, colour]; $links = the menu pages this login may open (header.php)
+    isset($links['quick'])     ? [$links['quick'][0], 'Quick Bill', 'bi-lightning-charge', '#2563eb'] : null,
+    isset($links['books'])     ? [$links['books'][0], 'Cash & Bank', 'bi-bank2', '#0d9488'] : null,
+    isset($links['expenses'])  ? [$links['expenses'][0], 'Expenses', 'bi-cash-stack', '#e11d48'] : null,
+    isset($links['reminders']) ? [$links['reminders'][0], 'Reminders', 'bi-bell', '#ea580c'] : null,
+    isset($links['purchases']) ? [$links['purchases'][0], 'Purchases', 'bi-truck', '#7c3aed'] : null,
+    isset($links['reports'])   ? [$links['reports'][0], 'Reports', 'bi-bar-chart', '#0284c7'] : null,
+]);
+?>
+<?php if (can('reminders.view')): ?>
+<div class="dash-rem<?= $remLate ? ' late' : '' ?> mb-3">
+  <div class="dash-rem-head">
+    <a class="dash-rem-title" href="<?= url('admin/reminders/index.php?tab=todo') ?>"><i class="bi bi-bell-fill"></i>
+      <span><small>Today's reminders</small><b><?= $remRows ? count($remRows) . ' to do' : 'All clear 🎉' ?></b><small><?= $remLate ? 'Some are overdue' : 'Cheques, payments, to-dos' ?></small></span></a>
+    <?php if (can('reminders.send')): ?><a class="dash-rem-add" href="<?= url('admin/reminders/index.php?tab=todo#taskForm') ?>"><i class="bi bi-plus-lg"></i> Reminder</a><?php endif; ?>
+  </div>
+  <?php if ($remRows): ?><div class="dash-rem-list">
+    <?php foreach ($remRows as [$ic, $t, $d, $href, $late]): ?><a href="<?= e(url($href)) ?>"><i class="bi <?= $ic ?>"></i><span><b><?= e($t) ?></b><small<?= $late ? ' class="fw-bold"' : '' ?>><?= e($d) ?></small></span></a><?php endforeach; ?>
+  </div><?php endif; ?>
+</div>
+<?php endif; ?>
+<?php if ($goLinks): ?><nav class="dash-go mb-3" aria-label="Shortcuts">
+  <?php foreach ($goLinks as [$href, $name, $ic, $c]): ?><a class="card mb-0" href="<?= e(url($href)) ?>"><span class="glance-ic" style="--c:<?= $c ?>"><i class="bi <?= $ic ?>"></i></span><b><?= e($name) ?></b></a><?php endforeach; ?>
+</nav><?php endif; ?>
+
 <div class="row g-3 mb-1">
   <?php
-  stat_card('Sale', inr($sale), "$bills bill(s) · GST " . inr($gstRange) . ($R['from'] === $today && $R['to'] === $today ? '' : ' · today ' . inr($todaySale)), 'bi-receipt', '#0d4b8f');
+  stat_card('Sale', inr($sale), "$bills bill(s) · GST " . inr($gstRange) . ($R['from'] === $today && $R['to'] === $today ? '' : ' · today ' . inr($todaySale)), 'bi-receipt', '#0d4b8f', can('bills.view') ? 'admin/invoices/index.php?' . $rangeQs : '');
   stat_card('Collected', inr($collected), 'cash + part payments', 'bi-wallet2', '#1e7e34');
-  stat_card('Purchases', inr($purchase), "$purchaseN bill(s)", 'bi-truck', '#6f42c1');
-  stat_card('Expenses', inr($expense), '', 'bi-cash-stack', '#c0392b');
+  stat_card('Purchases', inr($purchase), "$purchaseN bill(s)", 'bi-truck', '#6f42c1', can('purchases.view') ? 'admin/purchases/index.php' : '');
+  stat_card('Expenses', inr($expense), '', 'bi-cash-stack', '#c0392b', can('expenses.view') ? 'admin/expenses/index.php?' . $rangeQs : '');
   ?>
 </div>
 <div class="row g-3 mb-4">
   <?php
-  stat_card("Customer Pending", inr($custPending), 'to collect', 'bi-people', '#d97706');
-  stat_card("Supplier Dues", inr($suppPending), 'to pay', 'bi-building', '#b45309');
-  stat_card("Low Stock Items", $lowStockCount, 'at / below reorder level', 'bi-box-seam', '#c0392b');
-  if (feature_on('vehicles') || $dueRemCount) stat_card("Service Reminders", $dueRemCount, 'due within 7 days', 'bi-whatsapp', '#1e7e34');
+  stat_card("Customer Pending", inr($custPending), 'to collect', 'bi-people', '#d97706', can('customers.view') ? 'admin/customers/index.php?filter=pending' : '');
+  stat_card("Supplier Dues", inr($suppPending), 'to pay', 'bi-building', '#b45309', can('suppliers.view') ? 'admin/suppliers/index.php' : '');
+  stat_card("Low Stock Items", $lowStockCount, 'at / below reorder level', 'bi-box-seam', '#c0392b', can('items.view') ? 'admin/items/index.php?filter=low' : '');
+  if (feature_on('vehicles') || $dueRemCount) stat_card("Service Reminders", $dueRemCount, 'due within 7 days', 'bi-whatsapp', '#1e7e34', can('reminders.view') ? 'admin/reminders/index.php?tab=service' : '');
   ?>
 </div>
 

@@ -2256,3 +2256,12 @@ If this login has an email address, a 6-digit OTP is on its way to it. It works 
 Password changed. Sign in with the new one.	கடவுச்சொல் மாற்றப்பட்டது. புதியதுடன் உள்நுழையவும்.
 Type your shop website first	முதலில் உங்கள் கடை இணைய முகவரியை உள்ளிடவும்
 This shop cannot send emails. Ask your shop admin for a new password.	இந்தக் கடையால் மின்னஞ்சல் அனுப்ப முடியாது. கடை நிர்வாகியிடம் புதிய கடவுச்சொல் கேளுங்கள்.
+
+# ---- dashboard: reminders and shortcuts (2026-12-14)
+{n} to do	{n} செய்ய வேண்டியவை
+All clear 🎉	எதுவும் நிலுவையில் இல்லை 🎉
+Some are overdue	சில தாமதமாகிவிட்டன
+Cheques, payments, to-dos	காசோலைகள், பணம் செலுத்தல், செய்ய வேண்டியவை
+Reminder	நினைவூட்டல்
+Cash & Bank	ரொக்கம் & வங்கி
+Shortcuts	குறுக்குவழிகள்
