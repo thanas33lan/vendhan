@@ -5,6 +5,7 @@ require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/task_reminders.php';
 require_once __DIR__ . '/../../includes/web_push.php';   // + daily_brief.php
 require_once __DIR__ . '/../../includes/send_lang.php';
+require_once __DIR__ . '/../../includes/reminder_ui.php';   // tiles, charts, party pictures
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     need('reminders.send');
@@ -33,92 +34,156 @@ $tab = get('tab', $svc ? 'service' : 'due');
 if ($tab === 'service' && !$svc) $tab = 'due';
 $horizon = (int) get('days', 14);
 ?>
-<h4 class="mb-3">Reminders <span class="text-muted fs-6">· WhatsApp click-to-send, cheques &amp; to-dos</span></h4>
-<ul class="nav nav-tabs mb-3">
-  <?php if ($svc): ?><li class="nav-item"><a class="nav-link <?= $tab === 'service' ? 'active' : '' ?>" href="?tab=service">Service Reminders (Oil / Battery / Tyre)</a></li><?php endif; ?>
-  <li class="nav-item"><a class="nav-link <?= $tab === 'due' ? 'active' : '' ?>" href="?tab=due">Payment Due Reminders</a></li>
-  <?php $todoDue = count(task_reminders_open(true)); ?>
-  <li class="nav-item"><a class="nav-link <?= $tab === 'todo' ? 'active' : '' ?>" href="?tab=todo"><i class="bi bi-card-checklist"></i> Cheques &amp; To-dos<?= $todoDue ? ' <span class="badge bg-warning text-dark">' . $todoDue . '</span>' : '' ?></a></li>
-  <li class="nav-item"><a class="nav-link <?= $tab === 'log' ? 'active' : '' ?>" href="?tab=log">Sent Log</a></li>
-</ul>
+<div class="rm">
+<div class="mb-3"><h4 class="mb-0">Reminders</h4><div class="text-muted small">Cheques, payments and to-dos to remember, and WhatsApp reminders to customers</div></div>
+<?php $todoDue = count(task_reminders_open(true)); ?>
+<nav class="card rm-tabs">
+  <?php foreach (array_filter([
+      'service' => $svc ? ['bi-tools', 'Service reminders'] : null,
+      'due' => ['bi-cash-coin', 'Payment due'],
+      'todo' => ['bi-card-checklist', 'Cheques & To-dos'],
+      'log' => ['bi-send-check', 'Sent log'],
+  ]) as $k => [$ic, $l]): ?>
+  <a class="<?= $tab === $k ? 'active' : '' ?>" <?= $tab === $k ? 'aria-current="page"' : '' ?> href="?tab=<?= $k ?>"><i class="bi <?= $ic ?>"></i><span><?= e($l) ?></span><?= $k === 'todo' && $todoDue ? '<span class="badge bg-warning text-dark">' . $todoDue . '</span>' : '' ?></a>
+  <?php endforeach; ?>
+</nav>
+<script>(n => { const a = n.querySelector('.active'); if (a) n.scrollLeft = a.offsetLeft - (n.clientWidth - a.offsetWidth) / 2; })(document.querySelector('.rm-tabs'));   // phones: the open tab in view</script>
 
 <?php if ($tab === 'service'):
   $rows = all("SELECT sr.*, c.name cname, c.phone, c.whatsapp FROM service_reminders sr JOIN customers c ON c.id = sr.customer_id
                WHERE sr.status = 'pending' AND sr.due_date <= ? ORDER BY sr.due_date", [date('Y-m-d', strtotime("+$horizon days"))]);
   $upcoming = all("SELECT sr.*, c.name cname, c.phone, c.whatsapp FROM service_reminders sr JOIN customers c ON c.id = sr.customer_id
                WHERE sr.status = 'pending' AND sr.due_date > ? ORDER BY sr.due_date LIMIT 100", [date('Y-m-d', strtotime("+$horizon days"))]);
+  $pend = all("SELECT due_date, service_type, customer_id FROM service_reminders WHERE status = 'pending'");
+  $in = fn(int $from, int $to) => count(array_filter($pend, function ($r) use ($from, $to) {
+      $d = (int) round((strtotime($r['due_date']) - strtotime(today())) / 86400); return $d >= $from && $d <= $to; }));
+  $late = $in(-99999, -1);
+  $cols = [['label' => 'Overdue', 'parts' => ['late' => $late]], ['label' => 'Today', 'parts' => ['all' => $in(0, 0)], 'on' => true],
+           ['label' => '1–7 days', 'parts' => ['all' => $in(1, 7)]], ['label' => '8–14 days', 'parts' => ['all' => $in(8, 14)]],
+           ['label' => '15–30 days', 'parts' => ['all' => $in(15, 30)]], ['label' => '31–60 days', 'parts' => ['all' => $in(31, 60)]],
+           ['label' => 'Later', 'parts' => ['all' => $in(61, 99999)]]];
+  foreach ($cols as &$c) $c['tip'] = [$c['label'], rm_count(array_sum($c['parts']), 'reminder', 'reminders')];
+  unset($c);
+  $types = ['oil' => 'Engine oil', 'battery' => 'Battery', 'tyre' => 'Tyre', 'general' => 'General service'];
+  $byType = array_count_values(array_column($pend, 'service_type')); arsort($byType);
+  $pics = party_shop_photo_ids('customer', array_merge(array_column($rows, 'customer_id'), array_column($upcoming, 'customer_id')));
 ?>
-  <form class="mb-3"><input type="hidden" name="tab" value="service">
-    <label class="form-label">Show due within</label>
-    <select class="form-select d-inline-block w-auto" name="days" onchange="this.form.submit()">
+  <?= rm_tiles([
+      [$late ? 'bi-exclamation-circle' : 'bi-check2-circle', $late ? 'bad' : 'good', 'Overdue', $late, $late ? 'Send these first' : 'Nothing late'],
+      ['bi-calendar-event', 'warn', 'Due today', $in(0, 0), ''],
+      ['bi-calendar-week', 'brand', 'Next 7 days', $in(1, 7), ''],
+      ['bi-people', 'info', 'Customers to remind', count(array_unique(array_column($pend, 'customer_id'))), rm_count(count($pend), 'reminder', 'reminders')],
+  ]) ?>
+  <?php if ($pend): ?>
+  <div class="row g-3 mb-3">
+    <div class="col-lg-8"><?= rm_card('When they fall due', 'Reminders not sent yet', rm_columns($cols)) ?></div>
+    <div class="col-lg-4"><?= rm_card('By service', 'Reminders not sent yet', rm_bars(array_map(fn($t, $n) => ['label' => $types[$t] ?? ucfirst($t), 'value' => $n, 'text' => (string) $n], array_keys($byType), $byType))) ?></div>
+  </div>
+  <?php endif; ?>
+  <form class="d-flex align-items-center gap-2 mb-3"><input type="hidden" name="tab" value="service">
+    <label class="form-label mb-0" for="rmDays">Show due within</label>
+    <select class="form-select form-select-sm w-auto" id="rmDays" name="days" onchange="this.form.submit()">
       <?php foreach ([7, 14, 30, 60, 90] as $d): ?><option value="<?= $d ?>" <?= $horizon === $d ? 'selected' : '' ?>><?= $d ?> days</option><?php endforeach; ?>
     </select>
   </form>
-  <div class="card"><div class="table-responsive"><table class="table table-sm mb-0">
-    <thead><tr><th>Customer</th><th>Vehicle</th><th>Type</th><th>Last Service</th><th>Due</th><th>Message</th><th class="no-sort text-nowrap">Action</th></tr></thead>
-    <tbody>
-    <?php foreach ([['Due now', $rows], ['Upcoming', $upcoming]] as [$label, $set]): ?>
-      <?php if ($set): ?><tr class="table-light"><td colspan="7" class="fw-bold small text-uppercase"><?= $label ?></td></tr><?php endif; ?>
+  <div class="card rm-list">
+    <?php foreach ([['Due now', $rows], ['Upcoming', $upcoming]] as [$label, $set]): if (!$set) continue; ?>
+      <div class="rm-group"><span><?= $label ?></span><span class="badge"><?= count($set) ?></span></div>
       <?php foreach ($set as $r):
         $ph = $r['whatsapp'] ?: $r['phone'];
         $msg = strtr(setting('service_msg_' . $r['service_type'], setting('service_msg_general', '')), [
           '{name}' => $r['cname'], '{vehicle}' => $r['vehicle_no'], '{due}' => date('d-M-Y', strtotime($r['due_date'])),
           '{company}' => company_name(), '{phone}' => setting('company_phone', ''),
         ]);
+        $cls = $r['due_date'] < today() ? 'late' : ($r['due_date'] === today() ? 'now' : '');
       ?>
-        <tr>
-          <td><a href="<?= url('admin/customers/view.php?id=' . $r['customer_id']) ?>"><?= e($r['cname']) ?></a><br><small class="text-muted"><?= e($ph) ?></small></td>
-          <td><?= e($r['vehicle_no']) ?></td>
-          <td><span class="badge bg-secondary"><?= ucfirst($r['service_type']) ?></span></td>
-          <td><?= $r['last_service_date'] ? date('d-M-Y', strtotime($r['last_service_date'])) : '—' ?></td>
-          <td class="<?= $r['due_date'] < today() ? 'text-danger fw-semibold' : '' ?>"><?= date('d-M-Y', strtotime($r['due_date'])) ?></td>
-          <td class="small text-muted" style="max-width:280px"><?= e($msg) ?></td>
-          <td class="text-nowrap text-end">
+      <div class="rm-row">
+        <div class="rm-day <?= $cls ?>" title="<?= date('d-M-Y', strtotime($r['due_date'])) ?>"><b><?= date('d', strtotime($r['due_date'])) ?></b><span><?= date(substr($r['due_date'], 0, 4) === date('Y') ? 'M' : "M 'y", strtotime($r['due_date'])) ?></span></div>
+        <?= party_avatar($r['cname'], $pics[$r['customer_id']] ?? null) ?>
+        <div class="rm-main">
+          <a class="rm-ti" translate="no" href="<?= url('admin/customers/view.php?id=' . $r['customer_id']) ?>"><?= e($r['cname']) ?></a>
+          <div class="rm-sub" translate="no"><?= e(implode(' · ', array_filter([$ph, $r['vehicle_no']]))) ?></div>
+          <div class="rm-chips"><span class="rm-chip"><?= $types[$r['service_type']] ?? ucfirst($r['service_type']) ?></span>
+            <?php if ($cls): ?><span class="rm-chip <?= $cls ?>"><?= $cls === 'late' ? 'Overdue' : 'Today' ?></span><?php endif; ?>
+            <?php if ($r['last_service_date']): ?><span class="rm-chip">Last service <?= date('d-M-Y', strtotime($r['last_service_date'])) ?></span><?php endif; ?></div>
+          <details class="rm-msg mt-1"><summary>Message</summary><div translate="no"><?= e($msg) ?></div></details>
+        </div>
+        <div class="rm-acts">
             <?php if ($ph): ?><a class="btn btn-sm btn-success" target="_blank"
               href="<?= e(wa_link($ph, $msg)) ?>"
-              onclick="fetch(BASE_URL+'admin/reminders/mark_sent.php?id=<?= $r['id'] ?>&phone=<?= urlencode($ph) ?>')"><i class="bi bi-whatsapp"></i></a><?php endif; ?>
+              onclick="fetch(BASE_URL+'admin/reminders/mark_sent.php?id=<?= $r['id'] ?>&phone=<?= urlencode($ph) ?>')"><i class="bi bi-whatsapp"></i> Send</a><?php endif; ?>
             <?php if (can('reminders.send')): ?>
-            <form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="tab" value="service"><input type="hidden" name="action" value="done"><input type="hidden" name="id" value="<?= $r['id'] ?>"><button class="btn btn-sm btn-outline-success" title="Mark done">✓</button></form>
-            <form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="tab" value="service"><input type="hidden" name="action" value="cancel"><input type="hidden" name="id" value="<?= $r['id'] ?>"><button class="btn btn-sm btn-outline-secondary" title="Cancel">✕</button></form>
+            <form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="tab" value="service"><input type="hidden" name="action" value="done"><input type="hidden" name="id" value="<?= $r['id'] ?>"><button class="btn btn-sm btn-icon btn-outline-success" title="Mark done"><i class="bi bi-check2"></i></button></form>
+            <form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="tab" value="service"><input type="hidden" name="action" value="cancel"><input type="hidden" name="id" value="<?= $r['id'] ?>"><button class="btn btn-sm btn-icon btn-outline-secondary" title="Cancel"><i class="bi bi-x-lg"></i></button></form>
             <?php endif; ?>
-          </td>
-        </tr>
+        </div>
+      </div>
       <?php endforeach; ?>
     <?php endforeach; ?>
-    <?php if (!$rows && !$upcoming): ?><tr><td colspan="7" class="text-center text-muted py-4">No pending reminders</td></tr><?php endif; ?>
-    </tbody>
-  </table></div></div>
+    <?php if (!$rows && !$upcoming) echo rm_empty('bi-check2-circle', 'No pending reminders'); ?>
+  </div>
 
 <?php elseif ($tab === 'due'):
-  $custs = all("SELECT * FROM customers WHERE active = 1 AND " . party_sql('customer', 'id'));
-  $list = [];
-  foreach ($custs as $c) { $b = customer_balance((int) $c['id']); if ($b > 0.5) $list[] = $c + ['bal' => $b]; }
-  usort($list, fn($a, $b) => $b['bal'] <=> $a['bal']);
+  $list = all("SELECT id, name, phone, whatsapp, balance bal FROM (" . customers_sql() . " WHERE c.active = 1) x WHERE balance > 0.5 ORDER BY balance DESC");
+  $total = array_sum(array_map(fn($c) => (float) $c['bal'], $list));
+  // last money from each customer: a collection, or paid on a bill
+  $lastPaid = array_column(all("SELECT customer_id, MAX(d) d FROM (SELECT customer_id, MAX(paid_on) d FROM customer_payments GROUP BY customer_id
+                                UNION ALL SELECT customer_id, MAX(invoice_date) d FROM invoices WHERE paid_amount > 0 AND customer_id IS NOT NULL GROUP BY customer_id) x GROUP BY customer_id"), 'd', 'customer_id');
+  $lastSent = array_column(all("SELECT customer_id, MAX(sent_at) d FROM reminder_log WHERE reminder_kind = 'payment_due' AND customer_id IS NOT NULL GROUP BY customer_id"), 'd', 'customer_id');
+  $age = ['Paid in the last 30 days' => [0, 0], '31–60 days ago' => [0, 0], '61–90 days ago' => [0, 0], 'Over 90 days ago' => [0, 0], 'No payment yet' => [0, 0]];
+  $week = 0;
+  foreach ($list as $c) {
+      $d = $lastPaid[$c['id']] ?? null;
+      $n = $d ? (strtotime(today()) - strtotime($d)) / 86400 : null;
+      $k = $n === null ? 'No payment yet' : ($n <= 30 ? 'Paid in the last 30 days' : ($n <= 60 ? '31–60 days ago' : ($n <= 90 ? '61–90 days ago' : 'Over 90 days ago')));
+      $age[$k][0] += (float) $c['bal']; $age[$k][1]++;
+      if (isset($lastSent[$c['id']]) && strtotime($lastSent[$c['id']]) >= strtotime(today() . ' -6 days')) $week++;
+  }
+  $quiet = $age['Over 90 days ago'][1] + $age['No payment yet'][1];
+  $pics = party_shop_photo_ids('customer', array_column($list, 'id'));
+  $view = fn($id) => url('admin/customers/view.php?id=' . $id);
 ?>
-  <div class="card"><div class="table-responsive"><table class="table table-sm mb-0">
-    <thead><tr><th>Customer</th><th>Phone</th><th class="num">Pending</th><th>Message</th><th class="no-sort text-nowrap">Action</th></tr></thead>
+  <?= rm_tiles([
+      ['bi-cash-stack', 'bad', 'To collect', inr($total), ''],
+      ['bi-people', 'brand', 'Customers with dues', count($list), $list ? 'Average ' . inr($total / count($list)) : ''],
+      ['bi-hourglass-split', 'warn', 'No payment for 90 days', $quiet, $quiet ? inr($age['Over 90 days ago'][0] + $age['No payment yet'][0]) : ''],
+      ['bi-whatsapp', 'good', 'Reminded in 7 days', $week, $list ? 'of ' . rm_count(count($list), 'customer', 'customers') : ''],
+  ]) ?>
+  <?php if ($list): ?>
+  <div class="row g-3 mb-3">
+    <div class="col-lg-7"><?= rm_card('Highest dues', 'Customers who owe the most', rm_bars(array_map(fn($c) => ['label' => $c['name'], 'party' => true, 'value' => (float) $c['bal'], 'text' => inr($c['bal']),
+        'href' => $view($c['id']), 'avatar' => party_avatar($c['name'], $pics[$c['id']] ?? null, 'sm')], array_slice($list, 0, 6)))) ?></div>
+    <div class="col-lg-5"><?= rm_card('When they last paid', 'Amount due, by the last payment received', rm_bars(array_map(fn($k, $v) => ['label' => $k, 'value' => $v[0], 'text' => inr($v[0]),
+        'sub' => rm_count($v[1], 'customer', 'customers')], array_keys($age), $age))) ?></div>
+  </div>
+  <?php endif; ?>
+  <?php if (!$list): ?><div class="card rm-list"><?= rm_empty('bi-emoji-smile', 'No pending balances 🎉') ?></div><?php else: ?>
+  <div class="card rm-list"><div class="table-responsive"><table class="table mb-0 rm-table" data-pager>
+    <thead><tr><th>Customer</th><th class="num">Pending</th><th>Last paid</th><th>Last reminded</th><th>Message</th><th class="no-sort text-nowrap">Action</th></tr></thead>
     <tbody>
     <?php foreach ($list as $c):
       $ph = $c['whatsapp'] ?: $c['phone'];
       $msg = due_message($c['name'], (float) $c['bal'], send_lang_default());   // shown; Send asks English / தமிழ்
+      $lp = $lastPaid[$c['id']] ?? null; $ls = $lastSent[$c['id']] ?? null;
     ?>
       <tr>
-        <td><a href="<?= url('admin/customers/view.php?id=' . $c['id']) ?>"><?= e($c['name']) ?></a></td>
-        <td><?= e($ph) ?></td>
-        <td class="num text-danger fw-semibold"><?= money($c['bal']) ?></td>
-        <td class="small text-muted" style="max-width:320px"><?= e($msg) ?></td>
+        <td data-sort="<?= e($c['name']) ?>"><div class="rm-who"><?= party_avatar($c['name'], $pics[$c['id']] ?? null) ?><div translate="no"><a class="fw-semibold" href="<?= $view($c['id']) ?>"><?= e($c['name']) ?></a><div class="rm-note"><?= e($ph) ?></div></div></div></td>
+        <td class="num text-danger fw-bold" data-sort="<?= (float) $c['bal'] ?>"><?= inr($c['bal']) ?></td>
+        <td class="text-nowrap" data-sort="<?= e((string) $lp) ?>"><?php if ($lp): ?><?= date('d-M-Y', strtotime($lp)) ?><div class="rm-note"><?= rm_ago($lp) ?></div><?php else: ?><span class="rm-chip">No payment yet</span><?php endif; ?></td>
+        <td class="text-nowrap" data-sort="<?= e((string) $ls) ?>"><?php if ($ls): ?><?= date('d-M-Y', strtotime($ls)) ?><div class="rm-note"><?= rm_ago($ls) ?></div><?php else: ?><span class="rm-note">Not yet</span><?php endif; ?></td>
+        <td><details class="rm-msg"><summary>Read</summary><div translate="no"><?= e($msg) ?></div></details></td>
         <td class="text-end">
           <?php if ($ph): ?>
           <a class="btn btn-sm btn-success" target="_blank" <?= wa_lang_attrs((string) $ph, fn($l) => due_message($c['name'], (float) $c['bal'], $l)) ?>
-             data-after-send="logdue<?= $c['id'] ?>"><i class="bi bi-whatsapp"></i> Send</a>
+             data-after-send="logdue<?= $c['id'] ?>" title="Send"><i class="bi bi-whatsapp"></i><span class="d-none d-sm-inline"> Send</span></a>
           <form method="post" id="logdue<?= $c['id'] ?>" class="d-none"><?= csrf_field() ?><input type="hidden" name="tab" value="due"><input type="hidden" name="action" value="log_due"><input type="hidden" name="id" value="<?= $c['id'] ?>"><input type="hidden" name="phone" value="<?= e($ph) ?>"></form>
-          <?php endif; ?>
+          <?php else: ?><span class="rm-note rm-nophone">No phone number</span><?php endif; ?>
         </td>
       </tr>
     <?php endforeach; ?>
-    <?php if (!$list): ?><tr><td colspan="5" class="text-center text-muted py-4">No pending balances 🎉</td></tr><?php endif; ?>
     </tbody>
   </table></div></div>
+  <?php endif; ?>
 
 <?php elseif ($tab === 'todo'):
   if (!task_reminders_ready()): ?>
@@ -137,11 +202,36 @@ $horizon = (int) get('days', 14);
   $custs = all("SELECT id, name, phone FROM customers WHERE ((active = 1 AND " . party_sql('customer', 'id') . ") OR id = ?) ORDER BY name", [(int) ($f['customer_id'] ?? 0)]);
   $canEdit = can('reminders.send');
   $kindIcon = ['cheque' => 'bi-card-heading', 'payment' => 'bi-currency-rupee', 'task' => 'bi-check2-square'];
+  $brief = daily_brief(5);
+  $cPics = party_shop_photo_ids('customer', array_merge(array_column($open, 'customer_id'), array_column($brief['collect']['top'] ?? [], 'id')));
+  $sPics = party_shop_photo_ids('supplier', array_merge(array_column($open, 'supplier_id'), array_column($brief['pay']['top'] ?? [], 'id')));
+  $pick = fn(callable $f) => array_values(array_filter($open, $f));
+  $sum = fn(array $set) => array_sum(array_map(fn($r) => (float) $r['amount'], $set));
+  $note = fn(array $set) => $sum($set) > 0 ? inr($sum($set)) : '';
+  $late = $pick(fn($r) => $r['days'] < 0); $now = $pick(fn($r) => $r['days'] === 0); $next7 = $pick(fn($r) => $r['days'] >= 1 && $r['days'] <= 7);
+  $chq = $pick(fn($r) => $r['kind'] === 'cheque');
+  $tip = function (string $head, array $set): array {
+      $t = [$head, $set ? rm_count(count($set), 'reminder', 'reminders') : 'No reminders'];
+      foreach (array_slice($set, 0, 4) as $r) $t[] = mb_strimwidth(task_reminder_text($r), 0, 60, '…');
+      if (count($set) > 4) $t[] = '+' . (count($set) - 4);
+      return $t;
+  };
+  $cols = [['label' => 'Late', 'parts' => ['late' => count($late)], 'tip' => $tip('Overdue', $late)]];
+  for ($i = 0; $i < 14; $i++) {
+      $day = strtotime(today() . " +$i days"); $set = $pick(fn($r) => $r['days'] === $i);
+      $cols[] = ['label' => date('j', $day), 'sub' => date('D', $day), 'parts' => ['all' => count($set)], 'on' => $i === 0, 'tip' => $tip(date('d-M-Y', $day), $set)];
+  }
 ?>
+<?= rm_tiles([
+    [$late ? 'bi-exclamation-circle' : 'bi-check2-circle', $late ? 'bad' : 'good', 'Overdue', count($late), $late ? $note($late) : 'Nothing late'],
+    ['bi-calendar-event', 'warn', 'Due today', count($now), $note($now)],
+    ['bi-calendar-week', 'brand', 'Next 7 days', count($next7), $note($next7)],
+    ['bi-card-heading', 'info', 'Open cheques', count($chq), $note($chq)],
+]) ?>
 <div class="row g-3">
-  <div class="col-lg-4 order-lg-2">
+  <div class="col-lg-4 order-2">
   <?php if ($canEdit): ?>
-    <form method="post" class="card mb-3" id="taskForm"><div class="card-body">
+    <form method="post" class="card rm-card mb-3" id="taskForm"><div class="card-body">
       <?= csrf_field() ?><input type="hidden" name="action" value="task_save"><input type="hidden" name="id" value="<?= (int) ($edit['id'] ?? 0) ?>">
       <h6 class="mb-3"><?= $edit ? 'Change reminder' : 'New reminder' ?></h6>
       <div class="btn-group w-100 mb-3" role="group">
@@ -186,7 +276,7 @@ $horizon = (int) get('days', 14);
       <div class="small text-muted mt-2">Only a reminder — it does not enter money in the books. When the cheque is paid / cleared, save the payment on the party's page as usual.</div>
     </div></form>
   <?php endif; ?>
-    <div class="card" id="pushCard"><div class="card-body">
+    <div class="card rm-card" id="pushCard"><div class="card-body">
       <h6 class="mb-1"><i class="bi bi-bell"></i> Morning notification</h6>
       <p class="small text-muted mb-2">Every morning at <b><?= e(brief_time()) ?></b>: reminders due, money to collect and suppliers to pay — on this computer / phone browser, and in the Billora app (its Settings).</p>
       <?php if (!web_push_ready()): ?>
@@ -208,52 +298,55 @@ $horizon = (int) get('days', 14);
       <?php endif; ?>
     </div></div>
   </div>
-  <div class="col-lg-8 order-lg-1">
-    <?php $brief = daily_brief(8); ?>
-    <div class="row g-3 mb-3">
-      <?php if ($brief['collect']): ?>
-      <div class="col-md-6"><div class="card h-100"><div class="card-body">
-        <div class="d-flex justify-content-between"><h6 class="mb-2"><i class="bi bi-people"></i> To collect</h6><a class="small" href="?tab=due">All <?= $brief['collect']['count'] ?> →</a></div>
-        <div class="fs-5 fw-bold text-danger mb-1"><?= inr($brief['collect']['total']) ?></div>
-        <?php foreach ($brief['collect']['top'] as $c): ?><div class="d-flex justify-content-between small"><a href="<?= url('admin/customers/view.php?id=' . $c['id']) ?>"><?= e($c['name']) ?></a><span><?= inr($c['amount']) ?></span></div><?php endforeach; ?>
-        <?php if (!$brief['collect']['top']): ?><div class="small text-muted">No pending dues 🎉</div><?php endif; ?>
-      </div></div></div>
-      <?php endif; ?>
-      <?php if ($brief['pay']): ?>
-      <div class="col-md-6"><div class="card h-100"><div class="card-body">
-        <h6 class="mb-2"><i class="bi bi-truck"></i> To pay <span class="small text-muted fw-normal">· purchases over <?= $brief['pay']['days'] ?> days</span></h6>
-        <div class="fs-5 fw-bold mb-1"><?= inr($brief['pay']['total']) ?></div>
-        <?php foreach ($brief['pay']['top'] as $x): ?><div class="d-flex justify-content-between gap-2 small"><span><a href="<?= url('admin/suppliers/view.php?id=' . $x['id']) ?>"><?= e($x['name']) ?></a><?= $x['oldest'] ? ' <span class="text-muted text-nowrap">since ' . date(substr($x['oldest'], 0, 4) === date('Y') ? 'd-M' : 'd-M-Y', strtotime($x['oldest'])) . '</span>' : '' ?></span><span class="text-end text-nowrap"><?= inr($x['amount']) ?><?php if ($x['balance'] - $x['amount'] > 0.5): ?><div class="text-muted">Total due <?= inr($x['balance']) ?></div><?php endif; ?></span></div><?php endforeach; ?>
-        <?php if (!$brief['pay']['top']): ?><div class="small text-muted">Nothing overdue 🎉</div><?php endif; ?>
-      </div></div></div>
-      <?php endif; ?>
-    </div>
-    <div class="card"><div class="table-responsive"><table class="table table-sm align-middle mb-0">
-      <thead><tr><th>Date</th><th>Reminder</th><th>Repeat</th><th class="no-sort text-end">Action</th></tr></thead>
-      <tbody>
-      <?php foreach ([['Showing in Today', $showing], ['Coming up', $later]] as [$label, $set]): ?>
-        <?php if ($set): ?><tr class="table-light"><td colspan="4" class="fw-bold small text-uppercase"><?= $label ?></td></tr><?php endif; ?>
-        <?php foreach ($set as $r): ?>
-        <tr>
-          <td class="text-nowrap <?= $r['days'] < 0 ? 'text-danger fw-semibold' : ($r['days'] <= 1 ? 'fw-semibold' : '') ?>"><?= date('d-M-Y', strtotime($r['due_date'])) ?><div class="small text-muted"><?= e($r['when']) ?></div></td>
-          <td><i class="bi <?= $kindIcon[$r['kind']] ?> text-muted"></i> <b><?= e($r['title']) ?></b><?= $r['amount'] !== null && (float) $r['amount'] != 0 ? ' · <span class="fw-semibold">' . inr($r['amount']) . '</span>' : '' ?>
-            <?php if ($r['party'] !== ''): ?><div class="small"><?= $r['supplier_id'] ? 'to' : 'from' ?> <a href="<?= e(url($r['link'])) ?>"><?= e($r['party']) ?></a></div><?php endif; ?>
-            <?php if ($r['kind'] === 'cheque' && ($r['cheque_no'] || $r['bank_name'])): ?><div class="small text-muted">Cheque <?= e(trim(($r['cheque_no'] ? 'No. ' . $r['cheque_no'] : '') . ' ' . ($r['bank_name'] ?? ''))) ?></div><?php endif; ?>
-            <?php if ($r['note']): ?><div class="small text-muted"><?= e($r['note']) ?></div><?php endif; ?></td>
-          <td class="small"><?= TASK_REPEATS[$r['repeat_every']] ?><div class="text-muted"><?= (int) $r['remind_before'] ? (int) $r['remind_before'] . 'd before' : 'on the day' ?></div></td>
-          <td class="text-nowrap text-end">
-            <?php if ($canEdit): ?>
+  <div class="col-lg-8 order-1">
+    <?php if ($canEdit): ?><a class="btn btn-primary w-100 mb-3 d-lg-none" href="#taskForm"><i class="bi bi-plus-lg"></i> <?= $edit ? 'Change reminder' : 'New reminder' ?></a><?php endif; ?>
+    <div class="mb-3"><?= rm_card('Next 14 days', 'Reminders on each day — a repeating one is counted on its next date', rm_columns($cols)) ?></div>
+    <div class="card rm-list mb-3">
+      <?php foreach ([['Showing in Today', $showing], ['Coming up', $later]] as [$label, $set]): if (!$set) continue; ?>
+        <div class="rm-group"><span><?= $label ?></span><span class="badge"><?= count($set) ?></span></div>
+        <?php foreach ($set as $r): $cls = $r['days'] < 0 ? 'late' : ($r['days'] === 0 ? 'now' : ''); $ts = strtotime($r['due_date']); ?>
+        <div class="rm-row">
+          <div class="rm-day <?= $cls ?>" title="<?= date('d-M-Y', $ts) ?>"><b><?= date('d', $ts) ?></b><span><?= date(date('Y', $ts) === date('Y') ? 'M' : "M 'y", $ts) ?></span></div>
+          <?= $r['party'] !== '' ? party_avatar($r['party'], $r['supplier_id'] ? ($sPics[$r['supplier_id']] ?? null) : ($cPics[$r['customer_id']] ?? null))
+                                 : '<span class="rm-av plain"><i class="bi ' . $kindIcon[$r['kind']] . '"></i></span>' ?>
+          <div class="rm-main">
+            <div class="rm-ti"><?= e($r['title']) ?></div>
+            <?php if ($r['party'] !== ''): ?><div class="rm-sub"><?= $r['supplier_id'] ? 'to' : 'from' ?> <a translate="no" href="<?= e(url($r['link'])) ?>"><?= e($r['party']) ?></a></div><?php endif; ?>
+            <?php if ($r['note']): ?><div class="rm-sub" translate="no"><?= e($r['note']) ?></div><?php endif; ?>
+            <div class="rm-chips">
+              <span class="rm-chip <?= $cls ?>"><?= e($r['days'] < 0 ? rm_count(-$r['days'], 'day late', 'days late') : ($r['days'] === 0 ? 'Today' : ($r['days'] === 1 ? 'Tomorrow' : 'in ' . $r['days'] . ' days'))) ?></span>
+              <?php if ($r['due_time']): ?><span class="rm-chip"><i class="bi bi-clock"></i> <?= date('h:i A', strtotime('2000-01-01 ' . $r['due_time'])) ?></span><?php endif; ?>
+              <span class="rm-chip"><?= TASK_KINDS[$r['kind']] ?></span>
+              <?php if ($r['kind'] === 'cheque' && ($r['cheque_no'] || $r['bank_name'])): ?><span class="rm-chip" translate="no"><?= e(trim(($r['cheque_no'] ? 'No. ' . $r['cheque_no'] : '') . ' ' . ($r['bank_name'] ?? ''))) ?></span><?php endif; ?>
+              <?php if ($r['repeat_every'] !== 'none'): ?><span class="rm-chip"><i class="bi bi-arrow-repeat"></i> <?= TASK_REPEATS[$r['repeat_every']] ?></span><?php endif; ?>
+              <span class="rm-chip"><i class="bi bi-bell"></i> <?= (int) $r['remind_before'] ? rm_count((int) $r['remind_before'], 'day before', 'days before') : 'On the day' ?></span>
+            </div>
+          </div>
+          <?php if ($r['amount'] !== null && (float) $r['amount'] != 0): ?><div class="rm-amt"><?= inr($r['amount']) ?></div><?php endif; ?>
+          <?php if ($canEdit): ?><div class="rm-acts">
             <form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="action" value="task_done"><input type="hidden" name="id" value="<?= $r['id'] ?>"><button class="btn btn-sm btn-success" title="<?= $r['repeat_every'] === 'none' ? 'Mark done' : 'Done — move to the next date' ?>"><i class="bi bi-check2"></i> Done</button></form>
-            <a class="btn btn-sm btn-icon btn-outline-primary" href="?tab=todo&edit=<?= $r['id'] ?>" title="Change"><i class="bi bi-pencil"></i></a>
+            <a class="btn btn-sm btn-icon btn-outline-primary" href="?tab=todo&edit=<?= $r['id'] ?>#taskForm" title="Change"><i class="bi bi-pencil"></i></a>
             <form method="post" class="d-inline" onsubmit="return confirm('Cancel this reminder?')"><?= csrf_field() ?><input type="hidden" name="action" value="task_cancel"><input type="hidden" name="id" value="<?= $r['id'] ?>"><button class="btn btn-sm btn-icon btn-outline-secondary" title="Cancel"><i class="bi bi-x-lg"></i></button></form>
-            <?php endif; ?>
-          </td>
-        </tr>
+          </div><?php endif; ?>
+        </div>
         <?php endforeach; ?>
       <?php endforeach; ?>
-      <?php if (!$open): ?><tr><td colspan="4" class="text-center text-muted py-4">No reminders yet — add a cheque, a payment or any to-do<?= $canEdit ? ' on the right' : '' ?>.</td></tr><?php endif; ?>
-      </tbody>
-    </table></div></div>
+      <?php if (!$open) echo rm_empty('bi-bell', $canEdit ? 'No reminders yet — add a cheque, a payment or any to-do with the New reminder form.' : 'No reminders yet.'); ?>
+    </div>
+    <div class="row g-3">
+      <?php if ($brief['collect']): ?>
+      <div class="col-md-6"><?= rm_card('To collect', '', '<div class="rm-val">' . inr($brief['collect']['total']) . '</div><div class="rm-note mb-3">' . rm_count($brief['collect']['count'], 'customer', 'customers') . '</div>'
+          . ($brief['collect']['top'] ? rm_bars(array_map(fn($c) => ['label' => $c['name'], 'party' => true, 'value' => $c['amount'], 'text' => inr($c['amount']), 'href' => url('admin/customers/view.php?id=' . $c['id']),
+              'avatar' => party_avatar($c['name'], $cPics[$c['id']] ?? null, 'sm')], $brief['collect']['top'])) : rm_empty('bi-emoji-smile', 'No pending dues 🎉')),
+          '<a href="?tab=due">See all</a>') ?></div>
+      <?php endif; ?>
+      <?php if ($brief['pay']): ?>
+      <div class="col-md-6"><?= rm_card('To pay', '', '<div class="rm-val">' . inr($brief['pay']['total']) . '</div><div class="rm-note mb-3">Purchases over ' . $brief['pay']['days'] . ' days</div>'
+          . ($brief['pay']['top'] ? rm_bars(array_map(fn($x) => ['label' => $x['name'], 'party' => true, 'value' => $x['amount'], 'text' => inr($x['amount']), 'href' => url('admin/suppliers/view.php?id=' . $x['id']),
+              'sub' => [$x['oldest'] ? 'Since ' . date(substr($x['oldest'], 0, 4) === date('Y') ? 'd-M' : 'd-M-Y', strtotime($x['oldest'])) : '', $x['balance'] - $x['amount'] > 0.5 ? 'Total due ' . inr($x['balance']) : ''],
+              'avatar' => party_avatar($x['name'], $sPics[$x['id']] ?? null, 'sm')], $brief['pay']['top'])) : rm_empty('bi-emoji-smile', 'Nothing overdue 🎉'))) ?></div>
+      <?php endif; ?>
+    </div>
     <?php if ($closed): ?>
     <details class="mt-3"><summary class="small text-muted">Done &amp; cancelled (last <?= count($closed) ?>)</summary>
       <div class="card mt-2"><div class="table-responsive"><table class="table table-sm align-middle mb-0"><tbody>
@@ -321,19 +414,42 @@ $horizon = (int) get('days', 14);
 <?php endif; ?>
 
 <?php else:
-  $log = all("SELECT rl.*, c.name cname FROM reminder_log rl LEFT JOIN customers c ON c.id = rl.customer_id ORDER BY rl.id DESC LIMIT 200");
+  $log = all("SELECT rl.*, c.name cname, u.name uname FROM reminder_log rl LEFT JOIN customers c ON c.id = rl.customer_id LEFT JOIN users u ON u.id = rl.sent_by ORDER BY rl.id DESC LIMIT 200");
+  $from30 = date('Y-m-d', strtotime(today() . ' -29 days'));
+  $sent = [];
+  foreach (all("SELECT DATE(sent_at) d, reminder_kind k, COUNT(*) n FROM reminder_log WHERE sent_at >= ? GROUP BY DATE(sent_at), reminder_kind", [$from30]) as $x) $sent[$x['d']][$x['k']] = (int) $x['n'];
+  $since = fn(int $days) => array_sum(array_map(fn($d, $v) => strtotime($d) >= strtotime(today() . ' -' . ($days - 1) . ' days') ? array_sum($v) : 0, array_keys($sent), $sent));
+  $reached = (int) scalar("SELECT COUNT(DISTINCT customer_id) FROM reminder_log WHERE sent_at >= ?", [$from30]);
+  $cols = [];
+  for ($i = 13; $i >= 0; $i--) {
+      $ts = strtotime(today() . " -$i days"); $v = $sent[date('Y-m-d', $ts)] ?? [];
+      $cols[] = ['label' => date('j', $ts), 'sub' => date('D', $ts), 'on' => $i === 0, 'parts' => ['s2' => $v['service'] ?? 0, 's1' => $v['payment_due'] ?? 0],
+                 'tip' => [date('d-M-Y', $ts), 'Payment due: ' . ($v['payment_due'] ?? 0), 'Service: ' . ($v['service'] ?? 0)]];
+  }
+  $pics = party_shop_photo_ids('customer', array_column($log, 'customer_id'));
 ?>
-  <div class="card"><div class="table-responsive"><table class="table table-sm mb-0">
-    <thead><tr><th>Sent At</th><th>Kind</th><th>Customer</th><th>Phone</th><th>Message</th></tr></thead>
+  <?= rm_tiles([
+      ['bi-send', 'brand', 'Sent today', $since(1), ''],
+      ['bi-calendar-week', 'info', 'Last 7 days', $since(7), ''],
+      ['bi-calendar3', 'good', 'Last 30 days', $since(30), ''],
+      ['bi-people', 'warn', 'Customers reminded', $reached, 'Last 30 days'],
+  ]) ?>
+  <?php if ($sent): ?><div class="mb-3"><?= rm_card('Sent each day', 'Last 14 days', '<div class="rm-legend"><span><i style="background:var(--rm-s1)"></i><span>Payment due</span></span><span><i style="background:var(--rm-s2)"></i><span>Service</span></span></div>' . rm_columns($cols)) ?></div><?php endif; ?>
+  <?php if (!$log): ?><div class="card rm-list"><?= rm_empty('bi-send', 'Nothing sent yet') ?></div><?php else: ?>
+  <div class="card rm-list"><div class="table-responsive"><table class="table mb-0 rm-table" data-pager>
+    <thead><tr><th>Customer</th><th>Sent At</th><th>Kind</th><th>Sent by</th><th>Message</th></tr></thead>
     <tbody>
-    <?php foreach ($log as $l): ?>
-      <tr><td><?= date('d-M-Y h:i A', strtotime($l['sent_at'])) ?></td>
-      <td><span class="badge bg-<?= $l['reminder_kind'] === 'service' ? 'secondary' : 'warning text-dark' ?>"><?= str_replace('_', ' ', $l['reminder_kind']) ?></span></td>
-      <td><?= e($l['cname']) ?></td><td><?= e($l['phone']) ?></td><td class="small text-muted"><?= e(mb_strimwidth((string) $l['message'], 0, 90, '…')) ?></td></tr>
+    <?php foreach ($log as $l): $nm = $l['cname'] ?? ''; ?>
+      <tr><td data-sort="<?= e($nm) ?>"><div class="rm-who"><?= party_avatar($nm, $pics[$l['customer_id']] ?? null) ?><div translate="no"><?php if ($nm !== ''): ?><a class="fw-semibold" href="<?= url('admin/customers/view.php?id=' . $l['customer_id']) ?>"><?= e($nm) ?></a><?php else: ?>—<?php endif; ?><div class="rm-note"><?= e($l['phone']) ?></div></div></div></td>
+      <td class="text-nowrap" data-sort="<?= e(substr($l['sent_at'], 0, 16)) ?>"><?= date('d-M-Y', strtotime($l['sent_at'])) ?><div class="rm-note"><?= date('h:i A', strtotime($l['sent_at'])) ?></div></td>
+      <td><span class="rm-chip"><i class="bi <?= $l['reminder_kind'] === 'service' ? 'bi-tools' : 'bi-cash-coin' ?>"></i> <?= $l['reminder_kind'] === 'service' ? 'Service' : 'Payment due' ?></span></td>
+      <td translate="no"><?= e($l['uname'] ?? '—') ?></td>
+      <td><?php if ((string) $l['message'] !== ''): ?><details class="rm-msg"><summary>Read</summary><div translate="no"><?= e($l['message']) ?></div></details><?php else: ?>—<?php endif; ?></td></tr>
     <?php endforeach; ?>
-    <?php if (!$log): ?><tr><td colspan="5" class="text-center text-muted py-4">Nothing sent yet</td></tr><?php endif; ?>
     </tbody>
   </table></div></div>
+  <?php endif; ?>
 <?php endif; ?>
+</div>
 
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>

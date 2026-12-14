@@ -2303,3 +2303,92 @@ No photos yet.	இன்னும் புகைப்படங்கள் இ
 Save photos	புகைப்படங்களைச் சேமி
 Preparing the photo…	புகைப்படம் தயாராகிறது…
 Total due	மொத்த நிலுவை
+
+# ---- reminders page: tiles, charts and rows (2026-12-14)
+Cheques, payments and to-dos to remember, and WhatsApp reminders to customers	நினைவில் கொள்ள வேண்டிய காசோலைகள், பணம், வேலைகள்; வாடிக்கையாளர்களுக்கு WhatsApp நினைவூட்டல்கள்
+Service reminders	சர்வீஸ் நினைவூட்டல்கள்
+Payment due	செலுத்த வேண்டிய நிலுவை
+Cheques & To-dos	காசோலைகள் & வேலைகள்
+Sent log	அனுப்பிய பதிவு
+Overdue	தாமதம்
+Late	முன்
+Nothing late	தாமதம் எதுவும் இல்லை
+Send these first	இவற்றை முதலில் அனுப்பவும்
+Due today	இன்று
+Next 7 days	அடுத்த 7 நாட்கள்
+Next 14 days	அடுத்த 14 நாட்கள்
+Last 14 days	கடந்த 14 நாட்கள்
+Last 30 days	கடந்த 30 நாட்கள்
+Open cheques	நிலுவை காசோலைகள்
+Customers to remind	நினைவூட்ட வேண்டியவர்கள்
+{n} reminder	{n} நினைவூட்டல்
+{n} reminders	{n} நினைவூட்டல்கள்
+{n} customer	{n} வாடிக்கையாளர்
+{n} customers	{n} வாடிக்கையாளர்கள்
+of {n} customer	{n} வாடிக்கையாளரில்
+of {n} customers	{n} வாடிக்கையாளர்களில்
+No reminders	நினைவூட்டல்கள் இல்லை
+No reminders yet.	இன்னும் நினைவூட்டல்கள் இல்லை.
+No reminders yet — add a cheque, a payment or any to-do with the New reminder form.	இன்னும் நினைவூட்டல்கள் இல்லை — "புதிய நினைவூட்டல்" படிவத்தில் காசோலை, பணம் அல்லது வேலையைச் சேர்க்கவும்.
+Reminders on each day — a repeating one is counted on its next date	ஒவ்வொரு நாளின் நினைவூட்டல்கள் — மீண்டும் வருவது அதன் அடுத்த தேதியில் மட்டும்
+When they fall due	எப்போது வருகின்றன
+Reminders not sent yet	இன்னும் அனுப்பாத நினைவூட்டல்கள்
+By service	சர்வீஸ் வாரியாக
+Engine oil	இன்ஜின் ஆயில்
+1–7 days	1–7 நாட்கள்
+8–14 days	8–14 நாட்கள்
+15–30 days	15–30 நாட்கள்
+31–60 days	31–60 நாட்கள்
+Later	பிறகு
+Last service {date}	கடைசி சர்வீஸ் {date}
+To collect	வசூலிக்க வேண்டியது
+To pay	செலுத்த வேண்டியது
+Customers with dues	நிலுவை உள்ள வாடிக்கையாளர்கள்
+Average {amount}	சராசரி {amount}
+No payment for 90 days	90 நாட்களாக பணம் வரவில்லை
+Reminded in 7 days	7 நாட்களில் நினைவூட்டியது
+Highest dues	அதிக நிலுவைகள்
+Customers who owe the most	அதிகம் தர வேண்டிய வாடிக்கையாளர்கள்
+When they last paid	கடைசியாக எப்போது பணம் தந்தார்கள்
+Amount due, by the last payment received	கடைசியாகப் பணம் வந்த நாள் வாரியாக நிலுவை
+Paid in the last 30 days	கடந்த 30 நாட்களில் தந்தவர்கள்
+31–60 days ago	31–60 நாட்களுக்கு முன்
+61–90 days ago	61–90 நாட்களுக்கு முன்
+Over 90 days ago	90 நாட்களுக்கு மேல்
+No payment yet	இன்னும் பணம் வரவில்லை
+Last reminded	கடைசி நினைவூட்டல்
+Not yet	இன்னும் இல்லை
+Read	படிக்க
+No phone number	தொலைபேசி எண் இல்லை
+yesterday	நேற்று
+{n} days ago	{n} நாட்களுக்கு முன்
+Showing in Today	இன்றைய பட்டியலில்
+Coming up	அடுத்து வருபவை
+{n} day late	{n} நாள் தாமதம்
+{n} days late	{n} நாட்கள் தாமதம்
+Tomorrow	நாளை
+in {n} days	{n} நாட்களில்
+{n} day before	{n} நாள் முன்
+{n} days before	{n} நாட்கள் முன்
+On the day	அன்றே
+See all	அனைத்தும்
+Purchases over {n} days	{n} நாட்களுக்கு மேற்பட்ட கொள்முதல்
+Since {date}	{date} முதல்
+Nothing overdue 🎉	தாமதம் எதுவும் இல்லை 🎉
+No pending dues 🎉	நிலுவை எதுவும் இல்லை 🎉
+Sent today	இன்று அனுப்பியது
+Customers reminded	நினைவூட்டிய வாடிக்கையாளர்கள்
+Sent each day	ஒவ்வொரு நாளும் அனுப்பியது
+Sent by	அனுப்பியவர்
+Payment due: {n}	நிலுவை: {n}
+Service: {n}	சர்வீஸ்: {n}
+Total due {amount}	மொத்த நிலுவை {amount}
+Done	முடிந்தது
+To-do	வேலை
+Every day	தினமும்
+Every week	வாரந்தோறும்
+Every month	மாதந்தோறும்
+New reminder	புதிய நினைவூட்டல்
+Change reminder	நினைவூட்டலை மாற்று
+Add reminder	நினைவூட்டல் சேர்
+Service	சர்வீஸ்
