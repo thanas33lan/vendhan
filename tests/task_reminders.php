@@ -85,7 +85,7 @@ test('morning brief: collect, pay after 20 days, reminders', function () use ($s
     task_reminder_save(['kind' => 'task', 'title' => 'Order oil stock', 'due_date' => today(), 'remind_before' => 0], 0, $uid);
     $b = daily_brief();
     eq($b['collect']['count'], 1); eq($b['collect']['total'], 2500.0);
-    eq($b['pay']['count'], 1); eq($b['pay']['total'], 7000.0); eq($b['pay']['days'], 20);
+    eq($b['pay']['count'], 1); eq($b['pay']['total'], 7000.0); eq($b['pay']['days'], 20); eq($b['pay']['top'][0]['balance'], 11000.0, 'full balance beside the overdue part');
     ok(!$b['empty']);
     ok((bool) array_filter($b['body'], fn($l) => str_contains($l, 'Pay ₹7,000.00 to 1 supplier')), implode(' | ', $b['body']));
     ok((bool) array_filter($b['body'], fn($l) => str_contains($l, 'Collect ₹2,500.00')), implode(' | ', $b['body']));

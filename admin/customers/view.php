@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../includes/customer_ledger.php';
 require_once __DIR__ . '/../../includes/party.php';   // also a supplier: one account
 require_once __DIR__ . '/../../includes/vehicles.php';
 require_once __DIR__ . '/../../includes/party_files.php';
+require_once __DIR__ . '/../../includes/payment_files.php';   // photos with a payment (signed receipt, G-Pay screenshot …)
 require_once __DIR__ . '/../../includes/upi.php';   // pay QR on the due reminder picture
 
 $id = (int) get('id');
@@ -23,6 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $paidOn = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) post('paid_on')) && strtotime(post('paid_on')) ? post('paid_on') : today();
             $paidAt = preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', (string) post('paid_time')) ? post('paid_time') . ':00' : date('H:i:s');
             $payId = customer_payment_receive($id, $out ? -$amt : $amt, (string) (post('mode') ?: 'Cash'), $paidOn, $invId, (string) post('note'), (int) $U['id'], $paidAt);
+            payment_files_from_form('customer', (int) $payId, (int) $U['id']);
             flash(($out ? 'Payment of ' . inr($amt) . ' to the customer' : 'Payment of ' . inr($amt)) . ' recorded. <a class="fw-semibold" target="_blank" href="' . url('admin/customers/receipt.php?id=' . (int) $payId) . '"><i class="bi bi-receipt"></i> Print / send the receipt</a>');
         }
     } elseif (post('action') === 'delete_payment') {
@@ -35,6 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($p) {
             q("DELETE FROM customer_payments WHERE id = ?", [$p['id']]);
+            payment_files_drop('customer');
             if ($p['invoice_id']) {
                 refresh_invoice_status((int) $p['invoice_id']);
                 q("UPDATE invoices SET updated_at = NOW() WHERE id = ?", [$p['invoice_id']]);   // saved bill PDF is rebuilt with the new due
@@ -70,6 +73,7 @@ $R = date_range('all');
 $L = customer_ledger($id, $R['from'], $R['to']);
 $rq = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to']);
 $bal = customer_balance($id);
+$payPics = payment_files_counts('customer', $id);   // payment id => photos
 $invoices = all("SELECT * FROM invoices WHERE customer_id = ? AND invoice_date BETWEEN ? AND ? ORDER BY invoice_date DESC, id DESC", [$id, $R['sql_from'], $R['sql_to']]);
 $payments = all("SELECT p.*, i.invoice_no FROM customer_payments p LEFT JOIN invoices i ON i.id = p.invoice_id
                  WHERE p.customer_id = ? AND p.paid_on BETWEEN ? AND ? ORDER BY p.paid_on DESC, p.created_at DESC, p.id DESC", [$id, $R['sql_from'], $R['sql_to']]);
@@ -155,7 +159,7 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
           ?>
             <tr class="stmt-<?= e($r['type']) ?>">
               <td data-sort="<?= e($r['date']) ?>"><?= date('d-M-Y', strtotime($r['date'])) ?></td>
-              <td class="stmt-part"><?php if ($r['type'] === 'goods'): ?><i class="bi bi-box-arrow-in-down text-success"></i> <?php elseif ($r['type'] === 'credit_note'): ?><i class="bi bi-arrow-counterclockwise text-warning"></i> <?php elseif ($r['debit'] > 0 && $r['type'] === 'payment'): ?><i class="bi bi-arrow-up-right text-danger"></i> <?php endif; ?><?= e($r['particulars']) ?></td>
+              <td class="stmt-part"><?php if ($r['type'] === 'goods'): ?><i class="bi bi-box-arrow-in-down text-success"></i> <?php elseif ($r['type'] === 'credit_note'): ?><i class="bi bi-arrow-counterclockwise text-warning"></i> <?php elseif ($r['debit'] > 0 && $r['type'] === 'payment'): ?><i class="bi bi-arrow-up-right text-danger"></i> <?php endif; ?><?= e($r['particulars']) ?><?php if ($r['type'] === 'payment' && isset($payPics[(int) $r['id']])): ?> <?= payment_files_button('customer', (int) $r['id'], $payPics[(int) $r['id']]) ?><?php endif; ?></td>
               <td><?= $link ? '<a href="' . e($link) . '"' . ($r['type'] === 'goods' ? ' data-goods-link' : '') . '>' . e($r['ref']) . '</a>' : e($r['ref']) ?></td>
               <td class="num text-danger"><?= $r['debit'] ? money($r['debit']) : '' ?></td>
               <td class="num text-success"><?= $r['credit'] ? money($r['credit']) : '' ?></td>
@@ -200,7 +204,7 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
                   ? date('h:i A', strtotime($p['created_at'])) : ''; ?>
           <tr><td data-sort="<?= e($p['paid_on'] . ' ' . substr((string) $p['created_at'], 11)) ?>"><?= date('d-M-Y', strtotime($p['paid_on'])) ?><?php if ($pt): ?> <small class="text-muted text-nowrap"><?= $pt ?></small><?php endif; ?></td>
           <td><?= $out ? '<span class="badge badge-soft-danger"><i class="bi bi-arrow-up-right"></i> Paid to customer</span>' : '<span class="badge badge-soft-success"><i class="bi bi-arrow-down-left"></i> Received</span>' ?>
-            <a class="small ms-1 text-nowrap" target="_blank" href="<?= url('admin/customers/receipt.php?id=' . (int) $p['id']) ?>" title="Receipt: old balance, received, balance now"><i class="bi bi-receipt"></i> Receipt</a><?= isset($cpayAsk[(int) $p['id']]) ? delreq_badge() : '' ?></td>
+            <a class="small ms-1 text-nowrap" target="_blank" href="<?= url('admin/customers/receipt.php?id=' . (int) $p['id']) ?>" title="Receipt: old balance, received, balance now"><i class="bi bi-receipt"></i> Receipt</a> <?= payment_files_button('customer', (int) $p['id'], $payPics[(int) $p['id']] ?? 0) ?><?= isset($cpayAsk[(int) $p['id']]) ? delreq_badge() : '' ?></td>
           <td class="num <?= $out ? 'text-danger' : '' ?>"><?= money(abs((float) $p['amount'])) ?></td>
           <td><?= e($p['mode']) ?></td>
           <td><?= $p['invoice_id'] ? '<a href="' . url('admin/invoices/view.php?id=' . $p['invoice_id']) . '">' . e($p['invoice_no'] ?: 'Bill #' . $p['invoice_id']) . '</a>' : '—' ?></td><td><?= e($p['note']) ?></td>
@@ -258,7 +262,7 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
       <div class="card-header">Payment</div>
       <div class="card-body">
         <?php $canIn = can('payments.receive'); $canOut = can('payments.pay'); if ($canIn || $canOut): ?>
-        <form method="post" class="row g-2" id="payForm">
+        <form method="post" class="row g-2" id="payForm" enctype="multipart/form-data">
           <?= csrf_field() ?><input type="hidden" name="action" value="collect">
           <div class="col-12">
             <div class="btn-group w-100 pay-dir" role="group" aria-label="Payment direction">
@@ -279,6 +283,7 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
             <?php foreach ($openInvoices as $i): ?><option value="<?= $i['id'] ?>"><?= e($i['invoice_no']) ?> (<?= money($i['total'] - invoice_paid_total((int) $i['id'])) ?> due)</option><?php endforeach; ?>
           </select></div>
           <div class="col-12"><label class="form-label">Note</label><input class="form-control" name="note"></div>
+          <?php if (payment_files_ready()): ?><div class="col-12"><?= payment_files_input_html() ?></div><?php endif; ?>
           <div class="col-12"><button class="btn btn-success w-100" id="payBtn"><i class="bi bi-cash"></i> <span>Record Payment Received</span></button></div>
         </form>
         <script>

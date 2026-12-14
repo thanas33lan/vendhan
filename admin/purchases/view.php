@@ -13,6 +13,7 @@ $returns = all("SELECT * FROM purchase_returns WHERE purchase_id = ? ORDER BY re
 $retTotal = array_sum(array_column($returns, 'total'));
 $hasExp = (bool) array_filter($items, fn($i) => $i['expiry_date'] || $i['batch_no']);
 require_once __DIR__ . '/../../includes/bill_scan.php';
+require_once __DIR__ . '/../../includes/party_files.php';   // doc_scan_script()
 // keep the supplier's bill (photo or PDF) with this purchase: attach, replace or remove
 $canBill = can('purchases.create') || can('purchases.edit');
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array(post('action'), ['attach_bill', 'remove_bill'], true)) {
@@ -44,7 +45,7 @@ $billMaxMb = round(bill_effective_max_bytes() / 1048576, 1);
     <form method="post" enctype="multipart/form-data" class="d-inline" id="billAttachForm">
       <?= csrf_field() ?><input type="hidden" name="action" value="attach_bill">
       <input type="file" name="bill_file" id="billAttachFile" class="d-none" accept="image/*,application/pdf,.pdf"
-             data-bill-file data-autosubmit data-msg="billAttachMsg" data-max-bytes="<?= (int) bill_effective_max_bytes() ?>"<?= $billPhotoId ? ' data-confirm="Replace the bill kept with this purchase?"' : '' ?>>
+             data-doc data-bill-file data-autosubmit data-msg="billAttachMsg" data-max-bytes="<?= (int) bill_effective_max_bytes() ?>"<?= $billPhotoId ? ' data-confirm="Replace the bill kept with this purchase?"' : '' ?>>
       <button type="button" class="btn btn-outline-primary" onclick="document.getElementById('billAttachFile').click()" title="Photo (JPG, PNG, WEBP) or PDF of the supplier's bill, up to <?= $billMaxMb ?> MB">
         <i class="bi bi-<?= $billPhotoId ? 'arrow-repeat' : 'paperclip' ?>"></i> <?= $billPhotoId ? 'Replace bill' : 'Attach bill' ?></button>
     </form>
@@ -122,5 +123,5 @@ if ($pc): $unseen = count(array_filter($pc, fn($c) => !$c['seen_at'])); ?>
   <?php endif; ?>
   <?php if ($p['notes']): ?><p class="text-muted"><strong>Notes:</strong> <?= e($p['notes']) ?></p><?php endif; ?>
 </div></div>
-<script src="<?= url('assets/js/bill-file.js') ?>"></script>
+<?= doc_scan_script() ?><script src="<?= url('assets/js/bill-file.js') ?>"></script>
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>

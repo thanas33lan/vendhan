@@ -4,6 +4,7 @@ $NAV = 'purchases';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/purchase.php';
 require_once __DIR__ . '/../../includes/bill_scan.php';   // the supplier's bill (photo / PDF) kept with the purchase
+require_once __DIR__ . '/../../includes/party_files.php';   // doc_scan_script()
 
 $suppliers = all("SELECT id, name, gstin FROM suppliers WHERE active = 1 AND " . party_sql('supplier', 'id') . " ORDER BY " . supplier_last_activity_sql() . " DESC, name");   // recently active first
 $preSup = (int) ($_SERVER['REQUEST_METHOD'] === 'POST' ? post('supplier_id') : get('supplier_id'));   // kept when the form comes back with an error
@@ -115,7 +116,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <div class="col-md-6">
       <label class="form-label">Notes</label><textarea class="form-control" name="notes" rows="2"></textarea>
       <label class="form-label mt-3"><i class="bi bi-paperclip"></i> Supplier's bill <span class="text-muted small">(photo or PDF, optional — kept with the purchase)</span></label>
-      <input type="file" class="form-control" name="bill_file" accept="image/*,application/pdf,.pdf" data-bill-file data-max-bytes="<?= (int) bill_effective_max_bytes() ?>">
+      <input type="file" class="form-control" name="bill_file" accept="image/*,application/pdf,.pdf" data-doc data-bill-file data-max-bytes="<?= (int) bill_effective_max_bytes() ?>">
     </div>
     <div class="col-md-6">
       <table class="table table-sm">
@@ -210,7 +211,7 @@ function calc() {
 addRow(); addRow();
 <?php endif; ?>
 </script>
-<script src="<?= url('assets/js/bill-file.js') ?>"></script>
+<?= doc_scan_script() ?><script src="<?= url('assets/js/bill-file.js') ?>"></script>
 <?php require_once __DIR__ . '/../../includes/invoice_pdf.php'; ?>
 <script src="<?= url('assets/js/supplier-card.js') ?>"></script>
 <script>

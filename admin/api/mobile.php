@@ -18,6 +18,7 @@ require_once __DIR__ . '/../../includes/credit_notes.php';
 require_once __DIR__ . '/../../includes/customer_ledger.php';
 require_once __DIR__ . '/../../includes/party_files.php';     // customer's shop photo + location
 require_once __DIR__ . '/../../includes/bill_files.php';      // photos on a bill (warranty card …)
+require_once __DIR__ . '/../../includes/payment_files.php';   // photos with a payment (signed receipt, G-Pay screenshot …)
 require_once __DIR__ . '/../../includes/serials.php';         // battery … serial numbers (items.has_serial)
 require_once __DIR__ . '/../../includes/daily_brief.php';
 require_once __DIR__ . '/../../includes/user_profile.php';   // V058: profile, ID card, app lock from the website
@@ -197,6 +198,7 @@ function session_info(array $u): array
                       'trial_days_left' => $s['status'] === 'demo' && isset($s['left_days']) ? $s['left_days'] : null],
         'themes'  => edition_has('themes'),
         'send_lang' => send_lang_info(can('settings.company')),
+        'pay_photos' => payment_files_ready() ? PAYMENT_FILES_MAX : 0,   // app 1.54: photos with a payment (V068)
         'gst' => gst_on(),   // app 1.41: GST billing off (website Settings) = cash bills only, no HSN / GST rates
         'langs'   => lang_session_info(),   // app 1.39: the app's own screens in the shop's languages
         'perms'   => $perms,
@@ -301,6 +303,27 @@ function mobile_bill_edit_block(array $inv): ?string
 function mobile_bill_photo_rights(): ?array
 {
     return bill_files_ready() ? ['add' => can('bills.create') || can('bills.edit'), 'del' => can('bills.edit'), 'max' => BILL_FILES_PER_BILL] : null;
+}
+/** app 1.54: photos with a payment, small previews as data URIs + what this login may do; photo_rights null = V068 not run. $kind customer | supplier */
+function mobile_payment_photos(string $kind, int $payId): array
+{
+    $rights = mobile_payment_photo_rights($kind);
+    if (!$rights || !payment_files_can_view($kind)) return ['photos' => [], 'photo_rights' => null];
+    return ['photos' => array_map(fn($f) => ['id' => (int) $f['id'], 'thumb' => 'data:image/jpeg;base64,' . base64_encode(bill_file_jpeg_bytes((string) scalar("SELECT data FROM payment_files WHERE id = ?", [$f['id']]), true))],
+                                  payment_files($kind, $payId)), 'photo_rights' => $rights];
+}
+function mobile_payment_photo_rights(string $kind): ?array
+{
+    return payment_files_ready() ? ['add' => payment_files_can_add($kind), 'del' => payment_files_can_delete(), 'max' => PAYMENT_FILES_MAX] : null;
+}
+/** Photos sent with a new payment (data URLs): kept after the payment is safe. Returns what went wrong, '' = nothing. */
+function mobile_payment_photos_save(string $kind, int $payId, int $uid): string
+{
+    $bad = [];
+    foreach (array_slice((array) in('photos', []), 0, PAYMENT_FILES_MAX) as $ph) {
+        try { payment_file_add_data($kind, $payId, (string) $ph, $uid); } catch (Throwable $e) { $bad[] = $e->getMessage(); }
+    }
+    return $bad ? 'Payment saved, but a photo was not: ' . $bad[0] : '';
 }
 function fqty($v): float { return round((float) $v, 3); }
 
@@ -937,6 +960,29 @@ try {
             'del' => mobile_del('customer', $id),
         ], 'bills' => $bills]);
 
+    case 'payment_photo':       // app 1.54: one photo of a payment, full size (data URI)
+    case 'payment_photo_add':   // a photo (data URL) with a saved payment
+    case 'payment_photo_del':
+        $kind = in('kind') === 'supplier' ? 'supplier' : 'customer';
+        $p = payment_files_ready() ? payment_files_payment($kind, (int) in('id')) : null;
+        if (!$p) fail('Payment not found.', 404);
+        party_guard($kind, (int) $p['party_id']);
+        if (!payment_files_can_view($kind)) mobile_need($kind === 'supplier' ? 'suppliers.view' : 'customers.view');
+        if ($a === 'payment_photo') {
+            $data = scalar("SELECT data FROM payment_files WHERE id = ? AND kind = ? AND payment_id = ?", [(int) in('photo_id'), $kind, (int) $p['id']]);
+            if (!$data) fail('Photo not found.', 404);
+            out(['ok' => true, 'photo' => 'data:image/jpeg;base64,' . base64_encode((string) $data)]);
+        }
+        if ($a === 'payment_photo_add') {
+            if (!payment_files_can_add($kind)) mobile_need($kind === 'supplier' ? 'suppliers.pay' : 'payments.receive');
+            try { payment_file_add_data($kind, (int) $p['id'], (string) in('photo'), (int) $U['id']); }
+            catch (RuntimeException $e) { fail($e->getMessage()); }
+        } else {
+            if (!payment_files_can_delete()) mobile_need('payments.delete');
+            payment_file_delete($kind, (int) $p['id'], (int) in('photo_id'));
+        }
+        out(['ok' => true] + mobile_payment_photos($kind, (int) $p['id']));
+
     case 'ledger':
         mobile_need('customers.view');
         $from = clean_date(in('from')); $to = clean_date(in('to'));
@@ -944,10 +990,12 @@ try {
         $L = customer_ledger((int) in('id'), $from, $to);
         require_once APP_ROOT . '/includes/delete_requests.php';
         $asked = delreq_pending_ids('cpay');
+        $pics = payment_files_counts('customer', (int) in('id'));   // app 1.54
         out(['ok' => true, 'from' => $from, 'to' => $to, 'opening' => $L['opening'], 'debit' => $L['debit'], 'credit' => $L['credit'], 'closing' => $L['closing'],
              'del_ok' => delreq_can_ask('cpay'),   // app 1.26+: a 🗑 on payment rows
              'rows' => array_map(fn($r) => ['date' => $r['date'], 'type' => $r['type'], 'id' => $r['id'], 'ref' => $r['ref'], 'text' => $r['particulars'],
                                             'invoice_id' => $r['invoice_id'], 'debit' => fnum($r['debit']), 'credit' => fnum($r['credit']), 'balance' => fnum($r['balance']),
+                                            'photos' => $r['type'] === 'payment' ? $pics[(int) $r['id']] ?? 0 : 0,
                                             'asked' => $r['type'] === 'payment' && isset($asked[(int) $r['id']])], array_reverse($L['rows']))]);   // newest first (each row keeps its own running balance)
 
     case 'timeline':   // the WhatsApp statement picture (same as the website's due reminder): pending, each day's sales and payments, balance
@@ -1025,15 +1073,16 @@ try {
         $mode = in('mode');
         $mode = in_array($mode, ['Cash', 'UPI', 'Card', 'Bank', 'Cheque'], true) ? $mode : 'Cash';
         $pid = customer_payment_receive($id, $amt, $mode, $paidOn, $invId, (string) in('note'), (int) $U['id']);
+        $warn = mobile_payment_photos_save('customer', (int) $pid, (int) $U['id']);
         $slip = customer_payment_slip((int) $pid);   // the receipt picture: old balance, received, balance now
-        out(['ok' => true, 'id' => $pid, 'balance' => customer_balance($id), 'slip' => $slip ? $slip + ['shop' => share_shop(), 'del' => mobile_del('cpay', (int) $pid), 'edit' => mobile_pay_edit('cpay', (int) $pid)] : null]);
+        out(['ok' => true, 'id' => $pid, 'balance' => customer_balance($id), 'warn' => $warn, 'slip' => $slip ? $slip + mobile_payment_photos('customer', (int) $pid) + ['shop' => share_shop(), 'del' => mobile_del('cpay', (int) $pid), 'edit' => mobile_pay_edit('cpay', (int) $pid)] : null]);
 
     case 'customer_slip':   // the receipt of an earlier payment (from the customer's ledger)
         mobile_need('customers.view');
         $slip = customer_payment_slip((int) in('id'));
         if (!$slip) fail('Payment not found.', 404);
         party_guard('customer', $slip['customer_id']);
-        out(['ok' => true, 'slip' => $slip + ['shop' => share_shop(), 'del' => mobile_del('cpay', (int) $slip['id']), 'edit' => mobile_pay_edit('cpay', (int) $slip['id'])]]);
+        out(['ok' => true, 'slip' => $slip + mobile_payment_photos('customer', (int) $slip['id']) + ['shop' => share_shop(), 'del' => mobile_del('cpay', (int) $slip['id']), 'edit' => mobile_pay_edit('cpay', (int) $slip['id'])]]);
 
     case 'payment_update':   // change a customer payment: amount, mode, date, note, bill (direction stays)
         require_once APP_ROOT . '/includes/payment_edit.php';
@@ -1045,7 +1094,7 @@ try {
         try { customer_payment_update($id, ['amount' => in('amount'), 'mode' => in('mode'), 'paid_on' => in('paid_on'), 'note' => in('note'), 'invoice_id' => in('invoice_id')]); }
         catch (RuntimeException $e) { fail($e->getMessage()); }
         $slip = customer_payment_slip($id);
-        out(['ok' => true, 'balance' => customer_balance($cid), 'slip' => $slip + ['shop' => share_shop(), 'del' => mobile_del('cpay', $id), 'edit' => mobile_pay_edit('cpay', $id)]]);
+        out(['ok' => true, 'balance' => customer_balance($cid), 'slip' => $slip + mobile_payment_photos('customer', $id) + ['shop' => share_shop(), 'del' => mobile_del('cpay', $id), 'edit' => mobile_pay_edit('cpay', $id)]]);
 
     // ------------------------------------------------------------------------- billing (new GST / cash bill)
     case 'bill_start':   // what the new-bill screen needs: the walk-in customer, the shop's state, recent bills
@@ -1315,10 +1364,12 @@ try {
         try { $L = supplier_ledger((int) in('id'), $from, $to); } catch (RuntimeException $e) { fail('Supplier not found.', 404); }
         require_once APP_ROOT . '/includes/delete_requests.php';
         $asked = delreq_pending_ids('spay');
+        $pics = payment_files_counts('supplier', (int) in('id'));   // app 1.54
         out(['ok' => true, 'from' => $from, 'to' => $to, 'opening' => $L['opening'], 'debit' => $L['debit'], 'credit' => $L['credit'], 'closing' => $L['closing'],
              'del_ok' => delreq_can_ask('spay'),   // app 1.26+: a 🗑 on payment rows
              'rows' => array_map(fn($r) => ['date' => $r['date'], 'type' => $r['type'], 'id' => $r['id'], 'ref' => $r['ref'], 'text' => $r['particulars'],
                                             'debit' => fnum($r['debit']), 'credit' => fnum($r['credit']), 'balance' => fnum($r['balance']),
+                                            'photos' => $r['type'] === 'payment' ? $pics[(int) $r['id']] ?? 0 : 0,
                                             'asked' => $r['type'] === 'payment' && isset($asked[(int) $r['id']])], array_reverse($L['rows']))]);   // newest first (each row keeps its own running balance)
 
     case 'supplier_payment':   // money given to the supplier (or, direction=in, money the supplier gave us) — same as the website's Supplier → Payment
@@ -1342,14 +1393,15 @@ try {
             if ($pid) q("UPDATE purchases SET paid_amount = paid_amount + ? WHERE id = ?", [$amt, $pid]);
             $pdo->commit();
         } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
-        out(['ok' => true, 'id' => (int) $payId, 'balance' => fnum(supplier_balance($sid)), 'slip' => supplier_slip((int) $payId) + ['del' => mobile_del('spay', (int) $payId), 'edit' => mobile_pay_edit('spay', (int) $payId)]]);
+        $warn = mobile_payment_photos_save('supplier', (int) $payId, (int) $U['id']);
+        out(['ok' => true, 'id' => (int) $payId, 'balance' => fnum(supplier_balance($sid)), 'warn' => $warn, 'slip' => supplier_slip((int) $payId) + mobile_payment_photos('supplier', (int) $payId) + ['del' => mobile_del('spay', (int) $payId), 'edit' => mobile_pay_edit('spay', (int) $payId)]]);
 
     case 'supplier_slip':   // the "payment given" picture of an earlier payment (from the supplier's ledger)
         mobile_need('suppliers.pay');
         $slip = supplier_slip((int) in('id'));
         if (!$slip) fail('Payment not found.', 404);
         party_guard('supplier', (int) scalar("SELECT supplier_id FROM supplier_payments WHERE id = ?", [(int) in('id')]));
-        out(['ok' => true, 'slip' => $slip + ['del' => mobile_del('spay', (int) $slip['id']), 'edit' => mobile_pay_edit('spay', (int) $slip['id'])]]);
+        out(['ok' => true, 'slip' => $slip + mobile_payment_photos('supplier', (int) $slip['id']) + ['del' => mobile_del('spay', (int) $slip['id']), 'edit' => mobile_pay_edit('spay', (int) $slip['id'])]]);
 
     case 'account_slip':   // app 1.17+: a customer's / supplier's account as a receipt-size statement picture, for a date range
         require_once APP_ROOT . '/includes/account_slip.php';
@@ -1381,7 +1433,7 @@ try {
         party_guard('supplier', $sid);
         try { supplier_payment_update($id, ['amount' => in('amount'), 'mode' => in('mode'), 'paid_on' => in('paid_on'), 'note' => in('note'), 'purchase_id' => in('purchase_id')]); }
         catch (RuntimeException $e) { fail($e->getMessage()); }
-        out(['ok' => true, 'balance' => fnum(supplier_balance($sid)), 'slip' => supplier_slip($id) + ['del' => mobile_del('spay', $id), 'edit' => mobile_pay_edit('spay', $id)]]);
+        out(['ok' => true, 'balance' => fnum(supplier_balance($sid)), 'slip' => supplier_slip($id) + mobile_payment_photos('supplier', $id) + ['del' => mobile_del('spay', $id), 'edit' => mobile_pay_edit('spay', $id)]]);
 
     case 'phone_check':   // a phone number picked from contacts / typed in a new customer or supplier: who already has it
         $ph = substr(preg_replace('/\D+/', '', (string) in('phone')), -10);
@@ -2284,7 +2336,7 @@ try {
         $pid = insert('customer_payments', ['customer_id' => (int) $inv['customer_id'], 'invoice_id' => (int) $inv['id'], 'amount' => $amt, 'mode' => $mode, 'paid_on' => today(),
             'note' => 'Bill ' . $inv['invoice_no'] . ($mode === 'UPI' ? ' · UPI' : ''), 'created_by' => $U['id'], 'created_at' => date('Y-m-d H:i:s')]);
         refresh_invoice_status((int) $inv['id']); q("UPDATE invoices SET updated_at = NOW() WHERE id = ?", [$inv['id']]);
-        out(['ok' => true, 'id' => (int) $pid]);
+        out(['ok' => true, 'id' => (int) $pid, 'warn' => mobile_payment_photos_save('customer', (int) $pid, (int) $U['id'])]);
 
     case 'item_barcode':   // a product's barcode for a label: its own, or (make=1) an in-shop EAN-13 from its number, saved
         mobile_need('items.view');

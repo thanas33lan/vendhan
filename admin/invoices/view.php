@@ -9,6 +9,7 @@ party_guard_bill($inv ?: null);
 if (!$inv) { flash('Bill not found', 'danger'); redirect('admin/invoices/index.php'); }
 
 require_once APP_ROOT . '/includes/bill_files.php';   // photos on the bill (warranty card …)
+require_once APP_ROOT . '/includes/payment_files.php';   // photos with a payment
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (post('action') === 'photo_add') {
         if (!can('bills.create') && !can('bills.edit')) need('bills.edit');
@@ -26,16 +27,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         need('payments.receive');
         $amt = num(post('amount'));
         if ($amt > 0 && $inv['customer_id']) {
-            insert('customer_payments', [
+            $payId = insert('customer_payments', [
                 'customer_id' => $inv['customer_id'], 'invoice_id' => $id, 'amount' => $amt,
                 'mode' => post('mode') ?: 'Cash', 'paid_on' => post('paid_on') ?: today(),
                 'note' => 'Against ' . $inv['invoice_no'], 'created_by' => $U['id'],
             ]);
+            payment_files_from_form('customer', (int) $payId, (int) $U['id']);
             refresh_invoice_status($id);
             flash('Payment recorded.');
         } elseif ($amt > 0) {
             q("UPDATE invoices SET paid_amount = paid_amount + ? WHERE id = ?", [$amt, $id]);
             refresh_invoice_status($id);
+            foreach (bill_files_save_upload($id, 'pay_photos', (int) $U['id'])[1] as $b) flash('Payment saved, but a photo was not: ' . e($b), 'warning');   // no customer: kept with the bill
             flash('Payment recorded.');
         }
     } elseif (post('action') === 'delete') {
@@ -60,6 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         bill_files_drop($id);           // its photos (warranty card …) go with it
         q("DELETE FROM invoice_items WHERE invoice_id = ?", [$id]);
         q("DELETE FROM customer_payments WHERE invoice_id = ?", [$id]);
+        payment_files_drop('customer');
         q("DELETE FROM invoices WHERE id = ?", [$id]);
         require_once __DIR__ . '/../../includes/invoice_pdf.php';
         delete_invoice_pdf($inv);
@@ -248,11 +252,12 @@ foreach (array_keys(langs_menu()) as $l) $shareMsgs[$l] = bill_message($inv, $du
     <?php endif; ?>
     <?php if ($due > 0.5 && can('payments.receive')): ?>
     <div class="card mb-3"><div class="card-header">Collect Payment</div><div class="card-body">
-      <form method="post" class="row g-2">
+      <form method="post" class="row g-2" enctype="multipart/form-data">
         <?= csrf_field() ?><input type="hidden" name="action" value="collect">
         <div class="col-6"><label class="form-label">Amount ₹</label><input class="form-control num" name="amount" value="<?= money($due) ?>" required></div>
         <div class="col-6"><label class="form-label">Date</label><input type="date" class="form-control" name="paid_on" value="<?= today() ?>"></div>
         <div class="col-12"><label class="form-label">Mode</label><select class="form-select" name="mode"><option>Cash</option><option>UPI</option><option>Card</option><option>Bank Transfer</option><option>Cheque</option></select></div>
+        <?php if (payment_files_ready()): ?><div class="col-12"><?= payment_files_input_html() ?></div><?php endif; ?>
         <div class="col-12"><button class="btn btn-success w-100">Record</button></div>
       </form>
     </div></div>

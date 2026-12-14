@@ -5,6 +5,7 @@ require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/stock_ops.php';
 require_once __DIR__ . '/../../includes/party.php';   // also a customer: one account
 require_once __DIR__ . '/../../includes/party_files.php';
+require_once __DIR__ . '/../../includes/payment_files.php';   // photos with a payment (signed receipt, G-Pay screenshot …)
 
 $id = (int) get('id');
 party_guard('supplier', $id);
@@ -23,6 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'pay') {
             'note' => trim(post('note')) ?: null, 'created_by' => $U['id'],
         ]);
         if ($pid) q("UPDATE purchases SET paid_amount = paid_amount + ? WHERE id = ?", [$amt, $pid]);
+        payment_files_from_form('supplier', (int) $payId, (int) $U['id']);
         flash(($in ? 'Received ' . inr($amt) . ' from the supplier.' : 'Payment of ' . inr($amt) . ' recorded.')
             . ' <a class="fw-semibold" target="_blank" href="' . url('admin/suppliers/receipt.php?id=' . (int) $payId) . '"><i class="bi bi-receipt"></i> Print / send the receipt</a>');
     }
@@ -34,6 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'del_pay') {
     if ($p) {
         if ($p['purchase_id'] && $p['amount'] > 0) q("UPDATE purchases SET paid_amount = GREATEST(0, paid_amount - ?) WHERE id = ?", [$p['amount'], $p['purchase_id']]);
         q("DELETE FROM supplier_payments WHERE id = ?", [$p['id']]);
+        payment_files_drop('supplier');
         flash('Payment entry deleted.');
     }
     redirect('admin/suppliers/view.php?id=' . $id . '&tab=' . (post('back') === 'statement' ? 'statement' : 'payments'));
@@ -42,6 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'del_pay') {
 $R = date_range('all');
 $L = supplier_ledger($id, $R['from'], $R['to']);
 $bal = supplier_balance($id);
+$payPics = payment_files_counts('supplier', $id);   // payment id => photos
 $tab = in_array(get('tab'), ['statement', 'purchases', 'returns', 'goods', 'payments'], true) ? get('tab') : 'statement';
 $purchases = all("SELECT p.*, (SELECT COALESCE(SUM(total),0) FROM purchase_returns r WHERE r.purchase_id = p.id) AS returned
                   FROM purchases p WHERE supplier_id = ? ORDER BY bill_date DESC, id DESC", [$id]);
@@ -111,7 +115,7 @@ $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to
             <td class="num"><?= $r['debit'] ? money($r['debit']) : '' ?></td>
             <td class="num"><?= $r['credit'] ? money($r['credit']) : '' ?></td>
             <td class="num text-nowrap"><?= crdr($r['balance']) ?></td>
-            <td class="text-end text-nowrap"><?= supplier_row_actions($r['type'], (int) $r['id']) ?></td>
+            <td class="text-end text-nowrap"><?= $r['type'] === 'payment' ? payment_files_button('supplier', (int) $r['id'], $payPics[(int) $r['id']] ?? 0) . ' ' : '' ?><?= supplier_row_actions($r['type'], (int) $r['id']) ?></td>
           </tr>
           <?php endforeach; ?>
           <?php if (!$L['rows']): ?><tr><td colspan="7" class="text-center text-muted py-3">No entries in this period</td></tr><?php endif; ?>
@@ -171,8 +175,8 @@ $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to
         <tr><td data-sort="<?= e($p['paid_on']) ?>"><?= date('d-M-Y', strtotime($p['paid_on'])) ?><?= isset($spayAsk[(int) $p['id']]) ? delreq_badge() : '' ?></td>
         <td class="num <?= $p['amount'] < 0 ? 'text-success' : '' ?>"><?= $p['amount'] < 0 ? 'Received ' . money(-$p['amount']) : money($p['amount']) ?></td>
         <td><?= e($p['mode']) ?></td><td><?= $p['purchase_id'] ? 'Bill ' . e($p['bill_no'] ?: '#' . $p['purchase_id']) : '—' ?></td><td class="small"><?= e($p['note']) ?></td>
-        <td class="text-end text-nowrap"><a class="btn btn-sm btn-outline-secondary" target="_blank" href="<?= url('admin/suppliers/receipt.php?id=' . (int) $p['id']) ?>" title="Receipt: old balance, paid, balance now"><i class="bi bi-receipt"></i></a>
-          <?php if (can('payments.delete')): ?><form method="post" onsubmit="return confirm('Delete this payment entry?')"><?= csrf_field() ?>
+        <td class="text-end text-nowrap"><?= payment_files_button('supplier', (int) $p['id'], $payPics[(int) $p['id']] ?? 0) ?> <a class="btn btn-sm btn-outline-secondary" target="_blank" href="<?= url('admin/suppliers/receipt.php?id=' . (int) $p['id']) ?>" title="Receipt: old balance, paid, balance now"><i class="bi bi-receipt"></i></a>
+          <?php if (can('payments.delete')): ?><form method="post" class="d-inline" onsubmit="return confirm('Delete this payment entry?')"><?= csrf_field() ?>
           <input type="hidden" name="action" value="del_pay"><input type="hidden" name="pid" value="<?= $p['id'] ?>"><button class="btn btn-sm btn-icon btn-outline-danger"><i class="bi bi-trash"></i></button></form><?php endif; ?></td></tr>
       <?php endforeach; ?>
       <?php if (!$payments): ?><tr><td colspan="6" class="text-muted text-center py-3">No payments</td></tr><?php endif; ?>
@@ -183,7 +187,7 @@ $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to
   <div class="col-xl-4">
     <?php if (can('suppliers.pay')): ?>
     <div class="card"><div class="card-header">Payment</div><div class="card-body">
-      <form method="post" class="row g-2">
+      <form method="post" class="row g-2" enctype="multipart/form-data">
         <?= csrf_field() ?><input type="hidden" name="action" value="pay">
         <div class="col-12"><div class="btn-group btn-group-sm w-100" role="group">
           <input type="radio" class="btn-check" name="direction" id="dirOut" value="out" checked><label class="btn btn-outline-primary" for="dirOut"><i class="bi bi-arrow-up-right"></i> Paid to supplier</label>
@@ -198,6 +202,7 @@ $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to
           <?php foreach ($openP as $p): ?><option value="<?= $p['id'] ?>"><?= e($p['bill_no'] ?: '#' . $p['id']) ?> (<?= money($p['total'] - $p['paid_amount'] - $p['returned']) ?> due)</option><?php endforeach; ?>
         </select></div>
         <div class="col-12"><label class="form-label">Note</label><input class="form-control" name="note"></div>
+        <?php if (payment_files_ready()): ?><div class="col-12"><?= payment_files_input_html() ?></div><?php endif; ?>
         <div class="col-12"><button class="btn btn-success w-100"><i class="bi bi-cash"></i> Save</button></div>
       </form>
       <p class="small text-muted mt-2 mb-0"><em>Received from supplier</em> = the supplier paid you (refund, or for goods they took).</p>

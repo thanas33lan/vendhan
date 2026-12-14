@@ -116,6 +116,29 @@ function party_files_thumbs_html(array $files, bool $removable = false): string
     <?php return (string) ob_get_clean();
 }
 
+/**
+ * A photo picker for a form (enctype="multipart/form-data"): the button, small previews with ×, several photos one after the other.
+ * Asks Normal or Document first (assets/js/doc_scan.js); photos are shrunk in the browser (assets/js/photo_box.js).
+ */
+function photo_box_html(string $name, int $max, string $label, string $note, string $form = ''): string
+{
+    static $js = false;
+    $h = '<div class="d-flex flex-wrap align-items-center gap-2" data-photo-box><label class="btn btn-sm btn-outline-primary mb-0"><i class="bi bi-camera"></i> <span>' . e($label) . '</span>'
+       . '<input type="file" name="' . e($name) . '" accept="image/*" multiple class="d-none" data-doc data-max="' . $max . '"' . ($form !== '' ? ' form="' . e($form) . '"' : '') . '></label>'
+       . '<span class="small text-muted" data-pb-note>' . e($note) . '</span><span class="d-flex flex-wrap gap-2" data-pb-new></span></div>';
+    if (!$js) { $js = true; $h .= doc_scan_script() . asset_script('assets/js/photo_box.js'); }
+    return $h;
+}
+function asset_script(string $file): string { return '<script src="' . e(url($file) . '?v=' . filemtime(APP_ROOT . '/' . $file)) . '"></script>'; }
+/** The document scanner for <input type="file" data-doc> (once per page). */
+function doc_scan_script(): string
+{
+    static $done = false;
+    if ($done) return '';
+    $done = true;
+    return asset_script('assets/js/doc_scan.js');
+}
+
 /** The "photos of old records" box for the customer / supplier form (needs enctype="multipart/form-data"). */
 function party_files_input_html(string $type, int $id): string
 {
@@ -125,42 +148,9 @@ function party_files_input_html(string $type, int $id): string
     $files = $id ? party_files($type, $id) : [];
     ob_start(); ?>
     <div class="pf-box">
-      <div class="d-flex flex-wrap align-items-center gap-2">
-        <label class="btn btn-sm btn-outline-primary mb-0"><i class="bi bi-camera"></i> Add photos of old records
-          <input type="file" name="opening_files[]" accept="image/*" multiple class="d-none" data-pf-input></label>
-        <span class="small text-muted" data-pf-note>Old credit book / ledger pages behind this opening balance — for reference.</span>
-      </div>
-      <div class="pf-new" data-pf-new></div>
+      <?= photo_box_html('opening_files[]', PARTY_FILES_PER_PARTY, 'Add photos of old records', 'Old credit book / ledger pages behind this opening balance — for reference.') ?>
       <?= party_files_thumbs_html($files, true) ?>
     </div>
-    <script>
-    // Photos are shrunk in the browser first (phone photos are 3–6 MB; the server takes 2 MB a file).
-    (() => {
-      const inp = document.currentScript.parentElement.querySelector('[data-pf-input]'), box = document.currentScript.parentElement.querySelector('[data-pf-new]');
-      const note = document.currentScript.parentElement.querySelector('[data-pf-note]');
-      const shrink = f => new Promise(res => {
-        if (!/^image\//.test(f.type)) return res(f);
-        const img = new Image(), u = URL.createObjectURL(f);
-        img.onload = () => {
-          const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
-          c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-          const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
-          URL.revokeObjectURL(u);
-          c.toBlob(b => res(b ? new File([b], f.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : f), 'image/jpeg', 0.82);
-        };
-        img.onerror = () => { URL.revokeObjectURL(u); res(f); };
-        img.src = u;
-      });
-      inp.addEventListener('change', async () => {
-        const files = [...inp.files]; if (!files.length) return;
-        note.textContent = 'Preparing ' + files.length + ' photo' + (files.length > 1 ? 's' : '') + '…';
-        const out = await Promise.all(files.map(shrink));
-        try { const dt = new DataTransfer(); out.forEach(f => dt.items.add(f)); inp.files = dt.files; } catch (e) {}
-        box.innerHTML = out.map(f => `<span class="pf-chip"><img src="${URL.createObjectURL(f)}" alt=""></span>`).join('');
-        note.textContent = out.length + ' photo' + (out.length > 1 ? 's' : '') + ' ready — saved when you press Save.';
-      });
-    })();
-    </script>
     <?php return (string) ob_get_clean();
 }
 

@@ -223,7 +223,7 @@ $horizon = (int) get('days', 14);
       <div class="col-md-6"><div class="card h-100"><div class="card-body">
         <h6 class="mb-2"><i class="bi bi-truck"></i> To pay <span class="small text-muted fw-normal">· purchases over <?= $brief['pay']['days'] ?> days</span></h6>
         <div class="fs-5 fw-bold mb-1"><?= inr($brief['pay']['total']) ?></div>
-        <?php foreach ($brief['pay']['top'] as $x): ?><div class="d-flex justify-content-between small"><span><a href="<?= url('admin/suppliers/view.php?id=' . $x['id']) ?>"><?= e($x['name']) ?></a><?= $x['oldest'] ? ' <span class="text-muted text-nowrap">since ' . date('d-M', strtotime($x['oldest'])) . '</span>' : '' ?></span><span><?= inr($x['amount']) ?></span></div><?php endforeach; ?>
+        <?php foreach ($brief['pay']['top'] as $x): ?><div class="d-flex justify-content-between gap-2 small"><span><a href="<?= url('admin/suppliers/view.php?id=' . $x['id']) ?>"><?= e($x['name']) ?></a><?= $x['oldest'] ? ' <span class="text-muted text-nowrap">since ' . date(substr($x['oldest'], 0, 4) === date('Y') ? 'd-M' : 'd-M-Y', strtotime($x['oldest'])) . '</span>' : '' ?></span><span class="text-end text-nowrap"><?= inr($x['amount']) ?><?php if ($x['balance'] - $x['amount'] > 0.5): ?><div class="text-muted">Total due <?= inr($x['balance']) ?></div><?php endif; ?></span></div><?php endforeach; ?>
         <?php if (!$brief['pay']['top']): ?><div class="small text-muted">Nothing overdue 🎉</div><?php endif; ?>
       </div></div></div>
       <?php endif; ?>

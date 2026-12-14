@@ -159,8 +159,8 @@ if ($cid) {
         <div class="col-4 rm-chq"><label class="form-label small mb-1">Cheque date</label><input class="form-control" type="date" name="cheque_date" value="<?= e($edit['cheque_date'] ?? '') ?>"></div>
         <div class="col-4 rm-chq"><label class="form-label small mb-1">Bank</label><input class="form-control" name="cheque_bank" maxlength="80" value="<?= e($edit['cheque_bank'] ?? '') ?>"></div>
         <div class="col-12"><label class="form-label small mb-1">Proof — photo of the cash / cheque, or the UPI / bank screenshot<?= $edit ? ' (only to replace it)' : '' ?></label>
-          <input class="form-control" type="file" name="proof" accept="image/*" <?= $edit ? '' : 'required' ?>></div>
-        <div class="col-12"><label class="form-label small mb-1">Photo of a written acknowledgement (optional)</label><input class="form-control" type="file" name="ack" accept="image/*"></div>
+          <input class="form-control" type="file" name="proof" accept="image/*" data-doc <?= $edit ? '' : 'required' ?>></div>
+        <div class="col-12"><label class="form-label small mb-1">Photo of a written acknowledgement (optional)</label><input class="form-control" type="file" name="ack" accept="image/*" data-doc></div>
         <div class="col-12"><label class="form-label small mb-1">Note</label><input class="form-control" name="note" maxlength="250" value="<?= e($edit['note'] ?? '') ?>"></div>
         <div class="col-12"><button class="btn btn-primary w-100"><i class="bi bi-check2"></i> <?= $edit ? 'Save changes' : 'Save · awaiting verification' ?></button>
           <div class="small text-muted mt-1">Not in the customer's account until the office verifies it.</div></div>
@@ -190,7 +190,7 @@ if ($cid) {
           <tbody id="ql"></tbody><tfoot><tr><th colspan="5" class="text-end">Total</th><th class="text-end" id="qt">₹0</th><th></th></tr></tfoot></table>
         <?php if ($editQ && $editQ['files']): ?><div class="mb-2 small">Voice / photos: <?php foreach ($editQ['files'] as $f): ?>
           <label class="me-2"><input type="checkbox" name="remove[]" value="<?= $f['id'] ?>"> remove <?= $f['kind'] === 'voice' ? '🎤 ' . (int) $f['seconds'] . ' s' : '📷 photo' ?></label><?php endforeach; ?></div><?php endif; ?>
-        <div class="row g-2"><div class="col-md-6"><label class="form-label small mb-1">Photos of a handwritten list (up to 5)</label><input class="form-control" type="file" name="photos[]" accept="image/*" multiple></div>
+        <div class="row g-2"><div class="col-md-6"><label class="form-label small mb-1">Photos of a handwritten list (up to 5)</label><input class="form-control" type="file" name="photos[]" accept="image/*" data-doc multiple></div>
           <div class="col-md-6"><label class="form-label small mb-1">Note</label><input class="form-control" name="notes" maxlength="400" value="<?= e($editQ['notes'] ?? '') ?>"></div></div>
         <button class="btn btn-primary mt-3"><i class="bi bi-check2"></i> Save quotation</button>
       </form>
@@ -231,6 +231,7 @@ if ($cid) {
     })();
     </script>
     <?php
+    echo doc_scan_script();   // "Normal or Document?" on the photo fields
     require_once __DIR__ . '/../../includes/footer.php';
     exit;
 }
@@ -263,4 +264,5 @@ $route = $t['day']['route'] ?? ($t['plan'] && !$t['plan']['absent'] ? $t['plan']
   </tr><?php endforeach; ?>
   </tbody></table></div></div>
 <?php endif; ?>
+<?= doc_scan_script() ?>
 <?php require_once __DIR__ . '/../../includes/footer.php';

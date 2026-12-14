@@ -252,12 +252,16 @@ function delreq_delete_record(string $kind, int $id): void
         case 'cpay':   // same as the website's Delete on the customer's Payments tab
             $p = one("SELECT * FROM customer_payments WHERE id = ?", [$id]);
             q("DELETE FROM customer_payments WHERE id = ?", [$id]);
+            require_once __DIR__ . '/payment_files.php';
+            payment_files_drop('customer');
             if ($p && $p['invoice_id']) { refresh_invoice_status((int) $p['invoice_id']); q("UPDATE invoices SET updated_at = NOW() WHERE id = ?", [$p['invoice_id']]); }
             return;
         case 'spay':   // same as the website's Delete on the supplier's Payments tab
             $p = one("SELECT * FROM supplier_payments WHERE id = ?", [$id]);
             if ($p && $p['purchase_id'] && $p['amount'] > 0) q("UPDATE purchases SET paid_amount = GREATEST(0, paid_amount - ?) WHERE id = ?", [$p['amount'], $p['purchase_id']]);
             q("DELETE FROM supplier_payments WHERE id = ?", [$id]);
+            require_once __DIR__ . '/payment_files.php';
+            payment_files_drop('supplier');
             return;
         case 'item':
             if (delreq_uses('item', $id)) throw new RuntimeException('This product is used now — hide instead.');

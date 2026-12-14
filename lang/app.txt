@@ -9,6 +9,7 @@
 (less)
 (needed)
 (only to replace it)
+(pointer: coarse)
 (prefers-color-scheme: dark)
 (with GST)
 ({x1} of 5)
@@ -35,6 +36,7 @@
 80 mm
 A new code is on its way
 A photo of a hand-written bill or sum: every line and the total are checked — ✓ correct or ✗ wrong.
+A photo, kept as it is
 A picture of the account to share: pending, each day's sales and payments, balance due.
 A product with this name is already there. Search for it in Stock.
 A route collection role: everything outside its work is always off.
@@ -212,6 +214,7 @@ Bill total {x1}
 Bill {x1}
 Bill {x1} is already entered
 Bill, receipt or UPI screenshot · amount, date, paid to
+Bill, receipt, slip: cut out, straight and clear
 Bill, receipt, statement, due reminder
 Billing
 Billing on the web
@@ -237,6 +240,8 @@ Blood group
 Bluetooth
 Bluetooth 58 / 80 mm
 Born
+Bottom left corner
+Bottom right corner
 Bought from
 Bought from us
 Bought in all
@@ -294,6 +299,7 @@ Check In →
 Check out
 Check out first?
 Check out of
+Check the page
 Check the scanned bill
 Check your email
 Checked in
@@ -371,6 +377,7 @@ Confirm this order
 Contacts permission was refused — allow it in the phone settings: Apps → Billora → Permissions.
 Content-Type
 Copy as new product
+Corners
 Correct and send again
 Correct!
 Correct! That opens {x1}.
@@ -455,6 +462,7 @@ Disc %
 Discount
 Discount (optional) — % of qty × rate, or ₹ off this line
 Discount on the bill
+Document
 Done
 Done · move to next date
 Done · next on
@@ -594,6 +602,7 @@ from the shop's languages?
 From:
 Fuel
 Gallery
+Gallery / PDF
 Generated
 Generated on
 GET
@@ -744,6 +753,7 @@ Logins, roles, what each one sees
 Long period: the picture shows the latest {x1} entries. The PDF has all.
 Longitude
 Look of the app
+Looking for the paper…
 Low
 Low alert at
 Low and sold-out products
@@ -900,6 +910,8 @@ No:
 None
 None in stock — type the number.
 None yet.
+Normal
+Normal / PDF
 Nos
 Not allowed — ask the owner
 Not enough stops with a saved location to order
@@ -1019,6 +1031,7 @@ Order sheets made
 Order value
 Orders
 Orders made
+Original
 Other
 Other charges
 Other state · IGST
@@ -1048,6 +1061,8 @@ Pair the Bluetooth printer in the phone's Bluetooth settings first, then choose 
 Pair the printer in the phone's Bluetooth settings first
 Paired in the phone's Bluetooth settings
 Paper
+Paper found · drag a corner if it is not on the edge
+Paper not found · drag the 4 corners onto it
 Part no.
 Part paid
 Part received
@@ -1066,6 +1081,8 @@ Payment acknowledgement
 Payment changed
 Payment modes
 Payment not found.
+Payment photo
+Payment photos
 Payment QR (GPay / PhonePe / bank)
 PAYMENT RECEIPT
 payment receipt
@@ -1088,6 +1105,7 @@ Ph:
 Phone
 Phone (optional)
 Photo
+Photo (optional)
 Photo / PDF
 Photo / PDF · AI fills it in
 Photo not found.
@@ -1101,6 +1119,7 @@ Photo of {x1} — AI fills the form, you check and save
 Photo removed
 Photo saved
 Photo saved with the bill
+Photo saved with the payment
 Photo, details, ID card
 Photos need the database update (V056). Ask your software provider.
 Photos of the list
@@ -1232,6 +1251,7 @@ Reports
 Reports in the app are switched off for your login. Ask the admin.
 Request cancelled
 Retail
+Retake
 Return
 Return items
 Return to supplier
@@ -1298,6 +1318,7 @@ Say it again:
 Say:
 Scan barcode
 Scan bill
+Scan document
 Scan supplier's bill
 Scan to pay by UPI
 Scanner:
@@ -1339,6 +1360,7 @@ Serial numbers — one per line
 Serial numbers — one per line ({x1} unit{x2})
 service reminder{x1} due
 Set count
+Set the corners
 Set the old balance to
 Set your app PIN
 Setting up your company…
@@ -1382,6 +1404,7 @@ Sign in with shop address and username
 Sign out
 Sign out of
 signed out
+Signed receipt, G-Pay or bank screenshot …
 Signing in to
 Signing in…
 Signing out…
@@ -1458,6 +1481,7 @@ Switch, add or sign out
 System
 system-ui, -apple-system, Roboto, "Noto Sans", "Noto Sans Tamil", "Nirmala UI", sans-serif
 ta-IN
+Tab
 Tagline
 Tagline (under the name on the bill)
 Take a loan
@@ -1612,10 +1636,13 @@ Too many wrong passwords. Try again in
 Too many wrong PINs — sign in with your password
 Top collection · customers
 Top customers
+Top left corner
 Top products
+Top right corner
 Top suppliers
 Total
 Total Amount
+Total due
 Total on the bill
 Total on the paper bill
 Total paid
@@ -1674,6 +1701,7 @@ UPI {x1} · Cheque {x2} · Bank
 UPI · QR
 UPI மூலம் செலுத்த:
 UPI:
+Use
 Use current location
 Use photo
 use strict
@@ -1727,6 +1755,7 @@ What do you like? What should we make better?
 What each role may do, on the website and in the app
 What each role may open and do — opens on the website
 What is it?
+What is this photo?
 What was it? (required)
 What's new
 WhatsApp
@@ -1736,6 +1765,7 @@ Where did it come from?
 Where did it go?
 Which product is this?
 Who buys it
+Whole photo
 Why did the visit take long?
 Why was nothing collected?
 with GST

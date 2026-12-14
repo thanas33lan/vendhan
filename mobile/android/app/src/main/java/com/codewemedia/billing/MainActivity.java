@@ -456,7 +456,7 @@ public class MainActivity extends BridgeActivity {
                     File out = freshShareFile(fileName, "receipt.png");
                     try (OutputStream os = new FileOutputStream(out)) { os.write(bytes); }
                     Uri uri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", out);
-                    runOnUiThread(() -> send(uri, text, phone, "image/png"));
+                    runOnUiThread(() -> send(uri, text, phone, out.getName().endsWith(".jpg") ? "image/jpeg" : "image/png"));
                 } catch (Exception e) {
                     reply(false, e.getMessage() != null ? e.getMessage() : "Could not share the picture.");
                 }

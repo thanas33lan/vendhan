@@ -15,6 +15,7 @@ $PAGE_TITLE = 'Purchase from Bill Photo';
 $NAV = 'purchases';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/bill_scan.php';
+require_once __DIR__ . '/../../includes/party_files.php';   // doc_scan_script()
 
 $problems = bill_scan_setup_problems();
 $ocrReady = bill_ocr_configured();
@@ -85,8 +86,8 @@ $maxMb = round(bill_effective_max_bytes() / 1048576, 1);
 <form method="post" enctype="multipart/form-data" class="card" id="scanForm"><div class="card-body">
   <?= csrf_field() ?>
   <input type="hidden" name="supplier_id" value="<?= $preSup ?: '' ?>">
-  <input type="file" name="bill_photo" id="billPhoto" accept="image/jpeg,image/png,image/webp,application/pdf,.pdf" class="d-none">
-  <input type="file" id="billCamera" accept="image/*" capture="environment" class="d-none">
+  <input type="file" name="bill_photo" id="billPhoto" accept="image/jpeg,image/png,image/webp,application/pdf,.pdf" class="d-none" data-doc>
+  <input type="file" id="billCamera" accept="image/*" capture="environment" class="d-none" data-doc>
 
   <div class="d-flex flex-wrap gap-2 mb-3">
     <button type="button" class="btn btn-primary btn-lg" onclick="document.getElementById('billCamera').click()"><i class="bi bi-camera"></i> Take photo</button>
@@ -123,6 +124,7 @@ $maxMb = round(bill_effective_max_bytes() / 1048576, 1);
 </div></div>
 <?php endif; ?>
 
+<?= doc_scan_script() ?>
 <script>
 (() => {
   const form = document.getElementById('scanForm');

@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.53.0';
+const APP_VERSION = '1.54.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -343,7 +343,7 @@ function normaliseBase(s) {
   return s + '/';
 }
 async function refreshMe() {   // privileges / edition / name may have changed on the web
-  try { const r = await api('me'); Object.assign(S(), { shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, route: r.route || null, themes: r.themes, send_lang: r.send_lang, biz: r.biz, ai: r.ai || {},
+  try { const r = await api('me'); Object.assign(S(), { shop: r.shop, user: r.user, edition: r.edition, pay_photos: r.pay_photos || 0, perms: r.perms, route: r.route || null, themes: r.themes, send_lang: r.send_lang, biz: r.biz, ai: r.ai || {},
     lock: r.lock || null, profile: r.profile || null, langs: r.langs || null, settings: r.settings || null, gst: r.gst !== false }); saveShops(); applyLook(); applyLockPolicy(); } catch (e) { /* offline: keep */ }
 }
 
@@ -895,7 +895,7 @@ const routes = {};
 
 /** Signed in: keep the shop on this phone and open it. */
 function loginDone(base, r) {
-  const entry = { base, token: r.token, shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, route: r.route || null, themes: r.themes, send_lang: r.send_lang, biz: r.biz, ai: r.ai || {},
+  const entry = { base, token: r.token, shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, route: r.route || null, themes: r.themes, send_lang: r.send_lang, biz: r.biz, pay_photos: r.pay_photos || 0, ai: r.ai || {},
                   lock: r.lock || null, profile: r.profile || null,   // app 1.32 (V058): app lock set on the website, profile + ID
                   langs: r.langs || null, settings: r.settings || null, gst: r.gst !== false };   // app 1.39: languages, Settings sections; 1.41: GST billing
   const i = shops.findIndex(s => s.base === base && s.user?.username === r.user.username);
@@ -1178,7 +1178,7 @@ routes.register = async () => {
         // the company is ready: sign in to it at once
         const base = normaliseBase(r.app_site);
         const lg = await call(base, 'login', { username: r.username, password: F.password, device: navigator.userAgent.slice(0, 100), captcha_token: r.captcha_token, captcha: r.captcha });
-        shops.push({ base, token: lg.token, shop: lg.shop, user: lg.user, edition: lg.edition, perms: lg.perms, themes: lg.themes, send_lang: lg.send_lang, biz: lg.biz, langs: lg.langs || null, settings: lg.settings || null });
+        shops.push({ base, token: lg.token, shop: lg.shop, user: lg.user, edition: lg.edition, perms: lg.perms, themes: lg.themes, send_lang: lg.send_lang, biz: lg.biz, pay_photos: lg.pay_photos || 0, langs: lg.langs || null, settings: lg.settings || null });
         cur = shops.length - 1; saveShops(); applyLook();
         setTimeout(pushRegister, 1500);
         toast(r.name + ' is ready · free trial started');
@@ -1397,7 +1397,7 @@ routes.reminders = async (arg) => {
   if (b.collect) h += `<div class="card"><h2>${ic('users')}To collect · ${inr(b.collect.total)} <a class="more" href="#/customers/due">All ${b.collect.count}</a></h2>
     ${b.collect.top.length ? `<div class="list flat">${b.collect.top.map(c => `<a class="row" href="#/customer/${c.id}"><span class="grow"><div class="t">${esc(c.name)}</div></span><span class="due b">${inr(c.amount)}</span></a>`).join('')}</div>` : '<div class="small muted">No pending dues 🎉</div>'}</div>`;
   if (b.pay) h += `<div class="card"><h2>${ic('truck')}To pay · ${inr(b.pay.total)}</h2><div class="small muted" style="margin:-4px 0 6px">Suppliers with purchases older than ${b.pay.days} days not yet paid</div>
-    ${b.pay.top.length ? `<div class="list flat">${b.pay.top.map(x => `<a class="row" href="#/supplier/${x.id}"><span class="grow"><div class="t">${esc(x.name)}</div>${x.oldest ? `<div class="d">since ${dmy(x.oldest)}</div>` : ''}</span><span class="due b">${inr(x.amount)}</span></a>`).join('')}</div>` : '<div class="small muted">Nothing overdue 🎉</div>'}</div>`;
+    ${b.pay.top.length ? `<div class="list flat">${b.pay.top.map(x => `<a class="row" href="#/supplier/${x.id}"><span class="grow"><div class="t">${esc(x.name)}</div>${x.oldest ? `<div class="d">since ${dmy(x.oldest)}</div>` : ''}${x.balance - x.amount > 0.5 ? `<div class="d">Total due ${inr2(x.balance)}</div>` : ''}</span><span class="due b">${inr(x.amount)}</span></a>`).join('')}</div>` : '<div class="small muted">Nothing overdue 🎉</div>'}</div>`;
   main.innerHTML = h || '<div class="card empty">Nothing here for your login.</div>';
   if ($('#tadd2')) $('#tadd2').onclick = () => taskForm(null);
   main.querySelectorAll('[data-t]').forEach(el => el.onclick = async e => {
@@ -1458,8 +1458,8 @@ function expenseForm(cats, done) {
   const aiOk = !!(S() && S().ai && S().ai.photo) && !(S().ai.off);   // app 1.33: the AI fills the form from the receipt
   const card = sheet(`<h3>Add expense</h3><form>
     ${aiOk ? `<div class="aifill">${ic('spark')}<span class="grow"><b>Fill from a receipt</b><small>Bill, receipt or UPI screenshot · amount, date, paid to</small></span>
-      <label class="btn sm">${ic('camera', 'sm')}Photo<input type="file" accept="image/*" capture="environment" hidden data-ear></label>
-      <label class="btn light sm">${ic('image', 'sm')}<input type="file" accept="image/*" hidden data-ear></label></div>` : ''}
+      <label class="btn sm">${ic('camera', 'sm')}Photo<input type="file" accept="image/*" capture="environment" hidden data-doc data-ear></label>
+      <label class="btn light sm">${ic('image', 'sm')}<input type="file" accept="image/*" hidden data-doc data-ear></label></div>` : ''}
     <label class="field"><span>Amount ₹</span><input name="amount" inputmode="decimal" data-calc required placeholder="₹"></label>
     <label class="field"><span>Category</span><input name="category" list="ecats" required placeholder="Tea, transport, salary…" data-nofocus="1"><datalist id="ecats">${list.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
     <div class="chips" style="margin:-4px 0 10px">${cats.slice(0, 6).map(c => `<button type="button" class="chip" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>
@@ -1468,8 +1468,8 @@ function expenseForm(cats, done) {
     <label class="field"><span>Paid to (optional)</span><input name="paid_to" maxlength="150" data-nofocus="1"></label>
     <label class="field"><span>Note (optional)</span><input name="note" maxlength="300" data-nofocus="1"></label>
     <div class="field"><span>Receipt photo (optional)</span><input type="hidden" name="photo">
-      <div class="btns"><label class="btn light">${ic('camera')}Take photo<input type="file" accept="image/*" capture="environment" hidden data-erc></label>
-        <label class="btn light">${ic('image')}Gallery<input type="file" accept="image/*" hidden data-erc></label></div><div id="ercv"></div></div>
+      <div class="btns"><label class="btn light">${ic('camera')}Take photo<input type="file" accept="image/*" capture="environment" hidden data-doc data-erc></label>
+        <label class="btn light">${ic('image')}Gallery<input type="file" accept="image/*" hidden data-doc data-erc></label></div><div id="ercv"></div></div>
     <button class="btn" type="submit">Save expense</button></form>`);
   card.querySelectorAll('[data-erc]').forEach(inp => inp.onchange = async () => {   // app 1.30: kept with the expense (website: Expenses)
     const f = inp.files[0]; inp.value = '';
@@ -1754,6 +1754,7 @@ function setChip(card, name, val) {
 }
 /** A photo from the camera / gallery → JPEG data URL, longest side 1600 px (phone photos are 3–6 MB). */
 function shrinkPhoto(f, side = 1600, quality = 0.82) {
+  if (/^scan/.test(f.name || '')) side = Math.max(side, 2000);   // a scanned page (scan.js) keeps its small print
   return new Promise((res, rej) => {
     const img = new Image(), u = URL.createObjectURL(f);
     img.onload = () => {
@@ -1884,7 +1885,7 @@ routes.customer = async (id, tabArg) => {
           <div class="row sum"><span class="grow">Opening balance${from ? ' · ' + dmy(from) : ''}</span><span class="num">${inr2(L.opening)}</span></div>
           ${L.rows.map(x => { const slip = x.type === 'payment' && x.id, tag = x.invoice_id && x.type === 'bill' ? `button data-bill="${x.invoice_id}"` : slip ? `button data-slip="${x.id}"` : 'div';
             return `<${tag} class="row"><span class="grow"><div class="t" style="white-space:normal">${esc(x.text)}</div>
-            <div class="d">${dmy(x.date)}${x.ref ? ' · ' + esc(x.ref) : ''}${slip ? ' · tap for the receipt' : ''}${x.asked ? ' · <span class="due">delete requested</span>' : ''}</div></span><span class="amt">${amt(x)}<div class="bal">bal ${inr2(x.balance)}</div></span>${ledgerDel(slip && L.del_ok, x.id)}</${tag.split(' ')[0]}>`; }).join('')
+            <div class="d">${dmy(x.date)}${x.photos ? ` · ${ic('image', 'sm')} ${x.photos}` : ''}${x.ref ? ' · ' + esc(x.ref) : ''}${slip ? ' · tap for the receipt' : ''}${x.asked ? ' · <span class="due">delete requested</span>' : ''}</div></span><span class="amt">${amt(x)}<div class="bal">bal ${inr2(x.balance)}</div></span>${ledgerDel(slip && L.del_ok, x.id)}</${tag.split(' ')[0]}>`; }).join('')
             || '<div class="row muted">No entries in this period</div>'}
           <div class="row sum"><span class="grow">Bills ${inr2(L.debit)} · Received ${inr2(L.credit)}</span></div>
           <div class="row sum"><span class="grow">Closing balance</span><span class="num ${L.closing > 0.5 ? 'due' : ''}">${inr2(L.closing)}</span></div></div>
@@ -1912,14 +1913,15 @@ function paymentForm(c, bills) {
     ${open.length ? `<label class="field"><span>Against bill</span><select name="invoice_id"><option value="">On account (no single bill)</option>
       ${open.map(b => `<option value="${b.id}">${esc(b.invoice_no)} · ${dmy(b.invoice_date)} · due ${inr2(b.due)}</option>`).join('')}</select></label>` : ''}
     <label class="field"><span>Date</span><input name="paid_on" type="date" value="${ymd(new Date())}" max="${ymd(new Date())}" data-nofocus="1"></label>
-    <label class="field"><span>Note (optional)</span><input name="note"></label>
+    <label class="field"><span>Note (optional)</span><input name="note"></label><div data-payph></div>
     <button class="btn" type="submit">Save payment</button></form>`);
   wireChips(card);
+  const photos = payPhotos($('[data-payph]', card));
   sheetForm(card, 'payment', async r => {
-    toast('Payment saved · balance ' + inr2(r.balance));
+    toast(r.warn || 'Payment saved · balance ' + inr2(r.balance));
     await routes.customer(String(c.id), 'ledger');
     if (r.slip) custSlipSheet(r.slip);   // the receipt: old balance, received, balance now (server 1.13+)
-  }, () => ({ customer_id: c.id }));
+  }, () => ({ customer_id: c.id, ...(photos.length ? { photos } : {}) }));
   $('form', card).draft = payDraft(card, 'cpay', c);
 }
 
@@ -2470,7 +2472,7 @@ routes.supplier = async (id, tabArg) => {
         lg.innerHTML = `<div class="list ledger">
           <div class="row sum"><span class="grow">Opening balance${from ? ' · ' + dmy(from) : ''}</span><span class="num">${inr2(L.opening)}</span></div>
           ${L.rows.map((x, i) => `<${tap(x) ? `button data-i="${i}"` : 'div'} class="row"><span class="grow"><div class="t" style="white-space:normal">${esc(x.text)}</div>
-            <div class="d">${dmy(x.date)}${x.ref ? ' · ' + esc(x.ref) : ''}${x.type === 'payment' && tap(x) ? ' · tap for the receipt' : ''}${x.asked ? ' · <span class="due">delete requested</span>' : ''}</div></span><span class="amt">${amt(x)}<div class="bal">bal ${inr2(x.balance)}</div></span>${ledgerDel(x.type === 'payment' && L.del_ok, x.id)}</${tap(x) ? 'button' : 'div'}>`).join('')
+            <div class="d">${dmy(x.date)}${x.photos ? ` · ${ic('image', 'sm')} ${x.photos}` : ''}${x.ref ? ' · ' + esc(x.ref) : ''}${x.type === 'payment' && tap(x) ? ' · tap for the receipt' : ''}${x.asked ? ' · <span class="due">delete requested</span>' : ''}</div></span><span class="amt">${amt(x)}<div class="bal">bal ${inr2(x.balance)}</div></span>${ledgerDel(x.type === 'payment' && L.del_ok, x.id)}</${tap(x) ? 'button' : 'div'}>`).join('')
             || '<div class="row muted">No entries in this period</div>'}
           <div class="row sum"><span class="grow">Purchases ${inr2(L.credit)} · Paid / returned ${inr2(L.debit)}</span></div>
           <div class="row sum"><span class="grow">${L.closing < -0.5 ? 'Supplier owes us' : 'We owe · closing'}</span><span class="num ${L.closing > 0.5 ? 'due' : ''}">${inr2(Math.abs(L.closing))}</span></div></div>
@@ -2500,7 +2502,7 @@ function supplierPayForm(s, open) {
     ${open.length ? `<label class="field" id="agst"><span>Against bill</span><select name="purchase_id"><option value="">On account (no single bill)</option>
       ${open.map(b => `<option value="${b.id}" data-due="${b.due}">${esc(b.bill_no || 'No bill no.')} · ${dmy(b.date)} · due ${inr2(b.due)}</option>`).join('')}</select></label>` : ''}
     <label class="field"><span>Date</span><input name="paid_on" type="date" value="${ymd(new Date())}" max="${ymd(new Date())}" data-nofocus="1"></label>
-    <label class="field"><span>Note (optional)</span><input name="note" placeholder="Cheque no., UPI ref. …"></label>
+    <label class="field"><span>Note (optional)</span><input name="note" placeholder="Cheque no., UPI ref. …"></label><div data-payph></div>
     <button class="btn" type="submit">Save payment</button></form>`);
   const f = $('form', card), sel = $('select', card);
   wireChips(card, (k, v) => {
@@ -2512,11 +2514,12 @@ function supplierPayForm(s, open) {
     $('button[type=submit]', f).textContent = v === 'in' ? 'Save money received' : 'Save payment';
   });
   if (sel) sel.onchange = () => { const o = sel.selectedOptions[0]; if (o && o.dataset.due) $('[name=amount]', f).value = o.dataset.due; };
+  const photos = payPhotos($('[data-payph]', card));
   sheetForm(card, 'supplier_payment', async r => {
-    toast((r.slip.in ? 'Received ' : 'Paid ') + inr2(r.slip.amount) + ' · ' + (r.balance < -0.5 ? 'they owe us ' + inr2(-r.balance) : 'we owe ' + inr2(Math.max(0, r.balance))));
+    toast(r.warn || (r.slip.in ? 'Received ' : 'Paid ') + inr2(r.slip.amount) + ' · ' + (r.balance < -0.5 ? 'they owe us ' + inr2(-r.balance) : 'we owe ' + inr2(Math.max(0, r.balance))));
     await routes.supplier(String(s.id), 'ledger');
     slipSheet(r.slip);
-  }, () => ({ supplier_id: s.id }));
+  }, () => ({ supplier_id: s.id, ...(photos.length ? { photos } : {}) }));
   f.draft = payDraft(card, 'spay', s);
 }
 
@@ -2530,7 +2533,8 @@ async function slipSheet(sl) {
     sl.before !== undefined ? 'Old ' + bal(sl.before) : '',
     `${sl.in ? 'Received' : 'Paid'}: ${r2(sl.amount)} (${sl.mode || 'Cash'})${sl.bill_no ? ' against bill ' + sl.bill_no : ''}`, 'Now ' + bal(sl.balance), 'Thank you!'].filter(Boolean).join('\n');
   const card = sheet(`<h3>Payment receipt</h3><img class="pic" src="${url}" alt="Payment receipt ${esc(sl.no)}">
-    <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share receipt</button></div>${payEditHtml(sl.edit)}${delHtml(sl.del, 'payment')}`);
+    <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share receipt</button></div><div data-payph></div>${payEditHtml(sl.edit)}${delHtml(sl.del, 'payment')}`);
+  payPhotosCard($('[data-payph]', card), 'supplier', sl.id, sl.photos || [], sl.photo_rights);
   $('#si', card).onclick = () => sharePicture(url, 'payment-' + sl.no + '.png', text, sl.wa);
   if ($('#pedit', card)) $('#pedit', card).onclick = async () => { await closeSheet(); payEditForm('spay', sl); };
   delWire(card, 'spay', sl.id, 'payment', async () => { await closeSheet(); if (sl.supplier_id) routes.supplier(String(sl.supplier_id), 'ledger'); else route(); });
@@ -2735,7 +2739,8 @@ async function custSlipIn(sl, lang) {
     : ta ? `அன்புள்ள ${sl.customer},\n${sl.shop.name} — பணம் பெற்ற ரசீது ${sl.no}\n${dlong(sl.date)} ${sl.time || ''}\nமுந்தைய ${bal(sl.before)}\nபெற்றது: ${r2(sl.amount)} (${sl.mode})\nஇப்போது ${bal(sl.balance)}\nநன்றி!`
     : `Dear ${sl.customer},\n${sl.shop.name} — payment receipt ${sl.no}\n${dlong(sl.date)} ${sl.time || ''}\nOld ${bal(sl.before)}\n${sl.refund ? 'Refunded' : 'Received'}: ${r2(sl.amount)} (${sl.mode})${sl.bill_no ? ' against ' + sl.bill_no : ''}\nNow ${bal(sl.balance)}\nThank you!`;
   const card = sheet(`<h3>${ta ? 'பணம் பெற்ற ரசீது' : 'Payment receipt'}</h3><img class="pic" src="${url}" alt="Receipt ${esc(sl.no)}">
-    <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share receipt</button></div>${payEditHtml(sl.edit)}${delHtml(sl.del, 'payment')}`);
+    <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share receipt</button></div><div data-payph></div>${payEditHtml(sl.edit)}${delHtml(sl.del, 'payment')}`);
+  payPhotosCard($('[data-payph]', card), 'customer', sl.id, sl.photos || [], sl.photo_rights);
   $('#si', card).onclick = () => sharePicture(url, 'receipt-' + sl.no + '.png', text, sl.wa);
   if ($('#pedit', card)) $('#pedit', card).onclick = async () => { await closeSheet(); payEditForm('cpay', sl); };
   delWire(card, 'cpay', sl.id, 'payment', async () => { await closeSheet(); routes.customer(String(sl.customer_id), 'ledger'); });
@@ -2842,8 +2847,8 @@ function purchaseBillCard(el, pid, b) {
     ${b.has ? `<p class="small muted" style="margin:0 0 10px">A ${b.pdf ? 'PDF' : 'photo'} of the bill is kept with this purchase.</p>
       <button class="btn light" id="pbview" style="margin-bottom:8px">${ic(b.pdf ? 'file' : 'image')}View bill${b.pdf ? ' PDF' : ''}</button>`
     : `<p class="small muted" style="margin:0 0 10px">Keep a photo or PDF of the supplier's bill with this purchase.</p>`}
-    ${b.can ? `<div class="btns"><label class="btn light">${ic('camera')}${b.has ? 'New photo' : 'Take photo'}<input type="file" accept="image/*" capture="environment" hidden data-pb></label>
-        <label class="btn light">${ic('image')}Photo / PDF<input type="file" accept="image/*,application/pdf,.pdf" hidden data-pb></label></div>
+    ${b.can ? `<div class="btns"><label class="btn light">${ic('camera')}${b.has ? 'New photo' : 'Take photo'}<input type="file" accept="image/*" capture="environment" hidden data-doc data-pb></label>
+        <label class="btn light">${ic('image')}Photo / PDF<input type="file" accept="image/*,application/pdf,.pdf" hidden data-doc data-pb></label></div>
       ${b.has ? `<button class="btn light" id="pbrm" style="margin-top:8px">${ic('trash')}Remove bill</button>` : ''}` : ''}</div>`;
   const view = $('#pbview', el);
   if (view) view.onclick = async () => {
@@ -3630,8 +3635,8 @@ routes.bill = async (kind, opt) => {
         <label class="field" style="margin:12px 0 0"><span>Note on the bill (optional)</span><input id="notes" value="${esc(B.notes)}"></label></div>
       ${PR && PR.add && !E ? `<div class="card"><h2>${ic('image')}Photos with the bill</h2><p class="small muted" style="margin:0 0 8px">e.g. the battery's warranty card — saved with the bill.</p>
         ${photos.length ? `<div class="bphotos">${photos.map((p, i) => `<span class="bph"><img src="${p}" alt=""><button data-phrm="${i}" aria-label="Remove">${ic('close')}</button></span>`).join('')}</div>` : ''}
-        ${photos.length < PR.max ? `<div class="btns"><label class="btn light">${ic('camera')}Take photo<input type="file" accept="image/*" capture="environment" hidden data-bph></label>
-          <label class="btn light">${ic('image')}From gallery<input type="file" accept="image/*" multiple hidden data-bph></label></div>` : ''}</div>` : ''}` : ''}
+        ${photos.length < PR.max ? `<div class="btns"><label class="btn light">${ic('camera')}Take photo<input type="file" accept="image/*" capture="environment" hidden data-doc data-bph></label>
+          <label class="btn light">${ic('image')}From gallery<input type="file" accept="image/*" multiple hidden data-doc data-bph></label></div>` : ''}</div>` : ''}` : ''}
       <div class="billbar">${E ? '' : `<button class="btn light" id="draft"${B.lines.length || B.pending.length ? '' : ' disabled'}>${ic('draft')}Save draft</button>`}
         <button class="btn" id="save"${B.lines.length ? '' : ' disabled'}>${ic(E ? 'check' : B.cust ? 'send' : 'check')}${E ? 'Save changes' : B.cust ? 'Save &amp; Send' : 'Save bill'}</button></div>`;
     $('#cust').onclick = pickCustomer;
@@ -3917,8 +3922,8 @@ routes.bill = async (kind, opt) => {
     const card = sheet(`<h3>${ic('spark')}Bill from a photo</h3>
       <p class="small muted" style="margin:0 0 12px">Photo of a hand-written list, a chit, a WhatsApp order or an estimate. The AI reads each line and finds it in your products — you pick the ones it is not sure of. Nothing is saved until you press Save.</p>
       ${off ? `<div class="card empty" style="box-shadow:none;border:1px solid var(--line)">${ic('alert')}<p>${esc(off)}</p></div>` : `
-      <div class="btns"><label class="btn">${ic('camera')}Take photo<input type="file" accept="image/*" capture="environment" hidden data-pb></label>
-        <label class="btn light">${ic('image')}Gallery<input type="file" accept="image/*" hidden data-pb></label></div>
+      <div class="btns"><label class="btn">${ic('camera')}Take photo<input type="file" accept="image/*" capture="environment" hidden data-doc data-pb></label>
+        <label class="btn light">${ic('image')}Gallery<input type="file" accept="image/*" hidden data-doc data-pb></label></div>
       <p class="small muted" style="margin:10px 0 0">Flat, in good light, the whole list in the picture.</p>`}`);
     card.querySelectorAll('[data-pb]').forEach(inp => inp.onchange = async () => {
       const f = inp.files[0]; inp.value = '';
@@ -4339,8 +4344,8 @@ function scanBill() {
   const card = sheet(`<h3>${ic('spark')}Scan supplier's bill</h3>
     <p class="small muted" style="margin:0 0 12px">The AI reads the supplier, bill number, date and every line, and fills in a New purchase. You check it before saving — nothing is saved until then.</p>
     ${off ? `<div class="card empty" style="box-shadow:none;border:1px solid var(--line)">${ic('alert')}<p>${esc(off)}</p></div>` : `
-    <div class="btns"><label class="btn">${ic('camera')}Take photo<input type="file" accept="image/*" capture="environment" hidden data-sb></label>
-      <label class="btn light">${ic('image')}Photo / PDF<input type="file" accept="image/*,application/pdf,.pdf" hidden data-sb></label></div>
+    <div class="btns"><label class="btn">${ic('camera')}Take photo<input type="file" accept="image/*" capture="environment" hidden data-doc data-sb></label>
+      <label class="btn light">${ic('image')}Photo / PDF<input type="file" accept="image/*,application/pdf,.pdf" hidden data-doc data-sb></label></div>
     <p class="small muted" style="margin:10px 0 0">Lay the bill flat, in good light, the whole page in the picture.</p>`}`);
   card.querySelectorAll('[data-sb]').forEach(inp => inp.onchange = async () => {
     const f = inp.files[0]; inp.value = '';
@@ -4811,14 +4816,62 @@ routes.billview = async (id) => {
   if ($('#upicol', main)) $('#upicol', main).onclick = () => upiSheet(b, r.upi);
 };
 
+// ---------- app 1.54: photos with a payment (signed receipt, G-Pay / bank screenshot …), received or given, customer or supplier
+/** Camera / Gallery tiles on a payment form; returns the list of data URLs it fills. The shop's server must know them (V068). */
+function payPhotos(el) {
+  const list = [], max = (S() && S().pay_photos) || 0;
+  if (!el || !max) return list;
+  const draw = () => {
+    el.innerHTML = `<div class="field"><span>Photo (optional)</span><div class="bphotos">${list.map((p, i) => `<span class="bph"><img src="${p}" alt="Payment photo"><button type="button" data-ppr="${i}" aria-label="Remove">${ic('close')}</button></span>`).join('')}
+      ${list.length < max ? `<label class="bph bph-add">${ic('camera')}<small>Camera</small><input type="file" accept="image/*" capture="environment" hidden data-doc data-ppa></label>
+      <label class="bph bph-add">${ic('image')}<small>Gallery</small><input type="file" accept="image/*" hidden data-doc data-ppa></label>` : ''}</div>
+      <p class="small muted" style="margin:4px 0 0">Signed receipt, G-Pay or bank screenshot …</p></div>`;
+    el.querySelectorAll('[data-ppr]').forEach(b => b.onclick = () => { list.splice(+b.dataset.ppr, 1); draw(); });
+    el.querySelectorAll('[data-ppa]').forEach(inp => inp.onchange = async () => {
+      const f = inp.files[0]; inp.value = ''; if (!f) return;
+      try { list.push(await shrinkPhoto(f, 1600, 0.82)); draw(); } catch (e) { toast('This photo could not be read'); }
+    });
+  };
+  draw();
+  return list;
+}
+/** The photos of a saved payment, under its receipt: see, add, remove. kind customer | supplier */
+function payPhotosCard(el, kind, payId, list, rights) {
+  if (!el || !rights || (!list.length && !rights.add)) return;
+  el.innerHTML = `<div style="margin-top:14px"><b>${ic('image', 'sm')} Payment photos${list.length ? ' (' + list.length + ')' : ''}</b><div class="bphotos" style="margin-top:8px">
+    ${list.map(p => `<span class="bph"><img src="${p.thumb}" alt="Payment photo" data-ppv="${p.id}">${rights.del ? `<button type="button" data-ppd="${p.id}" aria-label="Remove">${ic('close')}</button>` : ''}</span>`).join('')}
+    ${rights.add && list.length < rights.max ? `<label class="bph bph-add">${ic('camera')}<small>Camera</small><input type="file" accept="image/*" capture="environment" hidden data-doc data-ppn></label>
+      <label class="bph bph-add">${ic('image')}<small>Gallery</small><input type="file" accept="image/*" hidden data-doc data-ppn></label>` : ''}</div></div>`;
+  const again = r => payPhotosCard(el, kind, payId, r.photos, r.photo_rights);
+  el.querySelectorAll('[data-ppv]').forEach(im => im.onclick = async () => {
+    try {
+      const r = await api('payment_photo', { kind, id: payId, photo_id: im.dataset.ppv }), v = document.createElement('div'); v.className = 'pview';   // over the receipt, which stays open
+      v.innerHTML = `<img src="${r.photo}" alt="Payment photo"><div class="pv-btns"><button class="btn light" data-a="s">${ic('share')}Share</button><button class="btn" data-a="x">Close</button></div>`;
+      v.onclick = e => { const a = e.target.closest('[data-a]')?.dataset.a; if (a === 's') return sharePicture(r.photo, 'payment-photo.jpg', ''); if (a === 'x' || e.target === v) v.remove(); };
+      document.body.appendChild(v);
+    } catch (e) { toast(e.message); }
+  });
+  el.querySelectorAll('[data-ppd]').forEach(b => b.onclick = async () => {
+    if (!confirm('Remove this photo?')) return;
+    try { again(await post('payment_photo_del', { kind, id: payId, photo_id: b.dataset.ppd })); toast('Photo removed'); } catch (e) { toast(e.message); }
+  });
+  el.querySelectorAll('[data-ppn]').forEach(inp => inp.onchange = async () => {
+    const f = inp.files[0]; inp.value = ''; if (!f) return;
+    let photo; try { photo = await shrinkPhoto(f, 1600, 0.82); } catch (e) { return toast('This photo could not be read'); }
+    inp.closest('label').classList.add('busy'); toast('Saving the photo…');
+    try { again(await post('payment_photo_add', { kind, id: payId, photo })); toast('Photo saved with the payment'); }
+    catch (e) { toast(e.message); inp.closest('label').classList.remove('busy'); }
+  });
+}
+
 /** Photos kept with a saved bill (battery warranty card …): view, add, remove. rights null = the server has no bill photos yet. */
 function billPhotosCard(el, billId, list, rights) {
   if (!rights || (!list.length && !rights.add)) { el.innerHTML = ''; return; }
   el.innerHTML = `<div class="card"><h2>${ic('image')}Photos with the bill${list.length ? ' (' + list.length + ')' : ''}</h2>
     ${list.length ? `<div class="bphotos">${list.map(p => `<span class="bph"><img src="${p.thumb}" alt="Bill photo" data-phv="${p.id}">${rights.del ? `<button data-phd="${p.id}" aria-label="Remove">${ic('close')}</button>` : ''}</span>`).join('')}</div>`
       : '<p class="small muted" style="margin:0 0 8px">e.g. the battery\'s warranty card.</p>'}
-    ${rights.add && list.length < rights.max ? `<div class="btns"><label class="btn light">${ic('camera')}Take photo<input type="file" accept="image/*" capture="environment" hidden data-pha></label>
-      <label class="btn light">${ic('image')}From gallery<input type="file" accept="image/*" hidden data-pha></label></div>` : ''}</div>`;
+    ${rights.add && list.length < rights.max ? `<div class="btns"><label class="btn light">${ic('camera')}Take photo<input type="file" accept="image/*" capture="environment" hidden data-doc data-pha></label>
+      <label class="btn light">${ic('image')}From gallery<input type="file" accept="image/*" hidden data-doc data-pha></label></div>` : ''}</div>`;
   el.querySelectorAll('[data-phv]').forEach(im => im.onclick = async () => {
     try { const r = await api('bill_photo', { photo_id: im.dataset.phv }); sheet(`<h3>Bill photo</h3><img class="pic" src="${r.photo}" alt="Bill photo">`); }
     catch (e) { toast(e.message); }
@@ -5534,8 +5587,8 @@ function rcCollect(where, old, after) {
       <div id="mf"></div>
       <label class="field"><span>Note (optional)</span><input name="note" maxlength="250" value="${esc(old && old.note || '')}" data-nofocus="1"></label>
       <div class="field"><span id="pl">Proof</span><div class="rt-proof"><img id="pimg" hidden alt="Proof"><span class="rt-pbtns">
-        <label class="btn light sm">${ic('camera')}Camera<input type="file" accept="image/*" capture="environment" hidden data-p></label>
-        <label class="btn light sm" id="pgal">${ic('image')}Screenshot<input type="file" accept="image/*" hidden data-p></label></span></div></div>
+        <label class="btn light sm">${ic('camera')}Camera<input type="file" accept="image/*" capture="environment" hidden data-doc data-p></label>
+        <label class="btn light sm" id="pgal">${ic('image')}Screenshot<input type="file" accept="image/*" hidden data-doc data-p></label></span></div></div>
       <button class="btn" type="submit">${ic('check')}${old ? 'Save changes' : 'Save · awaiting verification'}</button></form>`);
   const f = $('form', card);
   const fields = () => {
@@ -5571,7 +5624,7 @@ function rcCollect(where, old, after) {
 function rcCollectDone(c, where, after) {
   const card = sheet(`<div class="cdone">${ic('check', 'big')}<h3>${inr2(c.amount)} ${esc(c.mode_label)} saved</h3><p class="small muted">Awaiting verification by the office — not in the account yet.</p></div>
     <div class="sheet-acts"><button class="btn wa" id="ash">${ic('share')}Share acknowledgement</button>
-    <label class="btn light">${ic('camera')}Photo of written ack<input type="file" accept="image/*" capture="environment" hidden id="ack"></label>
+    <label class="btn light">${ic('camera')}Photo of written ack<input type="file" accept="image/*" capture="environment" hidden data-doc id="ack"></label>
     <button class="btn light" id="more">${ic('plus')}Add another payment</button><button class="btn light" id="dn">Done</button></div>`);
   $('#ash', card).onclick = e => rcShareAck(c.id, e.currentTarget);
   $('#ack', card).onchange = async e => {
@@ -5692,8 +5745,8 @@ routes.rcQuote = async (a, b) => {
       <h4 class="rt-h">Photos of the list <small class="muted">(${nPh} of 5)</small></h4><div class="rt-phs">
         ${Q.files.filter(f => f.kind === 'photo').map(f => `<span class="bph"><img data-fimg="${f.id}" alt="">${ro ? '' : `<button type="button" data-rm="f${f.id}" aria-label="Remove">${ic('close')}</button>`}</span>`).join('')}
         ${Q.photos.map((ph, i) => `<span class="bph"><img src="${ph}" alt="">${ro ? '' : `<button type="button" data-rm="p${i}" aria-label="Remove">${ic('close')}</button>`}</span>`).join('')}
-        ${!ro && nPh < 5 ? `<label class="bph bph-add">${ic('camera')}<small>Camera</small><input type="file" accept="image/*" capture="environment" hidden data-ph></label>
-          <label class="bph bph-add">${ic('image')}<small>Gallery</small><input type="file" accept="image/*" hidden data-ph></label>` : ''}</div>`;
+        ${!ro && nPh < 5 ? `<label class="bph bph-add">${ic('camera')}<small>Camera</small><input type="file" accept="image/*" capture="environment" hidden data-doc data-ph></label>
+          <label class="bph bph-add">${ic('image')}<small>Gallery</small><input type="file" accept="image/*" hidden data-doc data-ph></label>` : ''}</div>`;
     p.querySelectorAll('[data-fimg]').forEach(im => api('rc_quote_file', { id: im.dataset.fimg }).then(r => { im.src = r.data; }).catch(() => {}));
     p.querySelectorAll('[data-ph]').forEach(inp => inp.onchange = async () => {
       const fl = inp.files[0]; inp.value = ''; if (!fl) return;
@@ -6453,6 +6506,7 @@ function filterSheet() {
 window.appBack = function () {
   if (document.getElementById('lockScr')) return false;   // app 1.29: locked — back leaves the app
   if (window.photoCropCancel) { window.photoCropCancel(); return true; }
+  if ($('.pview')) { $('.pview').remove(); return true; }   // app 1.54: a photo seen big closes before its sheet
   if ($('#vmode') && window.voiceClose) { window.voiceClose(); return true; }   // the voice screen closes first
   if ($('#cpop')) { $('#cpop').remove(); return true; }   // app 1.31: the field calculator closes before its sheet
   if (!$('#sheet').hidden) { closeSheet(); return true; }
@@ -6571,13 +6625,14 @@ async function printBill(id, btn) {
 function upiSheet(b, u) {
   const card = sheet(`<h3>${ic('qr')}Collect by UPI</h3><p class="small muted" style="margin:-6px 0 8px">Bill ${esc(b.no)} · ${esc(b.customer)}</p>
     <div class="upiqr"><img src="${u.qr}" alt="UPI QR code"><div class="v">${inr2(u.amount)}</div><div class="small muted">${esc(u.payee)} · ${esc(u.vpa)}</div></div>
-    <p class="small muted" style="text-align:center;margin:8px 0 12px">The customer scans it with GPay, PhonePe, Paytm or any UPI app.</p>
+    <p class="small muted" style="text-align:center;margin:8px 0 12px">The customer scans it with GPay, PhonePe, Paytm or any UPI app.</p><div data-payph></div>
     <div class="btns">${nativeHas('openUpi') ? `<button class="btn light" id="upiapp">${ic('share')}Pay from this phone</button>` : ''}<button class="btn" id="upigot">${ic('check')}Mark ${inr2(u.amount)} received</button></div>`);
+  const photos = payPhotos($('[data-payph]', card));
   if ($('#upiapp', card)) $('#upiapp', card).onclick = () => { if (!window.BilloraNative.openUpi(u.uri)) toast('No UPI app on this phone'); };
   $('#upigot', card).onclick = async () => {
     if (!confirm('Did ' + inr2(u.amount) + ' reach your account? Check the UPI app or the bank SMS first.')) return;
     const btn = $('#upigot', card); busy(btn, true, 'Saving…');
-    try { await post('bill_collect', { id: b.id, amount: u.amount, mode: 'UPI' }); await closeSheet(); toast('Payment saved · UPI'); routes.billview(b.id); }
+    try { const r = await post('bill_collect', { id: b.id, amount: u.amount, mode: 'UPI', ...(photos.length ? { photos } : {}) }); await closeSheet(); toast(r.warn || 'Payment saved · UPI'); routes.billview(b.id); }
     catch (e) { toast(e.message); busy(btn, false); }
   };
 }

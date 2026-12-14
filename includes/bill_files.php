@@ -93,44 +93,9 @@ function bill_file_jpeg_bytes(string $data, bool $thumb): string
 
 /**
  * "Photos (warranty card …)" picker for a bill form — the form needs enctype="multipart/form-data".
- * $form: id of the form the input belongs to (Quick Bill posts a hidden form). Photos are shrunk in the browser first.
+ * $form: id of the form the input belongs to (Quick Bill posts a hidden form).
  */
 function bill_files_input_html(string $form = ''): string
 {
-    if (!bill_files_ready()) return '';
-    ob_start(); ?>
-    <div class="bf-box d-flex flex-wrap align-items-center gap-2">
-      <label class="btn btn-sm btn-outline-primary mb-0"><i class="bi bi-camera"></i> Add photo (warranty card …)
-        <input type="file" name="bill_photos[]" accept="image/*" multiple class="d-none" data-bf-input<?= $form !== '' ? ' form="' . e($form) . '"' : '' ?>></label>
-      <span class="small text-muted" data-bf-note>Saved with the bill — e.g. the battery's warranty card.</span>
-      <span class="d-flex gap-1" data-bf-new></span>
-    </div>
-    <script>
-    (() => {
-      const root = document.currentScript.parentElement.querySelector('.bf-box') || document.currentScript.previousElementSibling;
-      const inp = root.querySelector('[data-bf-input]'), box = root.querySelector('[data-bf-new]'), note = root.querySelector('[data-bf-note]');
-      const shrink = f => new Promise(res => {
-        if (!/^image\//.test(f.type)) return res(f);
-        const img = new Image(), u = URL.createObjectURL(f);
-        img.onload = () => {
-          const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
-          c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-          const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
-          URL.revokeObjectURL(u);
-          c.toBlob(b => res(b ? new File([b], f.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : f), 'image/jpeg', 0.82);
-        };
-        img.onerror = () => { URL.revokeObjectURL(u); res(f); };
-        img.src = u;
-      });
-      inp.addEventListener('change', async () => {
-        const files = [...inp.files].slice(0, <?= BILL_FILES_PER_BILL ?>); if (!files.length) { box.innerHTML = ''; return; }
-        note.textContent = 'Preparing…';
-        const out = await Promise.all(files.map(shrink));
-        try { const dt = new DataTransfer(); out.forEach(f => dt.items.add(f)); inp.files = dt.files; } catch (e) {}
-        box.innerHTML = out.map(f => `<img src="${URL.createObjectURL(f)}" alt="" style="height:40px;border-radius:6px;border:1px solid #ddd">`).join('');
-        note.textContent = out.length + ' photo' + (out.length > 1 ? 's' : '') + ' — saved with the bill.';
-      });
-    })();
-    </script>
-    <?php return (string) ob_get_clean();
+    return bill_files_ready() ? photo_box_html('bill_photos[]', BILL_FILES_PER_BILL, 'Add photo (warranty card …)', 'Saved with the bill — e.g. the battery\'s warranty card.', $form) : '';
 }

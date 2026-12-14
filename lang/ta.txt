@@ -2265,3 +2265,41 @@ Cheques, payments, to-dos	காசோலைகள், பணம் செலு
 Reminder	நினைவூட்டல்
 Cash & Bank	ரொக்கம் & வங்கி
 Shortcuts	குறுக்குவழிகள்
+
+# ---- payment photos and document scan (2026-12-14)
+What is this photo?	இது என்ன புகைப்படம்?
+Normal	சாதாரணம்
+Normal / PDF	சாதாரணம் / PDF
+Document	ஆவணம்
+A photo, kept as it is	புகைப்படம், அப்படியே சேமிக்கப்படும்
+Bill, receipt, slip: cut out, straight and clear	பில், ரசீது, சீட்டு: தனியாக வெட்டி, நேராக, தெளிவாக
+Photo	புகைப்படம்
+Camera	கேமரா
+Gallery / PDF	படத்தொகுப்பு / PDF
+Scan document	ஆவணத்தை ஸ்கேன் செய்
+Looking for the paper…	காகிதத்தைத் தேடுகிறது…
+Set the corners	மூலைகளைச் சரிசெய்யவும்
+Paper found · drag a corner if it is not on the edge	காகிதம் கண்டறியப்பட்டது · மூலை சரியாக இல்லையெனில் இழுக்கவும்
+Paper not found · drag the 4 corners onto it	காகிதம் கண்டறியப்படவில்லை · 4 மூலைகளையும் அதன் மேல் இழுக்கவும்
+Retake	மீண்டும் எடு
+Whole photo	முழுப் படம்
+Rotate	சுழற்று
+Next	அடுத்து
+Corners	மூலைகள்
+Check the page	பக்கத்தைச் சரிபார்க்கவும்
+Black & white	கருப்பு வெள்ளை
+Original	அசல்
+Photo (optional)	புகைப்படம் (விருப்பம்)
+Add photo	புகைப்படம் சேர்
+Signed receipt, G-Pay or bank screenshot …	கையொப்பமிட்ட ரசீது, G-Pay அல்லது வங்கி ஸ்கிரீன்ஷாட் …
+Receipt or G-Pay screenshot (optional)	ரசீது அல்லது G-Pay ஸ்கிரீன்ஷாட் (விருப்பம்)
+Payment photos	பணம் செலுத்திய புகைப்படங்கள்
+Payment photo	பணம் செலுத்திய புகைப்படம்
+Photo saved with the payment	புகைப்படம் இந்தப் பணத்துடன் சேமிக்கப்பட்டது
+Add a photo to this payment	இந்தப் பணத்துடன் புகைப்படம் சேர்
+Photo removed.	புகைப்படம் நீக்கப்பட்டது.
+Remove this photo?	இந்தப் புகைப்படத்தை நீக்கவா?
+No photos yet.	இன்னும் புகைப்படங்கள் இல்லை.
+Save photos	புகைப்படங்களைச் சேமி
+Preparing the photo…	புகைப்படம் தயாராகிறது…
+Total due	மொத்த நிலுவை
