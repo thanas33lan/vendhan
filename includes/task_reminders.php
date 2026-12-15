@@ -136,3 +136,76 @@ function task_reminder_done(int $id): ?string
     update('task_reminders', ['status' => 'open', 'due_date' => $next, 'last_done_on' => today()], 'id = :id', ['id' => $id]);
     return $next;
 }
+
+/** The loan whose instalments this reminder is about (V059), or 0: its payment is made on Cash & Bank, not here. */
+function task_reminder_loan(int $id): int
+{
+    try { return (int) scalar("SELECT id FROM loans WHERE reminder_id = ? AND active = 1 LIMIT 1", [$id]); } catch (PDOException $e) { return 0; }
+}
+
+/** A new due date for an open reminder ("Change due date"). */
+function task_reminder_move(int $id, string $date): void
+{
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || !strtotime($date)) throw new RuntimeException('Pick the date.');
+    if ($date < today()) throw new RuntimeException('The new date is in the past.');
+    if (task_reminder_loan($id)) throw new RuntimeException('This is a loan instalment. Its dates come from the loan in Cash & Bank.');
+    if (!q("UPDATE task_reminders SET due_date = ? WHERE id = ? AND status = 'open'", [$date, $id])->rowCount()
+        && !one("SELECT id FROM task_reminders WHERE id = ? AND status = 'open'", [$id])) throw new RuntimeException('This reminder is already closed.');
+}
+
+/**
+ * "Done" on a payment / cheque reminder with a customer or supplier: the money goes into their ledger and the reminder
+ * closes or moves on, both or neither. The caller has checked the privilege and the party scope.
+ *
+ *   $d: amount, mode, paid_on, note, next_date (when the rest will be paid), seen (the due date on the user's screen:
+ *       a second tap, or someone else settling it first, is refused instead of entering the money twice)
+ *
+ * Afterwards: part paid with a next date → open on that date for the rest · a repeating one → its next date, and for a
+ * customer never for more than they still owe (closed when nothing is owed) · otherwise done.
+ * Returns ['pay_id', 'kind' => customer|supplier, 'party_id', 'next' => date or null, 'amount' => asked then, 'balance'].
+ */
+function task_reminder_settle(int $id, array $d, int $userId): array
+{
+    require_once __DIR__ . '/customer_ledger.php';
+    $amt = round((float) ($d['amount'] ?? 0), 2);
+    if ($amt <= 0) throw new RuntimeException('Enter the amount.');
+    $on = (string) ($d['paid_on'] ?? '') ?: today();
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $on) || !strtotime($on)) throw new RuntimeException('Pick the date of the payment.');
+    if ($on > today()) throw new RuntimeException('The date is in the future.');
+    $next = (string) ($d['next_date'] ?? '');
+    if ($next !== '' && (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $next) || !strtotime($next) || $next < today())) throw new RuntimeException('Pick a later date for the rest.');
+    $mode = in_array($d['mode'] ?? '', ['Cash', 'UPI', 'Card', 'Bank', 'Cheque'], true) ? $d['mode'] : 'Cash';
+    if (task_reminder_loan($id)) throw new RuntimeException('This is a loan instalment. Pay it on the loan in Cash & Bank.');
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $r = one("SELECT * FROM task_reminders WHERE id = ? FOR UPDATE", [$id]);
+        if (!$r || $r['status'] !== 'open' || (!empty($d['seen']) && $d['seen'] !== $r['due_date'])) throw new RuntimeException('This reminder was already settled. Open the list again.');
+        $cus = (int) $r['customer_id']; $sup = (int) $r['supplier_id'];
+        if (!$cus && !$sup) throw new RuntimeException('This reminder has no customer or supplier.');
+        $note = trim((string) ($d['note'] ?? ''));
+        if ($note === '' && $mode === 'Cheque' && $r['cheque_no']) $note = 'Cheque ' . $r['cheque_no'] . ($r['bank_name'] ? ' · ' . $r['bank_name'] : '');
+        if ($cus) {
+            $payId = customer_payment_receive($cus, $amt, $mode, $on, null, $note, $userId);
+            $bal = round(customer_balance($cus), 2);
+        } else {
+            $payId = (int) insert('supplier_payments', ['supplier_id' => $sup, 'purchase_id' => null, 'amount' => $amt, 'mode' => $mode, 'paid_on' => $on,
+                'note' => mb_substr($note, 0, 255) ?: null, 'created_by' => $userId ?: null]);
+            $bal = round(supplier_balance($sup), 2);
+        }
+        $asked = $r['amount'] === null ? null : (float) $r['amount'];
+        $rest = $asked === null ? max(0, $bal) : max(0, round($asked - $amt, 2));
+        if ($next !== '') {
+            $after = ['status' => 'open', 'due_date' => $next, 'amount' => $rest > 0 ? $rest : $r['amount']];
+        } elseif ($r['repeat_every'] === 'none' || ($cus && $bal <= 0.5)) {
+            $after = ['status' => 'done', 'amount' => $r['amount']];
+        } else {
+            $after = ['status' => 'open', 'due_date' => task_reminder_next($r['due_date'], $r['repeat_every']),
+                      'amount' => $cus && $asked !== null ? min($asked, $bal) : $r['amount']];
+        }
+        update('task_reminders', $after + ['last_done_on' => today()], 'id = :id', ['id' => $id]);
+        $pdo->commit();
+    } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
+    return ['pay_id' => (int) $payId, 'kind' => $cus ? 'customer' : 'supplier', 'party_id' => $cus ?: $sup,
+            'next' => $after['due_date'] ?? null, 'amount' => $after['amount'] === null ? null : (float) $after['amount'], 'balance' => $bal];
+}

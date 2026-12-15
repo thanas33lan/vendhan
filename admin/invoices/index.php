@@ -6,12 +6,15 @@ require_once __DIR__ . '/../../includes/header.php';
 $R = date_range('7d');   // default: the last 7 days; empty from/to = all dates
 $status = get('status');
 $search = trim(get('q'));
+$SORTS = ['' => 'Newest date first', 'new' => 'Last entered first', 'old' => 'Oldest first', 'amount' => 'Highest amount first', 'due' => 'Highest due first', 'name' => 'Customer A–Z'];
+$sort = ua_sort('bills', $SORTS);
+$order = ['new' => 'id DESC', 'old' => 'invoice_date, id', 'amount' => 'total DESC, id DESC', 'due' => '(total - paid_amount - (SELECT COALESCE(SUM(cp.amount), 0) FROM customer_payments cp WHERE cp.invoice_id = invoices.id)) DESC, id DESC', 'name' => 'customer_name, id DESC'][$sort] ?? 'invoice_date DESC, id DESC';
 $w = ['invoice_date BETWEEN :f AND :t', party_bill_sql()]; $p = ['f' => $R['sql_from'], 't' => $R['sql_to']];
 if ($status && in_array($status, ['paid', 'partial', 'unpaid'])) { $w[] = 'status = :st'; $p['st'] = $status; }
 if ($search === '') $w[] = 'account_only = 0';   // credit-book account entries: on the customer's page (or search by number)
 if ($search !== '') { $w[] = '(invoice_no LIKE :q1 OR customer_name LIKE :q2 OR customer_phone LIKE :q3)'; $p['q1'] = $p['q2'] = $p['q3'] = "%$search%"; }
 
-$rows = all("SELECT * FROM invoices WHERE " . implode(' AND ', $w) . " ORDER BY invoice_date DESC, id DESC", $p);
+$rows = all("SELECT * FROM invoices WHERE " . implode(' AND ', $w) . " ORDER BY $order", $p);
 $sumTotal = array_sum(array_column($rows, 'total'));
 $sumPaid  = 0; foreach ($rows as $r) $sumPaid += invoice_paid_total((int) $r['id']);
 $sumGst   = array_sum(array_map(fn($r) => $r['cgst'] + $r['sgst'] + $r['igst'], $rows));
@@ -38,6 +41,7 @@ $sumGst   = array_sum(array_map(fn($r) => $r['cgst'] + $r['sgst'] + $r['igst'], 
     <option value="">All</option><option value="paid" <?= $status === 'paid' ? 'selected' : '' ?>>Paid</option>
     <option value="partial" <?= $status === 'partial' ? 'selected' : '' ?>>Partial</option>
     <option value="unpaid" <?= $status === 'unpaid' ? 'selected' : '' ?>>Unpaid</option></select></div>
+  <div class="col-auto"><label class="form-label">Sort</label><?= ua_sort_select('bills', $SORTS, $sort) ?></div>
   <div class="col-auto"><label class="form-label">Search</label><input class="form-control" name="q" value="<?= e($search) ?>" placeholder="No / name / phone"></div>
   <div class="col-auto"><button class="btn btn-primary">Go</button></div>
   <div class="col text-end small text-muted">GST in range: <?= inr($sumGst) ?></div>

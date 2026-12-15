@@ -92,7 +92,7 @@ require_once __DIR__ . '/../../includes/send_lang.php';
 $shareMsgs = [];   // Send asks which language (every language of the shop)
 foreach (array_keys(langs_menu()) as $l) $shareMsgs[$l] = bill_message($inv, $due, $l, $pay ?: null);
 ?>
-<div class="d-flex justify-content-between align-items-center gap-2 mb-3 d-print-none">
+<div class="ua-billtop d-flex justify-content-between align-items-center gap-2 mb-3 d-print-none">
   <h4 class="mb-0 text-nowrap"><?php if ($dayBill): ?><span class="badge badge-soft-warning me-1">Receipt</span><?php endif; ?><?= e($inv['invoice_no']) ?>
     <span id="statusBadge" style="user-select:none; -webkit-user-select:none" class="badge badge-soft-<?= $inv['status'] === 'paid' ? 'success' : ($inv['status'] === 'partial' ? 'warning' : 'danger') ?>"><?= $inv['status'] ?></span></h4>
   <div class="d-flex align-items-center flex-nowrap gap-1 text-nowrap small">
@@ -112,15 +112,43 @@ foreach (array_keys(langs_menu()) as $l) $shareMsgs[$l] = bill_message($inv, $du
       <input class="form-check-input" type="checkbox" id="asReceipt">
       <label class="form-check-label" for="asReceipt"><i class="bi bi-receipt"></i> Receipt</label>
     </div>
-    <a class="btn btn-sm btn-outline-danger js-pdf" target="_blank" data-base="<?= e(url('admin/invoices/pdf.php?id=' . $id)) ?>" href="<?= url('admin/invoices/pdf.php?id=' . $id) ?>"><i class="bi bi-file-earmark-pdf"></i> PDF</a>
-    <a class="btn btn-sm btn-outline-success js-pdf" data-base="<?= e(url('admin/invoices/pdf.php?id=' . $id . '&dl=1&img=1')) ?>" href="<?= url('admin/invoices/pdf.php?id=' . $id . '&dl=1&img=1') ?>" title="Download as image (A4 or receipt, as chosen)"><i class="bi bi-download"></i> <i class="bi bi-image"></i></a>
-    <button class="btn btn-sm btn-outline-primary" onclick="printBillPdf()"><i class="bi bi-printer"></i> Print</button>
-    <button class="btn btn-sm btn-outline-success" onclick="sendBill()" title="Send on WhatsApp — with Receipt on, the receipt goes as a picture"><i class="bi bi-whatsapp"></i> Send</button>
-    <?php if (can('bills.edit') && !$cnotes): ?><a class="btn btn-sm btn-outline-primary" href="<?= url('admin/invoices/edit.php?id=' . $id) ?>" title="Add or remove items (the date stays)"><i class="bi bi-pencil"></i> Edit</a><?php endif; ?>
-    <a class="btn btn-sm btn-primary" href="<?= url('admin/invoices/edit.php') ?>"><i class="bi bi-plus"></i> New</a>
+    <a class="d-none js-pdf" id="actPdf" target="_blank" data-base="<?= e(url('admin/invoices/pdf.php?id=' . $id)) ?>" href="<?= url('admin/invoices/pdf.php?id=' . $id) ?>" aria-hidden="true" tabindex="-1">PDF</a>
+    <a class="d-none js-pdf" id="actImg" data-base="<?= e(url('admin/invoices/pdf.php?id=' . $id . '&dl=1&img=1')) ?>" href="<?= url('admin/invoices/pdf.php?id=' . $id . '&dl=1&img=1') ?>" aria-hidden="true" tabindex="-1">Picture</a>
     <button type="button" class="btn btn-sm btn-outline-secondary position-relative" id="sidePanelBtn" title="Payment, UPI QR &amp; bill options" aria-controls="billSidePanel" aria-expanded="false"><i class="bi bi-gear"></i><?php if ($due > 0.5): ?><span class="position-absolute top-0 start-100 translate-middle p-1 bg-danger rounded-circle"><span class="visually-hidden">Balance due</span></span><?php endif; ?></button>
   </div>
 </div>
+<?php $canCollect = $due > 0.5 && can('payments.receive'); $canEditBill = can('bills.edit') && !$cnotes; ?>
+<div class="ua-party mb-3 d-print-none">
+  <div class="ua-hero <?= $due > 0.5 ? 'due' : 'good' ?> d-flex flex-column justify-content-center">
+    <div class="lab"><?= $due > 0.5 ? 'Balance due' : 'Paid in full' ?> · <?= date('d-M-Y', strtotime($inv['invoice_date'])) ?></div>
+    <div class="val" data-ua-count="<?= round($due > 0.5 ? $due : $inv['total'], 2) ?>" data-fmt="money"><?= inr($due > 0.5 ? $due : $inv['total']) ?></div>
+    <div class="sub"><?= $cust ? '<a class="fw-semibold" translate="no" href="' . url('admin/customers/view.php?id=' . $cust['id']) . '">' . e($inv['customer_name']) . '</a>' : '<span translate="no">' . e($inv['customer_name'] ?: 'Walk-in') . '</span>' ?><?= $due > 0.5 ? ' · bill ' . inr($inv['total']) : '' ?></div>
+  </div>
+  <div class="card mb-0"><div class="card-body">
+    <div class="ua-main">
+      <button type="button" class="btn btn-success" onclick="sendBill()" title="Send on WhatsApp"><i class="bi bi-whatsapp"></i> Share</button>
+      <?php if ($canCollect): ?><button type="button" class="btn btn-primary" data-ua-open="#paySheet"><i class="bi bi-cash-coin"></i> Collect</button>
+      <?php else: ?><button type="button" class="btn btn-primary" onclick="printBillPdf()"><i class="bi bi-printer"></i> Print</button><?php endif; ?><?= ua_plus('billPlus') ?></div>
+  </div></div>
+</div>
+<?= $canCollect ? ua_form_sheet('paySheet', 'Collect for ' . $inv['invoice_no'], '#payCard') : '' ?>
+<?= ($bk = ua_bill_kinds()) ? ua_sheet('billSheet', 'What do you want to make?', [['', ua_bill_buttons()]]) : '' ?>
+<?= ua_sheet('billPlus', 'Bill ' . $inv['invoice_no'], [
+    ['This bill', [
+        ['bi-printer', 'Print', 'blue', '', 'onclick="uaAfter(this, printBillPdf)"'],
+        ['bi-file-earmark-pdf', 'PDF', 'red', '', 'data-ua-click="#actPdf"'],
+        ['bi-image', 'Picture', 'violet', '', 'data-ua-click="#actImg"'],
+        $canEditBill ? ['bi-pencil', 'Edit bill', 'teal', url('admin/invoices/edit.php?id=' . $id)] : null,
+        credit_notes_ready() && can('creditnotes.create') && !$dayBill ? ['bi-arrow-counterclockwise', 'Return items', 'orange', url('admin/invoices/credit_note.php?invoice_id=' . $id)] : null,
+        ['bi-gear', $pay ? 'UPI QR and options' : 'Bill options', 'rose', '', 'data-ua-click="#sidePanelBtn"'],
+    ]],
+    ['Customer', [
+        $cust && can('customers.view') ? ['bi-journal-text', 'Ledger', 'blue', url('admin/customers/view.php?id=' . $cust['id'])] : null,
+        $inv['customer_phone'] ? ['bi-telephone', 'Call', 'green', 'tel:' . preg_replace('/[^+0-9]/', '', $inv['customer_phone'])] : null,
+        $due > 0.5 && $cust && can('reminders.send') ? ['bi-alarm', 'Due date', 'orange', url('admin/reminders/index.php?tab=todo&kind=payment&party=c:' . $cust['id'] . '&amount=' . round($due, 2) . '#taskForm')] : null,
+        $bk ? ['bi-plus-lg', 'New bill', 'violet', '', 'data-ua-open="#billSheet"'] : null,
+    ]],
+]) ?>
 
 <div class="row g-3">
   <div class="col-12">
@@ -251,7 +279,7 @@ foreach (array_keys(langs_menu()) as $l) $shareMsgs[$l] = bill_message($inv, $du
     </div></div>
     <?php endif; ?>
     <?php if ($due > 0.5 && can('payments.receive')): ?>
-    <div class="card mb-3"><div class="card-header">Collect Payment</div><div class="card-body">
+    <div class="card mb-3"><div class="card-header">Collect Payment</div><div class="card-body" id="payCard">
       <form method="post" class="row g-2" enctype="multipart/form-data">
         <?= csrf_field() ?><input type="hidden" name="action" value="collect">
         <div class="col-6"><label class="form-label">Amount ₹</label><input class="form-control num" name="amount" value="<?= money($due) ?>" required></div>

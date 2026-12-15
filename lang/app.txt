@@ -11,6 +11,7 @@
 (only to replace it)
 (pointer: coarse)
 (prefers-color-scheme: dark)
+(prefers-reduced-motion: reduce)
 (with GST)
 ({x1} of 5)
 + evening.time :
@@ -18,8 +19,11 @@
 + notify.time :
 0 stock
 1 day before
+1 month
+1 week
 1 week before
 1 {x1} and 2
+15 days
 1fr 1fr
 2 days before
 3 days
@@ -47,7 +51,6 @@ A supplier named "
 A {x1} of the bill is kept with this purchase.
 A4 bill
 A4 page
-A4 PDF
 AB+
 AB-
 AbortError
@@ -60,6 +63,7 @@ Account update
 Acknowledgement photo saved
 Activate
 Activate on the website
+Add
 Add +
 Add a fingerprint in the phone's Settings to unlock with it.
 Add another payment
@@ -72,9 +76,11 @@ Add later
 Add loan / instalments
 Add login
 Add one that is not in the list
+Add photo
 Add product
 Add products, a voice order or a photo of the list
 Add reminder
+Add serial numbers
 Add serial numbers — one per line
 Add shop
 Add the customer with the word "for", and say how they pay: cash, UPI or credit.
@@ -100,10 +106,11 @@ against bill {no}
 Agreed on
 Alert level saved
 Alert me when stock falls to
+Alert when stock falls to
 All
 All bills of
 all cash not yet handed to the office
-All clear 🎉
+All clear for today 🎉
 All correct
 All lessons
 All marked as read
@@ -155,10 +162,13 @@ Applied ₹
 Apply
 Apply ₹
 Apr
+As listed
+As of today
 Ask every time I send
 Ask the admin — making a barcode needs "Edit products".
 Ask the language every time I send
 Ask the shop to update the website first (delete requests).
+Ask to delete
 Ask to delete this
 Ask to delete this {x1}?
 asks every time
@@ -198,12 +208,15 @@ Bank transfer screenshot
 Barcode
 Barcode label
 Before GST
+Before the bill
 Before: {balance}
+before: {x1} · {x2} –
 Bill
 Bill date
 Bill discount
 Bill from a photo
 Bill No.
+Bill no., customer or phone
 Bill No:
 Bill not entered
 Bill not found.
@@ -217,6 +230,7 @@ BILL TOTAL
 Bill total {x1}
 Bill {x1}
 Bill {x1} is already entered
+Bill {x1} · {x2} · due
 Bill, receipt or UPI screenshot · amount, date, paid to
 Bill, receipt, slip: cut out, straight and clear
 Bill, receipt, statement, due reminder
@@ -239,6 +253,7 @@ Bills print your uploaded QR.
 Bills {x1} · Received
 Bills, receipts, statements and WhatsApp messages.
 bill{x1} today · {x2} this month
+bill{x1} · bought {x2} in all
 bill{x1} · {x2} · last
 Blood group
 Bluetooth
@@ -248,7 +263,6 @@ Bottom left corner
 Bottom right corner
 Bought from
 Bought from us
-Bought in all
 bought · last on
 Brand
 Buys most
@@ -257,11 +271,12 @@ By category
 by day
 by month
 Calculator
+Calendar
 Call
 Camera
 can {x1} back
 Cancel
-Cancel reminder
+Cancel it
 Cancel the request
 Cancel this reminder?
 Cancelled
@@ -279,12 +294,17 @@ Cash in hand
 Cash is less
 Cash is more
 Cash moves
+Cash, GST, quotation
 Category
+Category A – Z
+Category, paid to or note
 CGST
 CGST + SGST + IGST
 Change
 Change collection
+Change date
 Change details
+Change due date
 Change logo
 Change password
 Change PIN
@@ -294,6 +314,7 @@ Change reminder
 Change stock
 Change the amount
 Changes {x1}'s opening balance so the balance before this bill is {x2}.
+Chart image
 Charts on Home
 Check a photo
 Check for update
@@ -338,12 +359,15 @@ Choose or type a category.
 Choose printer
 Choose supplier
 Choose the
+Choose the customer
 Choose the customer for a credit bill.
+Choose the dates
 Choose the GST rate.
 Choose the printer in Settings → Receipt printer
 Choose the supplier
 Choose the supplier to compare the old balance with your books.
 Choose the supplier.
+Choose when the rest is due, or No reminder
 Choose who gets it
 Choose your Bluetooth printer
 Choose…
@@ -353,6 +377,7 @@ Close day
 Close the cash of
 Close the day
 Close this loan? {x1}Its payments stay in the books and the reminders stop.
+Close this reminder without entering a payment?
 Closing balance
 Closing:
 Code
@@ -361,6 +386,7 @@ CodeWeMedia
 Collect
 Collect by UPI
 Collect from
+Collect money
 Collect payment
 Collect ₹
 Collect:
@@ -381,6 +407,8 @@ Company details
 Confirm this order
 Contacts permission was refused — allow it in the phone settings: Apps → Billora → Permissions.
 Content-Type
+Copied
+Copy as new
 Copy as new product
 Corners
 Correct and send again
@@ -406,6 +434,7 @@ Credit
 Crop the photo
 Custom
 Customer
+Customer A – Z
 Customer balance
 Customer from a photo
 Customer not found.
@@ -413,16 +442,20 @@ Customer paid
 Customer saved
 Customer:
 Customers
+customers to collect from
 Custom…
 Damaged
 Damaged · not to stock
 Damaged, counted again…
 Dark
 Date
+Date and note
 Date of birth
+Date of the payment
 DATE · ENTRY
 Dates…
 Day bill receipt
+Day by day
 Day closed with
 Day closed ✓
 Day ended
@@ -453,6 +486,7 @@ Delete {x1} {x2} of {x3}?
 Deleted
 Deleting…
 Deliver by
+Delivery challan
 Deposited in bank
 Details
 Details, logo, bill design, UPI
@@ -469,9 +503,13 @@ Discount (optional) — % of qty × rate, or ₹ off this line
 Discount on the bill
 Document
 Done
+Done without payment
 Done · move to next date
 Done · next on
 Done · {x1} added
+Done, no payment
+Download
+Download or share ▾
 Downloaded. Install it now or later — your shops and data stay as they are.
 Downloading in your browser.
 Downloading… {p}%
@@ -480,7 +518,7 @@ Drawing…
 Due
 Due before {x1} · left
 Due date
-Due now
+Due date is now
 Due on this bill
 Due on this bill:
 Due reminder
@@ -494,9 +532,11 @@ Each instalment ₹
 each with GST
 each with GST, before the discount
 Earlier
+Earliest first
 Edit
 Edit bill
 Edit customer
+Edit details
 Edit payment
 Edit product
 Edit product · name, brand, GST, prices
@@ -525,6 +565,7 @@ Enter a price.
 Enter a purchase price.
 Enter a quantity.
 Enter a selling price.
+Enter at least one serial number.
 Enter by hand
 Enter for how many months, or the amount of one instalment
 Enter licence key
@@ -556,6 +597,7 @@ Every line and the total
 Every month
 Every week
 Everything on this
+Excel
 Expected
 Expense
 Expense categories
@@ -573,6 +615,7 @@ Filled in — please check the details, then save.
 Filling forms from a photo comes with the Enterprise edition.
 Filter by
 Find a privilege…
+Find a serial number
 Finding location…
 Finding your shop…
 Finding you…
@@ -583,10 +626,12 @@ Fingerprint on
 Fingerprint unlock is switched off by your admin — PIN only.
 Finished
 Finishes on
+First 100 shown · search to find more
 First 300 shown — search to find more
 First EMI on
 First instalment
 First instalment on
+First {x1} of {x2} shown · the Excel file has all of them
 Flat, in good light, the whole list in the picture.
 For
 For a supplier, say "supplier", the name, and "balance".
@@ -599,12 +644,13 @@ Free (no charge)
 Free trial
 From
 From (bank, finance or person)
+From a photo
 From gallery
-from suppliers
 From the photo · pick {x1} more
 from the shop's languages?
 From:
 Fuel
+Fully paid
 Gallery
 Gallery / PDF
 Generated
@@ -616,6 +662,7 @@ goes back
 going out on this bill
 Good {x1},
 Goods
+Goods go now, bill later
 Goods returned
 GPS
 Great. Tap the ball and speak whenever you are ready.
@@ -623,9 +670,11 @@ Gross profit
 GST
 GST / cash bills
 GST bill
+GST billing is switched off for this shop. Make a cash bill instead.
 GST bills
 GST for that month is filed. Late bills need a database update on the website first.
 GST for that month is filed: this is saved as a late bill with its own number, reported in {x1}.
+GST invoice
 GST on sales
 GST {x1}%
 GSTIN (optional)
@@ -644,7 +693,10 @@ Hidden · old records keep it
 Hide all
 Hide it
 Hiding…
+Highest amount
 Highest due
+Highest first
+Highest price
 Hold the button while you speak
 Hold to record
 Home
@@ -669,6 +721,7 @@ In bill
 In stock
 in stock
 In stock with a number: {x1} of
+in stock without a serial number
 In stock — tap to add
 in stock, {x1} low, {x2} out
 In stock: highest first
@@ -695,7 +748,6 @@ ITEM
 Items
 Items ({x1})
 Items ({x1}) before GST
-Items, date, payment (cash / credit), customer
 item{x1} · Total
 Its stock ({x1} product{x2}) goes back out{x3}. This can't be undone.
 Jan
@@ -721,9 +773,11 @@ Last reset
 Last sold
 Last sold: newest first
 Last sold: oldest first
+Last used
 Later
 Latitude
 Lay the bill flat, in good light, the whole page in the picture.
+Least stock
 Leave out
 Leave today
 Ledger
@@ -761,8 +815,11 @@ Longitude
 Look of the app
 Looking for the paper…
 Low
+Low alert
 Low alert at
 Low and sold-out products
+Low stock alert
+Lowest first
 m from the shop
 m. Saved when you tap Save.
 Made by Billora from the product's number — scan it in bills and stock
@@ -772,15 +829,22 @@ Main languages: Settings → Languages
 Main photo
 Main photo changed
 Make a barcode from its number
+Make a GST bill from {x1}?
 Make bill
 Make it
 Make order sheet
 Make order sheet ({x1})
+Make the bill
 Make words
+Making the bill…
+Making the Excel file…
+Making the PDF…
 Making the words needs the AI — ask your software provider.
 Making…
 Map
 Mar
+margin {x1}%
+Margin {x1}%
 Mark all as read
 Mark done
 Mark {x1} received
@@ -801,12 +865,17 @@ Mode
 Modern (blue)
 Money back by
 Money came into
+Money paid
+Money received
 Money taken
+Month by month
 More
+More options
 More…
 Morning notification
 Morning reminders, evening closing
 Most bought
+Most stock
 MRP
 MRP Rs.
 MRP {x1}
@@ -825,11 +894,12 @@ Needs correction
 Needs the database update (V059).
 New
 New bill
-New bill for
 New business? Register free
 New customer
+New for
 New here? A short practice teaches you what to say — with your own products and customers.
 New login
+New one
 New order sheet
 New password
 New photo
@@ -843,8 +913,11 @@ New sales
 New supplier
 New version
 New version downloaded — tap Install in Settings
+Newest added
+Newest first
 Next
 next number
+next on
 NFKD
 No
 No balance due
@@ -865,7 +938,7 @@ No due
 No email? Look in Spam, or ask your shop admin for a new password.
 No entries in this period
 No expenses in this period
-No GST · estimate / cash sale
+No GST
 no interest
 No interest
 No internet for speech — check the connection
@@ -894,6 +967,7 @@ No purchases in this period
 No purchases yet
 No QR on bills yet.
 No rank for this period.
+No reminder
 No returns yet
 No route today
 No route today. Ask the admin to set your weekly schedule.
@@ -909,6 +983,7 @@ No signal — the collection is kept on the phone and uploads by itself
 No signal — the plan as it was at {x1}. Collections and quotations are kept on the phone and upload by themselves.
 No signal — the quotation is kept on the phone and uploads by itself
 No signal — the rank shows when online.
+No such serial number in stock
 No supplier found
 No supplier yet
 No suppliers found
@@ -917,6 +992,7 @@ No UPI app on this phone
 No. of EMIs
 No:
 None
+None entered yet
 None in stock — scan or type the number.
 None yet.
 Normal
@@ -935,6 +1011,7 @@ Not needed
 not planned
 Not quite. I was expecting
 Not readable
+Not set
 Not sure which product these are. Tap the right one, Search, or Skip. In a hurry? Save now — these go into the bill's note to add later.
 Not uploaded:
 NotAllowedError
@@ -947,10 +1024,11 @@ Nothing collected or ordered here yet.
 Nothing collected this way in this period.
 Nothing could be read
 Nothing due 🎉
-nothing found
 Nothing found
+nothing found
 Nothing here
 Nothing here for your login.
+Nothing here yet
 Nothing in this period
 Nothing more to pay · close it
 Nothing overdue 🎉
@@ -966,6 +1044,8 @@ Nov
 Now
 Now say:
 Now: {balance}
+Number
+Number or customer
 Oct
 Of it
 of {x1} paid · {x2} left
@@ -980,6 +1060,7 @@ Old balance
 Old balance on the bill (O/B)
 Old balance set to
 old line
+Oldest first
 On account (no single bill)
 on bills · {x1} old dues
 on order
@@ -1007,7 +1088,9 @@ Open it
 Open low stock
 open purchases
 open reminders
+Open reminders
 open stock
+Open the bill
 Open the day
 Open the PDF to print
 Open visit
@@ -1068,6 +1151,8 @@ Paid to (optional)
 Paid to supplier now
 paid to them
 Paid to:
+Paid · enter the payment
+Paid · ledger updated
 Pair the Bluetooth printer in the phone's Bluetooth settings first, then choose it here.
 Pair the printer in the phone's Bluetooth settings first
 Paired in the phone's Bluetooth settings
@@ -1105,7 +1190,6 @@ Payments
 Payments after the bill
 pb:
 PDF
-PDF or receipt picture
 Pending amount
 Pending before {date}
 Pending dues
@@ -1122,7 +1206,6 @@ Photo / PDF · AI fills it in
 Photo not found.
 photo not kept:
 Photo of
-Photo of an order list, chit or bill · the AI finds your products
 Photo of the cash
 Photo of the cheque
 Photo of written ack
@@ -1132,12 +1215,14 @@ Photo saved
 Photo saved with the bill
 Photo saved with the payment
 Photo, details, ID card
+Photos
 Photos need the database update (V056). Ask your software provider.
 Photos of the list
 Photos with the bill
 Photos · up to {x1}, the first is the main photo
 photos:
 Pick
+Pick a date
 Pick from contacts
 Pick the start date
 picked last time
@@ -1159,14 +1244,17 @@ Press back again to leave without saving
 Previous advance
 Previous balance
 Price
+Price offer
+Prices
+Prices include GST {x1}%
 Prices saved · selling
 Print
 Print ID card
 Print on
+Print PDF
 Printed
 Printed on bills, quotations and reports.
 Printed on the GST bill. A photo of the signature on white paper works.
-Printer or A4
 Printer:
 Printing failed
 Printing…
@@ -1179,6 +1267,8 @@ Product, {x1}, brand or serial no.
 Products
 Products from them
 Profile
+Proforma invoice
+Proforma invoices, challans
 Promised to pay on
 Proof
 Purchase
@@ -1194,7 +1284,6 @@ Purchase returns
 Purchase saved
 Purchase updated
 Purchases
-Purchases this month
 Purchases {x1} · Paid / returned
 Purchases · last 6 months
 Quantity
@@ -1202,7 +1291,9 @@ Quantity becomes
 Quantity must be more than 0 · use − to remove
 Quotation
 Quotation prefix
+Quotation, proforma
 Quotations
+Quotes
 Rack
 Rate
 Rate before GST
@@ -1222,16 +1313,20 @@ Reading the receipt…
 Reason
 Reason (optional)
 Receipt
-Receipt (A4)
 RECEIPT FROM SUPPLIER
 Receipt photo
 Receipt photo (optional)
 Receipt picture
 Receipt printer
+Receive money
 Receive payment
 Received
 Received by
 Received from
+Received · enter the payment
+Received · ledger updated
+Recent bills
+Recent first
 Ref
 reference no.
 Refresh
@@ -1242,6 +1337,7 @@ Rejected
 Remind me
 Reminder
 Reminder added
+Reminder cancelled
 Reminder not found.
 Reminder texts sent to customers
 Reminders
@@ -1262,6 +1358,7 @@ Repairs
 Repeat
 Replace the bill kept with this purchase?
 Report
+Report duration
 Reports
 Reports in the app are switched off for your login. Ask the admin.
 Request cancelled
@@ -1271,6 +1368,7 @@ Return
 Return items
 Return to supplier
 Returned
+Returns
 Role not found.
 Rotate
 Round off
@@ -1292,7 +1390,6 @@ Sales vs collected
 Sales · last 6 months
 sales − cost of goods
 Sales, products, customers, suppliers — tap for details
-Sales, top products, customers, suppliers, expenses — tap any chart for details
 Same number as your
 Save
 Save / share photo
@@ -1316,11 +1413,13 @@ Save return
 Save supplier
 Save the shop's location?
 Save · awaiting verification
+Save · Done
 Saved
 Saved as a payment to {x1}: what you owe them goes down by this amount.
 Saved bill
 saved item
 Saved on {x1} for {x2}. Nothing is entered twice — check it against the paper bill below.
+Saved quotations and challans
 Saved · a reminder comes before every instalment
 Saved.
 Saving the bill…
@@ -1342,12 +1441,15 @@ Scanner:
 Screenshot
 Search
 Search in the list…
+Search in this report
 Search languages
 Search name
 Search products by name, part no. or brand
+Search reminders
 Search suppliers…
 Search {x1} contacts · name or number
 Security given, agreed by …
+See all
 Seen by the admin — it can no longer be changed
 Select all
 Select none
@@ -1371,8 +1473,12 @@ Sent for review: the delete is confirmed on the website. The bill stays until th
 Sent to
 Sep
 Separate App switches come with the next database update of the website.
+serial number
 Serial number box on every product line
+Serial numbers
+Serial numbers in stock
 Serial numbers missing for
+Serial numbers need a website update.
 Serial numbers of the units in stock — one per line
 Serial numbers — one per line
 service reminder{x1} due
@@ -1392,8 +1498,9 @@ Shall we practise once more with different products and customers? Say yes or no
 Share
 Share acknowledgement
 Share bill
-Share due reminder (picture)
+Share Excel
 Share of total
+Share PDF
 Share picture
 Share receipt
 Share statement
@@ -1413,6 +1520,8 @@ Should be
 Show
 Show all
 Show it now
+Show more · {x1} left
+Show the UPI QR code
 Shows in Today and in the morning notification from
 Sign in
 Sign in again with your username and password? This phone forgets the PIN and signs out of its shops.
@@ -1432,7 +1541,7 @@ Software by
 Sold
 Sold 30 days: least first
 Sold 30 days: most first
-Some are overdue
+Sold in the last 30 days
 Something went wrong (
 Something went wrong on the server. Try again.
 Something went wrong.
@@ -1491,7 +1600,6 @@ Supplier, date and every line · up to a minute
 Supplier:
 Suppliers
 Suppliers with purchases older than {x1} days not yet paid
-supplier{x1} · purchases over {x2} days
 Switch off
 Switch off the app lock? Anyone holding this phone can open Billora.
 Switch on
@@ -1521,10 +1629,10 @@ Tap the stars first
 Tap to add serial no.
 TAX INVOICE
 Tax invoice
-Tax invoice with CGST / SGST
 Taxable value
 Tea / snacks
 Tea, transport, salary…
+tel:
 Test print
 Thank you for your business!
 Thank you — saved
@@ -1539,6 +1647,7 @@ That GSTIN is your own shop's. Enter the supplier's GSTIN or leave it empty.
 That PDF is too big (up to
 That PDF is too big (up to 5 MB). Take a photo instead.
 That username is taken — choose another.
+The AI reads the list
 The AI reads the supplier, bill number, date and every line, and fills in a New purchase. You check it before saving — nothing is saved until then.
 The amount could not be read
 The amount is booked in, and a reminder comes before every EMI.
@@ -1555,6 +1664,8 @@ The discount cannot be more than 100 %
 The discount is more than the line (qty × rate)
 The edition comes from the key. Your data stays as it is.
 The file is too big (up to 8 MB)
+The goods already left the stock with the challan.
+The goods leave the stock when you save. Make the bill from it later.
 The last one
 The letters did not match. Type the new picture.
 The licence is not active.
@@ -1579,6 +1690,8 @@ The server did not answer properly (
 The shop
 The shop did not answer properly (
 The shop's server is busy — try again in a minute.
+The stock does not change. You can make a GST bill from it later.
+The stock goes down now.
 The stock quantity does not change. Use "Change stock" if these units are not counted yet.
 The update failed — try again
 The username needs at least 3 letters.
@@ -1615,6 +1728,9 @@ This phone, the shop, customers
 This photo could not be read
 This photo could not be read. Try another one.
 This product has no barcode from the maker.
+This quarter
+This reminder has no customer or supplier.
+This reminder is already closed.
 This shop cannot send emails. Ask your shop admin for a new password.
 This shop's software needs an update before the app can sign in (database update V040).
 This supplier's bill {x1} is already entered.
@@ -1634,7 +1750,6 @@ to begin — check-in opens after that.
 To check a price, say the product and "price".
 To check stock, say the product and "stock".
 To collect
-to do
 To hear today's sales, say: today's sales.
 To know what a customer owes, say their name and "balance".
 To open a screen, say "open" and the screen name.
@@ -1650,9 +1765,9 @@ Today at this shop:
 Today's plan
 Today's plan · End Day
 Today's plan · Start Day
-Today's reminders
 Today's sales
 today's sales
+Tomorrow
 Too far from the shop
 Too many tries. Try again in
 Too many wrong passwords. Try again in
@@ -1687,6 +1802,7 @@ Type more of the name to find others
 Type the category name.
 Type the letters in the picture
 Type the letters in the picture.
+Type the name below
 Type your email or username first.
 Type your shop website first
 uiLang:
@@ -1714,14 +1830,15 @@ update the shop's website for period charts
 Updates, rate us, version
 Upgrade
 UPI
+UPI / G-Pay
 UPI back
 UPI ID
 UPI QR
 UPI QR code
+UPI ref., cheque no. …
 UPI ref., receipt no. …
 UPI screenshot
 UPI {x1} · Cheque {x2} · Bank
-UPI · QR
 UPI மூலம் செலுத்த:
 UPI:
 Use
@@ -1733,12 +1850,15 @@ Username (to sign in)
 Username or email
 Username:
 Users
+Valid until
+valid until
+Value before GST
+Vehicle no. (optional)
 Verified
 verified {x1} · awaiting
 Verify and create my company
 Version
 View bill
-View bill details
 View purchase
 Visit
 Visited
@@ -1775,6 +1895,7 @@ Welcome,
 Well done!
 What
 What do you like? What should we make better?
+What do you want to make?
 What each role may do, on the website and in the app
 What each role may open and do — opens on the website
 What is it?
@@ -1784,6 +1905,8 @@ What's new
 WhatsApp
 WhatsApp messages
 When it finishes, tap the downloaded file and then
+When will the other {x1} come?
+When will you pay the other {x1}?
 Where did it come from?
 Where did it go?
 Which is the serial number? Tap it
@@ -1829,7 +1952,13 @@ your login
 Your login may not add purchases
 Your login may not edit purchases. Ask the admin.
 Your login may not enter purchases. Ask the admin.
+Your login may not make bills. Ask the admin.
+Your login may not make this. Ask the admin.
+Your login may not open this report.
+Your login may not open this report. Ask the admin.
+Your login may not receive payments. Ask the admin.
 Your login may not see bills. Ask the admin.
+Your login may not see quotations. Ask the admin.
 Your login may not use the mobile app. Ask the admin.
 Your name
 Your password (the one you chose for {x1})

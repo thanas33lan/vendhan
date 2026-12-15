@@ -6,7 +6,8 @@ require_once __DIR__ . '/../../includes/header.php';
 $search = trim(get('q'));
 $filter = get('filter');
 $ctype = get('type');
-$sort = in_array(get('sort'), ['name', 'new'], true) ? get('sort') : 'recent';   // default: recently active first (latest bill / payment), old inactive last
+$SORTS = ['' => 'Recently used first', 'new' => 'Newest added first', 'name' => 'Name A–Z', 'due' => 'Highest balance first'];
+$sort = ua_sort('customers', $SORTS);   // default: recently active first (latest bill / payment), old inactive last
 $where = [party_sql('customer', 'id')]; $params = [];
 if (in_array($ctype, ['retail', 'dealer'], true)) { $where[] = 'customer_type = :ct'; $params['ct'] = $ctype; }
 require_once APP_ROOT . '/includes/vehicles.php';
@@ -21,6 +22,7 @@ foreach ($rows as $c) {
     if ($filter === 'pending' && $bal <= 0.5) continue;
     $list[] = $c + ['bal' => $bal];
 }
+if ($sort === 'due') usort($list, fn($a, $b) => $b['bal'] <=> $a['bal']);
 $totalPending = array_sum(array_map(fn($c) => max(0, $c['bal']), $list));
 $DELREQ_IDS = delreq_pending_ids('customer');   // records the app asked to delete (V045)
 ?>
@@ -38,11 +40,7 @@ $DELREQ_IDS = delreq_pending_ids('customer');   // records the app asked to dele
     <option value="retail" <?= $ctype === 'retail' ? 'selected' : '' ?>>Retail only</option>
     <option value="dealer" <?= $ctype === 'dealer' ? 'selected' : '' ?>><?= biz('dealers') ?> only</option>
   </select></div>
-  <div class="col-md-2"><select class="form-select" name="sort" onchange="this.form.submit()">
-    <option value="">Recently active first</option>
-    <option value="new" <?= $sort === 'new' ? 'selected' : '' ?>>Newest added first</option>
-    <option value="name" <?= $sort === 'name' ? 'selected' : '' ?>>Name A–Z</option>
-  </select></div>
+  <div class="col-md-2"><?= ua_sort_select('customers', $SORTS, $sort) ?></div>
   <div class="col-md-2"><button class="btn btn-primary w-100">Search</button></div>
 </form></div></div>
 <div class="card" data-live="list"><div class="table-responsive">

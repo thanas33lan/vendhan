@@ -25,8 +25,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $R = date_range('7d');
 $cats = all("SELECT name FROM expense_categories ORDER BY name");
+$SORTS = ['' => 'Newest date first', 'new' => 'Last entered first', 'old' => 'Oldest first', 'amount' => 'Highest amount first', 'name' => 'Category A–Z'];
+$sort = ua_sort('expenses', $SORTS);
 $hasPhoto = (bool) (function () { try { return all("SHOW COLUMNS FROM expenses LIKE 'photo'"); } catch (Throwable $e) { return []; } })();   // V057
-$rows = all("SELECT id, category, amount, spent_on, paid_to, mode, note, created_by, created_at, " . ($hasPhoto ? 'photo IS NOT NULL' : '0') . " has_photo FROM expenses WHERE spent_on BETWEEN ? AND ?" . (party_scoped() ? ' AND created_by = ' . (int) $U['id'] : '') . " ORDER BY spent_on DESC, id DESC", [$R['sql_from'], $R['sql_to']]);   // V047: a limited login sees its own
+$rows = all("SELECT id, category, amount, spent_on, paid_to, mode, note, created_by, created_at, " . ($hasPhoto ? 'photo IS NOT NULL' : '0') . " has_photo FROM expenses WHERE spent_on BETWEEN ? AND ?" . (party_scoped() ? ' AND created_by = ' . (int) $U['id'] : '') . " ORDER BY " . (['new' => 'id DESC', 'old' => 'spent_on, id', 'amount' => 'amount DESC, id DESC', 'name' => 'category, id DESC'][$sort] ?? 'spent_on DESC, id DESC'), [$R['sql_from'], $R['sql_to']]);   // V047: a limited login sees its own
 $total = array_sum(array_column($rows, 'amount'));
 $byCat = [];
 foreach ($rows as $r) $byCat[$r['category']] = ($byCat[$r['category']] ?? 0) + $r['amount'];
@@ -61,6 +63,7 @@ arsort($byCat);
   <div class="col-lg-8">
     <div class="card mb-3"><div class="card-body py-2"><form class="row g-2 align-items-end">
       <?= date_range_field($R) ?>
+      <div class="col-auto"><label class="form-label">Sort</label><?= ua_sort_select('expenses', $SORTS, $sort) ?></div>
       <div class="col-auto"><button class="btn btn-primary">Go</button></div>
       <div class="col text-end"><span class="badge bg-danger fs-6">Total <?= inr($total) ?></span></div>
     </form></div></div>

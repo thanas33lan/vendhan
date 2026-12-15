@@ -101,14 +101,50 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
       <?php if (count($vehicles) > 1): ?><span class="small text-muted"><?= count($vehicles) ?> vehicles</span><?php endif; ?></div><?php endif; ?>
     <?php if (trim((string) $c['legal_name']) !== ''): ?><div class="small text-muted">Legal name: <strong><?= e($c['legal_name']) ?></strong></div>
     <?php elseif ($c['customer_type'] === 'dealer'): ?><div class="small text-danger"><i class="bi bi-exclamation-circle"></i> Legal name missing — <a href="<?= url('admin/customers/edit.php?id=' . $c['id']) ?>">add it</a> for GST bills.</div><?php endif; ?></div>
-  <div>
-    <?php if (can('customers.edit')): ?><a class="btn btn-outline-primary" href="<?= url('admin/customers/edit.php?id=' . $id) ?>"><i class="bi bi-pencil"></i> Edit</a><?php endif; ?>
-    <?php if (can('reminders.send')): $dueNow = customer_balance($id); ?><a class="btn btn-outline-warning" href="<?= url('admin/reminders/index.php?tab=todo&kind=payment&party=c:' . $id . ($dueNow > 0.5 ? '&amount=' . round($dueNow, 2) : '')) ?>" title="Remind me to collect from this customer on a date and time"><i class="bi bi-alarm"></i> Due reminder</a><?php endif; ?>
-    <?php if (can('goods.create')): ?><a class="btn btn-outline-success" href="<?= url('admin/customers/goods.php?customer_id=' . $id) ?>" title="Customer gave us goods — add them to stock and credit their account"><i class="bi bi-box-arrow-in-down"></i> Goods from Customer</a><?php endif; ?>
-    <?php if (can('creditnotes.create') && function_exists('credit_notes_ready') && credit_notes_ready()): ?><a class="btn btn-outline-warning" href="<?= url('admin/invoices/credit_note.php?customer_id=' . $id) ?>" title="Customer brought goods back — credit note"><i class="bi bi-arrow-counterclockwise"></i> Sales Return</a><?php endif; ?>
-    <?php if (can('bills.create')): ?><a class="btn btn-primary" href="<?= url('admin/invoices/edit.php?customer_id=' . $id) ?>"><i class="bi bi-receipt"></i> New Bill</a><?php endif; ?>
-  </div>
+  <a class="btn btn-outline-primary d-none d-sm-inline-block" href="<?= url('admin/customers/index.php') ?>">All customers</a>
 </div>
+<?php
+$canIn = can('payments.receive'); $canOut = can('payments.pay');
+$remUrl = url('admin/reminders/index.php?tab=todo&kind=payment&party=c:' . $id . ($bal > 0.5 ? '&amount=' . round($bal, 2) : '') . '#taskForm');
+$editUrl = url('admin/customers/edit.php?id=' . $id);
+$lastBill = $invoices ? max(array_column($invoices, 'invoice_date')) : null;
+?>
+<div class="ua-party mb-3">
+  <div class="ua-hero <?= $bal > 0.5 ? 'due' : 'good' ?> d-flex flex-column justify-content-center">
+    <div class="lab"><?= $bal > 0.5 ? 'To collect' : ($bal < -0.5 ? 'Advance with us' : 'Balance') ?></div>
+    <div class="val" data-ua-count="<?= round(abs($bal), 2) ?>" data-fmt="money"><?= inr(abs($bal)) ?></div>
+    <div class="sub"><?= count($openInvoices) ?> unpaid bill<?= count($openInvoices) === 1 ? '' : 's' ?><?= $lastBill ? ' · last bill ' . date('d-M-Y', strtotime($lastBill)) : '' ?></div>
+  </div>
+  <div class="card mb-0"><div class="card-body">
+    <?= ua_rounds([
+        $c['phone'] ? ['bi-telephone', 'Call', 'green', 'tel:' . preg_replace('/[^+0-9]/', '', $c['phone'])] : null,
+        $wa ? ['bi-whatsapp', 'WhatsApp', 'teal', wa_link($wa, ''), 'target="_blank" rel="noopener"'] : null,
+        $wa ? ['bi-image', 'Reminder', 'orange', '', 'onclick="openReminder()"'] : null,
+        can('reminders.send') ? ['bi-alarm', 'Due date', 'rose', $remUrl] : null,
+        can('customers.edit') ? ['bi-pencil', 'Edit', 'violet', $editUrl] : null,
+    ], 'ua-prow') ?>
+    <div class="ua-main"><?php if ($canIn || $canOut): ?><button type="button" class="btn btn-success" data-ua-open="#paySheet"><i class="bi bi-cash-coin"></i> <?= $canIn ? 'Receive' : 'Pay' ?></button><?php endif; ?>
+      <?php if ($bk = ua_bill_kinds('customer_id=' . $id)): ?><button type="button" class="btn btn-primary" data-ua-open="#billSheet"><i class="bi bi-receipt"></i> Bill</button><?php endif; ?><?= ua_plus('custPlus') ?></div>
+  </div></div>
+</div>
+<?= $bk ? ua_sheet('billSheet', 'What do you want to make?', [['', ua_bill_buttons('customer_id=' . $id)]]) : '' ?>
+<?= $canIn || $canOut ? ua_form_sheet('paySheet', $c['name'], '#payCard') : '' ?>
+<?= ua_sheet('custPlus', $c['name'], [
+    ['Account', [
+        ['bi-file-earmark-pdf', 'Statement PDF', 'red', url('admin/customers/statement_pdf.php?' . $rq), 'target="_blank"'],
+        ['bi-receipt', 'Statement slip', 'teal', url('admin/customers/statement_slip.php?' . ($R['from'] || $R['to'] ? $rq : 'id=' . $id)), 'target="_blank"'],
+        $wa ? ['bi-image', 'Reminder', 'orange', '', 'onclick="uaAfter(this, openReminder)"'] : null,
+        can('reminders.send') ? ['bi-alarm', 'Due date', 'rose', $remUrl] : null,
+    ]],
+    ['Goods', [
+        can('creditnotes.create') && credit_notes_ready() ? ['bi-arrow-counterclockwise', 'Sales return', 'orange', url('admin/invoices/credit_note.php?customer_id=' . $id)] : null,
+        can('goods.create') ? ['bi-box-arrow-in-down', 'Goods from customer', 'green', url('admin/customers/goods.php?customer_id=' . $id)] : null,
+    ]],
+    ['Customer', [
+        can('customers.edit') ? ['bi-pencil', 'Edit', 'violet', $editUrl] : null,
+        !empty($c['latitude']) && !empty($c['longitude']) ? ['bi-geo-alt', 'Open in Maps', 'green', 'https://www.google.com/maps/search/?api=1&query=' . $c['latitude'] . ',' . $c['longitude'], 'target="_blank" rel="noopener"'] : null,
+    ]],
+]) ?>
 
 <div class="card mb-3"><div class="card-body py-2"><form class="row g-2 align-items-end fitbar">
   <input type="hidden" name="id" value="<?= $id ?>">
@@ -122,16 +158,11 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
 </form></div></div>
 
 <div class="row g-3 mb-3">
-  <div class="col-md-3"><div class="card stat-card"><div class="card-body">
-    <div class="stat-label">Outstanding</div>
-    <div class="stat-value <?= $bal > 0.5 ? 'text-danger' : 'text-success' ?>"><?= inr($bal) ?></div>
-    <?php if ($wa): ?><button type="button" class="btn btn-sm btn-success mt-1" onclick="openReminder()"><i class="bi bi-whatsapp"></i> Send Due Reminder</button><?php endif; ?>
-  </div></div></div>
-  <div class="col-md-3"><div class="card stat-card"><div class="card-body">
+  <div class="col-md-4"><div class="card stat-card"><div class="card-body">
     <div class="stat-label">Opening Balance<?= $R['from'] ? ' · ' . date('d-M-Y', strtotime($R['from'])) : '' ?></div><div class="stat-value"><?= inr($L['opening']) ?></div></div></div></div>
-  <div class="col-md-3"><div class="card stat-card"><div class="card-body">
+  <div class="col-md-4"><div class="card stat-card"><div class="card-body">
     <div class="stat-label">Billed / Paid out · <?= e($R['label']) ?></div><div class="stat-value"><?= inr($L['debit']) ?></div></div></div></div>
-  <div class="col-md-3"><div class="card stat-card"><div class="card-body">
+  <div class="col-md-4"><div class="card stat-card"><div class="card-body">
     <div class="stat-label">Received (cash + goods) · <?= e($R['label']) ?></div><div class="stat-value"><?= inr($L['credit']) ?></div>
     <div class="small text-muted">Closing balance <?= inr($L['closing']) ?></div></div></div></div>
 </div>
@@ -260,8 +291,8 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
     <?= party_card_html('customer', $id) ?>
     <div class="card mb-3">
       <div class="card-header">Payment</div>
-      <div class="card-body">
-        <?php $canIn = can('payments.receive'); $canOut = can('payments.pay'); if ($canIn || $canOut): ?>
+      <div class="card-body" id="payCard">
+        <?php if ($canIn || $canOut): ?>
         <form method="post" class="row g-2" id="payForm" enctype="multipart/form-data">
           <?= csrf_field() ?><input type="hidden" name="action" value="collect">
           <div class="col-12">
@@ -273,7 +304,7 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
             </div>
             <div class="small text-muted mt-1 d-none" id="dirOutHint">Money we gave the customer (e.g. for goods we bought from them). It is added to what they owe.</div>
           </div>
-          <div class="col-6"><label class="form-label">Amount ₹</label><input class="form-control num" name="amount" required></div>
+          <div class="col-6"><label class="form-label">Amount ₹</label><input class="form-control num" name="amount" inputmode="decimal" value="<?= $canIn && $bal > 0.5 ? round($bal, 2) : '' ?>" required></div>
           <div class="col-6"><label class="form-label">Date</label><input type="date" class="form-control" name="paid_on" value="<?= today() ?>"></div>
           <div class="col-6"><label class="form-label">Time</label><input type="time" class="form-control" name="paid_time" id="payTime" value="<?= date('H:i') ?>"></div>
           <div class="col-6"><label class="form-label">Mode</label><select class="form-select" name="mode">
@@ -293,6 +324,7 @@ $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => 
           b.querySelector('span').textContent = out ? 'Record Payment to Customer' : 'Record Payment Received';
           document.getElementById('againstWrap').classList.toggle('d-none', out);
           document.getElementById('dirOutHint').classList.toggle('d-none', !out);
+          const am = document.querySelector('#payForm [name=amount]'); if (out && am.value === am.defaultValue) am.value = ''; else if (!out && !am.value) am.value = am.defaultValue;   // the balance is what they pay us
         }));
         document.querySelector('#payForm [name=direction]:checked')?.dispatchEvent(new Event('change'));
         // time: keeps following the clock until it is changed by hand

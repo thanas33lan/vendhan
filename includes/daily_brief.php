@@ -92,7 +92,8 @@ function daily_brief(int $top = 5): array
     }
     if (can('reminders.view')) {
         $b['tasks'] = array_map(fn($t) => ['id' => (int) $t['id'], 'kind' => $t['kind'], 'text' => task_reminder_text($t), 'when' => $t['when'],
-                                           'date' => $t['due_date'], 'days' => $t['days'], 'repeat' => $t['repeat_every']], task_reminders_open(true, 50));
+                                           'date' => $t['due_date'], 'days' => $t['days'], 'repeat' => $t['repeat_every'],
+                                           'party' => (string) $t['party'], 'title' => (string) $t['title'], 'amount' => $t['amount'] === null ? null : round((float) $t['amount'], 2)], task_reminders_open(true, 50));
         $b['service'] = (int) scalar("SELECT COUNT(*) FROM service_reminders WHERE status = 'pending' AND due_date <= ?", [today()]);
     }
     $lines = [];

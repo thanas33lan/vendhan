@@ -43,47 +43,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($act === 'convert' && $qn['status'] !== 'converted') {
         need('quotes.convert');
         if ($lim = edition_limit_msg('invoices')) { flash($lim, 'danger'); redirect('admin/quotations/view.php?id=' . $id); }   // Demo: only the first 2 bills
-        $pdo = db(); $pdo->beginTransaction();
         try {
-            $sub = $disc = $taxable = $cgst = $sgst = $igst = 0;
-            $rows = [];
-            foreach ($items as $it) {
-                $gross = $it['qty'] * $it['rate']; $ta = max(0, $gross - $it['discount']);
-                $tax = $ta * $it['gst_rate'] / 100;
-                $c = $qn['is_interstate'] ? 0 : $tax / 2; $s = $c; $ig = $qn['is_interstate'] ? $tax : 0;
-                $sub += $gross; $disc += $it['discount']; $taxable += $ta; $cgst += $c; $sgst += $s; $igst += $ig;
-                $rows[] = compact('it', 'ta', 'c', 's', 'ig', 'tax');
-            }
-            $raw = $taxable + $cgst + $sgst + $igst;
-            $total = round($raw); $ro = round($total - $raw, 2);
-            $invNo = next_invoice_no(setting('invoice_prefix', 'VEN'), today());   // the shop's one bill series (same as New Bill)
-            $invId = insert('invoices', [
-                'invoice_no' => $invNo, 'invoice_type' => 'gst', 'customer_id' => $qn['customer_id'],
-                'customer_name' => $qn['customer_name'], 'customer_phone' => $qn['customer_phone'],
-                'invoice_date' => today(), 'is_interstate' => $qn['is_interstate'],
-                'subtotal' => round($sub, 2), 'discount' => round($disc, 2), 'taxable_value' => round($taxable, 2),
-                'cgst' => round($cgst, 2), 'sgst' => round($sgst, 2), 'igst' => round($igst, 2),
-                'round_off' => $ro, 'total' => $total, 'paid_amount' => 0, 'status' => 'unpaid',
-                'notes' => 'From ' . strtolower($KL) . ' ' . $qn['quote_no'], 'created_by' => $U['id'],
-            ] + ($KIND === 'challan' && !empty($qn['vehicle_no']) ? ['vehicle_no' => $qn['vehicle_no']] : []));
-            foreach ($rows as $r) {
-                $it = $r['it'];
-                insert('invoice_items', [
-                    'invoice_id' => $invId, 'item_id' => $it['item_id'], 'part_number' => $it['part_number'],
-                    'description' => $it['description'], 'hsn_code' => $it['hsn_code'], 'qty' => $it['qty'],
-                    'rate' => $it['rate'], 'discount' => $it['discount'], 'gst_rate' => $it['gst_rate'],
-                    'taxable_amount' => round($r['ta'], 2), 'cgst' => round($r['c'], 2), 'sgst' => round($r['s'], 2),
-                    'igst' => round($r['ig'], 2), 'amount' => round($r['ta'] + $r['tax'], 2),
-                ]);
-                // a delivery challan's goods already left: the stock movement moves over to the bill, not out again
-                if ($it['item_id'] && $KIND === 'challan') q("UPDATE stock_movements SET ref_type = 'invoice', ref_id = ?, note = CONCAT(COALESCE(note, ''), ' → bill ', ?) WHERE ref_type = 'challan' AND ref_id = ? AND item_id = ? AND qty_change < 0 ORDER BY id DESC LIMIT 1", [$invId, $invNo, $id, (int) $it['item_id']]);
-                elseif ($it['item_id']) move_stock((int) $it['item_id'], -$it['qty'], 'sale', 'invoice', $invId, 'Bill ' . $invNo . ' (from ' . strtolower($KL) . ')');
-            }
-            q("UPDATE quotations SET status = 'converted', converted_invoice_id = ? WHERE id = ?", [$invId, $id]);
-            $pdo->commit();
+            [$invId, $invNo] = sales_doc_convert($id, (int) $U['id']);   // includes/sales_docs.php, shared with the app
             flash('Converted to bill ' . $invNo . '. Review payment & print.');
             redirect('admin/invoices/view.php?id=' . $invId);
-        } catch (Throwable $ex) { $pdo->rollBack(); flash('Error: ' . $ex->getMessage(), 'danger'); }
+        } catch (Throwable $ex) { flash('Error: ' . $ex->getMessage(), 'danger'); }
     }
     redirect('admin/quotations/view.php?id=' . $id);
 }

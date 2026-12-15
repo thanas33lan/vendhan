@@ -8,8 +8,31 @@ require_once __DIR__ . '/../../includes/send_lang.php';
 require_once __DIR__ . '/../../includes/reminder_ui.php';   // tiles, charts, party pictures
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    need('reminders.send');
     $act = post('action'); $id = (int) post('id');
+    if ($act === 'task_settle' || $act === 'task_move') {   // "Done" with the money, or another due date (includes/ui_actions.php)
+        need('reminders.view');
+        $back = post('back') === 'dash' ? 'admin/index.php' : 'admin/reminders/index.php?tab=todo';
+        $r = one("SELECT * FROM task_reminders WHERE id = ? AND status = 'open'", [$id]);
+        if (!$r) { flash('This reminder is already closed.', 'warning'); redirect($back); }
+        $cus = (int) $r['customer_id']; $sup = (int) $r['supplier_id'];
+        if ($cus) party_guard('customer', $cus); elseif ($sup) party_guard('supplier', $sup);
+        elseif (party_scoped() && (int) $r['created_by'] !== (int) $U['id']) { flash('This reminder belongs to another login.', 'danger'); redirect($back); }
+        try {
+            if ($act === 'task_move') {
+                need('reminders.send');
+                task_reminder_move($id, (string) post('date'));
+                flash('New due date: ' . date('d-M-Y', strtotime((string) post('date'))) . '.');
+            } else {
+                need($cus ? 'payments.receive' : 'suppliers.pay');
+                $s = task_reminder_settle($id, ['amount' => num(post('amount')), 'mode' => post('mode'), 'paid_on' => post('paid_on'), 'note' => post('note'), 'next_date' => post('next_date'), 'seen' => post('seen')], (int) $U['id']);
+                payment_files_from_form($s['kind'], $s['pay_id'], (int) $U['id']);
+                flash(inr(num(post('amount'))) . ($cus ? ' received and added to the ledger.' : ' paid and added to the ledger.') . ($s['next'] ? ' Next reminder on ' . date('d-M-Y', strtotime($s['next'])) . '.' : ' Reminder closed.')
+                    . ' <a class="fw-semibold" target="_blank" href="' . url('admin/' . ($cus ? 'customers' : 'suppliers') . '/receipt.php?id=' . $s['pay_id']) . '"><i class="bi bi-receipt"></i> Print / send the receipt</a>');
+            }
+        } catch (PDOException $e) { throw $e; } catch (RuntimeException $e) { flash(e($e->getMessage()), 'danger'); }
+        redirect($back);
+    }
+    need('reminders.send');
     if (str_starts_with($act, 'task_')) {   // Cheques & to-dos tab
         try {
             if ($act === 'task_save') { task_reminder_save($_POST, $id, (int) $U['id']); flash($id ? 'Reminder updated.' : 'Reminder added — it shows in the Today strip from ' . max(0, (int) post('remind_before')) . ' day(s) before the date.'); }
@@ -18,7 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($act === 'task_reopen') q("UPDATE task_reminders SET status = 'open' WHERE id = ?", [$id]);
             if ($act === 'task_delete') q("DELETE FROM task_reminders WHERE id = ?", [$id]);
         } catch (RuntimeException $e) { flash($e->getMessage(), 'danger'); }
-        redirect('admin/reminders/index.php?tab=todo');
+        redirect($act === 'task_done' && post('back') === 'dash' ? 'admin/index.php' : 'admin/reminders/index.php?tab=todo');
     }
     if ($act === 'done')      q("UPDATE service_reminders SET status = 'done' WHERE id = ?", [$id]);
     if ($act === 'cancel')    q("UPDATE service_reminders SET status = 'cancelled' WHERE id = ?", [$id]);
@@ -273,7 +296,7 @@ $horizon = (int) get('days', 14);
         <button class="btn btn-primary"><i class="bi bi-bell"></i> <?= $edit ? 'Save' : 'Add reminder' ?></button>
         <?php if ($edit): ?><a class="btn btn-outline-secondary" href="?tab=todo">Cancel</a><?php endif; ?>
       </div>
-      <div class="small text-muted mt-2">Only a reminder — it does not enter money in the books. When the cheque is paid / cleared, save the payment on the party's page as usual.</div>
+      <div class="small text-muted mt-2">Adding a reminder enters no money. When it is paid, press Done on it: the payment goes into the ledger.</div>
     </div></form>
   <?php endif; ?>
     <div class="card rm-card" id="pushCard"><div class="card-body">
@@ -323,14 +346,15 @@ $horizon = (int) get('days', 14);
             </div>
           </div>
           <?php if ($r['amount'] !== null && (float) $r['amount'] != 0): ?><div class="rm-amt"><?= inr($r['amount']) ?></div><?php endif; ?>
-          <?php if ($canEdit): ?><div class="rm-acts">
-            <form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="action" value="task_done"><input type="hidden" name="id" value="<?= $r['id'] ?>"><button class="btn btn-sm btn-success" title="<?= $r['repeat_every'] === 'none' ? 'Mark done' : 'Done — move to the next date' ?>"><i class="bi bi-check2"></i> Done</button></form>
+          <?php if ($canEdit || ua_task_can_pay($r)): ?><div class="rm-acts"><?= ua_task_button($r) ?>
+            <?php if ($canEdit): ?>
             <a class="btn btn-sm btn-icon btn-outline-primary" href="?tab=todo&edit=<?= $r['id'] ?>#taskForm" title="Change"><i class="bi bi-pencil"></i></a>
             <form method="post" class="d-inline" onsubmit="return confirm('Cancel this reminder?')"><?= csrf_field() ?><input type="hidden" name="action" value="task_cancel"><input type="hidden" name="id" value="<?= $r['id'] ?>"><button class="btn btn-sm btn-icon btn-outline-secondary" title="Cancel"><i class="bi bi-x-lg"></i></button></form>
-          </div><?php endif; ?>
+          <?php endif; ?></div><?php endif; ?>
         </div>
         <?php endforeach; ?>
       <?php endforeach; ?>
+      <?= ua_task_sheet() ?>
       <?php if (!$open) echo rm_empty('bi-bell', $canEdit ? 'No reminders yet — add a cheque, a payment or any to-do with the New reminder form.' : 'No reminders yet.'); ?>
     </div>
     <div class="row g-3">
@@ -364,6 +388,7 @@ $horizon = (int) get('days', 14);
   </div>
 </div>
 <script>
+/* Done / Change date: the sheet is printed below */
 (async card => {   // morning notification in this browser (admin/push-sw.js, admin/api/push.php)
   const st = card && card.querySelector('[data-push-state]'); if (!st) return;
   const $b = k => card.querySelector('[data-push-' + k + ']');

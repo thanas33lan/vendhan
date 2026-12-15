@@ -12,6 +12,7 @@ const APP_PERMS = ['dashboard.view', 'bills.view', 'bills.create', 'bills.edit',
     'items.view', 'items.create', 'items.edit', 'items.adjust', 'items.cost',
     'purchases.view', 'purchases.create', 'purchases.edit', 'purchases.delete', 'purchases.scan', 'purchases.orders', 'purchases.return', 'purchases.returns_view',
     'suppliers.view', 'suppliers.create', 'suppliers.edit', 'suppliers.pay',
+    'quotes.view', 'quotes.create', 'quotes.convert',   // app 1.56
     'expenses.view', 'expenses.add', 'expenses.delete', 'reminders.view', 'reminders.send', 'books.view', 'books.manage',
     'settings.company', 'settings.messages', 'settings.categories', 'settings.language', 'settings.users', 'messages.send'];
 

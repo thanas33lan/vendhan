@@ -61,18 +61,46 @@ $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to
 <?= delreq_banner('supplier', $id) ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <h4 class="mb-0"><?= e($s['name']) ?> <span class="text-muted fs-6"><?= e(supplier_phones($s)) ?><?= $s['gstin'] ? ' · ' . e($s['gstin']) : '' ?></span></h4>
-  <div class="d-flex flex-wrap gap-2">
-    <?php if (can('suppliers.edit')): ?><a class="btn btn-outline-primary" href="<?= url('admin/suppliers/edit.php?id=' . $id) ?>"><i class="bi bi-pencil"></i> Edit</a><?php endif; ?>
-    <?php if (can('reminders.send')): ?><a class="btn btn-outline-warning" href="<?= url('admin/reminders/index.php?tab=todo&kind=cheque&party=s:' . $id) ?>" title="Cheque or payment reminder for this supplier (once or every week / month)"><i class="bi bi-bell"></i> Set reminder</a><?php endif; ?>
-    <?php if (can('purchases.return')): ?><a class="btn btn-outline-danger" href="<?= url('admin/purchases/return.php?supplier_id=' . $id) ?>"><i class="bi bi-arrow-return-left"></i> Return goods</a><?php endif; ?>
-    <?php if (can('suppliers.goods')): ?><a class="btn btn-outline-success" href="<?= url('admin/suppliers/goods.php?supplier_id=' . $id) ?>"><i class="bi bi-box-arrow-right"></i> Goods taken by supplier</a><?php endif; ?>
-    <?php if (can('purchases.create')): ?><a class="btn btn-primary" href="<?= url('admin/purchases/edit.php?supplier_id=' . $id) ?>"><i class="bi bi-truck"></i> New Purchase</a><?php endif; ?>
-  </div>
+  <a class="btn btn-outline-primary d-none d-sm-inline-block" href="<?= url('admin/suppliers/index.php') ?>">All suppliers</a>
 </div>
+<?php
+$remUrl = url('admin/reminders/index.php?tab=todo&kind=payment&party=s:' . $id . ($bal > 0.5 ? '&amount=' . round($bal, 2) : '') . '#taskForm');
+$editUrl = url('admin/suppliers/edit.php?id=' . $id); $canPay = can('suppliers.pay');
+?>
+<div class="ua-party mb-3">
+  <div class="ua-hero <?= $bal > 0.5 ? 'due' : 'good' ?> d-flex flex-column justify-content-center">
+    <div class="lab"><?= $bal > 0.5 ? 'To pay' : ($bal < -0.5 ? 'Supplier owes us' : 'Balance') ?></div>
+    <div class="val" data-ua-count="<?= round(abs($bal), 2) ?>" data-fmt="money"><?= inr(abs($bal)) ?></div>
+    <div class="sub"><?= count($openP) ?> unpaid purchase<?= count($openP) === 1 ? '' : 's' ?><?= $purchases ? ' · last ' . date('d-M-Y', strtotime($purchases[0]['bill_date'])) : '' ?></div>
+  </div>
+  <div class="card mb-0"><div class="card-body">
+    <?= ua_rounds([
+        $s['phone'] ? ['bi-telephone', 'Call', 'green', 'tel:' . preg_replace('/[^+0-9]/', '', $s['phone'])] : null,
+        $s['phone'] ? ['bi-whatsapp', 'WhatsApp', 'teal', wa_link($s['phone'], ''), 'target="_blank" rel="noopener"'] : null,
+        can('reminders.send') ? ['bi-alarm', 'Due date', 'rose', $remUrl] : null,
+        can('reminders.send') ? ['bi-card-heading', 'Cheque', 'orange', url('admin/reminders/index.php?tab=todo&kind=cheque&party=s:' . $id . '#taskForm')] : null,
+        can('suppliers.edit') ? ['bi-pencil', 'Edit', 'violet', $editUrl] : null,
+    ], 'ua-prow') ?>
+    <div class="ua-main"><?php if ($canPay): ?><button type="button" class="btn btn-success" data-ua-open="#paySheet"><i class="bi bi-cash-coin"></i> Pay</button><?php endif; ?>
+      <?php if (can('purchases.create')): ?><a class="btn btn-primary" href="<?= url('admin/purchases/edit.php?supplier_id=' . $id) ?>"><i class="bi bi-truck"></i> Purchase</a><?php endif; ?><?= ua_plus('supPlus') ?></div>
+  </div></div>
+</div>
+<?= $canPay ? ua_form_sheet('paySheet', $s['name'], '#payCard') : '' ?>
+<?= ua_sheet('supPlus', $s['name'], [
+    ['Account', [
+        ['bi-file-earmark-pdf', 'Statement PDF', 'red', url('admin/suppliers/statement_pdf.php?' . $qs), 'target="_blank"'],
+        ['bi-receipt', 'Statement slip', 'teal', url('admin/suppliers/statement_slip.php?' . ($R['from'] || $R['to'] ? $qs : 'id=' . $id)), 'target="_blank"'],
+        can('reminders.send') ? ['bi-alarm', 'Due date', 'rose', $remUrl] : null,
+    ]],
+    ['Goods', [
+        can('purchases.return') ? ['bi-arrow-return-left', 'Return goods', 'orange', url('admin/purchases/return.php?supplier_id=' . $id)] : null,
+        can('suppliers.goods') ? ['bi-box-arrow-right', 'Goods taken by supplier', 'green', url('admin/suppliers/goods.php?supplier_id=' . $id)] : null,
+        can('purchases.orders') ? ['bi-clipboard-check', 'Purchase order', 'blue', url('admin/purchases/order.php?supplier_id=' . $id)] : null,
+    ]],
+    ['Supplier', [can('suppliers.edit') ? ['bi-pencil', 'Edit', 'violet', $editUrl] : null]],
+]) ?>
 
 <div class="row g-3 mb-3">
-  <div class="col-6 col-md"><div class="card stat-card mb-0"><div class="card-body"><div class="stat-label"><?= $bal < -0.5 ? 'Supplier owes us' : 'We owe (pending)' ?></div>
-    <div class="stat-value <?= $bal > 0.5 ? 'text-danger' : 'text-success' ?>"><?= inr(abs($bal)) ?></div></div></div></div>
   <div class="col-6 col-md"><div class="card stat-card mb-0"><div class="card-body"><div class="stat-label">Purchased</div><div class="stat-value"><?= inr($sum($purchases, 'total')) ?></div></div></div></div>
   <div class="col-6 col-md"><div class="card stat-card mb-0"><div class="card-body"><div class="stat-label">Paid</div><div class="stat-value"><?= inr($paidOut) ?></div>
     <?php if ($paidIn > 0): ?><div class="small text-muted">received back <?= inr($paidIn) ?></div><?php endif; ?></div></div></div>
@@ -186,14 +214,14 @@ $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to
   </div>
   <div class="col-xl-4">
     <?php if (can('suppliers.pay')): ?>
-    <div class="card"><div class="card-header">Payment</div><div class="card-body">
+    <div class="card"><div class="card-header">Payment</div><div class="card-body" id="payCard">
       <form method="post" class="row g-2" enctype="multipart/form-data">
         <?= csrf_field() ?><input type="hidden" name="action" value="pay">
         <div class="col-12"><div class="btn-group btn-group-sm w-100" role="group">
           <input type="radio" class="btn-check" name="direction" id="dirOut" value="out" checked><label class="btn btn-outline-primary" for="dirOut"><i class="bi bi-arrow-up-right"></i> Paid to supplier</label>
           <input type="radio" class="btn-check" name="direction" id="dirIn" value="in"><label class="btn btn-outline-success" for="dirIn"><i class="bi bi-arrow-down-left"></i> Received from supplier</label>
         </div></div>
-        <div class="col-6"><label class="form-label">Amount ₹</label><input class="form-control num" name="amount" required></div>
+        <div class="col-6"><label class="form-label">Amount ₹</label><input class="form-control num" name="amount" inputmode="decimal" value="<?= $bal > 0.5 ? round($bal, 2) : '' ?>" required></div>
         <div class="col-6"><label class="form-label">Date</label><input type="date" class="form-control" name="paid_on" value="<?= today() ?>"></div>
         <div class="col-6"><label class="form-label">Mode</label><select class="form-select" name="mode">
           <option>Cash</option><option>UPI</option><option>Bank Transfer</option><option>Cheque</option></select></div>

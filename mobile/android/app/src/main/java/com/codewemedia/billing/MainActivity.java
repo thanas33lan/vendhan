@@ -470,22 +470,26 @@ public class MainActivity extends BridgeActivity {
         public void testBrief() { new Thread(() -> MorningBrief.run(MainActivity.this, 0, true)).start(); }
 
         @JavascriptInterface
-        public void sharePdf(String url, String fileName, String text, String phone) {
+        public void sharePdf(String url, String fileName, String text, String phone) { shareFile(url, fileName, text, phone, "application/pdf"); }
+
+        /** App 1.56: any file of the shop (a report as Excel) to the share menu. */
+        @JavascriptInterface
+        public void shareFile(String url, String fileName, String text, String phone, String mime) {
             new Thread(() -> {
                 try {
                     File out = freshShareFile(fileName, "bill.pdf");
                     HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
                     con.setConnectTimeout(20000);
                     con.setReadTimeout(60000);
-                    if (con.getResponseCode() != 200) throw new Exception("The shop did not send the PDF (" + con.getResponseCode() + ").");
+                    if (con.getResponseCode() != 200) throw new Exception("The shop did not send the file (" + con.getResponseCode() + ").");
                     try (InputStream in = con.getInputStream(); OutputStream os = new FileOutputStream(out)) {
                         byte[] buf = new byte[16384];
                         for (int n; (n = in.read(buf)) > 0; ) os.write(buf, 0, n);
                     } finally { con.disconnect(); }
                     Uri uri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", out);
-                    runOnUiThread(() -> send(uri, text, phone));
+                    runOnUiThread(() -> send(uri, text, phone, mime));
                 } catch (Exception e) {
-                    reply(false, e.getMessage() != null ? e.getMessage() : "Could not get the PDF. Check the internet.");
+                    reply(false, e.getMessage() != null ? e.getMessage() : "Could not get the file. Check the internet.");
                 }
             }).start();
         }

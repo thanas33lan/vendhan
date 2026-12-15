@@ -1,0 +1,258 @@
+<?php
+/**
+ * App 1.56: settling a reminder into the ledger, changing its date, reports behind the Home tiles (with Excel / PDF files),
+ * quotations / proformas / challans from the Bill button, sorting, the product page with serial numbers, limited logins.
+ * Runs admin/api/mobile.php on PHP's own server against a throwaway database (dropped at the end).
+ *
+ *   php tests/app_home.php            (--keep: sample data and a running server for a look in the browser)
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+define('DB_NAME', 'vendhan_test_home');
+$tmp = sys_get_temp_dir() . '/vendhan_home_' . getmypid();
+mkdir($tmp, 0700);
+define('INVOICE_PDF_DIR', $tmp . '/bills');
+require __DIR__ . '/../config/config.php';
+$root = new PDO(sprintf('mysql:host=%s;port=%d;charset=utf8mb4', DB_HOST, DB_PORT), DB_USER, DB_PASS, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$root->exec('DROP DATABASE IF EXISTS vendhan_test_home');
+$root->exec('CREATE DATABASE vendhan_test_home CHARACTER SET utf8mb4');
+$root->exec('USE vendhan_test_home');
+$root->exec(file_get_contents(__DIR__ . '/../config/schema.sql'));
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/tile_reports.php';
+
+file_put_contents("$tmp/pre.php", "<?php define('DB_NAME', 'vendhan_test_home'); define('INVOICE_PDF_DIR', " . var_export($tmp . '/bills', true) . "); define('ANTHROPIC_API_KEY', '');");
+// a copy of the code with every edition feature on: the Demo edition allows only 2 bills (everything else as it is)
+mkdir("$tmp/site");
+foreach (['admin', 'includes', 'config', 'lang', 'assets/js', 'assets/css', 'assets/img'] as $d) {
+    $from = dirname(__DIR__) . "/$d";
+    @mkdir("$tmp/site/$d", 0700, true);
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($from, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::SELF_FIRST) as $f) {
+        $to = "$tmp/site/$d" . substr((string) $f, strlen($from));
+        if ($f->isDir()) mkdir($to); elseif ($f->isReadable()) copy((string) $f, $to);
+    }
+}
+foreach (['vendor', 'assets/hope-ui', 'assets/vendor', 'mobile'] as $l) if (file_exists(dirname(__DIR__) . "/$l")) symlink(dirname(__DIR__) . "/$l", "$tmp/site/$l");
+$lic = file_get_contents("$tmp/site/includes/licence.php");
+file_put_contents("$tmp/site/includes/licence.php", str_replace("function edition(): string { return licence_state()['edition']; }", "function edition(): string { return 'premium'; }", $lic, $n));
+if ($n !== 1) exit("edition() was not found in includes/licence.php\n");
+$port = 8973;
+mkdir("$tmp/sess", 0700);
+$srv = proc_open([PHP_BINARY, '-d', "session.save_path=$tmp/sess", '-d', "auto_prepend_file=$tmp/pre.php", '-S', "127.0.0.1:$port", '-t', "$tmp/site"], [['pipe', 'r'], ['file', "$tmp/log", 'w'], ['file', "$tmp/log", 'a']], $pipes);
+register_shutdown_function(function () use (&$srv, $root, $tmp) {
+    if ($srv) proc_terminate($srv);
+    $root->exec('DROP DATABASE IF EXISTS vendhan_test_home');
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tmp, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST) as $f) $f->isDir() && !$f->isLink() ? rmdir($f) : unlink($f);
+    rmdir($tmp);
+});
+for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);
+
+$uid = insert('users', ['name' => 'Owner', 'username' => 'owner', 'password_hash' => 'x', 'role' => 'admin']);
+$_SESSION['uid'] = $uid; $_SESSION['db'] = session_db_key();
+insert('mobile_tokens', ['user_id' => $uid, 'token_hash' => hash('sha256', 'tok')]);
+foreach (['company_state_code' => '33', 'company_gstin' => '33ABCDE1234F1Z5', 'invoice_prefix' => 'VEN'] as $k => $v) save_setting($k, $v);
+$item = insert('items', ['name' => 'BRAKE PAD', 'part_number' => 'BP1', 'unit' => 'pcs', 'stock_qty' => 100, 'sale_price' => 100, 'gst_rate' => 18]);
+$cust = insert('customers', ['name' => 'Ravi Motors', 'state_code' => '33']);
+$sup = insert('suppliers', ['name' => 'Ganesh Agency']);
+$direct = direct_id();
+function direct_id(): int { return (int) scalar("SELECT id FROM customers WHERE name = 'DIRECT CUSTOMERS'") ?: insert('customers', ['name' => 'DIRECT CUSTOMERS']); }
+
+/** Call the app's API. */
+function app(string $a, array $body = [], string $tok = 'tok'): array
+{
+    global $port;
+    $r = file_get_contents("http://127.0.0.1:$port/admin/api/mobile.php?a=$a", false, stream_context_create(['http' => ['method' => 'POST', 'ignore_errors' => true,
+        'header' => "Content-Type: application/json\r\nX-Auth-Token: $tok\r\n", 'content' => json_encode($body)]]));
+    return json_decode((string) $r, true) ?? ['ok' => false, 'error' => 'NOT JSON: ' . substr((string) $r, 0, 400)];
+}
+$cookie = 'VBS' . substr(md5("$tmp/site"), 0, 10);   // includes/auth.php names the cookie after the folder
+$login = fn(string $s, int $u) => file_put_contents("$tmp/sess/sess_$s", 'uid|' . serialize($u) . 'db|' . serialize(session_db_key()) . 'csrf|' . serialize('tk'));
+$login('owner', $uid);
+/** A website page as a signed-in user: [status, body, last address]. */
+function web(string $path, ?array $post = null, string $as = 'owner'): array
+{
+    global $port, $cookie;
+    $c = curl_init("http://127.0.0.1:$port/$path");
+    curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIE => "$cookie=$as", CURLOPT_FOLLOWLOCATION => true]);
+    if ($post !== null) curl_setopt($c, CURLOPT_POSTFIELDS, $post + ['_csrf' => 'tk']);
+    $r = (string) curl_exec($c);
+    return [curl_getinfo($c, CURLINFO_RESPONSE_CODE), $r, curl_getinfo($c, CURLINFO_EFFECTIVE_URL)];
+}
+$pass = 0; $fail = 0;
+function test(string $name, callable $fn): void
+{
+    global $pass, $fail;
+    try { $fn(); echo "  ok   $name\n"; $pass++; } catch (Throwable $e) { echo "  FAIL $name\n       " . $e->getMessage() . ' @' . $e->getLine() . "\n"; $fail++; }
+}
+function eq($a, $b, string $m = ''): void { if ($a != $b) throw new Exception("$m: expected " . var_export($b, true) . ', got ' . var_export($a, true)); }
+$good = function (array $r): array { if (empty($r['ok'])) throw new Exception('API: ' . ($r['error'] ?? '?')); return $r; };
+$bill = fn(array $x = []) => $x + ['type' => 'gst', 'customer_id' => $cust, 'mode' => 'Cash', 'lines' => [['item_id' => $item, 'qty' => 1, 'rate' => 118, 'disc' => 0]]];
+$date = fn(int $id) => scalar("SELECT invoice_date FROM invoices WHERE id = ?", [$id]);
+$yday = date('Y-m-d', strtotime('-1 day')); $tomorrow = date('Y-m-d', strtotime('+1 day'));
+$fy = substr(fin_year_full(today()), 0, 4) . '-04-01';                       // first day of this financial year
+$sameFy = $yday >= $fy;                                                    // (false only on 1 April)
+
+
+$rem = fn(array $x) => insert('task_reminders', $x + ['kind' => 'payment', 'title' => 'Collect payment', 'due_date' => today(), 'repeat_every' => 'none', 'created_by' => $uid]);
+$row = fn(int $id) => one("SELECT * FROM task_reminders WHERE id = ?", [$id]);
+$old = fn(string $name, float $ob, string $t = 'customers') => insert($t, ['name' => $name, 'opening_balance' => $ob]);
+$bal = fn(int $c) => round(customer_balance($c), 2);
+
+test('reminder done with the money: ledger entry, receipt, closed; a second tap is refused', function () use ($good, $rem, $row, $old, $bal) {
+    $c = $old('Valli Stores', 1060); $id = $rem(['customer_id' => $c, 'amount' => 1060]);
+    $r = $good(app('task_settle', ['id' => $id, 'amount' => 1060, 'mode' => 'UPI', 'seen' => today()]));
+    eq([$r['balance'], $r['next'], $r['slip']['mode'], $r['slip']['amount'], $row($id)['status']], [0, null, 'UPI', 1060, 'done']);
+    eq(app('task_settle', ['id' => $id, 'amount' => 1060])['ok'], false, 'twice');
+    eq((int) scalar("SELECT COUNT(*) FROM customer_payments WHERE customer_id = ?", [$c]), 1, 'one entry');
+});
+test('part payment with a date for the rest', function () use ($good, $rem, $row, $old, $bal, $tomorrow) {
+    $c = $old('Iyyappan', 2495); $id = $rem(['customer_id' => $c, 'amount' => 2495]);
+    $r = $good(app('task_settle', ['id' => $id, 'amount' => 1000, 'mode' => 'Cash', 'next_date' => $tomorrow]));
+    eq([$row($id)['status'], $row($id)['due_date'], (float) $row($id)['amount'], $bal($c)], ['open', $tomorrow, 1495, 1495]);
+});
+test('repeating reminder: next date, never more than is owed, closed when nothing is owed; stale screen refused', function () use ($good, $rem, $row, $old) {
+    $c = $old('Mani', 1200); $id = $rem(['customer_id' => $c, 'amount' => 500, 'repeat_every' => 'week']);
+    $good(app('task_settle', ['id' => $id, 'amount' => 500, 'seen' => today()])); eq([(float) $row($id)['amount'], $row($id)['due_date']], [500, date('Y-m-d', strtotime('+7 days'))]);
+    eq(app('task_settle', ['id' => $id, 'amount' => 500, 'seen' => today()])['ok'], false, 'stale');
+    $good(app('task_settle', ['id' => $id, 'amount' => 500])); eq((float) $row($id)['amount'], 200, 'only the rest');
+    $good(app('task_settle', ['id' => $id, 'amount' => 200])); eq($row($id)['status'], 'done', 'settled');
+});
+test('supplier cheque every month: paid into the supplier ledger, stays for next month', function () use ($good, $rem, $row, $sup) {
+    $id = $rem(['kind' => 'cheque', 'supplier_id' => $sup, 'amount' => 5000, 'cheque_no' => '123', 'repeat_every' => 'month']);
+    $r = $good(app('task_settle', ['id' => $id, 'amount' => 5000, 'mode' => 'Cheque']));
+    eq([$r['kind'], $row($id)['status'], (float) $row($id)['amount'], $row($id)['due_date'] > today()], ['supplier', 'open', 5000, true]);
+    eq(scalar("SELECT note FROM supplier_payments WHERE supplier_id = ? ORDER BY id DESC", [$sup]), 'Cheque 123');
+});
+test('change due date; bad input; a to-do has no money', function () use ($good, $rem, $row, $cust, $tomorrow, $yday) {
+    $id = $rem(['customer_id' => $cust, 'amount' => 10]);
+    $good(app('task_move', ['id' => $id, 'date' => $tomorrow])); eq($row($id)['due_date'], $tomorrow);
+    eq(app('task_move', ['id' => $id, 'date' => $yday])['ok'], false, 'past');
+    eq(app('task_settle', ['id' => $id, 'amount' => 0])['ok'], false, 'zero'); eq(app('task_settle', ['id' => $id, 'amount' => 5, 'paid_on' => $tomorrow])['ok'], false, 'future');
+    eq(app('task_settle', ['id' => $rem(['kind' => 'task', 'title' => 'Order oil']), 'amount' => 5])['ok'], false, 'to-do');
+    eq($row($id)['status'], 'open', 'still open');
+});
+test('a loan instalment is not settled or moved here', function () use ($rem, $sup) {
+    $id = $rem(['title' => 'EMI', 'supplier_id' => $sup, 'amount' => 100]);
+    insert('loans', ['lender' => 'Bank', 'principal' => 1000, 'emi_amount' => 100, 'reminder_id' => $id, 'active' => 1, 'taken_on' => today(), 'first_emi' => today()]);
+    eq(app('task_settle', ['id' => $id, 'amount' => 100])['ok'], false); eq(app('task_move', ['id' => $id, 'date' => date('Y-m-d', strtotime('+3 days'))])['ok'], false);
+    eq((bool) array_column(app('tasks')['rows'], 'loan', 'id')[$id], true, 'the app knows');
+});
+
+test('reports: each kind adds up to the Home tile, with Excel and PDF', function () use ($good, $bill, $cust, $sup, $item, $port) {
+    q("UPDATE items SET purchase_price = 60 WHERE id = ?", [$item]);
+    $good(app('bill_save', $bill(['lines' => [['item_id' => $item, 'qty' => 2, 'rate' => 118, 'disc' => 0]]])));
+    $good(app('bill_save', $bill(['type' => 'non_gst', 'mode' => 'Credit'])));
+    insert('expenses', ['category' => 'Tea', 'amount' => 45, 'spent_on' => today()]);
+    insert('purchases', ['supplier_id' => $sup, 'bill_no' => 'P1', 'bill_date' => today(), 'total' => 590, 'subtotal' => 500, 'gst_amount' => 90]);
+    $d = $good(app('dashboard', ['from' => date('Y-m-01'), 'to' => today()])); $s = $d['range']['sales'];
+    $want = ['sales' => $s['total'], 'collected' => $s['collected'], 'profit' => $s['profit'], 'gst' => $s['gst'], 'purchases' => $d['range']['purchases']['total'], 'expenses' => $d['range']['expenses']['total'], 'dues' => $d['pending']['total'],
+             'stock' => $d['stock']['total'], 'low' => $d['stock']['low'], 'out' => $d['stock']['out']];
+    foreach (['ONE', 'TWO', 'THREE'] as $x) insert('items', ['name' => "IN STOCK $x", 'part_number' => "IS$x", 'stock_qty' => 5]);
+    $want['stock'] += 3;
+    eq(array_column($good(app('tile_report', ['kind' => 'stock']))['cards'], 1), [$d['stock']['ok'] + 3, $d['stock']['low'], $d['stock']['out']], 'stock cards count products');
+    eq($good(app('me'))['tiles'], array_keys(TILE_KINDS), 'all for the owner');
+    foreach ($want as $k => $v) {
+        $r = $good(app('tile_report', ['kind' => $k, 'from' => date('Y-m-01'), 'to' => today()]));
+        eq($r['total'], $v, $k);
+        if ($r['dated']) eq(round(array_sum($r['trend']), 2), $v, "$k chart");
+        if (!in_array($k, ['stock'], true)) eq($k === 'low' || $k === 'out' ? count($r['rows']) : round(array_sum(array_column($r['rows'], 'v')), 2), $v, "$k rows");
+        foreach (['xlsx' => 'PK', 'pdf' => '%PDF'] as $f => $magic) {
+            $x = $good(app('tile_file', ['kind' => $k, 'from' => date('Y-m-01'), 'to' => today(), 'fmt' => $f]));
+            $b = file_get_contents($x['url']); eq(substr($b, 0, strlen($magic)), $magic, "$k $f " . substr($b, 0, 200));
+            if ($f === 'xlsx') { $t = tempnam(sys_get_temp_dir(), 'x'); file_put_contents($t, $b); $z = new ZipArchive(); $z->open($t); foreach (['xl/worksheets/sheet1.xml', 'xl/styles.xml', 'xl/workbook.xml'] as $n) eq((bool) simplexml_load_string($z->getFromName($n)), true, "$k $n"); $z->close(); unlink($t); }
+        }
+    }
+    eq(str_contains((string) @file_get_contents(str_replace('r=out', 'r=profit', $x['url']), false, stream_context_create(['http' => ['ignore_errors' => true]])), '%PDF'), false, 'a changed link is refused');
+});
+test('the period before: same days last month, or as many days before', function () {
+    eq(tile_prev_period('2026-12-01', '2026-12-15'), ['2026-11-01', '2026-11-15']); eq(tile_prev_period('2026-03-01', '2026-03-31'), ['2026-02-01', '2026-02-28']);
+    eq(tile_prev_period('2026-12-09', '2026-12-15'), ['2026-12-02', '2026-12-08']); eq(tile_prev_period('2026-02-01', '2026-02-28'), ['2026-01-01', '2026-01-31']);
+});
+
+test('quotation, proforma, challan: exact totals, discount kept, one per tap, stock, convert to a bill once', function () use ($good, $item, $cust) {
+    $st = fn() => (float) scalar("SELECT stock_qty FROM items WHERE id = ?", [$item]); $was = $st();
+    $ln = [['item_id' => $item, 'qty' => 7, 'rate' => 100, 'disc' => 0], ['item_id' => $item, 'qty' => 3, 'rate' => 33.33, 'disc' => 9.99]];   // 700 + 90 = 790
+    foreach (['quote' => 'QT', 'proforma' => 'PI', 'challan' => 'DC'] as $k => $pre) {
+        $b = ['kind' => $k, 'customer_id' => $cust, 'lines' => $ln, 'extra_discount' => 40, 'uuid' => "abcdefghij-$k"];
+        $r = $good(app('doc_save', $b)); eq([$r['total'], str_starts_with($r['no'], $pre)], [750, true], $k);
+        eq($good(app('doc_save', $b))['id'], $r['id'], 'retry makes no second one');
+        $q = one("SELECT * FROM quotations WHERE id = ?", [$r['id']]); eq(round($q['subtotal'] - $q['discount'] + $q['gst_amount'], 2), 750, "$k adds up");
+        eq($st(), $was - ($k === 'challan' ? 10 : 0), "$k stock");
+        eq(substr(file_get_contents($good(app('doc_share', ['id' => $r['id']]))['url']), 0, 4), '%PDF', 'pdf');
+        eq(array_sum(array_column($good(app('doc', ['id' => $r['id']]))['lines'], 'amount')), 750, 'lines');
+        $c = $good(app('doc_convert', ['id' => $r['id']])); eq((float) scalar("SELECT total FROM invoices WHERE id = ?", [$c['id']]), 750, "$k billed"); eq($st(), $was - 10, "$k stock after the bill");
+        eq(app('doc_convert', ['id' => $r['id']])['ok'], false, 'not twice'); $was = $st();
+    }
+    eq(count($good(app('docs', ['kind' => 'quote']))['rows']), 1, 'list by kind'); eq(count($good(app('docs'))['rows']), 3, 'all');
+});
+
+test('sorting and the bills list', function () use ($good) {
+    $n = fn($a, $s) => array_column($good(app($a, ['sort' => $s]))['rows'], 'name');
+    foreach (['customers', 'suppliers', 'stock'] as $a) { $x = $n($a, 'az'); $y = $x; natcasesort($y); eq($x, array_values($y), "$a A-Z"); foreach (['recent', 'new', 'due', 'most', 'qty'] as $s) eq(count($n($a, $s)), count($x), "$a $s"); }
+    $t = array_column($good(app('bills', ['sort' => 'amount']))['rows'], 'total'); $u = $t; rsort($u); eq($t, $u, 'amount');
+    foreach ($good(app('bills', ['show' => 'unpaid']))['rows'] as $b) eq($b['status'] !== 'paid', true); eq(count($good(app('bills', ['q' => 'no such']))['rows']), 0);
+});
+test('product page: its serial numbers in stock', function () use ($good) {
+    $i = insert('items', ['name' => 'BATTERY', 'part_number' => 'BT1', 'stock_qty' => 2, 'has_serial' => 1, 'sale_price' => 100, 'gst_rate' => 28]);
+    foreach (['A1', 'A2'] as $s) insert('item_serials', ['item_id' => $i, 'serial' => $s]); insert('item_serials', ['item_id' => $i, 'serial' => 'OLD', 'status' => 'sold']);
+    $r = $good(app('item_view', ['id' => $i])); eq([array_column($r['serials'], 'sn'), $r['item']['price'], $r['item']['serial']], [['A1', 'A2'], 128, true]);
+});
+
+test('a limited login: only its own figures, and only what the role allows', function () use ($good, $bill, $rem, $old) {
+    $role = (int) scalar("SELECT id FROM roles WHERE slug = 'staff'") ?: insert('roles', ['slug' => 'staff', 'name' => 'Staff']);
+    $u = insert('users', ['name' => 'Field', 'username' => 'field', 'password_hash' => 'x', 'role' => 'staff', 'party_scope' => 1]);
+    insert('mobile_tokens', ['user_id' => $u, 'token_hash' => hash('sha256', 'tok2')]);
+    $mine = $old('Mine', 300); $other = $old('Other', 900); insert('user_parties', ['user_id' => $u, 'party_type' => 'customer', 'party_id' => $mine]);
+    foreach (['mobile.use', 'mobile.reports', 'dashboard.view', 'bills.view', 'bills.create', 'customers.view', 'payments.receive', 'reminders.view', 'quotes.view', 'quotes.create'] as $p) q("INSERT INTO role_permissions (role_id, perm, allowed) VALUES (?, ?, 1) ON DUPLICATE KEY UPDATE allowed = 1", [$role, $p]);
+    foreach (['items.cost', 'quotes.convert', 'purchases.view', 'expenses.view'] as $p) q("INSERT INTO role_permissions (role_id, perm, allowed) VALUES (?, ?, 0) ON DUPLICATE KEY UPDATE allowed = 0", [$role, $p]);
+    $good(app('bill_save', $bill(['customer_id' => $mine]), 'tok2'));
+    $d = $good(app('dashboard', [], 'tok2')); eq($d['range']['sales']['total'], 118, 'only its customers on Home');
+    $r = $good(app('tile_report', ['kind' => 'sales'], 'tok2')); eq($r['total'], 118, 'report');
+    eq(array_column($good(app('tile_report', ['kind' => 'dues'], 'tok2'))['rows'], 'name'), ['Mine'], 'dues');
+    foreach (['profit', 'purchases', 'expenses'] as $k) eq([app('tile_report', ['kind' => $k], 'tok2')['ok'], app('tile_file', ['kind' => $k], 'tok2')['ok']], [false, false], $k);
+    eq(app('task_settle', ['id' => $rem(['customer_id' => $other, 'amount' => 900]), 'amount' => 900], 'tok2')['ok'], false, 'another login\'s customer');
+    $q = app('docs', [], 'tok'); eq(app('doc', ['id' => $q['rows'][0]['id']], 'tok2')['ok'], false, 'another\'s quotation');
+    eq($good(app('me', [], 'tok2'))['docs'], ['quote', 'proforma', 'challan']);
+    q("UPDATE role_permissions SET allowed = 0 WHERE role_id = ? AND perm = 'quotes.create'", [$role]); eq([$good(app('me', [], 'tok2'))['docs'], app('doc_save', ['kind' => 'quote'], 'tok2')['ok']], [[], false], 'switched off in the role');
+});
+
+test('a later payment counts as paid in the bills list and the sales report', function () use ($good, $bill, $cust) {
+    $b = $good(app('bill_save', $bill(['mode' => 'Credit', 'paid' => 0])));
+    insert('customer_payments', ['customer_id' => $cust, 'invoice_id' => $b['id'], 'amount' => 18, 'mode' => 'Cash', 'paid_on' => today()]); refresh_invoice_status($b['id']);
+    $x = array_values(array_filter($good(app('bills'))['rows'], fn($r) => $r['id'] === $b['id']))[0]; eq([$x['total'], $x['paid']], [118, 18], 'list');
+    $x = array_values(array_filter($good(app('tile_report', ['kind' => 'sales']))['rows'], fn($r) => $r['go'][1] === $b['id']))[0]; eq($x['paid'], 18, 'report');
+});
+test('website: the new pages open', function () use ($good, $bill, $cust, $sup, $item, $rem) {
+    $b = $good(app('bill_save', $bill(['mode' => 'Credit', 'paid' => 0]))); $paid = $good(app('bill_save', $bill()));
+    $sn = (int) scalar("SELECT id FROM items WHERE has_serial = 1"); $rem(['customer_id' => $cust, 'amount' => 50]);
+    $P = ['admin/index.php', 'admin/customers/collect.php', "admin/customers/view.php?id=$cust", "admin/suppliers/view.php?id=$sup", "admin/invoices/view.php?id={$b['id']}", "admin/invoices/view.php?id={$paid['id']}",
+          "admin/items/view.php?id=$item", "admin/items/view.php?id=$sn", 'admin/reminders/index.php?tab=todo', 'admin/invoices/edit.php?type=cash', 'admin/quotations/edit.php?kind=proforma'];
+    foreach (array_keys(TILE_KINDS) as $k) foreach (['', '&from=&to=', '&from=2020-01-01&to=2020-01-01'] as $q) $P[] = "admin/reports/tile.php?kind=$k$q";
+    foreach (['customers', 'suppliers', 'items', 'invoices', 'purchases', 'expenses'] as $l) foreach (['', 'new', 'name', 'due', 'old', 'amount', 'low', 'high', 'x'] as $o) $P[] = "admin/$l/index.php?sort=$o";
+    foreach ($P as $p) { [$c, $h] = web($p); eq([$c, preg_match('/(Fatal error|Warning<|Notice<|Deprecated<|Uncaught|Warning:)/', $h, $m), $m[0] ?? ''], [200, 0, ''], $p); }
+    [, $h] = web("admin/items/view.php?id=$sn"); eq([str_contains($h, '>A1<'), str_contains($h, '>OLD<')], [true, false], 'serial numbers');
+    [, $h] = web("admin/invoices/view.php?id={$b['id']}"); eq(str_contains($h, '#paySheet'), true, 'collect'); [, $h] = web("admin/invoices/view.php?id={$paid['id']}"); eq(str_contains($h, '#paySheet'), false, 'paid');
+    eq(substr(web('admin/reports/tile.php?kind=sales&dl=pdf')[1], 0, 4), '%PDF', 'pdf'); eq(substr(web('admin/reports/tile.php?kind=sales&dl=xlsx')[1], 0, 2), 'PK', 'excel');
+});
+test('website: Done puts the money in the ledger, Change date moves it', function () use ($cust, $sup, $rem) {
+    $id = $rem(['customer_id' => $cust, 'amount' => 50]); $r = one("SELECT * FROM task_reminders WHERE id = ?", [$id]); $was = customer_balance($cust);
+    $f = ['action' => 'task_settle', 'id' => $id, 'seen' => $r['due_date'], 'amount' => '20', 'mode' => 'UPI', 'paid_on' => today(), 'note' => '', 'next_date' => date('Y-m-d', strtotime('+5 days')), 'back' => 'dash'];
+    [, $h, $u] = web('admin/reminders/index.php?tab=todo', $f); eq([str_contains($h, 'customers/receipt?id='), str_ends_with($u, '/admin/')], [true, true], 'receipt, back on the dashboard');
+    $n = one("SELECT * FROM task_reminders WHERE id = ?", [$id]); eq([round($was - customer_balance($cust), 2), (float) $n['amount'], $n['due_date'], $n['status']], [20, 30, $f['next_date'], 'open'], 'part');
+    web('admin/reminders/index.php?tab=todo', $f); eq(round($was - customer_balance($cust), 2), 20, 'not twice');
+    $d = date('Y-m-d', strtotime('+9 days')); web('admin/reminders/index.php?tab=todo', ['action' => 'task_move', 'id' => $id, 'date' => $d]); eq(scalar("SELECT due_date FROM task_reminders WHERE id = ?", [$id]), $d, 'moved');
+    $id = $rem(['supplier_id' => $sup, 'amount' => 70]); $was = supplier_balance($sup);
+    web('admin/reminders/index.php?tab=todo', ['action' => 'task_settle', 'id' => $id, 'seen' => scalar("SELECT due_date FROM task_reminders WHERE id = ?", [$id]), 'amount' => '70', 'mode' => 'Cash']);
+    eq([round($was - supplier_balance($sup), 2), scalar("SELECT status FROM task_reminders WHERE id = ?", [$id])], [70, 'done'], 'supplier');
+});
+test('website: a limited login', function () use ($login, $rem, $cust) {
+    $u = (int) scalar("SELECT id FROM users WHERE username = 'field'"); $login('field', $u); $id = $rem(['customer_id' => $cust, 'amount' => 50]); $was = customer_balance($cust);
+    web('admin/reminders/index.php?tab=todo', ['action' => 'task_settle', 'id' => $id, 'amount' => '50', 'mode' => 'Cash'], 'field'); web('admin/reminders/index.php?tab=todo', ['action' => 'task_move', 'id' => $id, 'date' => date('Y-m-d', strtotime('+3 days'))], 'field');
+    eq([customer_balance($cust), scalar("SELECT status FROM task_reminders WHERE id = ?", [$id])], [$was, 'open'], 'another customer');
+    eq(web('admin/reports/tile.php?kind=sales', null, 'field')[0], 403, 'shop-wide report'); eq(web('admin/reports/tile.php?kind=sales&dl=pdf', null, 'field')[0], 403, 'its file');
+    [, $h] = web('admin/customers/collect.php', null, 'field'); eq([str_contains($h, 'Mine'), str_contains($h, 'Ravi Motors')], [true, false], 'only its customers to collect from');
+});
+
+if (in_array('--keep', $argv, true)) { echo "http://127.0.0.1:$port/ token tok, customer $cust, supplier $sup, item $item\n"; for ($i = 0; $i < 600 && !is_file(sys_get_temp_dir() . '/vendhan_home_stop'); $i++) sleep(1); @unlink(sys_get_temp_dir() . '/vendhan_home_stop'); }
+echo "\n$pass passed, $fail failed\n";
+exit($fail ? 1 : 0);

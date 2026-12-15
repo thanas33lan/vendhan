@@ -2,6 +2,7 @@
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/reminder_ticker.php';
+require_once __DIR__ . '/ui_actions.php';   // round buttons, "+" sheets
 // Buffer the page so redirect() still works after the (large) layout HTML below has been
 // emitted — pages handle their POST after including this file.
 lang_start();   // also translates the finished page when Tamil is on (includes/lang.php)
@@ -201,6 +202,7 @@ unset($f);
 <link rel="stylesheet" href="<?= $HU ?>css/dark.min.css?v=4.0.0">
 <link href="<?= url('assets/css/app.css') . '?v=' . filemtime(APP_ROOT . '/assets/css/app.css') ?>" rel="stylesheet">
 <link href="<?= url('assets/css/theme.css') . '?v=' . filemtime(APP_ROOT . '/assets/css/theme.css') ?>" rel="stylesheet">
+<link href="<?= url('assets/css/ui.css') . '?v=' . filemtime(APP_ROOT . '/assets/css/ui.css') ?>" rel="stylesheet">
 <script>window.VENDHAN_FINDER = <?= json_encode($finder, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
 <?php if ($SUPPORT_CLIENT || $SUPPORT_SERVER): ?>
 <script>window.SUPPORT_CFG = <?= json_encode($SUPPORT_SERVER
@@ -260,6 +262,7 @@ document.addEventListener('DOMContentLoaded', () => {
 <script src="<?= url('assets/js/serial_find.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/serial_find.js') ?>" defer></script>
 <script src="<?= url('assets/js/serials.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/serials.js') ?>" defer></script>
 <?= lang_head() ?>
+<script src="<?= url('assets/js/ui.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/ui.js') ?>" defer></script>
 <script src="<?= url('assets/js/lines.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/lines.js') ?>"></script>
 </head>
 <?php $pageIcon = $NAV === 'settings' ? 'bi-gear' : ($NAV === 'licence' ? 'bi-key' : ($links[$NAV][2] ?? '')); ?>

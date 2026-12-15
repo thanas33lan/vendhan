@@ -4,6 +4,8 @@ $NAV = 'suppliers';
 require_once __DIR__ . '/../../includes/header.php';
 
 $search = trim(get('q'));
+$SORTS = ['' => 'Recently used first', 'new' => 'Newest added first', 'name' => 'Name A–Z', 'due' => 'Highest due first'];
+$sort = ua_sort('suppliers', $SORTS);
 $where = [party_sql('supplier', 'id')]; $params = [];
 if ($search !== '') {
     $where[] = '(name LIKE :s1 OR phone LIKE :s2 OR gstin LIKE :s3' . (supplier_phone2_ready() ? ' OR phone2 LIKE :s4' : '') . (supplier_legal_ready() ? ' OR legal_name LIKE :s5' : '') . ')';
@@ -11,9 +13,10 @@ if ($search !== '') {
     if (supplier_phone2_ready()) $params['s4'] = "%$search%";
     if (supplier_legal_ready()) $params['s5'] = "%$search%";
 }
-$rows = all("SELECT * FROM suppliers WHERE " . implode(' AND ', $where) . " ORDER BY " . supplier_last_activity_sql() . " DESC, id DESC LIMIT 500", $params);   // recently active first (latest purchase / payment); click a column header to sort
+$rows = all("SELECT * FROM suppliers WHERE " . implode(' AND ', $where) . " ORDER BY " . (['new' => 'id DESC', 'name' => 'name, id'][$sort] ?? supplier_last_activity_sql() . ' DESC, id DESC') . " LIMIT 500", $params);   // recently active first (latest purchase / payment); click a column header to sort
 $list = [];
 foreach ($rows as $s) $list[] = $s + ['bal' => supplier_balance((int) $s['id'])];
+if ($sort === 'due') usort($list, fn($a, $b) => $b['bal'] <=> $a['bal']);
 $totalDue = array_sum(array_map(fn($s) => max(0, $s['bal']), $list));
 $DELREQ_IDS = delreq_pending_ids('supplier');   // records the app asked to delete (V045)
 ?>
@@ -23,6 +26,7 @@ $DELREQ_IDS = delreq_pending_ids('supplier');   // records the app asked to dele
 </div>
 <div class="card mb-3"><div class="card-body py-2"><form class="row g-2">
   <div class="col-md-5"><input class="form-control" name="q" value="<?= e($search) ?>" placeholder="Name, phone, GSTIN…"></div>
+  <div class="col-md-3"><?= ua_sort_select('suppliers', $SORTS, $sort) ?></div>
   <div class="col-md-2"><button class="btn btn-primary w-100">Search</button></div>
 </form></div></div>
 <div class="card"><div class="table-responsive">

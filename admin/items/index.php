@@ -17,8 +17,11 @@ if ($filter === 'inactive') $where[] = 'active = 0';
 if ($filter === '' || $filter === 'all') { /* all */ }
 
 $G = feature_on('packs');
+$SORTS = ($G ? ['' => 'Product, then size'] : ['' => 'Recently used first']) + ['new' => 'Newest added first', 'name' => 'Name A–Z', 'low' => 'Lowest stock first', 'high' => 'Highest stock first'];
+$sort = ua_sort('items', $SORTS);
+$sortSql = ['new' => 'id DESC', 'name' => 'name, id', 'low' => 'stock_qty, name', 'high' => 'stock_qty DESC, name'][$sort] ?? '';
 // grocery: the sizes of one product stay together (product name, then the order the sizes were added)
-$list = fn(string $or = '') => all("SELECT * FROM items WHERE " . str_replace('/*sn*/', $or, implode(' AND ', $where)) . ($G ? " ORDER BY COALESCE(NULLIF(base_name, ''), name), COALESCE(group_id, id), id LIMIT 800" : " ORDER BY " . item_last_used_sql() . " DESC, id DESC LIMIT 500"), $params);   // recently used first (latest sale / purchase / adjustment); click a column header to sort
+$list = fn(string $or = '') => all("SELECT * FROM items WHERE " . str_replace('/*sn*/', $or, implode(' AND ', $where)) . ($sortSql !== '' ? " ORDER BY $sortSql LIMIT " . ($G ? 800 : 500) : ($G ? " ORDER BY COALESCE(NULLIF(base_name, ''), name), COALESCE(group_id, id), id LIMIT 800" : " ORDER BY " . item_last_used_sql() . " DESC, id DESC LIMIT 500")), $params);   // recently used first (latest sale / purchase / adjustment); click a column header to sort
 // a battery's serial number typed or scanned finds its product (part of it / a number that looks the same: only when nothing else is found)
 require_once __DIR__ . '/../../includes/serials.php';
 $units = [];
@@ -45,7 +48,7 @@ $PICS = item_main_photos($items);   // main photo of each product (thumbnail bef
 
 <div class="card mb-3"><div class="card-body py-2">
   <form class="row g-2 align-items-center" data-live-search>
-    <div class="col-md-5"><input class="form-control" name="q" value="<?= e($search) ?>" placeholder="<?= e(biz('search_hint')) ?>" autocomplete="off" type="search"></div>
+    <div class="col-md-4"><input class="form-control" name="q" value="<?= e($search) ?>" placeholder="<?= e(biz('search_hint')) ?>" autocomplete="off" type="search"></div>
     <div class="col-md-3">
       <select class="form-select" name="filter" onchange="this.form.submit()">
         <option value="">All active</option>
@@ -54,6 +57,7 @@ $PICS = item_main_photos($items);   // main photo of each product (thumbnail bef
         <option value="inactive" <?= $filter === 'inactive' ? 'selected' : '' ?>>Inactive</option>
       </select>
     </div>
+    <div class="col-md-3"><?= ua_sort_select('items', $SORTS, $sort) ?></div>
     <div class="col-md-2"><button class="btn btn-primary w-100">Search</button></div>
   </form>
 </div></div>
@@ -69,7 +73,7 @@ $PICS = item_main_photos($items);   // main photo of each product (thumbnail bef
       <?php foreach ($items as $it): ?>
         <tr class="<?= $it['stock_qty'] <= $it['reorder_level'] ? 'table-warning' : '' ?>">
           <td class="fw-semibold text-nowrap"><?= e($it['part_number']) ?><?php if ($it['mfr_part_no']): ?><br><small class="text-muted fw-normal">Mfr: <?= e($it['mfr_part_no']) ?></small><?php endif; ?></td>
-          <td><?php if ($PICS): $pic = $PICS[(int) $it['id']] ?? null; ?><a href="<?= url('admin/items/edit.php?id=' . $it['id']) ?>" class="ithumb float-start me-2"><?= $pic ? '<img src="' . e(item_thumb_url($pic)) . '" alt="" loading="lazy">' : '<i class="bi bi-image"></i>' ?></a><?php endif; ?><?= e($G && $it['base_name'] ? $it['base_name'] : $it['name']) ?><?= $seeCost && isset($priceNew[(int) $it['id']]) ? ' <a href="' . url('admin/items/edit.php?id=' . $it['id']) . '" class="pa-dot" title="New price from supplier"><i class="bi bi-bell-fill"></i></a>' : '' ?><?= $it['active'] ? '' : ' <span class="badge bg-secondary">inactive</span>' ?><?= isset($DELREQ_IDS[(int) $it['id']]) ? delreq_badge() : '' ?><?php if (trim((string) $it['hsn_code']) !== ''): ?><br><small class="text-muted">HSN <?= e($it['hsn_code']) ?></small><?php endif; ?>
+          <td><?php if ($PICS): $pic = $PICS[(int) $it['id']] ?? null; ?><a href="<?= url('admin/items/view.php?id=' . $it['id']) ?>" class="ithumb float-start me-2"><?= $pic ? '<img src="' . e(item_thumb_url($pic)) . '" alt="" loading="lazy">' : '<i class="bi bi-image"></i>' ?></a><?php endif; ?><a class="fw-semibold" href="<?= url('admin/items/view.php?id=' . $it['id']) ?>"><?= e($G && $it['base_name'] ? $it['base_name'] : $it['name']) ?></a><?= $seeCost && isset($priceNew[(int) $it['id']]) ? ' <a href="' . url('admin/items/edit.php?id=' . $it['id']) . '" class="pa-dot" title="New price from supplier"><i class="bi bi-bell-fill"></i></a>' : '' ?><?= $it['active'] ? '' : ' <span class="badge bg-secondary">inactive</span>' ?><?= isset($DELREQ_IDS[(int) $it['id']]) ? delreq_badge() : '' ?><?php if (trim((string) $it['hsn_code']) !== ''): ?><br><small class="text-muted">HSN <?= e($it['hsn_code']) ?></small><?php endif; ?>
             <?php if ($u = serials_unit_info($units[(int) $it['id']] ?? null)): ?><br><small class="<?= $u['match'] === 'similar' ? 'text-warning-emphasis' : 'text-success-emphasis' ?>"><i class="bi bi-upc-scan"></i> <?= $u['match'] === 'similar' ? 'This number is not entered yet — similar to S/N ' . e($u['serial']) : 'S/N ' . e($u['serial']) . ' · ' . e($u['text']) ?></small><?php endif; ?></td>
           <?php if ($G): ?><td class="text-nowrap fw-semibold"><?= e($it['pack_size']) ?></td><?php endif; ?>
           <td><?= e($it['brand']) ?></td>

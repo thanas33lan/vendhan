@@ -23,6 +23,7 @@ require_once __DIR__ . '/../../includes/serials.php';         // battery … ser
 require_once __DIR__ . '/../../includes/daily_brief.php';
 require_once __DIR__ . '/../../includes/user_profile.php';   // V058: profile, ID card, app lock from the website
 require_once __DIR__ . '/../../includes/mobile_settings.php';   // app 1.39: Settings like the website (licence, company, messages, categories, users)
+require_once __DIR__ . '/../../includes/mobile_home.php';    // app 1.56: tile reports, settling reminders, quotations, product page
 require_once __DIR__ . '/../../includes/mobile_orders.php';  // app 1.49: order sheets for suppliers (os_*, orders, order)
 require_once __DIR__ . '/../../includes/mobile_route.php';   // route collection phase 2: rc_* actions of a route user (V062)
 require_once __DIR__ . '/../../includes/send_lang.php';   // English / தமிழ் for what is sent to customers   // customers_sql(), suppliers_sql(), the morning brief, own reminders
@@ -45,7 +46,8 @@ const MOBILE_PERMS = ['dashboard.view', 'bills.view', 'bills.create', 'bills.edi
                       'expenses.view', 'expenses.add', 'reports.view', 'mobile.reports',   // app 1.32: every screen follows the role
                       'books.view', 'books.manage',   // app 1.35: Cash & Bank (day open / close, loans)
                       'creditnotes.view', 'creditnotes.create', 'purchases.return', 'purchases.returns_view',   // app 1.36: returns
-                      'purchases.orders'];   // app 1.49: order sheets
+                      'purchases.orders',   // app 1.49: order sheets
+                      'quotes.view', 'quotes.create', 'quotes.convert'];   // app 1.56: quotation, proforma, challan from the Bill button
 
 function out(array $data, int $code = 200): never
 {
@@ -202,6 +204,8 @@ function session_info(array $u): array
         'gst' => gst_on(),   // app 1.41: GST billing off (website Settings) = cash bills only, no HSN / GST rates
         'langs'   => lang_session_info(),   // app 1.39: the app's own screens in the shop's languages
         'perms'   => $perms,
+        'docs'    => mobile_doc_kinds(),   // app 1.56: what the Bill button offers beside bills
+        'tiles'   => tile_report_kinds(),  // app 1.56: reports behind the Home tiles
         'route'   => mobile_route_info($u),   // app 1.45: a route collection login gets its own home (Today · Customers · Collections · Me)
         'settings' => mobile_settings_tabs(),   // app 1.39: which Settings sections this login may open
         // app 1.32 (V058): the app lock as set on the website (Settings → Users), and the login's profile + ID card
@@ -341,7 +345,7 @@ const STOCK_STATE_SQL = "CASE WHEN stock_qty <= 0 THEN 'out' WHEN stock_qty <= r
 function stock_counts(): array
 {
     $r = one("SELECT COUNT(*) total, SUM(stock_qty > 0 AND stock_qty > reorder_level) ok, SUM(stock_qty > 0 AND stock_qty <= reorder_level) low,
-                     SUM(stock_qty <= 0) out_ FROM items WHERE active = 1");
+                     SUM(stock_qty <= 0) out_ FROM items WHERE active = 1 AND " . item_sql('id'));
     return ['total' => (int) $r['total'], 'ok' => (int) $r['ok'], 'low' => (int) $r['low'], 'out' => (int) $r['out_']];
 }
 
@@ -459,6 +463,9 @@ function dashboard_range(string $from, string $to): array
 {
     if ($from > $to) [$from, $to] = [$to, $from];
     $P = ['f' => $from, 't' => $to];
+    // a limited login: only its own customers' bills and payments, its suppliers' purchases, its own expenses
+    $BI = 'account_only = 0 AND ' . party_bill_sql(); $BJ = 'i.account_only = 0 AND ' . party_bill_sql('i.');
+    $CP = 'account_only = 0 AND ' . party_sql('customer', 'customer_id'); $PU = party_purchase_sql('p.'); $EX = party_scoped() ? 'created_by = ' . (int) current_user()['id'] : '1=1';
     $byMonth = (strtotime($to) - strtotime($from)) / 86400 > 62;
     $buckets = [];
     for ($t = strtotime($byMonth ? date('Y-m-01', strtotime($from)) : $from), $i = 0; $t <= strtotime($to) && $i < 400; $i++) {
@@ -477,52 +484,52 @@ function dashboard_range(string $from, string $to): array
     if (can('dashboard.view') || can('bills.view')) {
         $s = one("SELECT COALESCE(SUM(total),0) total, COUNT(*) n, COALESCE(SUM(cgst+sgst+igst),0) gst,
                          COALESCE(SUM(CASE WHEN invoice_type = 'gst' THEN total END),0) gst_bills, COALESCE(SUM(CASE WHEN invoice_type <> 'gst' THEN total END),0) cash_bills
-                  FROM invoices WHERE account_only = 0 AND invoice_date BETWEEN :f AND :t", $P);
-        $collected = (float) scalar("SELECT COALESCE(SUM(amount),0) FROM customer_payments WHERE account_only = 0 AND amount > 0 AND paid_on BETWEEN :f AND :t", $P)
-                   + (float) scalar("SELECT COALESCE(SUM(paid_amount),0) FROM invoices WHERE account_only = 0 AND invoice_date BETWEEN :f AND :t", $P);
+                  FROM invoices WHERE $BI AND invoice_date BETWEEN :f AND :t", $P);
+        $collected = (float) scalar("SELECT COALESCE(SUM(amount),0) FROM customer_payments WHERE $CP AND amount > 0 AND paid_on BETWEEN :f AND :t", $P)
+                   + (float) scalar("SELECT COALESCE(SUM(paid_amount),0) FROM invoices WHERE $BI AND invoice_date BETWEEN :f AND :t", $P);
         $R['sales'] = [
             'total' => fnum($s['total']), 'bills' => (int) $s['n'], 'gst' => fnum($s['gst']), 'collected' => fnum($collected),
             'avg' => (int) $s['n'] ? fnum($s['total'] / $s['n']) : 0.0,
             'types' => [['name' => 'GST bills', 'v' => fnum($s['gst_bills'])], ['name' => 'Cash bills', 'v' => fnum($s['cash_bills'])]],
-            'trend' => $trend("SELECT DATE_FORMAT(invoice_date,'$fmt') b, SUM(total) v FROM invoices WHERE account_only = 0 AND invoice_date BETWEEN :f AND :t GROUP BY b", $P),
+            'trend' => $trend("SELECT DATE_FORMAT(invoice_date,'$fmt') b, SUM(total) v FROM invoices WHERE $BI AND invoice_date BETWEEN :f AND :t GROUP BY b", $P),
             'collected_trend' => $trend("SELECT b, SUM(v) v FROM (
-                    SELECT DATE_FORMAT(paid_on,'$fmt') b, amount v FROM customer_payments WHERE account_only = 0 AND amount > 0 AND paid_on BETWEEN :f AND :t
-                    UNION ALL SELECT DATE_FORMAT(invoice_date,'$fmt'), paid_amount FROM invoices WHERE account_only = 0 AND invoice_date BETWEEN :f2 AND :t2) x GROUP BY b",
+                    SELECT DATE_FORMAT(paid_on,'$fmt') b, amount v FROM customer_payments WHERE $CP AND amount > 0 AND paid_on BETWEEN :f AND :t
+                    UNION ALL SELECT DATE_FORMAT(invoice_date,'$fmt'), paid_amount FROM invoices WHERE $BI AND invoice_date BETWEEN :f2 AND :t2) x GROUP BY b",
                     $P + ['f2' => $from, 't2' => $to]),
             'modes' => $named(all("SELECT name, SUM(v) v FROM (
                     SELECT CASE WHEN payment_mode IN ('', 'Credit') OR payment_mode IS NULL THEN 'Cash' WHEN payment_mode = 'Bank Transfer' THEN 'Bank' ELSE payment_mode END name, paid_amount v
-                      FROM invoices WHERE account_only = 0 AND paid_amount > 0 AND invoice_date BETWEEN :f AND :t
+                      FROM invoices WHERE $BI AND paid_amount > 0 AND invoice_date BETWEEN :f AND :t
                     UNION ALL SELECT CASE WHEN mode = 'Bank Transfer' THEN 'Bank' ELSE COALESCE(NULLIF(mode, ''), 'Cash') END, amount
-                      FROM customer_payments WHERE account_only = 0 AND amount > 0 AND paid_on BETWEEN :f2 AND :t2) x GROUP BY name ORDER BY v DESC",
+                      FROM customer_payments WHERE $CP AND amount > 0 AND paid_on BETWEEN :f2 AND :t2) x GROUP BY name ORDER BY v DESC",
                     $P + ['f2' => $from, 't2' => $to])),
             'items' => array_map(fn($r) => ['name' => $r['name'], 'v' => fnum($r['v']), 'q' => fqty($r['q']), 'id' => (int) $r['id']],
                 all("SELECT ii.description name, SUM(ii.amount) v, SUM(ii.qty) q, MAX(ii.item_id) id FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
-                     WHERE i.account_only = 0 AND i.invoice_date BETWEEN :f AND :t GROUP BY ii.description ORDER BY v DESC LIMIT 6", $P)),
+                     WHERE $BJ AND i.invoice_date BETWEEN :f AND :t GROUP BY ii.description ORDER BY v DESC LIMIT 6", $P)),
         ];
         if (can('customers.view')) {
             require_once APP_ROOT . '/includes/day_bill.php';
             $R['sales']['customers'] = $named(all("SELECT c.id, c.name, SUM(i.total) v FROM invoices i JOIN customers c ON c.id = i.customer_id
-                     WHERE i.account_only = 0 AND i.invoice_date BETWEEN :f AND :t AND c.id <> :d GROUP BY c.id, c.name ORDER BY v DESC LIMIT 6", $P + ['d' => (int) direct_customer_id()]));
+                     WHERE $BJ AND i.invoice_date BETWEEN :f AND :t AND c.id <> :d GROUP BY c.id, c.name ORDER BY v DESC LIMIT 6", $P + ['d' => (int) direct_customer_id()]));
         }
         if (can('items.cost')) {   // gross profit: sales before GST − purchase price of what was sold (same as the Business Summary report)
             $p = one("SELECT COALESCE(SUM(ii.taxable_amount),0) rev, COALESCE(SUM(ii.qty * COALESCE(it.purchase_price,0)),0) cost
                       FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id LEFT JOIN items it ON it.id = ii.item_id
-                      WHERE i.account_only = 0 AND i.invoice_date BETWEEN :f AND :t", $P);
+                      WHERE $BJ AND i.invoice_date BETWEEN :f AND :t", $P);
             $R['sales']['profit'] = fnum($p['rev'] - $p['cost']);
         }
     }
     if (can('purchases.view')) {
         $R['purchases'] = [
-            'total' => fnum(scalar("SELECT COALESCE(SUM(total),0) FROM purchases WHERE bill_date BETWEEN :f AND :t", $P)),
-            'trend' => $trend("SELECT DATE_FORMAT(bill_date,'$fmt') b, SUM(total) v FROM purchases WHERE bill_date BETWEEN :f AND :t GROUP BY b", $P),
+            'total' => fnum(scalar("SELECT COALESCE(SUM(total),0) FROM purchases p WHERE $PU AND bill_date BETWEEN :f AND :t", $P)),
+            'trend' => $trend("SELECT DATE_FORMAT(bill_date,'$fmt') b, SUM(total) v FROM purchases p WHERE $PU AND bill_date BETWEEN :f AND :t GROUP BY b", $P),
             'suppliers' => $named(all("SELECT s.id, s.name, SUM(p.total) v FROM purchases p JOIN suppliers s ON s.id = p.supplier_id
-                     WHERE p.bill_date BETWEEN :f AND :t GROUP BY s.id, s.name ORDER BY v DESC LIMIT 6", $P)),
+                     WHERE $PU AND p.bill_date BETWEEN :f AND :t GROUP BY s.id, s.name ORDER BY v DESC LIMIT 6", $P)),
         ];
     }
     if (can('expenses.view')) {
         $R['expenses'] = [
-            'total' => fnum(scalar("SELECT COALESCE(SUM(amount),0) FROM expenses WHERE spent_on BETWEEN :f AND :t", $P)),
-            'cats'  => $named(all("SELECT category name, SUM(amount) v FROM expenses WHERE spent_on BETWEEN :f AND :t GROUP BY category ORDER BY v DESC LIMIT 6", $P)),
+            'total' => fnum(scalar("SELECT COALESCE(SUM(amount),0) FROM expenses WHERE $EX AND spent_on BETWEEN :f AND :t", $P)),
+            'cats'  => $named(all("SELECT category name, SUM(amount) v FROM expenses WHERE $EX AND spent_on BETWEEN :f AND :t GROUP BY category ORDER BY v DESC LIMIT 6", $P)),
         ];
     }
     return $R;
@@ -592,12 +599,15 @@ try {
         $from = clean_date(get('from')); $to = clean_date(get('to'));
         $fmt = get('fmt') === 'receipt' ? 'receipt' : '';
         $key = $what === 'stmt' ? "stmt:$id:$from:$to" : (in_array($what, ['pbill', 'note', 'po', 'por'], true) ? "$what:$id" : "bill:$id" . ($fmt ? ':receipt' : ''));
+        $rep = (string) get('r'); $view = (bool) get('view'); $rfmt = get('fmt') === 'xlsx' ? 'xlsx' : 'pdf';
+        if (in_array($what, ['doc', 'rep'], true)) $key = mobile_home_file_key($what, $id, $rep, $from, $to, $rfmt, $view);   // app 1.56
         if ($exp < time() || !hash_equals(pdf_sig($key, $tid, $exp), (string) get('sig'))) { require_once APP_ROOT . '/includes/error_page.php'; $_SERVER['SCRIPT_NAME'] = 'pdf'; error_page(403, 'This link has expired', 'For safety, these links work for 10 minutes. Open the bill again from the app.', [], 'link'); }
         $uid = (int) scalar("SELECT t.user_id FROM mobile_tokens t JOIN users u ON u.id = t.user_id AND u.active = 1 WHERE t.id = ?", [$tid]);
         if (!$uid) { require_once APP_ROOT . '/includes/error_page.php'; $_SERVER['SCRIPT_NAME'] = 'pdf'; error_page(403, 'Please sign in again', 'Sign in again in the app, then open the bill again.', [], 'lock'); }
         sign_in_as($uid);
         licence_json_block();
         $_GET = ['id' => (string) $id] + (isset(langs_menu()[(string) get('lang')]) ? ['lang' => (string) get('lang')] : []);
+        if (in_array($what, ['doc', 'rep'], true)) mobile_home_file($what, $id, $rep, $from, $to, $rfmt, $view);
         if ($what === 'note') {   // app 1.28+: the file of a message (only for whoever got it)
             require_once APP_ROOT . '/includes/app_messages.php';
             $f = appmsg_file($id, $uid);
@@ -649,7 +659,7 @@ try {
     licence_json_block();
 
     // V060: a login limited to its own products opens only those
-    if (in_array($a, ['item_prices', 'item_get', 'item_photo_add', 'item_photo_del', 'item_photo_main', 'item_update', 'item_barcode', 'stock_adjust', 'low_level', 'serials', 'item_serials', 'item_serial_del'], true)
+    if (in_array($a, ['item_prices', 'item_get', 'item_photo_add', 'item_photo_del', 'item_photo_main', 'item_update', 'item_barcode', 'stock_adjust', 'low_level', 'serials', 'item_serials', 'item_serial_del', 'item_serials_add', 'item_view'], true)
         || ($a === 'report' && in('kind') === 'item')) item_guard((int) (in('item_id', null) ?? in('id')));
 
     switch ($a) {
@@ -926,8 +936,7 @@ try {
     case 'customers':
         mobile_need('customers.view');
         $term = trim((string) in('q'));
-        // "Highest due" stays; otherwise the ones with the latest bill / payment come first, old inactive customers last
-        $sort = in('sort') === 'due' ? 'balance DESC, last_activity DESC' : 'last_activity DESC, id DESC';
+        $sort = ['due' => 'balance DESC, last_activity DESC', 'new' => 'id DESC', 'az' => 'name, id'][in('sort')] ?? 'last_activity DESC, id DESC';   // recent: latest bill / payment first ('name' of older apps too)
         if ($term === '') {
             $rows = all("SELECT * FROM (" . customers_sql() . " WHERE c.active = 1) x ORDER BY $sort LIMIT 300");
         } else {
@@ -1098,7 +1107,7 @@ try {
 
     // ------------------------------------------------------------------------- billing (new GST / cash bill)
     case 'bill_start':   // what the new-bill screen needs: the walk-in customer, the shop's state, recent bills
-        mobile_need('bills.create');
+        if (!mobile_doc_kinds()) mobile_need('bills.create');
         require_once APP_ROOT . '/includes/day_bill.php';
         $direct = direct_customer_id();
         $prefix = setting('invoice_prefix', 'VEN');   // next numbers, shown on the new bill (the real one is given on save)
@@ -1112,7 +1121,7 @@ try {
                 all("SELECT id, invoice_no, invoice_date, invoice_type, customer_name, total, status FROM invoices WHERE account_only = 0 AND " . party_bill_sql() . " ORDER BY id DESC LIMIT 30")) : []]);
 
     case 'bill_items':   // product search for a bill: price for this customer's type, including GST
-        mobile_need('bills.create');
+        if (!mobile_doc_kinds()) mobile_need('bills.create');
         $term = trim((string) in('q'));
         $ctype = in('ctype') === 'dealer' ? 'dealer' : 'retail';
         $P = [];
@@ -1143,6 +1152,17 @@ try {
         mobile_need('items.edit');
         if (!serials_remove_from_item((int) in('item_id'), trim((string) in('serial')))) fail('This number came with a purchase or was sold, so it stays.');
         out(['ok' => true]);
+
+    case 'item_serials_add':   // app 1.56: numbers of units in stock, from the product page's + (the product is marked "has serial numbers")
+        mobile_need('items.edit');
+        $it = one("SELECT id FROM items WHERE id = ?", [(int) in('item_id')]) ?: fail('Product not found.', 404);
+        if (!serials_ready()) fail('Serial numbers need a website update.');
+        $L = serials_parse(mb_substr((string) in('serials'), 0, 20000));
+        if (!$L) fail('Enter at least one serial number.');
+        [$n, $notes] = serials_add_to_item((int) $it['id'], $L);
+        if (!$n && $notes) fail(implode(' ', $notes));
+        q("UPDATE items SET has_serial = 1 WHERE id = ?", [(int) $it['id']]);
+        out(['ok' => true, 'added' => $n, 'warn' => implode(' ', $notes)]);
 
     case 'bill_save':   // same rules as a new bill on the website (admin/invoices/edit.php), without the extras
         mobile_need('bills.create');
@@ -1342,8 +1362,7 @@ try {
     case 'suppliers':
         if (!can('suppliers.view')) mobile_need('purchases.view');
         $term = trim((string) in('q'));
-        // "We owe most" stays; otherwise the ones with the latest purchase / payment come first, old inactive suppliers last
-        $sort = in('sort') === 'due' ? 'balance DESC, last_activity DESC' : 'last_activity DESC, id DESC';
+        $sort = ['due' => 'balance DESC, last_activity DESC', 'new' => 'id DESC', 'az' => 'name, id', 'most' => 'purchased DESC, id DESC'][in('sort')] ?? 'last_activity DESC, id DESC';   // recent: latest purchase / payment first
         $w = "WHERE s.active = 1"; $P = [];
         if ($term !== '') { $w .= " AND (s.name LIKE ? OR s.phone LIKE ? OR s.gstin LIKE ?)"; $P = array_fill(0, 3, "%$term%"); }
         $rows = all("SELECT * FROM (" . suppliers_sql() . " $w) x ORDER BY $sort LIMIT 300", $P);
@@ -2379,7 +2398,7 @@ try {
     case 'tasks':   // open reminders (cheques, payments, to-dos); with lists=1 also the suppliers / customers for the form
         mobile_need('reminders.view');
         if (!task_reminders_ready()) fail('Reminders need the database update (migration V042). Ask your software provider.');
-        $map = fn($r) => ['id' => (int) $r['id'], 'kind' => $r['kind'], 'title' => $r['title'], 'text' => task_reminder_text($r),
+        $map = fn($r) => ['id' => (int) $r['id'], 'kind' => $r['kind'], 'title' => $r['title'], 'text' => task_reminder_text($r), 'loan' => task_reminder_loan((int) $r['id']),   // app 1.56: an instalment is paid on the loan
             'party' => $r['party'], 'party_key' => $r['supplier_id'] ? 's:' . $r['supplier_id'] : ($r['customer_id'] ? 'c:' . $r['customer_id'] : ''),
             'amount' => $r['amount'] === null ? null : fnum($r['amount']), 'cheque_no' => $r['cheque_no'], 'bank_name' => $r['bank_name'],
             'date' => $r['due_date'], 'time' => $r['due_time'], 'days' => $r['days'], 'when' => $r['when'], 'remind_before' => (int) $r['remind_before'],
@@ -2417,6 +2436,7 @@ try {
         if (in_array($f, ['ok', 'low', 'out'], true)) $w[] = STOCK_STATE_SQL . " = '$f'";
         if (($term = trim((string) in('q'))) !== '') array_push($P, "%$term%", "%$term%", "%$term%", $term);
         $order = $f === 'low' || $f === 'out' ? 'stock_qty - reorder_level, name' : item_last_used_sql() . ' DESC, id DESC';   // recently used first
+        $order = ['new' => 'id DESC', 'az' => 'name, id', 'qty' => 'stock_qty DESC, id DESC', 'least' => 'stock_qty, id DESC', 'price' => 'sale_price DESC, id DESC', 'recent' => item_last_used_sql() . ' DESC, id DESC'][in('sort')] ?? $order;
         $run = fn(string $or = '', array $op = []) => all("SELECT id, group_id, part_number, name, brand, unit, stock_qty, reorder_level, sale_price, purchase_price, gst_rate, mrp, rack_location, " . STOCK_STATE_SQL . " state
                      FROM items WHERE " . implode(' AND ', $w) . ($term !== '' ? " AND (name LIKE ? OR part_number LIKE ? OR brand LIKE ? OR barcode = ?$or)" : '') . " ORDER BY $order LIMIT 300", [...$P, ...$op]);
         [$rows, $units] = $term !== '' ? serials_search($term, $run) : [$run(), []];   // app 1.51: a battery's serial number (QR) finds its product
@@ -2490,6 +2510,7 @@ try {
         out(['ok' => true, 'shop' => shop_info()]);
     }
     mobile_route_action($a, $U);      // rc_*: route collection (includes/mobile_route.php)
+    mobile_home_action($a, $U);
     mobile_orders_action($a, $U);
     mobile_settings_action($a, $U);
     fail('Unknown action.', 404);

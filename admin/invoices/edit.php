@@ -289,7 +289,7 @@ if ($edit && serials_ready()) {   // serial numbers of the saved lines (products
     <div class="col-md-3"><label class="form-label">Bill Type</label>
       <select class="form-select" name="invoice_type" id="invType"<?= $edit ? ' disabled' : '' ?>>
         <?php if ($edit ? $edit['invoice_type'] === 'gst' : gst_on()): ?><option value="gst">GST Invoice</option><?php endif; ?>
-        <?php if (!$edit || $edit['invoice_type'] === 'non_gst'): ?><option value="non_gst">Cash Bill (no GST)</option><?php endif; ?>
+        <?php if (!$edit || $edit['invoice_type'] === 'non_gst'): ?><option value="non_gst"<?= !$edit && get('type') === 'cash' ? ' selected' : '' ?>>Cash Bill (no GST)</option><?php endif; ?>
       </select></div>
     <?php if ($edit): ?>
     <div class="col-md-2"><label class="form-label">Date</label><input type="text" class="form-control" value="<?= date('d-M-Y', strtotime($edit['invoice_date'])) ?>" readonly disabled title="The bill date does not change"></div>
