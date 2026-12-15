@@ -1481,7 +1481,7 @@ try {
         require_once APP_ROOT . '/includes/purchase.php';
         $canEdit = can('purchases.create') && can('purchases.edit');
         $cost = can('items.cost') || $canEdit;   // editing needs the rates
-        $lines = all("SELECT pi.*, i.name item_name, i.unit FROM purchase_items pi LEFT JOIN items i ON i.id = pi.item_id WHERE pi.purchase_id = ? ORDER BY pi.id", [$p['id']]);
+        $lines = all("SELECT pi.*, i.name item_name, i.unit" . (serials_ready() ? ', i.has_serial' : '') . " FROM purchase_items pi LEFT JOIN items i ON i.id = pi.item_id WHERE pi.purchase_id = ? ORDER BY pi.id", [$p['id']]);
         require_once APP_ROOT . '/includes/purchase.php';
         $exact = $cost ? purchase_exact_rates($p, $lines) : [];   // saving an edit must not move the bill total
         $pay = one("SELECT amount, mode FROM supplier_payments WHERE purchase_id = ? AND note = 'Paid with purchase entry' ORDER BY id LIMIT 1", [$p['id']]);
@@ -1492,7 +1492,8 @@ try {
                 'no_delete' => purchase_delete_blocked((int) $p['id']), 'del' => mobile_del('purchase', (int) $p['id']),
                 'bill' => mobile_purchase_bill((int) $p['id'])],   // app 1.15+: the supplier's bill kept with it
              'lines' => array_map(fn($l, $i) => ['item_id' => (int) $l['item_id'], 'name' => $l['item_name'] ?: $l['description'], 'part' => $l['part_number'], 'qty' => fqty($l['qty']), 'free' => fqty($l['free_qty']),
-                'unit' => $l['unit'], 'rate' => $cost ? $exact[$i] : null, 'gst' => fnum($l['gst_rate']), 'amount' => $cost ? fnum($l['amount']) : null], $lines, array_keys($lines))]);
+                'unit' => $l['unit'], 'rate' => $cost ? $exact[$i] : null, 'gst' => fnum($l['gst_rate']), 'amount' => $cost ? fnum($l['amount']) : null,
+                'serials' => (string) ($l['serials'] ?? ''), 'serial' => !empty($l['has_serial'])], $lines, array_keys($lines))]);   // app 1.57: serial numbers shown and edited
 
     case 'purchase_bill':          // the supplier's bill kept with a purchase: the picture (data URI), or a signed link to the PDF
     case 'purchase_bill_save':     // attach / replace it: a photo the app shrank, or a PDF, as a data URL
@@ -1584,7 +1585,8 @@ try {
                 foreach ((array) in('lines', []) as $l) {
                     $qty = num($l['qty'] ?? 0);
                     if ((int) ($l['item_id'] ?? 0) <= 0 || $qty <= 0) continue;
-                    $lines[] = ['item_id' => (int) $l['item_id'], 'qty' => $qty, 'free' => max(0, num($l['free'] ?? 0)), 'rate' => max(0, num($l['rate'] ?? 0)), 'gst' => num($l['gst'] ?? 0)];
+                    $lines[] = ['item_id' => (int) $l['item_id'], 'qty' => $qty, 'free' => max(0, num($l['free'] ?? 0)), 'rate' => max(0, num($l['rate'] ?? 0)), 'gst' => num($l['gst'] ?? 0),
+                        'serials' => isset($l['serials']) ? mb_substr((string) $l['serials'], 0, 8000) : null, 'has_serial' => $l['has_serial'] ?? null];   // app 1.57; older apps send none: kept as they are
                 }
                 $date = clean_date(in('bill_date')) ?: $p['bill_date'];
                 if ($date > today()) throw new RuntimeException('The bill date is in the future.');

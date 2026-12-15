@@ -100,6 +100,35 @@ test('a scanned battery finds its product: the number, inside a QR, a part of it
     [$r, $u] = $names('EAE4447A406566'); eq($u[$bat]['status'], 'sold'); ok(str_starts_with(serials_unit_info($u[$bat])['text'], 'Sold on ' . date('d-m-Y')));
 });
 
+test('editing a purchase with serial numbers: kept, changed, added; stock and total right; sold ones stay', function () use ($sup) {
+    $it = insert('items', ['part_number' => 'ED-1', 'name' => 'EDIT BATTERY', 'gst_rate' => 18, 'stock_qty' => 0]);
+    $tx = function (callable $fn) { db()->beginTransaction(); try { $r = $fn(); db()->commit(); return $r; } catch (Throwable $e) { db()->rollBack(); throw $e; } };
+    $no = function (string $part, callable $fn) use ($tx) { try { $tx($fn); } catch (RuntimeException $e) { ok(str_contains($e->getMessage(), $part), $e->getMessage()); return; } throw new Exception("allowed: $part"); };
+    $id = $tx(fn() => create_purchase(['supplier_id' => $sup, 'bill_no' => 'E1', 'bill_date' => today(), 'lines' => [['pn' => 'ED-1', 'item_id' => $it, 'name' => 'EDIT BATTERY',
+        'qty' => 3, 'rate' => 611.0169, 'gst' => 18, 'serials' => "AA1\nAA2\nAA3", 'batch' => 'B7', 'expiry' => '2028-01-31']]], 1));
+    $total = (float) scalar("SELECT total FROM purchases WHERE id = ?", [$id]);
+    $edit = fn(float $qty, ?string $sn, array $x = []) => update_purchase($id, ['bill_no' => 'E1', 'paid_amount' => 0, 'lines' => [['item_id' => $it, 'qty' => $qty, 'rate' => 611.0169, 'gst' => 18] + ($sn === null ? [] : ['serials' => $sn]) + $x]], 1);
+    $reg = fn() => implode(',', array_column(all("SELECT serial FROM item_serials WHERE purchase_id = ? ORDER BY serial", [$id]), 'serial'));
+    $text = fn() => implode(',', array_column(all("SELECT serials FROM purchase_items WHERE purchase_id = ? ORDER BY id", [$id]), 'serials'));
+    $stock = fn() => (float) scalar("SELECT stock_qty FROM items WHERE id = ?", [$it]);
+    eq(purchase_locked_reason($id), null); ok(str_contains((string) purchase_delete_blocked($id), 'serial numbers'));
+    $tx(fn() => $edit(3, null));                              // an older app sends no numbers: nothing is lost
+    eq($reg(), 'AA1,AA2,AA3'); eq($text(), 'AA1,AA2,AA3'); eq($stock(), 3.0); eq((float) scalar("SELECT total FROM purchases WHERE id = ?", [$id]), $total);
+    eq(scalar("SELECT GROUP_CONCAT(DISTINCT CONCAT(batch_no, '/', expiry_date)) FROM purchase_items WHERE purchase_id = ?", [$id]), 'B7/2028-01-31');
+    $tx(fn() => $edit(4, "aa1\nAA2\nBB3\nBB4"));             // one corrected, one unit more
+    eq($reg(), 'AA1,AA2,BB3,BB4'); eq($stock(), 4.0); eq((int) scalar("SELECT COUNT(*) FROM item_serials WHERE serial = 'AA3'"), 0);
+    $inv = insert('invoices', ['invoice_no' => 'T/ED', 'invoice_date' => today(), 'customer_name' => 'RAVI', 'total' => 1]);
+    serials_sold($it, ['AA1'], $inv, today());
+    $no('AA1 is already sold', fn() => $edit(3, "AA2\nBB3\nBB4"));
+    eq($reg(), 'AA1,AA2,BB3,BB4', 'nothing half done'); eq($stock(), 4.0);
+    $tx(fn() => $edit(4, "AA1\nAA2\nBB3\nBB4", ['rate' => 1]));
+    eq(scalar("SELECT status FROM item_serials WHERE serial = 'AA1'"), 'sold', 'editing must not put a sold unit back in stock');
+    $other = $tx(fn() => create_purchase(['supplier_id' => $sup, 'bill_no' => 'E2', 'bill_date' => today(), 'lines' => [['pn' => 'ED-1', 'item_id' => $it, 'name' => 'EDIT BATTERY', 'qty' => 1, 'rate' => 1, 'gst' => 18, 'serials' => 'CC1']]], 1));
+    $no('CC1 is already on another purchase', fn() => $edit(5, "AA1\nAA2\nBB3\nBB4\nCC1"));
+    serials_add_to_item($it, ['DD1']);                        // typed on the product before: this bill takes it
+    $tx(fn() => $edit(5, "AA1\nAA2\nBB3\nBB4\nDD1")); eq($reg(), 'AA1,AA2,BB3,BB4,DD1'); eq($stock(), 6.0);
+});
+
 db()->exec('DROP DATABASE IF EXISTS vendhan_test_psn');
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

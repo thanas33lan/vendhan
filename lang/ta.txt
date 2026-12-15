@@ -2666,3 +2666,6 @@ Selling price	விற்பனை விலை
 The first {n} are shown. Excel and PDF have them all.	முதல் {n} மட்டும். எல்லாம் எக்செல், PDF-இல் உள்ளன.
 Opening the file…	கோப்பு திறக்கிறது…
 Margin {x1}%	லாப விகிதம் {x1}%
+This bill has serial numbers, so it can't be deleted. Edit it instead.	இந்த பில்லில் சீரியல் எண்கள் உள்ளன, அதனால் நீக்க முடியாது. பதிலாகத் திருத்தவும்.
+{name}: serial number {x1} is already {x2}, so it stays on this bill.	{name}: சீரியல் எண் {x1} ஏற்கெனவே விற்கப்பட்டது அல்லது திருப்பி அனுப்பப்பட்டது, அதனால் இந்த பில்லிலேயே இருக்கும்.
+Serial number {x1} is already on another purchase.	சீரியல் எண் {x1} ஏற்கெனவே வேறொரு கொள்முதலில் உள்ளது.

@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.56.0';
+const APP_VERSION = '1.57.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -2812,9 +2812,10 @@ routes.purchase = async (id) => {
   let r;
   try { r = await api('purchase', { id }); } catch (e) { return showError(main, e, () => routes.purchase(id)); }
   const p = r.purchase;
+  if (p.can_edit && !p.locked) $('.top h1').insertAdjacentHTML('afterend', `<a class="icon-btn" href="#/buyedit/${p.id}" aria-label="Edit">${ic('edit')}</a>`);   // app 1.57: also without scrolling
   $('.top h1').innerHTML = esc(p.bill_no || 'Purchase') + `<span class="sub">${esc(p.supplier)} · ${dmy(p.date)}</span>`;
   main.innerHTML = `<div class="list">${r.lines.map(l => `<div class="row"><span class="grow"><div class="t" style="white-space:normal">${esc(l.name)}</div>
-      <div class="d">${esc(l.part || '')}${l.part ? ' · ' : ''}${qty(l.qty)} ${esc(l.unit || '')}${l.free > 0 ? ' + ' + qty(l.free) + ' free' : ''}${l.rate !== null ? ' × ' + inr2(wGst(l.rate, l.gst)) + ' · with GST' : ' · GST'} ${+l.gst}%</div></span>
+      <div class="d">${esc(l.part || '')}${l.part ? ' · ' : ''}${qty(l.qty)} ${esc(l.unit || '')}${l.free > 0 ? ' + ' + qty(l.free) + ' free' : ''}${l.rate !== null ? ' × ' + inr2(wGst(l.rate, l.gst)) + ' · with GST' : ' · GST'} ${+l.gst}%</div>${l.serials ? `<div class="d">S/N: ${esc(l.serials.split('\n').join(', '))}</div>` : ''}</span>
       ${l.amount !== null ? `<span class="b num">${inr2(wGst(l.amount, l.gst))}</span>` : ''}</div>`).join('') || '<div class="row muted">No lines</div>'}</div>
     <div class="card">${p.subtotal ? `<div class="kv"><span>Before GST</span><span>${inr2(p.subtotal)}</span></div><div class="kv"><span>GST</span><span>${inr2(p.gst)}</span></div>` : ''}
       ${p.other ? `<div class="kv"><span>Other charges</span><span>${inr2(p.other)}</span></div>` : ''}<div class="kv b"><span>Total</span><span>${inr2(p.total)}</span></div>
@@ -2851,6 +2852,17 @@ routes.purchase = async (id) => {
   };
 };
 routes.buyedit = id => routes.buy(null, id);
+/** Lines of a saved purchase for editing: units kept one per row with their serial number come back as one line. */
+function buyLines(rows) {
+  const out = [];
+  for (const l of rows) {
+    const p = out[out.length - 1];
+    if (p && p.serials && p.item_id === l.item_id && p.rate === (l.rate || 0) && p.gst === l.gst && (l.serials || l.serial)) {
+      p.qty += l.qty; p.free += l.free || 0; if (l.serials) p.serials += '\n' + l.serials;
+    } else out.push({ item_id: l.item_id, name: l.name, qty: l.qty, free: l.free || 0, rate: l.rate || 0, gst: l.gst, serials: l.serials || '', serial: !!l.serial });
+  }
+  return out;
+}
 
 /**
  * "Supplier's bill" card of a purchase: view the bill kept with it (picture in a sheet, PDF in the phone's viewer),
@@ -4409,7 +4421,7 @@ routes.buy = async (supArg, editId) => {
     const x = r.purchase;
     if (!x.can_edit || x.locked) return showError(main, new Error(x.locked || 'Your login may not edit purchases. Ask the admin.'));
     Object.assign(P, { sup: { id: x.supplier_id, name: x.supplier }, billNo: x.bill_no || '', date: x.date, paid: x.paid_now ? String(x.paid_now) : '', mode: x.mode || 'Cash',
-      lines: r.lines.map(l => ({ item_id: l.item_id, name: l.name, qty: l.qty, free: l.free || 0, rate: l.rate || 0, gst: l.gst })) });
+      lines: buyLines(r.lines) });
     $('.top h1').innerHTML = 'Edit purchase' + `<span class="sub">${esc(x.bill_no || '#' + x.id)} · ${esc(x.supplier)}</span>`;
     if (addToBill && addToBill.id === +editId) { P.lines.push(...addToBill.lines); toast(addToBill.lines.length + ' line(s) added — check and Save changes'); }
     addToBill = null;
@@ -4522,7 +4534,7 @@ routes.buy = async (supArg, editId) => {
           <div class="t" style="white-space:normal">${esc(l.name)}</div>
           <div class="d">${+l.disc > 0 && l.grate != null ? `<s class="muted">${inr2(wGst(l.grate, l.gst))}</s> ` : ''}${inr2(wGst(l.rate, l.gst))} with GST${+l.disc > 0 ? ` · <span class="adv">${l.dtype === 'amt' ? inr2(l.disc) + ' off' : +l.disc + '% off'}</span>` : ''}${l.free ? ' · ' + qty(l.free) + ' free' : ''}${l.warn && l.warn.length ? ' · <span class="due">check</span>' : ''}${l.memo ? ' · <span class="adv">picked last time</span>' : ''}</div>
           ${l.bill_name && l.bill_name.toUpperCase() !== String(l.name).toUpperCase() ? `<div class="d">On the bill: ${esc(l.bill_name)}</div>` : ''}
-          ${l.serials ? `<div class="d">S/N: ${esc(l.serials.split('\n').join(', '))}</div>` : (l.serial && !editId ? '<div class="d"><span class="due">Tap to add serial no.</span></div>' : '')}</button>
+          ${l.serials ? `<div class="d">S/N: ${esc(l.serials.split('\n').join(', '))}</div>` : (l.serial ? '<div class="d"><span class="due">Tap to add serial no.</span></div>' : '')}</button>
           <span class="right"><button class="b num amt" data-amt="${i}" aria-label="Change the amount">${inr2(l.qty * l.rate * (1 + l.gst / 100))}</button>
           <div class="step"><button data-dec="${i}" aria-label="Less">${ic(l.qty <= 1 ? 'trash' : 'minus')}</button><input class="num" data-pq="${i}" inputmode="decimal" value="${qty(l.qty)}" aria-label="Quantity"><button data-inc="${i}" aria-label="More">${ic('plus')}</button></div></span></div>`).join('')
         || '<div class="empty">No products yet</div>'}</div>
@@ -4709,8 +4721,8 @@ routes.buy = async (supArg, editId) => {
       <div class="field"><span>Discount (optional) — % of qty × rate, or ₹ off this line</span><div class="ld-row"><input name="disc" inputmode="decimal" data-calc value="${+l.disc > 0 ? l.disc : ''}" placeholder="0" data-nofocus="1">${chipGroup('dtype', [['pct', '%'], ['amt', '₹ off']], l.dtype || 'pct')}</div></div>
       <label class="field"><span>Amount with GST (as on the bill)</span><input name="amount" inputmode="decimal" data-calc value="${l.rate ? amt(l) : ''}" data-nofocus="1"></label>
       <p class="small muted" id="amh" style="margin:-4px 0 10px">Type any one — the other two are worked out. Bill without GST (estimate)? Choose GST 0%.</p>
-      ${editId ? '' : `<div class="field"><span>Has serial numbers? (battery, inverter … — asked on every purchase and bill)</span>${chipGroup('hasn', [['1', 'Yes'], ['0', 'No']], l.serial || l.serials ? '1' : '0')}</div>
-      <div id="snf" ${l.serial || l.serials ? '' : 'hidden'}>${snBoxHtml(l.serials)}<div class="small muted snhead" hidden>Added on the product — tap the ones on this purchase</div><div class="chips snpick" data-known></div></div>`}
+      <div class="field"><span>Has serial numbers? (battery, inverter … — asked on every purchase and bill)</span>${chipGroup('hasn', [['1', 'Yes'], ['0', 'No']], l.serial || l.serials ? '1' : '0')}</div>
+      <div id="snf" ${l.serial || l.serials ? '' : 'hidden'}>${snBoxHtml(l.serials)}<div class="small muted snhead" hidden>Added on the product — tap the ones on this purchase</div><div class="chips snpick" data-known></div></div>
       <button class="btn" type="submit">Update</button>
       ${l.bill_name ? `<button class="btn light" type="button" id="chg" style="margin-top:8px">${ic('search')}Different product</button>` : ''}
       <button class="btn light" type="button" id="rm" style="margin-top:8px">${ic('trash')}Remove</button></form>`);
@@ -4779,11 +4791,13 @@ routes.buy = async (supArg, editId) => {
     const noSn = editId ? [] : P.lines.filter(l => l.serial && snCount(l) < Math.ceil(l.qty));
     if (!zero && noSn.length && !confirm('Serial numbers missing for ' + noSn.map(l => l.name + ' (' + snCount(l) + ' of ' + qty(l.qty) + ')').join(', ') + '.\n\nSave the purchase without them? (Tap Cancel, then the product, to add them.)')) return;
     if (zero) { toast('Enter the rate of ' + zero.name); return editLine(P.lines.indexOf(zero)); }
+    const overSn = editId ? P.lines.find(l => snCount(l) > Math.ceil(l.qty + (+l.free || 0))) : null;   // fewer units now: which number goes?
+    if (overSn && !confirm(overSn.name + ': more serial numbers than units. Save anyway? (Tap Cancel, then the product, to remove one.)')) return;
     const btn = $('#save'); busy(btn, true, 'Saving…');
     if (editId) {
       try {
         const r = await post('purchase_update', { id: editId, bill_no: P.billNo, bill_date: P.date, mode: P.mode, paid: P.paid,
-          lines: saveLines(() => ({})) });
+          lines: saveLines(l => ({ serials: l.serials || '', ...(l.serial === undefined ? {} : { has_serial: l.serial ? 1 : 0 }) })) });
         leaveGuard = null;
         toast('Purchase updated · ' + inr2(r.total) + ' · stock adjusted');
         stack.pop(); backing = true; go('#/purchase/' + editId);

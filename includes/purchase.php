@@ -121,19 +121,7 @@ function create_purchase(array $p, int $userId, bool $autoCreateItems = true): i
             $flag = array_key_exists('has_serial', $l) && $l['has_serial'] !== '' && $l['has_serial'] !== null ? (int) (bool) $l['has_serial'] : ($sn ? 1 : null);
             if ($flag !== null) q("UPDATE items SET has_serial = ? WHERE id = ?", [$flag, $itemId]);
         }
-        // one row per unit with its serial (like a bill that lists each battery); units without a serial stay on one row
-        $rows = [];
-        $whole = abs($l['qty'] - round($l['qty'])) < 0.0005;
-        if ($sn && $whole && $l['qty'] > 1) {
-            $k = (int) min(count($sn), round($l['qty']));
-            foreach (array_slice($sn, 0, $k) as $one) $rows[] = [1, 0, [$one]];
-            $extra = array_slice($sn, $k);   // more serials than units: kept on the last row
-            if ($extra) $rows[$k - 1][2] = array_merge($rows[$k - 1][2], $extra);
-            $left = round($l['qty'] - $k, 3);
-            if ($left > 0) $rows[] = [$left, $free, []]; else $rows[$k - 1][1] = $free;
-        } else {
-            $rows[] = [$l['qty'], $free, $sn];
-        }
+        $rows = purchase_unit_rows((float) $l['qty'], $free, $sn);
         foreach ($rows as [$rq, $rf, $rsn]) {
             insert('purchase_items', ($rsn ? ['serials' => serials_text($rsn)] : []) + [
                 'purchase_id' => $purchaseId, 'item_id' => $itemId, 'part_number' => $partNo,
@@ -185,8 +173,8 @@ function find_duplicate_purchases(int $supplierId, ?string $billNo, ?string $bil
 }
 
 /**
- * Why a saved purchase may not be edited / deleted (null = it may). Returns, serial numbers and purchase orders keep
- * their own records of this bill's quantities, so those bills stay as they are.
+ * Why a saved purchase may not be edited / deleted (null = it may). Returns and purchase orders keep their own records
+ * of this bill's quantities, so those bills stay as they are.
  */
 function purchase_locked_reason(int $id): ?string
 {
@@ -194,7 +182,6 @@ function purchase_locked_reason(int $id): ?string
         try { return (bool) scalar("SELECT 1 FROM `$table` WHERE $where LIMIT 1", [$id]); } catch (PDOException $e) { return false; }   // table not there yet
     };
     if ($has('purchase_returns', 'purchase_id = ?')) return 'Goods from this bill were returned to the supplier. Delete the return first.';
-    if ($has('item_serials', 'purchase_id = ?')) return 'This bill has serial numbers. Change it on the website.';
     if ($has('purchase_orders', 'last_purchase_id = ?')) return 'This bill received a purchase order, so it can\'t be changed.';
     return null;
 }
@@ -213,10 +200,55 @@ function purchase_used_items(int $id): array
     return $used;
 }
 
+/**
+ * A purchase line as it is kept: one row per unit with its serial (like a bill that lists each battery); units without a
+ * serial stay on one row. Returns [[qty, free, serials], …].
+ */
+function purchase_unit_rows(float $qty, float $free, array $sn): array
+{
+    if (!$sn || abs($qty - round($qty)) >= 0.0005 || $qty <= 1) return [[$qty, $free, $sn]];
+    $rows = [];
+    $k = (int) min(count($sn), round($qty));
+    foreach (array_slice($sn, 0, $k) as $one) $rows[] = [1, 0, [$one]];
+    $extra = array_slice($sn, $k);   // more serials than units: kept on the last row
+    if ($extra) $rows[$k - 1][2] = array_merge($rows[$k - 1][2], $extra);
+    $left = round($qty - $k, 3);
+    if ($left > 0) $rows[] = [$left, $free, []]; else $rows[$k - 1][1] = $free;
+    return $rows;
+}
+
+/**
+ * The serial numbers of an edited purchase, in the register: new ones come into stock with this bill, ones taken off leave it.
+ * A number already sold stays sold, and can't be taken off. $want / $had = [item id => serials] on the lines now / before.
+ */
+function purchase_sync_serials(int $id, array $want, array $had): void
+{
+    if (!serials_ready()) return;
+    $up = fn(array $l) => array_map(fn($s) => mb_strtoupper((string) $s), $l);
+    $reg = [];
+    foreach (all("SELECT s.id, s.item_id, s.serial, s.status, i.name FROM item_serials s JOIN items i ON i.id = s.item_id WHERE s.purchase_id = ?", [$id]) as $r) {
+        $reg[(int) $r['item_id']][] = $r['serial'];
+        if (in_array(mb_strtoupper($r['serial']), $up($want[(int) $r['item_id']] ?? []), true)) continue;
+        if ($r['status'] !== 'in_stock') throw new RuntimeException($r['name'] . ': serial number ' . $r['serial'] . ' is already ' . ($r['status'] === 'sold' ? 'sold' : 'returned') . ', so it stays on this bill.');
+        q("DELETE FROM item_serials WHERE id = ?", [$r['id']]);
+    }
+    foreach ($want as $iid => $list) {
+        $known = $up(array_merge($reg[$iid] ?? [], $had[$iid] ?? []));
+        foreach ($list as $sn) {
+            if (in_array(mb_strtoupper($sn), $known, true)) continue;
+            $row = one("SELECT id, status, purchase_id FROM item_serials WHERE item_id = ? AND serial = ?", [$iid, $sn]);
+            if (!$row || $row['status'] === 'returned') serials_purchased($iid, [$sn], $id);
+            elseif ($row['purchase_id'] === null) q("UPDATE item_serials SET purchase_id = ? WHERE id = ?", [$id, $row['id']]);   // typed on the product or a bill before: sold stays sold
+            else throw new RuntimeException('Serial number ' . $sn . ' is already on another purchase.');
+        }
+    }
+}
+
 /** Why this purchase may not be deleted (locked, or its goods already sold / used); null = it may. */
 function purchase_delete_blocked(int $id): ?string
 {
     if ($why = purchase_locked_reason($id)) return $why;
+    if (serials_ready() && scalar("SELECT 1 FROM item_serials WHERE purchase_id = ? LIMIT 1", [$id])) return 'This bill has serial numbers, so it can\'t be deleted. Edit it instead.';
     $used = purchase_used_items($id);
     if (!$used) return null;
     return 'Some goods from this bill are already sold or used (' . implode(', ', array_slice($used, 0, 3)) . (count($used) > 3 ? ' …' : '')
@@ -234,7 +266,8 @@ function purchase_qty_by_item(int $id): array
 /**
  * Change a saved purchase: bill no., date, lines (qty, free, rate before GST, GST %), other charges and the amount paid
  * with the bill. Supplier stays. Stock moves only by the difference per product. MUST run inside a transaction.
- * $p keys as create_purchase(); each line needs item_id.
+ * $p keys as create_purchase(); each line needs item_id. Serials: 'serials' on a line; a line without that key (apps before
+ * 1.57) keeps the ones the product has on this bill. Batch and expiry stay with the product.
  */
 function update_purchase(int $id, array $p, int $userId): void
 {
@@ -250,15 +283,31 @@ function update_purchase(int $id, array $p, int $userId): void
     $oldRates = [];
     foreach (all("SELECT item_id, rate FROM purchase_items WHERE purchase_id = ?", [$id]) as $r) $oldRates[(int) $r['item_id']] = (float) $r['rate'];
 
+    $had = $batch = $lastLine = $want = [];
+    foreach (all("SELECT * FROM purchase_items WHERE purchase_id = ? ORDER BY id", [$id]) as $r) {
+        $had[(int) $r['item_id']] = array_merge($had[(int) $r['item_id']] ?? [], serials_parse($r['serials'] ?? ''));
+        if ($r['batch_no'] || $r['expiry_date']) $batch[(int) $r['item_id']][] = [$r['batch_no'], $r['expiry_date']];
+    }
+    foreach ($p['lines'] as $k => $l) $lastLine[(int) $l['item_id']] = $k;
+    $keep = $had;
+
     q("DELETE FROM purchase_items WHERE purchase_id = ?", [$id]);
     $after = [];
-    foreach ($p['lines'] as $l) {
+    foreach ($p['lines'] as $k => $l) {
         $item = one("SELECT * FROM items WHERE id = ?", [(int) $l['item_id']]);
         if (!$item) throw new RuntimeException('A product on this bill no longer exists.');
         $iid = (int) $item['id'];
         $free = max(0, round((float) ($l['free'] ?? 0), 3));
-        insert('purchase_items', ['purchase_id' => $id, 'item_id' => $iid, 'part_number' => $item['part_number'], 'description' => $item['name'],
-            'qty' => $l['qty'], 'free_qty' => $free, 'rate' => $l['rate'], 'gst_rate' => $l['gst'], 'amount' => round($l['qty'] * $l['rate'], 2)]);
+        if (isset($l['serials'])) $sn = serials_ready() ? serials_parse($l['serials']) : [];
+        else { $keep[$iid] ??= []; $sn = array_splice($keep[$iid], 0, $lastLine[$iid] === $k ? null : (int) $l['qty']); }
+        $want[$iid] = array_merge($want[$iid] ?? [], $sn);
+        if (serials_ready() && (isset($l['has_serial']) || $sn)) q("UPDATE items SET has_serial = ? WHERE id = ?", [isset($l['has_serial']) ? (int) (bool) $l['has_serial'] : 1, $iid]);
+        $b = isset($batch[$iid]) ? (count($batch[$iid]) > 1 ? array_shift($batch[$iid]) : $batch[$iid][0]) : [null, null];
+        foreach (purchase_unit_rows((float) $l['qty'], $free, $sn) as [$rq, $rf, $rsn]) {
+            insert('purchase_items', ($rsn ? ['serials' => serials_text($rsn)] : []) + ['purchase_id' => $id, 'item_id' => $iid, 'part_number' => $item['part_number'],
+                'description' => $item['name'], 'qty' => $rq, 'free_qty' => $rf, 'rate' => $l['rate'], 'gst_rate' => $l['gst'], 'amount' => round($rq * $l['rate'], 2),
+                'batch_no' => $b[0], 'expiry_date' => $b[1]]);
+        }
         $after[$iid] = ($after[$iid] ?? 0) + (float) $l['qty'] + $free;
         $newer = scalar("SELECT 1 FROM purchase_items pi JOIN purchases pu ON pu.id = pi.purchase_id WHERE pi.item_id = ? AND pu.id <> ?
                          AND (pu.bill_date > ? OR (pu.bill_date = ? AND pu.id > ?)) LIMIT 1", [$iid, $id, $old['bill_date'], $old['bill_date'], $id]);
@@ -278,6 +327,8 @@ function update_purchase(int $id, array $p, int $userId): void
         }
         if (abs($diff) > 0.0005) move_stock($iid, $diff, $diff > 0 ? 'purchase' : 'adjustment', 'purchase', $id, $label);
     }
+
+    purchase_sync_serials($id, $want, $had);
 
     $t = purchase_totals($p['lines'], (float) ($p['other_charges'] ?? $old['other_charges']));
     $paid = max(0, min((float) ($p['paid_amount'] ?? $old['paid_amount']), $t['total']));
