@@ -406,7 +406,7 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
     const k = id || sel(tr);
     if (tr._snItem === k && tr._sn) return;
     tr._snItem = k;
-    tr._sn = SerialBox(host, { mode: 'purchase', value: sn.value, qty: () => val(tr.querySelector('.qty')), onChange: t => { sn.value = t; } });
+    tr._sn = SerialBox(host, { mode: 'purchase', itemId: id, value: sn.value, qty: () => val(tr.querySelector('.qty')), onChange: t => { sn.value = t; } });
   }
   // price / HSN warnings against the chosen product (same rules as bill_line_warnings() in includes/bill_scan.php)
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

@@ -53,7 +53,7 @@ function lineTable(o) {
     tbody.appendChild(tr);
     if (o.serials && (+r.has_serial === 1 || window.SN_ALL) && window.SerialBox) {   // battery …: which units (serial numbers)
       const sn = tr.querySelector('.sn'), q = tr.querySelector('.qty');
-      const box = SerialBox(tr.querySelector('.sn-host'), { mode: o.serials, itemId: r.id, value: '', qty: () => q.value, onChange: t => { sn.value = t; } });
+      const box = SerialBox(tr.querySelector('.sn-host'), { mode: o.serials, itemId: r.id, must: +r.has_serial === 1, name: () => r.name, value: '', qty: () => q.value, onChange: t => { sn.value = t; } });
       q.addEventListener('input', () => box.refresh());
     }
     calc();

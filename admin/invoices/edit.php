@@ -437,18 +437,18 @@ if ($edit && serials_ready()) {   // serial numbers of the saved lines (products
 const companyState = <?= json_encode($companyStateCode) ?>;
 const EDIT = <?= json_encode((bool) $edit) ?>;   // editing a saved bill: customer, type and date are fixed
 // serial numbers under the line: only for products with "Has serial numbers"
-function serialBox(tr, itemId, on, value) {
+function serialBox(tr, itemId, on, value, must) {
   const host = tr.querySelector('.sn-host'), sn = tr.querySelector('.sn');
   if (!on || !window.SerialBox) { host.innerHTML = ''; sn.value = ''; tr._sn = null; return; }
   sn.value = value || '';
-  tr._sn = SerialBox(host, { mode: 'sale', itemId, value: sn.value, qty: () => tr.querySelector('.qty').value, onChange: t => { sn.value = t; } });
+  tr._sn = SerialBox(host, { mode: 'sale', itemId, must, name: () => tr.querySelector('.desc').value, value: sn.value, qty: () => tr.querySelector('.qty').value, onChange: t => { sn.value = t; } });
 }
 function addRow(data) {
   document.querySelector('#lines tbody').appendChild(document.getElementById('rowTpl').content.cloneNode(true));
   const tr = document.querySelector('#lines tbody tr:last-child');
   const pn = tr.querySelector('.pn');
   attachItemSearch(pn, r => {
-    serialBox(tr, r.id, +r.has_serial === 1 || window.SN_ALL, r.scan_serial || '');   // scanned serial number: already on the line
+    serialBox(tr, r.id, +r.has_serial === 1 || window.SN_ALL, r.scan_serial || '', +r.has_serial === 1);   // scanned serial number: already on the line
     pn.value = r.part_number;
     tr.querySelector('.iid').value = r.id;
     tr.querySelector('.desc').value = r.name;
@@ -457,6 +457,7 @@ function addRow(data) {
     setAutoRate(tr, r, priceType(), inclOn());
     tr.querySelector('.gst').value = parseFloat(r.gst_rate);
     calc();
+    if (tr._sn && +r.has_serial === 1 && !r.scan_serial) setTimeout(() => tr._sn && tr._sn.ask());   // which unit is sold?
   }, { pickOnLeave: () => !tr.querySelector('.iid').value });
   pn.addEventListener('input', () => { tr.querySelector('.iid').value = ''; tr._item = null; tr.dataset.sp = ''; serialBox(tr, 0, false); calc(); });
   tr.querySelector('.bill-sp').addEventListener('click', () => { tr.dataset.sp = tr.dataset.sp === '1' ? '' : '1'; calc(); });

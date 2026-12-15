@@ -257,6 +257,7 @@ document.addEventListener('DOMContentLoaded', () => {
     'pages' => array_map(fn($p) => [url($p[0]), $p[1]], VOICE_PAGES)], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;</script>
 <script src="<?= url('assets/js/voice.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/voice.js') ?>" defer></script>
 <?php endif; ?>
+<script src="<?= url('assets/js/serial_find.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/serial_find.js') ?>" defer></script>
 <script src="<?= url('assets/js/serials.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/serials.js') ?>" defer></script>
 <?= lang_head() ?>
 <script src="<?= url('assets/js/lines.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/lines.js') ?>"></script>

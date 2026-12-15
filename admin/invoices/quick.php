@@ -492,7 +492,9 @@ function addFromPop() {
   if (pop.ptype !== custType()) S.ptype = pop.ptype;   // keep the picked price list for the next product on this bill
   const sv = $('qbSaved'); if (sv) sv.remove();
   $('qbQ').value = ''; itemRows = []; closePop();   // clear first: closePop() focuses the search box, which re-runs the search
-  render(same ? S.lines.indexOf(same) : S.lines.length - 1);
+  const li = same ? S.lines.indexOf(same) : S.lines.length - 1, l = S.lines[li];
+  render(li);
+  if (+r.has_serial === 1 && snSplit(l.serials).length < l.qty) setTimeout(() => snBoxes[li] && snBoxes[li].ask());   // which unit is sold?
 }
 $('qbPtype').querySelectorAll('button').forEach(b => b.onclick = () => { setPopType(b.dataset.t); $('qbPopQty').focus(); });
 $('qbPop').querySelectorAll('[data-step]').forEach(b => b.onclick = () => {
@@ -576,7 +578,7 @@ function render(flash = -1) {
   snBoxes = [];
   if (window.SerialBox) body.querySelectorAll('[data-sn]').forEach(slot => {
     const i = +slot.dataset.sn, l = S.lines[i];
-    snBoxes[i] = SerialBox(slot, { mode: 'sale', itemId: l.item_id, value: l.serials || '', qty: () => l.qty, onChange: t => { l.serials = t; saveDraft(); } });
+    snBoxes[i] = SerialBox(slot, { mode: 'sale', itemId: l.item_id, must: !!(l.item && +l.item.has_serial === 1), name: () => l.name, value: l.serials || '', qty: () => l.qty, onChange: t => { l.serials = t; saveDraft(); } });
   });
   renderTotals();
   saveDraft();
@@ -661,6 +663,7 @@ function saveBill() {
   if (!CAN['bills.create']) { alert('Your role may not save bills. Ask the admin to allow "Save new bills".'); return; }
   if (!S.lines.length) { $('qbQ').focus(); return; }
   if (!S.cust && !S.newCust.name.trim()) { $('qbNewName').classList.add('is-invalid'); $('qbNewName').focus(); return; }
+  if (window.serialsOk && !serialsOk($('qbBody'))) return;
   const t = totals(), f = $('qbForm');
   const paid = S.paid === null ? (S.mode === 'Credit' ? 0 : t.total) : num(S.paid);   // more than the bill: the server takes the extra to the old balance
   const add = (name, value) => { const i = document.createElement('input'); i.type = 'hidden'; i.name = name; i.value = value; f.appendChild(i); };

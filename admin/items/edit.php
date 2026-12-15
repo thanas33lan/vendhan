@@ -82,6 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             log_price_changes($id, $oldPrices, array_intersect_key($data, PRICE_FIELDS), 'manual', null, null, true);
             q("UPDATE item_price_changes SET seen_at = NOW() WHERE item_id = ? AND seen_at IS NULL", [$id]);   // reviewed on this page
             $pn = sync_item_code($id);   // brand/category change -> new letters, same number
+            if (!empty($data['has_serial'])) { [, $snNotes] = serials_add_to_item($id, serials_parse(mb_substr((string) post('serials'), 0, 20000))); if ($snNotes) flash('Serial numbers: ' . e(implode(' · ', $snNotes)), 'warning'); }
             $renamed = sync_item_name($id, $oldName, $data['name']);   // old bills / quotations / purchases show the new name too
             flash('Item updated · ' . biz('code') . ' ' . $pn . ($renamed ? " · name updated on $renamed bill/quotation/purchase line" . ($renamed > 1 ? 's' : '') : ''));
         } else {
@@ -91,6 +92,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($openingQty != 0) {
                 move_stock($newId, $openingQty, 'opening', 'opening', null, 'Opening stock');
             }
+            if (!empty($data['has_serial'])) serials_add_to_item($newId, serials_parse(mb_substr((string) post('serials'), 0, 20000)));   // numbers of the units on the shelf
             $id = $newId;
             flash('Item created · ' . biz('code') . ' ' . $pn);
             foreach (item_photos_save_new($newId) as $er) flash('Photo not saved — ' . e($er), 'warning');
@@ -209,6 +211,27 @@ $suppliers = all("SELECT id, name, phone FROM suppliers WHERE ((active = 1 AND "
       <div class="form-check form-switch"><input type="checkbox" class="form-check-input" role="switch" name="has_serial" id="hasSerial" <?= !empty($item['has_serial']) ? 'checked' : '' ?>>
         <label class="form-check-label fw-semibold" for="hasSerial"><i class="bi bi-upc-scan"></i> Has serial numbers</label>
         <small class="text-muted">— each unit has its own number (battery, inverter…). Purchases and bills then ask for the serial numbers (optional) and print them under the product.</small></div>
+      <div id="snItem" class="mt-2<?= empty($item['has_serial']) ? ' d-none' : '' ?>">
+        <?php $snHave = $id ? all("SELECT serial, purchase_id FROM item_serials WHERE item_id = ? AND status = 'in_stock' ORDER BY purchase_id IS NOT NULL, id LIMIT 500", [$id]) : []; ?>
+        <?php if ($snHave): ?><div class="mb-2"><small class="text-muted d-block">Serial numbers in stock</small>
+          <?php foreach ($snHave as $s): ?><span class="sn-chip me-1 mb-1"><?= e($s['serial']) ?><?php if ($s['purchase_id'] === null): ?><button type="button" data-sndel="<?= e($s['serial']) ?>" aria-label="Remove <?= e($s['serial']) ?>">×</button><?php endif; ?></span><?php endforeach; ?></div><?php endif; ?>
+        <label class="form-label mb-0"><?= $id ? 'Add serial numbers' : 'Serial numbers of the units in stock' ?></label>
+        <input type="hidden" name="serials" value="<?= e((string) post('serials')) ?>"><div class="sn-host"></div>
+        <small class="text-muted"><?= $id ? 'The stock quantity does not change here.' : 'Optional. Type their number in Opening Stock Qty too, unless a purchase will bring them in.' ?></small>
+      </div>
+      <script>
+      document.addEventListener('DOMContentLoaded', () => {
+        const wrap = document.getElementById('snItem'), sw = document.getElementById('hasSerial'), inp = wrap.querySelector('[name=serials]');
+        SerialBox(wrap.querySelector('.sn-host'), { mode: 'item', value: inp.value, onChange: t => { inp.value = t; } });
+        sw.addEventListener('change', () => wrap.classList.toggle('d-none', !sw.checked));
+        wrap.querySelectorAll('[data-sndel]').forEach(b => b.onclick = async () => {
+          if (!confirm('Remove serial number ' + b.dataset.sndel + '?')) return;
+          const f = new FormData(); f.append('_csrf', CSRF); f.append('item_id', '<?= (int) $id ?>'); f.append('remove', b.dataset.sndel);
+          const r = await (await fetch(BASE_URL + 'admin/api/item_serials.php', { method: 'POST', body: f })).json().catch(() => ({}));
+          if (r.ok) b.parentElement.remove(); else alert(r.error || 'Not removed — reload the page and try again.');
+        });
+      });
+      </script>
     </div>
     <?php endif; ?>
     <div class="col-12">

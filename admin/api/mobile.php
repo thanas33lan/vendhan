@@ -649,7 +649,7 @@ try {
     licence_json_block();
 
     // V060: a login limited to its own products opens only those
-    if (in_array($a, ['item_prices', 'item_get', 'item_photo_add', 'item_photo_del', 'item_photo_main', 'item_update', 'item_barcode', 'stock_adjust', 'low_level', 'serials'], true)
+    if (in_array($a, ['item_prices', 'item_get', 'item_photo_add', 'item_photo_del', 'item_photo_main', 'item_update', 'item_barcode', 'stock_adjust', 'low_level', 'serials', 'item_serials', 'item_serial_del'], true)
         || ($a === 'report' && in('kind') === 'item')) item_guard((int) (in('item_id', null) ?? in('id')));
 
     switch ($a) {
@@ -1133,6 +1133,16 @@ try {
     case 'serials':   // serial numbers of a product in stock, for the bill's serial picker (oldest first)
         mobile_need('bills.create');
         out(['ok' => true, 'rows' => serials_in_stock((int) in('item_id'), trim((string) in('q')), 200)]);
+
+    case 'item_serials':   // app 1.55: a product's numbers in stock, for Edit product and purchases; free = entered on the product, on no purchase yet
+        if (!can('purchases.create')) mobile_need('items.edit');
+        out(['ok' => true, 'rows' => !serials_ready() ? [] : array_map(fn($r) => ['sn' => $r['serial'], 'free' => $r['purchase_id'] === null],
+            all("SELECT serial, purchase_id FROM item_serials WHERE item_id = ? AND status = 'in_stock' ORDER BY purchase_id IS NOT NULL, id LIMIT 500", [(int) in('item_id')]))]);
+
+    case 'item_serial_del':   // app 1.55: a wrongly entered number off the product
+        mobile_need('items.edit');
+        if (!serials_remove_from_item((int) in('item_id'), trim((string) in('serial')))) fail('This number came with a purchase or was sold, so it stays.');
+        out(['ok' => true]);
 
     case 'bill_save':   // same rules as a new bill on the website (admin/invoices/edit.php), without the extras
         mobile_need('bills.create');
@@ -2159,11 +2169,12 @@ try {
             update('items', $data, 'id = :id', ['id' => $id]);
             log_price_changes($id, ['purchase_price' => $old['purchase_price'], 'sale_price' => $old['sale_price'], 'dealer_price' => $old['dealer_price'], 'mrp' => $old['mrp']],
                 array_intersect_key($data, PRICE_FIELDS), 'manual', null, null, true);
+            [, $snNotes] = !empty($data['has_serial']) ? serials_add_to_item($id, serials_parse(mb_substr((string) in('serials'), 0, 20000))) : [0, []];   // app 1.55
             $pn = sync_item_code($id);
             $renamed = function_exists('sync_item_name') ? sync_item_name($id, (string) $old['name'], $data['name']) : 0;
             $pdo->commit();
         } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
-        out(['ok' => true, 'part' => $pn, 'renamed' => (int) $renamed, 'name' => $data['name']]);
+        out(['ok' => true, 'part' => $pn, 'renamed' => (int) $renamed, 'name' => $data['name'], 'sn_warn' => $snNotes ? implode(' · ', array_slice($snNotes, 0, 5)) : null]);
 
     case 'item_save':   // new product; prices are typed including GST like everywhere in the app
         mobile_need('items.create');
@@ -2199,6 +2210,7 @@ try {
                 if (!can('items.adjust') && $open < 0) fail('Opening stock cannot be below zero.');
                 move_stock($iid, $open, 'opening', 'opening', null, 'Opening stock (mobile app)');
             }
+            if (!empty($data['has_serial'])) serials_add_to_item($iid, serials_parse(mb_substr((string) in('serials'), 0, 20000)));   // app 1.55: numbers of the units on the shelf
             $pdo->commit();
         } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
         $phWarn = null;   // photos taken in New product (app 1.24+: photos[], up to 3; app 1.22–1.23: the label photo as 'photo')
@@ -2211,7 +2223,7 @@ try {
         $r = one("SELECT * FROM items WHERE id = ?", [$iid]);
         out(['ok' => true, 'warn' => $phWarn, 'item' => ['id' => (int) $r['id'], 'name' => $r['name'], 'part' => $r['part_number'], 'brand' => $r['brand'], 'unit' => $r['unit'],
              'qty' => fqty($r['stock_qty']), 'gst' => fnum($r['gst_rate']), 'price' => with_gst($r['sale_price'], $r['gst_rate']),
-             'rate' => can('items.cost') ? round((float) $r['purchase_price'], 2) : null]]);
+             'serial' => serials_ready() && !empty($r['has_serial']), 'rate' => can('items.cost') ? round((float) $r['purchase_price'], 2) : null]]);
 
     // ------------------------------------------------------------------------- expenses (same table as the website's Expense Tracker)
     case 'expenses':

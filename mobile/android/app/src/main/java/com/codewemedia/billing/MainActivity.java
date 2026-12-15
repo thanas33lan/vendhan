@@ -5,6 +5,19 @@ import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothSocket;
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
+import com.google.android.gms.tasks.Tasks;
+import com.google.mlkit.common.MlKitException;
+import com.google.mlkit.vision.barcode.BarcodeScanner;
+import com.google.mlkit.vision.barcode.BarcodeScanning;
+import com.google.mlkit.vision.barcode.common.Barcode;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.Text;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.TextRecognizer;
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import java.util.concurrent.TimeUnit;
 import java.util.UUID;
 import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
@@ -200,6 +213,37 @@ public class MainActivity extends BridgeActivity {
                     js("window.scanResult&&window.scanResult({ok:false,msg:" + JSONObject.quote(String.valueOf(e.getMessage())) + "})");
                 }
             });
+        }
+
+        /** App 1.55: barcodes / QR codes and printed lines on a photo (base64 JPEG), read on the phone → window.labelRead({ok, codes, text} | {ok:false, msg}). */
+        @JavascriptInterface
+        public void readLabel(String b64) {
+            new Thread(() -> {
+                JSONObject out = new JSONObject();
+                String why = null;
+                boolean any = false;
+                try (BarcodeScanner bs = BarcodeScanning.getClient(); TextRecognizer tr = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)) {
+                    byte[] data = Base64.decode(b64, Base64.DEFAULT);
+                    Bitmap bmp = BitmapFactory.decodeByteArray(data, 0, data.length);
+                    if (bmp == null) throw new Exception("This photo could not be read");
+                    InputImage img = InputImage.fromBitmap(bmp, 0);
+                    JSONArray codes = new JSONArray(), text = new JSONArray();
+                    try { for (Barcode b : Tasks.await(bs.process(img), 25, TimeUnit.SECONDS)) if (b.getRawValue() != null) codes.put(b.getRawValue()); any = true; }
+                    catch (Exception e) { why = reason(e); }
+                    try { for (Text.TextBlock b : Tasks.await(tr.process(img), 25, TimeUnit.SECONDS).getTextBlocks()) for (Text.Line l : b.getLines()) text.put(l.getText()); any = true; }
+                    catch (Exception e) { why = reason(e); }
+                    out.put("codes", codes).put("text", text);
+                } catch (Throwable e) { why = e.getMessage(); }
+                try { out.put("ok", any); if (!any) out.put("msg", why == null ? "This photo could not be read" : why); } catch (Exception ignored) { }
+                js("window.labelRead&&window.labelRead(" + out + ")");
+            }).start();
+        }
+
+        /** The first time, Google Play services still has to fetch the reader. */
+        private String reason(Exception e) {
+            Throwable c = e.getCause() != null ? e.getCause() : e;
+            return c instanceof MlKitException && ((MlKitException) c).getErrorCode() == MlKitException.UNAVAILABLE
+                ? "The phone is still downloading the photo reader. Try again in a minute." : c.getMessage();
         }
 
         /** App 1.30: Bluetooth printer — may this app use Bluetooth (Android 12+ asks once)? */

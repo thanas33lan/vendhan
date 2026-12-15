@@ -145,6 +145,30 @@ function serials_release_return(int $returnId): void
     q("UPDATE item_serials SET status = IF(invoice_id IS NULL, 'in_stock', 'sold'), return_id = NULL WHERE return_id = ?", [$returnId]);
 }
 
+/**
+ * Numbers entered on the product itself (app: New / Edit product): units on the shelf, not from a purchase yet (purchase_id NULL).
+ * The stock quantity is not touched. A number already on the register stays as it is. Returns [how many were added, notes].
+ */
+function serials_add_to_item(int $itemId, array $serials): array
+{
+    if (!serials_ready()) return [0, []];
+    $n = 0; $notes = [];
+    foreach ($serials as $s) {
+        $row = one("SELECT status FROM item_serials WHERE item_id = ? AND serial = ?", [$itemId, $s]);
+        if ($row) { $notes[] = "$s " . ['in_stock' => 'was already added', 'sold' => 'is already sold', 'returned' => 'was returned to the supplier'][$row['status']]; continue; }
+        insert('item_serials', ['item_id' => $itemId, 'serial' => $s, 'status' => 'in_stock']);
+        $n++;
+    }
+    return [$n, $notes];
+}
+
+/** A wrongly entered number off the product: only a unit in stock that came from no purchase. False = it has to stay. */
+function serials_remove_from_item(int $itemId, string $serial): bool
+{
+    if (!serials_ready()) return false;
+    return q("DELETE FROM item_serials WHERE item_id = ? AND serial = ? AND status = 'in_stock' AND purchase_id IS NULL AND invoice_id IS NULL", [$itemId, $serial])->rowCount() > 0;
+}
+
 /** Small text under a product name on bills / PDFs: "S/N: A1, A2". '' when none. */
 function serials_note(?string $text, string $prefix = 'S/N: '): string
 {

@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.54.0';
+const APP_VERSION = '1.55.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -2392,11 +2392,36 @@ async function productForm(onSaved, name = '', editId = 0, cloneId = 0) {
       <label class="field"><span>Low alert at</span><input name="low" inputmode="decimal" placeholder="0" value="${val(v.low)}" data-nofocus="1"></label>
       <label class="field"><span>MRP</span><input name="mrp" inputmode="decimal" data-calc placeholder="—" value="${v.mrp > 0 ? esc(String(v.mrp)) : ''}" data-nofocus="1"></label></div>
     ${gstOn() ? `<label class="field"><span>HSN code (optional)</span><input name="hsn" inputmode="numeric" value="${esc(v.hsn)}" data-nofocus="1" autocomplete="off"></label><div class="hsnlist" hidden></div>` : `<input type="hidden" name="hsn" value="${esc(v.hsn || '')}">`}
-    ${m.serials ? `<div class="field"><span>Has serial numbers (battery, inverter …) — asked when billing</span>${chipGroup('has_serial', [['0', 'No'], ['1', 'Yes']], v.serial ? '1' : '0')}</div>` : ''}
+    ${m.serials ? `<div class="field"><span>Has serial numbers (battery, inverter …) — asked when billing</span>${chipGroup('has_serial', [['0', 'No'], ['1', 'Yes']], v.serial ? '1' : '0')}</div>
+      <div id="psn" ${v.serial ? '' : 'hidden'}>${editId ? '<div id="psnhave"></div>' : ''}${snBoxHtml('', editId ? 'Add serial numbers — one per line' : 'Serial numbers of the units in stock — one per line')}
+        <p class="small muted snq" style="margin:-4px 0 12px"></p></div>` : ''}
     ${m.photo_max ? `<div class="field"><span>Photos · up to ${m.photo_max}, the first is the main photo</span><div class="bphotos ptiles" id="ptiles"></div></div>` : ''}
     <button class="btn" type="submit">${editId ? 'Save changes' : 'Save product'}</button>
     ${editId && can('items.create') ? `<button class="btn light" type="button" id="pclone" style="margin-top:8px">${ic('copy')}Copy as new product</button>` : ''}</form>`;
-  wireChips(card);
+  wireChips(card, (k, x) => { if (k === 'has_serial') $('#psn', card).hidden = x !== '1'; });
+  if (m.serials) {   // app 1.55: the units' numbers on the product itself; billing and purchases then ask which one
+    const hint = $('#psn .snq', card), open = $('input[name=opening]', card);
+    const say = L => {
+      hint.innerHTML = !L.length ? 'Optional. Billing then asks which number is sold.'
+        : it ? 'The stock quantity does not change. Use "Change stock" if these units are not counted yet.'
+        : (parseFloat(open.value) || 0) === L.length ? 'Stock now matches.'
+        : `Stock now is ${qty(parseFloat(open.value) || 0)}. <a href="#" data-setq>Make it ${L.length}</a> — leave it if a purchase will bring them in.`;
+      const a = $('[data-setq]', hint); if (a) a.onclick = e => { e.preventDefault(); open.value = L.length; say(L); };
+    };
+    const sb = snBoxWire(card, { change: say });
+    if (open) open.addEventListener('input', () => say(sb.list()));
+    if (editId) api('item_serials', { item_id: editId }).then(r => {
+      const el = $('#psnhave', card), draw = () => {
+        el.innerHTML = r.rows.length ? `<div class="small muted">In stock with a number: ${r.rows.length} of ${qty(it.qty)}</div><div class="chips snpick">${r.rows.map((x, i) => `<span class="chip">${esc(x.sn)}${x.free ? ` <button type="button" class="snx" data-del="${i}" aria-label="Remove">✕</button>` : ''}</span>`).join('')}</div>` : '';
+        el.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+          const x = r.rows[+b.dataset.del];
+          if (!confirm('Remove serial number ' + x.sn + '?')) return;
+          try { await post('item_serial_del', { item_id: editId, serial: x.sn }); r.rows = r.rows.filter(y => y !== x); draw(); toast('Removed ' + x.sn); } catch (e) { toast(e.message); }
+        });
+      };
+      draw();
+    }).catch(() => {});
+  }
   const pc = $('#pclone', card);
   hsnWire(card);   // app 1.35: likely HSN codes for the name
   if (pc) pc.onclick = async () => { await closeSheet(); productForm(onSaved, '', 0, editId); };
@@ -2409,7 +2434,7 @@ async function productForm(onSaved, name = '', editId = 0, cloneId = 0) {
       main: async t => { const r = await post('item_photo_main', { id: editId, photo_id: t.id }); toast('Main photo changed'); draw(r.photos); } });
     draw(it.photos || []);
   }
-  if (editId) sheetForm(card, 'item_update', r => { toast('Saved · ' + r.part + (r.renamed ? ' · name changed on ' + r.renamed + ' old line' + (r.renamed > 1 ? 's' : '') : '')); onSaved(r); });
+  if (editId) sheetForm(card, 'item_update', r => { toast('Saved · ' + r.part + (r.renamed ? ' · name changed on ' + r.renamed + ' old line' + (r.renamed > 1 ? 's' : '') : '') + (r.sn_warn ? ' · S/N ' + r.sn_warn : '')); onSaved(r); });
   else {
     let pics = [], label = '';   // photos taken here, sent with Save (the label photo AI read from comes first)
     const draw = () => tiles && photoTiles(tiles, pics.map(p => ({ src: p, big: p })), m.photo_max, {
@@ -3682,6 +3707,14 @@ routes.bill = async (kind, opt) => {
   };
   /** Serial numbers typed / picked on a line (battery …): one per line, commas too, no repeats. */
   const snList = l => [...new Set(String(l.serials || '').split(/[\n,;]+/).map(x => x.trim()).filter(Boolean))];
+  /** app 1.55: which units? — asked for the products just added that have serial numbers (ids: Set of product ids). */
+  async function askLines(ids) {
+    for (const l of B.lines.filter(x => x.serial && ids.has(x.item_id) && snList(x).length < Math.ceil(x.qty))) {
+      const go = await askSerials(l, 'sale', B.lines.flatMap(x => x !== l && x.item_id === l.item_id ? snList(x) : []));
+      pctDisc(l); draw();
+      if (!go) return;
+    }
+  }
   const snNote = l => {
     if (!l.serial) return '';
     const n = snList(l), need = Math.ceil(l.qty);
@@ -3691,7 +3724,8 @@ routes.bill = async (kind, opt) => {
   function pickProduct() {
     const card = sheet(`<h3>Add product</h3><div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="pq" type="search" placeholder="Product, ${esc(codeWord())}, brand or barcode">${nativeHas('scanCode') ? `<button type="button" class="scanbtn" id="pscan" aria-label="Scan barcode">${ic('scan')}</button>` : ''}</div>
       <div id="pr"><div class="spin"></div></div><button class="btn" data-close style="margin-top:12px">Done</button>`);
-    let added = 0, lastId = null, scanned = '';
+    let added = 0, lastId = null, scanned = ''; const picked = new Set();
+    $('[data-close].btn', card).onclick = async e => { e.stopPropagation(); await closeSheet(); askLines(picked); };
     const load = async q => {
       const el = $('#pr', card);
       try {
@@ -3703,10 +3737,10 @@ routes.bill = async (kind, opt) => {
         if (q && q !== scanned && !r.rows.some(x => x.sn) && can('items.create') && mkNewWanted(r.rows, q)) {   // app 1.47.1: make it and put it on the bill
           el.insertAdjacentHTML('beforeend', mkNewRow('product', q));
           $('[data-mknew]', el).onclick = async () => { await closeSheet(); productForm(async it => {
-            try { const x = (await api('bill_items', { ids: String(it.id), ctype: B.cust?.type })).rows.find(y => y.id === it.id); if (x) { addItem(x); draw(); } } catch (e) { toast(e.message); }
+            try { const x = (await api('bill_items', { ids: String(it.id), ctype: B.cust?.type })).rows.find(y => y.id === it.id); if (x) { addItem(x); draw(); await askLines(new Set([x.id])); } } catch (e) { toast(e.message); }
           }, q); };
         }
-        const counted = id => { added++; lastId = id; $('[data-close].btn', card).textContent = `Done · ${added} added`; draw(); markPicked(el, r.rows, B.lines, lastId); };
+        const counted = id => { added++; lastId = id; picked.add(id); $('[data-close].btn', card).textContent = `Done · ${added} added`; draw(); markPicked(el, r.rows, B.lines, lastId); };
         markPicked(el, r.rows, B.lines, lastId);
         el.querySelectorAll('[data-i]').forEach(b => b.onclick = e => {
           const it = r.rows[+b.dataset.i];
@@ -3764,7 +3798,7 @@ routes.bill = async (kind, opt) => {
         <label class="field"><span>Quantity</span><input name="qty" inputmode="decimal" value="${qty(l.qty)}" required></label>
         <label class="field"><span>Rate${type === 'gst' ? ' (with GST)' : ''}</span><input name="rate" inputmode="decimal" data-calc value="${l.rate}" required></label></div>
       <label class="field"><span>Discount % on this product — 10 = 10 % off</span><input name="disc" inputmode="decimal" value="${esc(discText(l))}" placeholder="0" autocomplete="off"></label>
-      ${l.serial ? `<label class="field"><span>Serial numbers — one per line</span><textarea name="serials" rows="3" autocapitalize="characters" placeholder="Type or tap one below">${esc(l.serials || '')}</textarea></label>
+      ${l.serial ? `${snBoxHtml(l.serials)}
         <div class="small muted" style="margin:-4px 0 6px">In stock — tap to add</div><div class="chips snpick" id="snpick"><div class="spin"></div></div>` : ''}
       <button class="btn" type="submit">Update</button>
       <button class="btn light" type="button" id="rm" style="margin-top:8px">${ic('trash')}Remove from bill</button></form>`);
@@ -3779,19 +3813,15 @@ routes.bill = async (kind, opt) => {
       if (f.serials) l.serials = snList({ serials: f.serials.value }).join('\n');
       await closeSheet(); draw();
     };
+    let known = [], mark = null;
+    const sb = l.serial && snBoxWire(card, { need: () => parseFloat(f.qty.value) || 0, known: () => known, change: () => mark && mark() });
+    if (sb) f.qty.addEventListener('input', sb.count);
     if (l.serial) (async () => {   // the product's serials in stock (bought on purchases), not yet on this bill
       const box = $('#snpick', card);
       try {
         const r = await api('serials', { item_id: l.item_id });
-        const used = new Set(B.lines.flatMap(x => x.item_id === l.item_id ? snList(x) : []).map(x => x.toUpperCase()));
-        const free = r.rows.filter(x => !used.has(String(x).toUpperCase()));
-        box.innerHTML = free.length ? free.map(x => `<button type="button" class="chip" data-sn="${esc(x)}">${esc(x)}</button>`).join('') : '<span class="small muted">None in stock — type the number.</span>';
-        box.querySelectorAll('[data-sn]').forEach(b => b.onclick = () => {
-          const cur = snList({ serials: f.serials.value });
-          if (!cur.includes(b.dataset.sn)) cur.push(b.dataset.sn);
-          f.serials.value = cur.join('\n'); b.remove();
-          if (cur.length >= Math.ceil(parseFloat(f.qty.value) || 1)) toast('All ' + cur.length + ' serial number' + (cur.length > 1 ? 's' : '') + ' added');
-        });
+        known = r.rows;
+        mark = snChips(box, known, sb, B.lines.flatMap(x => x !== l && x.item_id === l.item_id ? snList(x) : []), 'None in stock — scan or type the number.');
       } catch (e) { box.innerHTML = `<span class="small muted">${esc(e.message)}</span>`; }
     })();
     $('#rm', card).onclick = async () => { B.lines.splice(i, 1); await closeSheet(); draw(); };
@@ -4601,7 +4631,7 @@ routes.buy = async (supArg, editId) => {
         el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => onPick(r.rows[+b.dataset.k]));
         if (can('items.create') && mkNewWanted(r.rows, q)) {   // app 1.47.1: a new product with the bill's name, used for this line
           el.insertAdjacentHTML('beforeend', mkNewRow('product', written));
-          $('[data-mknew]', el).onclick = async () => { await closeSheet(); productForm(it => onPick({ id: it.id, name: it.name, part: it.part, rate: it.rate, gst: it.gst, serial: false }), written); };
+          $('[data-mknew]', el).onclick = async () => { await closeSheet(); productForm(it => onPick({ id: it.id, name: it.name, part: it.part, rate: it.rate, gst: it.gst, serial: !!it.serial }), written); };
         }
       } catch (e) { showError(el, e, () => load(q)); }
     };
@@ -4631,6 +4661,14 @@ routes.buy = async (supArg, editId) => {
     $('#sq', card).oninput = debounce(e => load(e.target.value.trim()));
     load('');
   }
+  /** app 1.55: which units came? — asked for the products just added that have serial numbers. */
+  async function askLines(ids) {
+    for (const l of P.lines.filter(x => x.serial && ids.has(x.item_id) && snSplit(x.serials).length < Math.ceil(x.qty + (x.free || 0)))) {
+      const go = await askSerials(l, 'buy', P.lines.flatMap(x => x !== l && x.item_id === l.item_id ? snSplit(x.serials) : []));
+      l.serials = snSplit(String(l.serials || '').toUpperCase()).join('\n'); draw();
+      if (!go) return;
+    }
+  }
   function addLine(it, q = 1) {
     const l = P.lines.find(x => x.item_id === it.id);
     if (l) l.qty += q; else P.lines.push({ item_id: it.id, name: it.name, qty: q, free: 0, rate: it.rate ?? 0, gst: it.gst, serial: it.serial });
@@ -4639,7 +4677,8 @@ routes.buy = async (supArg, editId) => {
     const card = sheet(`<h3>Add product</h3>${can('items.create') ? `<button class="row pickrow" id="newp">${ic('plus')}<span class="grow"><div class="t">New product</div><div class="d">Not in stock yet? Add it here</div></span></button>` : ''}
       <div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="pq" type="search" placeholder="Product, ${esc(codeWord())}, brand or barcode"></div>
       <div id="pr"><div class="spin"></div></div><button class="btn" data-close style="margin-top:12px">Done</button>`);
-    let added = 0, lastId = null;
+    let added = 0, lastId = null; const picked = new Set();
+    $('[data-close].btn', card).onclick = async e => { e.stopPropagation(); await closeSheet(); if (!editId) askLines(picked); };
     const load = async q => {
       const el = $('#pr', card);
       try {
@@ -4652,7 +4691,7 @@ routes.buy = async (supArg, editId) => {
         markPicked(el, r.rows, P.lines, lastId);
         el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
           const it = r.rows[+b.dataset.i];
-          addLine(it); added++; lastId = it.id; b.classList.add('added'); setTimeout(() => b.classList.remove('added'), 600);
+          addLine(it); added++; lastId = it.id; picked.add(it.id); b.classList.add('added'); setTimeout(() => b.classList.remove('added'), 600);
           $('[data-close].btn', card).textContent = `Done · ${added} added`; draw(); markPicked(el, r.rows, P.lines, lastId);
         });
       } catch (e) { showError(el, e, () => load(q)); }
@@ -4680,7 +4719,7 @@ routes.buy = async (supArg, editId) => {
       <label class="field"><span>Amount with GST (as on the bill)</span><input name="amount" inputmode="decimal" data-calc value="${l.rate ? amt(l) : ''}" data-nofocus="1"></label>
       <p class="small muted" id="amh" style="margin:-4px 0 10px">Type any one — the other two are worked out. Bill without GST (estimate)? Choose GST 0%.</p>
       ${editId ? '' : `<div class="field"><span>Has serial numbers? (battery, inverter … — asked on every purchase and bill)</span>${chipGroup('hasn', [['1', 'Yes'], ['0', 'No']], l.serial || l.serials ? '1' : '0')}</div>
-      <label class="field" id="snf" ${l.serial || l.serials ? '' : 'hidden'}><span>Serial numbers — one per line (${qty(l.qty)} unit${l.qty === 1 ? '' : 's'})</span><textarea name="serials" rows="${l.serials ? Math.min(6, l.serials.split('\n').length) : 2}" autocapitalize="characters" placeholder="Each unit's number">${esc(l.serials || '')}</textarea></label>`}
+      <div id="snf" ${l.serial || l.serials ? '' : 'hidden'}>${snBoxHtml(l.serials)}<div class="small muted snhead" hidden>Added on the product — tap the ones on this purchase</div><div class="chips snpick" data-known></div></div>`}
       <button class="btn" type="submit">Update</button>
       ${l.bill_name ? `<button class="btn light" type="button" id="chg" style="margin-top:8px">${ic('search')}Different product</button>` : ''}
       <button class="btn light" type="button" id="rm" style="margin-top:8px">${ic('trash')}Remove</button></form>`);
@@ -4690,7 +4729,7 @@ routes.buy = async (supArg, editId) => {
     /** net rate per unit for the typed qty / rate / discount */
     const netFrom = (q2, g) => { const d = dv(); if (!(d > 0) || !(q2 > 0)) return g; return Math.max(0, q2 * g - (dt() === 'amt' ? d : q2 * g * Math.min(d, 100) / 100)) / q2; };
     wireChips(card, (k, v) => {
-      if (k === 'hasn') { hasSn = v; $('#snf', card).hidden = v !== '1'; if (v === '1') f.serials.focus(); }
+      if (k === 'hasn') { hasSn = v; $('#snf', card).hidden = v !== '1'; }
       if (k === 'dtype') (last === 'amount' ? fromAmount() : fromRate());
     });
     if ($('#chg', card)) $('#chg', card).onclick = async () => { await closeSheet(); changeProduct(i); };
@@ -4717,6 +4756,16 @@ routes.buy = async (supArg, editId) => {
     f.ratei.oninput = () => { last = 'ratei'; fromRate(); };
     f.qty.oninput = f.gst.onchange = () => (last === 'amount' ? fromAmount() : fromRate());
     setTimeout(() => { const el = focus === 'amount' ? f.amount : f.qty; el.focus(); el.select(); }, 250);
+    if (f.serials) {   // app 1.55: scan / photo / gallery, and the numbers already entered on the product
+      let known = [], mark = null;
+      const sb = snBoxWire(card, { need: () => (parseFloat(f.qty.value) || 0) + (parseFloat(f.free.value) || 0), known: () => known, change: () => mark && mark() });
+      f.qty.addEventListener('input', sb.count); f.free.addEventListener('input', sb.count);
+      api('item_serials', { item_id: l.item_id }).then(r => {
+        known = r.rows.filter(x => x.free).map(x => x.sn);
+        $('.snhead', card).hidden = !known.length;
+        mark = snChips($('[data-known]', card), known, sb, P.lines.flatMap(x => x !== l && x.item_id === l.item_id ? snSplit(x.serials) : []), '');
+      }).catch(() => {});
+    }
     f.onsubmit = async e => {
       e.preventDefault();
       if (last === 'amount') fromAmount();
@@ -6532,6 +6581,117 @@ function scanCode() {
     if (!nativeHas('scanCode')) { toast('Update the Billora app to scan barcodes'); return res(null); }
     window.scanResult = r => { window.scanResult = null; if (r && r.ok && r.code) res(r.code); else { if (r && r.msg) toast('Scanner: ' + r.msg); res(null); } };
     window.BilloraNative.scanCode();
+  });
+}
+// ---- app 1.55: serial numbers by scanner, photo or gallery — New / Edit product, bill lines, purchase lines
+/** The phone itself reads the barcodes and the print on a photo (no internet, no AI): {codes, text}. */
+function readLabel(dataUrl) {
+  return new Promise((res, rej) => {
+    if (!nativeHas('readLabel')) return rej(new Error('Update the Billora app to read photos'));
+    const end = (f, v) => { clearTimeout(t); window.labelRead = null; f(v); };
+    const t = setTimeout(() => end(rej, new Error('The photo took too long to read — try again')), 30000);
+    window.labelRead = r => r.ok ? end(res, r) : end(rej, new Error(r.msg || 'The photo could not be read'));
+    window.BilloraNative.readLabel(dataUrl.split(',')[1]);
+  });
+}
+function snBoxHtml(value, title = 'Serial numbers — one per line') {
+  return `<div class="snbox"><label class="field"><span>${title} <b class="snc"></b></span><textarea name="serials" rows="3" autocapitalize="characters" autocomplete="off" data-nofocus="1" placeholder="Scan, take a photo, or type">${esc(value || '')}</textarea></label>
+    <div class="btns ico"><button type="button" class="btn light" data-snscan>${ic('scan')}Scan</button>
+      <label class="btn light">${ic('camera')}Photo<input type="file" accept="image/*" capture="environment" hidden data-snph></label>
+      <label class="btn light">${ic('image')}Gallery<input type="file" accept="image/*" multiple hidden data-snph></label></div>
+    <div class="snmsg" hidden></div></div>`;
+}
+/**
+ * Wires a serial box. o.need(): units on the line (0 = any number); o.known(): numbers of this product in stock — one of them in
+ * a photo is taken at once; o.change(): after every change. The scanner opens again by itself until all units have a number.
+ */
+function snBoxWire(card, o = {}) {
+  const box = $('.snbox', card), ta = $('textarea', box), msg = $('.snmsg', box), need = () => Math.ceil((o.need && o.need()) || 0);
+  const list = () => snSplit(ta.value);
+  const count = () => { const n = list().length, m = need(), c = $('.snc', box); c.textContent = m ? n + ' / ' + m : n ? String(n) : ''; c.classList.toggle('due', m > 0 && n !== m); o.change && o.change(list()); };
+  const add = xs => {
+    const cur = list(), have = new Set(cur.map(x => x.toUpperCase())), fresh = xs.filter(x => !have.has(x.toUpperCase()));
+    ta.value = [...cur, ...fresh].join('\n'); count();
+    toast(fresh.length ? 'Added ' + fresh.join(', ') : xs[0] + ' is already in the list');
+    return fresh.length;
+  };
+  const choose = xs => {   // not clear which one it is: the person taps it
+    msg.hidden = false; msg.innerHTML = `<div class="small muted">Which is the serial number? Tap it</div><div class="chips snpick">${xs.map(x => `<button type="button" class="chip" data-x="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
+    msg.querySelectorAll('[data-x]').forEach(b => b.onclick = () => { add([b.dataset.x]); b.remove(); if (!$('[data-x]', msg)) msg.hidden = true; });
+  };
+  /** → true when a number was taken without asking. */
+  const take = (codes, text) => {
+    const f = snFind(codes, text), all = [...f.sure, ...f.maybe], up = new Map((o.known ? o.known() : []).map(x => [x.toUpperCase(), x]));
+    const hit = all.filter(x => up.has(x.toUpperCase())).map(x => up.get(x.toUpperCase()));
+    if (hit.length) { add(hit); return true; }
+    if (f.sure.length === 1) { add(f.sure); return true; }
+    if (all.length) choose(all);
+    return false;
+  };
+  $('[data-snscan]', box).onclick = async () => {
+    msg.hidden = true;
+    for (;;) {
+      const code = await scanCode(); if (!code || !ta.isConnected) return;
+      if (!take([code], [])) { if (msg.hidden) toast('No serial number in this code'); return; }
+      if (need() && list().length >= need()) return;
+      await new Promise(ok => setTimeout(ok, 700));   // time to see what was added; the phone's back button ends it
+    }
+  };
+  box.querySelectorAll('[data-snph]').forEach(inp => inp.onchange = async () => {
+    const files = [...inp.files]; inp.value = ''; if (!files.length) return;
+    const lbl = inp.closest('label'), ask = [], bad = []; lbl.classList.add('busy');
+    msg.hidden = false; msg.innerHTML = '<span class="spin sm"></span> Reading the photo…';
+    for (const f of files) {
+      try {
+        const r = await readLabel(await shrinkPhoto(f, 2400, 0.9));
+        msg.innerHTML = '';
+        if (!take(r.codes || [], r.text || [])) { const c = [...msg.querySelectorAll('[data-x]')].map(b => b.dataset.x); if (c.length) ask.push(...c); else bad.push('No serial number found. Take the photo closer and in good light, or type the number.'); }
+      } catch (e) { bad.push(e.message === 'bad image' ? 'This photo could not be read' : e.message); }
+    }
+    lbl.classList.remove('busy');
+    msg.hidden = true; msg.innerHTML = '';
+    if (ask.length) choose(snSplit(ask.join('\n')));
+    if (bad.length) { msg.hidden = false; msg.insertAdjacentHTML('beforeend', `<div class="small due">${files.length > 1 ? bad.length + ' of ' + files.length + ' photos: ' : ''}${esc(bad[0])}</div>`); }
+  });
+  ta.addEventListener('input', count); count();
+  return { add, list, count };
+}
+/** Numbers to tap under a serial box; used: numbers already on other lines. */
+function snChips(el, rows, sb, used, none) {
+  const up = new Set(used.map(x => x.toUpperCase()));
+  const free = rows.filter(x => !up.has(String(x).toUpperCase()));
+  el.innerHTML = free.length ? free.map(x => `<button type="button" class="chip" data-sn="${esc(x)}">${esc(x)}</button>`).join('') : none ? `<span class="small muted">${none}</span>` : '';
+  el.querySelectorAll('[data-sn]').forEach(b => b.onclick = () => sb.add([b.dataset.sn]));
+  const mark = () => { const on = new Set(sb.list().map(x => x.toUpperCase())); el.querySelectorAll('[data-sn]').forEach(b => { b.hidden = on.has(b.dataset.sn.toUpperCase()); }); };
+  mark(); return mark;
+}
+/**
+ * Asked right after a product with serial numbers is put on a bill (mode 'sale') or a purchase ('buy'): which units?
+ * Changes line l; more numbers than units raise the quantity. → false when the person went back (don't ask for the next one).
+ */
+function askSerials(l, mode, used = []) {
+  return new Promise(res => {
+    const units = () => Math.max(0, l.qty + (l.free || 0));
+    const card = sheet(`<h3>Which serial number?</h3><p class="small muted" style="margin:-8px 0 12px">${esc(l.name)} · ${qty(units())} ${mode === 'sale' ? 'going out on this bill' : 'coming in on this purchase'}</p>
+      <form>${snBoxHtml(l.serials)}<div class="small muted snhead" hidden>${mode === 'sale' ? 'In stock — tap to add' : 'Added on the product — tap the ones on this purchase'}</div><div class="chips snpick" data-known></div>
+      <p class="small muted snq" hidden></p><button class="btn" type="submit">OK</button><button class="btn light" type="button" data-later style="margin-top:8px">Add later</button></form>`);
+    let known = [], mark = null, closed = false;
+    const qn = $('.snq', card);
+    const sb = snBoxWire(card, { need: units, known: () => known, change: L => { mark && mark(); qn.hidden = !(L.length > units()); if (!qn.hidden) qn.textContent = `Quantity becomes ${L.length + (units() - l.qty) - (l.free || 0)}`; } });
+    api(mode === 'sale' ? 'serials' : 'item_serials', { item_id: l.item_id }).then(r => {
+      known = mode === 'sale' ? r.rows : r.rows.filter(x => x.free).map(x => x.sn);
+      $('.snhead', card).hidden = !known.length;
+      mark = snChips($('[data-known]', card), known, sb, used, mode === 'sale' ? 'None in stock — scan or type the number.' : '');
+    }).catch(() => {});
+    const back = () => { if (!closed) { closed = true; res(false); } };
+    addEventListener('popstate', back, { once: true });
+    const finish = async save => {
+      if (closed) return; closed = true; removeEventListener('popstate', back);
+      if (save) { const L = sb.list(); if (L.length > units()) l.qty = L.length - (l.free || 0); l.serial = true; l.serials = L.join('\n'); }
+      await closeSheet(); res(true);
+    };
+    $('form', card).onsubmit = e => { e.preventDefault(); finish(true); };
+    $('[data-later]', card).onclick = () => finish(false);
   });
 }
 const printer = () => store.get('printer', null);   // {name, addr, width: 32 (58 mm) | 48 (80 mm)}

@@ -2392,3 +2392,23 @@ New reminder	புதிய நினைவூட்டல்
 Change reminder	நினைவூட்டலை மாற்று
 Add reminder	நினைவூட்டல் சேர்
 Service	சர்வீஸ்
+Which serial number?	எந்த வரிசை எண்?
+Which is the serial number? Tap it	இதில் எது வரிசை எண்? அதைத் தொடுங்கள்
+Which is the serial number?	இதில் எது வரிசை எண்?
+Scan, take a photo, or type	ஸ்கேன் செய்யுங்கள், போட்டோ எடுங்கள் அல்லது தட்டச்சு செய்யுங்கள்
+Add serial numbers — one per line	வரிசை எண்களைச் சேர்க்கவும் — ஒரு வரியில் ஒன்று
+Add serial numbers	வரிசை எண்களைச் சேர்க்கவும்
+Serial numbers of the units in stock — one per line	ஸ்டாக்கில் உள்ளவற்றின் வரிசை எண்கள் — ஒரு வரியில் ஒன்று
+Serial numbers of the units in stock	ஸ்டாக்கில் உள்ளவற்றின் வரிசை எண்கள்
+Serial numbers in stock	ஸ்டாக்கில் உள்ள வரிசை எண்கள்
+In stock — tap to add	ஸ்டாக்கில் உள்ளவை — சேர்க்கத் தொடுங்கள்
+Added on the product — tap the ones on this purchase	பொருளில் சேர்த்தவை — இந்தக் கொள்முதலில் வந்தவற்றைத் தொடுங்கள்
+Added on the product — which came?	பொருளில் சேர்த்தவை — எவை வந்தன?
+None in stock — scan or type the number.	ஸ்டாக்கில் இல்லை — எண்ணை ஸ்கேன் செய்யுங்கள் அல்லது தட்டச்சு செய்யுங்கள்.
+Add later	பிறகு சேர்க்கிறேன்
+Optional. Billing then asks which number is sold.	கட்டாயமில்லை. பில் போடும்போது எந்த எண் விற்பனை என்று கேட்கும்.
+The stock quantity does not change here.	இங்கே ஸ்டாக் அளவு மாறாது.
+Hold the QR code or barcode inside the frame	QR அல்லது பார்கோடைச் சட்டத்துக்குள் காட்டுங்கள்
+Scan QR / barcode with the camera	QR / பார்கோடை கேமராவில் ஸ்கேன் செய்யுங்கள்
+Take a photo of the label	லேபிளைப் போட்டோ எடுங்கள்
+Photo from the gallery / computer	கேலரி / கணினியிலிருந்து போட்டோ

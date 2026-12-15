@@ -68,17 +68,21 @@ Add at least one product with its quantity.
 Add at least one product.
 Add customer
 Add expense
+Add later
 Add loan / instalments
 Add login
 Add one that is not in the list
 Add product
 Add products, a voice order or a photo of the list
 Add reminder
+Add serial numbers — one per line
 Add shop
 Add the customer with the word "for", and say how they pay: cash, UPI or credit.
 Add to
 Add {x1} as a new supplier
 Add {x1} line{x2} to bill
+Added
+Added on the product — tap the ones on this purchase
 Address
 Address (optional)
 Advance
@@ -369,6 +373,7 @@ Collections
 Colour
 Colours and backgrounds come with the Professional edition and above.
 comes back
+coming in on this purchase
 Coming up
 Company / shop name
 Company code — your shop website
@@ -486,7 +491,6 @@ each after the discount, with GST
 Each change is saved at once.
 Each instalment
 Each instalment ₹
-Each unit's number
 each with GST
 each with GST, before the discount
 Earlier
@@ -609,6 +613,7 @@ GET
 Getting your practice ready…
 Give back
 goes back
+going out on this bill
 Good {x1},
 Goods
 Goods returned
@@ -663,6 +668,7 @@ In
 In bill
 In stock
 in stock
+In stock with a number: {x1} of
 In stock — tap to add
 in stock, {x1} low, {x2} out
 In stock: highest first
@@ -767,6 +773,7 @@ Main photo
 Main photo changed
 Make a barcode from its number
 Make bill
+Make it
 Make order sheet
 Make order sheet ({x1})
 Make words
@@ -893,6 +900,8 @@ No route today. Ask the admin to set your weekly schedule.
 No route today. You may visit any of your customers: open one in Customers and check in.
 No sales in this period
 No sales or payments in this period
+No serial number found. Take the photo closer and in good light, or type the number.
+No serial number in this code
 No shop signs in with this email.
 No signal — check-out needs the internet. When you leave the shop you are checked out by yourself.
 No signal — kept on the phone, it uploads by itself
@@ -908,7 +917,7 @@ No UPI app on this phone
 No. of EMIs
 No:
 None
-None in stock — type the number.
+None in stock — scan or type the number.
 None yet.
 Normal
 Normal / PDF
@@ -961,6 +970,7 @@ Oct
 Of it
 of {x1} paid · {x2} left
 off the dues
+OK
 Okay. Say the bill again.
 Okay. Tap the ball and speak when you are ready.
 Okay. Tap the ball and speak.
@@ -1015,6 +1025,7 @@ Opening:
 Opening…
 Optimized route
 Optional
+Optional. Billing then asks which number is sold.
 or enter your PIN
 or no. of instalments
 or type the latitude and longitude.
@@ -1125,6 +1136,7 @@ Photos need the database update (V056). Ask your software provider.
 Photos of the list
 Photos with the bill
 Photos · up to {x1}, the first is the main photo
+photos:
 Pick
 Pick from contacts
 Pick the start date
@@ -1186,6 +1198,7 @@ Purchases this month
 Purchases {x1} · Paid / returned
 Purchases · last 6 months
 Quantity
+Quantity becomes
 Quantity must be more than 0 · use − to remove
 Quotation
 Quotation prefix
@@ -1235,10 +1248,12 @@ Reminders
 Reminders need the database update (migration V042). Ask your software provider.
 Remove
 Remove bill
+Remove serial number
 Remove the bill from this purchase? The file is deleted.
 Remove this photo from the bill?
 Remove this photo?
 Remove −
+Removed
 Removing…
 Rent
 Rent, salary, tea…
@@ -1316,11 +1331,13 @@ Say again
 Say how the customer pays at the end: cash, UPI or credit.
 Say it again:
 Say:
+Scan
 Scan barcode
 Scan bill
 Scan document
 Scan supplier's bill
 Scan to pay by UPI
+Scan, take a photo, or type
 Scanner:
 Screenshot
 Search
@@ -1356,8 +1373,8 @@ Sep
 Separate App switches come with the next database update of the website.
 Serial number box on every product line
 Serial numbers missing for
+Serial numbers of the units in stock — one per line
 Serial numbers — one per line
-Serial numbers — one per line ({x1} unit{x2})
 service reminder{x1} due
 Set count
 Set the corners
@@ -1446,6 +1463,8 @@ Stock
 stock adjusted
 Stock is updated for {x1} product{x2}.
 Stock now
+Stock now is {x1}.
+Stock now matches.
 Stock · {x1} products
 Stop practice
 stop{x1} not visited will be marked missed.
@@ -1547,7 +1566,9 @@ The official receipt follows after it is verified.
 The owner (Admin) always sees everything.
 The password needs at least 4 characters.
 The phone storage is full — connect to the internet to upload
+The photo could not be read
 The photo did not arrive — try again.
+The photo took too long to read — try again
 The photo was not saved
 The picture must be under
 The picture must be under 2 MB.
@@ -1558,6 +1579,7 @@ The server did not answer properly (
 The shop
 The shop did not answer properly (
 The shop's server is busy — try again in a minute.
+The stock quantity does not change. Use "Change stock" if these units are not counted yet.
 The update failed — try again
 The username needs at least 3 letters.
 The voice assistant comes with the Premium edition.
@@ -1583,6 +1605,7 @@ This file could not be read
 This is how fast I will talk.
 This is not a valid licence key — check it for a typo. A key starts with VPRO-, VENT- or VPRM- (copy and paste it if you can).
 This month
+This number came with a purchase or was sold, so it stays.
 This one cannot be changed for this role.
 This OTP is wrong, used or too old. Check it, or ask for a new one.
 This phone cannot tell the location — type the latitude and longitude.
@@ -1661,7 +1684,6 @@ turn on “Allow from this source” for Billora, then come back — the install
 Type
 Type any one — the other two are worked out. Bill without GST (estimate)? Choose GST 0%.
 Type more of the name to find others
-Type or tap one below
 Type the category name.
 Type the letters in the picture
 Type the letters in the picture.
@@ -1685,6 +1707,7 @@ Update stock
 Update the app
 Update the Billora app to get the evening summary.
 Update the Billora app to print on a Bluetooth printer.
+Update the Billora app to read photos
 Update the Billora app to scan barcodes
 Update the shop's website first
 update the shop's website for period charts
@@ -1763,7 +1786,9 @@ WhatsApp messages
 When it finishes, tap the downloaded file and then
 Where did it come from?
 Where did it go?
+Which is the serial number? Tap it
 Which product is this?
+Which serial number?
 Who buys it
 Whole photo
 Why did the visit take long?
@@ -1831,6 +1856,7 @@ Zoom
 – {x1} · your own bills and collections
 — account statement
 — check the rates and GST
+— leave it if a purchase will bring them in.
 — none —
 — None —
 — purchase bill {x1} dated
