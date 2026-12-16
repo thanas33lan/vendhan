@@ -3,6 +3,7 @@ $PAGE_TITLE = 'Purchase';
 $NAV = 'purchases';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/stock_ops.php';
+require_once __DIR__ . '/../../includes/purchase.php';
 
 $id = (int) get('id');
 $p  = one("SELECT p.*, s.name sup, s.phone sup_phone, s.gstin sup_gstin, s.address sup_address, s.state_code sup_state" . (supplier_legal_ready() ? ', s.legal_name sup_legal' : '') . " FROM purchases p JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = ?", [$id]);
@@ -40,6 +41,7 @@ $billMaxMb = round(bill_effective_max_bytes() / 1048576, 1);
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
   <h4 class="mb-0">Purchase <?= e($p['bill_no'] ?: '#' . $p['id']) ?> <span class="text-muted fs-6">· <?= e($p['sup']) ?></span></h4>
   <div class="d-flex flex-wrap gap-2">
+    <?php if (can('purchases.create') && can('purchases.edit') && !purchase_locked_reason($id)): ?><a href="<?= url('admin/purchases/edit.php?id=' . $id) ?>" class="btn btn-primary"><i class="bi bi-pencil"></i> Edit</a><?php endif; ?>
     <?php if ($billPhotoId): ?><a href="<?= url('admin/purchases/bill_image.php?' . ($billIsPdf ? 'pdf=1&' : '') . 'id=' . $billPhotoId) ?>" target="_blank" rel="noopener" class="btn btn-outline-secondary"><i class="bi bi-<?= $billIsPdf ? 'file-earmark-pdf' : 'image' ?>"></i> Bill <?= $billIsPdf ? 'PDF' : 'photo' ?></a><?php endif; ?>
     <?php if ($canBill): ?>
     <form method="post" enctype="multipart/form-data" class="d-inline" id="billAttachForm">

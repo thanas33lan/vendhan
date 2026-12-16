@@ -156,7 +156,7 @@ function delreq_plan(string $kind, int $id): array
     if ($kind === 'purchase') {
         require_once __DIR__ . '/purchase.php';
         $why = purchase_delete_blocked($id);
-        return $why ? ['do' => 'none', 'why' => str_replace(' Edit it instead.', ' To correct it, open the bill in the app and tap Edit.', $why)]
+        return $why ? ['do' => 'none', 'why' => str_replace(' Edit it instead.', ' To correct it, open the bill and press Edit.', $why)]
                     : ['do' => 'delete', 'why' => 'Nothing from it is sold yet. Deleting takes its stock back out and removes it from the supplier\'s account.'];
     }
     if ($kind === 'cpay') {

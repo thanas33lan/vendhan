@@ -98,12 +98,7 @@ function create_purchase(array $p, int $userId, bool $autoCreateItems = true): i
         }
 
         if ($itemId === null) {
-            $itemId = create_item([
-                'mfr_part_no' => ($l['pn'] ?? '') !== '' ? $l['pn'] : null, 'name' => $l['name'],
-                'hsn_code' => ($l['hsn'] ?? '') ?: null, 'gst_rate' => $l['gst'] ?: biz_default_gst(),
-                'purchase_price' => $l['rate'], 'sale_price' => $l['sell'] ?? 0, 'mrp' => $l['mrp'] ?? 0,
-                'stock_qty' => 0, 'unit' => biz_default_unit(), 'price_includes_gst' => 1,   // its prices are shown and typed with GST
-            ]);
+            $itemId = purchase_new_item($l);
         } else {
             $upd = ['purchase_price' => $l['rate']];
             if (($l['sell'] ?? 0) > 0) $upd['sale_price'] = $l['sell'];
@@ -200,6 +195,57 @@ function purchase_used_items(int $id): array
     return $used;
 }
 
+/** A product first seen on a purchase line: made from what the line says. Returns its id. */
+function purchase_new_item(array $l): int
+{
+    return create_item([
+        'mfr_part_no' => ($l['pn'] ?? '') !== '' ? $l['pn'] : null, 'name' => $l['name'],
+        'hsn_code' => ($l['hsn'] ?? '') ?: null, 'gst_rate' => $l['gst'] ?: biz_default_gst(),
+        'purchase_price' => $l['rate'], 'sale_price' => $l['sell'] ?? 0, 'mrp' => $l['mrp'] ?? 0,
+        'stock_qty' => 0, 'unit' => biz_default_unit(), 'price_includes_gst' => 1,   // its prices are shown and typed with GST
+    ]);
+}
+
+/** What was paid with the bill itself, and how: ['amount', 'mode', 'later' => paid against the bill afterwards]. */
+function purchase_paid_parts(array $p): array
+{
+    $pay = one("SELECT amount, mode FROM supplier_payments WHERE purchase_id = ? AND note = 'Paid with purchase entry' ORDER BY id LIMIT 1", [$p['id']]);
+    $now = $pay ? (float) $pay['amount'] : 0.0;
+    return ['amount' => $now, 'mode' => $pay['mode'] ?? 'Cash', 'later' => max(0.0, round((float) $p['paid_amount'] - $now, 2))];
+}
+
+/** Changes when anything on the saved bill changes: an edit page opened before that must not overwrite it. */
+function purchase_stamp(int $id): string
+{
+    return md5(json_encode([one("SELECT bill_no, bill_date, total, other_charges, notes FROM purchases WHERE id = ?", [$id]),
+                            all("SELECT * FROM purchase_items WHERE purchase_id = ? ORDER BY id", [$id])]));
+}
+
+/**
+ * Lines of a saved purchase for the website's edit page: rates exact (saving must not move the total), and units kept one per
+ * row with their serial number back on one line. Keys = the classes of the row's boxes in admin/purchases/edit.php.
+ */
+function purchase_edit_lines(array $p): array
+{
+    $rows = all("SELECT pi.*, i.name item_name, i.part_number item_pn, i.hsn_code" . (serials_ready() ? ', i.has_serial' : ', 0 has_serial') . "
+                 FROM purchase_items pi LEFT JOIN items i ON i.id = pi.item_id WHERE pi.purchase_id = ? ORDER BY pi.id", [$p['id']]);
+    $rates = purchase_exact_rates($p, $rows);
+    $out = [];
+    foreach ($rows as $k => $r) {
+        $sn = trim((string) ($r['serials'] ?? ''));
+        $l = ['iid' => (int) $r['item_id'], 'pn' => (string) ($r['item_pn'] ?? $r['part_number']), 'nm' => (string) ($r['item_name'] ?? $r['description']), 'hsn' => (string) $r['hsn_code'],
+              'qty' => (float) $r['qty'], 'free' => (float) $r['free_qty'], 'batch' => (string) $r['batch_no'], 'expiry' => (string) $r['expiry_date'],
+              'rate' => $rates[$k], 'gst' => (float) $r['gst_rate'], 'sn' => $sn, 'must' => (int) $r['has_serial']];
+        $last = count($out) - 1;
+        $same = fn(array $a) => [$a['iid'], $a['rate'], $a['gst'], $a['batch'], $a['expiry']];
+        if ($last >= 0 && $out[$last]['sn'] !== '' && $same($out[$last]) === $same($l)) {
+            $out[$last]['qty'] += $l['qty']; $out[$last]['free'] += $l['free'];
+            if ($sn !== '') $out[$last]['sn'] .= "\n" . $sn;
+        } else $out[] = $l;
+    }
+    return $out;
+}
+
 /**
  * A purchase line as it is kept: one row per unit with its serial (like a bill that lists each battery); units without a
  * serial stay on one row. Returns [[qty, free, serials], …].
@@ -268,7 +314,8 @@ function purchase_qty_by_item(int $id): array
  * Change a saved purchase: bill no., date, lines (qty, free, rate before GST, GST %), other charges and the amount paid
  * with the bill. Supplier stays. Stock moves only by the difference per product. MUST run inside a transaction.
  * $p keys as create_purchase(); each line needs item_id. Serials: 'serials' on a line; a line without that key (apps before
- * 1.57) keeps the ones the product has on this bill. Batch and expiry stay with the product.
+ * 1.57) keeps the ones the product has on this bill. Batch and expiry stay with the product unless the line has 'batch' /
+ * 'expiry' (website). paid_amount = paid with the bill itself; payments made against the bill later are kept on top of it.
  */
 function update_purchase(int $id, array $p, int $userId): void
 {
@@ -280,6 +327,7 @@ function update_purchase(int $id, array $p, int $userId): void
 
     $billNo = trim((string) ($p['bill_no'] ?? ''));
     $label = 'Purchase ' . ($billNo !== '' ? $billNo : '#' . $id) . ' edited';
+    $oldPaid = purchase_paid_parts($old);
     $before = purchase_qty_by_item($id);
     $oldRates = [];
     foreach (all("SELECT item_id, rate FROM purchase_items WHERE purchase_id = ?", [$id]) as $r) $oldRates[(int) $r['item_id']] = (float) $r['rate'];
@@ -304,6 +352,7 @@ function update_purchase(int $id, array $p, int $userId): void
         $want[$iid] = array_merge($want[$iid] ?? [], $sn);
         if (serials_ready() && (isset($l['has_serial']) || $sn)) q("UPDATE items SET has_serial = ? WHERE id = ?", [isset($l['has_serial']) ? (int) (bool) $l['has_serial'] : 1, $iid]);
         $b = isset($batch[$iid]) ? (count($batch[$iid]) > 1 ? array_shift($batch[$iid]) : $batch[$iid][0]) : [null, null];
+        if (array_key_exists('batch', $l)) $b = [trim((string) $l['batch']) ?: null, preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($l['expiry'] ?? '')) && strtotime($l['expiry']) ? $l['expiry'] : null];
         foreach (purchase_unit_rows((float) $l['qty'], $free, $sn) as [$rq, $rf, $rsn]) {
             insert('purchase_items', ($rsn ? ['serials' => serials_text($rsn)] : []) + ['purchase_id' => $id, 'item_id' => $iid, 'part_number' => $item['part_number'],
                 'description' => $item['name'], 'qty' => $rq, 'free_qty' => $rf, 'rate' => $l['rate'], 'gst_rate' => $l['gst'], 'amount' => round($rq * $l['rate'], 2),
@@ -332,10 +381,11 @@ function update_purchase(int $id, array $p, int $userId): void
     purchase_sync_serials($id, $want, $had);
 
     $t = purchase_totals($p['lines'], (float) ($p['other_charges'] ?? $old['other_charges']));
-    $paid = max(0, min((float) ($p['paid_amount'] ?? $old['paid_amount']), $t['total']));
+    $paid = max(0, min((float) ($p['paid_amount'] ?? $oldPaid['amount']), $t['total']));
     $billDate = ($p['bill_date'] ?? '') ?: $old['bill_date'];
     update('purchases', ['bill_no' => $billNo !== '' ? $billNo : null, 'bill_date' => $billDate, 'subtotal' => $t['subtotal'], 'gst_amount' => $t['gst'],
-        'other_charges' => $t['other'], 'total' => $t['total'], 'paid_amount' => $paid], 'id = :id', ['id' => $id]);
+        'other_charges' => $t['other'], 'total' => $t['total'], 'paid_amount' => round($paid + $oldPaid['later'], 2)]
+        + (array_key_exists('notes', $p) ? ['notes' => trim((string) $p['notes']) ?: null] : []), 'id = :id', ['id' => $id]);
 
     // the payment made with the bill follows the new amount (later payments to the supplier stay as they are)
     $pay = one("SELECT id FROM supplier_payments WHERE purchase_id = ? AND note = 'Paid with purchase entry' ORDER BY id LIMIT 1", [$id]);

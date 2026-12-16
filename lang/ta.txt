@@ -2669,5 +2669,11 @@ Margin {x1}%	லாப விகிதம் {x1}%
 {name}: serial number {x1} is already {x2}, so it stays on this bill.	{name}: சீரியல் எண் {x1} ஏற்கெனவே விற்கப்பட்டது அல்லது திருப்பி அனுப்பப்பட்டது, அதனால் இந்த பில்லிலேயே இருக்கும்.
 Serial number {x1} is already on another purchase.	சீரியல் எண் {x1} ஏற்கெனவே வேறொரு கொள்முதலில் உள்ளது.
 Close request	கோரிக்கையை மூடு
-{name}: serial number {x1} is already {x2}, so the bill can't be deleted. To correct it, open the bill in the app and tap Edit.	{name}: சீரியல் எண் {x1} ஏற்கெனவே விற்கப்பட்டது அல்லது திருப்பி அனுப்பப்பட்டது, அதனால் பில்லை நீக்க முடியாது. திருத்த, செயலியில் பில்லைத் திறந்து Edit தொடுங்கள்.
-Some goods from this bill are already sold or used ({x1}), so it can't be deleted. To correct it, open the bill in the app and tap Edit.	இந்த பில்லின் சில பொருட்கள் ஏற்கெனவே விற்கப்பட்டன அல்லது பயன்படுத்தப்பட்டன ({x1}), அதனால் நீக்க முடியாது. திருத்த, செயலியில் பில்லைத் திறந்து Edit தொடுங்கள்.
+{name}: serial number {x1} is already {x2}, so the bill can't be deleted. To correct it, open the bill and press Edit.	{name}: சீரியல் எண் {x1} ஏற்கெனவே விற்கப்பட்டது அல்லது திருப்பி அனுப்பப்பட்டது, அதனால் பில்லை நீக்க முடியாது. திருத்த, பில்லைத் திறந்து Edit அழுத்துங்கள்.
+Some goods from this bill are already sold or used ({x1}), so it can't be deleted. To correct it, open the bill and press Edit.	இந்த பில்லின் சில பொருட்கள் ஏற்கெனவே விற்கப்பட்டன அல்லது பயன்படுத்தப்பட்டன ({x1}), அதனால் நீக்க முடியாது. திருத்த, பில்லைத் திறந்து Edit அழுத்துங்கள்.
+Edit Purchase	கொள்முதலைத் திருத்து
+Paid with this bill ₹	இந்த பில்லுடன் செலுத்தியது ₹
+Paid later	பின்னர் செலுத்தியது
+(stays)	(அப்படியே இருக்கும்)
+Purchase updated. Stock adjusted.	கொள்முதல் திருத்தப்பட்டது. இருப்பு சரிசெய்யப்பட்டது.
+This purchase was changed somewhere else meanwhile (maybe in the app). Open it again and repeat your change.	இந்தக் கொள்முதல் இதற்கிடையில் வேறு இடத்தில் (செயலியில் இருக்கலாம்) மாற்றப்பட்டது. மீண்டும் திறந்து உங்கள் மாற்றத்தைச் செய்யுங்கள்.

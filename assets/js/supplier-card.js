@@ -4,7 +4,7 @@
  * supplier without leaving the purchase, with a GST search that fills the details from the GSTIN.
  * Server side: admin/api/supplier_card.php (details, save) and admin/api/gstin.php (GST records).
  *
- *   SupplierCard({select, host, api, gstApi, token, states, billNo?, addBtn?, canCreate, canEdit, skip?: v => bool})
+ *   SupplierCard({select, host, api, gstApi, token, states, billNo?, addBtn?, canCreate, canEdit, skip?: v => bool, self?: id of the purchase being edited})
  */
 (function () {
   const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -86,6 +86,7 @@
     let billMsg = null;
     function showSameBill(list) {
       if (!o.billNo) return;
+      if (o.self) list = list.filter(b => b.id !== o.self);   // editing a saved bill: it is not a repeat of itself
       if (!billMsg) { billMsg = document.createElement('div'); billMsg.className = 'small mt-1'; o.billNo.insertAdjacentElement('afterend', billMsg); }
       billMsg.innerHTML = list.length ? '<span class="text-danger"><i class="bi bi-exclamation-triangle"></i> Already entered for this supplier: '
         + list.map(b => `<a href="${esc(b.url)}" target="_blank">${esc(b.bill_no)}</a> on ${esc(b.date)} (${inr(b.total)})`).join(', ') + '</span>' : '';

@@ -140,7 +140,7 @@ test('deleting a purchase with serial numbers: unsold ones go with it, a sold on
     eq(scalar("SELECT COUNT(*) FROM purchases WHERE id = ?", [$a]), 0); eq((float) scalar("SELECT stock_qty FROM items WHERE id = ?", [$it]), 0.0);
     eq(array_column(all("SELECT serial FROM item_serials WHERE item_id = ?", [$it]), 'serial'), ['KEEP1']);
     $b = $buy("HH2\nHH3"); serials_sold($it, ['HH2'], insert('invoices', ['invoice_no' => 'T/DEL', 'invoice_date' => today(), 'customer_name' => 'RAVI', 'total' => 1]), today());
-    $p = delreq_plan('purchase', $b); eq($p['do'], 'none'); ok(str_contains($p['why'], 'HH2 is already sold') && str_contains($p['why'], 'tap Edit'), $p['why']);
+    $p = delreq_plan('purchase', $b); eq($p['do'], 'none'); ok(str_contains($p['why'], 'HH2 is already sold') && str_contains($p['why'], 'press Edit'), $p['why']);
     try { $tx(fn() => delete_purchase($b)); throw new Exception('deleted with a sold unit'); } catch (RuntimeException $e) { }
     eq((int) scalar("SELECT COUNT(*) FROM item_serials WHERE purchase_id = ?", [$b]), 2);
     $c = $buy(''); q("UPDATE items SET stock_qty = 1 WHERE id = ?", [$it]);

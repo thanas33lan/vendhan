@@ -258,6 +258,36 @@ test('profit: a cash bill (no GST) counts the cost with GST, a GST bill before G
     }
     foreach (['admin/reports/index.php', 'admin/reports/sales.php'] as $u) { [$st, $h] = web("$u?range=today"); eq($st, 200); has_ok(str_contains($h, '215.00') && str_contains($h, '182.20'), $u); }
 });
+test('website: edit a saved purchase — exact total, serial numbers, later payment kept, errors keep what was typed', function () use ($good, $sup) {
+    $i = insert('items', ['name' => 'EDIT BATTERY', 'part_number' => 'EB1', 'gst_rate' => 18, 'has_serial' => 1]); $j = insert('items', ['name' => 'EDIT PAD', 'part_number' => 'EP1', 'gst_rate' => 18]);
+    $id = $good(app('purchase_save', ['supplier_id' => $sup, 'bill_no' => 'WE-1', 'mode' => 'Bank', 'paid' => 100, 'lines' => [['item_id' => $i, 'qty' => 3, 'rate' => 611.0169, 'gst' => 18, 'serials' => "W1\nW2\nW3"], ['item_id' => $j, 'qty' => 2, 'rate' => 50, 'gst' => 18]]]))['id'];
+    insert('supplier_payments', ['supplier_id' => $sup, 'purchase_id' => $id, 'amount' => 70, 'mode' => 'UPI', 'paid_on' => today()]); q("UPDATE purchases SET paid_amount = 170 WHERE id = ?", [$id]);
+    $P = fn() => one("SELECT * FROM purchases WHERE id = ?", [$id]); $was = $P(); $bal = supplier_balance($sup);
+    has_ok(str_contains(web("admin/purchases/view.php?id=$id")[1], "purchases/edit?id=$id") || str_contains(web("admin/purchases/view.php?id=$id")[1], "purchases/edit.php?id=$id"), 'Edit button');
+    $form = function () use ($id) {   // what the page would post back untouched
+        [$c, $h] = web("admin/purchases/edit.php?id=$id"); eq($c, 200); has_ok(!preg_match('/Fatal error|Warning<|Uncaught/', $h) && str_contains($h, 'Edit Purchase'), 'page');
+        has_ok((bool) preg_match('~<script>.*?^(\[\{.*\}\])\.forEach\(addRow\);$~ms', $h, $m), 'rows'); $L = json_decode($m[1], true); preg_match('/name="stamp" value="(\w+)"/', $h, $s);
+        preg_match('/name="paid_amount" value="([^"]*)"/', $h, $pa); has_ok(str_contains($h, '<option selected>Bank</option>'), 'mode kept');
+        $f = ['stamp' => $s[1], 'bill_no' => 'WE-1', 'bill_date' => today(), 'other_charges' => '0', 'paid_amount' => $pa[1], 'pay_mode' => 'Bank', 'notes' => 'checked'];
+        foreach ($L as $k => $l) foreach (['item_id' => 'iid', 'pn' => 'pn', 'name' => 'nm', 'qty' => 'qty', 'free' => 'free', 'rate' => 'rate', 'gst' => 'gst', 'serials' => 'sn', 'batch' => 'batch', 'expiry' => 'expiry'] as $a => $b) $f["{$a}[$k]"] = (string) $l[$b];
+        return [$f, $L];
+    };
+    [$f, $L] = $form(); eq([count($L), $L[0]['qty'], $L[0]['sn']], [2, 3, "W1\nW2\nW3"], 'one line per product');
+    web("admin/purchases/edit.php?id=$id", $f); $n = $P();
+    eq([$n['total'], $n['paid_amount'], $n['notes'], supplier_balance($sup)], [$was['total'], 170, 'checked', $bal], 'saved untouched: nothing moves');
+    [$f2] = $form(); $f3 = $f2; $f3['qty[1]'] = '5'; $f3['serials[0]'] = "W1\nW2\nX3"; $f3 += ['pn[2]' => 'BRANDNEW1', 'name[2]' => 'BRAND NEW', 'qty[2]' => '1', 'rate[2]' => '10', 'gst[2]' => '18', 'serials[2]' => ''];
+    web("admin/purchases/edit.php?id=$id", $f3); $n = $P();
+    eq(round($n['total'] - $was['total'], 2), 188.8, 'total'); eq([(float) scalar("SELECT stock_qty FROM items WHERE id = ?", [$j]), (float) scalar("SELECT stock_qty FROM items WHERE name = 'BRAND NEW'")], [5, 1], 'stock');
+    eq(array_column(all("SELECT serial FROM item_serials WHERE purchase_id = ? ORDER BY serial", [$id]), 'serial'), ['W1', 'W2', 'X3'], 'serials'); eq($n['paid_amount'], 170, 'later payment kept');
+    [, $h] = web("admin/purchases/edit.php?id=$id", $f2); has_ok(str_contains($h, 'changed somewhere else') && $P()['total'] == $n['total'], 'old page refused');
+    q("UPDATE items SET stock_qty = 1 WHERE id = ?", [$j]); [$f4] = $form(); $f4['qty[1]'] = '2'; $f4['bill_no'] = 'TYPED-9';
+    [, $h] = web("admin/purchases/edit.php?id=$id", $f4); has_ok(str_contains($h, 'left in stock') && str_contains($h, 'TYPED-9') && str_contains($h, 'W1\\nW2\\nX3'), 'error keeps what was typed'); eq($P()['bill_no'], 'WE-1');
+    $x = app('purchase', ['id' => $id])['purchase']; $good(app('purchase_update', ['id' => $id, 'bill_no' => 'WE-1', 'paid' => $x['paid_now'], 'mode' => 'Bank', 'lines' => array_map(fn($l) => ['item_id' => $l['item_id'], 'qty' => $l['qty'], 'rate' => $l['rate'], 'gst' => $l['gst'], 'serials' => $l['serials']], app('purchase', ['id' => $id])['lines'])]));
+    eq([$P()['paid_amount'], $P()['total']], [170, $n['total']], 'the app keeps the later payment too');
+    insert('purchase_returns', ['return_no' => 'PR-T1', 'supplier_id' => $sup, 'purchase_id' => $id, 'return_date' => today()]);
+    [, $h, $u] = web("admin/purchases/edit.php?id=$id"); has_ok(str_contains($u, 'purchases/view') && str_contains($h, 'returned to the supplier') && !str_contains($h, 'bi-pencil"></i> Edit</a>'), 'locked');
+    has_ok(str_contains(web('admin/purchases/edit.php')[1], 'New Purchase Entry'), 'new purchase as before');
+});
 test('delete request for a purchase: refused at once when it can\'t be deleted; else the website shows Delete for good', function () use ($good, $sup) {
     $i = insert('items', ['name' => 'WRONG HORN', 'part_number' => 'WH1', 'gst_rate' => 18]);
     $id = $good(app('purchase_save', ['supplier_id' => $sup, 'lines' => [['item_id' => $i, 'qty' => 2, 'rate' => 100, 'gst' => 18, 'serials' => 'WH-1']]]))['id'];

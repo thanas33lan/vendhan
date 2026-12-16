@@ -11,6 +11,7 @@ $rows = all("SELECT p.*, s.name sup FROM purchases p JOIN suppliers s ON s.id = 
              WHERE p.bill_date BETWEEN ? AND ? AND " . party_purchase_sql('p.') . " ORDER BY $order", [$R['sql_from'], $R['sql_to']]);
 $tot = array_sum(array_column($rows, 'total'));
 $due = array_sum(array_map(fn($r) => $r['total'] - $r['paid_amount'], $rows));
+$canEdit = can('purchases.create') && can('purchases.edit');
 $DELREQ_IDS = delreq_pending_ids('purchase');   // records the app asked to delete (V045)
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -28,7 +29,7 @@ $DELREQ_IDS = delreq_pending_ids('purchase');   // records the app asked to dele
 </form></div></div>
 <div class="card"><div class="table-responsive">
   <table class="table table-sm table-hover mb-0">
-    <thead><tr><th>Bill</th><th>Date</th><th>Supplier</th><th class="num">Subtotal</th><th class="num">GST</th><th class="num">Total</th><th class="num">Due</th></tr></thead>
+    <thead><tr><th>Bill</th><th>Date</th><th>Supplier</th><th class="num">Subtotal</th><th class="num">GST</th><th class="num">Total</th><th class="num">Due</th><?php if ($canEdit): ?><th class="no-sort"></th><?php endif; ?></tr></thead>
     <tbody>
     <?php foreach ($rows as $r): ?>
       <tr>
@@ -39,9 +40,10 @@ $DELREQ_IDS = delreq_pending_ids('purchase');   // records the app asked to dele
         <td class="num"><?= money($r['gst_amount']) ?></td>
         <td class="num"><?= money($r['total']) ?></td>
         <td class="num <?= $r['total'] - $r['paid_amount'] > 0.5 ? 'text-danger' : '' ?>"><?= money($r['total'] - $r['paid_amount']) ?></td>
+        <?php if ($canEdit): ?><td class="text-end"><a class="btn btn-sm btn-light" href="<?= url('admin/purchases/edit.php?id=' . $r['id']) ?>" title="Edit" aria-label="Edit"><i class="bi bi-pencil"></i></a></td><?php endif; ?>
       </tr>
     <?php endforeach; ?>
-    <?php if (!$rows): ?><tr><td colspan="7" class="text-center text-muted py-4">No purchases in range</td></tr><?php endif; ?>
+    <?php if (!$rows): ?><tr><td colspan="<?= $canEdit ? 8 : 7 ?>" class="text-center text-muted py-4">No purchases in range</td></tr><?php endif; ?>
     </tbody>
   </table>
 </div></div>
