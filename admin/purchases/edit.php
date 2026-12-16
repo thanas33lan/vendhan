@@ -15,6 +15,7 @@ if ((int) get('id')) {
     party_guard_purchase($EDIT);
     if ($why = purchase_locked_reason((int) $EDIT['id'])) { flash(e($why), 'warning'); redirect('admin/purchases/view.php?id=' . $EDIT['id']); }
     $paidParts = purchase_paid_parts($EDIT);
+    $discount = purchase_discount($EDIT);   // bills from the old software: in the total only
 }
 
 $suppliers = all("SELECT id, name, gstin FROM suppliers WHERE active = 1 AND " . party_sql('supplier', 'id') . " ORDER BY " . supplier_last_activity_sql() . " DESC, name");   // recently active first
@@ -70,7 +71,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             unset($l);
             update_purchase((int) $EDIT['id'], ['bill_no' => mb_substr(trim((string) post('bill_no')), 0, 50), 'bill_date' => $billDate ?: $EDIT['bill_date'],
-                'other_charges' => num(post('other_charges')), 'paid_amount' => num(post('paid_amount')), 'pay_mode' => post('pay_mode'), 'notes' => post('notes'), 'lines' => $lines], (int) $U['id']);
+                'other_charges' => num(post('other_charges')), 'paid_amount' => num(post('paid_amount')), 'pay_mode' => post('pay_mode'), 'notes' => post('notes'), 'lines' => $lines]
+                + ($discount > 0 ? ['discount' => num(post('discount', $discount))] : []), (int) $U['id']);
             $pdo->commit();
             flash('Purchase updated. Stock adjusted.');
             redirect('admin/purchases/view.php?id=' . $EDIT['id']);
@@ -169,6 +171,7 @@ if ($mode !== '' && !in_array($mode, $modes, true)) $modes[] = $mode;
       <table class="table table-sm">
         <tr><td>Before GST</td><td class="num" id="t_sub">0.00</td></tr>
         <tr><td>GST</td><td class="num" id="t_gst">0.00</td></tr>
+        <?php if ($EDIT && $discount > 0): ?><tr><td>Discount on this bill ₹ <small class="text-muted">(with GST)</small></td><td class="num"><input class="form-control form-control-sm num" name="discount" value="<?= e($val('discount', $discount)) ?>" oninput="calc()"></td></tr><?php endif; ?>
         <tr><td>Other Charges ₹</td><td class="num"><input class="form-control form-control-sm num" name="other_charges" value="<?= e($val('other_charges', $EDIT ? (float) $EDIT['other_charges'] : '0')) ?>" oninput="calc()"></td></tr>
         <tr class="fw-bold"><td>Total</td><td class="num" id="t_total">0.00</td></tr>
         <tr><td><?= $EDIT ? 'Paid with this bill ₹' : 'Paid Now ₹' ?></td><td class="num"><input class="form-control form-control-sm num" name="paid_amount" value="<?= e($val('paid_amount', $EDIT ? $paidParts['amount'] : '0')) ?>"></td></tr>
@@ -250,9 +253,10 @@ function calc() {
     sub += amt; gst += amt * g / 100;
   });
   const other = parseFloat(document.querySelector('[name=other_charges]').value) || 0;
+  const less = Math.max(0, parseFloat(document.querySelector('[name=discount]')?.value) || 0);
   document.getElementById('t_sub').textContent = money(sub);
   document.getElementById('t_gst').textContent = money(gst);
-  document.getElementById('t_total').textContent = money(sub + gst + other);
+  document.getElementById('t_total').textContent = money(sub + gst + other - less);
 }
 <?php if ($initLines): ?>
 <?= json_encode($initLines, JSON_HEX_TAG | JSON_UNESCAPED_UNICODE) ?>.forEach(addRow);

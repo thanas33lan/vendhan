@@ -2677,3 +2677,5 @@ Paid later	பின்னர் செலுத்தியது
 (stays)	(அப்படியே இருக்கும்)
 Purchase updated. Stock adjusted.	கொள்முதல் திருத்தப்பட்டது. இருப்பு சரிசெய்யப்பட்டது.
 This purchase was changed somewhere else meanwhile (maybe in the app). Open it again and repeat your change.	இந்தக் கொள்முதல் இதற்கிடையில் வேறு இடத்தில் (செயலியில் இருக்கலாம்) மாற்றப்பட்டது. மீண்டும் திறந்து உங்கள் மாற்றத்தைச் செய்யுங்கள்.
+Discount on this bill ₹	இந்த பில்லின் தள்ளுபடி ₹
+(with GST)	(GST உடன்)

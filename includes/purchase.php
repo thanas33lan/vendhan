@@ -6,14 +6,19 @@
 require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/serials.php';
 
-/** Totals the way the purchase screen computes them: GST is added on top of qty × rate. */
-function purchase_totals(array $lines, float $other): array
+/** Totals the way the purchase screen computes them: GST is added on top of qty × rate; a discount on the whole bill (with GST) comes off both. */
+function purchase_totals(array $lines, float $other, float $discount = 0): array
 {
     $subtotal = $gst = 0.0;
     foreach ($lines as $l) {
         $amt = (float) $l['qty'] * (float) $l['rate'];
         $subtotal += $amt;
         $gst += $amt * (float) $l['gst'] / 100;
+    }
+    if ($discount > 0 && $subtotal + $gst > 0) {
+        $total = round($subtotal + $gst + $other - $discount, 2);
+        $net = round($subtotal * (1 - $discount / ($subtotal + $gst)), 2);
+        return ['subtotal' => $net, 'gst' => round($total - round($other, 2) - $net, 2), 'other' => round($other, 2), 'total' => $total];
     }
     return [
         'subtotal' => round($subtotal, 2),
@@ -42,7 +47,20 @@ function purchase_exact_rates(array $p, array $lines): array
         $d = abs($t['total'] - (float) $p['total']);
         if ($d < $off - 0.001) { $best = $rates; $off = $d; }
     }
-    return $best;
+    return $off > 1 ? $kept : $best;   // further off: not paise, but a discount on the bill (purchase_discount)
+}
+
+/**
+ * Discount on the whole bill, with GST: bills brought in from the old software have it in their total only, not in the lines.
+ * Worked out from the saved bill, so it needs no column; up to ₹1 is rounding, not a discount.
+ */
+function purchase_discount(array $p): float
+{
+    $rows = all("SELECT * FROM purchase_items WHERE purchase_id = ? ORDER BY id", [$p['id']]);
+    if (!$rows) return 0.0;
+    $t = purchase_totals(array_map(fn($l, $r) => ['qty' => $l['qty'], 'rate' => $r, 'gst' => $l['gst_rate']], $rows, purchase_exact_rates($p, $rows)), (float) $p['other_charges']);
+    $d = round($t['total'] - (float) $p['total'], 2);
+    return $d > 1 ? $d : 0.0;
 }
 
 /**
@@ -328,6 +346,9 @@ function update_purchase(int $id, array $p, int $userId): void
     $billNo = trim((string) ($p['bill_no'] ?? ''));
     $label = 'Purchase ' . ($billNo !== '' ? $billNo : '#' . $id) . ' edited';
     $oldPaid = purchase_paid_parts($old);
+    $oldDiscount = purchase_discount($old);
+    $oldTotals = purchase_totals(purchase_edit_lines($old), (float) $old['other_charges'], $oldDiscount);
+    $discount = max(0, round((float) ($p['discount'] ?? $oldDiscount), 2));   // not sent (the app): stays as it is
     $before = purchase_qty_by_item($id);
     $oldRates = [];
     foreach (all("SELECT item_id, rate FROM purchase_items WHERE purchase_id = ?", [$id]) as $r) $oldRates[(int) $r['item_id']] = (float) $r['rate'];
@@ -380,7 +401,10 @@ function update_purchase(int $id, array $p, int $userId): void
 
     purchase_sync_serials($id, $want, $had);
 
-    $t = purchase_totals($p['lines'], (float) ($p['other_charges'] ?? $old['other_charges']));
+    $t = purchase_totals($p['lines'], (float) ($p['other_charges'] ?? $old['other_charges']), $discount);
+    if ($discount > 0 && $t['total'] < 0) throw new RuntimeException('The discount on this bill (₹' . money($discount) . ') is more than the bill itself.');
+    // amounts untouched: before GST / GST stay as the old software had them (it took the discount off per line, GST rates differ)
+    if ($discount > 0 && $t == $oldTotals) $t = ['subtotal' => (float) $old['subtotal'], 'gst' => (float) $old['gst_amount']] + $t;
     $paid = max(0, min((float) ($p['paid_amount'] ?? $oldPaid['amount']), $t['total']));
     $billDate = ($p['bill_date'] ?? '') ?: $old['bill_date'];
     update('purchases', ['bill_no' => $billNo !== '' ? $billNo : null, 'bill_date' => $billDate, 'subtotal' => $t['subtotal'], 'gst_amount' => $t['gst'],

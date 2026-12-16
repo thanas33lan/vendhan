@@ -284,6 +284,23 @@ test('website: edit a saved purchase — exact total, serial numbers, later paym
     [, $h] = web("admin/purchases/edit.php?id=$id", $f4); has_ok(str_contains($h, 'left in stock') && str_contains($h, 'TYPED-9') && str_contains($h, 'W1\\nW2\\nX3'), 'error keeps what was typed'); eq($P()['bill_no'], 'WE-1');
     $x = app('purchase', ['id' => $id])['purchase']; $good(app('purchase_update', ['id' => $id, 'bill_no' => 'WE-1', 'paid' => $x['paid_now'], 'mode' => 'Bank', 'lines' => array_map(fn($l) => ['item_id' => $l['item_id'], 'qty' => $l['qty'], 'rate' => $l['rate'], 'gst' => $l['gst'], 'serials' => $l['serials']], app('purchase', ['id' => $id])['lines'])]));
     eq([$P()['paid_amount'], $P()['total']], [170, $n['total']], 'the app keeps the later payment too');
+    // a bill from the old software: its discount is in the total only (lines 1000 with GST, bill 930)
+    $o = insert('purchases', ['supplier_id' => $sup, 'bill_no' => 'OLD-1', 'bill_date' => today(), 'subtotal' => 788.14, 'gst_amount' => 141.86, 'total' => 930, 'paid_amount' => 930]);
+    insert('purchase_items', ['purchase_id' => $o, 'item_id' => $j, 'part_number' => 'EP1', 'description' => 'EDIT PAD', 'qty' => 1, 'rate' => 847.46, 'gst_rate' => 18, 'amount' => 847.46]);
+    $O = fn() => array_map('floatval', array_values(one("SELECT subtotal, gst_amount, total, paid_amount FROM purchases WHERE id = ?", [$o]))); $oBal = supplier_balance($sup);
+    $of = function (array $x = []) use ($o, $j) {
+        [, $h] = web("admin/purchases/edit.php?id=$o"); has_ok((bool) preg_match('/name="discount" value="([^"]*)"/', $h, $d), 'discount shown'); preg_match('/name="stamp" value="(\w+)"/', $h, $s);
+        web("admin/purchases/edit.php?id=$o", $x + ['stamp' => $s[1], 'bill_no' => 'OLD-1', 'bill_date' => today(), 'other_charges' => '0', 'discount' => $d[1], 'paid_amount' => '0', 'pay_mode' => 'Cash', 'notes' => '', 'item_id[0]' => (string) $j,
+            'pn[0]' => 'EP1', 'name[0]' => 'EDIT PAD', 'qty[0]' => '1', 'free[0]' => '0', 'rate[0]' => '847.46', 'gst[0]' => '18', 'serials[0]' => '']);
+        return (float) $d[1];
+    };
+    $oa = fn(float $q) => $good(app('purchase_update', ['id' => $o, 'bill_no' => 'OLD-1', 'paid' => 0, 'mode' => 'Cash', 'lines' => [['item_id' => $j, 'qty' => $q, 'rate' => 847.46, 'gst' => 18]]]));
+    eq($of(), 70, 'discount'); eq($O(), [788.14, 141.86, 930, 930], 'old bill saved untouched on the website'); eq(supplier_balance($sup), $oBal, 'balance');
+    $oa(1); eq($O(), [788.14, 141.86, 930, 930], 'old bill saved untouched in the app');
+    q("UPDATE purchases SET subtotal = 780.14, gst_amount = 149.86 WHERE id = ?", [$o]); $of(); eq($O(), [780.14, 149.86, 930, 930], 'before GST / GST as the old software had them');
+    $oa(2); eq($O()[2], 1930.01, 'one more unit: the discount stays'); $of(['discount' => '30']); eq($O()[2], 970, 'discount changed'); $of(['discount' => '5000']); eq($O()[2], 970, 'too much discount refused');
+    $of(['discount' => '0']); eq($O()[2], 1000, 'discount taken off');
+    has_ok(!str_contains(web("admin/purchases/edit.php?id=$id")[1], 'name="discount"'), 'no discount line on other bills');
     insert('purchase_returns', ['return_no' => 'PR-T1', 'supplier_id' => $sup, 'purchase_id' => $id, 'return_date' => today()]);
     [, $h, $u] = web("admin/purchases/edit.php?id=$id"); has_ok(str_contains($u, 'purchases/view') && str_contains($h, 'returned to the supplier') && !str_contains($h, 'bi-pencil"></i> Edit</a>'), 'locked');
     has_ok(str_contains(web('admin/purchases/edit.php')[1], 'New Purchase Entry'), 'new purchase as before');
