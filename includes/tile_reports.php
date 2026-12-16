@@ -73,7 +73,7 @@ function tile_report(string $kind, string $from, string $to, int $max = 500): ar
     $pur = party_purchase_sql('p.');
     $exp = party_scoped() ? 'e.created_by = ' . (int) (current_user()['id'] ?? 0) : '1=1';
     $D = 'BETWEEN ? AND ?'; $P = [$from, $to];
-    $profit = 'ii.taxable_amount - ii.qty * COALESCE(it.purchase_price, 0)';
+    $profit = 'ii.taxable_amount - ii.qty * ' . unit_cost_sql();
     $lines = "invoice_items ii JOIN invoices i ON i.id = ii.invoice_id LEFT JOIN items it ON it.id = ii.item_id WHERE $bill AND i.invoice_date $D";
     $mode = fn($c) => "CASE WHEN $c IS NULL OR $c IN ('', 'Credit') THEN 'Cash' WHEN $c = 'Bank Transfer' THEN 'Bank' ELSE $c END";
     $moneyIn = "SELECT i.invoice_date d, i.paid_amount v, " . $mode('i.payment_mode') . " m, i.customer_name who, i.invoice_no ref, i.id bill, i.customer_id cust, i.created_at at
@@ -154,7 +154,7 @@ function tile_report(string $kind, string $from, string $to, int $max = 500): ar
             $R['rows'][] = ['name' => $r['name'], 'q' => $q3($r['q']), 'net' => $n2($r['net']), 'pct' => $r['net'] > 0 ? round($r['v'] / $r['net'] * 100, 1) : 0.0, 'v' => $n2($r['v']), 'go' => $r['id'] ? ['item', (int) $r['id']] : null];
         $R['split_title'] = 'Most profit from';
         $R['split'] = array_map(fn($r) => ['name' => $r['name'], 'v' => $r['v']], array_slice(array_filter($R['rows'], fn($r) => $r['v'] > 0), 0, 6));
-        $R['note'] = 'Sales without GST, less today\'s purchase price of each product. Sales returns and expenses are not taken off.';
+        $R['note'] = 'Sales without GST, less today\'s purchase price of each product (with GST for cash bills). Sales returns and expenses are not taken off.';
         break;
     case 'gst':
         $s = one("SELECT COUNT(*) n, COALESCE(SUM(i.taxable_value), 0) tv, COALESCE(SUM(i.cgst), 0) c, COALESCE(SUM(i.sgst), 0) s, COALESCE(SUM(i.igst), 0) ig FROM invoices i WHERE $bill AND i.invoice_type = 'gst' AND i.invoice_date $D", $P);

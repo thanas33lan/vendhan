@@ -195,7 +195,7 @@ function purchase_used_items(int $id): array
     $used = [];
     foreach (all("SELECT pi.item_id, i.name, i.stock_qty, SUM(pi.qty + pi.free_qty) q FROM purchase_items pi JOIN items i ON i.id = pi.item_id
                   WHERE pi.purchase_id = ? GROUP BY pi.item_id, i.name, i.stock_qty", [$id]) as $r) {
-        if ((float) $r['stock_qty'] + 0.0005 < (float) $r['q']) $used[] = $r['name'];
+        if ((float) $r['stock_qty'] + 0.0005 < (float) $r['q']) $used[] = $r['name'] . ': ' . qty_fmt($r['q']) . ' on this bill, ' . qty_fmt($r['stock_qty']) . ' left';
     }
     return $used;
 }
@@ -248,10 +248,11 @@ function purchase_sync_serials(int $id, array $want, array $had): void
 function purchase_delete_blocked(int $id): ?string
 {
     if ($why = purchase_locked_reason($id)) return $why;
-    if (serials_ready() && scalar("SELECT 1 FROM item_serials WHERE purchase_id = ? LIMIT 1", [$id])) return 'This bill has serial numbers, so it can\'t be deleted. Edit it instead.';
+    if (serials_ready() && ($gone = one("SELECT s.serial, s.status, i.name FROM item_serials s JOIN items i ON i.id = s.item_id WHERE s.purchase_id = ? AND s.status <> 'in_stock' LIMIT 1", [$id])))
+        return $gone['name'] . ': serial number ' . $gone['serial'] . ' is already ' . ($gone['status'] === 'sold' ? 'sold' : 'returned') . ', so the bill can\'t be deleted. Edit it instead.';
     $used = purchase_used_items($id);
     if (!$used) return null;
-    return 'Some goods from this bill are already sold or used (' . implode(', ', array_slice($used, 0, 3)) . (count($used) > 3 ? ' …' : '')
+    return 'Some goods from this bill are already sold or used (' . implode('; ', array_slice($used, 0, 3)) . (count($used) > 3 ? ' …' : '')
          . '), so it can\'t be deleted. Edit it instead.';
 }
 
@@ -358,6 +359,7 @@ function delete_purchase(int $id): string
     foreach (purchase_qty_by_item($id) as $iid => $q) {
         if (abs($q) > 0.0005) move_stock($iid, -$q, 'adjustment', 'purchase', $id, $label . ' deleted');
     }
+    if (serials_ready()) q("DELETE FROM item_serials WHERE purchase_id = ? AND status = 'in_stock'", [$id]);   // these units leave the shop with the bill; sold ones stopped it above
     q("DELETE FROM purchase_items WHERE purchase_id = ?", [$id]);
     q("DELETE FROM supplier_payments WHERE purchase_id = ? AND note = 'Paid with purchase entry'", [$id]);
     q("UPDATE supplier_payments SET purchase_id = NULL WHERE purchase_id = ?", [$id]);

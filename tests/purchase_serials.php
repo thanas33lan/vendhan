@@ -111,7 +111,7 @@ test('editing a purchase with serial numbers: kept, changed, added; stock and to
     $reg = fn() => implode(',', array_column(all("SELECT serial FROM item_serials WHERE purchase_id = ? ORDER BY serial", [$id]), 'serial'));
     $text = fn() => implode(',', array_column(all("SELECT serials FROM purchase_items WHERE purchase_id = ? ORDER BY id", [$id]), 'serials'));
     $stock = fn() => (float) scalar("SELECT stock_qty FROM items WHERE id = ?", [$it]);
-    eq(purchase_locked_reason($id), null); ok(str_contains((string) purchase_delete_blocked($id), 'serial numbers'));
+    eq(purchase_locked_reason($id), null); eq(purchase_delete_blocked($id), null, 'nothing sold: it may be deleted');
     $tx(fn() => $edit(3, null));                              // an older app sends no numbers: nothing is lost
     eq($reg(), 'AA1,AA2,AA3'); eq($text(), 'AA1,AA2,AA3'); eq($stock(), 3.0); eq((float) scalar("SELECT total FROM purchases WHERE id = ?", [$id]), $total);
     eq(scalar("SELECT GROUP_CONCAT(DISTINCT CONCAT(batch_no, '/', expiry_date)) FROM purchase_items WHERE purchase_id = ?", [$id]), 'B7/2028-01-31');
@@ -127,6 +127,24 @@ test('editing a purchase with serial numbers: kept, changed, added; stock and to
     $no('CC1 is already on another purchase', fn() => $edit(5, "AA1\nAA2\nBB3\nBB4\nCC1"));
     serials_add_to_item($it, ['DD1']);                        // typed on the product before: this bill takes it
     $tx(fn() => $edit(5, "AA1\nAA2\nBB3\nBB4\nDD1")); eq($reg(), 'AA1,AA2,BB3,BB4,DD1'); eq($stock(), 6.0);
+});
+
+test('deleting a purchase with serial numbers: unsold ones go with it, a sold one stops it and says which', function () use ($sup) {
+    require_once __DIR__ . '/../includes/delete_requests.php';
+    $it = insert('items', ['part_number' => 'DEL-1', 'name' => 'DELETE HORN', 'gst_rate' => 18, 'stock_qty' => 0]);
+    $tx = function (callable $fn) { db()->beginTransaction(); try { $r = $fn(); db()->commit(); return $r; } catch (Throwable $e) { db()->rollBack(); throw $e; } };
+    $buy = fn(string $sn) => $tx(fn() => create_purchase(['supplier_id' => $sup, 'bill_no' => '', 'bill_date' => today(), 'lines' => [['pn' => 'DEL-1', 'item_id' => $it, 'name' => 'DELETE HORN', 'qty' => 2, 'rate' => 100, 'gst' => 18, 'serials' => $sn]]], 1));
+    serials_add_to_item($it, ['KEEP1']);                      // typed on the product, on no purchase: stays
+    $a = $buy("HH1"); eq(delreq_plan('purchase', $a)['do'], 'delete');
+    delreq_review(delreq_create('purchase', $a, 1, 'Entered wrongly'), 'confirm', 1);
+    eq(scalar("SELECT COUNT(*) FROM purchases WHERE id = ?", [$a]), 0); eq((float) scalar("SELECT stock_qty FROM items WHERE id = ?", [$it]), 0.0);
+    eq(array_column(all("SELECT serial FROM item_serials WHERE item_id = ?", [$it]), 'serial'), ['KEEP1']);
+    $b = $buy("HH2\nHH3"); serials_sold($it, ['HH2'], insert('invoices', ['invoice_no' => 'T/DEL', 'invoice_date' => today(), 'customer_name' => 'RAVI', 'total' => 1]), today());
+    $p = delreq_plan('purchase', $b); eq($p['do'], 'none'); ok(str_contains($p['why'], 'HH2 is already sold') && str_contains($p['why'], 'tap Edit'), $p['why']);
+    try { $tx(fn() => delete_purchase($b)); throw new Exception('deleted with a sold unit'); } catch (RuntimeException $e) { }
+    eq((int) scalar("SELECT COUNT(*) FROM item_serials WHERE purchase_id = ?", [$b]), 2);
+    $c = $buy(''); q("UPDATE items SET stock_qty = 1 WHERE id = ?", [$it]);
+    ok(str_contains(delreq_plan('purchase', $c)['why'], 'DELETE HORN: 2 on this bill, 1 left'), delreq_plan('purchase', $c)['why']);
 });
 
 db()->exec('DROP DATABASE IF EXISTS vendhan_test_psn');

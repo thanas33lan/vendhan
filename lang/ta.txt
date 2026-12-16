@@ -2654,7 +2654,7 @@ Quantity sold	விற்ற அளவு
 Qty sold	விற்ற அளவு
 Most profit from	அதிக லாபம் தந்தவை
 Net profit	நிகர லாபம்
-Sales without GST, less today's purchase price of each product. Sales returns and expenses are not taken off.	GST இல்லாத விற்பனை, கழித்தல் ஒவ்வொரு பொருளின் இன்றைய கொள்முதல் விலை. திரும்ப வந்தவையும் செலவுகளும் கழிக்கப்படவில்லை.
+Sales without GST, less today's purchase price of each product (with GST for cash bills). Sales returns and expenses are not taken off.	GST இல்லாத விற்பனை, கழித்தல் ஒவ்வொரு பொருளின் இன்றைய கொள்முதல் விலை. திரும்ப வந்தவையும் செலவுகளும் கழிக்கப்படவில்லை.
 By GST rate	GST விகிதம் வாரியாக
 Quiet over 30 days	30 நாட்களுக்கு மேல் வாங்காதவர்கள்
 Top suppliers	முக்கிய சப்ளையர்கள்
@@ -2666,6 +2666,8 @@ Selling price	விற்பனை விலை
 The first {n} are shown. Excel and PDF have them all.	முதல் {n} மட்டும். எல்லாம் எக்செல், PDF-இல் உள்ளன.
 Opening the file…	கோப்பு திறக்கிறது…
 Margin {x1}%	லாப விகிதம் {x1}%
-This bill has serial numbers, so it can't be deleted. Edit it instead.	இந்த பில்லில் சீரியல் எண்கள் உள்ளன, அதனால் நீக்க முடியாது. பதிலாகத் திருத்தவும்.
 {name}: serial number {x1} is already {x2}, so it stays on this bill.	{name}: சீரியல் எண் {x1} ஏற்கெனவே விற்கப்பட்டது அல்லது திருப்பி அனுப்பப்பட்டது, அதனால் இந்த பில்லிலேயே இருக்கும்.
 Serial number {x1} is already on another purchase.	சீரியல் எண் {x1} ஏற்கெனவே வேறொரு கொள்முதலில் உள்ளது.
+Close request	கோரிக்கையை மூடு
+{name}: serial number {x1} is already {x2}, so the bill can't be deleted. To correct it, open the bill in the app and tap Edit.	{name}: சீரியல் எண் {x1} ஏற்கெனவே விற்கப்பட்டது அல்லது திருப்பி அனுப்பப்பட்டது, அதனால் பில்லை நீக்க முடியாது. திருத்த, செயலியில் பில்லைத் திறந்து Edit தொடுங்கள்.
+Some goods from this bill are already sold or used ({x1}), so it can't be deleted. To correct it, open the bill in the app and tap Edit.	இந்த பில்லின் சில பொருட்கள் ஏற்கெனவே விற்கப்பட்டன அல்லது பயன்படுத்தப்பட்டன ({x1}), அதனால் நீக்க முடியாது. திருத்த, செயலியில் பில்லைத் திறந்து Edit தொடுங்கள்.

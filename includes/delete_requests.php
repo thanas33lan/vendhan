@@ -11,8 +11,8 @@
  *   - Hide              — when it is already used (on bills, payments, stock moves …): active = 0, so it leaves the
  *                         lists and pickers while old bills, ledgers and reports keep working (no broken links);
  *   - Keep it           — the request is closed, the record stays.
- * A purchase whose goods are already sold (or that has returns / serial numbers / came from an order) can't be deleted:
- * it is edited from the app instead, or kept. Statuses: pending → deleted / hidden / kept, or cancelled by the asker.
+ * A purchase whose goods are already sold (or that has returns / came from an order) can't be deleted: it is edited from the
+ * app instead. The app is told so when it asks (API delete_request), so such a request no longer reaches the website. Statuses: pending → deleted / hidden / kept, or cancelled by the asker.
  */
 
 const DELREQ_KINDS = [   // kind => [label, icon, privilege needed to ask]
@@ -156,7 +156,7 @@ function delreq_plan(string $kind, int $id): array
     if ($kind === 'purchase') {
         require_once __DIR__ . '/purchase.php';
         $why = purchase_delete_blocked($id);
-        return $why ? ['do' => 'none', 'why' => str_replace(' Edit it instead.', '', $why) . ' Lower the quantities with Edit in the app, or keep it.']
+        return $why ? ['do' => 'none', 'why' => str_replace(' Edit it instead.', ' To correct it, open the bill in the app and tap Edit.', $why)]
                     : ['do' => 'delete', 'why' => 'Nothing from it is sold yet. Deleting takes its stock back out and removes it from the supplier\'s account.'];
     }
     if ($kind === 'cpay') {

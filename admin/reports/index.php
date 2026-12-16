@@ -26,19 +26,19 @@ $gstByRate = all("SELECT ii.gst_rate, SUM(ii.taxable_amount) taxable, SUM(ii.cgs
 // Payment mode split
 $modes = all("SELECT payment_mode m, SUM(paid_amount) amt FROM invoices WHERE account_only = 0 AND invoice_date BETWEEN :f AND :t GROUP BY payment_mode", $P);
 
-// Profit (approx): taxable amount billed - purchase_price * qty
+// Profit (approx): taxable amount billed - cost * qty (cash bills: cost with GST, unit_cost_sql())
 $profitRows = all("SELECT ii.description, SUM(ii.qty) qty, SUM(ii.taxable_amount) revenue,
-                   SUM(ii.qty * COALESCE(it.purchase_price,0)) cost
+                   SUM(ii.qty * " . unit_cost_sql() . ") cost
                    FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
                    LEFT JOIN items it ON it.id = ii.item_id
                    WHERE i.account_only = 0 AND i.invoice_date BETWEEN :f AND :t
-                   GROUP BY ii.description ORDER BY (SUM(ii.taxable_amount) - SUM(ii.qty * COALESCE(it.purchase_price,0))) DESC", $P);
+                   GROUP BY ii.description ORDER BY (SUM(ii.taxable_amount) - SUM(ii.qty * " . unit_cost_sql() . ")) DESC", $P);
 $revenue = array_sum(array_column($profitRows, 'revenue'));
 $cost    = array_sum(array_column($profitRows, 'cost'));
 require_once APP_ROOT . '/includes/credit_notes.php';
 if (credit_notes_ready()) {   // sales returns: their value comes off the sales, the goods put back come off the cost
     $revenue -= (float) scalar("SELECT COALESCE(SUM(taxable_value),0) FROM credit_notes WHERE note_date BETWEEN :f AND :t", $P);
-    $cost    -= (float) scalar("SELECT COALESCE(SUM(ci.qty * COALESCE(it.purchase_price,0)),0) FROM credit_note_items ci JOIN credit_notes cn ON cn.id = ci.credit_note_id
+    $cost    -= (float) scalar("SELECT COALESCE(SUM(ci.qty * " . unit_cost_sql('ci') . "),0) FROM credit_note_items ci JOIN credit_notes cn ON cn.id = ci.credit_note_id
                                 LEFT JOIN items it ON it.id = ci.item_id WHERE cn.restock = 1 AND cn.note_date BETWEEN :f AND :t", $P);
 }
 $grossProfit = $revenue - $cost;

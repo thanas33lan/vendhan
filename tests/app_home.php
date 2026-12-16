@@ -20,6 +20,7 @@ $root->exec(file_get_contents(__DIR__ . '/../config/schema.sql'));
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/tile_reports.php';
+require_once __DIR__ . '/../includes/delete_requests.php';
 
 file_put_contents("$tmp/pre.php", "<?php define('DB_NAME', 'vendhan_test_home'); define('INVOICE_PDF_DIR', " . var_export($tmp . '/bills', true) . "); define('ANTHROPIC_API_KEY', '');");
 // a copy of the code with every edition feature on: the Demo edition allows only 2 bills (everything else as it is)
@@ -85,6 +86,7 @@ function test(string $name, callable $fn): void
     try { $fn(); echo "  ok   $name\n"; $pass++; } catch (Throwable $e) { echo "  FAIL $name\n       " . $e->getMessage() . ' @' . $e->getLine() . "\n"; $fail++; }
 }
 function eq($a, $b, string $m = ''): void { if ($a != $b) throw new Exception("$m: expected " . var_export($b, true) . ', got ' . var_export($a, true)); }
+function has_ok($c, string $m = 'assertion failed'): void { if (!$c) throw new Exception($m); }
 $good = function (array $r): array { if (empty($r['ok'])) throw new Exception('API: ' . ($r['error'] ?? '?')); return $r; };
 $bill = fn(array $x = []) => $x + ['type' => 'gst', 'customer_id' => $cust, 'mode' => 'Cash', 'lines' => [['item_id' => $item, 'qty' => 1, 'rate' => 118, 'disc' => 0]]];
 $date = fn(int $id) => scalar("SELECT invoice_date FROM invoices WHERE id = ?", [$id]);
@@ -244,6 +246,33 @@ test('website: Done puts the money in the ledger, Change date moves it', functio
     $id = $rem(['supplier_id' => $sup, 'amount' => 70]); $was = supplier_balance($sup);
     web('admin/reminders/index.php?tab=todo', ['action' => 'task_settle', 'id' => $id, 'seen' => scalar("SELECT due_date FROM task_reminders WHERE id = ?", [$id]), 'amount' => '70', 'mode' => 'Cash']);
     eq([round($was - supplier_balance($sup), 2), scalar("SELECT status FROM task_reminders WHERE id = ?", [$id])], [70, 'done'], 'supplier');
+});
+test('profit: a cash bill (no GST) counts the cost with GST, a GST bill before GST (Servo: bought 4,985, sold 5,200)', function () use ($good, $cust) {
+    foreach (['gst' => 182.20, 'non_gst' => 215.00] as $type => $want) {
+        $i = insert('items', ['name' => "SERVO $type", 'part_number' => "SV-$type", 'gst_rate' => 18, 'stock_qty' => 1, 'purchase_price' => 4224.58, 'sale_price' => 4406.7797]);
+        $was = $good(app('dashboard', ['from' => today(), 'to' => today()]))['range']['sales']['profit']; $sum = tile_report('profit', today(), today())['total'];
+        $good(app('bill_save', ['type' => $type, 'customer_id' => $cust, 'mode' => 'Cash', 'lines' => [['item_id' => $i, 'qty' => 1, 'rate' => 5200, 'disc' => 0]]]));
+        $R = tile_report('profit', today(), today()); $row = array_values(array_filter($R['rows'], fn($r) => $r['name'] === "SERVO $type"))[0];
+        eq($row['v'], $want, "$type report"); eq(round($R['total'] - $sum, 2), $want, "$type total");
+        eq(round($good(app('dashboard', ['from' => today(), 'to' => today()]))['range']['sales']['profit'] - $was, 2), $want, "$type Home");
+    }
+    foreach (['admin/reports/index.php', 'admin/reports/sales.php'] as $u) { [$st, $h] = web("$u?range=today"); eq($st, 200); has_ok(str_contains($h, '215.00') && str_contains($h, '182.20'), $u); }
+});
+test('delete request for a purchase: refused at once when it can\'t be deleted; else the website shows Delete for good', function () use ($good, $sup) {
+    $i = insert('items', ['name' => 'WRONG HORN', 'part_number' => 'WH1', 'gst_rate' => 18]);
+    $id = $good(app('purchase_save', ['supplier_id' => $sup, 'lines' => [['item_id' => $i, 'qty' => 2, 'rate' => 100, 'gst' => 18, 'serials' => 'WH-1']]]))['id'];
+    q("UPDATE items SET stock_qty = 1 WHERE id = ?", [$i]);
+    $r = app('delete_request', ['kind' => 'purchase', 'id' => $id]);
+    has_ok(!$r['ok'] && str_contains($r['error'], 'WRONG HORN: 2 on this bill, 1 left'), json_encode($r));
+    delreq_create('purchase', $id, 1);   // an older request still waiting
+    [$st, $h] = web('admin/deletions/index.php'); eq($st, 200); has_ok(str_contains($h, 'Open the bill') && str_contains($h, 'Close request') && !str_contains($h, 'Delete for good</button>'), 'blocked page');
+    delreq_cancel('purchase', $id);
+    q("UPDATE items SET stock_qty = 2 WHERE id = ?", [$i]);
+    $good(app('delete_request', ['kind' => 'purchase', 'id' => $id, 'reason' => 'Entered wrongly']));
+    [, $h] = web('admin/deletions/index.php'); has_ok(str_contains($h, 'Delete for good</button>') && str_contains($h, 'Keep it'), 'deletable page');
+    $req = delreq_pending('purchase', $id)['id'];
+    web('admin/deletions/index.php', ['id' => $req, 'action' => 'confirm']);
+    eq((int) scalar("SELECT COUNT(*) FROM purchases WHERE id = ?", [$id]), 0, 'deleted'); eq((float) scalar("SELECT stock_qty FROM items WHERE id = ?", [$i]), 0.0);
 });
 test('website: a limited login', function () use ($login, $rem, $cust) {
     $u = (int) scalar("SELECT id FROM users WHERE username = 'field'"); $login('field', $u); $id = $rem(['customer_id' => $cust, 'amount' => 50]); $was = customer_balance($cust);

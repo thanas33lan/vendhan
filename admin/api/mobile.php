@@ -512,7 +512,7 @@ function dashboard_range(string $from, string $to): array
                      WHERE $BJ AND i.invoice_date BETWEEN :f AND :t AND c.id <> :d GROUP BY c.id, c.name ORDER BY v DESC LIMIT 6", $P + ['d' => (int) direct_customer_id()]));
         }
         if (can('items.cost')) {   // gross profit: sales before GST − purchase price of what was sold (same as the Business Summary report)
-            $p = one("SELECT COALESCE(SUM(ii.taxable_amount),0) rev, COALESCE(SUM(ii.qty * COALESCE(it.purchase_price,0)),0) cost
+            $p = one("SELECT COALESCE(SUM(ii.taxable_amount),0) rev, COALESCE(SUM(ii.qty * " . unit_cost_sql() . "),0) cost
                       FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id LEFT JOIN items it ON it.id = ii.item_id
                       WHERE $BJ AND i.invoice_date BETWEEN :f AND :t", $P);
             $R['sales']['profit'] = fnum($p['rev'] - $p['cost']);
@@ -1537,7 +1537,11 @@ try {
         mobile_need(DELREQ_KINDS[$kind][2]);
         mobile_del_guard($kind, $rid);
         try {
-            if ($a === 'delete_request') delreq_create($kind, $rid, (int) $U['id'], (string) in('reason'), 'app');
+            if ($a === 'delete_request') {
+                $plan = delreq_plan($kind, $rid);
+                if ($plan['do'] === 'none') fail($plan['why']);   // the reviewer couldn't delete it either: say so now
+                delreq_create($kind, $rid, (int) $U['id'], (string) in('reason'), 'app');
+            }
             else delreq_cancel($kind, $rid);
         } catch (RuntimeException $e) { fail($e->getMessage()); }
         out(['ok' => true, 'del' => mobile_del($kind, $rid)]);

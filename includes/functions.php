@@ -283,6 +283,16 @@ function item_price_for(array $item, ?string $customerType, bool $incl = false):
     return round($incl ? $mrp : $mrp / $g, 2);
 }
 
+/**
+ * SQL: what one unit of a sold line cost. Purchase prices are kept before GST. On a line sold with GST that is the cost (the
+ * GST paid is set off against the GST collected); a line sold without GST (cash bill) has the GST paid inside its cost.
+ * $line = alias of the bill / return line (its gst_rate), $item = alias of items (may be LEFT JOINed).
+ */
+function unit_cost_sql(string $line = 'ii', string $item = 'it'): string
+{
+    return "(COALESCE($item.purchase_price, 0) * IF($line.gst_rate > 0, 1, 1 + COALESCE($item.gst_rate, 0) / 100))";
+}
+
 /** Price before GST -> including GST, and back. */
 function with_gst($excl, $gstRate): float { return round((float) $excl * (1 + (float) $gstRate / 100), 2); }
 function without_gst($incl, $gstRate, int $dp = 4): float { return round((float) $incl / (1 + (float) $gstRate / 100), $dp); }

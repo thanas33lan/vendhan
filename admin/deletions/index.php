@@ -67,9 +67,10 @@ $ST = ['deleted' => ['Deleted', 'bg-danger'], 'hidden' => ['Hidden', 'bg-warning
             <input type="hidden" name="id" value="<?= (int) $d['id'] ?>"><input type="hidden" name="action" value="confirm">
             <button class="btn btn-sm <?= $btn[1] ?>"><i class="bi <?= $btn[2] ?>"></i> <?= $btn[0] ?></button></form>
           <?php endif; ?>
+          <?php if ($plan['do'] === 'none'): ?><a class="btn btn-sm btn-outline-primary" href="<?= e(delreq_url($d['kind'], (int) $d['record_id'])) ?>"><i class="bi bi-eye"></i> Open the bill</a><?php endif; ?>
           <?php if ($plan['do'] !== 'gone'): ?>
           <form method="post"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int) $d['id'] ?>"><input type="hidden" name="action" value="keep">
-            <button class="btn btn-sm btn-outline-success"><i class="bi bi-arrow-counterclockwise"></i> Keep it</button></form>
+            <button class="btn btn-sm btn-outline-success"><i class="bi bi-arrow-counterclockwise"></i> <?= $plan['do'] === 'none' ? 'Close request' : 'Keep it' ?></button></form>
           <?php endif; ?>
         </div>
       </div>

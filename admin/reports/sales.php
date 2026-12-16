@@ -36,7 +36,7 @@ $trendRows = all("SELECT " . rk_bucket_sql('i.invoice_date', $by) . " b, SUM(i.t
                   FROM invoices i WHERE $WHERE GROUP BY b", $P);
 $modes = all("SELECT COALESCE(NULLIF(i.payment_mode, ''), 'Cash') m, SUM(i.total) v FROM invoices i WHERE $WHERE GROUP BY m ORDER BY v DESC", $P);
 $topProducts = all("SELECT COALESCE(NULLIF(ii.part_number, ''), '') pn, ii.description d, it.category cat, SUM(ii.qty) qty, SUM(ii.amount) amt,
-                           SUM(ii.taxable_amount) taxable, SUM(ii.qty * COALESCE(it.purchase_price, 0)) cost, COUNT(DISTINCT i.id) bills
+                           SUM(ii.taxable_amount) taxable, SUM(ii.qty * " . unit_cost_sql() . ") cost, COUNT(DISTINCT i.id) bills
                     FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id LEFT JOIN items it ON it.id = ii.item_id
                     WHERE $WHERE GROUP BY pn, d, cat ORDER BY amt DESC", $P);
 $topCustomers = all("SELECT i.customer_name c, SUM(i.total) v, COUNT(*) n FROM invoices i WHERE $WHERE GROUP BY i.customer_id, i.customer_name ORDER BY v DESC LIMIT 10", $P);
