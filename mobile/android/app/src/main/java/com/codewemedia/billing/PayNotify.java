@@ -66,7 +66,8 @@ public class PayNotify extends NotificationListenerService {
         for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.optJSONObject(i); if (o == null) continue;
             long gap = Math.abs(row.optLong("at") - o.optLong("at"));
-            if (row.optString("raw").equals(o.optString("raw")) && (gap < 60000 || row.optLong("when") == o.optLong("when"))) return false;   // the same message, shown again
+            if (row.optBoolean("timed") && row.optString("raw").equals(o.optString("raw")) && gap < 1000) return false;   // it says when it was paid: the same payment shown again later
+            if (row.optString("raw").equals(o.optString("raw")) && !row.optBoolean("timed") && (gap < 60000 || row.optLong("when") == o.optLong("when"))) return false;   // the same message, shown again
             if (list.equals("in") && gap < 120000 && !row.optString("app").equals(o.optString("app")) && Math.abs(row.optDouble("amount") - o.optDouble("amount")) < 0.005) return false;   // one payment told by two apps
         }
         b.put(row);
@@ -90,14 +91,26 @@ public class PayNotify extends NotificationListenerService {
         Bundle x = n.extras; if (x == null) return;
         String title = str(x.getCharSequence(Notification.EXTRA_TITLE)), text = str(x.getCharSequence(Notification.EXTRA_TEXT)), big = str(x.getCharSequence(Notification.EXTRA_BIG_TEXT));
         String raw = title + "\n" + (big.length() >= text.length() ? big : text);
+        CharSequence[] lines = x.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
+        if (big.isEmpty() && text.isEmpty() && lines != null && lines.length > 0) raw = title + "\n" + str(lines[lines.length - 1]);
         PayText p = PayText.read(raw);
         JSONObject o = new JSONObject().put("app", app).put("raw", raw.length() > 300 ? raw.substring(0, 300) : raw).put("at", s.getPostTime()).put("when", n.when);
         if (p == null) { if (raw.matches("(?s).*(₹|Rs\\.?|INR)\\s*\\d.*")) put(this, "odd", o, 5); return; }
-        String key = Integer.toHexString((s.getPackageName() + raw + s.getPostTime()).hashCode());
+        long at = p.minute < 0 ? s.getPostTime() : paidAt(p.minute, s.getPostTime());
+        o.put("at", at).put("timed", p.minute >= 0);
+        String key = Integer.toHexString((s.getPackageName() + raw + at).hashCode());
         o.put("k", key).put("amount", p.amount).put("from", p.from);
         if (!put(this, "in", o, 40)) return;
         sendBroadcast(new Intent(ACTION).setPackage(getPackageName()));
         if (!MainActivity.front) tell(this, key, p, app);
+    }
+
+    /** The minute written in the message, on the day it was shown (the day before when that minute is still to come). */
+    private static long paidAt(int minute, long shown) {
+        java.util.Calendar c = java.util.Calendar.getInstance(); c.setTimeInMillis(shown);
+        c.set(java.util.Calendar.HOUR_OF_DAY, minute / 60); c.set(java.util.Calendar.MINUTE, minute % 60); c.set(java.util.Calendar.SECOND, 0); c.set(java.util.Calendar.MILLISECOND, 0);
+        if (c.getTimeInMillis() > shown + 120000) c.add(java.util.Calendar.DAY_OF_MONTH, -1);
+        return c.getTimeInMillis();
     }
 
     private static void tell(Context c, String key, PayText p, String app) {
