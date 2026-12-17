@@ -149,7 +149,7 @@ echo pub_header(['#day' => 'A shop day', '#ai' => 'AI', '#features' => 'Features
       ['A new dashboard on the computer', 'Sales, collections and dues next to each other, compared with the days before. Below them are today\'s reminders, the charts and the latest bills.'],
       ['Finish a reminder where you see it', 'Tap a reminder on the first screen of the app, then call the customer or collect the payment. The small arrow opens the rest: change the due date, done without payment, edit or cancel.'],
       ['Dates that tell you how long', 'Bills, payments and dues show the date and the days since then, like 16-Nov-2026, 31 days ago.'],
-      ['Premium in black and gold', 'The Premium app is always dark, with gold edges on the logo and the header. Choose the gold colour to take it all the way.'],
+      ['Premium in black and gold', 'The Premium app is always dark, with a gold line under the header and gold edges on the main cards. Choose the gold colour to take it all the way.'],
       ['Menus that fit your shop', 'A floating menu for everyone, a side menu in Enterprise and the AI look in Premium. Enterprise and Premium can change the menu, hide pages and use their own photo as the background.'],
       ['Your bill, your design', 'Enterprise has five bill designs, and more for receipts and WhatsApp pictures. Premium adds gold, wave and night designs. Standard bills and receipts stay in every edition.'],
       ['Posters and flex banners', 'In Premium, turn a product into a poster for WhatsApp status, Instagram, Facebook or the flex printer, in the exact size.'],

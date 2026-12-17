@@ -142,15 +142,13 @@ html[data-accent] .input-group > .btn:disabled { color:color-mix(in srgb, var(--
 @media print { .d-ago { display: none; } }
 .finder-label .f-due { color: var(--bs-danger); font-weight: 600; } .finder-label .f-ok { color: var(--bs-success); } html.dark .finder-label .f-due { color: #f87171; } html.dark .finder-label .f-ok { color: #4ade80; } .finder-item.active :is(.f-due, .f-ok) { color: #fff !important; }
 
-/* app 1.64: Premium edition — gold edge with a passing shine on the logo and the top bar (html.gold, includes/header.php) */
+/* app 1.64: Premium edition — gold line with a passing shine under the top bar (no gold box around the logo: the user does not want it) (html.gold, includes/header.php) */
 html.gold { --gold: linear-gradient(115deg, #8a6420, #f3d38a 22%, #b98a35 42%, #fff3cf 52%, #c79a45 64%, #f0cd80 82%, #8a6420); }
 html.gold .iq-navbar.iq-navbar::after { display: block !important; content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, rgba(200,155,70,.2), #d9ae5b 30%, #d9ae5b 70%, rgba(200,155,70,.2)); pointer-events: none; }
 html.gold .iq-navbar.iq-navbar::before { display: block !important; content: ""; position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, transparent, #fffbe9, transparent) no-repeat -30% 0 / 22% 100%; animation: gline 6s ease-in-out infinite; pointer-events: none; } @keyframes gline { 0%, 50% { background-position: -30% 0; } 95%, 100% { background-position: 130% 0; } }
-html.gold .brand-logo .logo-main { position: relative; display: inline-flex; padding: 2px; border-radius: 12px; overflow: hidden; background: var(--gold) !important; box-shadow: 0 4px 16px -6px rgba(214,168,80,.8) !important; } html.gold .brand-logo .logo-main img { border-radius: 10px; background: #fff; }
-html.gold .brand-logo .logo-main::after { content: ""; position: absolute; top: -30%; bottom: -30%; left: -60%; width: 40%; transform: rotate(18deg); background: linear-gradient(90deg, transparent, rgba(255,255,255,.95), transparent); animation: gshine 6s ease-in-out infinite; pointer-events: none; } @keyframes gshine { 0%, 62% { left: -60%; } 88%, 100% { left: 130%; } }
 html.gold dialog.dlg { box-shadow: 0 0 0 1.5px rgba(214,168,80,.8), 0 30px 70px -20px rgba(6,14,40,.6); }
-@media (prefers-reduced-motion: reduce) { html.gold .iq-navbar.iq-navbar::before, html.gold .brand-logo .logo-main::after { display: none !important; } }
-html.no-anim.gold .iq-navbar.iq-navbar::before, html.no-anim.gold .brand-logo .logo-main::after { display: none !important; }
+@media (prefers-reduced-motion: reduce) { html.gold .iq-navbar.iq-navbar::before { display: none !important; } }
+html.no-anim.gold .iq-navbar.iq-navbar::before { display: none !important; }
 @media print { html.gold .iq-navbar.iq-navbar::before, html.gold .iq-navbar.iq-navbar::after { display: none !important; } }
 
 /* app 1.64: the web dashboard — an office screen of its own (the app's Home look stays in the app) */
