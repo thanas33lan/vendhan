@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.61.0';
+const APP_VERSION = '1.62.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -348,7 +348,7 @@ function normaliseBase(s) {
   return s + '/';
 }
 async function refreshMe() {   // privileges / edition / name may have changed on the web
-  try { const r = await api('me'); Object.assign(S(), { shop: r.shop, user: r.user, edition: r.edition, pay_photos: r.pay_photos || 0, perms: r.perms, route: r.route || null, themes: r.themes, send_lang: r.send_lang, biz: r.biz, ai: r.ai || {},
+  try { const r = await api('me'); Object.assign(S(), { shop: r.shop, user: r.user, edition: r.edition, pay_photos: r.pay_photos || 0, upi: !!r.upi, perms: r.perms, route: r.route || null, themes: r.themes, send_lang: r.send_lang, biz: r.biz, ai: r.ai || {},
     lock: r.lock || null, profile: r.profile || null, langs: r.langs || null, settings: r.settings || null, gst: r.gst !== false, docs: r.docs, tiles: r.tiles }); saveShops(); applyLook(); applyLockPolicy(); } catch (e) { /* offline: keep */ }
 }
 
@@ -808,6 +808,11 @@ function sheetForm(card, action, done, extra) {
 function chipGroup(name, opts, val) {
   return `<input type="hidden" name="${name}" value="${esc(val)}"><div class="chips" data-chips="${name}">`
     + opts.map(([v, l]) => `<button type="button" class="chip ${v === val ? 'on' : ''}" data-v="${esc(v)}">${esc(l)}</button>`).join('') + '</div>';
+}
+/** App 1.62: tabs on top of their content, in one card: [[key, label, icon, count]]. Wired by wireChips like any choice. */
+function tabCard(opts, val) {
+  return `<div class="tabcard"><input type="hidden" name="tab" value="${esc(val)}"><div class="tabbar" data-chips="tab" role="tablist">`
+    + opts.map(([v, l, i, n]) => `<button type="button" class="chip ${v === val ? 'on' : ''}" data-v="${esc(v)}" role="tab">${ic(i)}<span>${esc(l)}</span>${n ? `<em>${n}</em>` : ''}</button>`).join('') + '</div><div id="pane"></div></div>';
 }
 function wireChips(el, onChange) {
   el.querySelectorAll('[data-chips]').forEach(g => g.addEventListener('click', e => {
@@ -1807,8 +1812,7 @@ routes.customer = async (id, tabArg) => {
     ${c.photo || c.lat != null ? `<div class="card shopcard">${c.photo ? `<img src="${c.photo}" alt="Shop photo" id="shopimg">` : ''}
       <div class="grow"><b>${ic('pin', 'sm')}Shop</b>${c.lat != null ? `<a class="btn light" href="${mapUrl(c.lat, c.lng)}" target="_blank">${ic('pin')}Open in Maps</a>
         <small class="muted num">${c.lat}, ${c.lng}</small>` : '<small class="muted">No location yet</small>'}</div></div>` : ''}
-    <div class="chips" style="margin-top:14px">${chipGroup('tab', [...(can('bills.view') ? [['bills', 'Bills']] : []), ['ledger', 'Ledger']], tab)}</div>
-    <div id="pane"></div>${isRoute() || (c.del && c.del.pending) ? delHtml(c.del, 'customer') : ''}`;
+    ${tabCard([...(can('bills.view') ? [['bills', 'Bills', 'bill', r.bills.length < 50 ? r.bills.length : 0]] : []), ['ledger', 'Ledger', 'wallet']], tab)}${isRoute() || (c.del && c.del.pending) ? delHtml(c.del, 'customer') : ''}`;
   countUps(main);
   delWire(main, 'customer', c.id, 'customer', () => routes.customer(id, tab), () => go('#/customers'));
   wireChips(main, (k, v) => { if (k === 'tab') { tab = v; pane(); } });
@@ -1826,6 +1830,7 @@ routes.customer = async (id, tabArg) => {
     ['Account', [
       { ic: 'file', t: 'Statement PDF', tone: 'red', run: () => { const [f, t] = periodRange(period); openPdf('stmt', +id, f, t, $('#plus')); } },
       { ic: 'share', t: 'Statement slip', tone: 'teal', run: () => { const [f, t] = periodRange(period); accountSlipSheet('customer', id, f, t, $('#plus')); } },
+      S().upi && can('payments.receive') && { ic: 'qr', t: 'Pay by QR', tone: 'blue', run: () => paymentForm(c, r.bills, null, true) },
       { ic: 'image', t: 'Reminder', tone: 'orange', run: () => statementSheet(c) },
       can('reminders.send') && { ic: 'bell', t: 'Due date', tone: 'rose', run: () => $('#duer').click() },
     ]],
@@ -1843,7 +1848,7 @@ routes.customer = async (id, tabArg) => {
     if (tab === 'bills') {
       el.innerHTML = r.bills.length ? `<div class="list">${r.bills.map(b => `<button class="row" data-bill="${b.id}"><span class="grow"><div class="t">${esc(b.invoice_no)}</div><div class="d">${dmy(b.invoice_date)}</div></span>
         <span class="right"><div class="b num">${inr2(b.total)}</div>${b.due > 0.5 ? `<span class="badge out">due ${inr2(b.due)}</span>` : '<span class="badge ok">paid</span>'}</span></button>`).join('')}</div>
-        <p class="small muted" style="text-align:center">Tap a bill to see its details, PDF and sharing</p>` : '<div class="card empty">No bills yet</div>';
+        <p class="small muted tabhint">Tap a bill to see its details, PDF and sharing</p>` : '<div class="card empty">No bills yet</div>';
       el.querySelectorAll('[data-bill]').forEach(b => b.onclick = () => go('#/billview/' + b.dataset.bill));
       return;
     }
@@ -1879,25 +1884,46 @@ routes.customer = async (id, tabArg) => {
 };
 
 /** after(r): what to do once saved (Collect list), else the customer's ledger and the receipt. */
-function paymentForm(c, bills, after) {
+/** upiPay: true = open on UPI with the QR · {amount, from, done} = money a UPI app told us about (payin.js). */
+function paymentForm(c, bills, after, upiPay) {
   const open = bills.filter(b => b.due > 0.5);
   const card = sheet(`<h3>Receive payment</h3><p class="muted small" style="margin:-8px 0 14px">${esc(c.name)} · due ${inr2(Math.max(0, c.balance))}</p><form>
-    <label class="field"><span>Amount received</span><input name="amount" inputmode="decimal" required placeholder="₹" value="${c.balance > 0.5 ? c.balance : ''}"></label>
-    <div class="field"><span>Paid by</span>${chipGroup('mode', [['Cash', 'Cash'], ['UPI', 'UPI'], ['Card', 'Card'], ['Bank', 'Bank'], ['Cheque', 'Cheque']], 'Cash')}</div>
+    <label class="field"><span>Amount received</span><input name="amount" inputmode="decimal" required placeholder="₹" value="${upiPay && upiPay.amount ? upiPay.amount : c.balance > 0.5 ? c.balance : ''}"></label>
+    <div class="field"><span>Paid by</span>${chipGroup('mode', [['Cash', 'Cash'], ['UPI', 'UPI'], ['Card', 'Card'], ['Bank', 'Bank'], ['Cheque', 'Cheque']], upiPay ? 'UPI' : 'Cash')}</div><div data-upi></div>
     ${open.length ? `<label class="field"><span>Against bill</span><select name="invoice_id"><option value="">On account (no single bill)</option>
       ${open.map(b => `<option value="${b.id}">${esc(b.invoice_no)} · ${dmy(b.invoice_date)} · due ${inr2(b.due)}</option>`).join('')}</select></label>` : ''}
     <label class="field"><span>Date</span><input name="paid_on" type="date" value="${ymd(new Date())}" max="${ymd(new Date())}" data-nofocus="1"></label>
     <label class="field"><span>Note (optional)</span><input name="note"></label><div data-payph></div>
     <button class="btn" type="submit">Save payment</button></form>`);
-  wireChips(card);
+  const qrShow = S().upi && !(upiPay && upiPay.amount) ? payQrWire(card, c) : () => {};
+  wireChips(card, k => { if (k === 'mode') qrShow(); });
   const photos = payPhotos($('[data-payph]', card));
   sheetForm(card, 'payment', async r => {
+    payWaitDel('c' + c.id); if (upiPay && upiPay.done) upiPay.done();
     toast(r.warn || 'Payment saved · balance ' + inr2(r.balance));
     if (after) return after(r);
     await routes.customer(String(c.id), 'ledger');
     if (r.slip) custSlipSheet(r.slip);   // the receipt: old balance, received, balance now (server 1.13+)
   }, () => ({ customer_id: c.id, ...(photos.length ? { photos } : {}) }));
+  if (upiPay && upiPay.amount) { if (upiPay.from) $('[name=note]', card).value = 'UPI from ' + upiPay.from; return; }
   $('form', card).draft = payDraft(card, 'cpay', c);
+  if (upiPay) setChip(card, 'mode', 'UPI');   // asked for the QR: an older draft does not change that
+  qrShow();
+}
+/** A wa.me link or a phone number → digits with the country code. */
+const waDigits = w => { const d = String(w || '').replace(/^.*wa\.me\//, '').replace(/\?.*$/, '').replace(/\D/g, ''); return d.length === 10 ? '91' + d : d; };
+/** The QR as a picture with shop name and amount, for WhatsApp. wa = a wa.me link or a number. */
+async function sendPayQr(u, name, wa) {
+  const img = await loadImg(u.qr); if (!img) return toast('Could not draw the QR');
+  const W = 560, { g, font, text, fit, rrect, done } = painter(W, 760), shop = S().shop.name;
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, 760); g.fillStyle = accentHex(); g.fillRect(0, 0, W, 8);
+  font(700, 28); text(fit(shop, W - 60), W / 2, 62, 'center', '#111827');
+  font(400, 18); text('Scan and pay', W / 2, 94, 'center', '#6b7280');
+  rrect(80, 116, 400, 400, 18, '#f3f4f6'); g.imageSmoothingEnabled = false; g.drawImage(img, 92, 128, 376, 376); g.imageSmoothingEnabled = true;
+  font(800, 44); text(inr2(u.amount), W / 2, 578, 'center', '#111827');
+  font(400, 17); text(fit(u.vpa, W - 60), W / 2, 612, 'center', '#374151');
+  text('Google Pay · PhonePe · Paytm · BHIM', W / 2, 644, 'center', '#6b7280');
+  sharePicture(done(672), 'pay-' + Math.round(u.amount) + '.png', `Dear ${name},\nPlease pay ${inr2(u.amount)} to ${shop}.\nScan this QR in Google Pay, PhonePe or any UPI app. The amount is filled in.\nUPI ID: ${u.vpa}\nThank you.`, waDigits(wa));
 }
 
 // ---------- stock
@@ -2472,7 +2498,7 @@ routes.supplier = async (id, tabArg) => {
     <div class="mainbar">${can('suppliers.pay') ? `<button class="btn" id="pay">${ic('rupee')}Pay supplier</button>` : ''}
       ${can('purchases.create') ? `<a class="btn ${can('suppliers.pay') ? 'light' : ''}" href="#/buy/${s.id}">${ic('truck')}New purchase</a>` : ''}${plusBtn()}</div>
     <div class="card" style="padding-bottom:4px"><h2>Purchases · last 6 months</h2>${barChart(lastSix(r.purchases), 'Purchases')}</div>
-    <div class="chips" style="margin-top:14px">${chipGroup('tab', [['bills', 'Purchases'], ['ledger', 'Ledger']], tab)}</div><div id="pane"></div>${s.del && s.del.pending ? delHtml(s.del, 'supplier') : ''}`;
+    ${tabCard([['bills', 'Purchases', 'truck'], ['ledger', 'Ledger', 'wallet']], tab)}${s.del && s.del.pending ? delHtml(s.del, 'supplier') : ''}`;
   countUps(main);
   const slip = () => { const [f, t] = periodRange(period); accountSlipSheet('supplier', id, f, t, $('#plus')); };
   $('#sstm').onclick = slip;
@@ -3002,6 +3028,7 @@ const SET_SECS = {
   shops: ['Shops on this phone', 'Switch, add or sign out'],
   printer: ['Receipt printer', 'Bluetooth 58 / 80 mm'],
   language: ['Languages', 'This phone, the shop, customers'],
+  payin: ['UPI money received', 'Billora reads the payment message'],
   alerts: ['Notifications', 'Morning reminders, evening closing'],
   app: ['Billora app', 'Updates, rate us, version'],
 };
@@ -3025,7 +3052,7 @@ function settingsHub() {
     ])}
     ${group('Shop', [sec('company', 'shop', 'blue'), setTab('messages') ? sec('messages', 'chat', 'green') : '', setTab('categories') ? sec('categories', 'expense', 'rose') : '',
       setTab('users') ? sec('users', 'users', 'violet') : '', setTab('licence') ? sec('licence', 'lock', 'orange') : '', sec('shops', 'globe', 'green')])}
-    ${group('Printing & languages', [sec('printer', 'print', 'gray'), sec('language', 'globe', 'teal'), sec('alerts', 'bell', 'orange')])}
+    ${group('Printing & languages', [sec('printer', 'print', 'gray'), sec('language', 'globe', 'teal'), can('payments.receive') && nativeHas('payList') ? sec('payin', 'qr', 'green') : '', sec('alerts', 'bell', 'orange')])}
     ${group('', [isRoute() ? '' : row('#/learn', 'help', 'blue', 'How to use', 'Lessons for beginners, on the real screens'), sec('app', 'star', 'violet'), row('#', 'file', 'gray', 'Privacy & terms', 'How Billora keeps your data', ' id="mterms"'),
       `<button class="mrow" id="mout"><span class="mi red">${ic('logout')}</span><span class="grow"><b>Sign out</b><small>${esc(s.shop.name)}</small></span></button>`])}
     <p class="small muted" style="text-align:center;margin:14px 0 4px">Billora ${APP_VERSION}</p>`;
@@ -3247,7 +3274,7 @@ async function companyFullPage(main) {
       ${T('invoice_terms', 'Terms & conditions')}${T('bank_details', 'Bank details (on the bill)')}</div>
     <div class="card"><h2>${ic('qr')}UPI scan & pay</h2>
       ${F('upi_id', 'UPI ID', 'autocapitalize="off" placeholder="shopname@okaxis"')}${F('upi_name', 'Payee name (optional)')}
-      <p class="small muted" style="margin:0">${c.payqr ? 'Bills print your uploaded QR.' : c.upi_qr ? 'Without a QR picture, bills print a QR made from this UPI ID with the amount filled in.' : 'No QR on bills yet.'}</p>
+      <p class="small muted" style="margin:0">${c.payqr && c.payqr_amount ? 'Bills print your QR with the amount filled in.' : c.payqr ? 'Bills print your uploaded QR.' : c.upi_qr ? 'Without a QR picture, bills print a QR made from this UPI ID with the amount filled in.' : 'No QR on bills yet.'}</p>
       ${c.upi_qr ? `<img src="${esc(c.upi_qr)}" alt="UPI QR" style="width:110px;height:110px;margin-top:8px;border-radius:8px">` : ''}</div>
     <button class="btn" type="submit">${ic('check')}Save</button><p class="small muted">For the whole shop — the website too. Saved bills are made again with the new details.</p></form>`;
   wireChips(main);
@@ -3475,7 +3502,7 @@ async function wordsSheet(code, name) {
     try { await post('lang_words_save', { code, text: e.target.text.value }); await closeSheet(); toast('Words saved'); await refreshMe(); applyUiLang(true); } catch (err) { toast(err.message); }
   };
 }
-const SET_PAGES = { licence: licencePage, messages: msgPage, categories: catPage, users: usersPage, language: langPage };
+const SET_PAGES = { licence: licencePage, messages: msgPage, categories: catPage, users: usersPage, language: langPage, payin: payinPage };
 
 async function companyCard() {
   const box = $('#co');
@@ -6587,6 +6614,7 @@ window.updateEvent = ev => {
   if (ev.type === 'error') { if (upd) upd.state = ''; clearInterval(updTimer); updTimer = 0; updPaint(); toast(ev.message || 'The update failed — try again'); }
 };
 window.appResumed = () => {
+  payinCheck();
   if (S() && isRoute()) { rcqSync(); rcqBadge(); }   // app 1.47: offline items and GPS points upload when the app comes back
   const N = window.BilloraNative;
   if (upd && upd.state === 'perm' && N && N.canInstallApps && N.canInstallApps()) { upd.state = ''; N.installDownloaded(upd.version); }
@@ -6886,13 +6914,15 @@ function upiSheet(b, u) {
   const card = sheet(`<h3>${ic('qr')}Collect by UPI</h3><p class="small muted" style="margin:-6px 0 8px">Bill ${esc(b.no)} · ${esc(b.customer)}</p>
     <div class="upiqr"><img src="${u.qr}" alt="UPI QR code"><div class="v">${inr2(u.amount)}</div><div class="small muted">${esc(u.payee)} · ${esc(u.vpa)}</div></div>
     <p class="small muted" style="text-align:center;margin:8px 0 12px">The customer scans it with GPay, PhonePe, Paytm or any UPI app.</p><div data-payph></div>
-    <div class="btns">${nativeHas('openUpi') ? `<button class="btn light" id="upiapp">${ic('share')}Pay from this phone</button>` : ''}<button class="btn" id="upigot">${ic('check')}Mark ${inr2(u.amount)} received</button></div>`);
+    <div class="btns">${nativeHas('openUpi') ? `<button class="btn light" id="upiapp">${ic('phone')}Pay from this phone</button>` : ''}<button class="btn" id="upigot">${ic('check')}Mark ${inr2(u.amount)} received</button></div><div data-upisend style="margin-top:10px"></div>`);
   const photos = payPhotos($('[data-payph]', card));
+  qrSendWire($('[data-upisend]', card), u, { invoice_id: b.id, amount: u.amount }, b.customer, b.phone, x => { $('.upiqr img', card).src = x.qr; $('.upiqr .small', card).textContent = x.payee + ' · ' + x.vpa; u = x; });
+  payWaitPut({ k: 'b' + b.id, bill: b.id, cid: b.customer_id, name: b.customer, no: b.no, amount: u.amount });
   if ($('#upiapp', card)) $('#upiapp', card).onclick = () => { if (!window.BilloraNative.openUpi(u.uri)) toast('No UPI app on this phone'); };
   $('#upigot', card).onclick = async () => {
     if (!confirm('Did ' + inr2(u.amount) + ' reach your account? Check the UPI app or the bank SMS first.')) return;
     const btn = $('#upigot', card); busy(btn, true, 'Saving…');
-    try { const r = await post('bill_collect', { id: b.id, amount: u.amount, mode: 'UPI', ...(photos.length ? { photos } : {}) }); await closeSheet(); toast(r.warn || 'Payment saved · UPI'); routes.billview(b.id); }
+    try { const r = await post('bill_collect', { id: b.id, amount: u.amount, mode: 'UPI', ...(photos.length ? { photos } : {}) }); payWaitDel('b' + b.id); await closeSheet(); toast(r.warn || 'Payment saved · UPI'); routes.billview(b.id); }
     catch (e) { toast(e.message); busy(btn, false); }
   };
 }
@@ -7017,6 +7047,7 @@ document.addEventListener('visibilitychange', () => {
 });
 uiRoutes();   // app 1.56: the screens of ui.js
 learnRoutes();   // app 1.59: How to use
+payinRoutes();   // app 1.62: UPI money received
 addEventListener('hashchange', route);
 applyLook();
 // opened by tapping the morning notification: that shop's Reminders

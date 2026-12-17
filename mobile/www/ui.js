@@ -174,12 +174,12 @@ async function homeScreen() {
     repOk() && { ic: 'chart', t: 'Reports', tone: 'blue', href: '#/reports' },
   ]);
   main.innerHTML = `<p class="muted small greet" style="margin:4px 0 0"><a href="#/me" class="greet" aria-label="My work">${S().user.photo && /^data:image\//.test(S().user.photo) ? `<img class="gav" src="${S().user.photo}" alt="">` : ''}Good ${hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening'}, ${esc(S().user.name)}</a> · ${dmy(d.today)}</p>
-    ${learnCard()}<div id="brief"><div class="skel" style="height:150px"></div></div>${frontBtns()}${quick ? `<div class="card qk">${quick}</div>` : ''}
+    ${learnCard()}<div id="payin"></div><div id="brief"><div class="skel" style="height:150px"></div></div>${frontBtns()}${quick ? `<div class="card qk">${quick}</div>` : ''}
     ${t ? `<button class="period-line" id="pline">${ic('cal', 'sm')} ${esc(plabel)} <span class="small muted">· change</span>${R.from ? '' : ' · update the shop\'s website for period charts'}</button><div class="tiles rise">${t}</div>` : ''}`;
   countUps(main);
   if ($('#fbill')) $('#fbill').onclick = () => billChooser();
   if ($('#pline')) $('#pline').onclick = filterSheet;
-  learnWire(main);
+  learnWire(main); payinCard();
   briefP.then(b => {
     const box = $('#brief'); if (!box) return;
     if (!b) { box.innerHTML = ''; return; }
@@ -197,8 +197,10 @@ async function collectScreen() {
   const main = frame('home', { back: true, title: 'Collect money', sub: 'Choose the customer' });
   if (!canCollect()) return showError(main, new Error('Your login may not receive payments. Ask the admin.'));
   const opts = [['due', 'Highest due'], ['recent', 'Recent first'], ['az', 'A – Z']];
+  let money = payinTake();   // app 1.62: UPI money that came in, looking for its customer
   let q = '', seq = 0;
   main.innerHTML = `<div class="lhead"><div class="search">${ic('search')}<input id="q" type="search" placeholder="Name, phone${featOn('vehicles') ? ' or vehicle' : ''}"></div>${sortBtn('collect', opts)}</div><div id="res"><div class="spin"></div></div>`;
+  if (money) main.insertAdjacentHTML('afterbegin', `<div class="card paymoney">${ic('rupee')}<span class="grow"><b>${inr2(money.amount)}${money.from ? ' · ' + esc(money.from) : ''}</b><small>Tap the customer who paid this</small></span></div>`);
   const load = async () => {
     const res = $('#res'), my = ++seq;
     try {
@@ -212,7 +214,7 @@ async function collectScreen() {
           <span class="badge ok">Collect</span></span></button>`).join('')}</div>` : '<div class="card empty">No customers found</div>');
       res.querySelectorAll('[data-i]').forEach(b => b.onclick = async () => {
         const c = rows[+b.dataset.i]; b.classList.add('busy');
-        try { const x = await api('customer', { id: c.id }); paymentForm(x.customer, x.bills, async p => { await load(); if (p.slip) custSlipSheet(p.slip); }); }
+        try { const x = await api('customer', { id: c.id }); paymentForm(x.customer, x.bills, async p => { money = null; $('.paymoney')?.remove(); await load(); if (p.slip) custSlipSheet(p.slip); }, money); }
         catch (e) { toast(e.message); } finally { b.classList.remove('busy'); }
       });
     } catch (e) { showError(res, e, load); }

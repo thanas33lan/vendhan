@@ -362,6 +362,21 @@ test('website 1.59: Collect and Bill under the reminders; the name on a reminder
     preg_match_all('/data-ua-task="([^"]+)"/', $h, $m); $link = array_column(array_map(fn($x) => json_decode(html_entity_decode($x), true), $m[1]), 'link', 'party');
     has_ok(str_contains($link['Link Motors'] ?? '', "customers/view?id=$c") && str_contains($link['Link Agency'] ?? '', "suppliers/view?id=$s"), json_encode($link));
 });
+test('1.62: a pay QR with the typed amount, app and website; not for another customer or without a UPI ID', function () use ($good, $cust) {
+    save_setting('upi_id', ''); eq(app('me')['upi'], false); has_ok(empty(app('pay_qr', ['customer_id' => $cust, 'amount' => 850])['ok']), 'no UPI ID');
+    save_setting('upi_id', 'shop@okaxis'); eq($good(app('me'))['upi'], true); $was = customer_balance($cust);
+    $u = $good(app('pay_qr', ['customer_id' => $cust, 'amount' => '850.5']))['upi']; has_ok(str_contains($u['uri'], 'pa=shop@okaxis') && str_contains($u['uri'], '&am=850.50&') && str_starts_with($u['qr'], 'data:image/png'), $u['uri']);
+    foreach ([0, -5, 'abc'] as $bad) has_ok(empty(app('pay_qr', ['customer_id' => $cust, 'amount' => $bad])['ok']), "amount $bad");
+    has_ok(empty(app('pay_qr', ['customer_id' => 999999, 'amount' => 10])['ok']), 'no such customer');
+    $w = json_decode(web("admin/customers/pay_qr.php?id=$cust&amount=850")[1], true); has_ok($w['ok'] && str_contains($w['uri'], '&am=850.00&'), 'website');
+    has_ok(str_contains(web("admin/customers/view.php?id=$cust")[1], 'id="payQr"'), 'payment form'); eq(customer_balance($cust), $was, 'showing a QR saves nothing');
+    eq(web('admin/settings/index.php')[0], 200);
+    // sending a QR asks which UPI ID: only the shop's own, added by a login that may change the company
+    has_ok(empty(app('pay_qr', ['customer_id' => $cust, 'amount' => 10, 'vpa' => 'thief@okaxis'])['ok']), 'an ID that is not saved');
+    has_ok(empty(app('upi_add', ['vpa' => 'junk'])['ok'])); eq($good(app('upi_add', ['vpa' => 'shop2@okbizaxis']))['ids'], ['shop@okaxis', 'shop2@okbizaxis']);
+    $x = $good(app('pay_qr', ['customer_id' => $cust, 'amount' => 10, 'vpa' => 'shop2@okbizaxis'])); eq([$x['upi']['vpa'], $x['ids'][0], $x['can_add']], ['shop2@okbizaxis', 'shop@okaxis', true]); has_ok(str_contains($x['upi']['uri'], 'pa=shop2@okbizaxis&'));
+    save_setting('upi_ids', '');
+});
 test('app 1.59: every text of the lessons has Tamil', function () {
     $ta = []; foreach (file(__DIR__ . '/../lang/ta.txt') as $l) if ($l[0] !== '#' && str_contains($l, "\t")) $ta[explode("\t", $l)[0]] = 1;
     preg_match_all("/\\b[td]: '([^']+)'/", file_get_contents(__DIR__ . '/../mobile/www/learn.js'), $m);
@@ -373,6 +388,7 @@ test('website: a limited login', function () use ($login, $rem, $cust) {
     eq([customer_balance($cust), scalar("SELECT status FROM task_reminders WHERE id = ?", [$id])], [$was, 'open'], 'another customer');
     eq(web('admin/reports/tile.php?kind=sales', null, 'field')[0], 403, 'shop-wide report'); eq(web('admin/reports/tile.php?kind=sales&dl=pdf', null, 'field')[0], 403, 'its file');
     [, $h] = web('admin/customers/collect.php', null, 'field'); eq([str_contains($h, 'Mine'), str_contains($h, 'Ravi Motors')], [true, false], 'only its customers to collect from');
+    $w = json_decode(web("admin/customers/pay_qr.php?id=$cust&amount=850", null, 'field')[1], true); has_ok(empty($w['ok']), 'no QR for another customer');
 });
 
 if (in_array('--keep', $argv, true)) { echo "http://127.0.0.1:$port/ token tok, customer $cust, supplier $sup, item $item\n"; for ($i = 0; $i < 600 && !is_file(sys_get_temp_dir() . '/vendhan_home_stop'); $i++) sleep(1); @unlink(sys_get_temp_dir() . '/vendhan_home_stop'); }

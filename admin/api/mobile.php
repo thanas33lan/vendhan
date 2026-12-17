@@ -201,6 +201,7 @@ function session_info(array $u): array
         'themes'  => edition_has('themes'),
         'send_lang' => send_lang_info(can('settings.company')),
         'pay_photos' => payment_files_ready() ? PAYMENT_FILES_MAX : 0,   // app 1.54: photos with a payment (V068)
+        'upi' => mobile_upi_on(),   // app 1.62: a QR with the amount while receiving a payment
         'gst' => gst_on(),   // app 1.41: GST billing off (website Settings) = cash bills only, no HSN / GST rates
         'langs'   => lang_session_info(),   // app 1.39: the app's own screens in the shop's languages
         'perms'   => $perms,
@@ -433,14 +434,18 @@ function expense_photo_jpeg(string $dataUrl): ?string
     return $out !== '' ? $out : null;
 }
 
+/** App 1.62: can a pay QR with an amount be made (UPI ID or a readable QR picture in Settings)? */
+function mobile_upi_on(): bool
+{
+    require_once APP_ROOT . '/includes/upi.php';
+    return upi_pay_id() !== '';
+}
+
 /** App 1.30: the UPI request for what is still due on a bill — {uri, qr (data: PNG), vpa, amount} — or null (nothing due / no UPI ID). */
 function mobile_bill_upi(array $inv, float $due): ?array
 {
     require_once APP_ROOT . '/includes/upi.php';
-    $due = round($due, 2);
-    if ($due < 1 || upi_id() === '') return null;
-    $uri = upi_pay_uri($due, 'Bill ' . $inv['invoice_no']);
-    return ['uri' => $uri, 'qr' => qr_png_data_uri($uri, 8), 'vpa' => upi_id(), 'payee' => upi_payee_name(), 'amount' => $due];
+    return upi_collect_qr($due, 'Bill ' . $inv['invoice_no']);
 }
 
 function share_shop(): array
@@ -1105,6 +1110,35 @@ try {
         $warn = mobile_payment_photos_save('customer', (int) $pid, (int) $U['id']);
         $slip = customer_payment_slip((int) $pid);   // the receipt picture: old balance, received, balance now
         out(['ok' => true, 'id' => $pid, 'balance' => customer_balance($id), 'warn' => $warn, 'slip' => $slip ? $slip + mobile_payment_photos('customer', (int) $pid) + ['shop' => share_shop(), 'del' => mobile_del('cpay', (int) $pid), 'edit' => mobile_pay_edit('cpay', (int) $pid)] : null]);
+
+    case 'pay_qr':   // app 1.62: the shop's UPI QR with an amount, for a customer who pays now
+        mobile_need('payments.receive');
+        if ($bid = (int) in('invoice_id')) {   // for one bill (walk-in customers too)
+            $pb = one("SELECT * FROM invoices WHERE id = ?", [$bid]);
+            if (!$pb) fail('Bill not found.', 404);
+            party_guard_bill($pb);
+            $note = 'Bill ' . $pb['invoice_no'];
+        } else {
+            party_guard('customer', (int) in('customer_id'));
+            $cn = (string) scalar("SELECT name FROM customers WHERE id = ?", [(int) in('customer_id')]);
+            if ($cn === '') fail('Customer not found.', 404);
+            $note = 'Payment ' . mb_substr($cn, 0, 40);
+        }
+        require_once APP_ROOT . '/includes/upi.php';
+        $vpa = trim((string) in('vpa', ''));
+        if ($vpa !== '' && !in_array(strtolower($vpa), array_map('strtolower', upi_ids()), true)) fail('This UPI ID is not saved for the shop.');
+        $pq = upi_collect_qr((float) in('amount'), $note, $vpa);
+        if (!$pq) fail(upi_pay_id() === '' ? 'Add your UPI ID or payment QR in Settings first.' : 'Enter the amount first.');
+        out(['ok' => true, 'upi' => $pq, 'ids' => upi_ids(), 'can_add' => can('settings.company')]);
+
+    case 'upi_add':   // app 1.62: one more UPI ID of the shop, offered when a QR is sent
+        mobile_need('settings.company');
+        require_once APP_ROOT . '/includes/upi.php';
+        $vpa = preg_replace('/\s+/', '', (string) in('vpa'));
+        if (!preg_match(UPI_ID_PATTERN, $vpa)) fail('This UPI ID does not look right. It should be like name@okaxis.');
+        if (upi_pay_id() === '') save_setting('upi_id', $vpa);
+        elseif (!in_array(strtolower($vpa), array_map('strtolower', upi_ids()), true)) upi_ids_save(setting('upi_ids', '') . "\n" . $vpa);
+        out(['ok' => true, 'ids' => upi_ids()]);
 
     case 'customer_slip':   // the receipt of an earlier payment (from the customer's ledger)
         mobile_need('customers.view');

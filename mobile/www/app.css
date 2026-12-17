@@ -1017,3 +1017,26 @@ html.dark .rb-i, html.dark .rb-i:is(.blue, .violet, .teal, .orange, .rose) { col
 .card h2 .more { display: inline-flex; align-items: center; gap: 4px; line-height: 1; } .card h2 .more svg.i { width: 18px; height: 18px; }
 .bkb .mi { background: var(--brand-soft); color: var(--brand); border-radius: 13px; } html.dark .bkb .mi { color: var(--t-blue); }
 .tabs a > span { display: block; max-width: 100%; padding: 0 1px; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- app 1.62: tabs joined to their content (customer, supplier); pay QR in the payment form */
+.tabcard { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); margin: 14px 0; overflow: hidden; }
+.tabbar { display: flex; border-bottom: 1px solid var(--line); }
+.tabbar .chip { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 8px; height: 52px; padding: 0 8px; border-radius: 0; background: none; box-shadow: none;
+  color: var(--muted); font-size: 15px; font-weight: 600; position: relative; }
+.tabbar .chip svg { width: 20px; height: 20px; flex: none; } .tabbar .chip span { overflow: hidden; text-overflow: ellipsis; }
+.tabbar .chip em { font-style: normal; font-size: 12px; font-weight: 600; background: var(--chip); color: var(--muted); border-radius: 8px; padding: 2px 7px; }
+.tabbar .chip.on { background: none; color: var(--brand); } .tabbar .chip.on em { background: var(--brand-soft); color: var(--brand); }
+.tabbar .chip.on::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--brand); }
+.tabbar .chip:active { transform: none; background: var(--brand-soft); } html.dark .tabbar .chip.on { color: var(--t-blue, var(--brand)); }
+.tabcard .list { margin: 0; border-radius: 0; box-shadow: none; background: none; } .tabcard .list > .row:first-child { border-top: 0; }
+.tabcard #pane > .card { margin: 0; box-shadow: none; background: none; } .tabcard #pane > .chips, .tabcard #lg > .btns, .tabcard #lg > .btn { margin: 12px 14px; width: auto; }
+.tabcard #lg > .btn { width: calc(100% - 28px); } .tabcard #lg > .list { border-top: 1px solid var(--line); } .tabcard #lg .list ~ * { margin-bottom: 14px; }
+.tabhint { text-align: center; margin: 0; padding: 12px 14px; border-top: 1px solid var(--line); }
+.qrhint { display: flex; gap: 6px; align-items: center; justify-content: center; margin: 0 0 14px; }
+@media (max-width: 374px) { .mainbar { gap: 6px; } .mainbar .btn, .btns .btn { font-size: 13px; padding-left: 6px; padding-right: 6px; gap: 4px; } .mainbar .btn svg.i, .btns .btn svg.i { width: 17px; height: 17px; } .mainbar .btn.plusb { flex-basis: 46px; width: 46px; } }
+.qrsend { border: 1px solid var(--line); border-radius: 16px; padding: 14px; margin-top: 4px; } .qrsend > b { display: block; margin-bottom: 8px; } .qradd { display: flex; gap: 8px; margin-top: 10px; }
+.qradd input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); padding: 0 12px; font-size: 14px; height: 46px; } .qradd .btn { width: auto; height: 46px; padding: 0 16px; }
+.payin .hr { width: 100%; } .paymoney { display: flex; gap: 12px; align-items: center; } .paymoney b, .paymoney small { display: block; } .paymoney svg.i { color: var(--good); width: 26px; height: 26px; }
+.payok { text-align: center; padding: 6px 0 16px; } .payok .v { font-size: 34px; font-weight: 800; } .payok b, .payok small { display: block; } .payok-i { display: inline-grid; place-items: center; width: 62px; height: 62px; border-radius: 50%; background: var(--ok); color: #fff; margin-bottom: 8px; } .payok-i svg { width: 34px; height: 34px; }
+.steps { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 14px; } .steps li { display: flex; gap: 12px; } .steps li > span { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--brand-soft); color: var(--brand); font-weight: 700; display: grid; place-items: center; font-size: 14px; }
+.steps b, .steps small { display: block; } .steps small { color: var(--muted); font-size: 13.5px; line-height: 1.45; margin-top: 2px; } .odd { border-top: 1px solid var(--line); padding: 8px 0; margin: 0; white-space: pre-line; overflow-wrap: anywhere; }

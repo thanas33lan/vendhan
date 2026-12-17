@@ -87,6 +87,10 @@ public class MainActivity extends BridgeActivity {
     private final BroadcastReceiver pushArrived = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { js("window.pushArrived&&window.pushArrived()"); }
     };
+    static volatile boolean front = false;   // the app is on the screen: PayNotify shows no notification of its own
+    private final BroadcastReceiver payArrived = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { js("window.payArrived&&window.payArrived()"); }
+    };
 
     private void js(String code) {
         runOnUiThread(() -> { WebView w = getBridge() != null ? getBridge().getWebView() : null; if (w != null) w.evaluateJavascript(code, null); });
@@ -96,8 +100,12 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        front = true;
         js("window.appResumed&&window.appResumed()");   // back from the background: the bell catches up
     }
+
+    @Override
+    public void onPause() { front = false; super.onPause(); }
 
     private void updateEvent(String json) { js("window.updateEvent&&window.updateEvent(" + json + ")"); }
 
@@ -150,7 +158,8 @@ public class MainActivity extends BridgeActivity {
         if (web != null) web.addJavascriptInterface(new NativeShare(), "BilloraNative");
         PushService.channels(this);
         new Thread(() -> AppUpdate.clean(this)).start();   // app 1.50: the installed version's file is not needed any more
-        try { ContextCompat.registerReceiver(this, pushArrived, new IntentFilter("com.codewemedia.billing.PUSH"), ContextCompat.RECEIVER_NOT_EXPORTED); }
+        try { ContextCompat.registerReceiver(this, pushArrived, new IntentFilter("com.codewemedia.billing.PUSH"), ContextCompat.RECEIVER_NOT_EXPORTED);
+              ContextCompat.registerReceiver(this, payArrived, new IntentFilter(PayNotify.ACTION), ContextCompat.RECEIVER_NOT_EXPORTED); }
         catch (Exception ignored) { }
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -172,6 +181,26 @@ public class MainActivity extends BridgeActivity {
     }
 
     private class NativeShare {
+        /** App 1.62: UPI "money received" messages (PayNotify). Allowed in Android's settings; new ones → window.payArrived(). */
+        @JavascriptInterface
+        public boolean payAllowed() { return PayNotify.allowed(MainActivity.this); }
+        @JavascriptInterface
+        public String payList() { return PayNotify.list(MainActivity.this); }
+        @JavascriptInterface
+        public String payUnread() { return PayNotify.unread(MainActivity.this); }
+        @JavascriptInterface
+        public void payDone(String key) { PayNotify.done(MainActivity.this, key); }
+        @JavascriptInterface
+        public void payShop(String base) { PayNotify.shop(MainActivity.this, base); }
+        /** what = access: Android's Notification access list · app: Billora's App info ("Allow restricted settings"). */
+        @JavascriptInterface
+        public void payOpen(String what) {
+            runOnUiThread(() -> {
+                try { startActivity("app".equals(what) ? new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())) : new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); }
+                catch (Exception e) { try { startActivity(new Intent(Settings.ACTION_SETTINGS)); } catch (Exception ignored) { } }
+            });
+        }
+
         /** App 1.47 (route collection): may the app use the location? askLoc → window.locState(ok). */
         @JavascriptInterface
         public boolean locAllowed() { return DutyService.allowed(MainActivity.this); }
@@ -589,6 +618,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
+        try { unregisterReceiver(payArrived); } catch (Exception ignored) { }
         try { unregisterReceiver(pushArrived); } catch (Exception ignored) { }
         if (recognizer != null) recognizer.destroy();
         if (tts != null) tts.shutdown();

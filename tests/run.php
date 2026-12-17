@@ -630,6 +630,21 @@ test('bill QR = upi link with amount due + bill no., decodes back; none when pai
     unlink(APP_ROOT . '/' . $tmp); save_setting('company_payqr', '');
     ok($u['uploaded'] === true && $u['uri'] === null && $u['amount'] === 1650.0, 'uploaded QR used, amount due shown');
 });
+test('1.62: the shop\'s own QR picture with the amount put in it; the switch and signed / other pictures keep the picture', function () {
+    $inv = one("SELECT * FROM invoices WHERE invoice_no = 'T/UPI/1'");
+    $read = function (string $d) { $p = tempnam(sys_get_temp_dir(), 'qr'); file_put_contents($p, base64_decode(substr($d, strpos($d, ',') + 1)));
+        $t = (new chillerlan\QRCode\QRCode(new chillerlan\QRCode\QROptions(['readerUseImagickIfAvailable' => false])))->readFromFile($p)->data; unlink($p); return $t; };
+    $n = 0; $use = function (string $data) use (&$n) { $t = 'assets/uploads/test-payqr-' . getmypid() . '-' . ++$n . '.png'; $d = qr_png_data_uri($data);
+        file_put_contents(APP_ROOT . '/' . $t, base64_decode(substr($d, strpos($d, ',') + 1))); save_setting('company_payqr', $t); return APP_ROOT . '/' . $t; };
+    save_setting('upi_id', '');
+    $f = $use('upi://pay?pa=myshop@okaxis&pn=My%20Shop&aid=uGICAgIC'); $want = 'upi://pay?pa=myshop@okaxis&pn=My%20Shop&aid=uGICAgIC&am=1650.00&cu=INR&tn=Bill%20T%2FUPI%2F1';
+    $u = invoice_upi_qr($inv); eq($u['uri'], $want); eq($read($u['qr']), $want); eq($u['upi'], 'myshop@okaxis'); ok(!$u['uploaded'], 'amount filled in');
+    eq(customer_due_upi_qr(99.5)['uploaded'], false); eq(upi_collect_qr(850, 'x')['amount'], 850.0); eq(upi_collect_qr(0), null); eq(upi_collect_qr(-5), null);
+    save_setting('payqr_amount', '0'); ok(invoice_upi_qr($inv)['uploaded'], 'switch off: the picture'); eq(upi_collect_qr(850)['vpa'], 'myshop@okaxis', 'the counter QR still has the amount');
+    save_setting('payqr_amount', '1'); unlink($f);
+    foreach (['upi://pay?pa=myshop@okaxis&sign=MEUCIQ', 'https://example.com/pay'] as $other) { $f = $use($other); ok(invoice_upi_qr($inv)['uploaded'], $other); eq(upi_collect_qr(10), null); unlink($f); }
+    save_setting('company_payqr', ''); save_setting('payqr_uri', '');
+});
 
 echo "Day bills (DIRECT CUSTOMERS)\n";
 require_once __DIR__ . '/../includes/day_bill.php';

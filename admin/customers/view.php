@@ -333,6 +333,10 @@ $lastBill = $invoices ? max(array_column($invoices, 'invoice_date')) : null;
           <div class="col-6"><label class="form-label">Time</label><input type="time" class="form-control" name="paid_time" id="payTime" value="<?= date('H:i') ?>"></div>
           <div class="col-6"><label class="form-label">Mode</label><select class="form-select" name="mode">
             <option>Cash</option><option>UPI</option><option>Card</option><option>Bank Transfer</option><option>Cheque</option></select></div>
+          <?php if ($canIn && upi_pay_id() !== ''): ?><div class="col-12 d-none" id="payQr"><div class="border rounded-3 text-center p-3 bg-white text-dark">
+            <img alt="UPI QR" style="width:200px;height:200px"><div class="fs-4 fw-bold" data-amt></div>
+            <div class="small" data-vpa style="color:#555"></div><div class="small mt-1" style="color:#555">The customer scans it with Google Pay, PhonePe, Paytm or any UPI app. The amount is filled in.</div></div>
+            <div class="small text-muted mt-1">Record the payment after the money reaches your account.</div></div><?php endif; ?>
           <div class="col-12" id="againstWrap"><label class="form-label">Against Bill</label><select class="form-select js-search" name="invoice_id">
             <option value="">General / On account</option>
             <?php foreach ($openInvoices as $i): ?><option value="<?= $i['id'] ?>"><?= e($i['invoice_no']) ?> (<?= money($i['total'] - invoice_paid_total((int) $i['id'])) ?> due)</option><?php endforeach; ?>
@@ -342,12 +346,32 @@ $lastBill = $invoices ? max(array_column($invoices, 'invoice_date')) : null;
           <div class="col-12"><button class="btn btn-success w-100" id="payBtn"><i class="bi bi-cash"></i> <span>Record Payment Received</span></button></div>
         </form>
         <script>
+        // mode UPI: the shop's QR with this amount in it
+        let payQrT = 0, payQrN = 0;
+        function payQrShow() {
+          const box = document.getElementById('payQr'); if (!box) return;
+          const f = document.getElementById('payForm'), amt = parseFloat(f.amount.value.replace(/,/g, '')) || 0, n = ++payQrN;
+          clearTimeout(payQrT);
+          if (f.mode.value !== 'UPI' || document.getElementById('dirOut')?.checked || amt < 1) return box.classList.add('d-none');
+          payQrT = setTimeout(async () => {
+            try {
+              const r = await (await fetch(<?= json_encode(url('admin/customers/pay_qr.php') . '?id=' . $id . '&amount=') ?> + amt)).json();
+              if (n !== payQrN) return;
+              box.classList.toggle('d-none', !r.ok); if (!r.ok) return;
+              box.querySelector('img').src = r.qr; box.querySelector('[data-vpa]').textContent = r.payee + ' · ' + r.vpa;
+              box.querySelector('[data-amt]').textContent = '₹' + r.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 });
+            } catch (e) { if (n === payQrN) box.classList.add('d-none'); }
+          }, 300);
+        }
+        document.querySelector('#payForm [name=mode]').addEventListener('change', payQrShow);
+        document.querySelector('#payForm [name=amount]').addEventListener('input', payQrShow);
         document.querySelectorAll('#payForm [name=direction]').forEach(r => r.addEventListener('change', () => {
           const out = !!document.getElementById('dirOut')?.checked, b = document.getElementById('payBtn');
           b.className = 'btn w-100 ' + (out ? 'btn-danger' : 'btn-success');
           b.querySelector('span').textContent = out ? 'Record Payment to Customer' : 'Record Payment Received';
           document.getElementById('againstWrap').classList.toggle('d-none', out);
           document.getElementById('dirOutHint').classList.toggle('d-none', !out);
+          payQrShow();
           const am = document.querySelector('#payForm [name=amount]'); if (out && am.value === am.defaultValue) am.value = ''; else if (!out && !am.value) am.value = am.defaultValue;   // the balance is what they pay us
         }));
         document.querySelector('#payForm [name=direction]:checked')?.dispatchEvent(new Event('change'));

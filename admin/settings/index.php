@@ -118,6 +118,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $msg = 'Settings saved, but the UPI ID "' . $upi . '" does not look right (it should be like name@okaxis) — not changed.'; $type = 'danger';
         }
         save_setting('upi_name', trim(post('upi_name')));
+        if (isset($_POST['upi_ids']) && ($badU = upi_ids_save((string) post('upi_ids')))) { $msg = 'Settings saved, but these UPI IDs do not look right: ' . implode(', ', $badU) . '.'; $type = 'danger'; }
+        if (isset($_POST['payqr_amount'])) save_setting('payqr_amount', post('payqr_amount') === '1' ? '1' : '0');
         $pq = $_FILES['company_payqr'] ?? null;
         if ($pq && ($pq['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
             $err = save_upload_as_png($pq, PAYQR_FILE, 900);
@@ -416,15 +418,23 @@ $roleId = array_column($roles, 'id', 'slug');
               data-crop="1" data-crop-title="Crop payment QR — keep only the square code">
           </div>
           <div class="form-text">Take a screenshot of the QR in GPay (Profile → your QR code), choose it here and crop to just the square code.
-            When a QR image is uploaded, bills print <strong>this</strong> QR and the amount due next to it (the customer types the amount).</div>
+            Billora reads it and prints the same QR with the amount due already in it.</div>
+          <?php if (payqr_abs() && payqr_uri() !== ''): ?><div class="form-check form-switch mt-2"><input type="hidden" name="payqr_amount" value="0">
+            <input class="form-check-input" type="checkbox" role="switch" name="payqr_amount" value="1" id="payqrAmt" <?= setting('payqr_amount', '1') !== '0' ? 'checked' : '' ?>>
+            <label class="form-check-label" for="payqrAmt">Put the amount in the QR on bills and reminders</label>
+            <div class="form-text">Off: bills print the picture as it is and the customer types the amount.</div></div><?php endif; ?>
         </div>
         <div class="col-md-5"><label class="form-label">UPI ID</label><input class="form-control" name="upi_id" id="upiId" value="<?= $s('upi_id') ?>" placeholder="e.g. shopname@okaxis" autocomplete="off">
-          <div class="form-text">Printed under the QR. Without a QR image, a QR is made from this ID with the amount filled in.</div></div>
+          <div class="form-text">Used when there is no QR image: a QR is made from this ID with the amount filled in.</div></div>
         <div class="col-md-4"><label class="form-label">Payee Name <span class="fw-normal text-muted">(optional)</span></label><input class="form-control" name="upi_name" value="<?= $s('upi_name') ?>" placeholder="<?= e(company_name()) ?>">
           <div class="form-text">Name shown in the customer's UPI app.</div></div>
+        <div class="col-md-9 order-last"><label class="form-label">Other UPI IDs <span class="fw-normal text-muted">(optional, one per line)</span></label><textarea class="form-control" name="upi_ids" rows="2" placeholder="shop2@okbizaxis"><?= $s('upi_ids') ?></textarea>
+          <div class="form-text">When a QR is sent from the app, it asks which UPI ID gets the money.</div></div>
         <div class="col-md-3 text-center">
           <?php if (payqr_abs()): ?>
-            <span class="badge bg-success mt-4">Bills use the uploaded QR</span>
+            <?php if (payqr_as_picture()): ?><span class="badge bg-success mt-4">Bills use the uploaded QR</span>
+            <?php else: ?><img src="<?= e(qr_png_data_uri(upi_pay_uri(1, 'Test payment'), 4)) ?>" alt="UPI QR" style="width:110px;height:110px;border:1px solid #e5e7eb;border-radius:6px">
+            <div class="form-text">Your QR with ₹1 in it. Scan it with another phone to try.</div><?php endif; ?>
           <?php elseif (upi_id() !== ''): ?>
             <img src="<?= e(qr_png_data_uri(upi_pay_uri(1, 'Test payment'), 4)) ?>" alt="UPI QR" style="width:110px;height:110px;border:1px solid #e5e7eb;border-radius:6px">
             <div class="form-text">Generated test QR for ₹1. If GPay refuses it, upload your own QR image above.</div>

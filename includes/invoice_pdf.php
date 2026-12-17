@@ -558,6 +558,7 @@ function invoice_pdf_saved(int $id, bool $regen = false): array
         $fresh = is_file($path) && !$regen
             && filemtime($path) >= filemtime(APP_ROOT . '/includes/invoice_pdf.php')
             && filemtime($path) >= filemtime(APP_ROOT . '/includes/invoice_pdf_tally.php')
+            && filemtime($path) >= filemtime(APP_ROOT . '/includes/upi.php')
             && filemtime($path) >= (int) setting('pdf_settings_ts', 0)
             && filemtime($path) >= $changed;
         if (!$fresh) $path = save_invoice_pdf($id);

@@ -149,8 +149,11 @@ Amount with GST (as on the bill)
 Amount ₹
 and the {x1} paid with it is removed
 and up to
+Android lets Billora see all notifications, but it only looks at these UPI apps. The messages stay on this phone. When you save, the amount and the sender's name go to your shop.
+Another customer
 Another language
 Another product already has this name.
+Another UPI ID, like shop@okbizaxis
 App
 App lock
 App lock off
@@ -169,6 +172,7 @@ Apr
 As listed
 As of today
 Ask every time I send
+Ask someone to pay ₹1 with your QR. Billora should ask you to save it.
 Ask the admin — making a barcode needs "Edit products".
 Ask the language every time I send
 Ask the shop to update the website first (delete requests).
@@ -250,11 +254,16 @@ Billing, reports and settings on the web
 Billora
 Billora app
 Billora asks for your fingerprint or PIN when it opens, and after {x1} minutes away.
+Billora can read the money received message of your UPI app and ask you to save the payment.
+Billora reads the payment message
+Billora shows the amount and the name. Tap Yes, save the payment.
+Billora tells you here when the money arrives
 Billora {x1} is ready
 Bills
 Bills amount
 Bills amount ₹
 Bills made
+Bills print your QR with the amount filled in.
 Bills print your uploaded QR.
 Bills {x1} · Received
 Bills, receipts, statements and WhatsApp messages.
@@ -337,6 +346,7 @@ Check the items
 Check the page
 Check the scanned bill
 Check your email
+Check your UPI app. If the money is there, tap Save payment yourself.
 Checked in
 Checked in at
 Checked out
@@ -433,6 +443,7 @@ Correct the number
 Correct!
 Correct! That opens {x1}.
 Could not draw the bill
+Could not draw the QR
 Could not draw the receipt
 Could not draw the statement
 Could not find the location — is GPS on?
@@ -460,6 +471,7 @@ Customer paid
 Customer saved
 Customer:
 Customers
+customers match
 customers to collect from
 Custom…
 Damaged
@@ -486,6 +498,7 @@ Dealer price
 Dear {name},
 Dear {x1},
 Dear {x1}, your pending balance with {x2} is {x3}. Kindly pay at the earliest. Thank you.
+Dear {x1},nPlease pay {x2} to {x3}.nScan this QR in Google Pay, PhonePe or any UPI app. The amount is filled in.nUPI ID: {x4}nThank you.
 Dear {x1},n{x2} — payment receipt {x3}n{x4} {x5}nOld {x6}n{x7}: {x8} ({x9}){x10}nNow {x11}nThank you!
 Dec
 Declaration (Classic design)
@@ -592,6 +605,7 @@ Enter for how many months, or the amount of one instalment
 Enter licence key
 Enter the amount
 Enter the amount received.
+Enter the amount to show the QR
 Enter the amount.
 Enter the cash counted
 Enter the code we emailed you
@@ -641,6 +655,7 @@ Find a customer
 Find a privilege…
 Find a product
 Find a serial number
+Find Billora in the list, switch it on and tap Allow.
 Find the customer
 Find your way
 Finding location…
@@ -677,6 +692,7 @@ From choosing the product to sending the bill
 From gallery
 From the photo · pick {x1} more
 from the shop's languages?
+from this list? No payment is saved.
 From:
 Fuel
 Fully paid
@@ -693,6 +709,7 @@ Good {x1},
 Goods
 Goods go now, bill later
 Goods returned
+Google Pay · PhonePe · Paytm · BHIM
 GPS
 Great. Tap the ball and speak whenever you are ready.
 Gross profit
@@ -732,7 +749,9 @@ Home
 How Billora keeps your data
 How is the app for your shop? Your words may be shown on our website (with your name and shop).
 How it was paid
+How to switch it on
 How to use
+How to use it
 HSN
 HSN code (optional)
 I am finding it hard to understand. Shall I teach you with a short practice? Say yes or no.
@@ -746,6 +765,9 @@ I made a mistake in a bill
 I understood:
 I want the app in my language
 ID
+If Android says Restricted setting
+If nothing comes
+If one of these was money from a customer, send a screenshot to CodeWeMedia.
 If this login has an email address, a 6-digit OTP is on its way to it. It works for {x1} minutes.
 IGST
 Illustrated
@@ -828,6 +850,7 @@ Lesson finished
 Lesson stopped. Start it again from How to use
 Lessons for beginners
 Lessons for beginners, on the real screens
+Let Billora tell you when the money arrives
 Licence
 Licence key
 Light
@@ -872,6 +895,7 @@ Main languages:
 Main languages: Settings → Languages
 Main photo
 Main photo changed
+Main UPI ID of the shop
 Make a barcode from its number
 Make a bill
 Make a GST bill from {x1}?
@@ -904,6 +928,7 @@ Me
 Menu
 Message
 Message not found.
+Messages Billora did not save
 min left
 Missed
 Mobile
@@ -1046,6 +1071,7 @@ None yet.
 Normal
 Normal / PDF
 Nos
+Not a customer payment
 Not allowed — ask the owner
 Not enough stops with a saved location to order
 Not entered yet — similar to S/N
@@ -1079,6 +1105,7 @@ Nothing here
 Nothing here for your login.
 Nothing here yet
 Nothing in this period
+Nothing is waiting.
 Nothing more to pay · close it
 Nothing overdue 🎉
 Nothing paid now · {x1} goes to the customer's dues.
@@ -1133,6 +1160,7 @@ Open
 Open a customer
 Open a reminder
 Open a screen
+Open App info
 Open bill
 open bills
 open customers
@@ -1142,12 +1170,14 @@ Open in Maps
 Open it
 Open low stock
 Open More, then Languages.
+Open Notification access
 open purchases
 open reminders
 Open reminders
 open stock
 Open the bill
 Open the bill and choose Edit. If you do not see Edit, ask the admin of your shop.
+Open the customer, tap Receive payment, choose UPI. The QR has the amount in it.
 Open the day
 Open the PDF to print
 Open visit
@@ -1224,6 +1254,7 @@ Password
 Password changed.
 Password changed. Sign in with the new one.
 Pay
+Pay by QR
 Pay by UPI:
 Pay EMI
 Pay from this phone
@@ -1473,6 +1504,7 @@ Save quotation
 Save reason
 Save return
 Save supplier
+Save the payment after the money reaches your account.
 Save the shop's location?
 Save · awaiting verification
 Save · Done
@@ -1494,6 +1526,7 @@ Say how the customer pays at the end: cash, UPI or credit.
 Say it again:
 Say:
 Scan
+Scan and pay
 Scan barcode
 Scan bill
 Scan document
@@ -1514,6 +1547,7 @@ Search suppliers…
 Search {x1} contacts · name or number
 Security given, agreed by …
 See all
+see Home
 See how the shop is doing
 Seen by the admin — it can no longer be changed
 Select all
@@ -1532,6 +1566,7 @@ Send PDF
 Send PDF with rates
 Send the bill
 Send them from the website
+Send this QR
 Sending messages is not in this edition.
 Sending the code…
 Sending…
@@ -1589,6 +1624,7 @@ Show
 Show all
 Show it now
 Show more · {x1} left
+Show the QR
 Show the UPI QR code
 Shows in Today and in the morning notification from
 Sign in
@@ -1671,11 +1707,14 @@ Supplier, date and every line · up to a minute
 Supplier:
 Suppliers
 Suppliers with purchases older than {x1} days not yet paid
+Switch it off
 Switch off
 Switch off the app lock? Anyone holding this phone can open Billora.
 Switch on
 Switch shop
 Switch, add or sign out
+Switched off
+Switched on
 System
 system-ui, -apple-system, Roboto, "Noto Sans", "Noto Sans Tamil", "Nirmala UI", sans-serif
 ta-IN
@@ -1705,15 +1744,19 @@ tap for the receipt
 Tap it to change the date or cancel it. Tap the name there to see the customer.
 Tap Low or Out to see what to order.
 Tap New purchase when the goods arrive with a bill.
+Tap OK, then tap Open App info below. Tap the three dots at the top, then Allow restricted settings. Then do step 2 again.
 tap one, or type your own
+Tap Open Notification access
 Tap the ball and speak.
 Tap the customer
+Tap the customer who paid this
 Tap the name to see the bills, the payments and the balance. You can call or send a message from there.
 Tap the stars first
 Tap this when a customer gives you money for old bills.
 Tap this when you sell something.
 Tap to add serial no.
 Tap to choose the customer. For someone who pays and goes, leave it as Walk-in customer.
+Tap Yes
 TAX INVOICE
 Tax invoice
 Taxable value
@@ -1752,7 +1795,9 @@ The bill did not arrive — try again.
 the Bluetooth printer
 The camera could not start
 The count looks after itself
+The customer pays
 The customer pays only a part
+The customer scans it with Google Pay, PhonePe, Paytm or any UPI app. The amount is filled in.
 The customer scans it with GPay, PhonePe, Paytm or any UPI app.
 The date is in the future.
 The day has not been started.
@@ -1809,6 +1854,7 @@ They owe us
 they owe us
 They paid us
 they paid us
+They scan it with any UPI app and pay.
 This address is not a billing shop (or its software is too old).
 This bill
 This bill due
@@ -1820,6 +1866,7 @@ This is how fast I will talk.
 This is not a valid licence key — check it for a typo. A key starts with VPRO-, VENT- or VPRM- (copy and paste it if you can).
 This money was for
 This month
+This must be the phone where Google Pay for Business shows the money received message.
 This one cannot be changed for this role.
 This OTP is wrong, used or too old. Check it, or ask for a new one.
 This phone cannot tell the location — type the latitude and longitude.
@@ -1835,6 +1882,8 @@ This reminder is already closed.
 This shop cannot send emails. Ask your shop admin for a new password.
 This shop's software needs an update before the app can sign in (database update V040).
 This supplier's bill {x1} is already entered.
+This UPI ID does not look right. It should be like name@okaxis.
+This UPI ID is not saved for the shop.
 This visit is checked out.
 This week
 This year
@@ -1894,6 +1943,7 @@ Town / city (optional)
 Transport
 Try
 Try again
+Try it
 Trying to upload…
 Turn on Bluetooth on the phone
 turn on “Allow from this source” for Billora, then come back — the install starts by itself.
@@ -1930,6 +1980,7 @@ Update the Billora app to get the evening summary.
 Update the Billora app to print on a Bluetooth printer.
 Update the Billora app to read photos
 Update the Billora app to scan barcodes
+Update the Billora app to use this.
 Update the shop's website first
 update the shop's website for period charts
 Updates, rate us, version
@@ -1937,7 +1988,9 @@ Upgrade
 UPI
 UPI / G-Pay
 UPI back
+UPI from
 UPI ID
+UPI money received
 UPI QR
 UPI QR code
 UPI ref., cheque no. …
@@ -1950,6 +2003,7 @@ Use
 Use current location
 Use photo
 use strict
+Use the right phone
 Username
 Username (to sign in)
 Username or email
@@ -1978,6 +2032,7 @@ Voice order
 Voice orders
 VPRO-… / VENT-… / VPRM-…
 waiting for review on the website. Nothing has changed yet.
+Waiting to be saved
 waiting to upload
 Walk-in
 Walk-in customer
@@ -2014,6 +2069,7 @@ WhatsApp
 WhatsApp messages
 When a customer pays an old balance
 When goods come from a supplier
+When Google Pay for Business, Google Pay, PhonePe, Paytm or BHIM on this phone shows a money received message, Billora asks you to save it.
 When it finishes, tap the downloaded file and then
 When will the other {x1} come?
 When will you pay the other {x1}?
@@ -2023,9 +2079,11 @@ Where did it go?
 Which is the serial number? Tap it
 Which product is this?
 Which serial number?
+Which UPI ID gets the money?
 Who buys it
 Who has to pay you today, and whom you have to pay.
 Whole photo
+Whose payment is it?
 Why did the visit take long?
 Why was nothing collected?
 with GST
@@ -2042,6 +2100,7 @@ Wrong PIN —
 X-Auth-Token
 Yes
 Yes, delete
+Yes, save the payment
 Yesterday
 You are about
 You are checked in at
@@ -2057,6 +2116,7 @@ You got {x1} of {x2} right.
 You have
 You have seen every lesson
 You have the newest version (
+You showed this QR to:
 Your admin keeps the app lock on for your login.
 Your app PIN was reset by the admin — sign in again
 Your books say {x1} before this bill — the bill says {x2} ({x3} by {x4}).

@@ -119,7 +119,7 @@ function mobile_company_full(): array
         'prefix_example' => $fields['invoice_prefix'] . fin_year_full(today()) . '/1',
         'logo' => abs_url(company_logo_url()),
         'signature' => $sig !== '' && is_file(APP_ROOT . '/' . $sig) ? abs_url(url($sig) . '?v=' . filemtime(APP_ROOT . '/' . $sig)) : null,
-        'payqr' => abs_url(payqr_url()),
+        'payqr' => abs_url(payqr_url()), 'payqr_amount' => payqr_abs() && !payqr_as_picture(),   // app 1.62: the amount is put in it
         'upi_qr' => !payqr_abs() && upi_id() !== '' ? qr_png_data_uri(upi_pay_uri(1, 'Test payment'), 4) : null,
         'langs' => function_exists('lang_customer_choices') ? lang_customer_choices() : [['code' => 'en', 'name' => 'English'], ['code' => 'ta', 'name' => 'தமிழ்']],
     ];

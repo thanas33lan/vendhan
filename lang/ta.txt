@@ -2832,3 +2832,63 @@ This entry came from the old credit book — change it on the website.	இந்
 {n} was taken to the old dues.	{n} பழைய நிலுவைக்கு எடுக்கப்பட்டது.
 Paid at billing is now {n}.	பில் போடும்போது பெற்ற தொகை இப்போது {n}.
 Bill {no} can take only {n}. Enter the rest with Receive payment.	பில் {no}-க்கு {n} மட்டுமே பதிய முடியும். மீதியைப் பணம் பெறு மூலம் பதியுங்கள்.
+Pay by QR	QR மூலம் செலுத்து
+Send this QR	இந்த QR-ஐ அனுப்பு
+Enter the amount to show the QR	QR காட்ட தொகையை உள்ளிடுங்கள்
+Enter the amount first.	முதலில் தொகையை உள்ளிடுங்கள்.
+Add your UPI ID or payment QR in Settings first.	முதலில் அமைப்புகளில் உங்கள் UPI ID அல்லது பணம் பெறும் QR-ஐச் சேருங்கள்.
+The customer scans it with Google Pay, PhonePe, Paytm or any UPI app. The amount is filled in.	வாடிக்கையாளர் Google Pay, PhonePe, Paytm அல்லது எந்த UPI ஆப்பிலும் ஸ்கேன் செய்யலாம். தொகை ஏற்கனவே நிரப்பப்பட்டிருக்கும்.
+Save the payment after the money reaches your account.	பணம் உங்கள் கணக்கில் வந்த பிறகு சேமியுங்கள்.
+Record the payment after the money reaches your account.	பணம் உங்கள் கணக்கில் வந்த பிறகு பதிவு செய்யுங்கள்.
+Put the amount in the QR on bills and reminders	பில்கள், நினைவூட்டல்களின் QR-இல் தொகையைச் சேர்
+Off: bills print the picture as it is and the customer types the amount.	ஆஃப்: படம் அப்படியே அச்சாகும்; வாடிக்கையாளர் தொகையைத் தட்டச்சு செய்வார்.
+Bills print your QR with the amount filled in.	பில்களில் தொகை நிரப்பப்பட்ட உங்கள் QR அச்சாகும்.
+Your QR with ₹1 in it. Scan it with another phone to try.	₹1 தொகையுடன் உங்கள் QR. வேறு போனில் ஸ்கேன் செய்து பாருங்கள்.
+Could not draw the QR	QR-ஐ வரைய முடியவில்லை
+UPI money received	UPI பணம் வந்தது
+Billora reads the payment message	பணம் வந்த செய்தியை Billora படிக்கும்
+Which UPI ID gets the money?	எந்த UPI ID-க்கு பணம் வர வேண்டும்?
+Main UPI ID of the shop	கடையின் முக்கிய UPI ID
+Another UPI ID, like shop@okbizaxis	வேறு UPI ID, எ.கா. shop@okbizaxis
+This UPI ID does not look right. It should be like name@okaxis.	இந்த UPI ID சரியாக இல்லை. name@okaxis போல இருக்க வேண்டும்.
+This UPI ID is not saved for the shop.	இந்த UPI ID கடைக்குச் சேமிக்கப்படவில்லை.
+Other UPI IDs	மற்ற UPI ID-கள்
+When a QR is sent from the app, it asks which UPI ID gets the money.	ஆப்பிலிருந்து QR அனுப்பும்போது எந்த UPI ID-க்கு பணம் என்று கேட்கும்.
+Billora tells you here when the money arrives	பணம் வந்ததும் Billora இங்கே சொல்லும்
+Let Billora tell you when the money arrives	பணம் வந்ததும் Billora சொல்லட்டும்
+Yes, save the payment	ஆம், சேமி
+Another customer	வேறு வாடிக்கையாளர்
+Not a customer payment	வாடிக்கையாளர் பணம் இல்லை
+Whose payment is it?	இது யாருடைய பணம்?
+You showed this QR to:	இந்த QR-ஐக் காட்டியது:
+Tap the customer who paid this	இதைச் செலுத்திய வாடிக்கையாளரைத் தட்டுங்கள்
+Waiting to be saved	சேமிக்கக் காத்திருப்பவை
+Nothing is waiting.	எதுவும் காத்திருக்கவில்லை.
+Switched on	ஆன்
+Switched off	ஆஃப்
+Switch it off	ஆஃப் செய்
+Open Notification access	Notification access திற
+Open App info	App info திற
+How to use it	எப்படிப் பயன்படுத்துவது
+How to switch it on	எப்படி ஆன் செய்வது
+Show the QR	QR-ஐக் காட்டுங்கள்
+Open the customer, tap Receive payment, choose UPI. The QR has the amount in it.	வாடிக்கையாளரைத் திறந்து, பணம் பெறு என்பதைத் தட்டி, UPI தேர்ந்தெடுங்கள். QR-இல் தொகை இருக்கும்.
+The customer pays	வாடிக்கையாளர் செலுத்துகிறார்
+They scan it with any UPI app and pay.	எந்த UPI ஆப்பிலும் ஸ்கேன் செய்து செலுத்துவார்.
+Tap Yes	ஆம் என்பதைத் தட்டுங்கள்
+Billora shows the amount and the name. Tap Yes, save the payment.	தொகையையும் பெயரையும் Billora காட்டும். ஆம், சேமி என்பதைத் தட்டுங்கள்.
+If nothing comes	எதுவும் வரவில்லை என்றால்
+Check your UPI app. If the money is there, tap Save payment yourself.	உங்கள் UPI ஆப்பைப் பாருங்கள். பணம் வந்திருந்தால் நீங்களே சேமியுங்கள்.
+Use the right phone	சரியான போனைப் பயன்படுத்துங்கள்
+This must be the phone where Google Pay for Business shows the money received message.	Google Pay for Business-இல் பணம் வந்த செய்தி வரும் போனாக இருக்க வேண்டும்.
+Tap Open Notification access	Notification access திற என்பதைத் தட்டுங்கள்
+Find Billora in the list, switch it on and tap Allow.	பட்டியலில் Billora-வைக் கண்டுபிடித்து, ஆன் செய்து, Allow தட்டுங்கள்.
+If Android says Restricted setting	Restricted setting என்று வந்தால்
+Tap OK, then tap Open App info below. Tap the three dots at the top, then Allow restricted settings. Then do step 2 again.	OK தட்டி, கீழே App info திற என்பதைத் தட்டுங்கள். மேலே மூன்று புள்ளிகளைத் தட்டி, Allow restricted settings தேர்ந்தெடுங்கள். பிறகு படி 2-ஐ மீண்டும் செய்யுங்கள்.
+Try it	முயன்று பாருங்கள்
+Ask someone to pay ₹1 with your QR. Billora should ask you to save it.	உங்கள் QR மூலம் ₹1 செலுத்தச் சொல்லுங்கள். சேமிக்கவா என்று Billora கேட்க வேண்டும்.
+Messages Billora did not save	Billora சேமிக்காத செய்திகள்
+If one of these was money from a customer, send a screenshot to CodeWeMedia.	இதில் வாடிக்கையாளர் பணம் இருந்தால், ஸ்கிரீன்ஷாட்டை CodeWeMedia-க்கு அனுப்புங்கள்.
+When Google Pay for Business, Google Pay, PhonePe, Paytm or BHIM on this phone shows a money received message, Billora asks you to save it.	இந்த போனில் Google Pay for Business, Google Pay, PhonePe, Paytm அல்லது BHIM பணம் வந்த செய்தியைக் காட்டும்போது, சேமிக்கவா என்று Billora கேட்கும்.
+Billora can read the money received message of your UPI app and ask you to save the payment.	உங்கள் UPI ஆப்பின் பணம் வந்த செய்தியை Billora படித்து, சேமிக்கவா என்று கேட்கும்.
+Android lets Billora see all notifications, but it only looks at these UPI apps. The messages stay on this phone. When you save, the amount and the sender's name go to your shop.	எல்லா அறிவிப்புகளையும் பார்க்க Android அனுமதிக்கும்; ஆனால் Billora இந்த UPI ஆப்களை மட்டுமே பார்க்கும். செய்திகள் இந்த போனிலேயே இருக்கும். நீங்கள் சேமிக்கும்போது தொகையும் அனுப்பியவர் பெயரும் உங்கள் கடைக்குச் செல்லும்.
