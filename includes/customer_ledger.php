@@ -344,14 +344,35 @@ function customer_payment_receive(int $customerId, float $amount, string $mode, 
     return $payId;
 }
 
+/** A bill's payment mode as a payment's mode. */
+function payment_mode_of_bill(?string $mode): string { return ['Credit' => 'Cash', 'Bank Transfer' => 'Bank', '' => 'Cash'][(string) $mode] ?? (string) $mode; }
+
+/**
+ * Money taken while billing: for this bill ($for 'bill', the default) or for the old dues first ($for 'old').
+ * Call BEFORE the bill is saved (the balance must not have it yet). Returns [paid on the bill, taken to the old dues];
+ * give the second to bill_extra_paid() as $oldFirst once the bill is saved.
+ */
+function bill_paid_split(?int $customerId, float $given, float $billTotal, string $for): array
+{
+    require_once __DIR__ . '/day_bill.php';
+    $old = 0.0;
+    if ($for === 'old' && $customerId && $given > 0 && $customerId !== direct_customer_id()) $old = round(min($given, max(0.0, customer_balance($customerId))), 2);
+    return [round(min($given - $old, $billTotal), 2), $old];
+}
+
 /**
  * The customer gave more than the new bill ("₹2,000 for a ₹1,000 bill, old due ₹4,000"): the bill is paid in full and the
  * extra is a payment on account against the old balance, up to what they owe. Call after the bill is saved, inside its
  * transaction. Returns messages for the person billing: what went to the old balance, and what was more than everything owed
  * (not recorded: change to give back, or an advance to enter with Receive payment).
  */
-function bill_extra_paid(?int $customerId, float $given, float $billTotal, ?string $mode, string $date, string $invNo, int $by): array
+function bill_extra_paid(?int $customerId, float $given, float $billTotal, ?string $mode, string $date, string $invNo, int $by, float $oldFirst = 0.0): array
 {
+    if ($oldFirst >= 0.01) {   // "received for old dues" (bill_paid_split): that part first, on account
+        customer_payment_receive((int) $customerId, $oldFirst, payment_mode_of_bill($mode), $date, null, 'Old dues, paid with bill ' . $invNo, $by);
+        return [inr($oldFirst) . ' was taken to the old dues. Balance now: ' . inr(max(0, customer_balance((int) $customerId))) . '.',
+                ...bill_extra_paid($customerId, round($given - $oldFirst, 2), $billTotal, $mode, $date, $invNo, $by)];
+    }
     $extra = round($given - $billTotal, 2);
     if ($extra < 0.01) return [];
     require_once __DIR__ . '/day_bill.php';
@@ -359,8 +380,7 @@ function bill_extra_paid(?int $customerId, float $given, float $billTotal, ?stri
     $old = $known ? min($extra, max(0.0, customer_balance($customerId))) : 0.0;   // the bill itself is paid: what is left is the old due
     $msg = [];
     if ($old >= 0.01) {
-        $mode = ['Credit' => 'Cash', 'Bank Transfer' => 'Bank', '' => 'Cash'][(string) $mode] ?? (string) $mode;
-        customer_payment_receive($customerId, $old, $mode, $date, null, 'Extra paid with bill ' . $invNo, $by);
+        customer_payment_receive($customerId, $old, payment_mode_of_bill($mode), $date, null, 'Extra paid with bill ' . $invNo, $by);
         $msg[] = inr($old) . ' extra was taken to the old balance. Balance now: ' . inr(max(0, customer_balance($customerId))) . '.';
     }
     $left = round($extra - $old, 2);

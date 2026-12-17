@@ -20,7 +20,7 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/customer_ledger.php';
 
-file_put_contents("$tmp/pre.php", "<?php define('DB_NAME', 'vendhan_test_xp'); define('INVOICE_PDF_DIR', " . var_export($tmp . '/bills', true) . "); define('ANTHROPIC_API_KEY', '');");
+file_put_contents("$tmp/pre.php", "<?php define('DB_NAME', 'vendhan_test_xp'); define('INVOICE_PDF_DIR', " . var_export($tmp . '/bills', true) . "); define('ANTHROPIC_API_KEY', ''); define('BILL_STORAGE_DIR', " . var_export("$tmp/pbills", true) . ');'); mkdir("$tmp/pbills", 0700);
 // a copy of the code with every edition feature on: the Demo edition allows only 2 bills (everything else as it is)
 mkdir("$tmp/site");
 foreach (['admin', 'includes', 'config', 'lang', 'assets/js', 'assets/css', 'assets/img'] as $d) {
@@ -87,8 +87,8 @@ web('admin/login.php', ['_csrf' => csrf(web('admin/login.php')), 'username' => '
 $tok = csrf(web('admin/invoices/quick.php'));
 // one bill of 1000 with `paid` given; the two ways a bill is made
 $ways = [
-    'app' => fn(?int $c, $paid, $mode = 'Cash') => app('bill_save', ['type' => 'non_gst', 'customer_id' => $c, 'customer_name' => 'Walk', 'mode' => $mode, 'paid' => $paid, 'lines' => [['item_id' => $item, 'qty' => 1, 'rate' => 1000, 'disc' => 0]]]),
-    'website' => fn(?int $c, $paid, $mode = 'Cash') => web('admin/invoices/edit.php', ['_csrf' => $tok, 'after' => 'quick', 'invoice_type' => 'non_gst', 'invoice_date' => today(), 'customer_id' => $c ?: '', 'customer_name' => 'Walk', 'payment_mode' => $mode,
+    'app' => fn(?int $c, $paid, $mode = 'Cash', $for = 'bill') => app('bill_save', ['paid_for' => $for, 'type' => 'non_gst', 'customer_id' => $c, 'customer_name' => 'Walk', 'mode' => $mode, 'paid' => $paid, 'lines' => [['item_id' => $item, 'qty' => 1, 'rate' => 1000, 'disc' => 0]]]),
+    'website' => fn(?int $c, $paid, $mode = 'Cash', $for = 'bill') => web('admin/invoices/edit.php', ['paid_for' => $for, '_csrf' => $tok, 'after' => 'quick', 'invoice_type' => 'non_gst', 'invoice_date' => today(), 'customer_id' => $c ?: '', 'customer_name' => 'Walk', 'payment_mode' => $mode,
         'paid_amount' => $paid, 'extra_discount' => 0, 'item_id' => [$item], 'pn' => ['EO1'], 'desc' => ['ENGINE OIL'], 'hsn' => [''], 'qty' => [1], 'rate' => [1000], 'disc' => [0], 'gst' => [0], 'set_price' => [''], 'serials' => ['']]),
 ];
 $last = fn() => one("SELECT * FROM invoices ORDER BY id DESC LIMIT 1");
@@ -118,6 +118,59 @@ test('editing a bill never books the extra twice', function () use ($ways, $new,
     $c = $new(4000); $id = $ways['app']($c, 2000)['id'];
     $r = app('bill_update', ['id' => $id, 'mode' => 'Cash', 'paid' => 2000, 'lines' => [['item_id' => $item, 'qty' => 1, 'rate' => 1000, 'disc' => 0]]]);
     eq([$r['ok'], $pays($c), customer_balance($c), count($r['notes'])], [true, [1000.0], 3000, 1]);
+});
+
+foreach ($ways as $w => $bill) test("$w: money for the old dues", function () use ($bill, $new, $last, $pays) {
+    foreach ([[2000, 0, 'unpaid', [2000.0], 3000, 'Credit'], [4400, 400, 'partial', [4000.0], 600, 'UPI'], [9000, 1000, 'paid', [4000.0], 0, 'UPI']] as [$given, $onBill, $st, $p, $left, $m]) {
+        $c = $new(4000); $bill($c, $given, 'UPI', 'old'); $i = $last();
+        eq([(float) $i['paid_amount'], $i['status'], $i['payment_mode'], $pays($c), customer_balance($c)], [$onBill, $st, $m, $p, $left], "given $given");
+        eq(scalar("SELECT mode FROM customer_payments WHERE customer_id = ?", [$c]), 'UPI');
+    }
+    $c = $new(0); $bill($c, 600, 'Cash', 'old'); eq([(float) $last()['paid_amount'], $pays($c)], [600, []], 'no old dues: on the bill');
+    $c = $new(4000); $bill($c, 500, 'Credit', 'old'); if (customer_balance($c) != 4500 && customer_balance($c) != 5000) throw new Exception('credit ' . customer_balance($c));
+});
+test('ledger: paid at billing can be changed (app)', function () use ($ways, $new, $last, $pays) {
+    $c = $new(4000); $id = $ways['app']($c, 1000, 'Cash')['id'];
+    $L = app('ledger', ['id' => $c]); eq([$L['edit_ok'], count(array_filter($L['rows'], fn($r) => $r['type'] === 'paid_at_bill'))], [true, 1]);
+    $b = app('bill_paid', ['id' => $id])['bill']; eq([$b['paid'], $b['max'], $b['old'], $b['mode'], $b['locked']], [1000, 1000, 4000, 'Cash', '']);
+    $r = app('bill_paid_update', ['id' => $id, 'amount' => '600', 'mode' => 'Bank', 'for' => 'bill']); $i = $last();
+    eq([$r['ok'], $r['balance'], (float) $i['paid_amount'], $i['payment_mode'], $i['status']], [true, 4400, 600, 'Bank Transfer', 'partial']);
+    eq(app('bill_paid_update', ['id' => $id, 'amount' => '1500', 'mode' => 'Cash'])['ok'], false, 'more than the bill');
+    eq(app('bill_paid_update', ['id' => $id, 'amount' => '', 'mode' => 'Cash'])['ok'], false, 'empty');
+    $r = app('bill_paid_update', ['id' => $id, 'amount' => '600', 'mode' => 'UPI', 'for' => 'old']); $i = $last();
+    eq([$r['balance'], (float) $i['paid_amount'], $i['status'], $pays($c)], [4400, 0, 'unpaid', [600.0]], 'moved to the old dues: same balance');
+    $c2 = $new(0); $id2 = $ways['app']($c2, 400)['id']; eq(app('bill_paid_update', ['id' => $id2, 'amount' => 400, 'for' => 'old'])['ok'], false, 'no old dues');
+    q("INSERT INTO customer_payments (customer_id, invoice_id, amount, mode, paid_on) VALUES (?, ?, 500, 'Cash', CURDATE())", [$c2, $id2]);
+    eq([app('bill_paid', ['id' => $id2])['bill']['max'], app('bill_paid_update', ['id' => $id2, 'amount' => 600])['ok'], app('bill_paid_update', ['id' => $id2, 'amount' => 500])['balance']], [500, false, 0]);
+});
+test('ledger: ✎ on the website, customer and supplier', function () use ($ways, $new, $last, $pays) {
+    global $tok;
+    $c = $new(4000); $ways['website']($c, 1000); $id = (int) $last()['id'];
+    $h = web("admin/customers/view.php?id=$c"); eq([substr_count($h, 'data-ua-payedit'), str_contains($h, 'id="uaPayEdit"'), str_contains($h, 'Fatal')], [1, true, false]);
+    web("admin/customers/view.php?id=$c", ['_csrf' => $tok, 'action' => 'edit_bill_paid', 'payment_id' => $id, 'amount' => '1,000', 'mode' => 'UPI', 'for' => 'old']);
+    eq([(float) $last()['paid_amount'], $pays($c), customer_balance($c)], [0, [1000.0], 4000]);
+    $pid = (int) scalar("SELECT id FROM customer_payments WHERE customer_id = ?", [$c]);
+    web("admin/customers/view.php?id=$c", ['_csrf' => $tok, 'action' => 'edit_payment', 'payment_id' => $pid, 'amount' => 800, 'mode' => 'Cash', 'paid_on' => today(), 'bill_id' => $id]);
+    eq([$pays($c), customer_balance($c), $last()['status']], [[800.0], 4200, 'partial']);
+    $o = $new(0); web("admin/customers/view.php?id=$o", ['_csrf' => $tok, 'action' => 'edit_payment', 'payment_id' => $pid, 'amount' => 1, 'mode' => 'Cash', 'paid_on' => today()]);
+    eq($pays($c), [800.0], "another customer's page cannot change it");
+    $s = insert('suppliers', ['name' => 'Sup']); $sp = insert('supplier_payments', ['supplier_id' => $s, 'amount' => 300, 'mode' => 'Cash', 'paid_on' => today()]);
+    $h = web("admin/suppliers/view.php?id=$s"); eq([substr_count($h, 'data-ua-payedit'), str_contains($h, 'id="uaPayEdit"')], [1, true]);
+    web("admin/suppliers/view.php?id=$s", ['_csrf' => $tok, 'action' => 'edit_payment', 'payment_id' => $sp, 'amount' => 350, 'mode' => 'UPI', 'paid_on' => today()]);
+    eq((float) scalar("SELECT amount FROM supplier_payments WHERE id = ?", [$sp]), 350);
+});
+test('purchase: payment photo and the supplier\'s bill', function () use ($item) {
+    $g = imagecreatetruecolor(800, 1000); ob_start(); imagejpeg($g); $ph = 'data:image/jpeg;base64,' . base64_encode(ob_get_clean());
+    $s = insert('suppliers', ['name' => 'Sup 2']);
+    $P = ['supplier_id' => $s, 'mode' => 'UPI', 'lines' => [['item_id' => $item, 'qty' => 1, 'rate' => 100, 'gst' => 0]]];
+    $n = fn() => (int) scalar("SELECT COUNT(*) FROM payment_files WHERE kind = 'supplier'");
+    $r = app('purchase_save', $P + ['paid' => 40, 'photos' => [$ph]]); eq([$r['ok'], $r['warn'], $n()], [true, '', 1], json_encode($r));
+    $r2 = app('purchase_bill_save', ['id' => $r['id'], 'file' => $ph]); eq([$r2['ok'], $r2['bill']['has']], [true, true], json_encode($r2));
+    eq(app('purchase_bill_remove', ['id' => $r['id']])['ok'], true);   // its file goes too
+    $u = app('purchase_update', ['id' => $r['id'], 'mode' => 'UPI', 'paid' => 50, 'photos' => [$ph], 'lines' => $P['lines']]); eq([$u['ok'], $n()], [true, 2], json_encode($u));
+    app('purchase_update', ['id' => $r['id'], 'mode' => 'UPI', 'paid' => 0, 'lines' => $P['lines']]); eq($n(), 0, 'the payment is gone, its photos too');
+    $r = app('purchase_save', $P + ['paid' => 0, 'photos' => [$ph]]); eq([$r['ok'], $n()], [true, 0]);
+    $h = web('admin/purchases/edit.php'); eq([substr_count($h, 'data-pick="'), str_contains($h, 'pay_photos[]'), substr_count($h, 'doc_scan.js'), str_contains($h, 'Fatal')], [4, true, 1, false]);
 });
 
 echo "\n$pass passed, $fail failed\n";

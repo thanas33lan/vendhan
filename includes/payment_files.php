@@ -106,6 +106,20 @@ function payment_files_from_form(string $kind, int $paymentId, int $userId): voi
     foreach (payment_files_save_upload($kind, $paymentId, 'pay_photos', $userId)[1] as $bad) flash('Payment saved, but a photo was not: ' . e($bad), 'warning');
 }
 
+/** The payment made together with a purchase ("Paid now"), or 0. */
+function purchase_entry_payment_id(int $purchaseId): int
+{
+    return (int) scalar("SELECT id FROM supplier_payments WHERE purchase_id = ? AND note = 'Paid with purchase entry' ORDER BY id LIMIT 1", [$purchaseId]);
+}
+
+/** Website: the receipt / G-Pay photos posted with a purchase go with the payment made with it. */
+function payment_files_from_purchase(int $purchaseId, int $userId): void
+{
+    if (!array_filter((array) ($_FILES['pay_photos']['name'] ?? []))) return;
+    if ($pay = purchase_entry_payment_id($purchaseId)) payment_files_from_form('supplier', $pay, $userId);
+    else flash('The payment photo was not kept: no amount was entered as paid now.', 'warning');
+}
+
 function payment_file_delete(string $kind, int $paymentId, int $fileId): bool
 {
     return payment_files_ready() && q("DELETE FROM payment_files WHERE kind = ? AND payment_id = ? AND id = ?", [$kind, $paymentId, $fileId])->rowCount() > 0;

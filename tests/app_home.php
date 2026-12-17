@@ -22,7 +22,7 @@ require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/tile_reports.php';
 require_once __DIR__ . '/../includes/delete_requests.php';
 
-file_put_contents("$tmp/pre.php", "<?php define('DB_NAME', 'vendhan_test_home'); define('INVOICE_PDF_DIR', " . var_export($tmp . '/bills', true) . "); define('ANTHROPIC_API_KEY', '');");
+file_put_contents("$tmp/pre.php", "<?php define('DB_NAME', 'vendhan_test_home'); define('INVOICE_PDF_DIR', " . var_export($tmp . '/bills', true) . "); define('ANTHROPIC_API_KEY', ''); define('BILL_STORAGE_DIR', " . var_export("$tmp/pbills", true) . ');'); mkdir("$tmp/pbills", 0700);
 // a copy of the code with every edition feature on: the Demo edition allows only 2 bills (everything else as it is)
 mkdir("$tmp/site");
 foreach (['admin', 'includes', 'config', 'lang', 'assets/js', 'assets/css', 'assets/img'] as $d) {

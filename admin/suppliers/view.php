@@ -30,6 +30,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'pay') {
     }
     redirect('admin/suppliers/view.php?id=' . $id);
 }
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'edit_payment') {   // ✎ on a payment already entered
+    require_once APP_ROOT . '/includes/payment_edit.php';
+    if (!payments_can_edit()) flash('Your role may not change payments. Ask the admin.', 'danger');
+    elseif (!one("SELECT id FROM supplier_payments WHERE id = ? AND supplier_id = ?", [(int) post('payment_id'), $id])) flash('Payment not found.', 'danger');
+    else {
+        try {
+            supplier_payment_update((int) post('payment_id'), ['amount' => post('amount'), 'mode' => post('mode'), 'paid_on' => post('paid_on'), 'note' => post('note'), 'purchase_id' => post('bill_id')]);
+            flash('Payment changed.');
+        } catch (PDOException $ex) { throw $ex; } catch (RuntimeException $ex) { flash(e($ex->getMessage()), 'danger'); }
+    }
+    redirect('admin/suppliers/view.php?id=' . $id . '&tab=' . (get('tab') === 'payments' ? 'payments' : 'statement'));
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'del_pay') {
     need('payments.delete');
     $p = one("SELECT * FROM supplier_payments WHERE id = ? AND supplier_id = ?", [(int) post('pid'), $id]);
@@ -53,6 +65,14 @@ $payments  = all("SELECT sp.*, p.bill_no FROM supplier_payments sp LEFT JOIN pur
 $returns   = all("SELECT r.*, p.bill_no FROM purchase_returns r LEFT JOIN purchases p ON p.id = r.purchase_id WHERE r.supplier_id = ? ORDER BY return_date DESC, r.id DESC", [$id]);
 $goods     = all("SELECT * FROM supplier_goods WHERE supplier_id = ? ORDER BY entry_date DESC, id DESC", [$id]);
 $openP = array_filter($purchases, fn($p) => $p['paid_amount'] + $p['returned'] + 0.01 < $p['total']);
+require_once __DIR__ . '/../../includes/payment_edit.php';
+$payById = array_column($payments, null, 'id');
+$payEdit = function (int $pid) use ($payById): string {   // ✎; one paid with the purchase entry: edit the purchase instead
+    $p = $payById[$pid] ?? null;
+    if (!$p || !payments_can_edit() || supplier_payment_locked($p) !== '') return '';
+    return ' ' . ua_pay_edit_btn(['what' => 'pay', 'id' => $pid, 'amount' => abs(round((float) $p['amount'], 2)), 'out' => (float) $p['amount'] < 0, 'mode' => $p['mode'], 'date' => $p['paid_on'], 'note' => $p['note'],
+                                  'bill' => (int) $p['purchase_id'], 'bill_no' => $p['bill_no'], 'sub' => $p['bill_no'] ? 'Bill ' . $p['bill_no'] : '']);
+};
 $sum = fn($rows, $k) => array_sum(array_column($rows, $k));
 $paidOut = array_sum(array_filter(array_column($payments, 'amount'), fn($a) => $a > 0));
 $paidIn = -array_sum(array_filter(array_column($payments, 'amount'), fn($a) => $a < 0));
@@ -86,6 +106,7 @@ $editUrl = url('admin/suppliers/edit.php?id=' . $id); $canPay = can('suppliers.p
   </div></div>
 </div>
 <?= $canPay ? ua_form_sheet('paySheet', $s['name'], '#payCard') : '' ?>
+<?= ua_pay_edit_sheet(array_column(array_map(fn($p) => [(int) $p['id'], ($p['bill_no'] ?: '#' . $p['id']) . ' · ' . date('d-M-Y', strtotime($p['bill_date']))], $openP), 1, 0)) ?>
 <?= ua_sheet('supPlus', $s['name'], [
     ['Account', [
         ['bi-file-earmark-pdf', 'Statement PDF', 'red', url('admin/suppliers/statement_pdf.php?' . $qs), 'target="_blank"'],
@@ -143,7 +164,7 @@ $editUrl = url('admin/suppliers/edit.php?id=' . $id); $canPay = can('suppliers.p
             <td class="num"><?= $r['debit'] ? money($r['debit']) : '' ?></td>
             <td class="num"><?= $r['credit'] ? money($r['credit']) : '' ?></td>
             <td class="num text-nowrap"><?= crdr($r['balance']) ?></td>
-            <td class="text-end text-nowrap"><?= $r['type'] === 'payment' ? payment_files_button('supplier', (int) $r['id'], $payPics[(int) $r['id']] ?? 0) . ' ' : '' ?><?= supplier_row_actions($r['type'], (int) $r['id']) ?></td>
+            <td class="text-end text-nowrap"><?= $r['type'] === 'payment' ? payment_files_button('supplier', (int) $r['id'], $payPics[(int) $r['id']] ?? 0) . ' ' : '' ?><?= supplier_row_actions($r['type'], (int) $r['id'], $r['type'] === 'payment' ? $payEdit((int) $r['id']) : '') ?></td>
           </tr>
           <?php endforeach; ?>
           <?php if (!$L['rows']): ?><tr><td colspan="7" class="text-center text-muted py-3">No entries in this period</td></tr><?php endif; ?>
@@ -204,7 +225,7 @@ $editUrl = url('admin/suppliers/edit.php?id=' . $id); $canPay = can('suppliers.p
         <td class="num <?= $p['amount'] < 0 ? 'text-success' : '' ?>"><?= $p['amount'] < 0 ? 'Received ' . money(-$p['amount']) : money($p['amount']) ?></td>
         <td><?= e($p['mode']) ?></td><td><?= $p['purchase_id'] ? 'Bill ' . e($p['bill_no'] ?: '#' . $p['purchase_id']) : '—' ?></td><td class="small"><?= e($p['note']) ?></td>
         <td class="text-end text-nowrap"><?= payment_files_button('supplier', (int) $p['id'], $payPics[(int) $p['id']] ?? 0) ?> <a class="btn btn-sm btn-outline-secondary" target="_blank" href="<?= url('admin/suppliers/receipt.php?id=' . (int) $p['id']) ?>" title="Receipt: old balance, paid, balance now"><i class="bi bi-receipt"></i></a>
-          <?php if (can('payments.delete')): ?><form method="post" class="d-inline" onsubmit="return confirm('Delete this payment entry?')"><?= csrf_field() ?>
+          <?= $payEdit((int) $p['id']) ?> <?php if (can('payments.delete')): ?><form method="post" class="d-inline" onsubmit="return confirm('Delete this payment entry?')"><?= csrf_field() ?>
           <input type="hidden" name="action" value="del_pay"><input type="hidden" name="pid" value="<?= $p['id'] ?>"><button class="btn btn-sm btn-icon btn-outline-danger"><i class="bi bi-trash"></i></button></form><?php endif; ?></td></tr>
       <?php endforeach; ?>
       <?php if (!$payments): ?><tr><td colspan="6" class="text-muted text-center py-3">No payments</td></tr><?php endif; ?>

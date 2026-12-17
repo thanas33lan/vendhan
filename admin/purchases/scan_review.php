@@ -4,6 +4,8 @@ $PAGE_TITLE = 'Review Bill Photo';
 $NAV = 'purchases';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/bill_scan.php';
+require_once __DIR__ . '/../../includes/party_files.php';
+require_once __DIR__ . '/../../includes/payment_files.php';   // payment receipt / G-Pay screenshot with what is paid now
 
 $id = (int) get('id');
 $draft = load_bill_draft($id);
@@ -47,6 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             $purchaseId = bill_review_save($id, $f, (int) $U['id']);
             flash('Purchase recorded from the bill photo. Stock updated.');
+            payment_files_from_purchase((int) $purchaseId, (int) $U['id']);
             redirect('admin/purchases/view.php?id=' . $purchaseId);
         } catch (BillReviewError $ex) {
             $check = bill_review_check($f, $draft);   // for showing discrepancies / duplicates again
@@ -179,7 +182,7 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
   </div>
 
   <div class="col-lg-7">
-  <form method="post" class="card" id="reviewForm"><div class="card-body">
+  <form method="post" class="card" id="reviewForm" enctype="multipart/form-data"><div class="card-body">
     <?= csrf_field() ?>
     <input type="hidden" name="action" value="save">
 
@@ -315,6 +318,7 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
               <?php foreach (['Cash', 'UPI', 'Bank Transfer', 'Cheque'] as $pm): ?><option <?= $f['pay_mode'] === $pm ? 'selected' : '' ?>><?= $pm ?></option><?php endforeach; ?>
             </select></td></tr>
           </table>
+          <?= payment_files_input_html() ?>
         </div>
       </div>
       <div class="col-xxl-7">

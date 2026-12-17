@@ -2803,3 +2803,32 @@ Tap a bar or a name to see the details.	விவரங்களைப் பா
 Add product	பொருள் சேர்
 New product	புதிய பொருள்
 Save purchase	கொள்முதலைச் சேமி
+Edit payment	பணப்பதிவைத் திருத்து
+Edit this payment	இந்தப் பணப்பதிவைத் திருத்து
+This money was for	இந்தப் பணம் எதற்கு
+Old dues	பழைய நிலுவை
+Old dues left	மீதி பழைய நிலுவை
+What is this money for?	இந்தப் பணம் எதற்கு?
+0 = nothing was paid at billing.	0 = பில் போடும்போது எதுவும் தரவில்லை.
+PDF	PDF
+Supplier's bill	சப்ளையர் பில்
+Keep a photo or PDF of the supplier's bill with this purchase.	சப்ளையர் பில்லின் போட்டோ அல்லது PDF-ஐ இந்தக் கொள்முதலுடன் வையுங்கள்.
+Supplier's bill not saved	சப்ளையர் பில் சேமிக்கப்படவில்லை
+Type the amount paid, or remove the payment photo	கொடுத்த தொகையை எழுதுங்கள், அல்லது பணம் கொடுத்த போட்டோவை நீக்குங்கள்
+On account (no single bill)	கணக்கில் (தனி பில் இல்லை)
+Payment changed.	பணப்பதிவு மாற்றப்பட்டது.
+Payment changed · balance {n}	பணப்பதிவு மாற்றப்பட்டது · நிலுவை {n}
+Payment not found.	பணப்பதிவு கிடைக்கவில்லை.
+This customer has no old dues other than this bill.	இந்த பில்லைத் தவிர இவருக்குப் பழைய நிலுவை இல்லை.
+Your login may not change payments. Ask the admin.	உங்கள் லாகினில் பணப்பதிவை மாற்ற முடியாது. அட்மினிடம் கேளுங்கள்.
+Your role may not change payments. Ask the admin.	உங்கள் லாகினில் பணப்பதிவை மாற்ற முடியாது. அட்மினிடம் கேளுங்கள்.
+The payment photo was not kept: no amount was entered as paid now.	பணம் கொடுத்த போட்டோ சேமிக்கப்படவில்லை: இப்போது கொடுத்த தொகை எழுதப்படவில்லை.
+This photo could not be read	இந்தப் போட்டோவைப் படிக்க முடியவில்லை
+This file could not be read	இந்த ஃபைலைப் படிக்க முடியவில்லை
+Enter the amount. 0 = nothing was paid at billing.	தொகையை எழுதுங்கள். 0 = பில் போடும்போது எதுவும் தரவில்லை.
+This is a walk-in receipt of the day bill — edit the bill to change it.	இது நாள் பில்லின் நேரடி ரசீது — மாற்ற பில்லைத் திருத்துங்கள்.
+This entry came from the old credit book — change it on the website.	இந்தப் பதிவு பழைய கடன் புத்தகத்திலிருந்து வந்தது — இணையதளத்தில் மாற்றுங்கள்.
+{n} was taken to the old dues. Balance now: {b}.	{n} பழைய நிலுவைக்கு எடுக்கப்பட்டது. இப்போதைய நிலுவை: {b}.
+{n} was taken to the old dues.	{n} பழைய நிலுவைக்கு எடுக்கப்பட்டது.
+Paid at billing is now {n}.	பில் போடும்போது பெற்ற தொகை இப்போது {n}.
+Bill {no} can take only {n}. Enter the rest with Receive payment.	பில் {no}-க்கு {n} மட்டுமே பதிய முடியும். மீதியைப் பணம் பெறு மூலம் பதியுங்கள்.

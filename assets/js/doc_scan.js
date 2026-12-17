@@ -385,7 +385,7 @@
     ask('What is this photo?', [['normal', 'normal', pdf ? 'Normal / PDF' : 'Normal', 'A photo, kept as it is'], ['doc', 'doc', 'Document', 'Bill, receipt, slip: cut out, straight and clear']], k => {
       kind.set(inp, k);
       // a phone's browser may offer only the gallery: ask which, like the app's two buttons
-      if (!inp.hasAttribute('capture') && !window.BilloraNative && !window.Capacitor && matchMedia('(pointer: coarse)').matches) ask(k === 'doc' ? 'Document' : 'Photo', [['cam', 'normal', 'Camera', ''], ['gal', 'gallery', pdf ? 'Gallery / PDF' : 'Gallery', '']], s => open(inp, s === 'cam'));
+      if (!inp.hasAttribute('capture') && !inp.dataset.picked && !window.BilloraNative && !window.Capacitor && matchMedia('(pointer: coarse)').matches) ask(k === 'doc' ? 'Document' : 'Photo', [['cam', 'normal', 'Camera', ''], ['gal', 'gallery', pdf ? 'Gallery / PDF' : 'Gallery', '']], s => open(inp, s === 'cam'));
       else open(inp);
     });
   }, true);

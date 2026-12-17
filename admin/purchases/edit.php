@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/purchase.php';
 require_once __DIR__ . '/../../includes/bill_scan.php';   // the supplier's bill (photo / PDF) kept with the purchase
 require_once __DIR__ . '/../../includes/party_files.php';   // doc_scan_script()
+require_once __DIR__ . '/../../includes/payment_files.php';   // payment receipt / G-Pay screenshot with what is paid now
 
 // editing a saved purchase
 $EDIT = (int) get('id') ? one("SELECT * FROM purchases WHERE id = ?", [(int) get('id')]) : null;
@@ -75,6 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 + ($discount > 0 ? ['discount' => num(post('discount', $discount))] : []), (int) $U['id']);
             $pdo->commit();
             flash('Purchase updated. Stock adjusted.');
+            payment_files_from_purchase((int) $EDIT['id'], (int) $U['id']);
             redirect('admin/purchases/view.php?id=' . $EDIT['id']);
         } catch (RuntimeException $ex) {
             $pdo->rollBack();
@@ -98,6 +100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($PO) po_receive($poId, $purchaseId);   // the order's lines: received
             $pdo->commit();
             flash('Purchase recorded. Stock updated.' . ($PO ? ' Purchase order ' . e($PO['po_no']) . ' updated.' : ''));
+            payment_files_from_purchase((int) $purchaseId, (int) $U['id']);   // payment receipt / G-Pay screenshot
             // the supplier's bill (photo / PDF), if one was chosen: kept with the purchase; a bad file doesn't undo the purchase
             if (($_FILES['bill_file']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
                 try {
@@ -165,7 +168,12 @@ if ($mode !== '' && !in_array($mode, $modes, true)) $modes[] = $mode;
     <div class="col-md-6">
       <label class="form-label">Notes</label><textarea class="form-control" name="notes" rows="2"><?= e($val('notes', $EDIT['notes'] ?? '')) ?></textarea>
       <?php if (!$EDIT): ?><label class="form-label mt-3"><i class="bi bi-paperclip"></i> Supplier's bill <span class="text-muted small">(photo or PDF, optional — kept with the purchase)</span></label>
-      <input type="file" class="form-control" name="bill_file" accept="image/*,application/pdf,.pdf" data-doc data-bill-file data-max-bytes="<?= (int) bill_effective_max_bytes() ?>"><?php endif; ?>
+      <div class="d-flex flex-wrap gap-2 mb-2" id="billPick">
+        <button type="button" class="btn btn-outline-primary" data-pick="camera"><i class="bi bi-camera"></i> Camera</button>
+        <button type="button" class="btn btn-outline-primary" data-pick="photo"><i class="bi bi-image"></i> Photo</button>
+        <button type="button" class="btn btn-outline-primary" data-pick="pdf"><i class="bi bi-file-earmark-pdf"></i> PDF</button>
+        <button type="button" class="btn btn-outline-danger d-none" data-pick="clear"><i class="bi bi-x-lg"></i> Remove</button></div>
+      <input type="file" class="d-none" id="billFile" name="bill_file" accept="image/*,application/pdf,.pdf" data-doc data-bill-file data-max-bytes="<?= (int) bill_effective_max_bytes() ?>"><?php endif; ?>
     </div>
     <div class="col-md-6">
       <table class="table table-sm">
@@ -178,6 +186,7 @@ if ($mode !== '' && !in_array($mode, $modes, true)) $modes[] = $mode;
         <?php if ($EDIT && $paidParts['later'] > 0): ?><tr><td>Paid later <small class="text-muted">(stays)</small></td><td class="num"><?= money($paidParts['later']) ?></td></tr><?php endif; ?>
         <tr><td>Pay Mode</td><td><select class="form-select form-select-sm" name="pay_mode"><?php foreach ($modes as $m): ?><option<?= $m === $mode ? ' selected' : '' ?>><?= e($m) ?></option><?php endforeach; ?></select></td></tr>
       </table>
+      <?= payment_files_input_html() ?>
     </div>
   </div>
   <hr>
@@ -269,6 +278,24 @@ addRow(); addRow();
 <?php endif; ?>
 </script>
 <?= doc_scan_script() ?><script src="<?= url('assets/js/bill-file.js') ?>"></script>
+<script>
+(() => {   // the supplier's bill: camera, a saved photo or a PDF — one file
+  const box = document.getElementById('billPick'), inp = document.getElementById('billFile'); if (!box) return;
+  const clear = box.querySelector('[data-pick=clear]'), show = () => clear.classList.toggle('d-none', !inp.files.length);
+  box.addEventListener('click', e => {
+    const b = e.target.closest('[data-pick]'); if (!b) return;
+    const k = b.dataset.pick;
+    if (k === 'clear') { inp.value = ''; inp.dispatchEvent(new Event('change', { bubbles: true })); show(); return; }
+    inp.accept = k === 'pdf' ? 'application/pdf,.pdf' : 'image/*';
+    if (k === 'camera') inp.setAttribute('capture', 'environment'); else inp.removeAttribute('capture');
+    inp.toggleAttribute('data-doc', k !== 'pdf');   // a PDF is never "Normal or Document?"
+    inp.dataset.picked = '1';                       // camera or gallery was already chosen here
+    inp.click();
+  });
+  inp.addEventListener('change', show);
+  inp.addEventListener('cancel', show);
+})();
+</script>
 <?php require_once __DIR__ . '/../../includes/invoice_pdf.php'; ?>
 <script src="<?= url('assets/js/supplier-card.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/supplier-card.js') ?>"></script>
 <script>

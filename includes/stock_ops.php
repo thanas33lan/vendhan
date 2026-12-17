@@ -698,7 +698,7 @@ function supplier_goods_pdf_bytes(array $g): string
  * Buttons for the frozen last column of a supplier statement row: goods taken by the supplier → its own goods note PDF
  * (open / download), purchase → open the bill, return → open the debit note. '' for rows without a document.
  */
-function supplier_row_actions(string $type, int $id): string
+function supplier_row_actions(string $type, int $id, string $edit = ''): string
 {
     $b = fn(string $href, string $icon, string $title, bool $blank = false) => '<a class="btn btn-sm btn-icon btn-outline-secondary" href="' . e(url($href)) . '" title="' . $title . '"'
         . ($blank ? ' target="_blank"' : '') . '><i class="bi ' . $icon . '"></i></a>';
@@ -707,7 +707,7 @@ function supplier_row_actions(string $type, int $id): string
         'purchase' => $b('admin/purchases/view.php?id=' . $id, 'bi-eye', 'Open purchase bill'),
         'return'   => $b('admin/purchases/return.php?id=' . $id, 'bi-eye', 'Open debit note'),
         // a payment: its receipt, and Delete (same as the Payments tab; handled by admin/suppliers/view.php action=del_pay)
-        'payment'  => $b('admin/suppliers/receipt.php?id=' . $id, 'bi-receipt', 'Receipt: old balance, paid, balance now', true)
+        'payment'  => $b('admin/suppliers/receipt.php?id=' . $id, 'bi-receipt', 'Receipt: old balance, paid, balance now', true) . $edit
             . (can('payments.delete') ? ' <form method="post" class="d-inline" action="' . e(url('admin/suppliers/view.php?id=' . (int) scalar("SELECT supplier_id FROM supplier_payments WHERE id = ?", [$id]))) . '" onsubmit="return confirm(\'Delete this payment entry?\')">' . csrf_field()
                . '<input type="hidden" name="action" value="del_pay"><input type="hidden" name="pid" value="' . $id . '"><input type="hidden" name="back" value="statement">'
                . '<button class="btn btn-sm btn-icon btn-outline-danger" title="Delete this payment"><i class="bi bi-trash"></i></button></form>' : ''),

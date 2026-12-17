@@ -416,7 +416,7 @@ function update_purchase(int $id, array $p, int $userId): void
     if ($paid > 0 && $pay) update('supplier_payments', ['amount' => $paid, 'mode' => ($p['pay_mode'] ?? '') ?: 'Cash', 'paid_on' => $billDate], 'id = :id', ['id' => $pay['id']]);
     elseif ($paid > 0) insert('supplier_payments', ['supplier_id' => (int) $old['supplier_id'], 'purchase_id' => $id, 'amount' => $paid,
         'mode' => ($p['pay_mode'] ?? '') ?: 'Cash', 'paid_on' => $billDate, 'note' => 'Paid with purchase entry', 'created_by' => $userId]);
-    elseif ($pay) q("DELETE FROM supplier_payments WHERE id = ?", [$pay['id']]);
+    elseif ($pay) { q("DELETE FROM supplier_payments WHERE id = ?", [$pay['id']]); require_once __DIR__ . '/payment_files.php'; payment_files_drop('supplier'); }
 }
 
 /**
@@ -436,6 +436,7 @@ function delete_purchase(int $id): string
     if (serials_ready()) q("DELETE FROM item_serials WHERE purchase_id = ? AND status = 'in_stock'", [$id]);   // these units leave the shop with the bill; sold ones stopped it above
     q("DELETE FROM purchase_items WHERE purchase_id = ?", [$id]);
     q("DELETE FROM supplier_payments WHERE purchase_id = ? AND note = 'Paid with purchase entry'", [$id]);
+    require_once __DIR__ . '/payment_files.php'; payment_files_drop('supplier');   // its photos go too
     q("UPDATE supplier_payments SET purchase_id = NULL WHERE purchase_id = ?", [$id]);
     try { q("UPDATE purchase_bill_drafts SET status = 'discarded', purchase_id = NULL WHERE purchase_id = ?", [$id]); } catch (PDOException $e) { /* no bill photos here */ }
     q("DELETE FROM purchases WHERE id = ?", [$id]);

@@ -208,6 +208,7 @@ $todaySale = (float) scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE a
 </div>
 
 <!-- posted to the normal bill save (invoices/edit.php) -->
+<?= ua_paid_for_sheet() ?>
 <form method="post" action="<?= url('admin/invoices/edit.php') ?>" id="qbForm" class="d-none" enctype="multipart/form-data"><?= csrf_field() ?><input type="hidden" name="after" value="quick"></form>
 
 <script>
@@ -659,13 +660,14 @@ document.querySelectorAll('[name=qbType]').forEach(r => r.addEventListener('chan
 $('qbIncl').addEventListener('change', e => switchPricing(() => { S.inclPref = e.target.checked; try { localStorage.setItem('vendhan.billInclGst', S.inclPref ? '1' : '0'); } catch (x) {} }));
 
 // ------------------------------------------------------------------ save
-function saveBill() {
+function saveBill(e, paidFor) {
   if (!CAN['bills.create']) { alert('Your role may not save bills. Ask the admin to allow "Save new bills".'); return; }
   if (!S.lines.length) { $('qbQ').focus(); return; }
   if (!S.cust && !S.newCust.name.trim()) { $('qbNewName').classList.add('is-invalid'); $('qbNewName').focus(); return; }
   if (window.serialsOk && !serialsOk($('qbBody'))) return;
   const t = totals(), f = $('qbForm');
   const paid = S.paid === null ? (S.mode === 'Credit' ? 0 : t.total) : num(S.paid);   // more than the bill: the server takes the extra to the old balance
+  if (!paidFor && S.cust && !isDirect() && window.uaPaidFor) return uaPaidFor(paid, t.total, num(S.cust.balance), k => saveBill(null, k));   // old dues: what is this money for?
   const add = (name, value) => { const i = document.createElement('input'); i.type = 'hidden'; i.name = name; i.value = value; f.appendChild(i); };
   f.querySelectorAll('input:not([name=_csrf]):not([name=after])').forEach(i => i.remove());
   add('invoice_type', S.type);
@@ -683,6 +685,7 @@ function saveBill() {
   });
   add('extra_discount', num(S.extra));
   add('paid_amount', paid);
+  add('paid_for', paidFor || 'bill');
   add('payment_mode', S.mode === 'Credit' && paid > 0 ? 'Cash' : S.mode);
   $('qbSave').disabled = true;
   $('qbSave').innerHTML = '<span class="spinner-border spinner-border-sm"></span> Saving…';

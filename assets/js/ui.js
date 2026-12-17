@@ -54,6 +54,30 @@
     requestAnimationFrame(step);
   }
 
+  /** Money received with a new bill while there are old dues: for which one? ok('bill' | 'old'); closing the sheet = not saved yet. */
+  window.uaPaidFor = (paid, total, old, ok) => {
+    const m = $('#uaPaidFor');
+    if (!m || !(old > 0.5) || !(paid > 0) || paid >= total + old - 0.5) return ok('bill');   // enough for both: nothing to ask
+    const rs = n => '₹' + Math.max(0, n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), set = (k, n) => { const x = $('[data-v="' + k + '"]', m); x.textContent = rs(n); if (x.nodeName === 'EM') x.classList.toggle('due', n > 0.5); };
+    const b = Math.min(paid, total), o = Math.min(paid, old);
+    set('paid', paid); set('old', old); set('bill-bill', total - b); set('bill-old', old - (paid - b)); set('old-bill', total - Math.min(paid - o, total)); set('old-old', old - o);
+    $$('[data-k]', m).forEach(x => { x.onclick = () => { m.addEventListener('hidden.bs.modal', () => ok(x.dataset.k), { once: true }); modal(m).hide(); }; });
+    modal(m).show();
+  };
+
+  /** ✎ of a ledger row (ua_pay_edit_btn). */
+  function payEdit(d) {
+    const m = $('#uaPayEdit'); if (!m) return;
+    const f = $('form', m), bill = d.what === 'bill', set = (n, v) => { const x = f.elements[n]; if (x) x.value = v == null ? '' : v; };
+    $$('[data-for]', f).forEach(x => { x.hidden = x.dataset.for !== d.what || ('old' in x.dataset && !(d.old > 0.5)) || ('bill' in x.dataset && !!d.out); });
+    $('[data-t=sub]', m).textContent = d.sub || '';
+    f.elements.action.value = bill ? 'edit_bill_paid' : 'edit_payment';
+    if (d.bill && ![...f.elements.bill_id.options].some(o => o.value === String(d.bill))) f.elements.bill_id.add(new Option(d.bill_no || '#' + d.bill, d.bill));
+    if (d.mode && ![...f.elements.mode.options].some(o => o.value === d.mode)) f.elements.mode.add(new Option(d.mode, d.mode));
+    set('payment_id', d.id); set('amount', d.amount); set('mode', d.mode || 'Cash'); set('paid_on', d.date); set('bill_id', d.bill || ''); set('note', d.note); set('for', 'bill');
+    modal(m).show();
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     sel();
     $$('.ua-sheet').forEach(m => {
@@ -71,6 +95,7 @@
     });
     document.addEventListener('click', e => {
       const o = e.target.closest('[data-ua-open]'); if (o) { e.preventDefault(); open(o.dataset.uaOpen); return; }
+      const pe = e.target.closest('[data-ua-payedit]'); if (pe) { payEdit(JSON.parse(pe.dataset.uaPayedit)); return; }
       const t = e.target.closest('[data-ua-task]'); if (t) { taskSheet(JSON.parse(t.dataset.uaTask)); return; }
       const c = e.target.closest('[data-ua-click]'); if (c) {   // press another control of the page after the sheet is gone
         const go = () => { const x = $(c.dataset.uaClick); if (x) x.click(); }, m = c.closest('.modal');

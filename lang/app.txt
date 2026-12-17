@@ -231,6 +231,7 @@ Bill removed
 Bill saved with the purchase
 Bill slip
 BILL TOTAL
+Bill total
 Bill total {x1}
 Bill {x1}
 Bill {x1} is already entered
@@ -238,6 +239,7 @@ Bill {x1} · {x2} · due
 Bill, receipt or UPI screenshot · amount, date, paid to
 Bill, receipt, slip: cut out, straight and clear
 Bill, receipt, statement, due reminder
+bill:
 Billing
 Billing on the web
 Billing — customer and payment
@@ -406,6 +408,7 @@ Collect:
 Collected
 Collected by
 Collected in this visit
+Collected later
 Collected later: {x1} — stays as it is.
 Collection
 Collections
@@ -558,6 +561,7 @@ Edit product
 Edit product · name, brand, GST, prices
 Edit purchase
 Edit supplier
+Edit this payment
 Edition, trial, licence key
 Editions
 Electricity
@@ -945,7 +949,6 @@ New login
 New one
 New order sheet
 New password
-New photo
 New picture
 New product
 New purchase
@@ -1105,6 +1108,8 @@ Old advance
 Old balance
 Old balance on the bill (O/B)
 Old balance set to
+Old dues
+Old dues left
 old line
 Oldest first
 On account (no single bill)
@@ -1196,6 +1201,7 @@ Owner's money
 Owner:
 Paid
 Paid a supplier
+Paid at billing
 Paid by
 Paid from
 Paid now
@@ -1223,11 +1229,13 @@ Pay EMI
 Pay from this phone
 Pay instalment
 Pay supplier
+pay:
 Payee name (optional)
 Payment
 Payment acknowledgement
 Payment and save
 Payment changed
+Payment changed · balance
 Payment modes
 Payment not found.
 Payment photo
@@ -1658,6 +1666,7 @@ Supplier owes us (all bills)
 Supplier saved
 supplier {x1} balance
 Supplier's bill
+Supplier's bill not saved
 Supplier, date and every line · up to a minute
 Supplier:
 Suppliers
@@ -1722,6 +1731,7 @@ Thank you! 🙏
 that day
 That day has not come yet.
 That file is not a picture.
+That file is too big for the website (up to
 That GSTIN is your own shop's. Enter the supplier's GSTIN or leave it empty.
 That PDF is too big (up to
 That PDF is too big (up to 5 MB). Take a photo instead.
@@ -1808,6 +1818,7 @@ This can't be deleted from the app.
 This file could not be read
 This is how fast I will talk.
 This is not a valid licence key — check it for a typo. A key starts with VPRO-, VENT- or VPRM- (copy and paste it if you can).
+This money was for
 This month
 This one cannot be changed for this role.
 This OTP is wrong, used or too old. Check it, or ask for a new one.
@@ -1890,6 +1901,7 @@ Type
 Type any one — the other two are worked out. Bill without GST (estimate)? Choose GST 0%.
 Type its name, code or brand. With the scan button you can read the barcode.
 Type more of the name to find others
+Type the amount paid, or remove the payment photo
 Type the category name.
 Type the letters in the picture
 Type the letters in the picture.
@@ -1993,6 +2005,7 @@ What each role may do, on the website and in the app
 What each role may open and do — opens on the website
 What is it?
 What is running low
+What is this money for?
 What is this photo?
 What is where on Home
 What was it? (required)
@@ -2053,6 +2066,7 @@ Your edition uses the built-in Admin and Staff roles{x1}. Choosing what each rol
 Your email and password.
 your login
 Your login may not add purchases
+Your login may not change payments. Ask the admin.
 Your login may not edit purchases. Ask the admin.
 Your login may not enter purchases. Ask the admin.
 Your login may not make bills. Ask the admin.

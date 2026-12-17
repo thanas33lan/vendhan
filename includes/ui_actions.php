@@ -53,6 +53,47 @@ function ua_plus(string $sheet, string $label = 'More options'): string
     return '<button type="button" class="btn ua-plus" data-ua-open="#' . e($sheet) . '" aria-label="' . e($label) . '" title="' . e($label) . '"><i class="bi bi-plus-lg"></i></button>';
 }
 
+/**
+ * ✎ on money already collected or paid (ledgers): opens the edit sheet (ua_pay_edit_sheet). '' when this login may not change payments.
+ * $d: what = pay | bill (paid at billing), id, amount, mode, date, note, bill (id), bill_no, sub (a line under the title), old (dues besides this bill).
+ */
+function ua_pay_edit_btn(array $d): string
+{
+    require_once __DIR__ . '/payment_edit.php';
+    if (!payments_can_edit()) return '';
+    return '<button type="button" class="btn btn-sm btn-icon btn-outline-secondary" data-ua-payedit="' . e(json_encode($d, JSON_UNESCAPED_UNICODE)) . '" title="Edit this payment" aria-label="Edit this payment"><i class="bi bi-pencil"></i></button>';
+}
+
+/** The sheet behind the ✎ buttons of one customer / supplier page. $bills = [id => label] a payment can be against. */
+function ua_pay_edit_sheet(array $bills, string $action = ''): string
+{
+    require_once __DIR__ . '/payment_edit.php';
+    if (!payments_can_edit()) return '';
+    $opt = '<option value="">On account (no single bill)</option>';
+    foreach ($bills as $id => $l) $opt .= '<option value="' . (int) $id . '">' . e($l) . '</option>';
+    $modes = '';
+    foreach (['Cash', 'UPI', 'Card', 'Bank', 'Cheque'] as $m) $modes .= "<option>$m</option>";
+    return ua_modal('uaPayEdit', 'Edit payment', '<p class="text-muted small mb-2" data-t="sub" translate="no"></p><form method="post"' . ($action !== '' ? ' action="' . e($action) . '"' : '') . '>' . csrf_field()
+        . '<input type="hidden" name="action"><input type="hidden" name="payment_id"><div class="row g-2">'
+        . '<div class="col-6"><label class="form-label" for="uaPeAmt">Amount ₹</label><input class="form-control num" id="uaPeAmt" name="amount" inputmode="decimal" autocomplete="off" required></div>'
+        . '<div class="col-6"><label class="form-label">Mode</label><select class="form-select" name="mode">' . $modes . '</select></div>'
+        . '<div class="col-6" data-for="pay"><label class="form-label">Date</label><input type="date" data-native class="form-control" name="paid_on" max="' . today() . '"></div>'
+        . '<div class="col-6" data-for="pay" data-bill><label class="form-label">Against bill</label><select class="form-select" name="bill_id">' . $opt . '</select></div>'
+        . '<div class="col-12" data-for="pay"><label class="form-label">Note</label><input class="form-control" name="note" maxlength="255"></div>'
+        . '<div class="col-12" data-for="bill" data-old><label class="form-label">This money was for</label><select class="form-select" name="for"><option value="bill">This bill</option><option value="old">Old dues</option></select></div>'
+        . '<div class="col-12 small text-muted" data-for="bill">0 = nothing was paid at billing.</div>'
+        . '</div><button class="btn btn-primary w-100 mt-3"><i class="bi bi-check-lg"></i> Save changes</button></form>');
+}
+
+/** "This bill" or "Old dues"? Asked when money comes in with a new bill of a customer with old dues (uaPaidFor in assets/js/ui.js). */
+function ua_paid_for_sheet(): string
+{
+    $o = fn($k, $ic, $t) => '<button type="button" class="ua-pfor" data-k="' . $k . '"><b><i class="bi ' . $ic . '"></i> <span>' . $t . '</span></b>'
+        . '<span><span>This bill due</span><em data-v="' . $k . '-bill"></em></span><span><span>Old dues left</span><em data-v="' . $k . '-old"></em></span></button>';
+    return ua_modal('uaPaidFor', 'What is this money for?', '<div class="ua-pfor-top"><span><span>Amount received</span><b data-v="paid"></b></span><span><span>Old dues</span><b class="text-danger" data-v="old"></b></span></div>'
+        . $o('bill', 'bi-receipt', 'This bill') . $o('old', 'bi-wallet2', 'Old dues'));
+}
+
 /** Sort list of a page: [value => label], the first is the default; assets/js/ui.js remembers the choice in this browser. */
 function ua_sort(string $key, array $opts): string
 {

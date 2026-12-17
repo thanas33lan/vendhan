@@ -135,6 +135,8 @@ echo pub_header(['#day' => 'A shop day', '#ai' => 'AI', '#features' => 'Features
   <div class="side"><p class="eyebrow">December 2026</p><h2>Just <span>added.</span></h2><p>Updates come to the website by themselves. The app tells you when a new version is ready.</p></div>
   <div class="qs">
     <?php foreach ([
+      ['This bill, or the old dues?', 'When a customer pays while you make a bill, Billora asks what the money is for, and shows what stays due either way. Entered it wrong? Tap the pencil in the ledger and correct it.'],
+      ['Purchase papers in one place', 'Keep the supplier\'s bill as a photo or PDF, and the payment receipt or G-Pay screenshot, while you enter the purchase.'],
       ['Lessons inside the app', 'Open How to use and choose a lesson. The app points at the real button and says what it does, in English or Tamil. Nothing is saved while you learn.'],
       ['Collect and Bill, two big buttons', 'The two things you do all day are on the first screen, in the app and on the website.'],
       ['Reminders that finish the job', 'Call the customer, take the payment and share the receipt from the reminder itself. Tap the name to see the whole account.'],

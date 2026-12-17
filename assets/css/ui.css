@@ -98,3 +98,7 @@ html.no-anim .ua-gb:hover, html.no-anim .ua-plus:hover, html.no-anim .ua-rb:hove
 }
 @media screen and (max-width:575.98px) { .dash-rem-head { flex-wrap:wrap; } .dash-rem-title { flex:1 1 200px; } .dash-rem-title b { overflow-wrap:normal; } }
 .ua-task-top a[href] { color:var(--brand); text-decoration:underline; text-underline-offset:3px; }
+/* money received with a bill: this bill or the old dues */
+.ua-pfor { display:block; width:100%; text-align:left; background:var(--bs-body-bg, #fff); color:inherit; border:1px solid var(--bs-border-color, #dee2e6); border-radius:16px; padding:12px 14px; margin-bottom:10px; }
+.ua-pfor:hover, .ua-pfor:focus-visible { border-color:var(--bs-primary); } .ua-pfor > b { display:block; font-size:1.05rem; margin-bottom:4px; } .ua-pfor > b i { color:var(--bs-primary); margin-right:4px; }
+.ua-pfor > span, .ua-pfor-top > span { display:flex; justify-content:space-between; gap:12px; } .ua-pfor em { font-style:normal; font-weight:600; } .ua-pfor em.due { color:var(--bs-danger); } .ua-pfor-top { margin-bottom:12px; }

@@ -27,6 +27,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             payment_files_from_form('customer', (int) $payId, (int) $U['id']);
             flash(($out ? 'Payment of ' . inr($amt) . ' to the customer' : 'Payment of ' . inr($amt)) . ' recorded. <a class="fw-semibold" target="_blank" href="' . url('admin/customers/receipt.php?id=' . (int) $payId) . '"><i class="bi bi-receipt"></i> Print / send the receipt</a>');
         }
+    } elseif (in_array(post('action'), ['edit_payment', 'edit_bill_paid'], true)) {   // ✎ on money already collected
+        require_once APP_ROOT . '/includes/payment_edit.php';
+        if (!payments_can_edit()) { flash('Your role may not change payments. Ask the admin.', 'danger'); redirect('admin/customers/view.php?id=' . $id); }
+        $pid = (int) post('payment_id'); $isBill = post('action') === 'edit_bill_paid';
+        if (!one('SELECT id FROM ' . ($isBill ? 'invoices' : 'customer_payments') . ' WHERE id = ? AND customer_id = ?', [$pid, $id])) { flash('Payment not found.', 'danger'); redirect('admin/customers/view.php?id=' . $id); }
+        $d = ['amount' => post('amount'), 'mode' => post('mode'), 'paid_on' => post('paid_on'), 'note' => post('note'), 'invoice_id' => post('bill_id'), 'for' => post('for')];
+        try {
+            if ($isBill) flash(e(bill_paid_update($pid, $d, (int) $U['id'])));
+            else { customer_payment_update($pid, $d); flash('Payment changed.'); }
+        } catch (PDOException $ex) { throw $ex; } catch (RuntimeException $ex) { flash(e($ex->getMessage()), 'danger'); }
     } elseif (post('action') === 'delete_payment') {
         need('payments.delete');
         $p = one("SELECT * FROM customer_payments WHERE id = ? AND customer_id = ?", [(int) post('payment_id'), $id]);
@@ -84,6 +94,19 @@ if ($goods) {
         $goodsLines[(int) $l['goods_id']][] = $l;
     }
 }
+// ✎ of a payment / of what was paid at billing: '' when it can't be changed here
+require_once __DIR__ . '/../../includes/payment_edit.php';
+$payById = array_column($payments, null, 'id');
+$payEdit = function (int $pid) use ($payById): string {
+    $p = $payById[$pid] ?? null;
+    if (!$p || !payments_can_edit() || customer_payment_locked($p) !== '') return '';
+    return ua_pay_edit_btn(['what' => 'pay', 'id' => $pid, 'amount' => abs(round((float) $p['amount'], 2)), 'out' => (float) $p['amount'] < 0, 'mode' => $p['mode'], 'date' => $p['paid_on'], 'note' => $p['note'],
+                            'bill' => (int) $p['invoice_id'], 'bill_no' => $p['invoice_no'], 'sub' => 'RC-' . $pid . ($p['invoice_no'] ? ' · ' . $p['invoice_no'] : '')]);
+};
+$billPaidEdit = function (int $inv): string {
+    if (!payments_can_edit() || !($b = bill_paid_info($inv)) || $b['locked']) return '';
+    return ua_pay_edit_btn(['what' => 'bill', 'id' => $inv, 'amount' => $b['paid'], 'mode' => $b['mode'], 'old' => $b['old'], 'sub' => $b['no'] . ' · ' . inr($b['total'])]);
+};
 $reminders = all("SELECT * FROM service_reminders WHERE customer_id = ? ORDER BY due_date DESC", [$id]);
 $openInvoices = all("SELECT * FROM invoices WHERE customer_id = ? AND status <> 'paid' ORDER BY invoice_date DESC, id DESC", [$id]);
 
@@ -129,6 +152,7 @@ $lastBill = $invoices ? max(array_column($invoices, 'invoice_date')) : null;
 </div>
 <?= $bk ? ua_sheet('billSheet', 'What do you want to make?', [['', ua_bill_buttons('customer_id=' . $id)]]) : '' ?>
 <?= $canIn || $canOut ? ua_form_sheet('paySheet', $c['name'], '#payCard') : '' ?>
+<?= ua_pay_edit_sheet(array_column(array_map(fn($i) => [(int) $i['id'], $i['invoice_no'] . ' · ' . date('d-M-Y', strtotime($i['invoice_date']))], $openInvoices), 1, 0)) ?>
 <?= ua_sheet('custPlus', $c['name'], [
     ['Account', [
         ['bi-file-earmark-pdf', 'Statement PDF', 'red', url('admin/customers/statement_pdf.php?' . $rq), 'target="_blank"'],
@@ -190,7 +214,7 @@ $lastBill = $invoices ? max(array_column($invoices, 'invoice_date')) : null;
           ?>
             <tr class="stmt-<?= e($r['type']) ?>">
               <td data-sort="<?= e($r['date']) ?>"><?= date('d-M-Y', strtotime($r['date'])) ?></td>
-              <td class="stmt-part"><?php if ($r['type'] === 'goods'): ?><i class="bi bi-box-arrow-in-down text-success"></i> <?php elseif ($r['type'] === 'credit_note'): ?><i class="bi bi-arrow-counterclockwise text-warning"></i> <?php elseif ($r['debit'] > 0 && $r['type'] === 'payment'): ?><i class="bi bi-arrow-up-right text-danger"></i> <?php endif; ?><?= e($r['particulars']) ?><?php if ($r['type'] === 'payment' && isset($payPics[(int) $r['id']])): ?> <?= payment_files_button('customer', (int) $r['id'], $payPics[(int) $r['id']]) ?><?php endif; ?></td>
+              <td class="stmt-part"><?php if ($r['type'] === 'goods'): ?><i class="bi bi-box-arrow-in-down text-success"></i> <?php elseif ($r['type'] === 'credit_note'): ?><i class="bi bi-arrow-counterclockwise text-warning"></i> <?php elseif ($r['debit'] > 0 && $r['type'] === 'payment'): ?><i class="bi bi-arrow-up-right text-danger"></i> <?php endif; ?><?= e($r['particulars']) ?><?php if ($r['type'] === 'payment' && isset($payPics[(int) $r['id']])): ?> <?= payment_files_button('customer', (int) $r['id'], $payPics[(int) $r['id']]) ?><?php endif; ?><?= $r['type'] === 'payment' ? ' ' . $payEdit((int) $r['id']) : ($r['type'] === 'paid_at_bill' ? ' ' . $billPaidEdit((int) $r['invoice_id']) : '') ?></td>
               <td><?= $link ? '<a href="' . e($link) . '"' . ($r['type'] === 'goods' ? ' data-goods-link' : '') . '>' . e($r['ref']) . '</a>' : e($r['ref']) ?></td>
               <td class="num text-danger"><?= $r['debit'] ? money($r['debit']) : '' ?></td>
               <td class="num text-success"><?= $r['credit'] ? money($r['credit']) : '' ?></td>
@@ -227,7 +251,7 @@ $lastBill = $invoices ? max(array_column($invoices, 'invoice_date')) : null;
 
       <div class="tab-pane fade" id="tabPayments" role="tabpanel">
       <div class="table-responsive"><table class="table table-sm mb-0">
-        <thead><tr><th>Date</th><th>Type</th><th class="num">Amount</th><th>Mode</th><th>Against</th><th>Note</th><?php if (can('payments.delete')): ?><th class="no-sort text-nowrap">Action</th><?php endif; ?></tr></thead>
+        <thead><tr><th>Date</th><th>Type</th><th class="num">Amount</th><th>Mode</th><th>Against</th><th>Note</th><?php if (can('payments.delete') || payments_can_edit()): ?><th class="no-sort text-nowrap">Action</th><?php endif; ?></tr></thead>
         <tbody>
         <?php $cpayAsk = delreq_pending_ids('cpay'); foreach ($payments as $p): $out = (float) $p['amount'] < 0;
               // time of day: only for payments entered here (imported credit-book rows have none)
@@ -239,11 +263,11 @@ $lastBill = $invoices ? max(array_column($invoices, 'invoice_date')) : null;
           <td class="num <?= $out ? 'text-danger' : '' ?>"><?= money(abs((float) $p['amount'])) ?></td>
           <td><?= e($p['mode']) ?></td>
           <td><?= $p['invoice_id'] ? '<a href="' . url('admin/invoices/view.php?id=' . $p['invoice_id']) . '">' . e($p['invoice_no'] ?: 'Bill #' . $p['invoice_id']) . '</a>' : '—' ?></td><td><?= e($p['note']) ?></td>
-          <?php if (can('payments.delete')): ?><td class="text-end">
-            <form method="post" class="d-inline" onsubmit="return confirm('Delete this <?= $out ? 'payment to the customer' : 'received amount' ?> of ₹<?= money(abs((float) $p['amount'])) ?> dated <?= date('d-M-Y', strtotime($p['paid_on'])) ?>?\nThe customer\'s balance will change.')">
+          <?php if (can('payments.delete') || payments_can_edit()): ?><td class="text-end text-nowrap"><?= $payEdit((int) $p['id']) ?>
+            <?php if (can('payments.delete')): ?><form method="post" class="d-inline" onsubmit="return confirm('Delete this <?= $out ? 'payment to the customer' : 'received amount' ?> of ₹<?= money(abs((float) $p['amount'])) ?> dated <?= date('d-M-Y', strtotime($p['paid_on'])) ?>?\nThe customer\'s balance will change.')">
               <?= csrf_field() ?><input type="hidden" name="action" value="delete_payment"><input type="hidden" name="payment_id" value="<?= (int) $p['id'] ?>">
               <button class="btn btn-sm btn-icon btn-outline-danger" title="Delete this receipt"><i class="bi bi-trash"></i></button>
-            </form>
+            </form><?php endif; ?>
           </td><?php endif; ?></tr>
         <?php endforeach; ?>
         <?php if (!$payments): ?><tr><td colspan="7" class="text-muted text-center py-3">No payments</td></tr><?php endif; ?>

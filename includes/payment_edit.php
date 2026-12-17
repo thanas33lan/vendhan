@@ -4,7 +4,10 @@
  * (supplier_payments) — amount, mode, date, note and the bill it is against. The direction (received / paid out) stays.
  * Bills and purchases it was or is now against are put right (status, paid amount). Privilege payments.edit
  * (migration V048, off for Staff); before V048 the "Delete received / paid amounts" privilege decides.
+ * Money taken while billing ("Paid at billing" in the ledger) is on the bill itself: bill_paid_info / bill_paid_update.
  */
+
+require_once __DIR__ . '/customer_ledger.php';
 
 function payments_can_edit(): bool
 {
@@ -65,6 +68,63 @@ function customer_payment_update(int $id, array $d): array
         if ($own) $pdo->commit();
     } catch (Throwable $e) { if ($own) $pdo->rollBack(); throw $e; }
     return one("SELECT * FROM customer_payments WHERE id = ?", [$id]);
+}
+
+/** The "Paid at billing" entry of a bill, for its edit form; 'locked' = why it can't be changed. Null when there is no such bill of a customer. */
+function bill_paid_info(int $invId): ?array
+{
+    $i = one("SELECT i.*, c.name cname FROM invoices i JOIN customers c ON c.id = i.customer_id WHERE i.id = ?", [$invId]);
+    if (!$i) return null;
+    require_once __DIR__ . '/credit_notes.php';
+    require_once __DIR__ . '/day_bill.php';
+    $cid = (int) $i['customer_id']; $paid = round((float) $i['paid_amount'], 2);
+    $later = round((float) scalar("SELECT COALESCE(SUM(amount), 0) FROM customer_payments WHERE invoice_id = ?", [$invId]), 2);
+    $room = round((float) $i['total'] - $later - invoice_credited($invId), 2);   // the most this bill can take
+    $direct = $cid === direct_customer_id();
+    $locked = !empty($i['account_only']) ? 'This entry came from the old credit book — change it on the website.'
+        : ($direct ? 'This is a walk-in receipt of the day bill — edit the bill to change it.' : '');
+    return ['id' => (int) $i['id'], 'no' => $i['invoice_no'], 'date' => $i['invoice_date'], 'customer_id' => $cid, 'customer' => $i['cname'], 'total' => (float) $i['total'],
+            'later' => $later, 'paid' => $paid, 'mode' => payment_mode_of_bill($i['payment_mode']), 'max' => max($paid, $room), 'locked' => $locked,
+            'old' => $direct ? 0.0 : max(0.0, round(customer_balance($cid) - ($room - $paid), 2))];   // dues not counting this bill
+}
+
+/**
+ * Change what was paid at billing: ['amount', 'mode', 'for' => bill | old]. 'old' = it was money for the old dues: it becomes a
+ * payment on account of that day (as far as there are old dues), the rest stays on the bill. Returns a message.
+ */
+function bill_paid_update(int $invId, array $d, int $by): string
+{
+    $I = bill_paid_info($invId);
+    if (!$I) throw new RuntimeException('Bill not found.');
+    if ($I['locked']) throw new RuntimeException($I['locked']);
+    $raw = str_replace(',', '', trim((string) ($d['amount'] ?? '')));
+    if (!is_numeric($raw) || (float) $raw < 0) throw new RuntimeException('Enter the amount. 0 = nothing was paid at billing.');
+    $amt = round((float) $raw, 2);
+    $mode = in_array($d['mode'] ?? '', ['Cash', 'UPI', 'Card', 'Bank', 'Cheque'], true) ? $d['mode'] : $I['mode'];
+    $old = 0.0;
+    if (($d['for'] ?? '') === 'old' && $amt > 0) {
+        $old = round(min($amt, $I['old']), 2);
+        if ($old < 0.01) throw new RuntimeException('This customer has no old dues other than this bill.');
+    }
+    $paid = round($amt - $old, 2);
+    if ($paid > $I['max'] + 0.005) throw new RuntimeException('Bill ' . $I['no'] . ' can take only ' . inr($I['max']) . '. Enter the rest with Receive payment.');
+    $inv = one("SELECT * FROM invoices WHERE id = ?", [$invId]);
+    $pdo = db();
+    $own = !$pdo->inTransaction();
+    if ($own) $pdo->beginTransaction();
+    try {
+        q("UPDATE invoices SET paid_amount = ?, payment_mode = ?, updated_at = NOW() WHERE id = ?", [$paid, $paid < 0.01 ? 'Credit' : ($mode === 'Bank' ? 'Bank Transfer' : $mode), $invId]);
+        if ($old > 0) customer_payment_receive($I['customer_id'], $old, $mode, $I['date'], null, 'Old dues, paid with bill ' . $I['no'], $by, substr((string) $inv['created_at'], 11) ?: null);
+        refresh_invoice_status($invId);
+        if ($own) $pdo->commit();
+    } catch (Throwable $e) { if ($own) $pdo->rollBack(); throw $e; }
+    try {   // the saved PDFs show what was paid
+        require_once __DIR__ . '/invoice_pdf.php';
+        delete_invoice_pdf($inv);
+        $db = $inv['day_bill_id'] ? one("SELECT * FROM day_bills WHERE id = ?", [$inv['day_bill_id']]) : null;
+        if ($db && $db['status'] === 'closed') save_day_bill_pdf((int) $db['id']);
+    } catch (Throwable $e) { /* made on first open */ }
+    return $old > 0 ? inr($old) . ' was taken to the old dues.' : 'Paid at billing is now ' . inr($paid) . '.';
 }
 
 /** Change a supplier payment. Returns the saved row. */

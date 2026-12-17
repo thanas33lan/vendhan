@@ -1016,10 +1016,12 @@ try {
         party_guard('customer', (int) in('id'));
         $L = customer_ledger((int) in('id'), $from, $to);
         require_once APP_ROOT . '/includes/delete_requests.php';
+        require_once APP_ROOT . '/includes/payment_edit.php';
         $asked = delreq_pending_ids('cpay');
         $pics = payment_files_counts('customer', (int) in('id'));   // app 1.54
         out(['ok' => true, 'from' => $from, 'to' => $to, 'opening' => $L['opening'], 'debit' => $L['debit'], 'credit' => $L['credit'], 'closing' => $L['closing'],
              'del_ok' => delreq_can_ask('cpay'),   // app 1.26+: a 🗑 on payment rows
+             'edit_ok' => payments_can_edit(),   // app 1.60: ✎ on money already collected
              'rows' => array_map(fn($r) => ['date' => $r['date'], 'type' => $r['type'], 'id' => $r['id'], 'ref' => $r['ref'], 'text' => $r['particulars'],
                                             'invoice_id' => $r['invoice_id'], 'debit' => fnum($r['debit']), 'credit' => fnum($r['credit']), 'balance' => fnum($r['balance']),
                                             'photos' => $r['type'] === 'payment' ? $pics[(int) $r['id']] ?? 0 : 0,
@@ -1122,6 +1124,18 @@ try {
         catch (RuntimeException $e) { fail($e->getMessage()); }
         $slip = customer_payment_slip($id);
         out(['ok' => true, 'balance' => customer_balance($cid), 'slip' => $slip + mobile_payment_photos('customer', $id) + ['shop' => share_shop(), 'del' => mobile_del('cpay', $id), 'edit' => mobile_pay_edit('cpay', $id)]]);
+
+    case 'bill_paid':          // app 1.60: the "Paid at billing" entry of the ledger, for its edit form
+    case 'bill_paid_update':   // … amount, mode, and whether it was for this bill or the old dues
+        require_once APP_ROOT . '/includes/payment_edit.php';
+        if (!payments_can_edit()) fail('Your role may not change payments. Ask the admin.', 403);
+        $I = bill_paid_info((int) in('id'));
+        if (!$I) fail('Bill not found.', 404);
+        party_guard_bill(one("SELECT * FROM invoices WHERE id = ?", [$I['id']]));
+        if ($a === 'bill_paid') out(['ok' => true, 'bill' => $I]);
+        try { $msg = bill_paid_update($I['id'], ['amount' => in('amount'), 'mode' => in('mode'), 'for' => in('for')], (int) $U['id']); }
+        catch (PDOException $e) { throw $e; } catch (RuntimeException $e) { fail($e->getMessage()); }
+        out(['ok' => true, 'msg' => $msg, 'customer_id' => $I['customer_id'], 'balance' => round(customer_balance($I['customer_id']), 2)]);
 
     // ------------------------------------------------------------------------- billing (new GST / cash bill)
     case 'bill_start':   // what the new-bill screen needs: the walk-in customer, the shop's state, recent bills
@@ -1231,7 +1245,8 @@ try {
         try {
             [$lines, $tot] = compute_bill($lines, $type, (bool) $incl, (bool) $isInter, max(0, num(in('extra_discount'))));
             $total = $tot['total'];
-            $paid = $mode === 'Credit' ? 0.0 : max(0, min(in('paid', null) === null || in('paid') === '' ? $total : num(in('paid')), $total));
+            $given = $mode === 'Credit' ? 0.0 : max(0, in('paid', null) === null || in('paid') === '' ? $total : num(in('paid')));
+            [$paid, $oldFirst] = bill_paid_split($custId, $given, $total, (string) in('paid_for'));   // app 1.60: for this bill, or the old dues first
             $dayBill = !$late && is_direct_sale($custId, $type) ? open_day_bill($billDate, (int) $U['id']) : null;
             $prefix = setting('invoice_prefix', 'VEN');
             $invNo = $late ? next_late_invoice_no($prefix, $billDate) : ($dayBill ? next_receipt_no($dayBill)
@@ -1241,7 +1256,7 @@ try {
                 'customer_id' => $custId, 'customer_name' => $custName, 'customer_phone' => $custPhone,
                 'invoice_date' => $billDate, 'is_interstate' => $isInter, 'prices_include_gst' => $incl,
             ] + $tot + [
-                'paid_amount' => $paid, 'payment_mode' => $mode,
+                'paid_amount' => $paid, 'payment_mode' => $oldFirst > 0 && $paid < 0.01 ? 'Credit' : $mode,
                 'status' => $paid <= 0 ? 'unpaid' : ($paid + 0.01 >= $total ? 'paid' : 'partial'),
                 'notes' => mb_substr(trim((string) in('notes')), 0, 500) ?: null,
                 'created_by' => $U['id'],
@@ -1252,7 +1267,7 @@ try {
             }
             $warn = serials_sell_invoice((int) $invId, $billDate);
             $free = apply_bill_offers((int) $invId, (int) $U['id']);
-            $extraMsg = $mode === 'Credit' ? [] : bill_extra_paid($custId, num(in('paid')), $total, $mode, $billDate, $invNo, (int) $U['id']);   // more than the bill: to the old balance
+            $extraMsg = $mode === 'Credit' ? [] : bill_extra_paid($custId, $given, $total, $mode, $billDate, $invNo, (int) $U['id'], $oldFirst);   // more than the bill: to the old balance
             $pdo->commit();
         } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
         if (!$dayBill) { try { require_once APP_ROOT . '/includes/invoice_pdf.php'; save_invoice_pdf((int) $invId); } catch (Throwable $e) { /* made on first open */ } }
@@ -1415,10 +1430,12 @@ try {
         party_guard('supplier', (int) in('id'));
         try { $L = supplier_ledger((int) in('id'), $from, $to); } catch (RuntimeException $e) { fail('Supplier not found.', 404); }
         require_once APP_ROOT . '/includes/delete_requests.php';
+        require_once APP_ROOT . '/includes/payment_edit.php';
         $asked = delreq_pending_ids('spay');
         $pics = payment_files_counts('supplier', (int) in('id'));   // app 1.54
         out(['ok' => true, 'from' => $from, 'to' => $to, 'opening' => $L['opening'], 'debit' => $L['debit'], 'credit' => $L['credit'], 'closing' => $L['closing'],
              'del_ok' => delreq_can_ask('spay'),   // app 1.26+: a 🗑 on payment rows
+             'edit_ok' => payments_can_edit(),   // app 1.60
              'rows' => array_map(fn($r) => ['date' => $r['date'], 'type' => $r['type'], 'id' => $r['id'], 'ref' => $r['ref'], 'text' => $r['particulars'],
                                             'debit' => fnum($r['debit']), 'credit' => fnum($r['credit']), 'balance' => fnum($r['balance']),
                                             'photos' => $r['type'] === 'payment' ? $pics[(int) $r['id']] ?? 0 : 0,
@@ -1521,7 +1538,7 @@ try {
     case 'purchase_bill':          // the supplier's bill kept with a purchase: the picture (data URI), or a signed link to the PDF
     case 'purchase_bill_save':     // attach / replace it: a photo the app shrank, or a PDF, as a data URL
     case 'purchase_bill_remove':
-        mobile_need('purchases.view');
+        if ($a !== 'purchase_bill_save' || !can('purchases.create')) mobile_need('purchases.view');   // app 1.60: the bill is sent right after a new purchase
         $pid = (int) in('id');
         $p = one("SELECT * FROM purchases WHERE id = ?", [$pid]);
         if (!$p) fail('Purchase not found.', 404);
@@ -1626,7 +1643,8 @@ try {
           catch (RuntimeException $e) { $pdo->rollBack(); fail($e->getMessage()); }
           catch (Throwable $e) { $pdo->rollBack(); throw $e; }
         $out = ['ok' => true, 'balance' => fnum(supplier_balance((int) $p['supplier_id'])), 'supplier_id' => (int) $p['supplier_id']];
-        if ($a === 'purchase_update') { $n = one("SELECT total, paid_amount FROM purchases WHERE id = ?", [$pid]); $out += ['total' => fnum($n['total']), 'paid' => fnum($n['paid_amount'])]; }
+        if ($a === 'purchase_update') { $n = one("SELECT total, paid_amount FROM purchases WHERE id = ?", [$pid]); $out += ['total' => fnum($n['total']), 'paid' => fnum($n['paid_amount'])];
+            if (in('photos', []) && ($payId = purchase_entry_payment_id($pid))) $out['warn'] = mobile_payment_photos_save('supplier', $payId, (int) $U['id']); }
         out($out);
 
     case 'supplier_save':   // new supplier (or, with id, edit one — app 1.36): the few fields the app asks (the website has the rest)
@@ -1698,7 +1716,8 @@ try {
             $pdo->commit();
         } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
         $p = one("SELECT total, paid_amount FROM purchases WHERE id = ?", [$pid]);
-        out(['ok' => true, 'id' => (int) $pid, 'total' => fnum($p['total']), 'paid' => fnum($p['paid_amount']), 'balance' => fnum(supplier_balance($supId)), 'bill' => mobile_purchase_bill((int) $pid)]);
+        $warn = in('photos', []) && ($payId = purchase_entry_payment_id((int) $pid)) ? mobile_payment_photos_save('supplier', $payId, (int) $U['id']) : '';   // app 1.60: payment receipt / G-Pay screenshot
+        out(['ok' => true, 'warn' => $warn, 'id' => (int) $pid, 'total' => fnum($p['total']), 'paid' => fnum($p['paid_amount']), 'balance' => fnum(supplier_balance($supId)), 'bill' => mobile_purchase_bill((int) $pid)]);
 
     case 'bill_read':   // app 1.18+: a photo / PDF of the supplier's bill → read by the AI → a New purchase to check (nothing saved yet)
         mobile_need('purchases.create');

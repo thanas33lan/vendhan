@@ -466,6 +466,12 @@ html.dark .dupl { color: var(--warn); }
 /* ledger: 🗑 on a payment row (the row opens the receipt) */
 .ledger .row .ldel { flex: none; display: grid; place-items: center; width: 34px; height: 34px; margin-left: 4px; border-radius: 10px; color: var(--bad); background: rgba(220, 38, 38, .08); }
 .ledger .row .ldel svg { width: 17px; height: 17px; }
+.ledger .row .lact { flex: none; display: flex; flex-direction: column; gap: 6px; }
+.ledger .row .ldel.led { color: var(--brand); background: var(--brand-soft); } html.dark .ledger .row .ldel.led { color: var(--t-blue); }
+/* app 1.60: money received with a bill — for this bill or the old dues */
+.pfor { display: block; width: 100%; text-align: left; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; }
+.pfor > b { display: flex; align-items: center; gap: 8px; font-size: 16px; margin-bottom: 4px; } .pfor:active { border-color: var(--brand); background: var(--brand-soft); }
+.btns.three .btn { flex: 1 1 0; min-width: 0; padding-left: 4px; padding-right: 4px; gap: 5px; font-size: 14.5px; } .btns.three .btn svg.i { width: 19px; height: 19px; }
 /* New bill (GST / cash) chooser inside a sheet */
 .sheet-card .newbill { margin-top: 4px; }
 
@@ -884,6 +890,7 @@ button, a { touch-action: manipulation; }
 .btn, .tile, .gb, .rb, .bkb, .row, .chip, .sortb, .icon-btn { transition: transform .12s ease, background-color .15s, box-shadow .15s; }
 .btn:active, a.tile:active, .gb:active, .rb:active, .bkb:active, .chip:active, .sortb:active { transform: scale(.96); }
 :is(button, a, input, select, textarea):focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.search input:focus-visible, input[type=search]:focus-visible { outline: none; }   /* app 1.60: no box inside a search bar while typing */
 .tiles.rise > *, .rcards > *, .rrow { animation: rise .32s ease-out backwards; }
 .tiles.rise > :nth-child(2) { animation-delay: .04s; } .tiles.rise > :nth-child(3) { animation-delay: .08s; } .tiles.rise > :nth-child(4) { animation-delay: .12s; } .tiles.rise > :nth-child(n+5) { animation-delay: .16s; }
 .rcards > * { animation-delay: calc(var(--d, 0) * 50ms); }

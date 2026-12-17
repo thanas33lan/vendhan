@@ -10,7 +10,7 @@ need($id ? 'bills.edit' : 'bills.create');
 
 $customers = all("SELECT id, name, customer_type, day_bill, phone, whatsapp, gstin, state_code, vehicle_no FROM customers WHERE active = 1 AND " . party_sql('customer', 'id') . " ORDER BY " . customer_last_activity_sql() . " DESC, name");   // recently active first
 $preCust = (int) get('customer_id');
-// customers with an advance (they paid us before): a new bill is taken from it, not paid again in cash
+// customers with an advance (they paid us before): a new bill is taken from it, not paid again in cash. Negative = they owe us
 require_once APP_ROOT . '/includes/credit_notes.php';
 $advances = array_column(all("SELECT c.id, -ROUND(c.opening_balance + COALESCE(i.billed, 0) - COALESCE(i.paid, 0) - COALESCE(p.paid, 0) - COALESCE(g.goods, 0) - COALESCE(cn.cn, 0), 2) AS adv
     FROM customers c
@@ -19,7 +19,7 @@ $advances = array_column(all("SELECT c.id, -ROUND(c.opening_balance + COALESCE(i
     LEFT JOIN (SELECT customer_id, SUM(total) goods FROM customer_goods GROUP BY customer_id) g ON g.customer_id = c.id
     " . credit_notes_join_sql() . "
     WHERE c.active = 1
-    HAVING adv > 0.5"), 'adv', 'id');
+    HAVING ABS(adv) > 0.5"), 'adv', 'id');
 $companyStateCode = setting('company_state_code', '33');
 require_once __DIR__ . '/../../includes/day_bill.php';
 $directId = direct_customer_id();
@@ -153,7 +153,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     : ($type === 'gst'
                         ? next_invoice_no(setting('invoice_prefix', 'VEN'), $billDate)
                         : next_doc_no('invoices', 'invoice_no', setting('invoice_prefix', 'VEN') . '/C')));
-                $paid = min(num(post('paid_amount')), $roundedTotal);
+                require_once APP_ROOT . '/includes/customer_ledger.php';
+                [$paid, $oldFirst] = bill_paid_split($custId ? (int) $custId : null, num(post('paid_amount')), $roundedTotal, (string) post('paid_for'));   // for this bill, or the old dues first
 
                 $invId = insert('invoices', [
                     'invoice_no' => $invNo, 'invoice_type' => $type, 'day_bill_id' => $dayBill['id'] ?? null,
@@ -163,7 +164,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'vehicle_no'   => $vehicleNo, 'lr_no' => $lrNo,
                     'is_interstate' => $isInter, 'prices_include_gst' => $incl,
                 ] + $tot + [
-                    'paid_amount' => $paid, 'payment_mode' => post('payment_mode') ?: 'Cash',
+                    'paid_amount' => $paid, 'payment_mode' => $oldFirst > 0 && $paid < 0.01 ? 'Credit' : (post('payment_mode') ?: 'Cash'),
                     'status' => $paid <= 0 ? 'unpaid' : ($paid + 0.01 >= $roundedTotal ? 'paid' : 'partial'),
                     'notes' => trim(post('notes')) ?: null,
                     'customer_note' => $custNote,
@@ -177,8 +178,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
                 $snWarn = serials_sell_invoice((int) $invId, $billDate);
-                require_once APP_ROOT . '/includes/customer_ledger.php';
-                $extraMsg = bill_extra_paid($custId ? (int) $custId : null, num(post('paid_amount')), $roundedTotal, (string) post('payment_mode'), $billDate, $invNo, (int) $U['id']);   // more than the bill: to the old balance
+                $extraMsg = bill_extra_paid($custId ? (int) $custId : null, num(post('paid_amount')), $roundedTotal, (string) post('payment_mode'), $billDate, $invNo, (int) $U['id'], $oldFirst);   // more than the bill: to the old balance
 
                 // optional service reminder
                 if (post('rem_type') && $custId) {
@@ -283,7 +283,8 @@ if ($edit && serials_ready()) {   // serial numbers of the saved lines (products
 <?php else: ?>
 <h4 class="mb-3">New Bill</h4>
 <?php endif; ?>
-<form method="post" class="card" id="billForm" enctype="multipart/form-data"><div class="card-body">
+<?= $edit ? '' : ua_paid_for_sheet() ?>
+<form method="post" class="card" id="billForm" enctype="multipart/form-data"><div class="card-body"><input type="hidden" name="paid_for" id="paidFor" value="bill">
   <?= csrf_field() ?>
   <div class="row g-3 mb-2">
     <div class="col-md-3"><label class="form-label">Bill Type</label>
@@ -322,7 +323,7 @@ if ($edit && serials_ready()) {   // serial numbers of the saved lines (products
         <?php endif; ?>
         <?php require_once APP_ROOT . '/includes/vehicles.php'; $vehMap = customer_vehicles_map(array_column($customers, 'id')); ?>
         <?php foreach ($customers as $c): ?>
-          <option value="<?= $c['id'] ?>" data-vehicles="<?= e(implode('|', $vehMap[(int) $c['id']] ?? [])) ?>" data-phone="<?= e($c['whatsapp'] ?: $c['phone']) ?>" data-state="<?= e($c['state_code']) ?>" data-vehicle="<?= e($c['vehicle_no']) ?>" data-type="<?= e($c['customer_type']) ?>" data-daybill="<?= $c['day_bill'] && trim((string) $c['gstin']) === '' ? 1 : 0 ?>" data-adv="<?= (float) ($advances[(int) $c['id']] ?? 0) ?>" <?= $preCust === (int) $c['id'] ? 'selected' : '' ?>>
+          <option value="<?= $c['id'] ?>" data-vehicles="<?= e(implode('|', $vehMap[(int) $c['id']] ?? [])) ?>" data-phone="<?= e($c['whatsapp'] ?: $c['phone']) ?>" data-state="<?= e($c['state_code']) ?>" data-vehicle="<?= e($c['vehicle_no']) ?>" data-type="<?= e($c['customer_type']) ?>" data-daybill="<?= $c['day_bill'] && trim((string) $c['gstin']) === '' ? 1 : 0 ?>" data-adv="<?= max(0, (float) ($advances[(int) $c['id']] ?? 0)) ?>" data-due="<?= max(0, -(float) ($advances[(int) $c['id']] ?? 0)) ?>" <?= $preCust === (int) $c['id'] ? 'selected' : '' ?>>
             <?= e($c['name']) ?><?= $c['customer_type'] === 'dealer' ? ' [' . biz('dealer') . ']' : '' ?><?= $c['phone'] ? ' · ' . e($c['phone']) : '' ?>
           </option>
         <?php endforeach; ?>
@@ -644,6 +645,16 @@ function showAdvance() {
 }
 custSelect.addEventListener('change', showAdvance);
 showAdvance();
+// money received while the customer has old dues: for this bill or the old dues? (asked once per save)
+if (!EDIT) document.getElementById('billForm').addEventListener('submit', ev => {
+  const f = ev.target, opt = custSelect.selectedOptions[0], due = custSelect.value && opt && custSelect.value !== String(directId) ? parseFloat(opt.dataset.due || 0) : 0;
+  if (f.dataset.asked || !(due > 0.5) || !window.uaPaidFor) { delete f.dataset.asked; return; }
+  const n = v => parseFloat(String(v).replace(/,/g, '')) || 0;
+  ev.preventDefault(); ev.stopPropagation();
+  uaPaidFor(n(document.getElementById('paidNow').value), n(document.getElementById('t_total').textContent), due, k => {
+    document.getElementById('paidFor').value = k; f.dataset.asked = '1'; f.requestSubmit();
+  });
+});
 function toggleNewCust() {
   const isNew = !custSelect.value && !EDIT;
   document.querySelectorAll('.newcust').forEach(el => el.style.display = isNew ? '' : 'none');

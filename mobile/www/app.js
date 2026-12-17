@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.59.0';
+const APP_VERSION = '1.60.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -1858,7 +1858,7 @@ routes.customer = async (id, tabArg) => {
           <div class="row sum"><span class="grow">Opening balance${from ? ' · ' + dmy(from) : ''}</span><span class="num">${inr2(L.opening)}</span></div>
           ${L.rows.map(x => { const slip = x.type === 'payment' && x.id, tag = x.invoice_id && x.type === 'bill' ? `button data-bill="${x.invoice_id}"` : slip ? `button data-slip="${x.id}"` : 'div';
             return `<${tag} class="row"><span class="grow"><div class="t" style="white-space:normal">${esc(x.text)}</div>
-            <div class="d">${dmy(x.date)}${x.photos ? ` · ${ic('image', 'sm')} ${x.photos}` : ''}${x.ref ? ' · ' + esc(x.ref) : ''}${slip ? ' · tap for the receipt' : ''}${x.asked ? ' · <span class="due">delete requested</span>' : ''}</div></span><span class="amt">${amt(x)}<div class="bal">bal ${inr2(x.balance)}</div></span>${ledgerDel(slip && L.del_ok, x.id)}</${tag.split(' ')[0]}>`; }).join('')
+            <div class="d">${dmy(x.date)}${x.photos ? ` · ${ic('image', 'sm')} ${x.photos}` : ''}${x.ref ? ' · ' + esc(x.ref) : ''}${slip ? ' · tap for the receipt' : ''}${x.asked ? ' · <span class="due">delete requested</span>' : ''}</div></span><span class="amt">${amt(x)}<div class="bal">bal ${inr2(x.balance)}</div></span>${ledgerActs(!L.edit_ok ? '' : slip ? 'pay:' + x.id : x.type === 'paid_at_bill' ? 'bill:' + x.invoice_id : '', slip && L.del_ok, x.id)}</${tag.split(' ')[0]}>`; }).join('')
             || '<div class="row muted">No entries in this period</div>'}
           <div class="row sum"><span class="grow">Bills ${inr2(L.debit)} · Received ${inr2(L.credit)}</span></div>
           <div class="row sum"><span class="grow">Closing balance</span><span class="num ${L.closing > 0.5 ? 'due' : ''}">${inr2(L.closing)}</span></div></div>
@@ -1971,7 +1971,19 @@ async function deleteNowSheet(kind, id, what, done) {
 }
 /** 🗑 inside a ledger row (the row itself opens the receipt): data-ldel = payment id. */
 const ledgerDel = (on, id) => on ? `<span class="ldel" role="button" tabindex="0" data-ldel="${id}" aria-label="Delete this payment">${ic('trash')}</span>` : '';
+/** ✎ and 🗑 of a ledger row. edit = 'pay:ID' (a payment) or 'bill:ID' (paid at billing); '' = may not. */
+const ledgerActs = (edit, del, id) => edit || del ? `<span class="lact">${edit ? `<span class="ldel led" role="button" tabindex="0" data-ledit="${edit}" aria-label="Edit this payment">${ic('edit')}</span>` : ''}${ledgerDel(del, id)}</span>` : '';
 function ledgerDelWire(root, kind, reload) {
+  root.querySelectorAll('[data-ledit]').forEach(b => b.onclick = async e => {   // app 1.60
+    e.stopPropagation(); e.preventDefault();
+    const [what, id] = b.dataset.ledit.split(':');
+    busy(b, true);
+    try {
+      if (what === 'bill') { const r = await api('bill_paid', { id }); if (r.bill.locked) toast(r.bill.locked); else billPaidForm(r.bill); }
+      else { const r = await api(kind === 'cpay' ? 'customer_slip' : 'supplier_slip', { id }), x = r.slip.edit; if (!x || x.locked) toast(x ? x.locked : 'Your login may not change payments. Ask the admin.'); else payEditForm(kind, r.slip); }
+    } catch (err) { toast(err.message); }
+    busy(b, false);
+  });
   root.querySelectorAll('[data-ldel]').forEach(b => b.onclick = e => { e.stopPropagation(); e.preventDefault(); deleteNowSheet(kind, +b.dataset.ldel, 'payment', reload); });
 }
 function delWire(root, kind, id, what, reload, gone) {
@@ -2502,7 +2514,7 @@ routes.supplier = async (id, tabArg) => {
         lg.innerHTML = `<div class="list ledger">
           <div class="row sum"><span class="grow">Opening balance${from ? ' · ' + dmy(from) : ''}</span><span class="num">${inr2(L.opening)}</span></div>
           ${L.rows.map((x, i) => `<${tap(x) ? `button data-i="${i}"` : 'div'} class="row"><span class="grow"><div class="t" style="white-space:normal">${esc(x.text)}</div>
-            <div class="d">${dmy(x.date)}${x.photos ? ` · ${ic('image', 'sm')} ${x.photos}` : ''}${x.ref ? ' · ' + esc(x.ref) : ''}${x.type === 'payment' && tap(x) ? ' · tap for the receipt' : ''}${x.asked ? ' · <span class="due">delete requested</span>' : ''}</div></span><span class="amt">${amt(x)}<div class="bal">bal ${inr2(x.balance)}</div></span>${ledgerDel(x.type === 'payment' && L.del_ok, x.id)}</${tap(x) ? 'button' : 'div'}>`).join('')
+            <div class="d">${dmy(x.date)}${x.photos ? ` · ${ic('image', 'sm')} ${x.photos}` : ''}${x.ref ? ' · ' + esc(x.ref) : ''}${x.type === 'payment' && tap(x) ? ' · tap for the receipt' : ''}${x.asked ? ' · <span class="due">delete requested</span>' : ''}</div></span><span class="amt">${amt(x)}<div class="bal">bal ${inr2(x.balance)}</div></span>${ledgerActs(x.type === 'payment' && L.edit_ok ? 'pay:' + x.id : '', x.type === 'payment' && L.del_ok, x.id)}</${tap(x) ? 'button' : 'div'}>`).join('')
             || '<div class="row muted">No entries in this period</div>'}
           <div class="row sum"><span class="grow">Purchases ${inr2(L.credit)} · Paid / returned ${inr2(L.debit)}</span></div>
           <div class="row sum"><span class="grow">${L.closing < -0.5 ? 'Supplier owes us' : 'We owe · closing'}</span><span class="num ${L.closing > 0.5 ? 'due' : ''}">${inr2(Math.abs(L.closing))}</span></div></div>
@@ -2732,6 +2744,35 @@ function payEditHtml(edit) {
   if (edit.locked) return `<div class="locked" style="margin:12px 2px 0">${ic('lock')}${esc(edit.locked)}</div>`;
   return `<button class="btn light" id="pedit" style="margin-top:12px">${ic('edit')}Edit payment</button>`;
 }
+/** app 1.60: change what was paid at billing — amount, mode, and whether it was for this bill or the old dues. b = API bill_paid. */
+function billPaidForm(b) {
+  const card = sheet(`<h3>Edit payment</h3><p class="muted small" style="margin:-8px 0 14px"><span translate="no">${esc(b.no)} · ${esc(b.customer)}</span> · <span>Paid at billing</span></p><form>
+    <input type="hidden" name="id" value="${b.id}">
+    <div class="kv"><span>Bill total</span><span class="num">${inr2(b.total)}</span></div>
+    ${b.later > 0 ? `<div class="kv"><span>Collected later</span><span class="num">${inr2(b.later)}</span></div>` : ''}
+    <label class="field" style="margin-top:10px"><span>Amount received</span><input name="amount" inputmode="decimal" required value="${b.paid}"></label>
+    <div class="field"><span>Paid by</span>${chipGroup('mode', [['Cash', 'Cash'], ['UPI', 'UPI'], ['Card', 'Card'], ['Bank', 'Bank'], ['Cheque', 'Cheque']], b.mode || 'Cash')}</div>
+    ${b.old > 0.5 ? `<div class="field"><span>This money was for</span>${chipGroup('for', [['bill', 'This bill'], ['old', 'Old dues']], 'bill')}<div class="kv" style="margin-top:6px"><span>Old dues</span><span class="num">${inr2(b.old)}</span></div></div>` : ''}
+    <p class="small muted" style="margin:0 0 12px">0 = nothing was paid at billing.</p>
+    <button class="btn" type="submit">Save changes</button></form>`);
+  wireChips(card);
+  sheetForm(card, 'bill_paid_update', async r => { toast('Payment changed · balance ' + inr2(r.balance)); await routes.customer(String(r.customer_id), 'ledger'); });
+}
+/**
+ * app 1.60: money received with a new bill while the customer has old dues: for which one? ok('bill' | 'old'); closing the sheet = not saved yet.
+ * The total balance is the same; what differs is which of them stays open.
+ */
+function paidForSheet(paid, total, old, ok) {
+  const o = Math.min(paid, old), opt = (k, icon, t, billDue, oldDue) => `<button type="button" class="pfor" data-k="${k}"><b>${ic(icon)}<span>${t}</span></b>
+      <span class="kv"><span>This bill due</span><span class="num ${billDue > 0.5 ? 'due' : ''}">${inr2(billDue)}</span></span>
+      <span class="kv"><span>Old dues left</span><span class="num ${oldDue > 0.5 ? 'due' : ''}">${inr2(oldDue)}</span></span></button>`;
+  const onBill = Math.min(paid, total);
+  const card = sheet(`<h3>What is this money for?</h3>
+    <div class="kv"><span>Amount received</span><span class="num b">${inr2(paid)}</span></div><div class="kv" style="margin-bottom:12px"><span>Old dues</span><span class="num due">${inr2(old)}</span></div>
+    ${opt('bill', 'bill', 'This bill', total - onBill, Math.max(0, old - (paid - onBill)))}${opt('old', 'wallet', 'Old dues', total - Math.min(paid - o, total), old - o)}`);
+  card.querySelectorAll('[data-k]').forEach(b => b.onclick = async () => { await closeSheet(); ok(b.dataset.k); });
+}
+
 /** Change a saved payment: amount, mode, date, bill, note. kind cpay (customer) | spay (supplier); sl = its receipt / slip. */
 function payEditForm(kind, sl) {
   const e = sl.edit || { bills: [] }, cust = kind === 'cpay';
@@ -2885,14 +2926,24 @@ function buyLines(rows) {
  * "Supplier's bill" card of a purchase: view the bill kept with it (picture in a sheet, PDF in the phone's viewer),
  * take a photo with the camera, pick a photo / PDF from the phone, or remove it. b = API bill block {has, pdf, can, max_mb}.
  */
-function purchaseBillCard(el, pid, b) {
+/** The supplier's bill: camera, gallery or PDF (one file). attr marks the inputs. */
+const buyFileBtns = attr => `<div class="btns three"><label class="btn light">${ic('camera')}Camera<input type="file" accept="image/*" capture="environment" hidden data-doc ${attr}></label>
+  <label class="btn light">${ic('image')}Gallery<input type="file" accept="image/*" hidden data-doc ${attr}></label>
+  <label class="btn light">${ic('file')}PDF<input type="file" accept="application/pdf,.pdf" hidden ${attr}></label></div>`;
+/** A chosen bill → data URL; throws a message to show. maxMb = the website's upload limit. */
+async function buyFile(f, maxMb) {
+  if (!isPdf(f)) { try { return await shrinkPhoto(f, 2400, 0.85); } catch (e) { throw new Error('This photo could not be read'); } }   // bills need small print readable
+  const max = (maxMb || 2) * 0.7 * 1048576;   // sent as text (base64): a third bigger on the way
+  if (f.size > max) throw new Error('That PDF is too big (up to ' + (max / 1048576).toFixed(1) + ' MB). Take a photo instead.');
+  try { return await readPdf(f); } catch (e) { throw new Error('This file could not be read'); }
+}
+function purchaseBillCard(el, pid, b, changed) {
   if (!b.has && !b.can) { el.innerHTML = ''; return; }
   el.innerHTML = `<div class="card"><h2>${ic(b.pdf ? 'file' : 'image')}Supplier's bill</h2>
     ${b.has ? `<p class="small muted" style="margin:0 0 10px">A ${b.pdf ? 'PDF' : 'photo'} of the bill is kept with this purchase.</p>
       <button class="btn light" id="pbview" style="margin-bottom:8px">${ic(b.pdf ? 'file' : 'image')}View bill${b.pdf ? ' PDF' : ''}</button>`
     : `<p class="small muted" style="margin:0 0 10px">Keep a photo or PDF of the supplier's bill with this purchase.</p>`}
-    ${b.can ? `<div class="btns"><label class="btn light">${ic('camera')}${b.has ? 'New photo' : 'Take photo'}<input type="file" accept="image/*" capture="environment" hidden data-doc data-pb></label>
-        <label class="btn light">${ic('image')}Photo / PDF<input type="file" accept="image/*,application/pdf,.pdf" hidden data-doc data-pb></label></div>
+    ${b.can ? `${buyFileBtns('data-pb')}
       ${b.has ? `<button class="btn light" id="pbrm" style="margin-top:8px">${ic('trash')}Remove bill</button>` : ''}` : ''}</div>`;
   const view = $('#pbview', el);
   if (view) view.onclick = async () => {
@@ -2909,25 +2960,20 @@ function purchaseBillCard(el, pid, b) {
     if (b.has && !confirm('Replace the bill kept with this purchase?')) return;
     const lbl = inp.closest('label');
     let file;
-    try {
-      if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
-        const max = (b.max_mb || 2) * 0.7 * 1048576;   // sent as text (base64): a third bigger on the way
-        if (f.size > max) return toast('That PDF is too big (up to ' + (max / 1048576).toFixed(1) + ' MB). Take a photo instead.');
-        file = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).replace(/^data:[^;,]*/, 'data:application/pdf')); fr.onerror = rej; fr.readAsDataURL(f); });
-      } else file = await shrinkPhoto(f, 2400, 0.85);   // bills need small print readable
-    } catch (e) { return toast('This file could not be read'); }
+    try { file = await buyFile(f, b.max_mb); } catch (e) { return toast(e.message); }
     lbl.classList.add('busy'); toast('Saving the bill…');
     try {
       const r = await post('purchase_bill_save', { id: pid, file });
       toast('Bill saved with the purchase');
-      purchaseBillCard(el, pid, r.bill);
+      if (changed) changed(r.bill);
+      purchaseBillCard(el, pid, r.bill, changed);
     } catch (e) { toast(e.message); lbl.classList.remove('busy'); }
   });
   const rm = $('#pbrm', el);
   if (rm) rm.onclick = async () => {
     if (!confirm('Remove the bill from this purchase? The file is deleted.')) return;
     busy(rm, true, 'Removing…');
-    try { await post('purchase_bill_remove', { id: pid }); toast('Bill removed'); purchaseBillCard(el, pid, { ...b, has: false, pdf: false }); }
+    try { await post('purchase_bill_remove', { id: pid }); toast('Bill removed'); const nb = { ...b, has: false, pdf: false }; if (changed) changed(nb); purchaseBillCard(el, pid, nb, changed); }
     catch (e) { toast(e.message); busy(rm, false); }
   };
 }
@@ -3889,6 +3935,9 @@ routes.bill = async (kind, opt) => {
     const left = B.pending.map(p => p.name + ' × ' + qty(p.qty)).join(', ');
     if (left && !confirm(B.pending.length + ' line(s) from the photo are not on the bill: ' + left + '.\n\nSave now? They are written in the bill\'s note so you can add them later.')) return;
     const notes = left ? (B.notes ? B.notes + ' · ' : '') + 'To add: ' + left : B.notes;
+    let paidFor = 'bill';
+    const now = B.mode === 'Credit' ? 0 : (B.paid === '' ? t.total : Math.max(0, parseFloat(String(B.paid).replace(/,/g, '')) || 0)), old = !E && B.cust && B.cust.id !== start.direct_id ? +B.cust.balance || 0 : 0;
+    if (old > 0.5 && now > 0 && now < t.total + old - 0.5) paidFor = await new Promise(ok => paidForSheet(now, t.total, old, ok));   // enough for both: nothing to ask
     const btn = $('#save'); busy(btn, true, 'Saving bill…');
     if (E) {   // app 1.41: the saved bill changes (stock moves by the difference, its PDF is made again)
       try {
@@ -3904,7 +3953,7 @@ routes.bill = async (kind, opt) => {
       const r = await post('bill_save', {
         type, date: B.date, customer_id: B.cust ? B.cust.id : (type === 'gst' && start.direct_id ? start.direct_id : ''),
         lines: B.lines.map(l => ({ item_id: l.item_id, qty: l.qty, rate: l.rate, disc: l.disc, serials: l.serials || '' })),
-        extra_discount: B.extra, mode: B.mode, paid: B.mode === 'Credit' ? 0 : (B.paid === '' ? t.total : B.paid), notes: notes.slice(0, 500),
+        extra_discount: B.extra, mode: B.mode, paid: B.mode === 'Credit' ? 0 : (B.paid === '' ? t.total : B.paid), paid_for: paidFor, notes: notes.slice(0, 500),
         photos,
       });
       leaveGuard = null;
@@ -3920,7 +3969,7 @@ routes.bill = async (kind, opt) => {
           <div class="kv"><span>This bill due</span><span class="${due > 0.5 ? 'due' : ''}">${inr2(due)}</span></div>
           ${r.balance !== null && r.balance !== undefined && Math.abs(r.balance - due) > 0.5 ? `<div class="kv"><span>${r.balance - due < 0 ? 'Previous advance' : 'Previous balance'}</span><span class="${r.balance - due > 0.5 ? 'due' : ''}">${inr2(Math.abs(r.balance - due))}</span></div>` : ''}
           ${r.balance !== null && r.balance !== undefined ? `<div class="kv b"><span>${r.balance < -0.5 ? 'Advance with us' : 'Balance amount (all bills)'}</span><span class="${r.balance > 0.5 ? 'due' : ''}">${inr2(Math.abs(r.balance))}</span></div>` : ''}</div>
-        ${r.notes.map(n => `<div class="err" style="text-align:left">${esc(n)}</div>`).join('')}</div>
+        ${r.notes.map(n => `<div class="${/taken to the old/.test(n) ? 'locked' : 'err'}" style="text-align:left">${esc(n)}</div>`).join('')}</div>
       ${can('bills.view') ? `<div class="mainbar"><button class="btn wa" data-a="share">${ic('share')}Share</button><button class="btn" data-a="print">${ic('print')}Print</button></div>` : ''}
       <div class="card qk">${roundRow([
         can('bills.view') && { ic: 'file', t: 'Open the bill', tone: 'blue', href: '#/billview/' + r.id },
@@ -4432,6 +4481,7 @@ routes.buy = async (supArg, editId) => {
     action: !editId && aiScan() ? `<button class="icon-btn" id="scanhere" aria-label="Scan bill">${ic('spark')}</button>` : '' });
   if ($('#scanhere')) $('#scanhere').onclick = scanBill;
   if (!can('purchases.create')) return showError(main, new Error('Your login may not enter purchases. Ask the admin.'));
+  let bfile = null; const payPh = [];   // app 1.60: the supplier's bill and the payment's photos, sent with Save (never in the draft: too big)
   const P = { sup: null, billNo: '', date: ymd(new Date()), lines: [], paid: '', mode: 'Cash', bdisc: '', bdtype: 'pct' };   // app 1.47.2: bdisc = discount on the whole bill (% or ₹), before the taxable value
   if (editId) {
     let r;
@@ -4439,7 +4489,7 @@ routes.buy = async (supArg, editId) => {
     const x = r.purchase;
     if (!x.can_edit || x.locked) return showError(main, new Error(x.locked || 'Your login may not edit purchases. Ask the admin.'));
     Object.assign(P, { sup: { id: x.supplier_id, name: x.supplier }, billNo: x.bill_no || '', date: x.date, paid: x.paid_now ? String(x.paid_now) : '', mode: x.mode || 'Cash',
-      lines: buyLines(r.lines) });
+      lines: buyLines(r.lines), bill: x.bill });
     $('.top h1').innerHTML = 'Edit purchase' + `<span class="sub">${esc(x.bill_no || '#' + x.id)} · ${esc(x.supplier)}</span>`;
     if (addToBill && addToBill.id === +editId) { P.lines.push(...addToBill.lines); toast(addToBill.lines.length + ' line(s) added — check and Save changes'); }
     addToBill = null;
@@ -4565,8 +4615,10 @@ routes.buy = async (supArg, editId) => {
         <div class="kv"><span>GST</span><span>${inr2(t.gst)}</span></div>
         <div class="kv total"><span>Total</span><span>${inr2(t.total)}</span></div></div>
       <div class="card"><div class="field"><span>Paid to supplier now</span>${chipGroup('mode', [['Cash', 'Cash'], ['UPI', 'UPI'], ['Bank', 'Bank'], ['Cheque', 'Cheque']], P.mode)}</div>
-        <label class="field" style="margin:0"><span>Amount paid now (empty = nothing, all goes to dues)</span><input id="paid" inputmode="decimal" placeholder="0" value="${esc(P.paid)}"></label></div>
-      <button class="btn big" id="save">${ic('check')}${editId ? 'Save changes' : 'Save purchase'} · ${inr2(t.total)}</button>` : ''}`;
+        <label class="field" style="margin:0"><span>Amount paid now (empty = nothing, all goes to dues)</span><input id="paid" inputmode="decimal" placeholder="0" value="${esc(P.paid)}"></label><div data-payph style="margin-top:12px"></div></div>` : ''}
+      ${editId ? (P.bill ? '<div id="pbill"></div>' : '') : P.draft ? '' : `<div class="card"><h2>${ic('image')}Supplier's bill</h2><p class="small muted" style="margin:0 0 10px">Keep a photo or PDF of the supplier's bill with this purchase.</p>
+        ${bfile ? `<div class="bphotos"><span class="bph">${bfile.pdf ? pdfTile(bfile.name) : `<img src="${bfile.data}" alt="Supplier's bill">`}<button id="bfrm" aria-label="Remove">${ic('close')}</button></span></div>` : buyFileBtns('data-bf')}</div>`}
+      ${P.lines.length ? `<button class="btn big" id="save">${ic('check')}${editId ? 'Save changes' : 'Save purchase'} · ${inr2(t.total)}</button>` : ''}`;
     if (!editId) $('#sup').onclick = pickSupplier;
     $('#addp').onclick = pickProduct;
     $('#bno').oninput = e => { P.billNo = e.target.value; keep(); };
@@ -4584,6 +4636,13 @@ routes.buy = async (supArg, editId) => {
     const bd = $('#bdisc'); if (bd) { bd.onchange = () => { P.bdisc = bd.value.trim(); draw(); }; bd.onkeydown = e => { if (e.key === 'Enter') bd.blur(); }; }
     obWire();
     const pd = $('#paid'); if (pd) pd.oninput = () => { P.paid = pd.value; keep(); };
+    payPhotos($('[data-payph]', main), payPh);   // app 1.60: payment receipt or G-Pay screenshot
+    if (P.bill && $('#pbill')) purchaseBillCard($('#pbill'), editId, P.bill, b => { P.bill = b; });
+    main.querySelectorAll('[data-bf]').forEach(inp => inp.onchange = async () => {
+      const f = inp.files[0]; inp.value = ''; if (!f) return;
+      try { bfile = { data: await buyFile(f, 10), name: f.name || '', pdf: isPdf(f) }; draw(); } catch (e) { toast(e.message); }   // the website's own limit is checked when it is sent
+    });
+    if ($('#bfrm')) $('#bfrm').onclick = () => { bfile = null; draw(); };
     const sv = $('#save'); if (sv) sv.onclick = save;
     if (R) {
       const ns = $('#newsupscan'); if (ns) ns.onclick = () => supplierForm(x => { P.sup = { id: x.id, name: x.name }; toast('Supplier added'); draw(); }, R.new_supplier.name);
@@ -4811,13 +4870,14 @@ routes.buy = async (supArg, editId) => {
     if (zero) { toast('Enter the rate of ' + zero.name); return editLine(P.lines.indexOf(zero)); }
     const overSn = editId ? P.lines.find(l => snCount(l) > Math.ceil(l.qty + (+l.free || 0))) : null;   // fewer units now: which number goes?
     if (overSn && !confirm(overSn.name + ': more serial numbers than units. Save anyway? (Tap Cancel, then the product, to remove one.)')) return;
+    if (payPh.length && !(parseFloat(String(P.paid).replace(/,/g, '')) > 0)) { toast('Type the amount paid, or remove the payment photo'); return $('#paid').focus(); }
     const btn = $('#save'); busy(btn, true, 'Saving…');
     if (editId) {
       try {
-        const r = await post('purchase_update', { id: editId, bill_no: P.billNo, bill_date: P.date, mode: P.mode, paid: P.paid,
+        const r = await post('purchase_update', { ...(payPh.length ? { photos: payPh } : {}), id: editId, bill_no: P.billNo, bill_date: P.date, mode: P.mode, paid: P.paid,
           lines: saveLines(l => ({ serials: l.serials || '', ...(l.serial === undefined ? {} : { has_serial: l.serial ? 1 : 0 }) })) });
         leaveGuard = null;
-        toast('Purchase updated · ' + inr2(r.total) + ' · stock adjusted');
+        toast(r.warn || 'Purchase updated · ' + inr2(r.total) + ' · stock adjusted');
         stack.pop(); backing = true; go('#/purchase/' + editId);
       } catch (e) { toast(e.message); busy(btn, false); }
       return;
@@ -4825,15 +4885,22 @@ routes.buy = async (supArg, editId) => {
     try {
       if (P.todo && P.todo.length && !confirm(P.todo.length + ' line(s) from the bill are not matched to a product and will be left out. Save anyway?')) { busy(btn, false); return; }
       unsure = true; keep();   // until the shop answers
-      const r = await post('purchase_save', { supplier_id: P.sup.id, bill_no: P.billNo, bill_date: P.date, mode: P.mode, paid: P.paid, draft_id: P.draft || 0,
+      const r = await post('purchase_save', { ...(payPh.length ? { photos: payPh } : {}), supplier_id: P.sup.id, bill_no: P.billNo, bill_date: P.date, mode: P.mode, paid: P.paid, draft_id: P.draft || 0,
         lines: saveLines(l => ({ serials: l.serials || '', ...(l.serial === undefined ? {} : { has_serial: l.serial ? 1 : 0 }) })) });
       leaveGuard = null;
       closed = true; draftDel(draftId);
+      let fileErr = '';
+      if (r.warn) toast(r.warn);
+      if (bfile) {   // app 1.60: after the purchase is safe, so a bad file never loses it
+        const max = ((r.bill && r.bill.max_mb) || 2) * 1048576;
+        if (bfile.data.length > max) fileErr = 'That file is too big for the website (up to ' + (max * 0.7 / 1048576).toFixed(1) + ' MB)';
+        else try { const s = await post('purchase_bill_save', { id: r.id, file: bfile.data }); r.bill = s.bill; } catch (e) { fileErr = e.message; }
+      }
       main.innerHTML = `<div class="card saved">${ic('check', 'big')}<h2>Purchase saved</h2><div class="v">${inr2(r.total)}</div>
           <div class="sums"><div class="kv"><span>Supplier</span><span>${esc(P.sup.name)}</span></div>
             <div class="kv"><span>Paid now</span><span>${inr2(r.paid)}</span></div>
             <div class="kv b"><span>We owe ${esc(P.sup.name)} (all bills)</span><span class="${r.balance > 0.5 ? 'due' : ''}">${inr2(r.balance)}</span></div></div>
-          <p class="small muted" style="margin:10px 0 0">Stock is updated for ${P.lines.length} product${P.lines.length === 1 ? '' : 's'}.</p></div>
+          <p class="small muted" style="margin:10px 0 0">Stock is updated for ${P.lines.length} product${P.lines.length === 1 ? '' : 's'}.</p>${fileErr ? `<div class="err" style="text-align:left;margin-top:10px"><b>Supplier's bill not saved</b><br>${esc(fileErr)}</div>` : ''}</div>
         ${r.bill && r.bill.can ? '<div id="pbill"></div>' : ''}
         <a class="btn light" href="#/purchase/${r.id}" style="margin-bottom:8px">${ic('file')}View purchase</a>
         <div class="btns"><a class="btn light" href="#/buy" id="again">${ic('plus')}New purchase</a><a class="btn light" href="#/purchases">Done</a></div>`;
@@ -4901,8 +4968,8 @@ routes.billview = async (id) => {
 
 // ---------- app 1.54: photos with a payment (signed receipt, G-Pay / bank screenshot …), received or given, customer or supplier
 /** Camera / Gallery tiles on a payment form; returns the list of data URLs it fills. The shop's server must know them (V068). */
-function payPhotos(el) {
-  const list = [], max = (S() && S().pay_photos) || 0;
+function payPhotos(el, list = []) {   // list: kept by the caller when its form is drawn again
+  const max = (S() && S().pay_photos) || 0;
   if (!el || !max) return list;
   const draw = () => {
     el.innerHTML = `<div class="field"><span>Photo (optional)</span><div class="bphotos">${list.map((p, i) => `<span class="bph"><img src="${p}" alt="Payment photo"><button type="button" data-ppr="${i}" aria-label="Remove">${ic('close')}</button></span>`).join('')}
