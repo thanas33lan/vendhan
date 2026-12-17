@@ -22,7 +22,7 @@ $due = array_filter($rows, fn($r) => $r['balance'] > 0.5);
     <div class="card-body pb-2"><input type="search" class="form-control form-control-lg" placeholder="Name or phone" aria-label="Name or phone" autocomplete="off" autofocus data-ua-find=".ua-pick" data-none="#cNone"></div>
     <div>
       <?php foreach ($rows as $r): ?><a class="ua-pick" data-find="<?= e(mb_strtolower($r['name'] . ' ' . $r['phone'])) ?>" href="<?= url('admin/customers/view.php?id=' . $r['id']) ?>#pay">
-        <?= party_avatar($r['name']) ?><span class="w"><b translate="no"><?= e($r['name']) ?></b><small class="text-muted"><?= e($r['phone']) ?><?= $r['last_bill'] ? ($r['phone'] ? ' · ' : '') . 'last bill ' . date('d-M-Y', strtotime($r['last_bill'])) : '' ?></small></span>
+        <?= party_avatar($r['name']) ?><span class="w"><b translate="no"><?= e($r['name']) ?></b><small class="text-muted"><?= e($r['phone']) ?><?= $r['last_bill'] ? ($r['phone'] ? ' · ' : '') . 'last bill ' . date_ago($r['last_bill']) : '' ?></small></span>
         <span class="amt <?= $r['balance'] > 0.5 ? 'text-danger' : 'text-muted fw-normal' ?>"><?= $r['balance'] > 0.5 ? inr($r['balance']) : ($r['balance'] < -0.5 ? 'Advance ' . inr(-$r['balance']) : 'No due') ?></span><i class="bi bi-chevron-right text-muted"></i></a><?php endforeach; ?>
       <div class="text-center text-muted py-4" id="cNone"<?= $rows ? ' hidden' : '' ?>>No customer found</div>
     </div>

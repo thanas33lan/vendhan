@@ -93,7 +93,7 @@ $seeCost = can('items.cost');
         <td class="num <?= $out ? 'text-danger fw-semibold' : 'text-warning' ?>"><?= $qn($r['stock_qty']) ?> <span class="small text-muted"><?= e($r['unit']) ?></span></td>
         <td class="num"><?= (float) $r['reorder_level'] > 0 ? $qn($r['reorder_level']) : '—' ?></td>
         <td class="num"><?= $r['sold30'] > 0 ? $qn($r['sold30']) : '' ?></td>
-        <td class="small text-nowrap"><?= $r['last_sold'] ? date('d-M-Y', strtotime($r['last_sold'])) : '—' ?></td>
+        <td class="small text-nowrap"><?= $r['last_sold'] ? date_ago($r['last_sold']) : '—' ?></td>
         <td class="num"><?= (float) $r['on_order'] > 0 ? $qn($r['on_order']) : '' ?></td>
         <td><input class="form-control form-control-sm num os-qty" inputmode="decimal" aria-label="Order qty" value="<?= $qn($r['suggest'] ?: 1) ?>"></td>
         <?php if ($seeCost): ?><td><input class="form-control form-control-sm num os-rate" inputmode="decimal" aria-label="Rate with GST" data-ex="<?= (float) $r['purchase_price'] ?>" data-gst="<?= (float) $r['gst_rate'] ?>" value="<?= number_format(with_gst($r['purchase_price'], $r['gst_rate']), 2, '.', '') ?>"></td><?php endif; ?>

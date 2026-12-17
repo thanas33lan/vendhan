@@ -91,7 +91,7 @@ $editUrl = url('admin/suppliers/edit.php?id=' . $id); $canPay = can('suppliers.p
   <div class="ua-hero <?= $bal > 0.5 ? 'due' : 'good' ?> d-flex flex-column justify-content-center">
     <div class="lab"><?= $bal > 0.5 ? 'To pay' : ($bal < -0.5 ? 'Supplier owes us' : 'Balance') ?></div>
     <div class="val" data-ua-count="<?= round(abs($bal), 2) ?>" data-fmt="money"><?= inr(abs($bal)) ?></div>
-    <div class="sub"><?= count($openP) ?> unpaid purchase<?= count($openP) === 1 ? '' : 's' ?><?= $purchases ? ' · last ' . date('d-M-Y', strtotime($purchases[0]['bill_date'])) : '' ?></div>
+    <div class="sub"><?= count($openP) ?> unpaid purchase<?= count($openP) === 1 ? '' : 's' ?><?= $purchases ? ' · last ' . date_ago($purchases[0]['bill_date']) : '' ?></div>
   </div>
   <div class="card mb-0"><div class="card-body">
     <?= ua_rounds([
@@ -157,7 +157,7 @@ $editUrl = url('admin/suppliers/edit.php?id=' . $id); $canPay = can('suppliers.p
           <?php foreach (array_reverse($L['rows']) as $r):   /* newest first; the balance column is the balance after each entry */
               $link = ['purchase' => 'admin/purchases/view.php?id=', 'return' => 'admin/purchases/return.php?id='][$r['type']] ?? null; ?>
           <tr>
-            <td class="text-nowrap" data-sort="<?= e($r['date']) ?>"><?= date('d-M-Y', strtotime($r['date'])) ?></td>
+            <td class="text-nowrap" data-sort="<?= e($r['date']) ?>"><?= date_ago($r['date']) ?></td>
             <td class="small"<?= !empty($r['full']) && str_contains($r['particulars'], ' more') ? ' title="' . e($r['full']) . '"' : '' ?>><?= e($r['particulars']) ?></td>
             <td class="small text-nowrap"><?= $link ? '<a href="' . url($link . $r['id']) . '">' . e($r['ref']) . '</a>'
               : ($r['type'] === 'goods' ? '<a href="' . e(url('admin/suppliers/goods_pdf.php?id=' . $r['id'])) . '" target="_blank" title="Goods note PDF">' . e($r['ref']) . '</a>' : e($r['ref'])) ?></td>
@@ -180,7 +180,7 @@ $editUrl = url('admin/suppliers/edit.php?id=' . $id); $canPay = can('suppliers.p
       <div class="table-responsive"><table class="table table-sm mb-0" data-pager><thead><tr><th>Bill</th><th>Date</th><th class="num">Total</th><th class="num">Returned</th><th class="num">Paid</th><th class="num">Due</th><th class="no-sort text-nowrap">Action</th></tr></thead><tbody>
       <?php foreach ($purchases as $p): $due = $p['total'] - $p['paid_amount'] - $p['returned']; ?>
         <tr><td><a href="<?= url('admin/purchases/view.php?id=' . $p['id']) ?>"><?= e($p['bill_no'] ?: '#' . $p['id']) ?></a></td>
-        <td data-sort="<?= e($p['bill_date']) ?>"><?= date('d-M-Y', strtotime($p['bill_date'])) ?></td>
+        <td data-sort="<?= e($p['bill_date']) ?>"><?= date_ago($p['bill_date']) ?></td>
         <td class="num"><?= money($p['total']) ?></td><td class="num"><?= $p['returned'] > 0 ? money($p['returned']) : '' ?></td><td class="num"><?= money($p['paid_amount']) ?></td>
         <td class="num <?= $due > 0.5 ? 'text-danger' : '' ?>"><?= money($due) ?></td>
         <td class="text-end text-nowrap"><a class="btn btn-sm btn-outline-secondary" target="_blank" href="<?= url('admin/purchases/receipt.php?id=' . $p['id']) ?>" title="Bill slip to print / send"><i class="bi bi-receipt"></i></a>
@@ -192,7 +192,7 @@ $editUrl = url('admin/suppliers/edit.php?id=' . $id); $canPay = can('suppliers.p
     <?php elseif ($tab === 'returns'): ?>
       <div class="table-responsive"><table class="table table-sm mb-0" data-pager><thead><tr><th>Date</th><th>Return No.</th><th>Bill</th><th><?= biz('items') ?></th><th>Reason</th><th class="num">Amount</th></tr></thead><tbody>
       <?php foreach ($returns as $r): ?>
-        <tr><td data-sort="<?= e($r['return_date']) ?>"><?= date('d-M-Y', strtotime($r['return_date'])) ?></td>
+        <tr><td data-sort="<?= e($r['return_date']) ?>"><?= date_ago($r['return_date']) ?></td>
         <td><a href="<?= url('admin/purchases/return.php?id=' . $r['id']) ?>"><?= e($r['return_no']) ?></a></td>
         <td><?= $r['purchase_id'] ? '<a href="' . url('admin/purchases/view.php?id=' . $r['purchase_id']) . '">' . e($r['bill_no'] ?: '#' . $r['purchase_id']) . '</a>' : '—' ?></td>
         <?php $rl = all("SELECT description, qty FROM purchase_return_items WHERE return_id = ?", [$r['id']]); ?><td class="small" title="<?= e(lines_summary($rl, 200)) ?>"><?= e(lines_summary($rl)) ?></td>
@@ -204,7 +204,7 @@ $editUrl = url('admin/suppliers/edit.php?id=' . $id); $canPay = can('suppliers.p
     <?php elseif ($tab === 'goods'): ?>
       <div class="table-responsive"><table class="table table-sm mb-0" data-pager><thead><tr><th>Date</th><th>Entry</th><th><?= biz('items') ?> taken</th><th class="num">Amount</th><th class="no-sort text-nowrap">Action</th></tr></thead><tbody>
       <?php foreach ($goods as $g): $gl = all("SELECT description, qty, rate FROM supplier_goods_items WHERE goods_id = ? ORDER BY id", [$g['id']]); ?>
-        <tr><td data-sort="<?= e($g['entry_date']) ?>"><?= date('d-M-Y', strtotime($g['entry_date'])) ?></td><td><?= e($g['entry_no']) ?></td>
+        <tr><td data-sort="<?= e($g['entry_date']) ?>"><?= date_ago($g['entry_date']) ?></td><td><?= e($g['entry_no']) ?></td>
         <td class="small"><?php foreach ($gl as $l): ?><div><?= e($l['description']) ?> <strong>× <?= qty_fmt($l['qty']) ?></strong> <span class="text-muted">@ <?= money($l['rate']) ?></span></div><?php endforeach; ?>
           <?= $g['note'] ? '<div class="text-muted">' . e($g['note']) . '</div>' : '' ?></td>
         <td class="num"><?= money($g['total']) ?></td>
@@ -221,7 +221,7 @@ $editUrl = url('admin/suppliers/edit.php?id=' . $id); $canPay = can('suppliers.p
     <?php else: ?>
       <div class="table-responsive"><table class="table table-sm mb-0" data-pager><thead><tr><th>Date</th><th class="num">Amount</th><th>Mode</th><th>Against</th><th>Note</th><th class="no-sort text-nowrap">Action</th></tr></thead><tbody>
       <?php $spayAsk = delreq_pending_ids('spay'); foreach ($payments as $p): ?>
-        <tr><td data-sort="<?= e($p['paid_on']) ?>"><?= date('d-M-Y', strtotime($p['paid_on'])) ?><?= isset($spayAsk[(int) $p['id']]) ? delreq_badge() : '' ?></td>
+        <tr><td data-sort="<?= e($p['paid_on']) ?>"><?= date_ago($p['paid_on']) ?><?= isset($spayAsk[(int) $p['id']]) ? delreq_badge() : '' ?></td>
         <td class="num <?= $p['amount'] < 0 ? 'text-success' : '' ?>"><?= $p['amount'] < 0 ? 'Received ' . money(-$p['amount']) : money($p['amount']) ?></td>
         <td><?= e($p['mode']) ?></td><td><?= $p['purchase_id'] ? 'Bill ' . e($p['bill_no'] ?: '#' . $p['purchase_id']) : '—' ?></td><td class="small"><?= e($p['note']) ?></td>
         <td class="text-end text-nowrap"><?= payment_files_button('supplier', (int) $p['id'], $payPics[(int) $p['id']] ?? 0) ?> <a class="btn btn-sm btn-outline-secondary" target="_blank" href="<?= url('admin/suppliers/receipt.php?id=' . (int) $p['id']) ?>" title="Receipt: old balance, paid, balance now"><i class="bi bi-receipt"></i></a>

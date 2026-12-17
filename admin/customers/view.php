@@ -136,7 +136,7 @@ $lastBill = $invoices ? max(array_column($invoices, 'invoice_date')) : null;
   <div class="ua-hero <?= $bal > 0.5 ? 'due' : 'good' ?> d-flex flex-column justify-content-center">
     <div class="lab"><?= $bal > 0.5 ? 'To collect' : ($bal < -0.5 ? 'Advance with us' : 'Balance') ?></div>
     <div class="val" data-ua-count="<?= round(abs($bal), 2) ?>" data-fmt="money"><?= inr(abs($bal)) ?></div>
-    <div class="sub"><?= count($openInvoices) ?> unpaid bill<?= count($openInvoices) === 1 ? '' : 's' ?><?= $lastBill ? ' · last bill ' . date('d-M-Y', strtotime($lastBill)) : '' ?></div>
+    <div class="sub"><?= count($openInvoices) ?> unpaid bill<?= count($openInvoices) === 1 ? '' : 's' ?><?= $lastBill ? ' · last bill ' . date_ago($lastBill) : '' ?></div>
   </div>
   <div class="card mb-0"><div class="card-body">
     <?= ua_rounds([
@@ -213,7 +213,7 @@ $lastBill = $invoices ? max(array_column($invoices, 'invoice_date')) : null;
             $link = $r['type'] === 'goods' ? '#g' . $r['id'] : ($r['type'] === 'credit_note' ? url('admin/invoices/credit_note.php?id=' . $r['id']) : ($r['invoice_id'] ? url('admin/invoices/view.php?id=' . $r['invoice_id']) : ''));
           ?>
             <tr class="stmt-<?= e($r['type']) ?>">
-              <td data-sort="<?= e($r['date']) ?>"><?= date('d-M-Y', strtotime($r['date'])) ?></td>
+              <td data-sort="<?= e($r['date']) ?>"><?= date_ago($r['date']) ?></td>
               <td class="stmt-part"><?php if ($r['type'] === 'goods'): ?><i class="bi bi-box-arrow-in-down text-success"></i> <?php elseif ($r['type'] === 'credit_note'): ?><i class="bi bi-arrow-counterclockwise text-warning"></i> <?php elseif ($r['debit'] > 0 && $r['type'] === 'payment'): ?><i class="bi bi-arrow-up-right text-danger"></i> <?php endif; ?><?= e($r['particulars']) ?><?php if ($r['type'] === 'payment' && isset($payPics[(int) $r['id']])): ?> <?= payment_files_button('customer', (int) $r['id'], $payPics[(int) $r['id']]) ?><?php endif; ?><?= $r['type'] === 'payment' ? ' ' . $payEdit((int) $r['id']) : ($r['type'] === 'paid_at_bill' ? ' ' . $billPaidEdit((int) $r['invoice_id']) : '') ?></td>
               <td><?= $link ? '<a href="' . e($link) . '"' . ($r['type'] === 'goods' ? ' data-goods-link' : '') . '>' . e($r['ref']) . '</a>' : e($r['ref']) ?></td>
               <td class="num text-danger"><?= $r['debit'] ? money($r['debit']) : '' ?></td>
@@ -238,7 +238,7 @@ $lastBill = $invoices ? max(array_column($invoices, 'invoice_date')) : null;
         <?php foreach ($invoices as $i): ?>
           <tr>
             <td><a href="<?= url('admin/invoices/view.php?id=' . $i['id']) ?>"><?= e($i['invoice_no']) ?></a></td>
-            <td><?= date('d-M-Y', strtotime($i['invoice_date'])) ?></td>
+            <td><?= date_ago($i['invoice_date']) ?></td>
             <td class="num"><?= money($i['total']) ?></td>
             <td class="num"><?= money(invoice_paid_total((int) $i['id'])) ?></td>
             <td><span class="badge badge-soft-<?= $i['status'] === 'paid' ? 'success' : ($i['status'] === 'partial' ? 'warning' : 'danger') ?>"><?= $i['status'] ?></span></td>
@@ -257,7 +257,7 @@ $lastBill = $invoices ? max(array_column($invoices, 'invoice_date')) : null;
               // time of day: only for payments entered here (imported credit-book rows have none)
               $pt = !$p['account_only'] && substr((string) $p['created_at'], 0, 10) === $p['paid_on'] && substr((string) $p['created_at'], 11) !== '00:00:00'
                   ? date('h:i A', strtotime($p['created_at'])) : ''; ?>
-          <tr><td data-sort="<?= e($p['paid_on'] . ' ' . substr((string) $p['created_at'], 11)) ?>"><?= date('d-M-Y', strtotime($p['paid_on'])) ?><?php if ($pt): ?> <small class="text-muted text-nowrap"><?= $pt ?></small><?php endif; ?></td>
+          <tr><td data-sort="<?= e($p['paid_on'] . ' ' . substr((string) $p['created_at'], 11)) ?>"><?= date_ago($p['paid_on']) ?><?php if ($pt): ?> <small class="text-muted text-nowrap"><?= $pt ?></small><?php endif; ?></td>
           <td><?= $out ? '<span class="badge badge-soft-danger"><i class="bi bi-arrow-up-right"></i> Paid to customer</span>' : '<span class="badge badge-soft-success"><i class="bi bi-arrow-down-left"></i> Received</span>' ?>
             <a class="small ms-1 text-nowrap" target="_blank" href="<?= url('admin/customers/receipt.php?id=' . (int) $p['id']) ?>" title="Receipt: old balance, received, balance now"><i class="bi bi-receipt"></i> Receipt</a> <?= payment_files_button('customer', (int) $p['id'], $payPics[(int) $p['id']] ?? 0) ?><?= isset($cpayAsk[(int) $p['id']]) ? delreq_badge() : '' ?></td>
           <td class="num <?= $out ? 'text-danger' : '' ?>"><?= money(abs((float) $p['amount'])) ?></td>
@@ -286,7 +286,7 @@ $lastBill = $invoices ? max(array_column($invoices, 'invoice_date')) : null;
           <?php foreach ($goods as $g): ?>
             <tr id="g<?= (int) $g['id'] ?>">
               <td class="fw-semibold"><?= e($g['entry_no']) ?></td>
-              <td data-sort="<?= e($g['entry_date']) ?>"><?= date('d-M-Y', strtotime($g['entry_date'])) ?></td>
+              <td data-sort="<?= e($g['entry_date']) ?>"><?= date_ago($g['entry_date']) ?></td>
               <td><?php foreach ($goodsLines[(int) $g['id']] ?? [] as $l): ?>
                 <div><a href="<?= url('admin/items/ledger.php?id=' . $l['item_id']) ?>"><?= e($l['description']) ?></a>
                   <span class="text-muted small"><?= e($l['part_number']) ?> · <?= rtrim(rtrim(number_format((float) $l['qty'], 2, '.', ''), '0'), '.') ?> × ₹<?= money($l['rate']) ?></span></div>

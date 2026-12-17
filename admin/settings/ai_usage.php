@@ -25,7 +25,7 @@ $rows = $ready ? all("SELECT a.*, u.name uname FROM ai_log a LEFT JOIN users u O
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <div><h4 class="mb-0"><i class="bi bi-stars"></i> AI usage</h4>
-    <div class="small text-muted">What the AI features cost this shop: reading supplier bills, and the voice assistant when its free reader needs help</div></div>
+    <div class="small text-muted">What the AI features cost this shop: reading supplier bills, photos and receipts, and translating</div></div>
   <a class="btn btn-light" href="<?= url('admin/settings/index.php') ?>">← Settings</a>
 </div>
 

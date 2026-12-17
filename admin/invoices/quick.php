@@ -300,14 +300,14 @@ function renderDues() {
   const vehs = (c.vehicles && c.vehicles.length ? c.vehicles : [c.vehicle_no]).filter(Boolean);
   if (vehs.length) html += `<div><i class="bi bi-car-front"></i> ${escHtml(vehs.slice(0, 6).join(', '))}${vehs.length > 6 ? ` <span class="text-muted">+${vehs.length - 6} more</span>` : ''}</div>`;
   if (c.gstin) html += `<div><i class="bi bi-building"></i> ${escHtml(c.gstin)}</div>`;
-  if (c.last_payment) html += `<div><i class="bi bi-cash-coin"></i> Last paid ${rupee(c.last_payment.amount)} on ${fmtD(c.last_payment.paid_on)}</div>`;
-  if (c.last_bill_row) html += `<div><i class="bi bi-receipt"></i> Last bill ${fmtD(c.last_bill_row.invoice_date)} · ${rupee(c.last_bill_row.total)} · ${c.bill_count} bills</div>`;
+  if (c.last_payment) html += `<div><i class="bi bi-cash-coin"></i> Last paid ${rupee(c.last_payment.amount)} on ${fmtD(c.last_payment.paid_on)} <span class="d-ago">${daysAgo(c.last_payment.paid_on)}</span></div>`;
+  if (c.last_bill_row) html += `<div><i class="bi bi-receipt"></i> Last bill ${fmtD(c.last_bill_row.invoice_date)} <span class="d-ago">${daysAgo(c.last_bill_row.invoice_date)}</span> · ${rupee(c.last_bill_row.total)} · ${c.bill_count} bills</div>`;
   html += `</div><a class="btn btn-sm btn-outline-primary ms-auto align-self-start" target="_blank" href="${BASE_URL}customers/view?id=${c.id}">Ledger <i class="bi bi-box-arrow-up-right"></i></a></div>`;
   if (c.bills && c.bills.length) {
     html += '<div class="qb-bills">' + c.bills.map(b => {
       const days = parseInt(b.days, 10) || 0;
       return `<a class="qb-bill ${days > 60 ? 'old' : days > 30 ? 'mid' : ''}" target="_blank" href="${BASE_URL}invoices/view?id=${b.id}" title="Bill total ${rupee(b.total)}">
-        <span>${escHtml(b.invoice_no)} · ${fmtD(b.invoice_date)}</span><strong>${rupee(b.due)}</strong><em>${days} day${days === 1 ? '' : 's'}</em></a>`;
+        <span>${escHtml(b.invoice_no)} · ${fmtD(b.invoice_date)}</span><strong>${rupee(b.due)}</strong><em>${daysAgo(b.invoice_date)}</em></a>`;
     }).join('') + (num(c.unpaid_bills) > c.bills.length ? `<span class="small text-muted align-self-center">+${num(c.unpaid_bills) - c.bills.length} more</span>` : '') + '</div>';
   }
   box.innerHTML = html; box.classList.remove('d-none');

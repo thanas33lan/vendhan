@@ -53,7 +53,7 @@ function task_reminder_decorate(array $r): array
     $r['phone'] = $r['sphone'] ?? $r['cphone'] ?? '';
     $r['link']  = $r['supplier_id'] ? 'admin/suppliers/view.php?id=' . $r['supplier_id'] : ($r['customer_id'] ? 'admin/customers/view.php?id=' . $r['customer_id'] : '');
     $r['days']  = (int) round((strtotime($r['due_date']) - strtotime(today())) / 86400);
-    $r['when']  = $r['days'] === 0 ? 'today' : ($r['days'] === 1 ? 'tomorrow' : ($r['days'] < 0 ? 'overdue ' . date('d-M', strtotime($r['due_date'])) : 'on ' . date('d-M', strtotime($r['due_date']))));
+    $r['when']  = $r['days'] === 0 ? 'today' : ($r['days'] === 1 ? 'tomorrow' : ($r['days'] < 0 ? 'overdue ' . date('d-M', strtotime($r['due_date'])) . ' · ' . days_ago($r['due_date']) : 'on ' . date('d-M', strtotime($r['due_date'])) . ' · ' . days_ago($r['due_date'])));
     $r['due_time'] = !empty($r['due_time']) ? substr((string) $r['due_time'], 0, 5) : null;   // V047: "HH:MM" or null
     if ($r['due_time']) $r['when'] .= ' ' . date('h:i A', strtotime('2000-01-01 ' . $r['due_time']));
     return $r;

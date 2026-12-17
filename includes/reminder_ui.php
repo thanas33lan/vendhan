@@ -93,9 +93,4 @@ function rm_empty(string $icon, string $text): string
 function rm_count(int $n, string $one, string $many): string { return $n . ' ' . ($n === 1 ? $one : $many); }
 
 /** "today", "yesterday", "12 days ago". */
-function rm_ago(?string $date): string
-{
-    if (!$date) return '';
-    $d = (int) round((strtotime(today()) - strtotime(substr($date, 0, 10))) / 86400);
-    return $d <= 0 ? 'today' : ($d === 1 ? 'yesterday' : $d . ' days ago');
-}
+function rm_ago(?string $date): string { return days_ago($date); }

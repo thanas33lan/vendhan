@@ -37,7 +37,7 @@ if ($RV && $rows) foreach (all("SELECT quotation_id, kind, COUNT(*) n FROM quota
     <?php foreach ($rows as $r): ?>
       <tr>
         <td><a href="<?= url('admin/quotations/view.php?id=' . $r['id']) ?>" class="fw-semibold"><?= e($r['quote_no']) ?></a></td>
-        <td><?= date('d-M-Y', strtotime($r['quote_date'])) ?></td>
+        <td><?= date_ago($r['quote_date']) ?></td>
         <?php if ($KIND === 'challan'): ?><td><?= e($r['vehicle_no'] ?? '') ?: '—' ?></td><?php else: ?>
         <td class="<?= $r['valid_until'] && $r['valid_until'] < today() && $r['status'] === 'pending' ? 'text-danger' : '' ?>"><?= $r['valid_until'] ? date('d-M-Y', strtotime($r['valid_until'])) : '—' ?></td><?php endif; ?>
         <td><?= e($r['customer_name']) ?><?php if ($RV && !empty($QF[$r['id']])): ?> <span class="small text-muted" title="Voice order / photos of the list"><?= isset($QF[$r['id']]['voice']) ? '🎤' . $QF[$r['id']]['voice'] : '' ?> <?= isset($QF[$r['id']]['photo']) ? '📷' . $QF[$r['id']]['photo'] : '' ?></span><?php endif; ?></td>

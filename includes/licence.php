@@ -46,7 +46,7 @@ const EDITIONS = [
     'demo'         => ['Demo',         'Try every everyday screen for an hour — no key needed', 'bi-rocket-takeoff', ''],
     'professional' => ['Professional', 'Billing, GST returns, returns, challans, cash & bank — for a single shop', 'bi-briefcase', 'VPRO'],
     'enterprise'   => ['Enterprise',   'Every feature: privileges, GST & stock reports, more',  'bi-gem',            'VENT'],
-    'premium'      => ['Premium',      'Enterprise + voice control: speak a bill, ask your stock', 'bi-mic', 'VPRM'],
+    'premium'      => ['Premium',      'Enterprise + posters, AI look and the finest designs', 'bi-stars', 'VPRM'],
 ];
 /** Editions sold with a licence key (Demo needs none), lowest first. The licence server itself runs the top one. */
 const PAID_EDITIONS = ['professional', 'enterprise', 'premium'];
@@ -69,7 +69,14 @@ const EDITION_DENY = [
  *  'group_quotes' = Group Quotations (one price list for several customers) — Enterprise and Premium;
  *  'templates' = the five bill / receipt / WhatsApp designs, changing the app's menu, own background picture — Enterprise and Premium;
  *  'posters' = posters, status pictures and flex banners of a product + the Premium designs — Premium only;
- *  'voice' = voice control (speak commands, bills, questions) and 'ai' = the AI model behind it — Premium only. */
+ *  'voice' = voice control (speak commands, bills, questions) and 'ai' = the AI model behind it — Premium only;
+ *  switched off everywhere for now, see VOICE_ON. */
+/**
+ * Voice control, app and website. false = off in every edition, also on the licence server: no button, no page script, no
+ * mention on the edition cards. true brings it back; the texts about it are in git (before app 1.64: EDITION_POINTS here,
+ * product_page.php). The recorded orders of route collection are something else and stay.
+ */
+const VOICE_ON = false;
 const EDITION_FEATURES_OFF = ['enterprise'   => ['voice', 'ai', 'calc_photo', 'posters'],
                               'professional' => ['privileges', 'group_quotes', 'voice', 'ai', 'calc_photo', 'templates', 'posters'],
                               'demo'         => ['privileges', 'themes', 'shortcuts', 'group_quotes', 'voice', 'ai', 'calc_photo', 'app_messages', 'templates', 'posters']];
@@ -92,13 +99,13 @@ const EDITION_LIMITS = [
 const EDITION_POINTS = [
     'demo' => [['Quick Bill, bills, stock, purchases & customers', true], ['Works for 1 hour', true], ['Data is cleared every night', true], ['Bills & quotations: first 2 each', true],
                ['1 login', true], ['Chat with your software provider', true], ['Report downloads', false], ['Modern theme & keyboard shortcuts', false],
-               ['AI reads supplier bills (photo / PDF)', false], ['AI fills new supplier / customer / product from a photo', false], ['Voice assistant', false]],
+               ['AI reads supplier bills (photo / PDF)', false], ['AI fills new supplier / customer / product from a photo', false]],
     'professional' => [['Unlimited bills, quotations & proforma invoices', true], ['Sales returns (credit notes), delivery challans', true],
                ['Stock, godowns, purchases, purchase orders, returns', true], ['GST Monthly, GSTR-1 & GSTR-3B files', true],
                ['Cash & bank books, cheques, day book, profit & loss', true],
                ['Business summary & Sales report', true], ['WhatsApp reminders, website, downloads', true], ['Up to 3 logins', true], ['Chat with your software provider', true],
                ['Roles & privileges', false], ['Stock, Purchase, Expense & Customer reports', false], ['Offers (buy N get M free)', false],
-               ['AI reads supplier bills (photo / PDF)', false], ['AI fills new supplier / customer / product from a photo', false], ['Group quotations', false], ['Voice assistant', false]],
+               ['AI reads supplier bills (photo / PDF)', false], ['AI fills new supplier / customer / product from a photo', false], ['Group quotations', false]],
     'enterprise' => [['Everything in Professional', true], ['Roles & privileges for your staff', true],
                ['Stock, Purchase, Expense & Customer reports', true],
                ['AI reads supplier bills: photo or PDF → purchase, kept with it', true],
@@ -107,10 +114,8 @@ const EDITION_POINTS = [
                ['AI usage page: what each reading cost', true],
                ['Offers (buy N get M free)', true],
                ['Group quotations (one price list, many customers)', true], ['Unlimited logins', true],
-               ['Chat with your software provider', true], ['Posters and flex banners', false], ['Voice assistant', false]],
-    'premium' => [['Everything in Enterprise', true], ['Voice control on every page (Tamil & English)', true],
-               ['Speak a whole bill: "2 Amaron 35Ah for Ravi, UPI"', true], ['Ask by voice: stock, price, dues, today\'s sales', true],
-               ['Spoken answers', true], ['Free voice reader first, AI helps when it does not understand', true],
+               ['Chat with your software provider', true], ['Posters and flex banners', false]],
+    'premium' => [['Everything in Enterprise', true],
                ['Calculator checks a photo of a hand-written bill (✓ right / ✗ wrong)', true],
                ['Posters for WhatsApp status, Instagram, Facebook and flex banners', true], ['Premium bill, receipt and WhatsApp designs, AI look of the app', true],
                ['No AI subscription for you — included', true]],
@@ -120,7 +125,7 @@ const EDITION_HIGHLIGHTS = [
     'demo'         => ['Every everyday screen', '1 hour, no key needed', 'First 2 bills & quotations', 'Chat with us'],
     'professional' => ['Unlimited GST & cash bills', 'Stock, purchases & returns', 'GSTR-1, GSTR-3B & books', 'Up to 3 logins'],
     'enterprise'   => ['Everything in Professional', 'AI reads supplier bills', '5 bill designs, own menu', 'Staff roles & all reports', 'Unlimited logins'],
-    'premium'      => ['Everything in Enterprise', 'Posters & flex banners', 'Voice in Tamil & English', 'Speak a whole bill', 'AI photo calculator'],
+    'premium'      => ['Everything in Enterprise', 'Posters & flex banners', 'Premium bill & receipt designs', 'AI look of the app', 'AI photo calculator'],
 ];
 // ---------------------------------------------------------------- the edition of this copy
 
@@ -247,6 +252,7 @@ function edition_denies(string $perm): bool
 /** Does the edition have this non-privilege feature ('privileges')? */
 function edition_has(string $feature): bool
 {
+    if ($feature === 'voice' && !VOICE_ON) return false;
     $o = licence_is_server() ? [] : edition_switches();   // the owner's own site always has everything
     if (isset($o[$feature][edition()])) return (bool) $o[$feature][edition()];   // the owner switched it (licence server)
     return !in_array($feature, EDITION_FEATURES_OFF[edition()] ?? [], true);

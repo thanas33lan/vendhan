@@ -120,7 +120,7 @@ foreach (array_keys(langs_menu()) as $l) $shareMsgs[$l] = bill_message($inv, $du
 <?php $canCollect = $due > 0.5 && can('payments.receive'); $canEditBill = can('bills.edit') && !$cnotes; ?>
 <div class="ua-party mb-3 d-print-none">
   <div class="ua-hero <?= $due > 0.5 ? 'due' : 'good' ?> d-flex flex-column justify-content-center">
-    <div class="lab"><?= $due > 0.5 ? 'Balance due' : 'Paid in full' ?> · <?= date('d-M-Y', strtotime($inv['invoice_date'])) ?></div>
+    <div class="lab"><?= $due > 0.5 ? 'Balance due' : 'Paid in full' ?> · <?= date_ago($inv['invoice_date']) ?></div>
     <div class="val" data-ua-count="<?= round($due > 0.5 ? $due : $inv['total'], 2) ?>" data-fmt="money"><?= inr($due > 0.5 ? $due : $inv['total']) ?></div>
     <div class="sub"><?= $cust ? '<a class="fw-semibold" translate="no" href="' . url('admin/customers/view.php?id=' . $cust['id']) . '">' . e($inv['customer_name']) . '</a>' : '<span translate="no">' . e($inv['customer_name'] ?: 'Walk-in') . '</span>' ?><?= $due > 0.5 ? ' · bill ' . inr($inv['total']) : '' ?></div>
   </div>

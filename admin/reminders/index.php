@@ -367,7 +367,7 @@ $horizon = (int) get('days', 14);
       <?php if ($brief['pay']): ?>
       <div class="col-md-6"><?= rm_card('To pay', '', '<div class="rm-val">' . inr($brief['pay']['total']) . '</div><div class="rm-note mb-3">Purchases over ' . $brief['pay']['days'] . ' days</div>'
           . ($brief['pay']['top'] ? rm_bars(array_map(fn($x) => ['label' => $x['name'], 'party' => true, 'value' => $x['amount'], 'text' => inr($x['amount']), 'href' => url('admin/suppliers/view.php?id=' . $x['id']),
-              'sub' => [$x['oldest'] ? 'Since ' . date(substr($x['oldest'], 0, 4) === date('Y') ? 'd-M' : 'd-M-Y', strtotime($x['oldest'])) : '', $x['balance'] - $x['amount'] > 0.5 ? 'Total due ' . inr($x['balance']) : ''],
+              'sub' => [$x['oldest'] ? 'Since ' . date(substr($x['oldest'], 0, 4) === date('Y') ? 'd-M' : 'd-M-Y', strtotime($x['oldest'])) . ' · ' . days_ago($x['oldest']) : '', $x['balance'] - $x['amount'] > 0.5 ? 'Total due ' . inr($x['balance']) : ''],
               'avatar' => party_avatar($x['name'], $sPics[$x['id']] ?? null, 'sm')], $brief['pay']['top'])) : rm_empty('bi-emoji-smile', 'Nothing overdue 🎉'))) ?></div>
       <?php endif; ?>
     </div>

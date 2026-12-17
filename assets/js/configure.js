@@ -194,8 +194,8 @@
     lockView();
   }
   let last = '';
-  site.addEventListener('change', () => {
-    if (dirty && !confirm('You have changes that are not saved. Leave them?')) { site.value = last; return; }
+  site.addEventListener('change', async () => {
+    if (dirty && !await ask('You have changes that are not saved. Leave them?')) { site.value = last; return; }
     last = site.value; say(''); body.replaceChildren(); busy(null, load);
   });
   $('cfgUnlock').addEventListener('submit', e => {

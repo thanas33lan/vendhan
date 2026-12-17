@@ -179,7 +179,7 @@ $cell = fn(array $p) => '<div class="fw-semibold">' . ai_money($p['usd']) . '</d
     <div class="fs-4 fw-semibold"><?= ai_money($grand['last']) ?></div><div class="small text-muted">$<?= number_format($grand['last'], 2) ?></div></div></div></div>
   <div class="col-lg-6"><div class="card h-100 <?= $allOff ? 'border-danger' : '' ?>"><div class="card-body py-2 d-flex justify-content-between align-items-center gap-2">
     <div><div class="fw-semibold">AI for all other companies</div>
-      <div class="small text-muted"><?= $allOff ? 'Off — no licence shop or Billora company can use bill reading or the voice AI.' : 'On — each company can still be switched off on its own below.' ?></div></div>
+      <div class="small text-muted"><?= $allOff ? 'Off — no licence shop or Billora company can use the AI.' : 'On — each company can still be switched off on its own below.' ?></div></div>
     <?= $switch('all', !$allOff) ?></div></div></div>
 </div>
 

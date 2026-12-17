@@ -21,7 +21,9 @@ $default = fn(string $f, string $ed) => !in_array($f, EDITION_FEATURES_OFF[$ed] 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $out = [];
     if (post('action') !== 'reset') {
+        if (!VOICE_ON && isset(edition_switches()['voice'])) $out['voice'] = edition_switches()['voice'];   // kept for when voice control comes back
         foreach (EDITION_SWITCHES as $f => $label) foreach ($eds as $ed) {
+            if ($f === 'voice' && !VOICE_ON) continue;
             $on = !empty($_POST['f'][$f][$ed]);
             if ($on !== $default($f, $ed)) $out[$f][$ed] = $on;   // keep only what differs from the default
         }
@@ -42,7 +44,7 @@ $o = edition_switches();
   <div class="table-responsive"><table class="table align-middle">
     <thead><tr><th>Feature</th><?php foreach ($eds as $ed): ?><th class="text-center"><?= e(edition_label($ed)) ?></th><?php endforeach; ?></tr></thead>
     <tbody>
-    <?php foreach (EDITION_SWITCHES as $f => $label): ?>
+    <?php foreach (EDITION_SWITCHES as $f => $label): if ($f === 'voice' && !VOICE_ON) continue; ?>
       <tr><td><?= e($label) ?></td>
       <?php foreach ($eds as $ed): $on = $o[$f][$ed] ?? $default($f, $ed); ?>
         <td class="text-center"><input class="form-check-input" type="checkbox" name="f[<?= e($f) ?>][<?= e($ed) ?>]" value="1" <?= $on ? 'checked' : '' ?>>

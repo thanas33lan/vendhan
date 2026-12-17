@@ -168,7 +168,7 @@ $allowedN = $total - count($denied);
         <input type="hidden" name="is_route_collection" value="0">
         <div class="form-check form-switch m-0">
           <input class="form-check-input" type="checkbox" role="switch" name="is_route_collection" value="1" id="rpRoute" <?= $sel['is_route_collection'] ? 'checked' : '' ?>
-                 onchange="if (!this.checked || confirm(<?= e(json_encode(__('Make this a route line collection role? Billing, deletes, stock, purchases, suppliers, expenses, settings, shop-wide reports and purchase prices are switched off, and its users see only the customers on their routes.'))) ?>)) this.form.submit(); else this.checked = false;">
+                 onchange="if (!this.checked) this.form.submit(); else ask(<?= e(json_encode(__('Make this a route line collection role? Billing, deletes, stock, purchases, suppliers, expenses, settings, shop-wide reports and purchase prices are switched off, and its users see only the customers on their routes.'))) ?>).then(ok =&gt; { if (ok) this.form.submit(); else this.checked = false; });">
           <label class="form-check-label fw-semibold" for="rpRoute"><i class="bi bi-signpost-split"></i> Route line collection role</label>
         </div>
         <span class="small text-muted"><?= $sel['is_route_collection'] ? 'Its users visit the customers on their routes: statements, past bills and quotations only.' : 'Tick for field staff who visit customers on a route and collect payments.' ?></span>

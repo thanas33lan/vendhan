@@ -1,7 +1,7 @@
 /* Keyboard shortcuts + Ctrl+K page finder.
  *   G then <letter>  → open a menu page   (letters come from $NAV_KEYS in includes/header.php)
  *   N then <letter>  → start something new (New Bill, New Customer, …)
- *   Ctrl+K or /      → page finder: pages, "create" actions, customers and stock items
+ *   Ctrl+K or /      → page finder: pages, "create" actions, customers, suppliers, stock items and bills
  *   ?                → finder opened on the full shortcut list
  * Sequences are ignored while typing in a box, so they never clash with billing / search fields. */
 (function () {
@@ -54,7 +54,7 @@
   });
 
   // ------------------------------------------------------------ finder (Ctrl+K)
-  let finder = null, input, list, results = [], active = 0, remoteSeq = 0, remoteTimer = null;
+  let finder = null, input, list, results = [], active = 0, near = 0, remoteSeq = 0, remoteTimer = null;
 
   function build() {
     finder = document.createElement('div');
@@ -63,7 +63,7 @@
     finder.innerHTML =
       '<div class="finder-card">' +
         '<div class="finder-search"><i class="bi bi-search"></i>' +
-          '<input type="text" placeholder="Go to page, create new, or find a customer / part…" autocomplete="off" aria-label="Search pages">' +
+          '<input type="text" placeholder="Go to page, create new, or find a customer, supplier, part or bill…" autocomplete="off" aria-label="Search pages">' +
           '<kbd>Esc</kbd></div>' +
         '<div class="finder-list" role="listbox"></div>' +
         '<div class="finder-foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span>' +
@@ -112,38 +112,44 @@
     const q = raw.trim().toLowerCase();
     let local = ITEMS.map(it => ({ it, s: score(it, q) })).filter(x => x.s > 0);
     if (keysOnly) local = local.filter(x => x.it.keys);
-    if (q) local.sort((a, b) => b.s - a.s);
+    if (q) {   // the pages that start with it first, each group in one piece
+      local.sort((a, b) => b.s - a.s);
+      const top = local.filter(x => x.s >= 100), rest = local.filter(x => x.s < 100), gs = [...new Set(rest.map(x => x.it.group))];
+      local = [...top, ...gs.flatMap(g => rest.filter(x => x.it.group === g))]; near = top.length;
+    } else near = 0;
     results = local.map(x => x.it);
     active = 0; paint();
     clearTimeout(remoteTimer);
     if (q.length >= 2) {
-      if (!results.length) list.innerHTML = '<div class="finder-empty">Searching customers &amp; stock…</div>';
+      if (!results.length) list.innerHTML = '<div class="finder-empty">Searching customers, suppliers &amp; stock…</div>';
       remoteTimer = setTimeout(() => remote(q), 180);
     }
   }
 
-  // customers + stock items from the existing search APIs
+  // customers (due, last bill), suppliers (we owe, last purchase), products and bills: admin/api/find.php
+  const REMOTE = ['Customers', 'Suppliers', 'Stock items', 'Bills'];
+  const rs = n => '₹' + Math.round(+n).toLocaleString('en-IN');
+  const when = d => fmtDate(d) + ' · ' + daysAgo(d);
   async function remote(q) {
     const my = ++remoteSeq;
     const base = (typeof BASE_URL !== 'undefined' && BASE_URL) || '/';   // BASE_URL is a top-level const in header.php, not a window property
-    const get = url => fetch(url, { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []).catch(() => []);
-    const [custs, items] = await Promise.all([
-      get(base + 'admin/api/customer_search.php?q=' + encodeURIComponent(q)),
-      get(base + 'admin/api/item_search.php?q=' + encodeURIComponent(q)),
-    ]);
+    const r = await fetch(base + 'admin/api/find.php?q=' + encodeURIComponent(q), { credentials: 'same-origin' }).then(x => x.ok ? x.json() : {}).catch(() => ({}));
     if (my !== remoteSeq || !finder.classList.contains('show')) return;
     const extra = [];
-    (Array.isArray(custs) ? custs : []).slice(0, 6).forEach(c => extra.push({
-      group: 'Customers', label: c.name, icon: 'bi-person', href: base + 'admin/customers/view.php?id=' + c.id,
-      sub: [c.phone, +c.balance > 0.5 ? 'due ₹' + Math.round(+c.balance).toLocaleString('en-IN') : ''].filter(Boolean).join(' · '),
-    }));
-    (Array.isArray(items) ? items : []).slice(0, 6).forEach(i => extra.push({
-      group: 'Stock items', label: i.name, icon: 'bi-box', href: base + 'admin/items/edit.php?id=' + i.id,
-      sub: [i.part_number, i.brand, 'stock ' + (+i.stock_qty)].filter(Boolean).join(' · '),
-    }));
+    (r.customers || []).forEach(c => extra.push({ group: 'Customers', label: c.name, icon: 'bi-person', href: base + 'admin/customers/view.php?id=' + c.id, parts: [
+      [c.phone], c.balance > 0.5 ? ['Due ' + rs(c.balance), 'f-due'] : c.balance < -0.5 ? ['Advance ' + rs(-c.balance), 'f-ok'] : ['No due', 'f-ok'],
+      ...(c.last_bill ? [['Last bill ' + when(c.last_bill)], [c.last_total !== null ? rs(c.last_total) : '']] : [['No bills yet']])] }));
+    (r.suppliers || []).forEach(s => extra.push({ group: 'Suppliers', label: s.name, icon: 'bi-truck', href: base + 'admin/suppliers/view.php?id=' + s.id, parts: [
+      [s.phone], s.balance > 0.5 ? ['We owe ' + rs(s.balance), 'f-due'] : s.balance < -0.5 ? ['They owe us ' + rs(-s.balance), 'f-ok'] : ['Nothing to pay', 'f-ok'],
+      ...(s.last_bill ? [['Last purchase ' + when(s.last_bill)], [s.last_total !== null ? rs(s.last_total) : '']] : [['No purchases yet']])] }));
+    (r.items || []).forEach(i => extra.push({ group: 'Stock items', label: i.name, icon: 'bi-box', href: base + 'admin/items/edit.php?id=' + i.id, parts: [
+      [i.part], [i.brand], ['Stock ' + i.qty + (i.unit ? ' ' + i.unit : ''), i.qty > 0 ? '' : 'f-due'], [rs(i.price)]] }));
+    (r.bills || []).forEach(b => extra.push({ group: 'Bills', label: b.no, icon: 'bi-receipt', href: base + 'admin/invoices/view.php?id=' + b.id, parts: [
+      [b.customer], [when(b.date)], [rs(b.total)], b.due > 0.5 ? ['Due ' + rs(b.due), 'f-due'] : ['Paid', 'f-ok']] }));
     const keepActive = results[active];
-    results = results.filter(r => r.group !== 'Customers' && r.group !== 'Stock items').concat(extra);
-    active = Math.max(0, results.indexOf(keepActive));
+    results = results.filter(r => !REMOTE.includes(r.group));
+    results.splice(near, 0, ...extra);   // customers, suppliers … before the pages that only contain the letters
+    active = active ? Math.max(0, results.indexOf(keepActive)) : 0;   // nothing chosen yet: the first line
     paint();
   }
 
@@ -155,7 +161,7 @@
       const keys = r.keys ? r.keys.split(' ').map(k => '<kbd>' + esc(k) + '</kbd>').join('') : '';
       html += '<a class="finder-item' + (i === active ? ' active' : '') + '" role="option" data-i="' + i + '" href="' + esc(r.href) + '">' +
         '<i class="bi ' + esc(r.icon || 'bi-arrow-right') + '"></i>' +
-        '<span class="finder-label">' + esc(r.label) + (r.sub ? '<small>' + esc(r.sub) + '</small>' : '') + '</span>' +
+        '<span class="finder-label">' + esc(r.label) + (r.parts ? '<small>' + r.parts.filter(p => p[0]).map(p => '<span class="' + (p[1] || '') + '">' + esc(p[0]) + '</span>').join(' · ') + '</small>' : '') + '</span>' +
         '<span class="finder-keys">' + keys + '</span></a>';
     });
     list.innerHTML = html;

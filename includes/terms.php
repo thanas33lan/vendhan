@@ -35,7 +35,7 @@ function terms_sections(): array
             'We may look at your data only to run the service, to fix a problem you report, or when the law requires it.',
         ]],
         ['AI features', [
-            'Some features use artificial intelligence (AI): reading supplier bills from a photo or PDF, filling in a supplier, customer or product from a photo, the voice assistant, and checking a photo in the calculator. For these, the photo, file or spoken words are sent to our AI provider to be read, and are used only to give you the answer.',
+            'Some features use artificial intelligence (AI): reading supplier bills from a photo or PDF, filling in a supplier, customer or product from a photo, and checking a photo in the calculator. For these, the photo or file is sent to our AI provider to be read, and is used only to give you the answer.',
             'AI can make mistakes. Always check what it read — amounts, GST, quantities and totals — before you save a bill or rely on a result. You are responsible for the bills and returns you make.',
             'AI use may be limited per month in some editions, as shown on the licence page.',
         ]],

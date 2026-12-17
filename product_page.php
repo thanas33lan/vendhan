@@ -58,7 +58,7 @@ echo pub_header(['#day' => 'A shop day', '#ai' => 'AI', '#features' => 'Features
     <p class="fine">No card needed. Not sure where to begin? <a class="tlink" href="<?= e($start) ?>">See how to get started</a></p>
   </div>
   <div class="stage">
-    <div class="window"><p>Billora on the shop computer</p><img src="<?= pub_img('web-dashboard') ?>" width="1280" height="817" alt="Billora dashboard: today's reminders, the Collect and Bill buttons, and shortcuts"></div>
+    <div class="window"><p>Billora on the shop computer</p><img src="<?= pub_img('web-dashboard') ?>" width="1280" height="817" alt="Billora dashboard: sales, collections, dues and today's reminders of a sample shop"></div>
     <div class="phone"><img src="<?= pub_img('app-home') ?>" width="560" height="1148" alt="Billora app home screen: reminders, the Collect and Bill buttons, and this month's sales"></div>
   </div>
 </section>
@@ -84,7 +84,7 @@ echo pub_header(['#day' => 'A shop day', '#ai' => 'AI', '#features' => 'Features
 </div></section>
 
 <section class="band navy" id="ai"><div class="wrap">
-  <div class="head"><div><p class="eyebrow">AI that types for you</p><h2>Paper goes in.<br><span>A bill comes out.</span></h2></div><p>Take a photo or speak. Billora fills in the lines and waits for you to check them before anything is saved.</p></div>
+  <div class="head"><div><p class="eyebrow">AI that types for you</p><h2>Paper goes in.<br><span>A bill comes out.</span></h2></div><p>Take a photo. Billora fills in the lines and waits for you to check them before anything is saved.</p></div>
   <div class="chit" aria-label="Example: a hand-written list becomes a bill">
     <div class="paper"><b>Anand Two Wheelers</b><span>Fork oil 175 ml, 6</span><span>Clutch cable Activa, 3</span><span>Tyre 100/90-17, 1</span></div>
     <?= pub_ic('arrow-right') ?>
@@ -96,7 +96,6 @@ echo pub_header(['#day' => 'A shop day', '#ai' => 'AI', '#features' => 'Features
       ["A customer's list to a bill", 'Enterprise', 'Hand-written or sent on WhatsApp, matched to the products you already stock.'],
       ['Same bill twice? You are told', 'Enterprise', 'A supplier bill that was entered before is caught by its lines and total.'],
       ['Card or name board to contact', 'Enterprise', 'Photograph it, and the new customer or supplier is filled in.'],
-      ['Speak in Tamil or English', 'Premium', 'Dictate a bill, or ask for a price, the stock or what a customer owes.'],
       ['Check a hand-written total', 'Premium', 'Photograph the sum. Each line and the answer are worked out again.'],
     ] as [$t, $ed, $d]): ?><div><dt><?= $t ?></dt><dd class="tag"><?= $ed ?></dd><dd><?= $d ?></dd></div><?php endforeach; ?>
   </dl>
@@ -136,7 +135,7 @@ echo pub_header(['#day' => 'A shop day', '#ai' => 'AI', '#features' => 'Features
     <?php foreach ([
       ['app-reminder', 'See who should pay', 'A reminder has the call button and the payment button together.', 'A reminder in the Billora app with the customer name, Collect payment and Call'],
       ['app-collect', 'Take the money', 'The balance is already filled in. Choose cash, UPI or cheque, and save.', 'Receiving a payment from a customer in the Billora app'],
-      ['app-premium', 'Ask, do not search', 'In Premium, tap the microphone and say what you want in Tamil or English.', 'The Premium look of the Billora app, with the microphone in the middle of the menu'],
+      ['app-premium', 'One search for everything', 'Type a few letters: the customer with the due and last bill, the supplier, the product.', 'The Premium look of the Billora app, with the search button in the middle of the menu'],
       ['app-sales', 'Know your day', 'Tap a figure to see the days, products and bills behind it.', 'Sales report for the month in the Billora app'],
     ] as [$im, $t, $d, $alt]): ?><li><div class="phone"><img src="<?= pub_img($im) ?>" width="560" height="1148" alt="<?= e($alt) ?>" loading="lazy"></div><h3><?= $t ?></h3><p><?= $d ?></p></li><?php endforeach; ?>
   </ol>
@@ -146,14 +145,17 @@ echo pub_header(['#day' => 'A shop day', '#ai' => 'AI', '#features' => 'Features
   <div class="side"><p class="eyebrow">December 2026</p><h2>Just <span>added.</span></h2><p>Updates come to the website by themselves. The app tells you when a new version is ready.</p></div>
   <div class="qs">
     <?php foreach ([
+      ['One search for everything', 'Type a few letters in the app or press Ctrl + K on the website. A customer shows the due and the last bill, a supplier shows what you owe, a product shows its price and stock.'],
+      ['A new dashboard on the computer', 'Sales, collections and dues next to each other, compared with the days before. Below them are today\'s reminders, the charts and the latest bills.'],
+      ['Finish a reminder where you see it', 'On the first screen of the app, call the customer or collect the payment. The small arrow opens the rest: change the due date, done without payment, edit or cancel.'],
+      ['Dates that tell you how long', 'Bills, payments and dues show the date and the days since then, like 16-Nov-2026, 31 days ago.'],
+      ['Premium in black and gold', 'The Premium app is always dark, with gold edges on the logo and the header. Choose the gold colour to take it all the way.'],
       ['Menus that fit your shop', 'A floating menu for everyone, a side menu in Enterprise and the AI look in Premium. Enterprise and Premium can change the menu, hide pages and use their own photo as the background.'],
       ['Your bill, your design', 'Enterprise has five bill designs, and more for receipts and WhatsApp pictures. Premium adds gold, wave and night designs. Standard bills and receipts stay in every edition.'],
       ['Posters and flex banners', 'In Premium, turn a product into a poster for WhatsApp status, Instagram, Facebook or the flex printer, in the exact size.'],
       ['This bill, or the old dues?', 'When a customer pays while you make a bill, Billora asks what the money is for, and shows what stays due either way. Entered it wrong? Tap the pencil in the ledger and correct it.'],
       ['Purchase papers in one place', 'Keep the supplier\'s bill as a photo or PDF, and the payment receipt or G-Pay screenshot, while you enter the purchase.'],
       ['Lessons inside the app', 'Open How to use and choose a lesson. The app points at the real button and says what it does, in English or Tamil. Nothing is saved while you learn.'],
-      ['Collect and Bill, two big buttons', 'The two things you do all day are on the first screen, in the app and on the website.'],
-      ['Reminders that finish the job', 'Call the customer, take the payment and share the receipt from the reminder itself. Tap the name to see the whole account.'],
       ['A report behind every figure', 'Tap sales, dues or profit on the first screen to see what is behind it. Share it as PDF or Excel.'],
       ['Photos and PDFs kept with the bill', 'Keep the warranty card or the customer\'s order with the bill it belongs to.'],
       ['Find a battery by its QR or serial number', 'Scan it in Stock. You see which product it is, when you bought it and from whom, or the bill you sold it on. A wrong number can be corrected.'],

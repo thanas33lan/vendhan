@@ -4,6 +4,7 @@ if (!function_exists('licence_manager_allowed') || !licence_manager_allowed()) {
 require_once APP_ROOT . '/includes/site_config.php';
 $cfgPage = ['url' => url('admin/settings/configure.php'), 'csrf' => csrf_token(), 'sections' => []];
 foreach (CFG_KEYS as $k => [$title, $icon, $help, $keys]) {
+    if (!VOICE_ON) $keys = array_filter($keys, fn($n) => !str_starts_with($n, 'VOICE_'), ARRAY_FILTER_USE_KEY);   // includes/licence.php
     $cfgPage['sections'][] = ['id' => $k, 'title' => $title, 'icon' => $icon, 'help' => $help,
         'keys' => array_map(fn($n, $x) => ['key' => $n, 'label' => $x[0], 'type' => $x[1], 'help' => $x[2]], array_keys($keys), $keys)];
 }

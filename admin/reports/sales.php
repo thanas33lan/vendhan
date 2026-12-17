@@ -93,7 +93,7 @@ rk_kpis([
       <tbody>
       <?php foreach ($bills as $b): $due = max(0, (float) $b['total'] - (float) $b['paid']); ?>
         <tr><td class="text-nowrap fw-semibold"><?= e($b['invoice_no']) ?></td>
-          <td class="text-nowrap" data-sort="<?= e($b['invoice_date']) ?>"><?= date('d-M-Y', strtotime($b['invoice_date'])) ?></td>
+          <td class="text-nowrap" data-sort="<?= e($b['invoice_date']) ?>"><?= date_ago($b['invoice_date']) ?></td>
           <td><?= $b['customer_id'] ? '<a href="' . url('admin/customers/view.php?id=' . $b['customer_id']) . '">' . e($b['customer_name']) . '</a>' : e($b['customer_name']) ?></td>
           <td><?= $b['invoice_type'] === 'gst' ? 'GST' : 'Cash' ?></td><td><?= e($b['payment_mode']) ?></td>
           <td class="num"><?= money($b['taxable_value']) ?></td><td class="num"><?= money($b['gst']) ?></td><td class="num fw-semibold"><?= money($b['total']) ?></td>

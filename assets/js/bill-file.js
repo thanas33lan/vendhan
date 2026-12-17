@@ -64,7 +64,7 @@
         if (f !== file) { const dt = new DataTransfer(); dt.items.add(f); input.files = dt.files; }
         say(input, (isPdf(f) ? 'PDF' : 'Photo') + ' ready · ' + Math.max(1, Math.round(f.size / 1024)) + ' KB');
         if ('autosubmit' in input.dataset && form) {
-          if (input.dataset.confirm && !confirm(input.dataset.confirm)) { input.value = ''; say(input, ''); return; }
+          if (input.dataset.confirm && !(await ask(input.dataset.confirm))) { input.value = ''; say(input, ''); return; }
           say(input, 'Uploading…');
           form.submit();
         }

@@ -85,7 +85,7 @@ if ($pc): $unseen = count(array_filter($pc, fn($c) => !$c['seen_at'])); ?>
       <?php if (!empty($p['sup_legal']) && $p['sup_legal'] !== $p['sup']): ?><div class="small text-muted">Legal name: <?= e($p['sup_legal']) ?></div><?php endif; ?>
       <div class="small text-muted"><?= $p['sup_gstin'] ? 'GSTIN <span class="font-monospace">' . e($p['sup_gstin']) . '</span>' : '<span class="text-danger">No GSTIN</span>' ?><?= $p['sup_phone'] ? ' · ' . e($p['sup_phone']) : '' ?></div>
       <?php if ($p['sup_address']): ?><div class="small text-muted"><?= e($p['sup_address']) ?></div><?php endif; ?>
-      <strong>Date:</strong> <?= date('d-M-Y', strtotime($p['bill_date'])) ?></div>
+      <strong>Date:</strong> <?= date_ago($p['bill_date']) ?></div>
     <div class="col-md-4"><strong>Bill No:</strong> <?= e($p['bill_no'] ?: '—') ?></div>
     <div class="col-md-4">
       <strong>Total:</strong> <?= inr($p['total']) ?><br>

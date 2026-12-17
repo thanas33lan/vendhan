@@ -121,7 +121,7 @@ async function payinSheet(m) {
     } catch (err) { busy(btn, false); toast(err.message); }
   };
   $('[data-other]', card).onclick = async () => { await closeSheet(); payinFor = m; go('#/collect'); };
-  $('[data-skip]', card).onclick = async () => { if (!confirm('Remove ' + inr2(m.amount) + ' from this list? No payment is saved.')) return; payinDone(m); await closeSheet(); };
+  $('[data-skip]', card).onclick = async () => { if (!await ask('Remove ' + inr2(m.amount) + ' from this list? No payment is saved.')) return; payinDone(m); await closeSheet(); };
 }
 let payinFor = null;   // Collect was opened to find the customer of this money
 const payinTake = () => { const m = payinFor; payinFor = null; return m ? { amount: m.amount, from: m.from, done: () => payinDone(m) } : null; };

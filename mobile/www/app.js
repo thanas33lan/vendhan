@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.63.0';
+const APP_VERSION = '1.64.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -136,10 +136,6 @@ const l10nObs = new MutationObserver(list => {
   } finally { l10nObs.takeRecords(); l10nBusy = false; }
 });
 l10nObs.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: L10N_ATTRS });
-for (const f of ['alert', 'confirm', 'prompt']) {   // the phone's own dialogs
-  const orig = window[f].bind(window);
-  window[f] = (msg, ...rest) => orig(typeof msg === 'string' ? (trIn(L10N, msg) ?? msg.split('\n').map(l => trIn(L10N, l) ?? l).join('\n')) : msg, ...rest);
-}
 /** Puts the screens in this phone's language (at start, after signing in, switching shop or changing the language). */
 function setL10n(L) {
   const was = L10N.code;
@@ -172,6 +168,12 @@ function short(n) {
 const qty = n => String(+Number(n).toFixed(3));
 const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const dmy = s => { if (!s) return ''; const [y, m, d] = s.split('-'); return `${d}-${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m - 1]}-${y.slice(2)}`; };
+/** "today", "yesterday", "12 days ago", "in 3 days" (the same words as days_ago() on the website). */
+const agoN = s => { const t = new Date(); return Math.round((Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) - Date.parse(String(s).slice(0, 10))) / 864e5); };
+const agoT = s => { const n = agoN(s); return n === 0 ? 'today' : n === 1 ? 'yesterday' : n > 1 ? `${n} days ago` : n === -1 ? 'tomorrow' : `in ${-n} days`; };
+const dago = s => s ? `<span class="dt">${dmy(s)}</span> <span class="ago">${agoT(s)}</span>` : '';   // the · between them comes from .ago
+const dagoT = s => s ? dmy(s) + ' (' + uiT(agoT(s)) + ')' : '';   // in a select list: plain text
+const lateT = r => r.days < 0 ? (r.days === -1 ? '1 day late' : `${-r.days} days late`) : agoT(r.date);   // a reminder
 const initials = n => (String(n || '?').trim().match(/\S+/g) || ['?']).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2600); }
 const debounce = (fn, ms = 300) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
@@ -226,7 +228,8 @@ const ICONS = {
 const ic = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 
 // ------------------------------------------------------------------ look (per phone)
-const ACCENTS = { blue: '#2563eb', violet: '#7c3aed', teal: '#0d9488', green: '#16a34a', orange: '#ea580c', rose: '#e11d48' };
+const ACCENTS = { blue: '#2563eb', violet: '#7c3aed', teal: '#0d9488', green: '#16a34a', orange: '#ea580c', rose: '#e11d48', gold: '#96690c' };   // gold (app 1.64): Premium only, see html.gtheme in fresh.css
+const accOk = k => k !== 'gold' || alwaysDark();
 let look = store.get('look', { mode: 'auto', accent: 'blue', bg: 'illustrated' });
 function doodles(hex) {   // the "illustrated" background: light line drawings of parts, boxes, bills and charts
   const c = encodeURIComponent(hex);
@@ -239,16 +242,19 @@ function doodles(hex) {   // the "illustrated" background: light line drawings o
     + `<path d='M70 70h.01M200 90h.01M110 200h.01M10 110h.01' stroke-width='3'/></svg>`;
   return `url("data:image/svg+xml,${svg}")`;
 }
+/** App 1.64: the Premium edition is always dark, whatever was chosen before. */
+const alwaysDark = () => !!(S() && S().token && uiInfo().level === 2);
 function applyLook() {
   const s = S();
   const themed = !s || s.themes !== false;   // the edition decides (Demo: default look only)
   let L = themed ? look : { mode: look.mode, accent: 'blue', bg: 'plain' };
+  if (!accOk(L.accent)) L = { ...L, accent: 'blue' };
   const hex = ACCENTS[L.accent] || ACCENTS.blue;
-  const st = s && s.token ? menuStyle() : 'bar', prem = st === 'ai';   // app 1.63: the Premium look is dark blue unless Light is chosen
+  const st = s && s.token ? menuStyle() : 'bar', prem = st === 'ai';
   if (['image', 'glow'].includes(L.bg) && s && !lookFull()) L = { ...L, bg: 'illustrated' };
-  const dark = L.mode === 'dark' || (L.mode === 'auto' && (prem || matchMedia('(prefers-color-scheme: dark)').matches));
+  const dark = alwaysDark() || L.mode === 'dark' || (L.mode === 'auto' && (prem || matchMedia('(prefers-color-scheme: dark)').matches));
   const root = document.documentElement;
-  root.classList.toggle('dark', dark); root.classList.toggle('prem', prem);
+  root.classList.toggle('dark', dark); root.classList.toggle('prem', prem); root.classList.toggle('gold', alwaysDark()); root.classList.toggle('gtheme', L.accent === 'gold');
   for (const k of ['float', 'side', 'ai', 'bar']) document.body.classList.toggle('s-' + k, k === st);
   if (!menuCfg().auto) document.body.classList.remove('nav-off');
   const covered = bgDraw(L, st);
@@ -381,12 +387,13 @@ function frame(tab, { title, sub, back, action } = {}) {
   const head = back
     ? `<button class="icon-btn" onclick="appBack()" aria-label="Back">${ic('back')}</button><h1>${esc(title)}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</h1>`
     : `<a href="#/settings" class="logolink" aria-label="Settings · website">${logoHtml(s.shop)}</a><h1>${esc(title || s.shop.name)}<span class="sub">${esc(sub ?? s.user.name + ' · ' + edLabel(s.edition))}</span></h1>`;
-  // app 1.28: Home has the bell + ☰ menu (Filter by, Mic, Refresh, Calculator, Settings); every other screen has Mic + Calculator
+  // app 1.28: Home has the bell + ☰ menu (Filter by, Mic, Refresh, Calculator, Settings); every other screen has Search (app 1.64) + Calculator; the mic only while voice control is on (VOICE_ON, website)
   const mic = voiceOk() && !isRoute() && tab !== 'settings' ? `<button class="icon-btn micbtn" onclick="voiceMode()" aria-label="Voice assistant">${ic('mic')}</button>` : '';
+  const find = !isRoute() && tab !== 'settings' ? `<button class="icon-btn" onclick="findOpen()" aria-label="Search">${ic('search')}</button>` : '';
   const calc = tab !== 'settings' ? `<button class="icon-btn" onclick="calcOpen()" aria-label="Calculator">${ic('calc')}</button>` : '';
   const right = tab === 'home' && !back && !isRoute()
     ? `${action || ''}${cashAlertHtml()}${bellHtml()}<button class="icon-btn" id="hmenu" onclick="homeMenu(this)" aria-label="Menu">${ic('menu')}</button>`
-    : `${action || ''}${mic}${calc}${back || tab === 'settings' ? '' : cashAlertHtml() + bellHtml()}`;
+    : `${action || ''}${find}${mic}${calc}${back || tab === 'settings' ? '' : cashAlertHtml() + bellHtml()}`;
   app.innerHTML = `<header class="top">${head}${right}</header><main id="main"><div class="spin"></div></main>
     ${navHtml(tab)}`;
   return $('#main');
@@ -547,7 +554,7 @@ function painter(W, maxH) {
   };
   return P;
 }
-const accentHex = () => (S() && S().themes !== false ? ACCENTS[look.accent] : null) || ACCENTS.blue;
+const accentHex = () => (S() && S().themes !== false && accOk(look.accent) ? ACCENTS[look.accent] : null) || ACCENTS.blue;
 
 /** Receipt picture of a bill (data from API "bill" with shop=1): shop, items, totals, paid / pending / balance. */
 async function receiptPicture(r) {
@@ -1294,19 +1301,19 @@ routes.rep = async (kind, arg, arg2) => {
     h = `<div class="card"><div class="b" style="font-size:18px">${esc(r.name)}</div><div class="small muted">${r.code ? esc(r.code) + ' · ' : ''}${esc(per)}</div></div>`
       + `<div class="tiles">${tile('Sold', qty(r.qty) + (r.unit ? ' <small>' + esc(r.unit) + '</small>' : ''), r.bills + ' bill' + (r.bills === 1 ? '' : 's'), 'hero')}${tile('Amount', inr(r.amount), 'avg ' + inr(r.avg) + ' each')}${r.stock !== null ? tile('Stock now', qty(r.stock), r.unit || '') : ''}</div>`
       + listCard(`${ic('users')}Who buys it`, r.buyers.map(b => `<a class="row" href="#/rep/customer/${b.id}"><span class="grow"><div class="t">${esc(b.name)}</div>
-          <div class="d">${b.bills} bill${b.bills === 1 ? '' : 's'} · ${qty(b.q)} · last ${dmy(b.last)}${b.bills >= 3 ? ' · <b style="color:var(--adv)">regular</b>' : ''}</div></span><b class="num">${inr(b.v)}</b></a>`))
+          <div class="d">${b.bills} bill${b.bills === 1 ? '' : 's'} · ${qty(b.q)} · <span>last</span> ${dago(b.last)}${b.bills >= 3 ? ' · <b style="color:var(--adv)">regular</b>' : ''}</div></span><b class="num">${inr(b.v)}</b></a>`))
       + listCard(`${ic('truck')}Bought from`, r.suppliers.map(x => `<a class="row" href="#/rep/supplier/${x.id}"><span class="grow"><div class="t">${esc(x.name)}</div>
-          <div class="d">${qty(x.q)} bought · last on ${dmy(x.last)}</div></span><span style="text-align:right"><b class="num">${inr(x.rate)}</b><div class="small muted">last rate</div></span></a>`));
+          <div class="d">${qty(x.q)} bought · <span>last on</span> ${dago(x.last)}</div></span><span style="text-align:right"><b class="num">${inr(x.rate)}</b><div class="small muted">last rate</div></span></a>`));
   } else if (kind === 'customer' || kind === 'supplier') {
     const cu = kind === 'customer';
     h = `<div class="card"><div class="b" style="font-size:18px">${esc(r.name)}</div><div class="small muted">${esc(per)}</div></div>`
-      + `<div class="tiles">${tile(cu ? 'Bought from us' : 'We bought', inr(r.amount), r.bills + (cu ? ' bill' : ' purchase') + (r.bills === 1 ? '' : 's'), 'hero')}${r.last ? tile('Last', dmy(r.last)) : ''}</div>`
+      + `<div class="tiles">${tile(cu ? 'Bought from us' : 'We bought', inr(r.amount), r.bills + (cu ? ' bill' : ' purchase') + (r.bills === 1 ? '' : 's'), 'hero')}${r.last ? tile('Last', dmy(r.last), agoT(r.last)) : ''}</div>`
       + listCard(`${ic('box')}${cu ? 'Buys most' : 'Products from them'}`, r.items.map(x => `<a class="row" href="${x.id ? '#/rep/item/' + x.id : '#/rep/item/0/' + encodeURIComponent(x.name)}"><span class="grow"><div class="t">${esc(x.name)}</div>
           <div class="d">${qty(x.q)}${cu ? ' · ' + x.bills + ' bill' + (x.bills === 1 ? '' : 's') : ' · last rate ' + inr(x.rate)}</div></span><b class="num">${inr(x.v)}</b></a>`))
       + `<a class="btn light" href="#/${kind}/${r.id}">${ic(cu ? 'users' : 'truck')}Open ${cu ? 'customer' : 'supplier'}</a>`;
   } else if (kind === 'pbills') {
     h += `<div class="tiles">${tile('Purchases', inr(r.total), r.rows.length + ' bill' + (r.rows.length === 1 ? '' : 's'), 'hero')}</div>`
-      + listCard(`${ic('truck')}Purchase bills`, r.rows.map(x => `<a class="row" href="#/purchase/${x.id}"><span class="grow"><div class="t">${esc(x.supplier)}</div><div class="d">${esc(x.no || 'No bill no.')} · ${dmy(x.date)}</div></span><b class="num">${inr(x.total)}</b></a>`));
+      + listCard(`${ic('truck')}Purchase bills`, r.rows.map(x => `<a class="row" href="#/purchase/${x.id}"><span class="grow"><div class="t">${esc(x.supplier)}</div><div class="d">${esc(x.no || 'No bill no.')} · ${dago(x.date)}</div></span><b class="num">${inr(x.total)}</b></a>`));
   } else if (kind === 'exp') {
     h += `<div class="tiles">${tile(esc(q.cat || 'Expenses'), inr(r.total), r.rows.length + ' entr' + (r.rows.length === 1 ? 'y' : 'ies'), 'hero')}</div>`
       + listCard(`${ic('expense')}Expenses`, r.rows.map(x => `<div class="row"><span class="grow"><div class="t">${esc(x.note || x.cat)}</div><div class="d">${esc(x.cat)} · ${dmy(x.date)}</div></span><b class="num">${inr(x.amount)}</b></div>`));
@@ -1314,7 +1321,7 @@ routes.rep = async (kind, arg, arg2) => {
     const what = kind === 'mode' ? 'Paid by ' + esc(q.mode) : kind === 'type' ? (q.type === 'gst' ? 'GST bills' : 'Cash bills') : 'Sales';
     h += `<div class="tiles">${tile(what, inr(r.total), r.rows.length + ' bill' + (r.rows.length === 1 ? '' : 's'), 'hero')}</div>`
       + listCard(`${ic('bill')}Bills`, r.rows.map(x => `<a class="row" href="#/billview/${x.id}"><span class="grow"><div class="t">${esc(x.customer || 'Walk-in')}</div>
-          <div class="d">${esc(x.no)} · ${dmy(x.date)}${x.status !== 'paid' && x.total - x.paid > 0.5 ? ' · <span class="due">due ' + inr(x.total - x.paid) + '</span>' : ''}</div></span><b class="num">${inr(x.total)}</b></a>`));
+          <div class="d">${esc(x.no)} · ${dago(x.date)}${x.status !== 'paid' && x.total - x.paid > 0.5 ? ' · <span class="due">due ' + inr(x.total - x.paid) + '</span>' : ''}</div></span><b class="num">${inr(x.total)}</b></a>`));
   }
   main.innerHTML = h;
 };
@@ -1331,8 +1338,8 @@ routes.reminders = async (arg) => {
   const sorts = [['', 'Earliest first'], ['new', 'Newest added'], ['amount', 'Highest amount'], ['az', 'A – Z']];
   const G = [['', 'All', rows], ['late', 'Overdue', rows.filter(r => r.days < 0)], ['today', 'Today', rows.filter(r => r.days === 0)], ['soon', 'Coming up', rows.filter(r => r.days > 0)]];
   const items = r => `<div class="rrow ${r.days < 0 ? 'late' : ''}"><button type="button" class="rr-m" data-t="${r.id}"><span class="mi sm ${r.days < 0 ? 'red' : r.kind === 'task' ? 'violet' : 'orange'}">${ic(KIND_ICON[r.kind] || 'bell')}</span><span class="grow"><b>${esc(r.text)}</b>
-      <small class="${r.days < 0 ? 'due' : ''}">${dmy(r.date)}${r.time ? ' ' + esc(r.time) : ''} · ${esc(r.when)}${r.repeat !== 'none' ? ' · every ' + r.repeat : ''}${r.note ? ' · ' + esc(r.note) : ''}</small></span></button>
-      ${add || taskPays(r) || telHref(r.phone) ? `<div class="rr-a">${taskPays(r) ? `<button type="button" class="ok" data-pay="${r.id}">${ic('rupee', 'sm')}${payWord(taskSide(r))}</button>` : ''}${add && !taskAsks(r) ? `<button type="button" class="ok" data-done="${r.id}">${ic(r.loan ? 'bank' : 'check', 'sm')}Done</button>` : ''}${telHref(r.phone) ? `<a href="${telHref(r.phone)}">${ic('phone', 'sm')}Call</a>` : ''}${add && !r.loan ? `<button type="button" data-move="${r.id}" aria-label="Change date">${ic('cal', 'sm')}${telHref(r.phone) ? 'Date' : 'Change date'}</button>` : ''}</div>` : ''}</div>`;
+      <small class="${r.days < 0 ? 'due' : ''}">${dmy(r.date)}${r.time ? ' ' + esc(r.time) : ''} · <span>${lateT(r)}</span>${r.repeat !== 'none' ? ' · every ' + r.repeat : ''}${r.note ? ' · ' + esc(r.note) : ''}</small></span></button>
+      ${taskBar(r)}</div>`;
   let f = '', q = '', show = 30;
   let h = '';
   if (t && t.error) h += `<div class="err">${esc(t.error)}</div>`;
@@ -1341,7 +1348,7 @@ routes.reminders = async (arg) => {
   if (b.collect) h += `<div class="card"><h2>${ic('users')}To collect · ${inr(b.collect.total)} <a class="more" href="${canCollect() ? '#/collect' : '#/customers/due'}">All ${b.collect.count}</a></h2>
     ${b.collect.top.length ? `<div class="list flat">${b.collect.top.map(c => `<a class="row" href="#/customer/${c.id}"><span class="grow"><div class="t">${esc(c.name)}</div></span><span class="due b">${inr(c.amount)}</span></a>${dueBtns(c, 'c')}`).join('')}</div>` : '<div class="small muted">No pending dues 🎉</div>'}</div>`;
   if (b.pay) h += `<div class="card"><h2>${ic('truck')}To pay · ${inr(b.pay.total)}</h2><div class="small muted" style="margin:-4px 0 6px">Suppliers with purchases older than ${b.pay.days} days not yet paid</div>
-    ${b.pay.top.length ? `<div class="list flat">${b.pay.top.map(x => `<a class="row" href="#/supplier/${x.id}"><span class="grow"><div class="t">${esc(x.name)}</div>${x.oldest ? `<div class="d">since ${dmy(x.oldest)}</div>` : ''}${x.balance - x.amount > 0.5 ? `<div class="d">Total due ${inr2(x.balance)}</div>` : ''}</span><span class="due b">${inr(x.amount)}</span></a>${dueBtns(x, 's')}`).join('')}</div>` : '<div class="small muted">Nothing overdue 🎉</div>'}</div>`;
+    ${b.pay.top.length ? `<div class="list flat">${b.pay.top.map(x => `<a class="row" href="#/supplier/${x.id}"><span class="grow"><div class="t">${esc(x.name)}</div>${x.oldest ? `<div class="d"><span>since</span> ${dago(x.oldest)}</div>` : ''}${x.balance - x.amount > 0.5 ? `<div class="d">Total due ${inr2(x.balance)}</div>` : ''}</span><span class="due b">${inr(x.amount)}</span></a>${dueBtns(x, 's')}`).join('')}</div>` : '<div class="small muted">Nothing overdue 🎉</div>'}</div>`;
   if (b.service) h += `<div class="card"><div class="row" style="padding:0">${ic('gear')}<span class="grow"><div class="t">${b.service} service reminder${b.service === 1 ? '' : 's'} due</div><div class="d">Send them from the website</div></span></div></div>`;
   main.innerHTML = h || '<div class="card empty">Nothing here for your login.</div>';
   dueWire(main, again);
@@ -1354,9 +1361,7 @@ routes.reminders = async (arg) => {
     const by = id => rows.find(x => x.id === +id);
     if ($('#rmore')) $('#rmore').onclick = () => { show += 50; draw(); };
     el.querySelectorAll('[data-t]').forEach(x => x.onclick = () => taskSheet(by(x.dataset.t), again));
-    el.querySelectorAll('[data-move]').forEach(x => x.onclick = () => moveSheet(by(x.dataset.move), again));
-    el.querySelectorAll('[data-pay]').forEach(x => x.onclick = () => settleSheet(by(x.dataset.pay), again));
-    el.querySelectorAll('[data-done]').forEach(x => x.onclick = async () => { const r = by(x.dataset.done); if (r.loan) return taskDone(r, again); busy(x, true); await taskDone(r, again); busy(x, false); });
+    taskBarWire(el, id => by(id), again);
   };
   main.querySelectorAll('[data-f]').forEach(c => c.onclick = () => { f = c.dataset.f; show = 30; main.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('on', x === c)); draw(); });
   $('#q').oninput = debounce(e => { q = e.target.value.trim().toLowerCase(); draw(); }, 200);
@@ -1400,7 +1405,7 @@ routes.expenses = async (arg) => {
       if ($('#eadd2')) $('#eadd2').onclick = () => expenseForm(cats, load);
       el.querySelectorAll('[data-edel]').forEach(b => b.onclick = async () => {
         const x = r.rows.find(y => y.id === +b.dataset.edel);
-        if (!confirm(`Delete ${x.category} ${inr2(x.amount)} of ${dmy(x.date)}?`)) return;
+        if (!await ask(`Delete ${x.category} ${inr2(x.amount)} of ${dmy(x.date)}?`)) return;
         try { await post('expense_delete', { id: x.id }); toast('Expense deleted'); load(); } catch (e) { toast(e.message); }
       });
   };
@@ -1570,7 +1575,7 @@ routes.customers = async (arg) => {
     try {
       const r = await api('customers', { q, sort });
       res.innerHTML = r.rows.length ? `<div class="list">${r.rows.map(c => `<a class="row" href="#/customer/${c.id}"><span class="av">${esc(initials(c.name))}</span>
-        <span class="grow"><div class="t">${esc(c.name)}</div><div class="d">${[esc(c.phone || ''), c.last_bill ? 'last bill ' + dmy(c.last_bill) : ''].filter(Boolean).join(' · ')}</div></span>
+        <span class="grow"><div class="t">${esc(c.name)}</div><div class="d">${[esc(c.phone || ''), c.last_bill ? '<span>last bill</span> ' + dago(c.last_bill) : ''].filter(Boolean).join('<br>')}</div></span>
         <span class="right"><div class="b num ${c.balance > 0.5 ? 'due' : c.balance < -0.5 ? 'adv' : 'muted'}">${Math.abs(c.balance) > 0.5 ? inr(Math.abs(c.balance)) : '—'}</div>
         <div class="d">${c.balance > 0.5 ? 'due' : c.balance < -0.5 ? 'advance' : 'settled'}</div></span></a>`).join('')}</div>` : '<div class="card empty">No customers found</div>';
       if (q && can('customers.create') && mkNewWanted(r.rows, q)) { res.insertAdjacentHTML('beforeend', mkNewRow('customer', q)); $('[data-mknew]', res).onclick = () => customerForm(null, { name: q }); }
@@ -1745,7 +1750,7 @@ function photoTiles(el, list, max, on) {
     + (list.length < max ? `<label class="bph bph-add">${ic('camera')}<small>Camera</small><input type="file" accept="image/*" capture="environment" hidden></label>
       <label class="bph bph-add">${ic('image')}<small>Gallery</small><input type="file" accept="image/*" hidden></label>` : '');
   const run = async (fn, t, msg) => { try { await fn(t); } catch (e) { toast(e.message || msg); } };
-  el.querySelectorAll('[data-prm]').forEach(b => b.onclick = () => { if (confirm('Remove this photo?')) run(on.del, list[+b.dataset.prm]); });
+  el.querySelectorAll('[data-prm]').forEach(b => b.onclick = async () => { if (await ask('Remove this photo?')) run(on.del, list[+b.dataset.prm]); });
   el.querySelectorAll('[data-pv]').forEach(im => im.onclick = () => {
     const i = +im.dataset.pv, t = list[i];
     // over the open form (the sheet keeps what was typed): photo, Make main, Remove, Close
@@ -1753,12 +1758,12 @@ function photoTiles(el, list, max, on) {
     v.innerHTML = `<img src="${esc(t.big || t.src)}" alt="Photo"><div class="pv-btns">
       ${i > 0 ? `<button class="btn light" data-a="main">${ic('check')}Main photo</button>` : ''}
       <button class="btn light" data-a="del" style="color:var(--bad)">${ic('trash')}Remove</button><button class="btn" data-a="x">Close</button></div>`;
-    v.onclick = e => {
+    v.onclick = async e => {
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (!a && e.target.tagName === 'IMG') return;
       v.remove();
       if (a === 'main') run(on.main, t);
-      if (a === 'del' && confirm('Remove this photo?')) run(on.del, t);
+      if (a === 'del' && await ask('Remove this photo?')) run(on.del, t);
     };
     document.body.appendChild(v);
   });
@@ -1793,7 +1798,7 @@ routes.customer = async (id, tabArg) => {
   $('.top h1').innerHTML = esc(c.name) + `<span class="sub">${esc(c.phone || (c.type === 'dealer' ? W('dealer') : 'Retail'))}</span>`;
   const msg = c.balance > 0.5 ? `Dear ${c.name}, your pending balance with ${s.shop.name} is ${inr2(c.balance)}. Kindly pay at the earliest. Thank you.` : `Hello ${c.name}, greetings from ${s.shop.name}.`;
   let tab = tabArg === 'ledger' || !can('bills.view') ? 'ledger' : 'bills', period = 'fy';
-  main.innerHTML = `${partyHero(c, c.balance > 0.5 ? 'red' : 'green', c.balance < -0.5 ? 'Advance with us' : 'Balance due', c.balance, `${c.bills} bill${c.bills === 1 ? '' : 's'}${c.type === 'dealer' ? ' · ' + esc(W('dealer')) : ''}${r.bills[0] ? ' · last ' + dmy(r.bills[0].invoice_date) : ''}`)}
+  main.innerHTML = `${partyHero(c, c.balance > 0.5 ? 'red' : 'green', c.balance < -0.5 ? 'Advance with us' : 'Balance due', c.balance, `${c.bills} bill${c.bills === 1 ? '' : 's'}${c.type === 'dealer' ? ' · ' + esc(W('dealer')) : ''}${r.bills[0] ? '<br><span>last</span> ' + dago(r.bills[0].invoice_date) : ''}`)}
     <div class="card qk">${roundRow([
       c.phone && { ic: 'phone', t: 'Call', tone: 'green', href: 'tel:' + c.phone },
       c.wa && { ic: 'chat', t: 'WhatsApp', tone: 'teal', href: c.wa + encodeURIComponent(msg), blank: true },
@@ -1841,7 +1846,7 @@ routes.customer = async (id, tabArg) => {
   const pane = async () => {
     const el = $('#pane');
     if (tab === 'bills') {
-      el.innerHTML = r.bills.length ? `<div class="list">${r.bills.map(b => `<button class="row" data-bill="${b.id}"><span class="grow"><div class="t">${esc(b.invoice_no)}</div><div class="d">${dmy(b.invoice_date)}</div></span>
+      el.innerHTML = r.bills.length ? `<div class="list">${r.bills.map(b => `<button class="row" data-bill="${b.id}"><span class="grow"><div class="t">${esc(b.invoice_no)}</div><div class="d">${dago(b.invoice_date)}</div></span>
         <span class="right"><div class="b num">${inr2(b.total)}</div>${b.due > 0.5 ? `<span class="badge out">due ${inr2(b.due)}</span>` : '<span class="badge ok">paid</span>'}</span></button>`).join('')}</div>
         <p class="small muted tabhint">Tap a bill to see its details, PDF and sharing</p>` : '<div class="card empty">No bills yet</div>';
       el.querySelectorAll('[data-bill]').forEach(b => b.onclick = () => go('#/billview/' + b.dataset.bill));
@@ -1858,7 +1863,7 @@ routes.customer = async (id, tabArg) => {
           <div class="row sum"><span class="grow">Opening balance${from ? ' · ' + dmy(from) : ''}</span><span class="num">${inr2(L.opening)}</span></div>
           ${L.rows.map(x => { const slip = x.type === 'payment' && x.id, tag = x.invoice_id && x.type === 'bill' ? `button data-bill="${x.invoice_id}"` : slip ? `button data-slip="${x.id}"` : 'div';
             return `<${tag} class="row"><span class="grow"><div class="t" style="white-space:normal">${esc(x.text)}</div>
-            <div class="d">${dmy(x.date)}${x.photos ? ` · ${ic('image', 'sm')} ${x.photos}` : ''}${x.ref ? ' · ' + esc(x.ref) : ''}${slip ? ' · tap for the receipt' : ''}${x.asked ? ' · <span class="due">delete requested</span>' : ''}</div></span><span class="amt">${amt(x)}<div class="bal">bal ${inr2(x.balance)}</div></span>${ledgerActs(!L.edit_ok ? '' : slip ? 'pay:' + x.id : x.type === 'paid_at_bill' ? 'bill:' + x.invoice_id : '', slip && L.del_ok, x.id)}</${tag.split(' ')[0]}>`; }).join('')
+            <div class="d">${dago(x.date)}${x.photos ? ` · ${ic('image', 'sm')} ${x.photos}` : ''}${x.ref ? ' · ' + esc(x.ref) : ''}${slip ? ' · tap for the receipt' : ''}${x.asked ? ' · <span class="due">delete requested</span>' : ''}</div></span><span class="amt">${amt(x)}<div class="bal">bal ${inr2(x.balance)}</div></span>${ledgerActs(!L.edit_ok ? '' : slip ? 'pay:' + x.id : x.type === 'paid_at_bill' ? 'bill:' + x.invoice_id : '', slip && L.del_ok, x.id)}</${tag.split(' ')[0]}>`; }).join('')
             || '<div class="row muted">No entries in this period</div>'}
           <div class="row sum"><span class="grow">Bills ${inr2(L.debit)} · Received ${inr2(L.credit)}</span></div>
           <div class="row sum"><span class="grow">Closing balance</span><span class="num ${L.closing > 0.5 ? 'due' : ''}">${inr2(L.closing)}</span></div></div>
@@ -1886,7 +1891,7 @@ function paymentForm(c, bills, after, upiPay) {
     <label class="field"><span>Amount received</span><input name="amount" inputmode="decimal" required placeholder="₹" value="${upiPay && upiPay.amount ? upiPay.amount : c.balance > 0.5 ? c.balance : ''}"></label>
     <div class="field"><span>Paid by</span>${chipGroup('mode', [['Cash', 'Cash'], ['UPI', 'UPI'], ['Card', 'Card'], ['Bank', 'Bank'], ['Cheque', 'Cheque']], upiPay ? 'UPI' : 'Cash')}</div><div data-upi></div>
     ${open.length ? `<label class="field"><span>Against bill</span><select name="invoice_id"><option value="">On account (no single bill)</option>
-      ${open.map(b => `<option value="${b.id}">${esc(b.invoice_no)} · ${dmy(b.invoice_date)} · due ${inr2(b.due)}</option>`).join('')}</select></label>` : ''}
+      ${open.map(b => `<option value="${b.id}">${esc(b.invoice_no)} · ${dagoT(b.invoice_date)} · due ${inr2(b.due)}</option>`).join('')}</select></label>` : ''}
     <label class="field"><span>Date</span><input name="paid_on" type="date" value="${ymd(new Date())}" max="${ymd(new Date())}" data-nofocus="1"></label>
     <label class="field"><span>Note (optional)</span><input name="note"></label><div data-payph></div>
     <button class="btn" type="submit">Save payment</button></form>`);
@@ -2090,7 +2095,7 @@ routes.purchases = async () => {
     try {
       const r = await api('suppliers', { q, sort });
       res.innerHTML = r.rows.length ? `<div class="list">${r.rows.map(s => `<a class="row" href="#/supplier/${s.id}"><span class="av">${esc(initials(s.name))}</span>
-        <span class="grow"><div class="t">${esc(s.name)}</div><div class="d">${s.bills} bill${s.bills === 1 ? '' : 's'} · ${inr(s.purchased)}${s.last_bill ? ' · last ' + dmy(s.last_bill) : ''}</div></span>
+        <span class="grow"><div class="t">${esc(s.name)}</div><div class="d">${s.bills} bill${s.bills === 1 ? '' : 's'} · ${inr(s.purchased)}${s.last_bill ? '<br><span>last</span> ' + dago(s.last_bill) : ''}</div></span>
         <span class="right"><div class="b num ${s.balance > 0.5 ? 'due' : 'muted'}">${s.balance > 0.5 ? inr(s.balance) : '—'}</div><div class="d">${s.balance > 0.5 ? 'to pay' : 'settled'}</div></span></a>`).join('')}</div>`
         : '<div class="card empty">No suppliers found</div>';
       if (q && can('suppliers.create') && mkNewWanted(r.rows, q)) { res.insertAdjacentHTML('beforeend', mkNewRow('supplier', q)); $('[data-mknew]', res).onclick = () => supplierForm(x => { toast('Supplier added'); go('#/supplier/' + x.id); }, q); }
@@ -2172,7 +2177,7 @@ routes.ordersheet = async id => {
     $('#res').innerHTML = v.length ? `<div class="list">${v.map(x => `<div class="row os-row${picks.has(x.id) ? ' on' : ''}" data-id="${x.id}"><label class="os-pick"><input type="checkbox" ${picks.has(x.id) ? 'checked' : ''}>
       <span class="grow"><span class="os-name" translate="no">${esc(x.name)}</span><span class="d" translate="no">${esc([x.part, x.brand].filter(Boolean).join(' · '))}</span>
       <span class="d"><span class="${x.stock <= 0 ? 'due' : ''}">${qty(x.stock)} ${esc(x.unit || '')} in stock</span>${x.sold > 0 ? ` · ${qty(x.sold)} sold in 30 days` : ''}</span>
-      <span class="d">${[x.last ? 'Last sold ' + dmy(x.last) : '', x.on_order > 0 ? `<b>${qty(x.on_order)} on order</b>` : '', x.rate != null ? 'Rate ' + inr2(wGst(x.rate, x.gst)) + (x.gst ? ' with GST' : '') : ''].filter(Boolean).join(' · ')}</span></span></label>
+      <span class="d">${[x.last ? '<span>Last sold</span> ' + dago(x.last) : '', x.on_order > 0 ? `<b>${qty(x.on_order)} on order</b>` : '', x.rate != null ? 'Rate ' + inr2(wGst(x.rate, x.gst)) + (x.gst ? ' with GST' : '') : ''].filter(Boolean).join(' · ')}</span></span></label>
       <span class="os-qty"><button type="button" data-d="-1" aria-label="Less">${ic('minus')}</button><input inputmode="decimal" aria-label="Quantity" value="${qty(picks.get(x.id) ?? x.suggest)}"><button type="button" data-d="1" aria-label="More">${ic('plus')}</button></span></div>`).join('')}</div>`
       : '<div class="card empty">Nothing here</div>';
     bar();
@@ -2233,7 +2238,7 @@ routes.orders = async () => {
   const main = frame('purchases', { back: true, title: 'Orders', sub: 'Order sheets made' });
   let r; try { r = await api('orders'); } catch (e) { return showError(main, e, () => routes.orders()); }
   main.innerHTML = `<a class="linkrow" href="#/ordersheets">${ic('plus')}Prepare order sheets${ic('back', 'chev')}</a>` + (r.rows.length ? `<div class="list">${r.rows.map(o => `<a class="row" href="#/order/${o.id}"><span class="grow"><div class="t" translate="no">${esc(o.sup)}</div>
-    <div class="d">${esc(o.no)} · ${dmy(o.date)} · ${o.n} item${o.n === 1 ? '' : 's'}</div></span><span class="right">${o.total != null ? `<div class="b num">${inr2(o.total)}</div>` : ''}<span class="badge ${PO_STATE[o.status][0]}">${PO_STATE[o.status][1]}</span></span></a>`).join('')}</div>` : '<div class="card empty">No orders yet</div>');
+    <div class="d">${esc(o.no)} · ${dago(o.date)} · ${o.n} item${o.n === 1 ? '' : 's'}</div></span><span class="right">${o.total != null ? `<div class="b num">${inr2(o.total)}</div>` : ''}<span class="badge ${PO_STATE[o.status][0]}">${PO_STATE[o.status][1]}</span></span></a>`).join('')}</div>` : '<div class="card empty">No orders yet</div>');
 };
 routes.order = async id => {
   const main = frame('purchases', { back: true, title: 'Order', sub: '' });
@@ -2431,7 +2436,7 @@ async function productForm(onSaved, name = '', editId = 0, cloneId = 0) {
         el.innerHTML = r.rows.length ? `<div class="small muted">In stock with a number: ${r.rows.length} of ${qty(it.qty)}</div><div class="chips snpick">${r.rows.map((x, i) => `<span class="chip">${esc(x.sn)}${x.can ?? x.free ? ` <button type="button" class="snx" data-del="${i}" aria-label="Remove">✕</button>` : ''}</span>`).join('')}</div>` : '';
         el.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
           const x = r.rows[+b.dataset.del];
-          if (!confirm('Remove serial number ' + x.sn + '?')) return;
+          if (!await ask('Remove serial number ' + x.sn + '?')) return;
           try { await post('item_serial_del', { item_id: editId, serial: x.sn }); r.rows = r.rows.filter(y => y !== x); draw(); toast('Removed ' + x.sn); } catch (e) { toast(e.message); }
         });
       };
@@ -2482,7 +2487,7 @@ routes.supplier = async (id, tabArg) => {
   $('.top h1').innerHTML = esc(s.name) + `<span class="sub">${esc(s.phone || s.gstin || '')}</span>`;
   const remind = () => taskForm(null, { kind: 'payment', party_key: 's:' + s.id, title: 'Pay supplier', amount: s.balance > 0.5 ? s.balance : null, date: dayPlus(1), time: '10:00', remind_before: 0, back: '#/supplier/' + s.id });
   const ph = String(s.phone || '').replace(/\D/g, ''), wa = ph.length >= 10 ? 'https://wa.me/' + (ph.length === 10 ? '91' + ph : ph) : '';
-  main.innerHTML = `${partyHero(s, s.balance > 0.5 ? 'orange' : 'green', s.balance < -0.5 ? 'Supplier owes us' : 'We owe', s.balance, `${s.bills} bill${s.bills === 1 ? '' : 's'} · bought ${short(s.purchased)} in all`)}
+  main.innerHTML = `${partyHero(s, s.balance > 0.5 ? 'orange' : 'green', s.balance < -0.5 ? 'Supplier owes us' : 'We owe', s.balance, `${s.bills} bill${s.bills === 1 ? '' : 's'} · bought ${short(s.purchased)} in all${s.last_bill ? '<br><span>last</span> ' + dago(s.last_bill) : ''}`)}
     <div class="card qk">${roundRow([
       s.phone && { ic: 'phone', t: 'Call', tone: 'green', href: 'tel:' + s.phone },
       wa && { ic: 'chat', t: 'WhatsApp', tone: 'teal', href: wa, blank: true },
@@ -2518,7 +2523,7 @@ routes.supplier = async (id, tabArg) => {
   const pane = () => {
     const el = $('#pane');
     if (tab === 'bills') {
-      el.innerHTML = r.purchases.length ? `<div class="list">${r.purchases.map(p => `<a class="row" href="#/purchase/${p.id}"><span class="grow"><div class="t">${esc(p.bill_no || 'No bill no.')}</div><div class="d">${dmy(p.date)} · ${p.lines} item${p.lines === 1 ? '' : 's'}</div></span>
+      el.innerHTML = r.purchases.length ? `<div class="list">${r.purchases.map(p => `<a class="row" href="#/purchase/${p.id}"><span class="grow"><div class="t">${esc(p.bill_no || 'No bill no.')}</div><div class="d">${dago(p.date)} · ${p.lines} item${p.lines === 1 ? '' : 's'}</div></span>
         <span class="b num">${inr2(p.total)}</span></a>`).join('')}</div>` : '<div class="card empty">No purchases yet</div>';
       return;
     }
@@ -2535,7 +2540,7 @@ routes.supplier = async (id, tabArg) => {
         lg.innerHTML = `<div class="list ledger">
           <div class="row sum"><span class="grow">Opening balance${from ? ' · ' + dmy(from) : ''}</span><span class="num">${inr2(L.opening)}</span></div>
           ${L.rows.map((x, i) => `<${tap(x) ? `button data-i="${i}"` : 'div'} class="row"><span class="grow"><div class="t" style="white-space:normal">${esc(x.text)}</div>
-            <div class="d">${dmy(x.date)}${x.photos ? ` · ${ic('image', 'sm')} ${x.photos}` : ''}${x.ref ? ' · ' + esc(x.ref) : ''}${x.type === 'payment' && tap(x) ? ' · tap for the receipt' : ''}${x.asked ? ' · <span class="due">delete requested</span>' : ''}</div></span><span class="amt">${amt(x)}<div class="bal">bal ${inr2(x.balance)}</div></span>${ledgerActs(x.type === 'payment' && L.edit_ok ? 'pay:' + x.id : '', x.type === 'payment' && L.del_ok, x.id)}</${tap(x) ? 'button' : 'div'}>`).join('')
+            <div class="d">${dago(x.date)}${x.photos ? ` · ${ic('image', 'sm')} ${x.photos}` : ''}${x.ref ? ' · ' + esc(x.ref) : ''}${x.type === 'payment' && tap(x) ? ' · tap for the receipt' : ''}${x.asked ? ' · <span class="due">delete requested</span>' : ''}</div></span><span class="amt">${amt(x)}<div class="bal">bal ${inr2(x.balance)}</div></span>${ledgerActs(x.type === 'payment' && L.edit_ok ? 'pay:' + x.id : '', x.type === 'payment' && L.del_ok, x.id)}</${tap(x) ? 'button' : 'div'}>`).join('')
             || '<div class="row muted">No entries in this period</div>'}
           <div class="row sum"><span class="grow">Purchases ${inr2(L.credit)} · Paid / returned ${inr2(L.debit)}</span></div>
           <div class="row sum"><span class="grow">${L.closing < -0.5 ? 'Supplier owes us' : 'We owe · closing'}</span><span class="num ${L.closing > 0.5 ? 'due' : ''}">${inr2(Math.abs(L.closing))}</span></div></div>
@@ -2564,7 +2569,7 @@ function supplierPayForm(s, open, after) {
     <label class="field"><span id="amtl">Amount paid</span><input name="amount" inputmode="decimal" required placeholder="₹" value="${owe > 0.5 ? owe : ''}"></label>
     <div class="field"><span>Paid by</span>${chipGroup('mode', [['Cash', 'Cash'], ['UPI', 'UPI'], ['Bank', 'Bank'], ['Cheque', 'Cheque'], ['Card', 'Card']], 'Cash')}</div>
     ${open.length ? `<label class="field" id="agst"><span>Against bill</span><select name="purchase_id"><option value="">On account (no single bill)</option>
-      ${open.map(b => `<option value="${b.id}" data-due="${b.due}">${esc(b.bill_no || 'No bill no.')} · ${dmy(b.date)} · due ${inr2(b.due)}</option>`).join('')}</select></label>` : ''}
+      ${open.map(b => `<option value="${b.id}" data-due="${b.due}">${esc(b.bill_no || 'No bill no.')} · ${dagoT(b.date)} · due ${inr2(b.due)}</option>`).join('')}</select></label>` : ''}
     <label class="field"><span>Date</span><input name="paid_on" type="date" value="${ymd(new Date())}" max="${ymd(new Date())}" data-nofocus="1"></label>
     <label class="field"><span>Note (optional)</span><input name="note" placeholder="Cheque no., UPI ref. …"></label><div data-payph></div>
     <button class="btn" type="submit">Save payment</button></form>`);
@@ -2788,7 +2793,7 @@ function payEditForm(kind, sl) {
     <label class="field"><span>Amount</span><input name="amount" inputmode="decimal" required value="${sl.amount}"></label>
     <div class="field"><span>Paid by</span>${chipGroup('mode', modes, sl.mode || 'Cash')}</div>
     ${e.bills.length ? `<label class="field"><span>Against bill</span><select name="${cust ? 'invoice_id' : 'purchase_id'}"><option value="">On account (no single bill)</option>
-      ${e.bills.map(b => `<option value="${b.id}" ${b.id === cur ? 'selected' : ''}>${esc(b.no)} · ${dmy(b.date)} · due ${inr2(b.due)}</option>`).join('')}</select></label>` : ''}
+      ${e.bills.map(b => `<option value="${b.id}" ${b.id === cur ? 'selected' : ''}>${esc(b.no)} · ${dagoT(b.date)} · due ${inr2(b.due)}</option>`).join('')}</select></label>` : ''}
     <label class="field"><span>Date</span><input name="paid_on" type="date" value="${esc(sl.date)}" max="${ymd(new Date())}" data-nofocus="1"></label>
     <label class="field"><span>Note (optional)</span><input name="note" maxlength="255" value="${esc(cust ? sl.note : (sl.note_raw ?? sl.note) || '')}"></label>
     <button class="btn" type="submit">Save changes</button></form>`);
@@ -2868,7 +2873,7 @@ routes.purchase = async (id) => {
   try { r = await api('purchase', { id }); } catch (e) { return showError(main, e, () => routes.purchase(id)); }
   const p = r.purchase;
   if (p.can_edit && !p.locked) $('.top h1').insertAdjacentHTML('afterend', `<a class="icon-btn" href="#/buyedit/${p.id}" aria-label="Edit">${ic('edit')}</a>`);   // app 1.57: also without scrolling
-  $('.top h1').innerHTML = esc(p.bill_no || 'Purchase') + `<span class="sub">${esc(p.supplier)} · ${dmy(p.date)}</span>`;
+  $('.top h1').innerHTML = esc(p.bill_no || 'Purchase') + `<span class="sub">${esc(p.supplier)} · ${dago(p.date)}</span>`;
   main.innerHTML = `<div class="list">${r.lines.map(l => `<div class="row"><span class="grow"><div class="t" style="white-space:normal">${esc(l.name)}</div>
       <div class="d">${esc(l.part || '')}${l.part ? ' · ' : ''}${qty(l.qty)} ${esc(l.unit || '')}${l.free > 0 ? ' + ' + qty(l.free) + ' free' : ''}${l.rate !== null ? ' × ' + inr2(wGst(l.rate, l.gst)) + ' · with GST' : ' · GST'} ${+l.gst}%</div>${l.serials ? `<div class="d">S/N: ${esc(l.serials.split('\n').join(', '))}</div>` : ''}</span>
       ${l.amount !== null ? `<span class="b num">${inr2(wGst(l.amount, l.gst))}</span>` : ''}</div>`).join('') || '<div class="row muted">No lines</div>'}</div>
@@ -2954,7 +2959,7 @@ function purchaseBillCard(el, pid, b, changed) {
   el.querySelectorAll('[data-pb]').forEach(inp => inp.onchange = async () => {
     const f = inp.files[0]; inp.value = '';
     if (!f) return;
-    if (b.has && !confirm('Replace the bill kept with this purchase?')) return;
+    if (b.has && !await ask('Replace the bill kept with this purchase?')) return;
     const lbl = inp.closest('label');
     let file;
     try { file = await buyFile(f, b.max_mb); } catch (e) { return toast(e.message); }
@@ -2968,7 +2973,7 @@ function purchaseBillCard(el, pid, b, changed) {
   });
   const rm = $('#pbrm', el);
   if (rm) rm.onclick = async () => {
-    if (!confirm('Remove the bill from this purchase? The file is deleted.')) return;
+    if (!await ask('Remove the bill from this purchase? The file is deleted.')) return;
     busy(rm, true, 'Removing…');
     try { await post('purchase_bill_remove', { id: pid }); toast('Bill removed'); const nb = { ...b, has: false, pdf: false }; if (changed) changed(nb); purchaseBillCard(el, pid, nb, changed); }
     catch (e) { toast(e.message); busy(rm, false); }
@@ -3014,7 +3019,7 @@ function settingsHub() {
   const group = (title, rows) => rows.filter(Boolean).length ? `${title ? `<div class="mgroup">${title}</div>` : ''}<div class="mcard">${rows.filter(Boolean).join('')}</div>` : '';
   main.innerHTML = `<a class="mme" href="#/settings/profile"><span class="pf-av">${avatarHtml(s.user)}</span><span class="grow"><b>${esc(s.user.name)}</b>
       <small>${esc(s.user.username)} · ${esc(s.user.role || '')} · <span class="badge ed">${esc(edLabel(s.edition))}</span></small></span><span class="chev">›</span></a>
-    <div class="mcard look"><div class="mgroup" style="margin:0 0 8px">Appearance</div>${chipGroup('mode', [['auto', 'System'], ['light', 'Light'], ['dark', 'Dark']], look.mode)}</div>
+    ${alwaysDark() ? '' : `<div class="mcard look"><div class="mgroup" style="margin:0 0 8px">Appearance</div>${chipGroup('mode', [['auto', 'System'], ['light', 'Light'], ['dark', 'Dark']], look.mode)}</div>`}
     ${group('Website', [row('#', 'globe', 'green', 'Shop website', esc(s.base.replace(/^https?:\/\//, '').replace(/\/$/, '')), ' data-web=""'),
       row('#', 'lock', 'blue', 'Website admin login', 'Billing, reports and settings on the web', ' data-web="admin/login"')])}
     ${group('Me', [sec('profile', 'users', 'blue'), sec('lock', 'finger', 'violet'), sec('look', 'sliders', 'teal'), !isRoute() && sec('menu', 'menu', 'orange')])}
@@ -3033,7 +3038,7 @@ function settingsHub() {
   $('#mterms').onclick = e => { e.preventDefault(); window.open(REG_BASE + 'terms', '_system'); };
   main.querySelectorAll('[data-web]').forEach(a => a.onclick = e => { e.preventDefault(); window.open(s.base + a.dataset.web, '_system'); });   // the phone's browser
   $('#mout').onclick = async () => {
-    if (!confirm('Sign out of ' + s.shop.name + '?')) return;
+    if (!await ask('Sign out of ' + s.shop.name + '?')) return;
     busy($('#mout'), true, 'Signing out…');
     try { await post('logout', {}); } catch (e) { /* signed out here anyway */ }
     shops.splice(cur, 1); cur = 0; saveShops(); go('#/login');
@@ -3068,8 +3073,8 @@ routes.settings = async (sec) => {   // app 1.31: More = a short menu; each row 
       <div class="btns"><button class="btn light" data-web="">${ic('globe')}Shop website</button><button class="btn light" data-web="admin/login">${ic('lock')}Billing on the web</button></div></div>
     <div data-sec="company" class="card" id="co"><h2>Company details</h2><div class="spin"></div></div>
     <div data-sec="look" class="card"><h2>Look of the app</h2>
-      <div class="field"><span>Mode</span>${chipGroup('mode', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], look.mode)}</div>
-      <div class="field"><span>Colour</span><div class="swatches">${Object.entries(ACCENTS).map(([k, v]) => `<button class="sw ${look.accent === k ? 'on' : ''}" data-acc="${k}" style="background:${v}" aria-label="${k}" ${themed ? '' : 'disabled'}></button>`).join('')}</div></div>
+      ${alwaysDark() ? '<p class="small muted" style="margin:-4px 0 14px">The Premium edition is always dark.</p>' : `<div class="field"><span>Mode</span>${chipGroup('mode', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], look.mode)}</div>`}
+      <div class="field"><span>Colour</span><div class="swatches">${Object.entries(ACCENTS).filter(([k]) => accOk(k)).map(([k, v]) => `<button class="sw ${look.accent === k ? 'on' : ''}" data-acc="${k}" style="background:${v}" aria-label="${k}" ${themed ? '' : 'disabled'}></button>`).join('')}</div></div>
       ${bgCard(themed)}
       ${themed ? '' : `<div class="locked">${ic('lock')}Colours and backgrounds come with the Professional edition and above.</div>`}
     </div>
@@ -3105,9 +3110,9 @@ routes.settings = async (sec) => {   // app 1.31: More = a short menu; each row 
   main.querySelectorAll('[data-sec]').forEach(c => { if (c.dataset.sec !== sec) c.hidden = true; });
   if ($('#lkpin')) $('#lkpin').onclick = () => lockShow('setup');
   if ($('#lknow')) $('#lknow').onclick = () => lockShow('unlock');
-  if ($('#lkon')) $('#lkon').onchange = e => {   // app 1.32: only when the website allows this login to switch it off
+  if ($('#lkon')) $('#lkon').onchange = async e => {   // app 1.32: only when the website allows this login to switch it off
     if (e.target.checked) { store.set('lock', null); lockShow('setup'); setTimeout(() => routes.settings(setSec), 400); return; }
-    if (!confirm('Switch off the app lock? Anyone holding this phone can open Billora.')) { e.target.checked = true; return; }
+    if (!await ask('Switch off the app lock? Anyone holding this phone can open Billora.')) { e.target.checked = true; return; }
     store.set('lock', { off: true }); toast('App lock off'); routes.settings(setSec);
   };
   if ($('#lkbio')) $('#lkbio').onchange = e => { const L = lockGet(); if (L) { L.bio = e.target.checked; store.set('lock', L); toast(L.bio ? 'Fingerprint on' : 'Fingerprint off — PIN only'); } };
@@ -3141,7 +3146,7 @@ routes.settings = async (sec) => {   // app 1.31: More = a short menu; each row 
     try { const r = await post('my_photo', { photo }); S().user.photo = r.photo; saveShops(); toast('Photo saved'); routes.settings(sec); } catch (e) { toast(e.message); }
   });
   if ($('#mypdel')) $('#mypdel').onclick = async () => {
-    if (!confirm('Remove your photo?')) return;
+    if (!await ask('Remove your photo?')) return;
     try { await post('my_photo', { remove: 1 }); S().user.photo = null; saveShops(); toast('Photo removed'); routes.settings(sec); } catch (e) { toast(e.message); }
   };
   if ($('#pform')) $('#pform').onsubmit = async e => {   // app 1.32 (V058): my details
@@ -3160,7 +3165,7 @@ routes.settings = async (sec) => {   // app 1.31: More = a short menu; each row 
   main.querySelectorAll('[data-shop]').forEach(b => b.onclick = () => { cur = +b.dataset.shop; saveShops(); applyLook(); go(S().token ? '#/home' : '#/login'); });
   $('#addshop').onclick = e => { e.preventDefault(); cur = shops.length; saveShops(); go('#/login'); };
   $('#out').onclick = async () => {
-    if (!confirm('Sign out of ' + s.shop.name + '?')) return;
+    if (!await ask('Sign out of ' + s.shop.name + '?')) return;
     busy($('#out'), true, 'Signing out…');
     try { await post('logout', {}); } catch (e) { /* signed out here anyway */ }
     shops.splice(cur, 1); cur = 0; saveShops(); go('#/login');
@@ -3273,7 +3278,7 @@ async function companyFullPage(main) {
     catch (err) { toast(err.message); }
   });
   main.querySelectorAll('[data-picdel]').forEach(b => b.onclick = async () => {
-    if (!confirm('Remove this picture?')) return;
+    if (!await ask('Remove this picture?')) return;
     try { const x = await post('company_image_remove', { kind: b.dataset.picdel }); S().shop = x.shop; saveShops(); toast('Removed'); companyFullPage(main); } catch (err) { toast(err.message); }
   });
 }
@@ -3304,7 +3309,7 @@ async function catPage(main, list) {
     try { const x = await post('exp_cat_add', { name: e.target.name.value }); toast('Category added'); catPage(main, x.categories); } catch (err) { toast(err.message); }
   };
   main.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
-    if (!confirm('Remove this category?')) return;
+    if (!await ask('Remove this category?')) return;
     try { const x = await post('exp_cat_del', { id: +b.dataset.del }); toast('Removed'); catPage(main, x.categories); } catch (err) { toast(err.message); }
   });
 }
@@ -3343,13 +3348,13 @@ function userSheet(u, D, main) {
     e.preventDefault(); const btn = $('button[type=submit]', e.target), b = Object.fromEntries(new FormData(e.target).entries());
     if (u) b.id = u.id;
     busy(btn, true, 'Saving…');
-    try { const x = await post('user_save', b); await closeSheet(); done(x); if (!u) { const nu = x.users.find(z => z.username === b.username); if (nu && nu.role !== 'admin' && confirm('Limit ' + (nu.name || nu.username) + ' to their own customers, suppliers and products?')) userScopeSheet(nu, main); } }
+    try { const x = await post('user_save', b); await closeSheet(); done(x); if (!u) { const nu = x.users.find(z => z.username === b.username); if (nu && nu.role !== 'admin' && await ask('Limit ' + (nu.name || nu.username) + ' to their own customers, suppliers and products?')) userScopeSheet(nu, main); } }
     catch (err) { $('.err', card)?.remove(); $('form', card).insertAdjacentHTML('afterbegin', `<div class="err">${esc(err.message)}</div>`); busy(btn, false); }
   };
   if (!u) return;
-  if ($('#utog', card)) $('#utog', card).onclick = async () => { if (!confirm((u.active ? 'Switch off' : 'Switch on') + ' ' + u.name + '?')) return; try { const x = await post('user_toggle', { id: u.id }); await closeSheet(); done(x); } catch (err) { toast(err.message); } };
+  if ($('#utog', card)) $('#utog', card).onclick = async () => { if (!await ask((u.active ? 'Switch off' : 'Switch on') + ' ' + u.name + '?')) return; try { const x = await post('user_toggle', { id: u.id }); await closeSheet(); done(x); } catch (err) { toast(err.message); } };
   $('#upw', card).onclick = async () => {
-    const pw = prompt('New password for ' + u.name + ' (at least 4 characters):'); if (!pw) return;
+    const pw = await askText('New password for ' + u.name + ' (at least 4 characters):'); if (!pw) return;
     try { const x = await post('user_pw', { id: u.id, password: pw }); await closeSheet(); done(x); } catch (err) { toast(err.message); }
   };
   if ($('#uscope', card)) $('#uscope', card).onclick = async () => { await closeSheet(); userScopeSheet(u, main); };
@@ -3361,7 +3366,7 @@ function userSheet(u, D, main) {
       <div class="sheet-acts"><button class="btn" id="lksave">${ic('check')}Save</button><button class="btn light" id="lkreset">Reset PIN</button></div>
       ${u.lock.reset ? `<p class="small muted">Last reset ${esc(u.lock.reset)}</p>` : ''}`);
     $('#lksave', c2).onclick = async () => { try { const x = await post('user_lock', { id: u.id, required: $('#lkreq', c2).checked ? 1 : 0, bio: $('#lkbio2', c2).checked ? 1 : 0 }); await closeSheet(); done(x); } catch (err) { toast(err.message); } };
-    $('#lkreset', c2).onclick = async () => { if (!confirm('Reset the app PIN of ' + u.name + '? Their phones ask for the password and a new PIN.')) return; try { const x = await post('user_lock', { id: u.id, reset: 1 }); await closeSheet(); done(x); } catch (err) { toast(err.message); } };
+    $('#lkreset', c2).onclick = async () => { if (!await ask('Reset the app PIN of ' + u.name + '? Their phones ask for the password and a new PIN.')) return; try { const x = await post('user_lock', { id: u.id, reset: 1 }); await closeSheet(); done(x); } catch (err) { toast(err.message); } };
   };
   card.querySelectorAll('[data-pic]').forEach(inp => inp.onchange = async () => {
     const f = inp.files[0]; inp.value = ''; if (!f) return;
@@ -3369,7 +3374,7 @@ function userSheet(u, D, main) {
     if (!photo) return;
     try { const x = await post('user_photo', { id: u.id, photo }); await closeSheet(); done(x, 'Photo saved'); } catch (err) { toast(err.message); }
   });
-  if ($('#uphdel', card)) $('#uphdel', card).onclick = async () => { if (!confirm('Remove the photo?')) return; try { const x = await post('user_photo', { id: u.id, remove: 1 }); await closeSheet(); done(x); } catch (err) { toast(err.message); } };
+  if ($('#uphdel', card)) $('#uphdel', card).onclick = async () => { if (!await ask('Remove the photo?')) return; try { const x = await post('user_photo', { id: u.id, remove: 1 }); await closeSheet(); done(x); } catch (err) { toast(err.message); } };
 }
 /** The customers, suppliers and products a login sees (V047 + V060): only them, and what it adds itself. */
 async function userScopeSheet(u, main) {
@@ -3442,7 +3447,7 @@ async function langPage(main) {
     try { await setLangs(on, undefined, pick.length ? [...new Set(pick)] : []); toast(pick.length ? 'Main languages: ' + [...new Set(pick)].map(name).join(', ') : 'No main languages'); langPage(main); } catch (err) { toast(err.message); }
   });
   main.querySelectorAll('[data-off]').forEach(b => b.onclick = async () => {
-    if (!confirm('Remove ' + name(b.dataset.off) + ' from the shop\'s languages?')) return;
+    if (!await ask('Remove ' + name(b.dataset.off) + ' from the shop\'s languages?')) return;
     try { await setLangs(on.filter(c => c !== b.dataset.off)); applyUiLang(); langPage(main); } catch (err) { toast(err.message); }
   });
   main.querySelectorAll('[data-build]').forEach(b => b.onclick = () => build(b.dataset.build));
@@ -3561,7 +3566,7 @@ function draftsCard(kinds) {
       <button class="icon-btn" data-drop="${d.id}" aria-label="Delete draft">${ic('trash')}</button></div>`).join('')}</div></div>` : '';
 }
 function draftsWire(main, again) {
-  main.querySelectorAll('[data-drop]').forEach(b => b.onclick = () => { if (!confirm('Delete this unfinished entry?')) return; draftDel(b.dataset.drop); toast('Draft deleted'); again(); });
+  main.querySelectorAll('[data-drop]').forEach(b => b.onclick = async () => { if (!await ask('Delete this unfinished entry?')) return; draftDel(b.dataset.drop); toast('Draft deleted'); again(); });
   main.querySelectorAll('[data-dpay]').forEach(a => a.addEventListener('click', () => { openPay = a.dataset.dpay; }));
 }
 /** A payment form (sheet) that keeps itself as a draft from the first change until it is saved: one per customer / supplier. */
@@ -3930,9 +3935,9 @@ routes.bill = async (kind, opt) => {
     }
     if (B.mode === 'Credit' && !B.cust) { toast('Choose the customer for a credit bill'); return pickCustomer(); }
     const noSn = B.lines.filter(l => l.serial && snList(l).length < Math.ceil(l.qty));
-    if (noSn.length && !confirm('Serial number missing for ' + noSn.map(l => l.name).join(', ') + '.\n\nSave the bill without it? (Tap Cancel, then the product, to add it.)')) return;
+    if (noSn.length && !await ask('Serial number missing for ' + noSn.map(l => l.name).join(', ') + '.\n\nSave the bill without it? (Tap Cancel, then the product, to add it.)')) return;
     const left = B.pending.map(p => p.name + ' × ' + qty(p.qty)).join(', ');
-    if (left && !confirm(B.pending.length + ' line(s) from the photo are not on the bill: ' + left + '.\n\nSave now? They are written in the bill\'s note so you can add them later.')) return;
+    if (left && !await ask(B.pending.length + ' line(s) from the photo are not on the bill: ' + left + '.\n\nSave now? They are written in the bill\'s note so you can add them later.')) return;
     const notes = left ? (B.notes ? B.notes + ' · ' : '') + 'To add: ' + left : B.notes;
     let paidFor = 'bill';
     const now = B.mode === 'Credit' ? 0 : (B.paid === '' ? t.total : Math.max(0, parseFloat(String(B.paid).replace(/,/g, '')) || 0)), old = !E && B.cust && B.cust.id !== start.direct_id ? +B.cust.balance || 0 : 0;
@@ -4677,8 +4682,8 @@ routes.buy = async (supArg, editId) => {
       P.lines.push(...R.lines.filter(l => l.saved).map(l => ({ item_id: l.item_id, name: l.name, qty: l.qty || 1, free: 0, rate: l.rate || 0, gst: l.gst, warn: l.warn, bill_name: l.bill_name, serials: l.serials || '', serial: l.serial })));
       R.duplicate = d.id; P.obFor = null; draw();
     };
-    const add = $('#dupadd'); if (add) add.onclick = () => {   // the saved bill opens in Edit with these lines added; saving there updates it
-      if (P.todo.length && !confirm(P.todo.length + ' line(s) are not matched to a product and will be left out. Go on?')) return;
+    const add = $('#dupadd'); if (add) add.onclick = async () => {   // the saved bill opens in Edit with these lines added; saving there updates it
+      if (P.todo.length && !await ask(P.todo.length + ' line(s) are not matched to a product and will be left out. Go on?')) return;
       addToBill = { id: P.dup.id, lines: P.lines.map(l => ({ ...l })) };
       leaveGuard = null; go('#/buyedit/' + P.dup.id);
     };
@@ -4726,7 +4731,7 @@ routes.buy = async (supArg, editId) => {
       try {
         const r = await api('suppliers', { q, sort: q ? 'name' : 'bought' });
         el.innerHTML = r.rows.length ? `<div class="list" style="box-shadow:none;margin:8px 0 0">${r.rows.slice(0, 60).map((x, i) => `<button class="row" data-i="${i}" style="padding-left:2px;padding-right:2px"><span class="av">${esc(initials(x.name))}</span>
-          <span class="grow"><div class="t">${esc(x.name)}</div><div class="d">${esc(x.phone || '')}${x.last_bill ? ' · last ' + dmy(x.last_bill) : ''}</div></span>
+          <span class="grow"><div class="t">${esc(x.name)}</div><div class="d">${esc(x.phone || '')}${x.last_bill ? (x.phone ? '<br>' : '') + '<span>last</span> ' + dago(x.last_bill) : ''}</div></span>
           ${x.balance > 0.5 ? `<span class="small due num">owe ${inr(x.balance)}</span>` : ''}</button>`).join('')}</div>` : '<div class="empty">No supplier found</div>';
         if (q && $('#newsup', card) && mkNewWanted(r.rows, q)) { el.insertAdjacentHTML('beforeend', mkNewRow('supplier', q)); $('[data-mknew]', el).onclick = () => $('#newsup', card).click(); }
         el.querySelectorAll('[data-i]').forEach(b => b.onclick = async () => { const x = r.rows[+b.dataset.i]; P.sup = { id: x.id, name: x.name }; await closeSheet(); draw(); });
@@ -4865,10 +4870,10 @@ routes.buy = async (supArg, editId) => {
     const zero = P.lines.find(l => !(l.rate > 0));
     const snCount = l => String(l.serials || '').split('\n').filter(Boolean).length;
     const noSn = editId ? [] : P.lines.filter(l => l.serial && snCount(l) < Math.ceil(l.qty));
-    if (!zero && noSn.length && !confirm('Serial numbers missing for ' + noSn.map(l => l.name + ' (' + snCount(l) + ' of ' + qty(l.qty) + ')').join(', ') + '.\n\nSave the purchase without them? (Tap Cancel, then the product, to add them.)')) return;
+    if (!zero && noSn.length && !await ask('Serial numbers missing for ' + noSn.map(l => l.name + ' (' + snCount(l) + ' of ' + qty(l.qty) + ')').join(', ') + '.\n\nSave the purchase without them? (Tap Cancel, then the product, to add them.)')) return;
     if (zero) { toast('Enter the rate of ' + zero.name); return editLine(P.lines.indexOf(zero)); }
     const overSn = editId ? P.lines.find(l => snCount(l) > Math.ceil(l.qty + (+l.free || 0))) : null;   // fewer units now: which number goes?
-    if (overSn && !confirm(overSn.name + ': more serial numbers than units. Save anyway? (Tap Cancel, then the product, to remove one.)')) return;
+    if (overSn && !await ask(overSn.name + ': more serial numbers than units. Save anyway? (Tap Cancel, then the product, to remove one.)')) return;
     if (payPh.length && !(parseFloat(String(P.paid).replace(/,/g, '')) > 0)) { toast('Type the amount paid, or remove the payment photo'); return $('#paid').focus(); }
     const btn = $('#save'); busy(btn, true, 'Saving…');
     if (editId) {
@@ -4882,7 +4887,7 @@ routes.buy = async (supArg, editId) => {
       return;
     }
     try {
-      if (P.todo && P.todo.length && !confirm(P.todo.length + ' line(s) from the bill are not matched to a product and will be left out. Save anyway?')) { busy(btn, false); return; }
+      if (P.todo && P.todo.length && !await ask(P.todo.length + ' line(s) from the bill are not matched to a product and will be left out. Save anyway?')) { busy(btn, false); return; }
       unsure = true; keep();   // until the shop answers
       const r = await post('purchase_save', { ...(payPh.length ? { photos: payPh } : {}), supplier_id: P.sup.id, bill_no: P.billNo, bill_date: P.date, mode: P.mode, paid: P.paid, draft_id: P.draft || 0,
         lines: saveLines(l => ({ serials: l.serials || '', ...(l.serial === undefined ? {} : { has_serial: l.serial ? 1 : 0 }) })) });
@@ -4918,7 +4923,7 @@ routes.billview = async (id) => {
   let r;
   try { r = await api('bill', { id }); } catch (e) { return showError(main, e, () => routes.billview(id)); }
   const b = r.bill, gst = b.type === 'gst';
-  $('.top h1').innerHTML = esc(b.no) + `<span class="sub">${dmy(b.date)} · ${gst ? 'GST bill' : 'Cash bill'}</span>`;
+  $('.top h1').innerHTML = esc(b.no) + `<span class="sub">${dago(b.date)} · ${gst ? 'GST bill' : 'Cash bill'}</span>`;
   const st = { paid: ['ok', 'Paid'], partial: ['low', 'Part paid'], unpaid: ['out', 'Unpaid'] }[b.status] || ['', b.status];
   const owed = b.due > 0.5 && !!r.can_collect, cust = b.customer_id && can('customers.view');
   main.innerHTML = `<div class="phero ${{ paid: 'green', partial: 'orange', unpaid: 'red' }[b.status] || 'blue'}"><div class="ph-top"><span class="ph-av">${esc(initials(b.customer))}</span><div class="grow"><b>${cust ? `<a href="#/customer/${b.customer_id}">${esc(b.customer)}</a>` : esc(b.customer)}</b><small>${esc([b.phone, b.note].filter(Boolean).join(' · '))}</small></div><span class="ph-badge">${st[1]}</span></div>
@@ -4939,7 +4944,7 @@ routes.billview = async (id) => {
       <div class="kv"><span>This bill due</span><span class="${b.due > 0.5 ? 'due' : ''}">${inr2(b.due)}</span></div>
       ${b.balance !== null && b.balance !== undefined && Math.abs(b.balance - b.due) > 0.5 ? `<div class="kv"><span>${b.balance - b.due < 0 ? 'Previous advance' : 'Previous balance'}</span><span class="${b.balance - b.due > 0.5 ? 'due' : ''}">${inr2(Math.abs(b.balance - b.due))}</span></div>` : ''}
       ${b.balance !== null ? `<div class="kv b"><span>${b.balance < -0.5 ? 'Advance with us' : 'Balance amount (all bills)'}</span><span class="${b.balance > 0.5 ? 'due' : ''}">${inr2(Math.abs(b.balance))}</span></div>` : ''}
-      ${r.payments.length ? `<h2 style="margin-top:12px">Payments after the bill</h2>${r.payments.map(p => `<div class="kv"><span>${dmy(p.date)} · ${esc(p.mode)}${p.note ? ' · ' + esc(p.note) : ''}</span><span>${inr2(p.amount)}</span></div>`).join('')}` : ''}
+      ${r.payments.length ? `<h2 style="margin-top:12px">Payments after the bill</h2>${r.payments.map(p => `<div class="kv"><span>${dago(p.date)} · ${esc(p.mode)}${p.note ? ' · ' + esc(p.note) : ''}</span><span>${inr2(p.amount)}</span></div>`).join('')}` : ''}
       ${b.notes ? `<p class="small muted" style="margin:8px 0 0">${esc(b.notes)}</p>` : ''}</div>
     <div id="bphotos"></div>`;
   $('#bshare', main).onclick = e => billShare(b.id, e.currentTarget, b.receipt);
@@ -5001,7 +5006,7 @@ function payPhotosCard(el, kind, payId, list, rights) {
     } catch (e) { toast(e.message); }
   });
   el.querySelectorAll('[data-ppd]').forEach(b => b.onclick = async () => {
-    if (!confirm('Remove this photo?')) return;
+    if (!await ask('Remove this photo?')) return;
     try { again(await post('payment_photo_del', { kind, id: payId, photo_id: b.dataset.ppd })); toast('Photo removed'); } catch (e) { toast(e.message); }
   });
   el.querySelectorAll('[data-ppn]').forEach(inp => inp.onchange = async () => {
@@ -5027,7 +5032,7 @@ function billPhotosCard(el, billId, list, rights) {
     catch (e) { toast(e.message); }
   });
   el.querySelectorAll('[data-phd]').forEach(b => b.onclick = async () => {
-    if (!confirm('Remove this file from the bill?')) return;
+    if (!await ask('Remove this file from the bill?')) return;
     try { const r = await post('bill_photo_del', { id: billId, photo_id: b.dataset.phd }); toast('Removed'); billPhotosCard(el, billId, r.photos, rights); }
     catch (e) { toast(e.message); }
   });
@@ -5306,7 +5311,7 @@ routes.cash = async (dayArg) => {
         <button class="btn light" id="lend">${ic(l.payments.length ? 'check' : 'trash')}${l.payments.length ? 'Nothing more to pay · close it' : 'Entered by mistake · delete'}</button></div>` : ''}`);
     if ($('#lpay', card)) $('#lpay', card).onclick = async () => { await closeSheet(); payEmi(l); };
     if ($('#lend', card)) $('#lend', card).onclick = async () => {
-      if (!confirm(l.payments.length ? `Close this loan? ${l.left > 0 ? inr2(l.left) + ' is still shown as not paid. ' : ''}Its payments stay in the books and the reminders stop.` : 'Delete this loan? Its money entry and reminder are removed too.')) return;
+      if (!await ask(l.payments.length ? `Close this loan? ${l.left > 0 ? inr2(l.left) + ' is still shown as not paid. ' : ''}Its payments stay in the books and the reminders stop.` : 'Delete this loan? Its money entry and reminder are removed too.')) return;
       try { await post('loan_close', { id: l.id, remove: l.payments.length ? 0 : 1 }); await closeSheet(); toast(l.payments.length ? 'Loan closed' : 'Loan deleted'); load(); } catch (e) { toast(e.message); }
     };
   }
@@ -5367,7 +5372,7 @@ function rcPos(timeout = 20000) {
 /** Due badge: red "Due ₹x · 23 d" (darker when overdue) + amber "₹y awaiting". */
 function rcDueHtml(d) {
   if (!d) return '';
-  let h = d.due > 0.5 ? `<span class="rt-due ${d.overdue ? 'od' : ''}">Due ${inr(d.due)}${d.days != null ? ' · ' + d.days + ' d' : ''}</span>` : '<span class="rt-paid">No due</span>';
+  let h = d.due > 0.5 ? `<span class="rt-due ${d.overdue ? 'od' : ''}">Due ${inr(d.due)}</span>${d.days != null ? ` <small class="rt-since"><span>since</span> ${dago(dayPlus(-d.days))}</small>` : ''}` : '<span class="rt-paid">No due</span>';
   if (d.awaiting > 0.5) h += ` <span class="rt-aw">${inr(d.awaiting)} awaiting verify</span>`;
   return h;
 }
@@ -6098,7 +6103,7 @@ routes.rcMoney = async (kind, span) => {
   main.innerHTML = `<div class="card rt-colh"><small>${kind === 'cash' ? 'Cash' : 'Online'} collected</small><b>${inr(tot)}</b></div>
     <div class="list">${r.rows.map(c => `<a class="row" href="#/customer/${c.customer_id}"><span class="grow"><div class="t">${esc(c.name)}</div>
       <div class="d">Due before ${inr(c.due_before)} · left ${inr(c.remaining)}${c.also > 0 ? ` · also paid ${inr(c.also)} ${kind === 'cash' ? 'online' : 'by cash'}` : ''}</div>
-      <div class="d">${esc(c.modes)}${c.days !== null ? ` · <span class="rt-od${c.overdue ? ' due' : ''}">${c.days} days</span>` : ''}</div></span>
+      <div class="d">${esc(c.modes)}${c.days !== null ? ` · <span class="rt-od${c.overdue ? ' due' : ''}"><span>since</span> ${dago(dayPlus(-c.days))}</span>` : ''}</div></span>
       <span class="right"><div class="b num">${inr2(c.collected)}</div>${rcStatusHtml(c.awaiting ? 'awaiting' : 'verified')}</span></a>`).join('') || '<div class="card empty">Nothing collected this way in this period.</div>'}</div>`;
 };
 
@@ -6200,7 +6205,7 @@ routes.returns = async (kind) => {
     const r = await api('returns', { kind: sale ? 'sale' : 'purchase' });
     main.innerHTML = `<p class="small muted" style="margin:6px 2px 10px">To return goods, open the ${sale ? 'bill' : 'purchase'} and tap <b>Return</b>.</p>
       <div class="list">${r.rows.map(x => `<a class="row" href="${x.ref ? (sale ? '#/billview/' : '#/purchase/') + x.ref : '#/returns/' + (sale ? 'sale' : 'purchase')}">
-        <span class="av">${ic('undo')}</span><span class="grow"><div class="t">${esc(x.no)} · ${esc(x.party)}</div><div class="d">${dmy(x.date)}${x.reason ? ' · ' + esc(x.reason) : ''}${sale ? ' · ' + (x.refund ? 'refunded ' + esc(x.refund) : 'off the dues') : ''}</div></span>
+        <span class="av">${ic('undo')}</span><span class="grow"><div class="t">${esc(x.no)} · ${esc(x.party)}</div><div class="d">${dago(x.date)}${x.reason ? ' · ' + esc(x.reason) : ''}${sale ? ' · ' + (x.refund ? 'refunded ' + esc(x.refund) : 'off the dues') : ''}</div></span>
         <span class="right"><div class="b num">${inr2(x.total)}</div></span></a>`).join('') || '<div class="row muted">No returns yet</div>'}</div>`;
   } catch (e) { showError(main, e, () => routes.returns(kind)); }
 };
@@ -6621,12 +6626,12 @@ function maybeAskReview() {
   $('#rnow', card).onclick = async () => { await closeSheet(); reviewSheet(); };
 }
 
-// ---- Home: the ☰ menu (Filter by · Mic · Refresh · Calculator · Settings)
+// ---- Home: the ☰ menu (Search · Filter by · Refresh · Calculator · Settings)
 function homeMenu(btn) {
   if ($('#hmenu-pop')) return $('#hmenu-pop').remove();
   const m = document.createElement('div');
   m.id = 'hmenu-pop'; m.className = 'popmenu';
-  const items = [['filter', 'sliders', 'Filter by'], voiceOk() ? ['mic', 'mic', 'Voice'] : null, ['refresh', 'refresh', 'Refresh'], ['calc', 'calc', 'Calculator'],
+  const items = [['find', 'search', 'Search'], ['filter', 'sliders', 'Filter by'], voiceOk() ? ['mic', 'mic', 'Voice'] : null, ['refresh', 'refresh', 'Refresh'], ['calc', 'calc', 'Calculator'],
     ['notes', 'bell', 'Notifications'], ['learn', 'help', 'How to use'], ['settings', 'gear', 'Settings']].filter(Boolean);
   m.innerHTML = items.map(([k, i, l]) => `<button data-m="${k}">${ic(i)}<span>${l}</span>${k === 'notes' && noteCount ? `<span class="nbadge inl">${noteCount}</span>` : ''}</button>`).join('');
   document.body.appendChild(m);
@@ -6636,7 +6641,8 @@ function homeMenu(btn) {
   m.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
     close();
     const k = b.dataset.m;
-    if (k === 'filter') filterSheet();
+    if (k === 'find') findOpen();
+    else if (k === 'filter') filterSheet();
     else if (k === 'mic') voiceMode();
     else if (k === 'refresh') routes.home();
     else if (k === 'calc') calcOpen();
@@ -6652,8 +6658,10 @@ function filterSheet() {
 
 /** Called by the Android back button. true = handled here; false = leave the app. */
 window.appBack = function () {
+  if (window.askCancel) { window.askCancel(); return true; }   // app 1.64: our own question box closes first
   if (document.getElementById('lockScr')) return false;   // app 1.29: locked — back leaves the app
   if (tour) { tourStop(); return true; }   // app 1.59: a lesson stops first
+  if ($('#find')) { findClose(); return true; }   // app 1.64
   if ($('#drawer')) { menuClose(); return true; }   // app 1.63
   if (window.photoCropCancel) { window.photoCropCancel(); return true; }
   if ($('.pview')) { $('.pview').remove(); return true; }   // app 1.54: a photo seen big closes before its sheet
@@ -6893,7 +6901,7 @@ function upiSheet(b, u) {
   payWaitPut({ k: 'b' + b.id, bill: b.id, cid: b.customer_id, name: b.customer, no: b.no, amount: u.amount });
   if ($('#upiapp', card)) $('#upiapp', card).onclick = () => { if (!window.BilloraNative.openUpi(u.uri)) toast('No UPI app on this phone'); };
   $('#upigot', card).onclick = async () => {
-    if (!confirm('Did ' + inr2(u.amount) + ' reach your account? Check the UPI app or the bank SMS first.')) return;
+    if (!await ask('Did ' + inr2(u.amount) + ' reach your account? Check the UPI app or the bank SMS first.')) return;
     const btn = $('#upigot', card); busy(btn, true, 'Saving…');
     try { const r = await post('bill_collect', { id: b.id, amount: u.amount, mode: 'UPI', ...(photos.length ? { photos } : {}) }); payWaitDel('b' + b.id); await closeSheet(); toast(r.warn || 'Payment saved · UPI'); routes.billview(b.id); }
     catch (e) { toast(e.message); busy(btn, false); }
@@ -6999,7 +7007,7 @@ function lockShow(mode) {   // mode: unlock | setup
     } finally { busyNow = false; }
   };
   const forgot = async force => {
-    if (!force && !confirm('Sign in again with your username and password? This phone forgets the PIN and signs out of its shops.')) return;
+    if (!force && !await ask('Sign in again with your username and password? This phone forgets the PIN and signs out of its shops.')) return;
     for (const x of shops) if (x.token) { try { await call(x.base, 'logout', {}, x.token); } catch (e) { /* offline: signed out here anyway */ } x.token = ''; }
     store.set('lock', null); store.set('lockTries', 0); cur = 0; saveShops();
     el.remove(); document.body.classList.remove('applock');

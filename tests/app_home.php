@@ -353,12 +353,13 @@ test('app 1.58: a PDF with a bill: new bill, later, signed link, website', funct
     web("admin/invoices/view.php?id=$id", ['action' => 'photo_add', 'bill_photos[0]' => new CURLFile($t, 'application/pdf', 'from-web.pdf')]); unlink($t); [, $h] = web("admin/invoices/view.php?id=$id");
     foreach (['from-web.pdf', 'bi-file-earmark-pdf', 'data-pdf="'] as $x) has_ok(str_contains($h, $x), "bill page: $x");
 });
-test('website 1.59: Collect and Bill under the reminders; the name on a reminder opens the customer / supplier', function () use ($rem) {
+test('website dashboard: payment and bill buttons, figures and reminders; the name on a reminder opens the customer / supplier', function () use ($rem) {
     $c = insert('customers', ['name' => 'Link Motors']); $s = insert('suppliers', ['name' => 'Link Agency']);
     $rem(['customer_id' => $c, 'amount' => 10, 'due_date' => '2020-01-01']); $rem(['supplier_id' => $s, 'amount' => 10, 'due_date' => '2020-01-01']);
     [$st, $h] = web('admin/index.php'); eq($st, 200);
     $at = fn(string $x) => strpos($h, $x) ?: throw new Exception("$x is missing");
-    has_ok($at('class="dash-rem') < $at('ua-gb collect') && $at('ua-gb collect') < $at('ua-gb bill') && $at('ua-gb bill') < $at('class="dash-go'), 'order on the dashboard');
+    has_ok($at('Receive payment') < $at('class="card dk ') && $at('class="card dk ') < $at('id="dashTasks"'), 'order on the dashboard');
+    foreach (['ua-trow', 'dash-rem', 'ua-gb', 'dash-go'] as $x) has_ok(!str_contains($h, $x), "app look on the website: $x");
     preg_match_all('/data-ua-task="([^"]+)"/', $h, $m); $link = array_column(array_map(fn($x) => json_decode(html_entity_decode($x), true), $m[1]), 'link', 'party');
     has_ok(str_contains($link['Link Motors'] ?? '', "customers/view?id=$c") && str_contains($link['Link Agency'] ?? '', "suppliers/view?id=$s"), json_encode($link));
 });

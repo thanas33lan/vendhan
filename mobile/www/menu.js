@@ -56,14 +56,14 @@ function navHtml(tab) {
     return `<nav class="tabs m-side"><button type="button" data-menu>${ic('menu')}<span>Menu</span>${menuDot()}</button>${b ? `<button type="button" class="w" data-newbill>${ic('plus')}<span>New bill</span></button>` : canCollect() ? `<a class="w" href="#/collect">${ic('rupee')}<span>Collect</span></a>` : tab !== 'home' ? `<a class="w" href="#/home">${ic('home')}<span>Home</span></a>` : ''}</nav>`;
   }
   const P = menuPages().filter(p => p[0] !== 'settings'), dock = P.slice(0, 3), link = p => `<a href="${p[4]}" class="${on(p[0])}">${ic(p[2])}<span>${p[1]}</span></a>`;
-  const ai = st === 'ai' && voiceOk(), more = `<button type="button" data-menu class="${dock.some(p => p[0] === tab) ? '' : 'on'}" aria-label="Menu">${ic('menu')}<span>Menu</span>${menuDot()}</button>`;
-  const mid = `<button type="button" class="mid" ${ai ? 'data-voice aria-label="Ask Billora"' : 'data-quick aria-label="New"'}>${st === 'ai' ? `<i class="orb">${ai ? '<b class="pul"></b>' : ''}${ic(ai ? 'mic' : 'plus')}</i>` : `<i>${ic('plus')}</i>`}</button>`;
+  const more = `<button type="button" data-menu class="${dock.some(p => p[0] === tab) ? '' : 'on'}" aria-label="Menu">${ic('menu')}<span>Menu</span>${menuDot()}</button>`;
+  const mid = `<button type="button" class="mid" ${st === 'ai' ? 'data-find aria-label="Search"' : 'data-quick aria-label="New"'}>${st === 'ai' ? `<i class="orb"><b class="pul"></b>${ic('search')}</i>` : `<i>${ic('plus')}</i>`}</button>`;
   return `<nav class="tabs m-${st}">${dock.slice(0, 2).map(link).join('')}${mid}${dock.slice(2).map(link).join('')}${more}</nav>`;
 }
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('nav.tabs button'); if (!b) return;
   if ('menu' in b.dataset) menuOpen();
-  else if ('voice' in b.dataset) voiceMode();
+  else if ('find' in b.dataset) findOpen();
   else if ('quick' in b.dataset) quickNew();
   else if ('newbill' in b.dataset) billChooser();
 });
@@ -203,7 +203,7 @@ function menuPage(main) {
   draw();
 }
 
-// ------------------------------------------------------------------ Home: sales line, Ask Billora
+// ------------------------------------------------------------------ Home: sales line, search bar
 /** A small line of the last months' sales under the figure. */
 function sparkSvg(chart) {
   const v = (chart || []).map(x => +x.v || 0); if (v.length < 3 || Math.max(...v) <= 0) return '';
@@ -211,10 +211,91 @@ function sparkSvg(chart) {
   let d = `M${P[0]}`; for (let i = 1; i < P.length; i++) { const [a, b] = P[i - 1], [x, y] = P[i], m = (a + x) / 2; d += ` C${m} ${b} ${m} ${y} ${x} ${y}`; }
   return `<svg class="sp" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path class="f" d="${d} L100 40 L0 40Z"/><path class="ln" d="${d}" vector-effect="non-scaling-stroke"/></svg>`;
 }
-const ASK_HINTS = ['“today\'s sales”', '“2 Amaron 35Ah for Ravi, UPI”', '“Ravi balance”', '“open stock”'];
-const askBar = () => menuStyle() === 'ai' && voiceOk() ? `<button type="button" class="askb" id="askb"><span class="orb">${ic('mic')}</span><span class="grow"><b>Ask Billora</b><small>${ASK_HINTS[0]}</small></span><span class="wv">${[0, 1, 2, 3, 4].map(n => `<i style="--n:${n}"></i>`).join('')}</span></button>` : '';
+const ASK_HINTS = ['a customer: due and last bill', 'a supplier: what we owe', 'a product: stock and price', 'a bill number', 'any page'];
+const askBar = () => menuStyle() === 'ai' ? `<button type="button" class="askb" id="askb"><span class="orb">${ic('search')}</span><span class="grow"><b>Search</b><small>${ASK_HINTS[0]}</small></span></button>` : '';
 function askWire() {
   const b = $('#askb'); if (!b) return;
-  b.onclick = () => voiceMode();
+  b.onclick = () => findOpen();
   let i = 0; const t = setInterval(() => { if (!b.isConnected) return clearInterval(t); $('small', b).textContent = ASK_HINTS[++i % ASK_HINTS.length]; }, 3200);
 }
+
+// ------------------------------------------------------------------ app 1.64: one search for everything (the website's Ctrl+K)
+/** What can be opened or started without the shop's data: [group, label, icon, colour, address or function, extra words]. */
+function findLocal() {
+  const A = [
+    canBillAny() && ['New', 'New bill', 'bill', 'blue', () => billChooser(), 'invoice sale cash gst'],
+    canCollect() && ['New', 'Collect payment', 'rupee', 'green', '#/collect', 'receive money due'],
+    can('customers.create') && ['New', 'New customer', 'users', 'violet', () => customerForm(null), 'add party'],
+    can('suppliers.create') && ['New', 'New supplier', 'truck', 'orange', () => supplierForm(s => s && s.id && go('#/supplier/' + s.id)), 'add party'],
+    can('purchases.create') && ['New', 'New purchase', 'truck', 'orange', '#/buy', 'supplier bill stock in'],
+    can('items.create') && ['New', 'New product', 'box', 'teal', () => productForm(it => go('#/item/' + it.id)), 'add item part'],
+    can('expenses.add') && ['New', 'New expense', 'expense', 'rose', '#/expenses', 'spent'],
+    can('reminders.send') && ['New', 'New reminder', 'bell', 'orange', '#/reminders/new', 'cheque to do'],
+    ['New', 'Calculator', 'calc', 'teal', () => calcOpen(), 'sum total'],
+  ].filter(Boolean);
+  const P = menuPages(true).map(p => ['Pages', p[1], p[2], p[3], p[4], p[0]]);
+  P.push(['Pages', 'Notifications', 'mail', 'blue', '#/notes', 'messages']);
+  for (const [k, i, t] of [['profile', 'users', 'blue'], ['company', 'shop', 'blue'], ['look', 'sliders', 'teal'], ['menu', 'menu', 'orange'], ['printer', 'print', 'gray'], ['language', 'globe', 'teal'], ['lock', 'finger', 'violet'], ['app', 'star', 'violet']])
+    if (SET_SECS[k]) P.push(['Settings', SET_SECS[k][0], i, t, '#/settings/' + k, 'settings ' + SET_SECS[k][1]]);
+  return [...A, ...P];
+}
+function findScore(x, q) {
+  const l = x[1].toLowerCase(), t = String(uiT(x[1])).toLowerCase();
+  return l.startsWith(q) || t.startsWith(q) ? 3 : l.split(/\W+/).some(w => w.startsWith(q)) || t.includes(q) ? 2 : (x[5] || '').toLowerCase().includes(q) ? 1 : 0;
+}
+/** The shop's answer for what was typed; an older shop website has no 'find' yet: its three lists do. */
+async function findAsk(q) {
+  try { return await api('find', { q }); } catch (e) {
+    if (e.status !== 404) throw e;
+    const get = (ok, a) => ok ? api(a, { q }).then(r => r.rows.slice(0, 6)).catch(() => []) : [];
+    const [customers, suppliers, items] = await Promise.all([get(can('customers.view'), 'customers'), get(can('suppliers.view') || can('purchases.view'), 'suppliers'), get(can('items.view'), 'stock')]);
+    return { customers, suppliers, items, bills: [] };
+  }
+}
+let findLast = '';   // typed last time, offered again
+function findOpen() {
+  if ($('#find') || $('#lockScr') || !S() || !S().token || isRoute()) return;
+  menuClose(); if ($('#hmenu-pop')) $('#hmenu-pop').remove();
+  const d = document.createElement('div'); d.id = 'find'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Search');
+  d.innerHTML = `<div class="f-h"><label class="f-s">${ic('search')}<input type="search" enterkeyhint="search" placeholder="Customer, supplier, product, bill, page" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Search"></label><button type="button" class="f-x">Close</button></div><div class="f-l"></div>`;
+  document.body.appendChild(d);
+  const q = $('input', d), box = $('.f-l', d), L = findLocal(); let seq = 0, got = null, acts = [];
+  const row = (act, icon, tone, t, sub, right = '', plain = false) => { acts.push(act); return `<button type="button" class="row" data-f="${acts.length - 1}"><span class="mi sm ${tone}">${ic(icon)}</span><span class="grow"><div class="t"${plain ? '' : ' translate="no"'}>${t}</div>${sub ? `<div class="d">${sub}</div>` : ''}</span>${right}</button>`; };
+  const bal = (n, owe, adv, none) => `<span class="right"><div class="b num ${n > 0.5 ? 'due' : n < -0.5 ? 'adv' : 'muted'}">${Math.abs(n) > 0.5 ? inr(Math.abs(n)) : '—'}</div><small class="muted">${n > 0.5 ? owe : n < -0.5 ? adv : none}</small></span>`;
+  const sec = (t, rows) => rows.length ? `<h4>${t}</h4><div class="list">${rows.join('')}</div>` : '';
+  const lastLine = (x, w, none) => x.last_bill ? `<span>${w}</span> ${dago(x.last_bill)}${x.last_total != null ? ' · ' + inr(x.last_total) : ''}` : `<span>${none}</span>`;
+  const draw = (state = '') => {
+    const v = q.value.trim().toLowerCase(); acts = [];
+    const loc = v ? L.map(x => [findScore(x, v), x]).filter(x => x[0]).sort((a, b) => b[0] - a[0]).map(x => x[1]).slice(0, 8) : L;
+    const locHtml = g => sec(g, loc.filter(x => x[0] === g).map(x => row(x[4], x[2], x[3], x[1], '', '', true)));
+    const R = v.length > 1 && got ? got : { customers: [], suppliers: [], items: [], bills: [] };
+    const html = sec('Customers', R.customers.map(c => row('#/customer/' + c.id, 'users', 'violet', esc(c.name), `${c.phone ? esc(c.phone) + '<br>' : ''}${lastLine(c, 'Last bill', 'No bills yet')}`, bal(c.balance, 'due', 'advance', 'No due'))))
+      + sec('Suppliers', R.suppliers.map(s => row('#/supplier/' + s.id, 'truck', 'orange', esc(s.name), `${s.phone ? esc(s.phone) + '<br>' : ''}${lastLine(s, 'Last purchase', 'No purchases yet')}`, bal(s.balance, 'we owe', 'they owe us', 'Nothing to pay'))))
+      + sec('Products', R.items.map(i => row('#/item/' + i.id, 'box', 'teal', esc(i.name), esc([i.part, i.brand].filter(Boolean).join(' · ')), `<span class="right"><div class="b num">${inr(i.price)}</div><small class="${i.qty > 0 ? 'muted' : 'due'}">${i.qty > 0 ? `<span>${qty(i.qty)}</span> <span>in stock</span>` : 'Out of stock'}</small></span>`)))
+      + sec('Bills', R.bills.map(b => row('#/billview/' + b.id, 'bill', 'blue', esc(b.no), `${esc(b.customer)}<br>${dago(b.date)}`, `<span class="right"><div class="b num">${inr(b.total)}</div><small class="${b.due > 0.5 ? 'due' : 'muted'}">${b.due > 0.5 ? `due ${inr(b.due)}` : 'Paid'}</small></span>`)));
+    const own = ['New', 'Pages', 'Settings'].map(locHtml).join('');
+    box.innerHTML = (state === 'wait' ? '<div class="f-w"></div>' : '') + (state && state !== 'wait' ? `<p class="f-n">${esc(state)}</p>` : '') + html + own + (!html && !own && !state ? '<p class="f-n">Nothing found</p>' : '');
+  };
+  const ask = debounce(async () => {
+    const v = q.value.trim(), my = ++seq; if (v.length < 2) return;
+    try { const r = await findAsk(v); if (my !== seq || !d.isConnected) return; got = r; draw(); }
+    catch (e) { if (my === seq && d.isConnected) { got = null; draw(e.message); } }
+  }, 220);
+  q.oninput = () => { seq++; const on = q.value.trim().length > 1; if (!on) got = null; draw(on ? 'wait' : ''); ask(); box.scrollTop = 0; };
+  const run = n => { const a = acts[n]; if (a === undefined) return; findLast = q.value.trim(); d.remove(); typeof a === 'function' ? a() : go(a); };
+  q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); if (q.value.trim()) run(0); } else if (e.key === 'ArrowDown') { const b = $('[data-f]', box); if (b) { e.preventDefault(); b.focus(); } } };
+  box.onclick = e => { const b = e.target.closest('[data-f]'); if (b) run(+b.dataset.f); };
+  box.onkeydown = e => {
+    const all = [...box.querySelectorAll('[data-f]')], i = all.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' && all[i + 1]) all[i + 1].focus(); else if (e.key === 'ArrowUp') (all[i - 1] || q).focus(); else return; e.preventDefault();
+  };
+  box.addEventListener('touchmove', () => q.blur(), { passive: true });   // the keyboard makes room for the list
+  $('.f-x', d).onclick = findClose;
+  q.value = findLast; draw(findLast.length > 1 ? 'wait' : ''); q.focus(); if (findLast) { q.select(); ask(); }
+}
+function findClose() { const d = $('#find'); if (d) d.remove(); }
+document.addEventListener('keydown', e => {   // a keyboard on the phone or tablet
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#find') ? findClose() : findOpen(); }
+  else if (e.key === 'Escape' && $('#find')) findClose();
+});
+addEventListener('hashchange', findClose);

@@ -39,7 +39,7 @@ $refunded = array_sum(array_map(fn($r) => $r['refund_mode'] !== null ? (float) $
     <tbody>
     <?php foreach ($rows as $r): ?>
       <tr>
-        <td class="text-nowrap" data-sort="<?= e($r['note_date']) ?>"><?= date('d-M-Y', strtotime($r['note_date'])) ?></td>
+        <td class="text-nowrap" data-sort="<?= e($r['note_date']) ?>"><?= date_ago($r['note_date']) ?></td>
         <td><a href="<?= url('admin/invoices/credit_note.php?id=' . $r['id']) ?>"><?= e($r['note_no']) ?></a></td>
         <td><?= $r['customer_id'] ? '<a href="' . url('admin/customers/view.php?id=' . $r['customer_id']) . '">' . e($r['customer_name']) . '</a>' : e($r['customer_name']) ?></td>
         <td><?= $r['invoice_id'] ? '<a href="' . url('admin/invoices/view.php?id=' . $r['invoice_id']) . '">' . e($r['invoice_no'] ?: '#' . $r['invoice_id']) . '</a>' : '<span class="text-muted">—</span>' ?></td>

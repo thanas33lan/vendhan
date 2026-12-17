@@ -16,7 +16,10 @@
   // -> [kind, value]  kind 0 = empty (always last), 1 = number/date, 2 = text
   function key(cell) {
     if (!cell) return [0, ''];
-    let s = (cell.dataset.sort !== undefined ? cell.dataset.sort : cell.textContent).replace(/\s+/g, ' ').trim();
+    let t = cell.textContent;
+    const ago = cell.dataset.sort === undefined && cell.querySelector('.d-ago');   // "16-Nov-2026 · 12 days ago": the date counts
+    if (ago) t = t.replace(ago.textContent, '');
+    let s = (cell.dataset.sort !== undefined ? cell.dataset.sort : t).replace(/\s+/g, ' ').trim();
     if (s === '' || s === '—' || s === '-') return [0, ''];
     let m;
     if ((m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/)))                // 2026-11-16 [10:30]

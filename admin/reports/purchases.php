@@ -83,7 +83,7 @@ rk_kpis([
       <thead><tr><th>Bill No.</th><th>Date</th><th>Supplier</th><th class="num">Lines</th><th class="num">Taxable</th><th class="num">GST</th><th class="num">Other</th><th class="num">Total</th><th class="num">Paid</th><th class="num">Returned</th><th class="num">Due</th><th class="no-sort text-nowrap">Action</th></tr></thead>
       <tbody>
       <?php foreach ($bills as $b): $due = max(0, (float) $b['total'] - (float) $b['paid_amount'] - (float) $b['returned']); ?>
-        <tr><td class="text-nowrap fw-semibold"><?= e($b['bill_no'] ?: '—') ?></td><td class="text-nowrap" data-sort="<?= e($b['bill_date']) ?>"><?= date('d-M-Y', strtotime($b['bill_date'])) ?></td>
+        <tr><td class="text-nowrap fw-semibold"><?= e($b['bill_no'] ?: '—') ?></td><td class="text-nowrap" data-sort="<?= e($b['bill_date']) ?>"><?= date_ago($b['bill_date']) ?></td>
           <td><a href="<?= url('admin/suppliers/view.php?id=' . $b['supplier_id']) ?>"><?= e($b['supplier']) ?></a></td><td class="num"><?= (int) $b['line_count'] ?></td>
           <td class="num"><?= money($b['subtotal']) ?></td><td class="num"><?= money($b['gst_amount']) ?></td><td class="num"><?= money($b['other_charges']) ?></td>
           <td class="num fw-semibold"><?= money($b['total']) ?></td><td class="num"><?= money($b['paid_amount']) ?></td><td class="num"><?= money($b['returned']) ?></td>

@@ -27,7 +27,7 @@ const CFG_KEYS = [
         'DB_USER' => ['Database user', 'text', ''],
         'DB_PASS' => ['Database password', 'secret', ''],
     ]],
-    'ai' => ['AI — bill reading, voice, language', 'bi-stars', 'Anthropic (Claude). Used to read bill photos, as a backup for voice, and to translate.', [
+    'ai' => ['AI — bill reading, language', 'bi-stars', 'Anthropic (Claude). Used to read bill photos and to translate.', [
         'ANTHROPIC_API_KEY' => ['Anthropic API key', 'secret', 'From console.anthropic.com'],
         'BILL_OCR_MODEL' => ['Model that reads bills', 'text', 'Example: claude-haiku-5-5'],
         'VOICE_AI_MODEL' => ['Model for voice', 'text', ''],

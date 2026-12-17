@@ -72,6 +72,21 @@ function num($v): float
     return (float) str_replace([',', ' '], '', (string) $v);
 }
 
+/** "today", "yesterday", "12 days ago"; a coming date: "tomorrow", "in 3 days". '' without a date. */
+function days_ago(?string $date): string
+{
+    if (!$date) return '';
+    $d = (int) round((strtotime(today()) - strtotime(substr($date, 0, 10))) / 86400);
+    return $d === 0 ? 'today' : ($d === 1 ? 'yesterday' : ($d > 1 ? $d . ' days ago' : ($d === -1 ? 'tomorrow' : 'in ' . -$d . ' days')));
+}
+
+/** HTML: the date with how long ago beside it (app 1.64). Sorting, exports and print leave the .d-ago part out. */
+function date_ago(?string $date, string $empty = ''): string
+{
+    if (!$date) return $empty;
+    return date('d-M-Y', strtotime($date)) . ' <span class="d-ago">' . days_ago($date) . '</span>';
+}
+
 function today(): string
 {
     return date('Y-m-d');

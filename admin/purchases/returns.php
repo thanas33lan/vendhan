@@ -35,7 +35,7 @@ $suppliers = all("SELECT DISTINCT s.id, s.name FROM suppliers s JOIN purchase_re
     <tbody>
     <?php foreach ($rows as $r): ?>
       <tr>
-        <td class="text-nowrap" data-sort="<?= e($r['return_date']) ?>"><?= date('d-M-Y', strtotime($r['return_date'])) ?></td>
+        <td class="text-nowrap" data-sort="<?= e($r['return_date']) ?>"><?= date_ago($r['return_date']) ?></td>
         <td><a href="<?= url('admin/purchases/return.php?id=' . $r['id']) ?>"><?= e($r['return_no']) ?></a></td>
         <td><a href="<?= url('admin/suppliers/view.php?id=' . $r['supplier_id']) ?>"><?= e($r['sup']) ?></a></td>
         <td><?= $r['purchase_id'] ? '<a href="' . url('admin/purchases/view.php?id=' . $r['purchase_id']) . '">' . e($r['bill_no'] ?: '#' . $r['purchase_id']) . '</a>' : '<span class="text-muted">—</span>' ?></td>

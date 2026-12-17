@@ -3095,3 +3095,85 @@ To pay · {x1}	செலுத்த · {x1}
 Colour of the design	வடிவமைப்பின் நிறம்
 5 bill designs, own menu	5 பில் வடிவங்கள், சொந்த மெனு
 Posters & flex banners	போஸ்டர், ஃப்ளெக்ஸ் பேனர்
+1 day late	1 நாள் தாமதம்
+days late	நாட்கள் தாமதம்
+a bill number	ஒரு பில் எண்
+a customer: due and last bill	வாடிக்கையாளர்: நிலுவை, கடைசி பில்
+a product: stock and price	பொருள்: இருப்பு, விலை
+a supplier: what we owe	சப்ளையர்: நாம் தர வேண்டியது
+add item part	பொருள் சேர்
+add party	சேர்
+any page	எந்தப் பக்கமும்
+cheque to do	காசோலை, வேலை
+Customer, supplier, product, bill, page	வாடிக்கையாளர், சப்ளையர், பொருள், பில்
+Edit reminder	நினைவூட்டலைத் திருத்து
+in {x1} days	{x1} நாட்களில்
+invoice sale cash gst	பில் விற்பனை
+Last purchase	கடைசி கொள்முதல்
+More choices	மேலும்
+New expense	புதிய செலவு
+Nothing to pay	தர வேண்டியது இல்லை
+Pay on the loan	கடனில் செலுத்து
+receive money due	பணம் பெறு
+sum total	கூட்டல்
+supplier bill stock in	சப்ளையர் பில்
+The Premium edition is always dark.	Premium பதிப்பு எப்போதும் இருண்ட தோற்றத்தில் இருக்கும்.
+No bills yet	இன்னும் பில் இல்லை
+No purchases yet	இன்னும் கொள்முதல் இல்லை
+we owe	நாம் தர வேண்டியது
+they owe us	அவர்கள் தர வேண்டியது
+advance	முன்பணம்
+due	நிலுவை
+tomorrow	நாளை
+today	இன்று
+New supplier	புதிய சப்ளையர்
+Last bill {d} · {n} days ago	கடைசி பில் {d} · {n} நாட்களுக்கு முன்
+Last purchase {d} · {n} days ago	கடைசி கொள்முதல் {d} · {n} நாட்களுக்கு முன்
+Last bill {d} · {w}	கடைசி பில் {d} · {w}
+Last purchase {d} · {w}	கடைசி கொள்முதல் {d} · {w}
+Stock {x}	இருப்பு {x}
+They owe us ₹{x}	அவர்கள் தர வேண்டியது ₹{x}
+We owe ₹{x}	நாம் தர வேண்டியது ₹{x}
+Due ₹{x}	நிலுவை ₹{x}
+Go to page, create new, or find a customer, supplier, part or bill…	பக்கம், புதியது, வாடிக்கையாளர், சப்ளையர், பொருள் அல்லது பில் தேடவும்…
+Searching customers, suppliers & stock…	வாடிக்கையாளர், சப்ளையர், இருப்பைத் தேடுகிறது…
+Premium bill & receipt designs	Premium பில், ரசீது வடிவங்கள்
+AI look of the app	செயலியின் AI தோற்றம்
+Enterprise + posters, AI look and the finest designs	Enterprise + போஸ்டர்கள், AI தோற்றம், சிறந்த வடிவங்கள்
+One search for everything	எல்லாவற்றுக்கும் ஒரே தேடல்
+Yes, cancel it	ஆம், ரத்து செய்
+Keep it	வேண்டாம்
+Yes	ஆம்
+Clear	அழி
+Sign out	வெளியேறு
+OK	சரி
+Cancel this reminder?	இந்த நினைவூட்டலை ரத்து செய்யவா?
+last bill	கடைசி பில்
+last	கடைசி
+last on	கடைசியாக
+since	முதல்
+Receive payment	பணம் பெறு
+New bill	புதிய பில்
+With bills and old dues	பில் மற்றும் பழைய பாக்கி
+Highest	அதிகம்
+at purchase price	வாங்கிய விலையில்
+at selling price	விற்பனை விலையில்
+Sales this financial year	இந்த நிதியாண்டு விற்பனை
+Follow up	தொடர் பணி
+Customers to collect	வசூலிக்க வேண்டிய வாடிக்கையாளர்கள்
+Suppliers to pay	பணம் தர வேண்டிய சப்ளையர்கள்
+Products to order	ஆர்டர் செய்ய வேண்டிய பொருட்கள்
+Nothing to do today	இன்று வேலை எதுவும் இல்லை
+Customers · Suppliers	வாடிக்கையாளர்கள் · சப்ளையர்கள்
+Stock value	சரக்கு மதிப்பு
+{n} supplier	{n} சப்ளையர்
+{n} suppliers	{n} சப்ளையர்கள்
+{n} bill	{n} பில்
+{n} bills	{n} பில்கள்
+{n} bill · today ₹{x}	{n} பில் · இன்று ₹{x}
+{n} bills · today ₹{x}	{n} பில்கள் · இன்று ₹{x}
+of {n} products	{n} பொருட்களில்
+{n} supplier · purchases over {x} days	{n} சப்ளையர் · {x} நாட்களுக்கு மேலான கொள்முதல்
+{n} suppliers · purchases over {x} days	{n} சப்ளையர்கள் · {x} நாட்களுக்கு மேலான கொள்முதல்
+{n} overdue	{n} தாமதம்
+Charts	வரைபடங்கள்

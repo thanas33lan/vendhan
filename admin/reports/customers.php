@@ -122,7 +122,7 @@ rk_kpis([
         <td class="num"><?= (int) $r['bills'] ?></td><td class="num"><?= money($r['sales']) ?></td><td class="num"><?= money($r['received']) ?></td>
         <td class="num fw-semibold <?= $r['balance'] > 0.5 ? 'text-danger' : ($r['balance'] < -0.5 ? 'text-success' : '') ?>"><?= money($r['balance']) ?></td>
         <?php foreach ($r['age'] as $i => $v): ?><td class="num <?= $i === 3 && $v > 0.5 ? 'text-danger' : '' ?>"><?= $v > 0.004 ? money($v) : '' ?></td><?php endforeach; ?>
-        <td class="text-nowrap" data-sort="<?= e((string) $r['last_bill']) ?>"><?= $r['last_bill'] ? date('d-M-Y', strtotime($r['last_bill'])) : '—' ?></td>
+        <td class="text-nowrap" data-sort="<?= e((string) $r['last_bill']) ?>"><?= $r['last_bill'] ? date_ago($r['last_bill']) : '—' ?></td>
         <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="<?= url('admin/customers/view.php?id=' . $r['id']) ?>">Ledger</a></td></tr>
     <?php endforeach; ?>
     <?php if (!$list): ?><tr class="rk-empty"><td colspan="13" class="text-center text-muted py-4">No customers for these filters</td></tr><?php endif; ?>

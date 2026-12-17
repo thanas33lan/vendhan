@@ -8,6 +8,12 @@ function money(n) {
 
 // App-wide date display: "2026-08-25" (or a Date) -> "25-Aug-2026" (same as PHP date('d-M-Y'))
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "today", "yesterday", "12 days ago", "in 3 days" (same words as days_ago() in includes/functions.php). */
+function daysAgo(d) {
+  if (!d) return '';
+  const t = new Date(), n = Math.round((Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) - Date.parse(String(d).slice(0, 10))) / 864e5);
+  return n === 0 ? 'today' : n === 1 ? 'yesterday' : n > 1 ? n + ' days ago' : n === -1 ? 'tomorrow' : 'in ' + -n + ' days';
+}
 function fmtDate(d) {
   if (!d) return '';
   if (d instanceof Date) return String(d.getDate()).padStart(2, '0') + '-' + MONTHS_SHORT[d.getMonth()] + '-' + d.getFullYear();

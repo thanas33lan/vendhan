@@ -957,6 +957,10 @@ try {
         catch (RuntimeException $e) { fail($e->getMessage()); }
         out(['ok' => true, 'name' => (string) scalar("SELECT name FROM users WHERE id = ?", [(int) $U['id']]), 'profile' => profile_get((int) $U['id']) + ['ready' => profile_ready()]]);
 
+    case 'find':   // app 1.64: the Search button — customers, suppliers, products, bills in one go
+        require_once APP_ROOT . '/includes/find.php';
+        out(['ok' => true] + find_all((string) in('q')));
+
     case 'customers':
         mobile_need('customers.view');
         $term = trim((string) in('q'));

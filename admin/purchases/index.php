@@ -34,7 +34,7 @@ $DELREQ_IDS = delreq_pending_ids('purchase');   // records the app asked to dele
     <?php foreach ($rows as $r): ?>
       <tr>
         <td><a href="<?= url('admin/purchases/view.php?id=' . $r['id']) ?>"><?= e($r['bill_no'] ?: '#' . $r['id']) ?></a><?= isset($DELREQ_IDS[(int) $r['id']]) ? delreq_badge() : '' ?></td>
-        <td><?= date('d-M-Y', strtotime($r['bill_date'])) ?></td>
+        <td><?= date_ago($r['bill_date']) ?></td>
         <td><?= e($r['sup']) ?></td>
         <td class="num"><?= money($r['subtotal']) ?></td>
         <td class="num"><?= money($r['gst_amount']) ?></td>

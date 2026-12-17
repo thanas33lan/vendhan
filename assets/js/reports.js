@@ -194,7 +194,8 @@
     const cells = [...headRow.cells];
     const keep = cells.map((c, i) => !(c.classList.contains('no-export') || c.classList.contains('pg-col-off') || /^actions?$/i.test(c.textContent.trim()) || (i === cells.length - 1 && t.classList.contains('sticky-actions') && c.textContent.trim() === '')));
     const isNum = cells.map(c => c.classList.contains('num') || c.classList.contains('text-end'));
-    const txt = c => (c.innerText || c.textContent).replace(/\s+/g, ' ').trim();
+    const plain = c => { if (!c.querySelector('.d-ago')) return c.innerText || c.textContent; const k = c.cloneNode(true); k.querySelectorAll('.d-ago').forEach(x => x.remove()); return k.textContent; };   // "12 days ago" stays out of the files
+    const txt = c => plain(c).replace(/\s+/g, ' ').trim();
     const val = (c, i) => {
       const s = txt(c);
       if (!forExcel || !isNum[i]) return s;

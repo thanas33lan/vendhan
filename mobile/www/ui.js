@@ -123,8 +123,8 @@ const HOME_REMS = 3;
 function homeReminders(b) {
   if (!b.collect && !b.pay && !can('reminders.view')) return '';
   const T = b.tasks || [], late = T.filter(t => t.days < 0).length, n = T.length;
-  const rows = T.slice(0, HOME_REMS).map(t => `<button type="button" class="hr" data-task="${t.id}"><span class="mi sm ${t.days < 0 ? 'red' : 'orange'}">${ic(KIND_ICON[t.kind] || 'bell')}</span>
-      <span class="grow"><b>${esc(t.party || t.title || t.text)}</b><small class="${t.days < 0 ? 'due' : ''}">${t.amount && t.party ? inr2(t.amount) + ' · ' : ''}${esc(t.when)}${t.repeat !== 'none' ? ' · every ' + t.repeat : ''}</small></span>${can('reminders.send') || can('payments.receive') || can('suppliers.pay') ? '<em>Done</em>' : ''}</button>`).join('');
+  const rows = T.slice(0, HOME_REMS).map(t => `<div class="hrw"><button type="button" class="hr" data-task="${t.id}"><span class="mi sm ${t.days < 0 ? 'red' : 'orange'}">${ic(KIND_ICON[t.kind] || 'bell')}</span>
+      <span class="grow"><b>${esc(t.party || t.title || t.text)}</b><small class="${t.days < 0 ? 'due' : ''}">${t.amount && t.party ? inr2(t.amount) + ' · ' : ''}${t.date ? `${dmy(t.date)}${t.days ? ` · <span>${lateT(t)}</span>` : ' · <span>today</span>'}` : esc(t.when)}${t.repeat !== 'none' ? ' · every ' + t.repeat : ''}</small></span></button>${taskBar(t)}</div>`).join('');
   const sum = [b.collect && b.collect.count ? `<a class="hs" href="#/customers/due"><small>To collect · ${b.collect.count}</small><b class="adv">${short(b.collect.total)}</b></a>` : '',
     b.pay && b.pay.count ? `<a class="hs" href="#/reminders"><small>To pay · ${b.pay.count}</small><b class="due">${short(b.pay.total)}</b></a>` : ''].join('');
   return `<div class="card hrem"><h2>${ic('bell')}Reminders${n ? ` <span class="cnt ${late ? 'late' : ''}">${n}</span>` : ''}${can('reminders.send') ? `<a class="more" href="#/reminders/new">${ic('plus', 'sm')}New</a>` : ''}</h2>
@@ -187,11 +187,13 @@ async function homeScreen() {
     if (!b) { box.innerHTML = ''; return; }
     menuCounts.reminders = [(b.tasks || []).length, (b.tasks || []).filter(x => x.days < 0).length];
     box.innerHTML = homeReminders(b);
+    const full = async id => { const r = await taskById(+id); if (!r) { toast('This reminder is already closed.'); routes.home(); } return r; };
     box.querySelectorAll('[data-task]').forEach(x => x.onclick = async () => {
       x.classList.add('busy');
-      try { const r = await taskById(+x.dataset.task); if (!r) { toast('This reminder is already closed.'); return routes.home(); } taskSheet(r, () => routes.home()); }
+      try { const r = await full(x.dataset.task); if (r) taskSheet(r, () => routes.home()); }
       catch (e) { toast(e.message); } finally { x.classList.remove('busy'); }
     });
+    taskBarWire(box, full, () => routes.home());
   });
 }
 
@@ -212,7 +214,7 @@ async function collectScreen() {
       const rows = r.rows, dueN = rows.filter(c => c.balance > 0.5);
       res.innerHTML = (!q && dueN.length ? `<div class="csum"><span>${dueN.length}${rows.length >= 300 ? '+' : ''} customers to collect from</span><b>${inr(dueN.reduce((t, c) => t + c.balance, 0))}</b></div>` : '')
         + (rows.length ? `<div class="list">${rows.map((c, i) => `<button class="row" data-i="${i}"><span class="av">${esc(initials(c.name))}</span>
-          <span class="grow"><div class="t">${esc(c.name)}</div><div class="d">${[esc(c.phone || ''), c.last_bill ? 'last bill ' + dmy(c.last_bill) : ''].filter(Boolean).join(' · ')}</div></span>
+          <span class="grow"><div class="t">${esc(c.name)}</div><div class="d">${[esc(c.phone || ''), c.last_bill ? '<span>last bill</span> ' + dago(c.last_bill) : ''].filter(Boolean).join('<br>')}</div></span>
           <span class="right"><div class="b num ${c.balance > 0.5 ? 'due' : c.balance < -0.5 ? 'adv' : 'muted'}">${Math.abs(c.balance) > 0.5 ? inr(Math.abs(c.balance)) : '—'}</div>
           <span class="badge ok">Collect</span></span></button>`).join('')}</div>` : '<div class="card empty">No customers found</div>');
       res.querySelectorAll('[data-i]').forEach(b => b.onclick = async () => {
@@ -246,6 +248,41 @@ function taskDone(r, done) {
   if (taskAsks(r)) return settleSheet(r, done);
   return taskDoneOnly(r, done);
 }
+/** Under a reminder: Call on the left, Collect payment in the middle, ^ on the right with the other choices. */
+function taskBar(r) {
+  const add = can('reminders.send'), pays = taskPays(r), tel = telHref(r.phone), side = taskSide(r);
+  const main = r.loan ? ['done', 'bank', 'Pay on the loan'] : pays ? ['pay', 'rupee', side === 'c' ? 'Collect payment' : 'Pay supplier'] : add ? ['done', 'check', r.repeat === 'none' ? 'Mark done' : 'Done'] : null;
+  const more = add ? [!r.loan && ['move', 'cal', 'orange', 'Change due date'], pays && ['only', 'check', 'green', taskAsks(r) ? 'Done, no payment' : 'Done'], ['edit', 'edit', 'violet', 'Edit reminder'], ['cancel', 'x', 'red', 'Cancel it']].filter(Boolean) : [];
+  if (!tel && !main) return '';
+  return `<div class="tb">${tel ? `<a class="tb-c" href="${tel}">${ic('phone', 'sm')}<span>Call</span></a>` : ''}${main ? `<button type="button" class="tb-m" data-tb="${main[0]}" data-id="${r.id}">${ic(main[1], 'sm')}<span>${main[2]}</span></button>` : ''}${more.length ? `<button type="button" class="tb-x" aria-expanded="false" aria-label="More choices">${ic('back', 'chev')}</button>` : ''}</div>
+    ${more.length ? `<div class="tb-o" hidden>${more.map(([k, i, tone, t]) => `<button type="button" data-tb="${k}" data-id="${r.id}"${k === 'only' && taskAsks(r) ? ' data-ask="1"' : ''}><span class="mi sm ${tone}">${ic(i)}</span><span>${t}</span></button>`).join('')}</div>` : ''}`;
+}
+async function taskCancel(r, done) {
+  if (!await ask('Cancel this reminder?')) return;
+  try { await post('task_cancel', { id: r.id }); await closeSheet(); toast('Reminder cancelled'); done(); } catch (e) { toast(e.message); }
+}
+/** get(id) → the full reminder; done() after a change. */
+function taskBarWire(root, get, done) {
+  root.querySelectorAll('.tb-x').forEach(x => x.onclick = () => {
+    const o = x.parentElement.nextElementSibling, on = o.hidden;
+    root.querySelectorAll('.tb-x[aria-expanded=true]').forEach(y => { y.setAttribute('aria-expanded', 'false'); y.parentElement.nextElementSibling.hidden = true; });   // one at a time
+    o.hidden = !on; x.setAttribute('aria-expanded', on);
+    if (on) o.scrollIntoView({ block: 'nearest' });
+  });
+  root.querySelectorAll('[data-tb]').forEach(b => b.onclick = async () => {
+    if (b.disabled) return; b.disabled = true;
+    try {
+      const k = b.dataset.tb, me = { id: +b.dataset.id };
+      if (k === 'cancel') return await taskCancel(me, done);   // these two need only the number: the question comes at once
+      if (k === 'only') { if (!b.dataset.ask || await ask('Close this reminder without entering a payment?')) await taskDoneOnly(me, done); return; }
+      const r = await get(b.dataset.id); if (!r) return;
+      if (k === 'pay') settleSheet(r, done);
+      else if (k === 'done') await taskDone(r, done);
+      else if (k === 'move') moveSheet(r, done);
+      else if (k === 'edit') taskForm(r);
+    } catch (e) { toast(e.message); } finally { b.disabled = false; }
+  });
+}
 /** Call / Collect on a row of "To collect" / "To pay" (Reminders). p = {id, call | phone}, side c | s. */
 const dueBtns = (p, side) => { const tel = telHref(p.call || p.phone), pay = side === 'c' ? canCollect() : can('suppliers.pay') && (can('suppliers.view') || can('purchases.view'));
   return tel || pay ? `<div class="due-a">${tel ? `<a class="btn light sm" href="${tel}">${ic('phone', 'sm')}Call</a>` : ''}${pay ? `<button type="button" class="btn sm" data-due="${side}:${p.id}">${ic('rupee', 'sm')}${payWord(side)}</button>` : ''}</div>` : ''; };
@@ -264,7 +301,7 @@ function taskSheet(r, done) {
   const side = taskSide(r), add = can('reminders.send'), asks = taskAsks(r), tel = telHref(r.phone);
   const sees = side && r.party && (side === 'c' ? can('customers.view') : can('suppliers.view') || can('purchases.view')), page = (side === 'c' ? '#/customer/' : '#/supplier/') + String(r.party_key || '').slice(2);   // app 1.59: the name opens the customer / supplier
   const card = sheet(`<div class="rm-h"><span class="mi ${r.days < 0 ? 'red' : 'orange'}">${ic(KIND_ICON[r.kind] || 'bell')}</span><div class="grow"><h3>${sees ? `<a class="rm-p" id="tl" href="${page}">${esc(r.party)}${ic('back', 'chev')}</a>` : esc(r.party || r.title || r.text)}</h3>
-      <p class="small ${r.days < 0 ? 'due' : 'muted'}">${dmy(r.date)}${r.time ? ' ' + esc(r.time) : ''} · ${esc(r.when)}${r.repeat !== 'none' ? ' · every ' + r.repeat : ''}</p></div>${r.amount ? `<b class="num">${inr2(r.amount)}</b>` : ''}</div>
+      <p class="small ${r.days < 0 ? 'due' : 'muted'}">${dmy(r.date)}${r.time ? ' ' + esc(r.time) : ''} · <span>${lateT(r)}</span>${r.repeat !== 'none' ? ' · every ' + r.repeat : ''}</p></div>${r.amount ? `<b class="num">${inr2(r.amount)}</b>` : ''}</div>
     ${r.party && r.title ? `<p class="small" style="margin:0 0 4px">${esc(r.title)}</p>` : ''}${r.cheque_no ? `<p class="small muted" style="margin:0 0 4px">Cheque ${esc(r.cheque_no)}${r.bank_name ? ' · ' + esc(r.bank_name) : ''}</p>` : ''}${r.note ? `<p class="small muted" style="margin:0 0 4px">${esc(r.note)}</p>` : ''}
     <button class="btn" id="td" style="margin-top:10px">${ic(r.loan ? 'bank' : asks ? 'rupee' : 'check')}${r.loan ? 'Pay on the loan · Cash & Bank' : asks ? (side === 'c' ? 'Collect payment' : 'Pay supplier') : r.repeat === 'none' ? 'Mark done' : 'Done · move to next date'}</button>
     ${roundRow([
@@ -278,10 +315,10 @@ function taskSheet(r, done) {
   $('#td', card).onclick = async e => { if (!r.loan && !asks) return busy(e.currentTarget, true), taskDoneOnly(r, done); await closeSheet(); taskDone(r, done); };
   if ($('#tp', card)) $('#tp', card).onclick = async () => { await closeSheet(); settleSheet(r, done); };
   if ($('#tm', card)) $('#tm', card).onclick = async () => { await closeSheet(); moveSheet(r, done); };
-  if ($('#tn', card)) $('#tn', card).onclick = () => { if (confirm('Close this reminder without entering a payment?')) taskDoneOnly(r, done); };
+  if ($('#tn', card)) $('#tn', card).onclick = async () => { if (await ask('Close this reminder without entering a payment?')) taskDoneOnly(r, done); };
   if ($('#tl', card)) $('#tl', card).onclick = async e => { e.preventDefault(); await closeSheet(); go(page); };
   if ($('#te', card)) $('#te', card).onclick = async () => { await closeSheet(); taskForm(r); };
-  if ($('#tc', card)) $('#tc', card).onclick = async () => { if (!confirm('Cancel this reminder?')) return; try { await post('task_cancel', { id: r.id }); await closeSheet(); toast('Reminder cancelled'); done(); } catch (e) { toast(e.message); } };
+  if ($('#tc', card)) $('#tc', card).onclick = () => taskCancel(r, done);
 }
 const DATE_CHIPS = () => [[dayPlus(1), 'Tomorrow'], [dayPlus(3), '3 days'], [dayPlus(7), '1 week'], [dayPlus(15), '15 days'], [dayPlus(30), '1 month']];
 /** Change due date: one tap on a quick choice, or the calendar. */
@@ -331,7 +368,7 @@ function delAsk(kind, del, id, what, reload, gone) {
 /** Done with the money: amount, how it was paid, a photo of the G-Pay screen, the date for the rest → ledger, reminder and receipt in one step. */
 function settleSheet(r, done) {
   const cus = taskSide(r) === 'c', once = r.repeat === 'none';
-  const card = sheet(`<div class="rm-h"><span class="mi ${cus ? 'green' : 'orange'}">${ic('rupee')}</span><div class="grow"><h3>${cus ? 'Money received' : 'Money paid'}</h3><p class="small muted">${esc(r.party)} · due ${dmy(r.date)}</p></div></div><form>
+  const card = sheet(`<div class="rm-h"><span class="mi ${cus ? 'green' : 'orange'}">${ic('rupee')}</span><div class="grow"><h3>${cus ? 'Money received' : 'Money paid'}</h3><p class="small muted">${esc(r.party)} · due ${dago(r.date)}</p></div></div><form>
     <label class="bigamt"><span>₹</span><input name="amount" inputmode="decimal" data-calc required placeholder="0" value="${r.amount || ''}" autocomplete="off"></label>
     ${modesHtml()}
     <div class="rest" hidden><b></b><div class="chips">${DATE_CHIPS().slice(0, 4).map(([d, l]) => `<button type="button" class="chip" data-n="${d}">${l}</button>`).join('')}<label class="chip pickd">${ic('cal', 'sm')}<span>Pick a date</span><input type="date" min="${ymd(new Date())}" data-nofocus="1" aria-label="Pick a date"></label><button type="button" class="chip" data-n="">No reminder</button></div></div>
@@ -358,7 +395,7 @@ function settleSheet(r, done) {
   pd.onchange = () => { if (pd.value) { setNext(pd.value, pd.parentElement); $('span', pd.parentElement).textContent = dmy(pd.value); } };
   f.amount.addEventListener('input', draw); f.amount.addEventListener('change', draw); draw();
   if ($('#sm', card)) $('#sm', card).onclick = async () => { await closeSheet(); moveSheet(r, done); };
-  if ($('#sn', card)) $('#sn', card).onclick = () => { if (confirm('Close this reminder without entering a payment?')) taskDoneOnly(r, done); };
+  if ($('#sn', card)) $('#sn', card).onclick = async () => { if (await ask('Close this reminder without entering a payment?')) taskDoneOnly(r, done); };
   f.onsubmit = async e => {
     e.preventDefault();
     if (!(parseFloat(f.amount.value) > 0)) return toast('Enter the amount.');
@@ -489,7 +526,7 @@ async function docsScreen(kind) {
       const r = await api('docs', { kind: k, q });
       $('#ks').innerHTML = r.kinds.length > 1 ? [['', 'All'], ...r.kinds.map(x => [x, DOC_LOOK[x][2]])].map(([v, l]) => `<button class="chip ${v === k ? 'on' : ''}" data-k="${v}">${l}</button>`).join('') : '';
       $('#ks').querySelectorAll('[data-k]').forEach(b => b.onclick = () => { k = b.dataset.k; load(); });
-      res.innerHTML = r.rows.length ? `<div class="list">${r.rows.map(d => `<a class="row" href="#/doc/${d.id}"><span class="mi sm ${DOC_LOOK[d.kind][1]}">${ic(DOC_LOOK[d.kind][0])}</span><span class="grow"><div class="t">${esc(d.customer)}</div><div class="d">${esc(d.no)} · ${dmy(d.date)}</div></span>
+      res.innerHTML = r.rows.length ? `<div class="list">${r.rows.map(d => `<a class="row" href="#/doc/${d.id}"><span class="mi sm ${DOC_LOOK[d.kind][1]}">${ic(DOC_LOOK[d.kind][0])}</span><span class="grow"><div class="t">${esc(d.customer)}</div><div class="d">${esc(d.no)} · ${dago(d.date)}</div></span>
         <span class="right"><div class="b num">${inr2(d.total)}</div><span class="badge ${docTone(d.status)}">${esc(d.status_text)}</span></span></a>`).join('')}</div>` : '<div class="card empty">Nothing here yet</div>';
     } catch (e) { showError(res, e, load); }
   };
@@ -506,7 +543,7 @@ async function docScreen(id) {
   let r;
   try { r = await api('doc', { id }); } catch (e) { return showError(main, e, () => routes.doc(id)); }
   const d = r.doc, L = DOC_LOOK[d.kind];
-  $('.top h1').innerHTML = esc(d.no) + `<span class="sub">${esc(d.label)} · ${dmy(d.date)}</span>`;
+  $('.top h1').innerHTML = esc(d.no) + `<span class="sub">${esc(d.label)} · ${dago(d.date)}</span>`;
   main.innerHTML = `<div class="phero ${L[1]}"><div class="ph-top"><span class="ph-av">${ic(L[0])}</span><div class="grow"><b>${esc(d.customer)}</b><small>${esc(d.phone || d.label)}</small></div><span class="ph-badge">${esc(d.status_text)}</span></div>
       <div class="ph-v">${up(d.total)}</div><div class="ph-s">${r.lines.length} item${r.lines.length === 1 ? '' : 's'}${d.valid ? ' · valid until ' + dmy(d.valid) : ''}${d.vehicle ? ' · vehicle ' + esc(d.vehicle) : ''}</div></div>
     <div class="mainbar"><button class="btn wa" id="ds">${ic('share')}Share</button>${r.can_convert ? `<button class="btn" id="dc">${ic('bill')}Make the bill</button>` : d.bill_id && can('bills.view') ? `<a class="btn" href="#/billview/${d.bill_id}">${ic('bill')}Open the bill</a>` : ''}${plusBtn()}</div>
@@ -516,7 +553,7 @@ async function docScreen(id) {
   $('#ds').onclick = e => docShare(d.id, e.currentTarget);
   if ($('#dc')) $('#dc').onclick = async e => {
     const b = e.currentTarget;
-    if (!confirm(`Make a GST bill from ${d.no}?` + (d.kind === 'challan' ? ' The goods already left the stock with the challan.' : ' The stock goes down now.'))) return;
+    if (!await ask(`Make a GST bill from ${d.no}?` + (d.kind === 'challan' ? ' The goods already left the stock with the challan.' : ' The stock goes down now.'))) return;
     busy(b, true, 'Making the bill…');
     try { const x = await post('doc_convert', { id: d.id }); toast('Bill ' + x.no + ' made'); stack.pop(); go('#/billview/' + x.id); } catch (err) { toast(err.message); busy(b, false); }
   };
@@ -549,7 +586,7 @@ async function itemScreen(id) {
       ${r.serials.length > 8 ? `<div class="search inset">${ic('search')}<input id="snq" type="search" placeholder="Find a serial number"></div>` : ''}<div id="snl"></div>
       ${r.serials.length < it.qty ? `<p class="small due" style="margin:8px 0 0">${qty(it.qty - r.serials.length)} in stock without a serial number</p>` : ''}</div>` : ''}
     <div class="card"><div class="kv"><span>Sold in the last 30 days</span><span class="b">${it.sold30 === null ? '—' : qty(it.sold30) + ' ' + esc(it.unit || '')}</span></div>
-      ${it.last_sold ? `<div class="kv"><span>Last sold</span><span>${dmy(it.last_sold)}</span></div>` : ''}<div class="kv"><span>Alert when stock falls to</span><span>${it.low_at > 0 ? qty(it.low_at) : 'Not set'}</span></div>
+      ${it.last_sold ? `<div class="kv"><span>Last sold</span><span>${dago(it.last_sold)}</span></div>` : ''}<div class="kv"><span>Alert when stock falls to</span><span>${it.low_at > 0 ? qty(it.low_at) : 'Not set'}</span></div>
       <div class="kv"><span>${esc(W('code'))}</span><span>${esc(it.part || '—')}</span></div></div>
     ${it.del_asked ? delHtml({ pending: {}, direct: false }, 'product') : ''}`;
   countUps(main);
@@ -630,7 +667,7 @@ function serialFixSheet(it, s, done) {
   $('#sfc', card).onclick = () => copySn(s.sn);
   $('#sfd', card).onclick = async e => {
     const b = e.currentTarget;
-    if (!confirm('Remove serial number ' + s.sn + '?')) return;
+    if (!await ask('Remove serial number ' + s.sn + '?')) return;
     busy(b, true);
     try { await post('item_serial_del', { item_id: it.id, serial: s.sn }); await closeSheet(); toast('Removed ' + s.sn); done(); } catch (err) { toast(err.message); busy(b, false); }
   };
@@ -672,7 +709,7 @@ async function billsScreen() {
       const L = full ? (await api('bills', { q, show, sort: sortGet('bills', BILL_SORTS) })).rows : can('bills.create') ? (await api('bill_start')).recent : [];
       if (my !== seq || !el.isConnected) return;
       el.innerHTML = L.length ? `<div class="list">${L.map(b => { const due = b.paid === undefined ? 0 : Math.round((b.total - b.paid) * 100) / 100; return `<button class="row" data-bill="${b.id}"><span class="av">${esc(initials(b.customer))}</span>
-          <span class="grow"><div class="t">${esc(b.customer)}</div><div class="d">${esc(b.no)} · ${dmy(b.date)} <span class="badge ${b.type === 'gst' ? 'ed' : ''}">${b.type === 'gst' ? 'GST' : 'Cash'}</span></div></span>
+          <span class="grow"><div class="t">${esc(b.customer)}</div><div class="d">${esc(b.no)} · ${dago(b.date)} <span class="badge ${b.type === 'gst' ? 'ed' : ''}">${b.type === 'gst' ? 'GST' : 'Cash'}</span></div></span>
           <span class="right"><div class="b num">${inr2(b.total)}</div><span class="badge ${b.status === 'paid' ? 'ok' : 'out'}">${b.status === 'paid' ? 'Paid' : due > 0.5 ? 'due ' + inr2(due) : b.status === 'partial' ? 'Part paid' : 'Unpaid'}</span></span></button>`; }).join('')}</div>${L.length >= 100 ? '<p class="small muted" style="text-align:center">First 100 shown · search to find more</p>' : ''}` : `<div class="card empty">${q || show ? 'Nothing found' : 'No bills yet'}</div>`;
       el.querySelectorAll('[data-bill]').forEach(b => b.onclick = () => go('#/billview/' + b.dataset.bill));
     } catch (e) { showError(el, e, load); }

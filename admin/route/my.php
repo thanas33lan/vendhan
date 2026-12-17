@@ -75,7 +75,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $badge = function (array $d): string {
     $h = $d['due'] > 0.5 ? '<span class="badge ' . ($d['overdue'] ? 'bg-danger' : 'text-bg-danger bg-opacity-75') . '">' . __('Due') . ' ' . inr($d['due'])
-        . ($d['days'] !== null ? ' · ' . $d['days'] . ' d' : '') . '</span>' : '<span class="badge bg-success-subtle text-success">' . __('No due') . '</span>';
+        . ($d['days'] !== null ? ' · ' . date('d-M-Y', strtotime('-' . (int) $d['days'] . ' days')) . ' · ' . days_ago(date('Y-m-d', strtotime('-' . (int) $d['days'] . ' days'))) : '') . '</span>' : '<span class="badge bg-success-subtle text-success">' . __('No due') . '</span>';
     if ($d['awaiting'] > 0.5) $h .= ' <span class="badge bg-warning text-dark">' . inr($d['awaiting']) . ' ' . __('awaiting verify') . '</span>';
     return $h;
 };

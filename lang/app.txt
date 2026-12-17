@@ -21,6 +21,7 @@
 + GST
 0 stock
 1 day before
+1 day late
 1 month
 1 week
 1 week before
@@ -45,18 +46,22 @@
 80 mm paper
 ^\s*(no|nope|cancel|stop|wrong|not now|later|venda|vendam|venam|illa|illai|வேண்டாம்|வேணாம்|இல்லை|இல்ல|நோ)
 ^\s*(yes|yeah|yep|yup|ok|okay|sure|correct|right|make( it| the bill| bill)?|do it|go ahead|open( it)?|haan|ha|aama|aamaa|sari|seri|podu|ஆமா|ஆமாம்|சரி|போடு|ஓகே|ஓக்கே|எஸ்)
+a bill number
 A bill takes the goods out of stock. A purchase brings them in.
+a customer: due and last bill
 A day-bill receipt keeps its walk-in customer
 A new code is on its way
 A photo of a hand-written bill or sum: every line and the total are checked — ✓ correct or ✗ wrong.
 A photo, kept as it is
 A picture of the account to share: pending, each day's sales and payments, balance due.
 A product with this name is already there. Search for it in Stock.
+a product: stock and price
 A route collection role: everything outside its work is always off.
 A screenshot of your QR, cut to the square code. Bills print it with the amount due.
 A serial number is found once it was entered on a purchase or a bill.
 A short rating helps other shops find us. It takes a minute.
 A supplier named "
+a supplier: what we owe
 A {x1} of the bill is kept with this purchase.
 A4 bill
 A4 page
@@ -88,10 +93,12 @@ Add at least one product.
 Add customer
 Add each line of the bill with its quantity and price.
 Add expense
+add item part
 Add later
 Add loan / instalments
 Add login
 Add one that is not in the list
+add party
 Add photo
 Add product
 Add products, a voice order or a photo of the list
@@ -173,6 +180,7 @@ Another language
 Another product already has this name.
 Another UPI ID, like shop@okbizaxis
 Any colour
+any page
 App
 App lock
 App lock off
@@ -193,7 +201,6 @@ ArrowDown
 ArrowUp
 As listed
 As of today
-Ask Billora
 Ask every time I send
 Ask someone to pay ₹1 with your QR. Billora should ask you to save it.
 Ask the admin — making a barcode needs "Edit products".
@@ -304,7 +311,7 @@ Bills {x1} · Received
 Bills, receipts, statements and WhatsApp messages.
 bill{x1} today · {x2} this month
 bill{x1} · bought {x2} in all
-bill{x1} · {x2} · last
+bill{x1} · {x2}
 Blood group
 Bluetooth
 Bluetooth 58 / 80 mm
@@ -314,7 +321,6 @@ Bottom left corner
 Bottom right corner
 Bought from
 Bought from us
-bought · last on
 Box
 Brand
 Buys most
@@ -404,6 +410,7 @@ Cheque date
 Cheque given / Pay weekly dues / Order oil
 Cheque no.
 Cheque no., UPI ref. …
+cheque to do
 Cheque {x1} · {x2}
 Cheques, payments, to-dos
 Choose 4 numbers. You will use them (or your fingerprint) to open Billora.
@@ -525,6 +532,7 @@ Customer not found.
 Customer on the photo:
 Customer paid
 Customer saved
+Customer, supplier, product, bill, page
 Customer:
 Customers
 customers match
@@ -550,6 +558,8 @@ Day closed ✓
 Day ended
 Day opened
 Day started
+days ago
+days late
 Dealer
 Dealer / Wholesale
 Dealer price
@@ -638,6 +648,7 @@ Edit payment
 Edit product
 Edit product · name, brand, GST, prices
 Edit purchase
+Edit reminder
 Edit supplier
 Edit this payment
 Edition, trial, licence key
@@ -894,6 +905,7 @@ In the list choose WhatsApp, then My status.
 In the morning
 In the saved bill but not read on this one:
 In use
+in {x1} days
 input, label, [data-rm]
 Instagram post
 Instagram story
@@ -906,6 +918,7 @@ Interest
 Interest % a year
 Interest in all
 Invoice No.
+invoice sale cash gst
 is already on this bill
 is in use
 is needed
@@ -948,7 +961,10 @@ Last
 Last 100
 Last added
 last bill
+Last bill
 Last month
+last on
+Last purchase
 last rate
 Last reset
 Last sold
@@ -1075,6 +1091,7 @@ Money received
 Money taken
 Month by month
 More
+More choices
 More designs come with the Enterprise edition, and the gold and colour ones with Premium.
 More options
 More…
@@ -1115,6 +1132,7 @@ New cash bill
 New category
 New customer
 New design
+New expense
 New for
 New GST bill
 New here? A short practice teaches you what to say — with your own products and customers.
@@ -1268,6 +1286,7 @@ Nothing is waiting.
 Nothing more to pay · close it
 Nothing overdue 🎉
 Nothing paid now · {x1} goes to the customer's dues.
+Nothing to pay
 Nothing to reorder
 Nothing was heard.
 Nothing yet.
@@ -1416,6 +1435,7 @@ P Lobster
 P Mukta Malar
 P Noto Serif Tamil
 P Poppins
+Pages
 Pages in the menu
 Paid
 Paid a supplier
@@ -1447,6 +1467,7 @@ Pay by UPI:
 Pay EMI
 Pay from this phone
 Pay instalment
+Pay on the loan
 Pay supplier
 pay:
 Payee name (optional)
@@ -1617,6 +1638,7 @@ Receipt photo
 Receipt photo (optional)
 Receipt picture
 Receipt printer
+receive money due
 Receive payment
 Received
 Received by
@@ -1928,11 +1950,13 @@ Style
 Style, show, hide, arrange
 Sub Total ({x1} item{x2})
 Subject to verification by the office.
+sum total
 Supplier
 Supplier / customer (optional)
 Supplier added
 Supplier balance
 Supplier bill no.
+supplier bill stock in
 Supplier bill · stock in
 Supplier bills
 Supplier bills in instalments
@@ -2083,6 +2107,7 @@ The photo was not saved
 The picture must be under
 The picture must be under 2 MB.
 The picture sent on WhatsApp for a bill or a payment. You can also change it while sending.
+The Premium edition is always dark.
 the product or its label
 The receipt photo could not be read. Take it again.
 The saved bill opens. From there you can print it or share it on WhatsApp.
@@ -2393,6 +2418,7 @@ Wrong item
 Wrong PIN —
 X-Auth-Token
 Yes
+Yes, cancel it
 Yes, delete
 Yes, save the payment
 Yesterday
@@ -2470,11 +2496,7 @@ Zoom
 — the saved bill is more
 — waiting for the office
 — you will be checked out.
-“2 Amaron 35Ah for Ravi, UPI”
 “2 Amaron 35Ah for Ravi, UPI” · “Ravi balance” · “today's sales” · “open stock”
-“open stock”
-“Ravi balance”
-“today's sales”
 ₹ off
 ✓ ready
 ✓ Visited

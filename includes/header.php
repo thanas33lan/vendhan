@@ -136,7 +136,7 @@ foreach ($links as $k => [$href, $label, $icon]) {
     $finder[] = ['group' => 'Pages', 'label' => $label, 'href' => url($href), 'icon' => $icon, 'keys' => isset($NAV_KEYS[$k]) ? 'G ' . $NAV_KEYS[$k] : ''];
 }
 if (can('settings.view')) $finder[] = ['group' => 'Pages', 'label' => 'Settings', 'href' => url('admin/settings/index.php'), 'icon' => 'bi-sliders', 'keys' => 'G A'];
-if (can('settings.view')) $finder[] = ['group' => 'Pages', 'label' => 'AI usage', 'href' => url('admin/settings/ai_usage.php'), 'icon' => 'bi-stars', 'keys' => '', 'kw' => 'ai cost tokens bill reading voice usage'];
+if (can('settings.view')) $finder[] = ['group' => 'Pages', 'label' => 'AI usage', 'href' => url('admin/settings/ai_usage.php'), 'icon' => 'bi-stars', 'keys' => '', 'kw' => 'ai cost tokens bill reading usage'];
 foreach ([
     ['New Bill (full form)',        'admin/invoices/edit.php',     'bi-receipt',             'N B', 'invoice create',         'bills.create'],
     ['New Quotation',               'admin/quotations/edit.php',   'bi-file-earmark-plus',   'N O', 'estimate quote',         'quotes.create'],
@@ -182,12 +182,14 @@ if (licence_manager_allowed()) $finder[] = ['group' => 'Pages', 'label' => 'AI u
 if (licence_manager_allowed()) $finder[] = ['group' => 'Pages', 'label' => 'Licence Customers', 'href' => url('admin/licence/customers.php'), 'icon' => 'bi-person-badge', 'keys' => '', 'kw' => 'customers licence requests registered billora companies trial'];
 if (delreq_can_review()) $finder[] = ['group' => 'Pages', 'label' => 'Delete requests', 'href' => url('admin/deletions/index.php'), 'icon' => 'bi-trash3', 'keys' => '', 'kw' => 'delete requests app review remove hide'];
 if (licence_manager_allowed()) $finder[] = ['group' => 'Pages', 'label' => 'Support Inbox', 'href' => url('admin/licence/messages.php'), 'icon' => 'bi-chat-dots', 'keys' => '', 'kw' => 'messages chat customers support'];
+require_once APP_ROOT . '/includes/doc_designs.php';
+$GOLD = design_level() === 2;   // Premium: gold edge on the logo and the top bar (ui.css)
 $NO_KEYS = !edition_has('shortcuts');
 if ($NO_KEYS) foreach ($finder as &$f) $f['keys'] = '';
 unset($f);
 ?>
 <!doctype html>
-<html lang="en" dir="ltr" data-default-accent="<?= default_accent() ?>"<?= $LOCK_STYLE ? ' data-lock-style="classic"' : '' ?><?= $NO_KEYS ? ' data-no-shortcuts' : '' ?>>
+<html lang="en" dir="ltr"<?= $GOLD ? ' class="gold"' : '' ?> data-default-accent="<?= default_accent() ?>"<?= $LOCK_STYLE ? ' data-lock-style="classic"' : '' ?><?= $NO_KEYS ? ' data-no-shortcuts' : '' ?>>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
@@ -250,6 +252,7 @@ document.addEventListener('DOMContentLoaded', () => {
   'unit' => biz_default_unit(), 'gst' => biz_default_gst(), 'example_item' => business_type() === 'spares' ? 'e.g. BRAKE SHOE SPLENDOR' : (feature_on('packs') ? 'e.g. 50 GM TURMERIC POWDER' : 'e.g. PRODUCT NAME'), 'grocery' => feature_on('packs')]) ?>;</script>
 <script>const BASE_URL = <?= json_encode(BASE_URL) ?>, CSRF = <?= json_encode(csrf_token()) ?>,
   CAN = <?= json_encode(array_combine($jsPerms = ['items.create', 'bills.price_save', 'items.cost', 'bills.create'], array_map('can', $jsPerms))) ?>;   // privileges the page scripts need</script>
+<script src="<?= url('assets/js/dialog.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/dialog.js') ?>"></script>
 <script src="<?= url('assets/js/app.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/app.js') ?>"></script>
 <script src="<?= url('assets/js/hsn.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/hsn.js') ?>" defer></script>
 <script>window.SN_ALL = <?= serials_all_lines() ? 'true' : 'false' ?>;   // serial box on every product line (Settings)</script>

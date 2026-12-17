@@ -93,6 +93,8 @@ function daily_brief(int $top = 5): array
     if (can('reminders.view')) {
         $b['tasks'] = array_map(fn($t) => ['id' => (int) $t['id'], 'kind' => $t['kind'], 'text' => task_reminder_text($t), 'when' => $t['when'],
                                            'date' => $t['due_date'], 'days' => $t['days'], 'repeat' => $t['repeat_every'],
+                                           'phone' => task_reminder_call($t), 'loan' => task_reminder_loan((int) $t['id']),   // app 1.64: Call · Collect payment · ^ on Home
+                                           'party_key' => $t['supplier_id'] ? 's:' . $t['supplier_id'] : ($t['customer_id'] ? 'c:' . $t['customer_id'] : ''),
                                            'party' => (string) $t['party'], 'title' => (string) $t['title'], 'amount' => $t['amount'] === null ? null : round((float) $t['amount'], 2)], task_reminders_open(true, 50));
         $b['service'] = (int) scalar("SELECT COUNT(*) FROM service_reminders WHERE status = 'pending' AND due_date <= ?", [today()]);
     }

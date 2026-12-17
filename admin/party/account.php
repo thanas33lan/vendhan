@@ -119,7 +119,7 @@ $canSet = can('payments.receive') && can('suppliers.pay');
                 default => '',
             }; ?>
           <tr>
-            <td class="text-nowrap" data-sort="<?= e($r['date']) ?>"><?= date('d-M-Y', strtotime($r['date'])) ?></td>
+            <td class="text-nowrap" data-sort="<?= e($r['date']) ?>"><?= date_ago($r['date']) ?></td>
             <td class="small"><span class="badge party-side party-<?= $r['side'] ?>"><?= $r['side'] === 'customer' ? 'Sales' : 'Purchase' ?></span> <?= e($r['particulars']) ?></td>
             <td class="small text-nowrap"><?= $link ? '<a href="' . e($link) . '">' . e($r['ref']) . '</a>' : e($r['ref']) ?></td>
             <td class="num text-danger"><?= $r['debit'] ? money($r['debit']) : '' ?></td>

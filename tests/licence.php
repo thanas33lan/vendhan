@@ -45,7 +45,7 @@ if ($asServer) {
     test('this machine is the licence server', fn() => ok(licence_is_server()) || eq(edition(), 'premium'));
     test('server is always the top edition (Premium: vendhan login has everything), never locked', function () {
         $s = licence_state(true); eq($s['edition'], 'premium'); eq($s['status'], 'server'); eq($s['locked'], false);
-        ok(edition_has('voice') && edition_has('ai') && edition_has('privileges') && edition_has('group_quotes'), 'every feature on the server');
+        eq(edition_has('voice'), VOICE_ON, 'voice control follows its one switch'); ok(edition_has('ai') && edition_has('privileges') && edition_has('group_quotes'), 'every feature on the server');
     });
     $pro = licence_key_new('professional'); $ent = licence_key_new('enterprise'); $rev = licence_key_new('professional');
     foreach ([[$pro, 'professional'], [$ent, 'enterprise'], [$rev, 'professional']] as [$k, $ed]) insert('licence_keys', ['licence_key' => $k, 'edition' => $ed]);

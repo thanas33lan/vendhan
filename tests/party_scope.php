@@ -164,6 +164,31 @@ test('edit a payment: customer bill status follows; supplier purchase paid amoun
     try { supplier_payment_update($pe, ['amount' => '60', 'paid_on' => today()]); throw new Exception('locked accepted'); } catch (RuntimeException $e) { ok(str_contains($e->getMessage(), 'purchase')); }
 });
 
+test('one search (app 1.64): due + last bill, we owe + last purchase, stock; privileges and own parties only', function () use ($owner, $staff, $c1, $c2, $s1) {
+    require_once __DIR__ . '/../includes/find.php';
+    login_as($owner);
+    $d = date('Y-m-d', strtotime('-5 days'));
+    insert('invoices', ['invoice_no' => 'F-901', 'invoice_type' => 'non_gst', 'invoice_date' => $d, 'customer_id' => $c2, 'customer_name' => 'BETA', 'total' => 850, 'status' => 'unpaid']);
+    insert('purchases', ['supplier_id' => $s1, 'bill_no' => 'FP1', 'bill_date' => date('Y-m-d', strtotime('+1 day')), 'total' => 300]);
+    insert('items', ['name' => '50 GM TURMERIC_POWDER', 'unit' => 'NOS', 'stock_qty' => 7, 'sale_price' => 100, 'gst_rate' => 5, 'active' => 1]);
+    $r = find_all('bet');
+    eq(count($r['customers']), 1); $c = $r['customers'][0];
+    eq($c['name'], 'BETA'); eq($c['balance'], customer_balance($c2)); eq($c['last_bill'], (string) scalar("SELECT MAX(invoice_date) FROM invoices WHERE customer_id = ?", [$c2])); ok($c['last_total'] !== null);
+    $s = find_all('sup one')['suppliers'][0]; eq($s['balance'], supplier_balance($s1)); eq($s['last_no'], 'FP1'); eq($s['last_total'], 300);
+    $i = find_all('turmeric 50')['items'][0]; eq($i['qty'], 7); eq($i['price'], 105);
+    eq(find_all('%%')['customers'], [], 'a % is only a %'); eq(find_all('b')['customers'], [], 'two letters first');
+    $b = find_all('F-901')['bills'][0]; eq([$b['customer'], $b['due'], $b['date']], ['BETA', 850, $d]);
+    login_as($staff); ok(party_scoped());
+    party_set_for_user($staff, 'customer', [$c1]); login_as($staff);
+    eq(find_all('beta')['customers'], [], 'not their customer'); eq(find_all('F-901')['bills'], [], 'nor the bill'); eq(count(find_all('alpha')['customers']), 1);
+});
+
+test('days ago', function () {
+    $d = fn($n) => date('Y-m-d', strtotime(today() . " $n days"));
+    eq([days_ago($d('-0')), days_ago($d('-1')), days_ago($d('-12')), days_ago($d('+1')), days_ago($d('+3')), days_ago(null)], ['today', 'yesterday', '12 days ago', 'tomorrow', 'in 3 days', '']);
+    ok(str_contains(date_ago($d('-12')), '12 days ago')); eq(date_ago(null, '—'), '—');
+});
+
 $root->exec('DROP DATABASE IF EXISTS vendhan_test_ps');
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

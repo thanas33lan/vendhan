@@ -915,7 +915,7 @@ html.dark .mi.orange { color: var(--t-orange); } html.dark .mi.rose { color: var
 .sheet-card h3 svg.i { vertical-align: -4px; margin-right: 8px; } .mainbar .btn.plusb { flex: 0 0 54px; width: 54px; padding: 0; background: var(--brand-soft); color: var(--brand); }
 .mainbar .btn.light { background: var(--card); box-shadow: inset 0 0 0 1.5px var(--line); } html.dark .mainbar .btn.plusb { color: var(--text); }
 /* reminders on Home */
-.hr { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; background: none; padding: 9px 0; text-align: left; } .hr + .hr { border-top: 1px solid var(--line); }
+.hr { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; background: none; padding: 9px 0; text-align: left; } /* each reminder in its own .hrw (app 1.64) */ .hrw + .hrw { border-top: 1px solid var(--line); }
 .hr .grow, .rr-m .grow, .bkb .grow, .rad .grow, .rm-h .grow, .ph-top .grow, .ihero .grow { flex: 1; min-width: 0; }
 .hr b { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .hr small { display: block; font-size: 12.5px; color: var(--muted); } .hr small.due { color: var(--due); }
 .hr em { font-style: normal; font-size: 13px; font-weight: 600; color: var(--t-green); background: color-mix(in srgb, var(--t-green) 13%, transparent); padding: 7px 14px; border-radius: 999px; } .hr.busy { opacity: .5; }
@@ -943,7 +943,6 @@ html.dark .mi.orange { color: var(--t-orange); } html.dark .mi.rose { color: var
 .moref { margin-bottom: 14px; } .moref summary { font-size: 14px; color: var(--muted); padding: 6px 0; } .moref[open] summary { margin-bottom: 8px; }
 .dq { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .dqb { display: block; border: 0; background: var(--chip); border-radius: 16px; padding: 14px; text-align: left; animation: rise .26s ease-out backwards; animation-delay: calc(var(--d, 0) * 35ms); } .dqb b { display: flex; align-items: center; gap: 6px; font-size: 16px; } .dqb small { color: var(--muted); }
 .rrow { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); margin: 10px 0; overflow: hidden; } .rr-m { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; background: none; padding: 13px 14px 11px; text-align: left; } .rr-m b { display: block; font-size: 15px; } .rr-m small { color: var(--muted); font-size: 12.5px; } .rr-m small.due { color: var(--due); }
-.rr-a { display: flex; border-top: 1px solid var(--line); } .rr-a button, .rr-a a { flex: 1; text-decoration: none; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: none; padding: 11px 6px; font-size: 13.5px; font-weight: 600; color: var(--muted); } .rr-a > * + * { border-left: 1px solid var(--line); } .rr-a .ok { color: var(--t-green); }
 /* report behind a tile */
 .kinds .chip { display: inline-flex; align-items: center; gap: 6px; background: var(--card); box-shadow: var(--shadow); } .kinds .chip.on { background: var(--brand); }
 .rhero, .phero { position: relative; overflow: hidden; color: #fff; border-radius: 22px; padding: 18px; margin: 12px 0; background: linear-gradient(135deg, var(--h1, var(--brand)), var(--h2, color-mix(in srgb, var(--brand) 65%, #000))); animation: rise .3s ease-out; }
@@ -1010,7 +1009,6 @@ html.dark { --bline: #3b3e46; --bsh: none; }
 .rb-i, .rb-i.blue, .rb-i.violet, .rb-i.teal, .rb-i.orange, .rb-i.rose, .rb-i.green, .rb-i.red { width: 52px; height: 52px; border-radius: 16px; background: var(--card); border: 1px solid var(--bline); box-shadow: var(--bsh); color: var(--brand); }
 html.dark .rb-i, html.dark .rb-i:is(.blue, .violet, .teal, .orange, .rose) { color: var(--t-blue); background: var(--chip); } html.dark .rb-i:is(.green, .red) { background: var(--chip); }
 .rb-i.green { color: var(--t-green); } .rb-i.red { color: var(--t-red); } .rb:active .rb-i { background: var(--brand-soft); }
-.hr em { border-radius: 10px; background: var(--card); border: 1px solid var(--bline); padding: 8px 14px; box-shadow: var(--bsh); }
 .chip { border-radius: 10px; font-weight: 500; } .sortb, .icon-btn, .fab { border-radius: 12px; } .fab { border-radius: 16px; box-shadow: 0 4px 14px rgba(var(--brand-rgb), .35); }
 .bkb { background: var(--card); border: 1px solid var(--bline); box-shadow: var(--bsh); }
 .ledger .row .ldel { border-radius: 10px; background: var(--card); border: 1px solid var(--bline); } .ledger .row .ldel.led { background: var(--card); }
