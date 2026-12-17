@@ -321,6 +321,38 @@ test('delete request for a purchase: refused at once when it can\'t be deleted; 
     web('admin/deletions/index.php', ['id' => $req, 'action' => 'confirm']);
     eq((int) scalar("SELECT COUNT(*) FROM purchases WHERE id = ?", [$id]), 0, 'deleted'); eq((float) scalar("SELECT stock_qty FROM items WHERE id = ?", [$i]), 0.0);
 });
+test('app 1.58: a To-do with a customer takes the payment too; the number to call comes with it', function () use ($good, $rem, $row, $bal) {
+    $c = insert('customers', ['name' => 'Aravind', 'phone' => '98765 43210', 'whatsapp' => '9000000001', 'opening_balance' => 1060]);
+    $s = insert('suppliers', ['name' => 'Velan Traders', 'phone' => '9123456780', 'opening_balance' => 800]);
+    $id = $rem(['kind' => 'task', 'customer_id' => $c, 'amount' => 1060, 'repeat_every' => 'day']); $si = $rem(['supplier_id' => $s, 'amount' => 800]); $none = $rem(['kind' => 'task', 'title' => 'Order oil']);
+    $ph = array_column($good(app('tasks'))['rows'], 'phone', 'id'); eq([$ph[$id], $ph[$si], $ph[$none]], ['98765 43210', '9123456780', '']);
+    eq(array_column($good(app('brief'))['collect']['top'], 'call', 'id')[$c] ?? '98765 43210', '98765 43210');
+    $good(app('task_settle', ['id' => $id, 'amount' => 1060, 'mode' => 'Cash', 'seen' => today()])); eq([$bal($c), $row($id)['status']], [0, 'done']);
+});
+test('app 1.58: the three prices at once; a price left as it was is not written again', function () use ($good) {
+    $i = insert('items', ['name' => 'PRICE PAD', 'part_number' => 'PP1', 'gst_rate' => 18, 'sale_price' => 84.75, 'purchase_price' => 61.23, 'mrp' => 120]);
+    $P = fn() => array_map('floatval', array_values(one("SELECT sale_price, purchase_price, mrp FROM items WHERE id = ?", [$i]))); $log = fn() => array_column(all("SELECT field FROM item_price_changes WHERE item_id = ? ORDER BY id", [$i]), 'field');
+    $v = $good(app('item_view', ['id' => $i]))['item']; $was = $P();
+    $set = fn(array $x) => $good(app('item_prices', $x + ['item_id' => $i, 'sale' => $v['price'], 'purchase' => $v['cost'], 'mrp' => $v['mrp']]));
+    $set([]); eq([$P(), $log()], [$was, []], 'untouched');
+    eq($set(['mrp' => '150'])['mrp'], 150); eq([$P(), $log()], [[$was[0], $was[1], 150], ['mrp']], 'only the MRP');
+    $set(['sale' => '118', 'purchase' => '59', 'mrp' => '']); eq($P(), [100, 50, 0], 'all three');
+    $good(app('item_prices', ['item_id' => $i, 'sale' => 236])); eq($P(), [200, 50, 0], 'an older app: no MRP sent');
+    eq(app('item_prices', ['item_id' => $i])['ok'], false);
+});
+test('app 1.58: a PDF with a bill: new bill, later, signed link, website', function () use ($good, $bill, $port) {
+    $pdf = "%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF"; $d = 'data:application/pdf;base64,' . base64_encode($pdf);
+    $id = $good(app('bill_save', $bill(['paid' => 118, 'photos' => [['data' => $d, 'name' => 'order list.pdf']]])))['id'];
+    $r = $good(app('bill', ['id' => $id])); $p = $r['photos'][0]; eq([count($r['photos']), $p['pdf'], $p['name'], $r['photo_rights']['pdf_max'] > 1e6], [1, true, 'order list.pdf', true]);
+    eq(count($good(app('bill_photo_add', ['id' => $id, 'photo' => $d, 'name' => 'x.pdf']))['photos']), 2);
+    $u = $good(app('bill_photo', ['photo_id' => $p['id']]))['url']; $q = (string) parse_url($u, PHP_URL_QUERY);
+    eq(file_get_contents("http://127.0.0.1:$port/admin/api/mobile.php?$q"), $pdf, 'signed link');
+    has_ok(!str_contains((string) @file_get_contents("http://127.0.0.1:$port/admin/api/mobile.php?" . str_replace('id=' . $p['id'], 'id=' . ($p['id'] + 1), $q)), '%PDF'), 'the link opens only its own file');
+    [$st, $b] = web('admin/invoices/photo.php?id=' . $p['id']); eq([$st, $b], [200, $pdf]);
+    $t = tempnam(sys_get_temp_dir(), 'bpdf'); file_put_contents($t, $pdf);
+    web("admin/invoices/view.php?id=$id", ['action' => 'photo_add', 'bill_photos[0]' => new CURLFile($t, 'application/pdf', 'from-web.pdf')]); unlink($t); [, $h] = web("admin/invoices/view.php?id=$id");
+    foreach (['from-web.pdf', 'bi-file-earmark-pdf', 'data-pdf="'] as $x) has_ok(str_contains($h, $x), "bill page: $x");
+});
 test('website: a limited login', function () use ($login, $rem, $cust) {
     $u = (int) scalar("SELECT id FROM users WHERE username = 'field'"); $login('field', $u); $id = $rem(['customer_id' => $cust, 'amount' => 50]); $was = customer_balance($cust);
     web('admin/reminders/index.php?tab=todo', ['action' => 'task_settle', 'id' => $id, 'amount' => '50', 'mode' => 'Cash'], 'field'); web('admin/reminders/index.php?tab=todo', ['action' => 'task_move', 'id' => $id, 'date' => date('Y-m-d', strtotime('+3 days'))], 'field');

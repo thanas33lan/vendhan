@@ -24,6 +24,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'serials') {
     }
     redirect('admin/items/view.php?id=' . $id);
 }
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'serial_fix') {   // a wrongly entered number: corrected or removed
+    need('items.edit');
+    $gone = (bool) post('remove');
+    try { $s = serials_change($id, (string) post('serial'), $gone ? null : (string) post('new')); flash('Serial number ' . e($s) . ($gone ? ' removed.' : ' saved.')); }
+    catch (PDOException $e) { throw $e; } catch (RuntimeException $e) { flash(e($e->getMessage()), 'danger'); }
+    redirect('admin/items/view.php?id=' . $id);
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'alert') {
     need('items.edit');
     update('items', ['reorder_level' => max(0, num(post('reorder_level')))], 'id = :id', ['id' => $id]);
@@ -33,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'alert') {
 
 $photos = item_photos($id);
 $sizes = $packs ? all("SELECT id, pack_size, stock_qty FROM items WHERE active = 1 AND COALESCE(group_id, id) = ? ORDER BY id", [(int) ($it['group_id'] ?: $it['id'])]) : [];
-$sn = serials_ready() && $it['has_serial'] ? all("SELECT s.serial, p.bill_date, u.name sup FROM item_serials s LEFT JOIN purchases p ON p.id = s.purchase_id LEFT JOIN suppliers u ON u.id = p.supplier_id
+$sn = serials_ready() && $it['has_serial'] ? all("SELECT s.serial, s.purchase_id, p.bill_date, u.name sup FROM item_serials s LEFT JOIN purchases p ON p.id = s.purchase_id LEFT JOIN suppliers u ON u.id = p.supplier_id
         WHERE s.item_id = ? AND s.status = 'in_stock' ORDER BY s.id DESC LIMIT 500", [$id]) : [];
 $bills = can('bills.view') ? all("SELECT i.id, i.invoice_no, i.invoice_date, i.customer_name, ii.qty, ii.amount FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
         WHERE ii.item_id = ? AND i.account_only = 0 AND " . party_bill_sql('i.') . " ORDER BY i.invoice_date DESC, i.id DESC LIMIT 8", [$id]) : [];
@@ -71,7 +78,7 @@ $price = fn($k) => (float) $it[$k] > 0 ? inr(with_gst($it[$k], $it['gst_rate']))
   <?php if (serials_ready() && $it['has_serial']): ?><div class="col-lg-6"><div class="card mb-0 h-100"><div class="card-body">
     <div class="d-flex flex-wrap align-items-center gap-2 mb-3"><h6 class="mb-0 me-auto"><i class="bi bi-upc-scan"></i> Serial numbers in stock · <?= count($sn) ?></h6>
       <?php if (count($sn) > 8): ?><input type="search" class="form-control form-control-sm" style="max-width:180px" placeholder="Find" aria-label="Find a serial number" data-ua-find=".sn-list span" data-none="#snNone"><?php endif; ?></div>
-    <div class="sn-list" style="max-height:300px;overflow:auto"><?php foreach ($sn as $s): ?><span translate="no" data-find="<?= e(mb_strtolower($s['serial'])) ?>" title="<?= e($s['bill_date'] && can('purchases.view') ? $s['sup'] . ' · ' . date('d-M-Y', strtotime($s['bill_date'])) : '') ?>"><?= e($s['serial']) ?></span><?php endforeach; ?></div>
+    <div class="sn-list" style="max-height:300px;overflow:auto"><?php foreach ($sn as $s): ?><span translate="no" data-find="<?= e(mb_strtolower($s['serial'])) ?>"<?= serials_can_change((int) $s['purchase_id']) ? ' role="button" tabindex="0" data-snfix="' . e($s['serial']) . '"' : '' ?> title="<?= e($s['bill_date'] && can('purchases.view') ? $s['sup'] . ' · ' . date('d-M-Y', strtotime($s['bill_date'])) : '') ?>"><?= e($s['serial']) ?></span><?php endforeach; ?></div>
     <div class="text-muted" id="snNone"<?= $sn ? ' hidden' : '' ?>><?= $sn ? 'Nothing found' : 'No serial numbers in stock yet.' ?></div>
   </div></div></div><?php endif; ?>
   <?php if (can('bills.view')): ?><div class="col-lg-6"><div class="card mb-0 h-100"><div class="card-body pb-2 flex-grow-0"><h6 class="mb-0">Last bills</h6></div>
@@ -96,6 +103,17 @@ $price = fn($k) => (float) $it[$k] > 0 ? inr(with_gst($it[$k], $it['gst_rate']))
 <?php if ($edit): ?>
 <?= ua_modal('alertSheet', 'Low stock alert', '<form method="post">' . csrf_field() . '<input type="hidden" name="action" value="alert"><label class="form-label" for="rl">Tell me when the stock is at or below</label><input class="form-control form-control-lg" id="rl" name="reorder_level" inputmode="decimal" value="' . e(qty_fmt($it['reorder_level'])) . '"><button class="btn btn-primary w-100 mt-3">Save</button></form>') ?>
 <?php if (item_photos_ready()) echo ua_modal('photoSheet', 'Photos', item_photos_card_html($id)); ?>
-<?php if (serials_ready()) echo ua_modal('snSheet', 'Add serial numbers', '<form method="post">' . csrf_field() . '<input type="hidden" name="action" value="serials"><label class="form-label" for="snT">Scan or type, one on each line</label><textarea class="form-control font-monospace" id="snT" name="serials" rows="6" required autocomplete="off"></textarea><div class="small text-muted mt-1">The stock count does not change. To remove a number, open Edit.</div><button class="btn btn-primary w-100 mt-3">Add</button></form>'); ?>
+<?php if (serials_ready()) echo ua_modal('snSheet', 'Add serial numbers', '<form method="post">' . csrf_field() . '<input type="hidden" name="action" value="serials"><label class="form-label" for="snT">Scan or type, one on each line</label><textarea class="form-control font-monospace" id="snT" name="serials" rows="6" required autocomplete="off"></textarea><div class="small text-muted mt-1">The stock count does not change. To correct or remove a number, click it in the list.</div><button class="btn btn-primary w-100 mt-3">Add</button></form>'); ?>
+<?php if ($sn): ?>
+<?= ua_modal('snFix', 'Correct or remove', '<form method="post">' . csrf_field() . '<input type="hidden" name="action" value="serial_fix"><input type="hidden" name="serial"><label class="form-label" for="snN">Serial number</label><input class="form-control form-control-lg font-monospace" id="snN" name="new" maxlength="80" autocomplete="off" required><div class="small text-muted mt-1">A number that came with a purchase changes on that purchase too. The stock count does not change.</div>'
+    . '<button class="btn btn-primary w-100 mt-3">Save</button><button class="btn btn-outline-danger w-100 mt-2" name="remove" value="1" formnovalidate onclick="return confirm(\'Remove this serial number?\')"><i class="bi bi-trash3"></i> Remove</button></form>') ?>
+<script>
+document.querySelectorAll('[data-snfix]').forEach(s => {
+  const open = () => { const m = document.getElementById('snFix'); m.querySelector('[name=serial]').value = m.querySelector('[name=new]').value = s.dataset.snfix; uaOpen('#snFix'); };
+  s.addEventListener('click', open);
+  s.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+});
+</script>
+<?php endif; ?>
 <?php endif; ?>
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>

@@ -2679,3 +2679,23 @@ Purchase updated. Stock adjusted.	கொள்முதல் திருத்
 This purchase was changed somewhere else meanwhile (maybe in the app). Open it again and repeat your change.	இந்தக் கொள்முதல் இதற்கிடையில் வேறு இடத்தில் (செயலியில் இருக்கலாம்) மாற்றப்பட்டது. மீண்டும் திறந்து உங்கள் மாற்றத்தைச் செய்யுங்கள்.
 Discount on this bill ₹	இந்த பில்லின் தள்ளுபடி ₹
 (with GST)	(GST உடன்)
+Add photo / PDF (warranty card …)	புகைப்படம் / PDF சேர் (வாரண்டி கார்டு …)
+Photos and PDFs on this bill	இந்த பில்லின் புகைப்படங்கள், PDF
+Photos and PDFs with the bill	பில்லுடன் புகைப்படங்கள், PDF
+Save files	கோப்புகளைச் சேமி
+Choose a photo or PDF first.	முதலில் ஒரு புகைப்படம் அல்லது PDF தேர்வு செய்யுங்கள்.
+Removed from the bill.	பில்லிலிருந்து நீக்கப்பட்டது.
+Remove this file from the bill?	இந்தக் கோப்பை பில்லிலிருந்து நீக்கவா?
+Only photos and PDFs can be added here	இங்கே புகைப்படங்கள், PDF மட்டுமே சேர்க்கலாம்
+Photo / PDF	புகைப்படம் / PDF
+Correct or remove	திருத்து அல்லது நீக்கு
+Correct the number	எண்ணைத் திருத்து
+Serial number	சீரியல் எண்
+Remove this serial number?	இந்த சீரியல் எண்ணை நீக்கவா?
+To correct or remove a number, click it in the list.	ஒரு எண்ணைத் திருத்த அல்லது நீக்க, பட்டியலில் அதை அழுத்துங்கள்.
+A number that came with a purchase changes on that purchase too. The stock count does not change.	கொள்முதலுடன் வந்த எண் அந்தக் கொள்முதலிலும் மாறும். இருப்பு எண்ணிக்கை மாறாது.
+It changes on the purchase bill too.	இது கொள்முதல் பில்லிலும் மாறும்.
+The stock quantity does not change.	இருப்பு எண்ணிக்கை மாறாது.
+Collect payment	பணம் வசூல்
+Pay supplier	சப்ளையருக்குச் செலுத்து
+Call	அழை

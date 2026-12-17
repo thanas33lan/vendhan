@@ -83,12 +83,12 @@ function daily_brief(int $top = 5): array
         $rows = all("SELECT id, name, phone, whatsapp, balance FROM (" . customers_sql() . " WHERE c.active = 1) x WHERE balance > 0.5 ORDER BY balance DESC");
         $b['collect'] = ['count' => count($rows), 'total' => round(array_sum(array_column($rows, 'balance')), 2),
                          'top' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'amount' => round((float) $r['balance'], 2),
-                                                       'phone' => (string) ($r['whatsapp'] ?: $r['phone'])], array_slice($rows, 0, $top))];
+                                                       'phone' => (string) ($r['whatsapp'] ?: $r['phone']), 'call' => (string) ($r['phone'] ?: $r['whatsapp'])], array_slice($rows, 0, $top))];
     }
     if (can('suppliers.view') || can('purchases.view')) {
         $rows = suppliers_overdue();
         $b['pay'] = ['count' => count($rows), 'total' => round(array_sum(array_column($rows, 'due')), 2), 'days' => supplier_due_days(),
-                     'top' => array_map(fn($r) => ['id' => $r['id'], 'name' => $r['name'], 'amount' => $r['due'], 'balance' => $r['balance'], 'oldest' => $r['oldest']], array_slice($rows, 0, $top))];
+                     'top' => array_map(fn($r) => ['id' => $r['id'], 'name' => $r['name'], 'amount' => $r['due'], 'balance' => $r['balance'], 'oldest' => $r['oldest'], 'call' => $r['phone']], array_slice($rows, 0, $top))];
     }
     if (can('reminders.view')) {
         $b['tasks'] = array_map(fn($t) => ['id' => (int) $t['id'], 'kind' => $t['kind'], 'text' => task_reminder_text($t), 'when' => $t['when'],

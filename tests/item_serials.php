@@ -94,13 +94,28 @@ test('Edit product: more numbers, one already there is reported, the stock does 
     eq(count($reg($bat)), 3); eq($stock($bat), 2);
     eq($good(app('item_update', $form(['id' => $bat])))['sn_warn'], null, 'an older app sends none'); eq(count($reg($bat)), 3);
 });
-test('Purchase: the number entered on the product comes in on it; then it cannot be removed from the product', function () use ($good, $reg, $sup, &$bat) {
+test('Purchase: the number entered on the product comes in on it', function () use ($good, $reg, $sup, &$bat) {
     $free = fn() => array_column(array_filter($good(app('item_serials', ['item_id' => $bat]))['rows'], fn($x) => $x['free']), 'sn');
     eq($free(), ['AA1001', 'AA1002', 'AA1003']);
     $good(app('purchase_save', ['supplier_id' => $sup, 'bill_no' => 'K-1', 'bill_date' => today(), 'mode' => 'Credit', 'paid' => 0, 'lines' => [['item_id' => $bat, 'qty' => 2, 'rate' => 2500, 'gst' => 18, 'serials' => "AA1003\nAA1004"]]]));
     eq($free(), ['AA1001', 'AA1002']); eq(count($reg($bat)), 4);
-    eq(app('item_serial_del', ['item_id' => $bat, 'serial' => 'AA1003'])['ok'], false, 'on a purchase');
     $good(app('item_serial_del', ['item_id' => $bat, 'serial' => 'AA1002'])); eq(isset($reg($bat)['AA1002']), false);
+});
+test('A wrong number is corrected or removed, on its purchase too; sold, taken and double numbers are refused', function () use ($good, $form, $reg, $stock, $sup) {
+    $b = $good(app('item_save', $form(['name' => 'FIX 40AH', 'opening' => 1, 'serials' => 'FX1'])))['item']['id'];
+    $good(app('purchase_save', ['supplier_id' => $sup, 'bill_no' => 'K-9', 'bill_date' => today(), 'mode' => 'Credit', 'paid' => 0, 'lines' => [['item_id' => $b, 'qty' => 3, 'rate' => 2500, 'gst' => 18, 'serials' => "FX2\nFX3\nFX4"]]]));
+    $line = fn() => implode("\n", array_filter(array_column(all("SELECT serials FROM purchase_items WHERE item_id = ? ORDER BY id", [$b]), 'serials'))); $q = $stock($b);
+    $ed = fn($a, $n) => app('item_serial_edit', ['item_id' => $b, 'serial' => $a, 'new' => $n]);
+    eq($good($ed('FX1', ' fx-1 '))['serial'], 'fx-1'); eq($line(), "FX2\nFX3\nFX4");
+    $good($ed('FX3', 'FX33')); eq($line(), "FX2\nFX33\nFX4");
+    foreach (['FX2' => 'already on this product', '' => 'Enter the serial number', 'A1, A2' => 'one serial number only'] as $n => $why) { $r = $ed('FX33', (string) $n); eq($r['ok'], false); if (!str_contains($r['error'], $why)) throw new Exception($r['error']); }
+    $good(app('item_serial_del', ['item_id' => $b, 'serial' => 'FX4'])); eq($line(), "FX2\nFX33");
+    $good(app('bill_save', ['type' => 'gst', 'customer_name' => 'MANI', 'mode' => 'Cash', 'paid' => 3540, 'lines' => [['item_id' => $b, 'qty' => 1, 'rate' => 3540, 'disc' => 0, 'serials' => 'FX2']]]));
+    eq($ed('FX2', 'FX22')['ok'], false, 'sold'); eq(app('item_serial_del', ['item_id' => $b, 'serial' => 'FX2'])['ok'], false, 'sold');
+    eq($reg($b), ['fx-1' => 'in_stock', 'FX2' => 'sold', 'FX33' => 'in_stock']); eq($stock($b), $q - 1, 'only the sale moved the stock');
+    if (!str_contains(web("admin/items/view.php?id=$b"), 'data-snfix="FX33"')) throw new Exception('website list');
+    web("admin/items/view.php?id=$b", ['action' => 'serial_fix', 'serial' => 'FX33', 'new' => 'FX3']); eq($line(), "FX2\nFX3", 'website: corrected');
+    web("admin/items/view.php?id=$b", ['action' => 'serial_fix', 'serial' => 'FX3', 'new' => 'FX3', 'remove' => '1']); eq($line(), 'FX2', 'website: removed');
 });
 test('Bill: the numbers in stock are offered, the one sold leaves stock and cannot be added again', function () use ($good, $form, $reg, &$bat) {
     eq($good(app('serials', ['item_id' => $bat]))['rows'], ['AA1001', 'AA1003', 'AA1004']);
@@ -129,7 +144,7 @@ test('Website: product page adds and removes numbers, purchases are offered the 
     eq(json_decode(web("admin/api/item_serials.php?item_id=$bat&free=1"), true)['serials'], ['WW1', 'WW2']);
     eq(json_decode(web("admin/api/item_serials.php?item_id=$bat"), true)['serials'], ['AA1003', 'AA1004', 'WW1', 'WW2']);
     eq(json_decode(web('admin/api/item_serials.php', ['item_id' => $bat, 'remove' => 'WW2']), true)['ok'], true); eq(isset($reg($bat)['WW2']), false);
-    eq(json_decode(web('admin/api/item_serials.php', ['item_id' => $bat, 'remove' => 'AA1003']), true)['ok'], false, 'on a purchase');
+    eq(json_decode(web('admin/api/item_serials.php', ['item_id' => $bat, 'remove' => 'AA1001']), true)['ok'], false, 'sold');
     eq(str_contains(json_decode(web('admin/api/serial_photo.php', ['x' => 1]), true)['error'], 'No barcode'), true, 'no AI key');
     foreach (["admin/items/edit.php?id=$bat", 'admin/items/edit.php', 'admin/purchases/edit.php', 'admin/invoices/edit.php', 'admin/invoices/quick.php'] as $p) {
         $h = web($p); eq([str_contains($h, 'serial_find.js'), preg_match('/(Fatal error|Warning<|Notice<|Uncaught)/', $h)], [true, 0], $p);

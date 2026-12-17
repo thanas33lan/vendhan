@@ -1,5 +1,5 @@
 <?php
-// A photo on a sales bill (warranty card …) — only for signed-in users who may see that bill.
+// A photo or PDF on a sales bill (warranty card …) — only for signed-in users who may see that bill.
 //   ?id=<invoice_files id>   (&thumb=1 → small preview)
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/bill_files.php';
@@ -11,6 +11,7 @@ $inv = $f ? one("SELECT * FROM invoices WHERE id = ?", [$f['invoice_id']]) : nul
 if (!$f || !$inv) error_page(404, 'Photo not found', 'It may have been removed.', [['Go back', 'back', true], ['Dashboard', url('admin/')]]);
 party_guard_bill($inv);
 
+if (bill_file_is_pdf($f['data'])) bill_file_pdf_out($f, $inv);
 $data = bill_file_jpeg_bytes($f['data'], (bool) get('thumb'));
 header('Content-Type: image/jpeg');
 header('Content-Length: ' . strlen($data));

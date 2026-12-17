@@ -81,7 +81,7 @@ html.dark[data-accent="gold"] .ua-chips .on { color:#1c1503 !important; }
 @keyframes trGrow { from { transform:scaleX(0); } }
 .tr-badge { display:inline-flex; gap:5px; align-items:center; background:rgba(255,255,255,.2); padding:4px 12px; border-radius:20px; font-weight:600; font-size:.86rem; }
 .tr-kinds { display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; } .tr-kinds a { white-space:nowrap; }
-.sn-list { display:flex; flex-wrap:wrap; gap:8px; } .sn-list span { font-family:ui-monospace, monospace; font-size:.88rem; padding:6px 12px; border-radius:10px; background:color-mix(in srgb, var(--brand) 10%, transparent); overflow-wrap:anywhere; }
+.sn-list { display:flex; flex-wrap:wrap; gap:8px; } .sn-list span { font-family:ui-monospace, monospace; font-size:.88rem; padding:6px 12px; border-radius:10px; background:color-mix(in srgb, var(--brand) 10%, transparent); overflow-wrap:anywhere; } .sn-list span[role=button] { cursor:pointer; } .sn-list span[role=button]:is(:hover, :focus-visible) { outline:2px solid var(--brand); }
 @media (prefers-reduced-motion: reduce) { .ua-rb, .ua-ic, .ua-plus, .ua-fb, .tr-bar i, .ua-sheet.show .ua-rb, .ua-flash { animation:none !important; transition:none !important; } }
 @media print { .ua-hero { color:#000; background:none !important; border:1px solid #999; } }
 html.no-anim .ua-sheet.show .ua-rb, html.no-anim .tr-bar i, html.no-anim .ua-flash { animation:none !important; }

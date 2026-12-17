@@ -265,3 +265,8 @@ a.shop { text-decoration: none; } a.shop > i:last-child { width: auto; height: a
   .acts2 .btn { flex: 1 1 100%; } .node { padding: 14px 15px; } .lanes.out .node b { font-size: 16.5px; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+/* Add bookmark / Add to home screen */
+.savesite { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; } .savesite[hidden] { display: none; } .savesite > .btn { gap: 9px; flex: 0 1 auto; } .auth .savesite { justify-content: center; }
+.savedlg { width: min(420px, calc(100vw - 32px)); margin: auto; padding: 26px; border: 0; border-radius: 8px; color: var(--ink); background: #fff; text-align: left; } .savedlg::backdrop { background: rgba(0, 31, 67, .55); }
+.savedlg h2 { margin: 0 0 14px; font-size: 22px; line-height: 1.25; } .savedlg ol { margin: 0 0 14px; padding-left: 22px; list-style: decimal; } .savedlg li { margin: 8px 0; } .savedlg p { margin: 0 0 18px; color: var(--muted); font-size: 14.5px; }
+@media (max-width: 600px) { .savesite > .btn { flex: 1 1 auto; gap: 6px; padding: 0 7px; font-size: 13px; white-space: nowrap; } .savesite { gap: 8px; } }

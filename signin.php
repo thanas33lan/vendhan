@@ -40,7 +40,7 @@ $host = preg_replace('#^https?://#', '', rtrim($root, '/'));
 $here = $shop && str_starts_with($shop['base'], rtrim($root, '/') . '/');   // a company of this copy checks our own picture
 
 echo pub_head('Sign in | ' . APP_NAME, ['path' => 'signin.php', 'index' => false, 'keywords' => APP_NAME . ' login, billing software login',
-    'description' => 'Sign in to your shop on ' . APP_NAME . ' with your email and password, or with your shop address and username.']);
+    'description' => 'Sign in to your shop on ' . APP_NAME . ' with your email and password, or with your shop address and username.'], '', pub_manifest());
 echo pub_header([], '<a class="btn line small" href="' . url('register.php') . '">Open a shop</a>');
 ?>
 <div class="auth">
@@ -78,6 +78,7 @@ echo pub_header([], '<a class="btn line small" href="' . url('register.php') . '
       <button class="btn" type="submit">Open my shop's page</button>
     </form></details></div>
   <p class="alt">New here? <a href="<?= url('register.php') ?>">Open a shop</a>, free for <?= trial_days() ?> days.</p>
+  <?= pub_save_buttons() ?>
 <?php endif; ?>
 </main>
 <aside><div>

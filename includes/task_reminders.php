@@ -39,7 +39,7 @@ function task_reminder_time_ready(): bool
 function task_reminders_open(bool $dueOnly = false, int $limit = 500): array
 {
     if (!task_reminders_ready()) return [];
-    $rows = all("SELECT t.*, s.name sname, s.phone sphone, c.name cname, COALESCE(NULLIF(c.whatsapp, ''), c.phone) cphone
+    $rows = all("SELECT t.*, s.name sname, s.phone sphone, c.name cname, COALESCE(NULLIF(c.whatsapp, ''), c.phone) cphone, COALESCE(NULLIF(c.phone, ''), c.whatsapp) ccall
                  FROM task_reminders t LEFT JOIN suppliers s ON s.id = t.supplier_id LEFT JOIN customers c ON c.id = t.customer_id
                  WHERE t.status = 'open'" . (party_scoped() ? " AND (" . party_sql('customer', 't.customer_id') . " OR " . party_sql('supplier', 't.supplier_id') . " OR t.created_by = " . (int) current_user()['id'] . ")" : '') . ($dueOnly ? " AND DATE_SUB(t.due_date, INTERVAL t.remind_before DAY) <= ?" : '') . "
                  ORDER BY t.due_date, t.id LIMIT " . (int) $limit, $dueOnly ? [today()] : []);
@@ -57,6 +57,12 @@ function task_reminder_decorate(array $r): array
     $r['due_time'] = !empty($r['due_time']) ? substr((string) $r['due_time'], 0, 5) : null;   // V047: "HH:MM" or null
     if ($r['due_time']) $r['when'] .= ' ' . date('h:i A', strtotime('2000-01-01 ' . $r['due_time']));
     return $r;
+}
+
+/** The number to call about a reminder: the supplier's, or the customer's phone before their WhatsApp. '' = none. */
+function task_reminder_call(array $r): string
+{
+    return trim((string) ($r['supplier_id'] ? $r['sphone'] : $r['ccall']));
 }
 
 /** One-line text for the strip / lists: "Cheque ₹5,000.00 to Thamarai Enterprises · No. 123456". */

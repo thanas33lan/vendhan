@@ -169,8 +169,9 @@ function mobile_home_action(string $a, array $U): void
         out(['ok' => true, 'item' => ['id' => $id, 'part' => $r['part_number'], 'name' => $r['name'], 'brand' => $r['brand'], 'category' => (string) $r['category'], 'hsn' => (string) $r['hsn_code'], 'unit' => $r['unit'], 'qty' => fqty($r['stock_qty']),
                 'low_at' => fqty($r['reorder_level']), 'state' => $r['stock_qty'] <= 0 ? 'out' : ($r['stock_qty'] <= $r['reorder_level'] ? 'low' : 'ok'), 'price' => with_gst($r['sale_price'], $r['gst_rate']), 'mrp' => fnum($r['mrp']),
                 'rack' => $r['rack_location'], 'gst' => fnum($r['gst_rate']), 'cost' => can('items.cost') ? with_gst($r['purchase_price'], $r['gst_rate']) : null, 'serial' => serials_ready() && !empty($r['has_serial']), 'serials_ok' => serials_ready(),
+                'mrp_edit' => true,   // app 1.58: item_prices takes the MRP
                 'photo' => $pic ? abs_url(item_photo_url($pic)) : null, 'sold30' => $sold ? fqty($sold['q']) : null, 'last_sold' => $sold['last'] ?? null,
                 'del_ok' => delreq_can_ask('item'), 'del_direct' => true, 'del_asked' => (bool) delreq_pending('item', $id)],
-             'serials' => array_map(fn($s) => ['sn' => $s['serial'], 'free' => $s['purchase_id'] === null, 'from' => $pur && $s['bill_date'] ? ['sup' => (string) $s['sup'], 'date' => $s['bill_date']] : null], $sn)]);
+             'serials' => array_map(fn($s) => ['sn' => $s['serial'], 'free' => $s['purchase_id'] === null, 'can' => serials_can_change((int) $s['purchase_id']), 'from' => $pur && $s['bill_date'] ? ['sup' => (string) $s['sup'], 'date' => $s['bill_date']] : null], $sn)]);
     }
 }

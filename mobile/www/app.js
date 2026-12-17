@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.57.0';
+const APP_VERSION = '1.58.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -1330,18 +1330,19 @@ routes.reminders = async (arg) => {
   const G = [['', 'All', rows], ['late', 'Overdue', rows.filter(r => r.days < 0)], ['today', 'Today', rows.filter(r => r.days === 0)], ['soon', 'Coming up', rows.filter(r => r.days > 0)]];
   const items = r => `<div class="rrow ${r.days < 0 ? 'late' : ''}"><button type="button" class="rr-m" data-t="${r.id}"><span class="mi sm ${r.days < 0 ? 'red' : r.kind === 'task' ? 'violet' : 'orange'}">${ic(KIND_ICON[r.kind] || 'bell')}</span><span class="grow"><b>${esc(r.text)}</b>
       <small class="${r.days < 0 ? 'due' : ''}">${dmy(r.date)}${r.time ? ' ' + esc(r.time) : ''} · ${esc(r.when)}${r.repeat !== 'none' ? ' · every ' + r.repeat : ''}${r.note ? ' · ' + esc(r.note) : ''}</small></span></button>
-      ${add || taskPays(r) ? `<div class="rr-a"><button type="button" class="ok" data-done="${r.id}">${ic(r.loan ? 'bank' : taskPays(r) ? 'rupee' : 'check', 'sm')}Done</button>${add && !r.loan ? `<button type="button" data-move="${r.id}">${ic('cal', 'sm')}Change date</button>` : ''}</div>` : ''}</div>`;
+      ${add || taskPays(r) || telHref(r.phone) ? `<div class="rr-a">${taskPays(r) ? `<button type="button" class="ok" data-pay="${r.id}">${ic('rupee', 'sm')}${payWord(taskSide(r))}</button>` : ''}${add && !taskAsks(r) ? `<button type="button" class="ok" data-done="${r.id}">${ic(r.loan ? 'bank' : 'check', 'sm')}Done</button>` : ''}${telHref(r.phone) ? `<a href="${telHref(r.phone)}">${ic('phone', 'sm')}Call</a>` : ''}${add && !r.loan ? `<button type="button" data-move="${r.id}" aria-label="Change date">${ic('cal', 'sm')}${telHref(r.phone) ? 'Date' : 'Change date'}</button>` : ''}</div>` : ''}</div>`;
   let f = '', q = '', show = 30;
   let h = '';
   if (t && t.error) h += `<div class="err">${esc(t.error)}</div>`;
   if (t && t.rows) h += `<div class="lhead"><div class="search">${ic('search')}<input id="q" type="search" placeholder="Search reminders"></div>${sortBtn('reminders', sorts)}</div>
       <div class="chips" id="rf">${G.filter(g => !g[0] || g[2].length).map(g => `<button class="chip ${g[0] === f ? 'on' : ''}" data-f="${g[0]}">${g[1]} · ${g[2].length}</button>`).join('')}</div><div id="rl"></div>`;
   if (b.collect) h += `<div class="card"><h2>${ic('users')}To collect · ${inr(b.collect.total)} <a class="more" href="${canCollect() ? '#/collect' : '#/customers/due'}">All ${b.collect.count}</a></h2>
-    ${b.collect.top.length ? `<div class="list flat">${b.collect.top.map(c => `<a class="row" href="#/customer/${c.id}"><span class="grow"><div class="t">${esc(c.name)}</div></span><span class="due b">${inr(c.amount)}</span></a>`).join('')}</div>` : '<div class="small muted">No pending dues 🎉</div>'}</div>`;
+    ${b.collect.top.length ? `<div class="list flat">${b.collect.top.map(c => `<a class="row" href="#/customer/${c.id}"><span class="grow"><div class="t">${esc(c.name)}</div></span><span class="due b">${inr(c.amount)}</span></a>${dueBtns(c, 'c')}`).join('')}</div>` : '<div class="small muted">No pending dues 🎉</div>'}</div>`;
   if (b.pay) h += `<div class="card"><h2>${ic('truck')}To pay · ${inr(b.pay.total)}</h2><div class="small muted" style="margin:-4px 0 6px">Suppliers with purchases older than ${b.pay.days} days not yet paid</div>
-    ${b.pay.top.length ? `<div class="list flat">${b.pay.top.map(x => `<a class="row" href="#/supplier/${x.id}"><span class="grow"><div class="t">${esc(x.name)}</div>${x.oldest ? `<div class="d">since ${dmy(x.oldest)}</div>` : ''}${x.balance - x.amount > 0.5 ? `<div class="d">Total due ${inr2(x.balance)}</div>` : ''}</span><span class="due b">${inr(x.amount)}</span></a>`).join('')}</div>` : '<div class="small muted">Nothing overdue 🎉</div>'}</div>`;
+    ${b.pay.top.length ? `<div class="list flat">${b.pay.top.map(x => `<a class="row" href="#/supplier/${x.id}"><span class="grow"><div class="t">${esc(x.name)}</div>${x.oldest ? `<div class="d">since ${dmy(x.oldest)}</div>` : ''}${x.balance - x.amount > 0.5 ? `<div class="d">Total due ${inr2(x.balance)}</div>` : ''}</span><span class="due b">${inr(x.amount)}</span></a>${dueBtns(x, 's')}`).join('')}</div>` : '<div class="small muted">Nothing overdue 🎉</div>'}</div>`;
   if (b.service) h += `<div class="card"><div class="row" style="padding:0">${ic('gear')}<span class="grow"><div class="t">${b.service} service reminder${b.service === 1 ? '' : 's'} due</div><div class="d">Send them from the website</div></span></div></div>`;
   main.innerHTML = h || '<div class="card empty">Nothing here for your login.</div>';
+  dueWire(main, again);
   if (!$('#rl')) return;
   const draw = () => {
     const so = sortGet('reminders', sorts), L = G.find(g => g[0] === f)[2].filter(r => !q || (r.text + ' ' + (r.note || '')).toLowerCase().includes(q));
@@ -1352,7 +1353,8 @@ routes.reminders = async (arg) => {
     if ($('#rmore')) $('#rmore').onclick = () => { show += 50; draw(); };
     el.querySelectorAll('[data-t]').forEach(x => x.onclick = () => taskSheet(by(x.dataset.t), again));
     el.querySelectorAll('[data-move]').forEach(x => x.onclick = () => moveSheet(by(x.dataset.move), again));
-    el.querySelectorAll('[data-done]').forEach(x => x.onclick = async () => { const r = by(x.dataset.done); if (r.loan || taskPays(r)) return taskDone(r, again); busy(x, true); await taskDone(r, again); busy(x, false); });
+    el.querySelectorAll('[data-pay]').forEach(x => x.onclick = () => settleSheet(by(x.dataset.pay), again));
+    el.querySelectorAll('[data-done]').forEach(x => x.onclick = async () => { const r = by(x.dataset.done); if (r.loan) return taskDone(r, again); busy(x, true); await taskDone(r, again); busy(x, false); });
   };
   main.querySelectorAll('[data-f]').forEach(c => c.onclick = () => { f = c.dataset.f; show = 30; main.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('on', x === c)); draw(); });
   $('#q').oninput = debounce(e => { q = e.target.value.trim().toLowerCase(); draw(); }, 200);
@@ -1719,6 +1721,17 @@ function shrinkPhoto(f, side = 1600, quality = 0.82) {
     img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('bad image')); };
     img.src = u;
   });
+}
+/** app 1.58: PDFs with a bill. */
+const isPdf = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '');
+const readPdf = f => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).replace(/^data:[^;,]*/, 'data:application/pdf')); fr.onerror = rej; fr.readAsDataURL(f); });
+const pdfTile = (name, attr = '') => `<span class="pdft" ${attr}>${ic('file')}<small>${esc(name || 'PDF')}</small></span>`;
+/** A chosen file for a bill → what is sent: a data URL (photo) or {data, name} (PDF); throws a message to show. */
+async function billFile(f, rights) {
+  if (!isPdf(f)) { try { return await shrinkPhoto(f, 1600, 0.82); } catch (e) { throw new Error('This photo could not be read'); } }
+  if (!rights.pdf_max) throw new Error('PDFs need a website update');
+  if (f.size > rights.pdf_max) throw new Error('That PDF is too big (up to ' + (rights.pdf_max / 1048576).toFixed(1) + ' MB)');
+  try { return { data: await readPdf(f), name: f.name || 'file.pdf' }; } catch (e) { throw new Error('This file could not be read'); }
 }
 /**
  * Photo tiles with a + tile until max (product photos). list: [{src, big, id}]; on: {add(dataUrl), del(tile), main(tile)} — async;
@@ -2380,7 +2393,7 @@ async function productForm(onSaved, name = '', editId = 0, cloneId = 0) {
     if (open) open.addEventListener('input', () => say(sb.list()));
     if (editId) api('item_serials', { item_id: editId }).then(r => {
       const el = $('#psnhave', card), draw = () => {
-        el.innerHTML = r.rows.length ? `<div class="small muted">In stock with a number: ${r.rows.length} of ${qty(it.qty)}</div><div class="chips snpick">${r.rows.map((x, i) => `<span class="chip">${esc(x.sn)}${x.free ? ` <button type="button" class="snx" data-del="${i}" aria-label="Remove">✕</button>` : ''}</span>`).join('')}</div>` : '';
+        el.innerHTML = r.rows.length ? `<div class="small muted">In stock with a number: ${r.rows.length} of ${qty(it.qty)}</div><div class="chips snpick">${r.rows.map((x, i) => `<span class="chip">${esc(x.sn)}${x.can ?? x.free ? ` <button type="button" class="snx" data-del="${i}" aria-label="Remove">✕</button>` : ''}</span>`).join('')}</div>` : '';
         el.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
           const x = r.rows[+b.dataset.del];
           if (!confirm('Remove serial number ' + x.sn + '?')) return;
@@ -2508,7 +2521,8 @@ routes.supplier = async (id, tabArg) => {
 };
 
 /** Pay the supplier (or note money they gave us): amount, mode, against a bill, date, note — then the slip to share. */
-function supplierPayForm(s, open) {
+/** after(r): what to do once saved (Reminders), else the supplier's ledger and the slip. */
+function supplierPayForm(s, open, after) {
   const owe = s.balance;
   const card = sheet(`<h3>Pay supplier</h3><p class="muted small" style="margin:-8px 0 14px">${esc(s.name)} · ${owe < -0.5 ? 'they owe us ' + inr2(-owe) : 'we owe ' + inr2(Math.max(0, owe))}</p><form>
     <div class="field">${chipGroup('direction', [['out', 'We paid them'], ['in', 'They paid us']], 'out')}</div>
@@ -2532,6 +2546,7 @@ function supplierPayForm(s, open) {
   const photos = payPhotos($('[data-payph]', card));
   sheetForm(card, 'supplier_payment', async r => {
     toast(r.warn || (r.slip.in ? 'Received ' : 'Paid ') + inr2(r.slip.amount) + ' · ' + (r.balance < -0.5 ? 'they owe us ' + inr2(-r.balance) : 'we owe ' + inr2(Math.max(0, r.balance))));
+    if (after) return after(r);
     await routes.supplier(String(s.id), 'ledger');
     slipSheet(r.slip);
   }, () => ({ supplier_id: s.id, ...(photos.length ? { photos } : {}) }));
@@ -3644,10 +3659,11 @@ routes.bill = async (kind, opt) => {
           : `<label class="field" style="margin:0"><span>${E ? 'Amount paid at billing' : 'Amount paid now'}</span><input id="paid" inputmode="decimal" placeholder="${E ? Math.max(0, t.total - E.bill.later) : t.total}" value="${esc(B.paid)}"></label>`}
         ${E && E.bill.later > 0 ? `<p class="small muted" style="margin:6px 0 0">Collected later: ${inr2(E.bill.later)} — stays as it is.</p>` : ''}
         ${D ? '' : `<label class="field" style="margin:12px 0 0"><span>Note on the bill (optional)</span><input id="notes" value="${esc(B.notes)}"></label>`}</div>
-      ${PR && PR.add && !E && !D ? `<div class="card"><h2>${ic('image')}Photos with the bill</h2><p class="small muted" style="margin:0 0 8px">e.g. the battery's warranty card — saved with the bill.</p>
-        ${photos.length ? `<div class="bphotos">${photos.map((p, i) => `<span class="bph"><img src="${p}" alt=""><button data-phrm="${i}" aria-label="Remove">${ic('close')}</button></span>`).join('')}</div>` : ''}
-        ${photos.length < PR.max ? `<div class="btns"><label class="btn light">${ic('camera')}Take photo<input type="file" accept="image/*" capture="environment" hidden data-doc data-bph></label>
-          <label class="btn light">${ic('image')}From gallery<input type="file" accept="image/*" multiple hidden data-doc data-bph></label></div>` : ''}</div>` : ''}` : ''}
+      ${PR && PR.add && !E && !D ? `<div class="card"><h2>${ic('image')}${PR.pdf_max ? 'Photos and PDFs' : 'Photos'} with the bill</h2><p class="small muted" style="margin:0 0 8px">e.g. the battery's warranty card — saved with the bill.</p>
+        ${photos.length ? `<div class="bphotos">${photos.map((p, i) => `<span class="bph">${p.data ? pdfTile(p.name) : `<img src="${p}" alt="">`}<button data-phrm="${i}" aria-label="Remove">${ic('close')}</button></span>`).join('')}</div>` : ''}
+        ${photos.length < PR.max ? `<div class="btns"><label class="btn light">${ic('camera')}${PR.pdf_max ? 'Camera' : 'Take photo'}<input type="file" accept="image/*" capture="environment" hidden data-doc data-bph></label>
+          <label class="btn light">${ic('image')}${PR.pdf_max ? 'Gallery' : 'From gallery'}<input type="file" accept="image/*" multiple hidden data-doc data-bph></label>
+          ${PR.pdf_max ? `<label class="btn light">${ic('file')}PDF<input type="file" accept="application/pdf,.pdf" multiple hidden data-bph></label>` : ''}</div>` : ''}</div>` : ''}` : ''}
       <div class="billbar">${E ? '' : `<button class="btn light" id="draft"${B.lines.length || B.pending.length ? '' : ' disabled'}>${ic('draft')}Save draft</button>`}
         <button class="btn" id="save"${B.lines.length ? '' : ' disabled'}>${ic(E ? 'check' : B.cust ? 'send' : 'check')}${E ? 'Save changes' : D ? 'Save' : B.cust ? 'Save &amp; Send' : 'Save bill'}</button></div>`;
     $('#cust').onclick = pickCustomer;
@@ -3673,8 +3689,8 @@ routes.bill = async (kind, opt) => {
     main.querySelectorAll('[data-bph]').forEach(inp => inp.onchange = async () => {
       const files = [...inp.files]; inp.value = '';
       for (const f of files) {
-        if (photos.length >= PR.max) { toast('At most ' + PR.max + ' photos on a bill'); break; }
-        try { photos.push(await shrinkPhoto(f, 1600, 0.82)); } catch (e) { toast('This photo could not be read'); }
+        if (photos.length >= PR.max) { toast('At most ' + PR.max + (PR.pdf_max ? ' files' : ' photos') + ' on a bill'); break; }
+        try { photos.push(await billFile(f, PR)); } catch (e) { toast(e.message); }
       }
       draw();
     });
@@ -4868,7 +4884,7 @@ routes.billview = async (id) => {
       { ic: 'print', t: 'Print', tone: 'blue', run: () => billPrint(b.id, $('#plus')) },
       r.can_edit && { ic: 'edit', t: 'Edit bill', tone: 'violet', href: '#/bill/edit/' + b.id },
       can('creditnotes.create') && { ic: 'undo', t: 'Return items', tone: 'orange', run: () => returnSheet('sale', b.id, again) },
-      r.photo_rights && r.photo_rights.add && { ic: 'camera', t: 'Add photo', tone: 'rose', run: () => { const el = $('#bphotos'); el.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600); } },
+      r.photo_rights && r.photo_rights.add && { ic: 'camera', t: r.photo_rights.pdf_max ? 'Photo / PDF' : 'Add photo', tone: 'rose', run: () => { const el = $('#bphotos'); el.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600); } },
       owed && r.upi && { ic: 'qr', t: 'UPI QR', tone: 'teal', run: () => upiSheet(b, r.upi) },
     ]],
     ['Customer', [
@@ -4932,27 +4948,28 @@ function payPhotosCard(el, kind, payId, list, rights) {
 /** Photos kept with a saved bill (battery warranty card …): view, add, remove. rights null = the server has no bill photos yet. */
 function billPhotosCard(el, billId, list, rights) {
   if (!rights || (!list.length && !rights.add)) { el.innerHTML = ''; return; }
-  el.innerHTML = `<div class="card"><h2>${ic('image')}Photos with the bill${list.length ? ' (' + list.length + ')' : ''}</h2>
-    ${list.length ? `<div class="bphotos">${list.map(p => `<span class="bph"><img src="${p.thumb}" alt="Bill photo" data-phv="${p.id}">${rights.del ? `<button data-phd="${p.id}" aria-label="Remove">${ic('close')}</button>` : ''}</span>`).join('')}</div>`
+  el.innerHTML = `<div class="card"><h2>${ic('image')}${rights.pdf_max ? 'Photos and PDFs' : 'Photos'} with the bill${list.length ? ' (' + list.length + ')' : ''}</h2>
+    ${list.length ? `<div class="bphotos">${list.map(p => `<span class="bph">${p.pdf ? pdfTile(p.name, `data-phv="${p.id}" role="button"`) : `<img src="${p.thumb}" alt="Bill photo" data-phv="${p.id}">`}${rights.del ? `<button data-phd="${p.id}" aria-label="Remove">${ic('close')}</button>` : ''}</span>`).join('')}</div>`
       : '<p class="small muted" style="margin:0 0 8px">e.g. the battery\'s warranty card.</p>'}
-    ${rights.add && list.length < rights.max ? `<div class="btns"><label class="btn light">${ic('camera')}Take photo<input type="file" accept="image/*" capture="environment" hidden data-doc data-pha></label>
-      <label class="btn light">${ic('image')}From gallery<input type="file" accept="image/*" hidden data-doc data-pha></label></div>` : ''}</div>`;
+    ${rights.add && list.length < rights.max ? `<div class="btns"><label class="btn light">${ic('camera')}${rights.pdf_max ? 'Camera' : 'Take photo'}<input type="file" accept="image/*" capture="environment" hidden data-doc data-pha></label>
+      <label class="btn light">${ic('image')}${rights.pdf_max ? 'Gallery' : 'From gallery'}<input type="file" accept="image/*" hidden data-doc data-pha></label>
+      ${rights.pdf_max ? `<label class="btn light">${ic('file')}PDF<input type="file" accept="application/pdf,.pdf" hidden data-pha></label>` : ''}</div>` : ''}</div>`;
   el.querySelectorAll('[data-phv]').forEach(im => im.onclick = async () => {
-    try { const r = await api('bill_photo', { photo_id: im.dataset.phv }); sheet(`<h3>Bill photo</h3><img class="pic" src="${r.photo}" alt="Bill photo">`); }
+    try { const r = await api('bill_photo', { photo_id: im.dataset.phv }); if (r.url) return window.open(r.url, '_system'); sheet(`<h3>Bill photo</h3><img class="pic" src="${r.photo}" alt="Bill photo">`); }
     catch (e) { toast(e.message); }
   });
   el.querySelectorAll('[data-phd]').forEach(b => b.onclick = async () => {
-    if (!confirm('Remove this photo from the bill?')) return;
-    try { const r = await post('bill_photo_del', { id: billId, photo_id: b.dataset.phd }); toast('Photo removed'); billPhotosCard(el, billId, r.photos, rights); }
+    if (!confirm('Remove this file from the bill?')) return;
+    try { const r = await post('bill_photo_del', { id: billId, photo_id: b.dataset.phd }); toast('Removed'); billPhotosCard(el, billId, r.photos, rights); }
     catch (e) { toast(e.message); }
   });
   el.querySelectorAll('[data-pha]').forEach(inp => inp.onchange = async () => {
     const f = inp.files[0]; inp.value = '';
     if (!f) return;
-    let photo;
-    try { photo = await shrinkPhoto(f, 1600, 0.82); } catch (e) { return toast('This photo could not be read'); }
-    inp.closest('label').classList.add('busy'); toast('Saving the photo…');
-    try { const r = await post('bill_photo_add', { id: billId, photo }); toast('Photo saved with the bill'); billPhotosCard(el, billId, r.photos, rights); }
+    let x;
+    try { x = await billFile(f, rights); } catch (e) { return toast(e.message); }
+    inp.closest('label').classList.add('busy'); toast('Saving…');
+    try { const r = await post('bill_photo_add', { id: billId, photo: x.data || x, name: x.name || '' }); toast('Saved with the bill'); billPhotosCard(el, billId, r.photos, rights); }
     catch (e) { toast(e.message); inp.closest('label').classList.remove('busy'); }
   });
 }

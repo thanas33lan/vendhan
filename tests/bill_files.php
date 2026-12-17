@@ -56,6 +56,16 @@ test('from the app: data URL; a non-picture is refused', function () use ($inv, 
     try { bill_file_add_data($inv, 'data:image/png;base64,' . base64_encode('<?php echo 1;'), 1); throw new Exception('no error'); } catch (RuntimeException $e) { ok(str_contains($e->getMessage(), 'photo'), $e->getMessage()); }
     eq(count(bill_files($inv)), 2, 'nothing saved');
 });
+test('a PDF is kept as it came; something else named PDF is refused', function () use ($inv) {
+    $pdf = "%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF";
+    $n = count(bill_files($inv));
+    $id = bill_file_add_data($inv, 'data:application/pdf;base64,' . base64_encode("\n" . $pdf), 1, 'order.pdf');
+    $f = array_column(bill_files($inv), null, 'id')[$id];
+    eq([(int) $f['pdf'], $f['title']], [1, 'order.pdf']); eq((string) scalar("SELECT data FROM invoice_files WHERE id = ?", [$id]), $pdf);
+    eq((int) bill_files($inv)[0]['pdf'], 0, 'a photo');
+    try { bill_file_add_data($inv, 'data:application/pdf;base64,' . base64_encode('<script>x</script>'), 1); throw new Exception('no error'); } catch (RuntimeException $e) { ok(str_contains($e->getMessage(), 'Only photos'), $e->getMessage()); }
+    eq(count(bill_files($inv)), $n + 1);
+});
 test('at most BILL_FILES_PER_BILL photos', function () use ($inv, &$tmps) {
     $tmps[] = $t = pic(50, 50);
     for ($i = count(bill_files($inv)); $i < BILL_FILES_PER_BILL; $i++) bill_file_add($inv, $t, 'p.jpg', 1);

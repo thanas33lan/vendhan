@@ -25,7 +25,7 @@ $lane   = fn(string $cls, string $h, array $nodes) => '<section class="lane way 
 
 echo pub_head('Get started with Billora | Sign up, sign in, install the app', ['path' => '',
     'keywords' => 'Billora sign up, Billora login, Billora app download',
-    'description' => "Open your shop on Billora in four steps, sign in with your email, or install the Android app. Clear instructions and a free $days-day trial."]);
+    'description' => "Open your shop on Billora in four steps, sign in with your email, or install the Android app. Clear instructions and a free $days-day trial."], '', pub_manifest());
 echo pub_header(['#flow' => 'Find your way', '#signup' => 'Sign-up steps', '#app' => 'Install the app', '#first' => 'First day', '#help' => 'Help', PRODUCT_PAGE_URL => 'About Billora'],
     '<a class="btn line small" href="' . $signin . '">Sign in</a><a class="btn grad small hide" href="' . $signup . '">Open a shop</a>');
 ?>
@@ -37,6 +37,7 @@ echo pub_header(['#flow' => 'Find your way', '#signup' => 'Sign-up steps', '#app
     <p class="lead">New to Billora? Open your shop in four short steps. Already with us? Your email is enough to find it.</p>
     <div class="acts2"><a class="btn grad" href="<?= $signup ?>">Open a new shop <?= pub_ic('arrow-right') ?></a><a class="btn line" href="#flow">Show me the way <?= pub_ic('arrow-down') ?></a></div>
     <p class="fine">Free for <?= $days ?> days. No card and nothing to install on the computer.</p>
+    <?= pub_save_buttons() ?>
   </div>
   <div class="stage entry">
     <div class="door">

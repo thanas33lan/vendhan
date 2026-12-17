@@ -1,0 +1,16 @@
+{
+  "name": "Billora",
+  "short_name": "Billora",
+  "description": "GST billing, stock and accounts for your shop.",
+  "id": "../",
+  "start_url": "../signin",
+  "scope": "../",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1d4ed8",
+  "icons": [
+    { "src": "img/app-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "img/app-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "img/app-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

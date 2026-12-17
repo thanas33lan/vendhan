@@ -47,6 +47,19 @@ function pub_head(string $title, array $seo, string $bodyClass = '', string $ext
         . '<a class="skip" href="#main">Skip to content</a>' . "\n";
 }
 
+/** <head> tag that lets browsers install the site (icon on the home screen / in the apps menu); opens the sign-in page. */
+function pub_manifest(): string { return '<link rel="manifest" href="' . url('assets/app-manifest.json') . '?v=1">' . "\n"; }
+
+/** "Add bookmark" and "Add to home screen" (assets/js/save_site.js); the page's head needs pub_manifest(). */
+function pub_save_buttons(): string
+{
+    $js = 'assets/js/save_site.js';
+    return '<div class="savesite" data-save hidden><button class="btn line small" type="button" data-mark>' . pub_ic('bookmark-star') . ' Add bookmark</button>'
+        . '<button class="btn line small" type="button" data-home>' . pub_ic('window-plus') . ' <span>Add to home screen</span></button>'
+        . '<dialog class="savedlg" aria-labelledby="saveT"><h2 id="saveT"></h2><ol></ol><p data-note></p><form method="dialog"><button class="btn small">OK</button></form></dialog></div>'
+        . '<script src="' . url($js) . '?v=' . @filemtime(APP_ROOT . '/' . $js) . '" defer></script>';
+}
+
 /** Sticky header. $links: [href => label]; $actions: the buttons on the right (HTML). */
 function pub_header(array $links, string $actions, string $home = ''): string
 {

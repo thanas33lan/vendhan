@@ -222,8 +222,12 @@ async function collectScreen() {
 
 // ------------------------------------------------------------------ reminders: Done = payment into the ledger, or another date
 const taskSide = r => r.party_key ? r.party_key[0] : '';
-/** "Done" may ask for the money: a payment / cheque with a customer or supplier, and this login may enter it. */
-const taskPays = r => srv56() && r.kind !== 'task' && taskSide(r) && can(taskSide(r) === 'c' ? 'payments.receive' : 'suppliers.pay');
+/** The money can be entered from the reminder: any kind (To-do too, app 1.58) with a customer or supplier, and this login may enter it. */
+const taskPays = r => srv56() && !r.loan && taskSide(r) && can(taskSide(r) === 'c' ? 'payments.receive' : 'suppliers.pay');
+/** … and "Done" asks for it. A to-do without an amount ("Order oil") is simply done; its money has a button of its own. */
+const taskAsks = r => taskPays(r) && (r.kind !== 'task' || r.amount > 0);
+const payWord = side => side === 'c' ? 'Collect' : 'Pay';
+const telHref = p => { const n = String(p || '').replace(/[^\d+]/g, ''); return n.length >= 5 ? 'tel:' + n : ''; };
 async function taskDoneOnly(r, done) {
   try { const x = await post('task_done', { id: r.id }); await closeSheet(); toast(x.next ? 'Done · next on ' + dmy(x.next) : 'Done'); done(); } catch (e) { toast(e.message); }
 }
@@ -232,24 +236,40 @@ async function taskLoan(r) { await closeSheet(); if (!can('books.view')) return 
 /** The Done button of a reminder. */
 function taskDone(r, done) {
   if (r.loan) return taskLoan(r);
-  if (taskPays(r)) return settleSheet(r, done);
+  if (taskAsks(r)) return settleSheet(r, done);
   return taskDoneOnly(r, done);
+}
+/** Call / Collect on a row of "To collect" / "To pay" (Reminders). p = {id, call | phone}, side c | s. */
+const dueBtns = (p, side) => { const tel = telHref(p.call || p.phone), pay = side === 'c' ? canCollect() : can('suppliers.pay') && (can('suppliers.view') || can('purchases.view'));
+  return tel || pay ? `<div class="due-a">${tel ? `<a class="btn light sm" href="${tel}">${ic('phone', 'sm')}Call</a>` : ''}${pay ? `<button type="button" class="btn sm" data-due="${side}:${p.id}">${ic('rupee', 'sm')}${payWord(side)}</button>` : ''}</div>` : ''; };
+function dueWire(root, done) {
+  root.querySelectorAll('[data-due]').forEach(b => b.onclick = async () => {
+    const [side, id] = b.dataset.due.split(':'); b.disabled = true;
+    try {
+      const r = await api(side === 'c' ? 'customer' : 'supplier', { id });
+      if (side === 'c') paymentForm(r.customer, r.bills, async p => { await done(); if (p.slip) custSlipSheet(p.slip); });
+      else supplierPayForm(r.supplier, r.open || [], async p => { await done(); slipSheet(p.slip); });
+    } catch (e) { toast(e.message); } finally { b.disabled = false; }
+  });
 }
 /** A tap on a reminder: what it is, then the round buttons. */
 function taskSheet(r, done) {
-  const side = taskSide(r), add = can('reminders.send');
+  const side = taskSide(r), add = can('reminders.send'), asks = taskAsks(r), tel = telHref(r.phone);
   const card = sheet(`<div class="rm-h"><span class="mi ${r.days < 0 ? 'red' : 'orange'}">${ic(KIND_ICON[r.kind] || 'bell')}</span><div class="grow"><h3>${esc(r.party || r.title || r.text)}</h3>
       <p class="small ${r.days < 0 ? 'due' : 'muted'}">${dmy(r.date)}${r.time ? ' ' + esc(r.time) : ''} · ${esc(r.when)}${r.repeat !== 'none' ? ' · every ' + r.repeat : ''}</p></div>${r.amount ? `<b class="num">${inr2(r.amount)}</b>` : ''}</div>
     ${r.party && r.title ? `<p class="small" style="margin:0 0 4px">${esc(r.title)}</p>` : ''}${r.cheque_no ? `<p class="small muted" style="margin:0 0 4px">Cheque ${esc(r.cheque_no)}${r.bank_name ? ' · ' + esc(r.bank_name) : ''}</p>` : ''}${r.note ? `<p class="small muted" style="margin:0 0 4px">${esc(r.note)}</p>` : ''}
-    <button class="btn" id="td" style="margin-top:10px">${ic(r.loan ? 'bank' : taskPays(r) ? 'rupee' : 'check')}${r.loan ? 'Pay on the loan · Cash & Bank' : taskPays(r) ? (side === 'c' ? 'Received · enter the payment' : 'Paid · enter the payment') : r.repeat === 'none' ? 'Mark done' : 'Done · move to next date'}</button>
+    <button class="btn" id="td" style="margin-top:10px">${ic(r.loan ? 'bank' : asks ? 'rupee' : 'check')}${r.loan ? 'Pay on the loan · Cash & Bank' : asks ? (side === 'c' ? 'Collect payment' : 'Pay supplier') : r.repeat === 'none' ? 'Mark done' : 'Done · move to next date'}</button>
     ${roundRow([
+      tel && { ic: 'phone', t: 'Call', tone: 'green', href: tel },
+      !asks && taskPays(r) && { ic: 'rupee', t: payWord(side), tone: 'green', id: 'tp' },
       add && !r.loan && { ic: 'cal', t: 'Change date', tone: 'orange', id: 'tm' },
-      add && !r.loan && taskPays(r) && { ic: 'check', t: 'Done, no payment', tone: 'green', id: 'tn' },
+      add && asks && { ic: 'check', t: 'Done, no payment', tone: 'green', id: 'tn' },
       side && (side === 'c' ? can('customers.view') : can('suppliers.view') || can('purchases.view')) && { ic: 'wallet', t: side === 'c' ? 'Customer' : 'Supplier', tone: 'blue', id: 'tl' },
       add && { ic: 'edit', t: 'Edit', tone: 'violet', id: 'te' },
       add && { ic: 'x', t: 'Cancel it', tone: 'red', id: 'tc' },
     ])}`);
-  $('#td', card).onclick = async e => { if (!r.loan && !taskPays(r)) return busy(e.currentTarget, true), taskDoneOnly(r, done); await closeSheet(); taskDone(r, done); };
+  $('#td', card).onclick = async e => { if (!r.loan && !asks) return busy(e.currentTarget, true), taskDoneOnly(r, done); await closeSheet(); taskDone(r, done); };
+  if ($('#tp', card)) $('#tp', card).onclick = async () => { await closeSheet(); settleSheet(r, done); };
   if ($('#tm', card)) $('#tm', card).onclick = async () => { await closeSheet(); moveSheet(r, done); };
   if ($('#tn', card)) $('#tn', card).onclick = () => { if (confirm('Close this reminder without entering a payment?')) taskDoneOnly(r, done); };
   if ($('#tl', card)) $('#tl', card).onclick = async () => { await closeSheet(); go((side === 'c' ? '#/customer/' : '#/supplier/') + r.party_key.slice(2) + '/ledger'); };
@@ -515,8 +535,8 @@ async function itemScreen(id) {
       <div class="grow"><b class="ih-n">${esc(it.name)}</b><small class="muted">${esc([it.hsn && gstOn() ? 'HSN ' + it.hsn : '', it.category, it.rack ? 'Rack ' + it.rack : ''].filter(Boolean).join(' · '))}</small>
         <div class="ih-q"><b class="num ${it.state === 'out' ? 'due' : ''}">${up(it.qty, 'qty')}</b> ${esc(it.unit || '')} <span class="badge ${st[0]}">${st[1]}</span></div></div></div>
     ${sn ? `<div class="card">${snFound(sn)}</div>` : ''}
-    <div class="mainbar">${can('items.adjust') ? `<button class="btn" id="adj">${ic('box')}Change stock</button>` : ''}${edit ? `<button class="btn light" id="prc">${ic('rupee')}Prices</button>` : ''}${plusBtn()}</div>
-    <div class="rcards">${[['Selling price', inr2(it.price)], it.cost !== null && it.cost !== undefined ? ['Purchase price', inr2(it.cost)] : null, it.mrp > 0 ? ['MRP', inr2(it.mrp)] : null].filter(Boolean).map(([l, v], i) => `<div class="rcard" style="--d:${i}"><small>${l}</small><b>${v}</b></div>`).join('')}</div>
+    <div class="mainbar">${can('items.adjust') ? `<button class="btn" id="adj">${ic('box')}Change stock</button>` : ''}${edit ? `<button class="btn light" id="edb">${ic('edit')}Edit</button>` : ''}${plusBtn()}</div>
+    <div class="rcards">${[['Selling price', inr2(it.price), 'sale'], it.cost !== null && it.cost !== undefined ? ['Purchase price', inr2(it.cost), 'purchase'] : null, it.mrp > 0 || (edit && it.mrp_edit) ? ['MRP', it.mrp > 0 ? inr2(it.mrp) : 'Not set', 'mrp'] : null].filter(Boolean).map(([l, v, k], i) => edit ? `<button type="button" class="rcard tap" style="--d:${i}" data-price="${k}"><small>${l}${ic('edit', 'sm')}</small><b>${v}</b></button>` : `<div class="rcard" style="--d:${i}"><small>${l}</small><b>${v}</b></div>`).join('')}</div>
     ${gstOn() ? `<p class="small muted" style="margin:6px 2px 0">Prices include GST ${+it.gst}%${margin !== null ? ` · margin ${margin}%` : ''}</p>` : margin !== null ? `<p class="small muted" style="margin:6px 2px 0">Margin ${margin}%</p>` : ''}
     ${it.serial ? `<div class="card"><h2>${ic('barcode')}Serial numbers in stock <span class="cnt">${r.serials.length}</span>${edit ? `<button type="button" class="more lnk" id="sna">${ic('plus', 'sm')}Add</button>` : ''}</h2>
       ${r.serials.length > 8 ? `<div class="search inset">${ic('search')}<input id="snq" type="search" placeholder="Find a serial number"></div>` : ''}<div id="snl"></div>
@@ -532,10 +552,10 @@ async function itemScreen(id) {
     let all = r.serials.length <= 24;
     const draw = q => {
       const L = r.serials.filter(s => !q || s.sn.toLowerCase().includes(q)), n = all || q ? L.length : 24;
-      $('#snl').innerHTML = L.length ? `<div class="snl">${L.slice(0, n).map(s => `<button type="button" class="snc1" data-sn="${esc(s.sn)}"><b>${esc(s.sn)}</b>${s.from ? `<small>${esc(s.from.sup)} · ${dmy(s.from.date)}</small>` : ''}</button>`).join('')}</div>${L.length > n ? `<button type="button" class="btn light" id="snm" style="margin-top:8px">Show all ${L.length}</button>` : ''}`
+      $('#snl').innerHTML = L.length ? `<div class="snl">${L.slice(0, n).map(s => `<button type="button" class="snc1" data-sn="${esc(s.sn)}"><b>${esc(s.sn)}${edit && s.can ? ic('edit', 'sm') : ''}</b>${s.from ? `<small>${esc(s.from.sup)} · ${dmy(s.from.date)}</small>` : ''}</button>`).join('')}</div>${L.length > n ? `<button type="button" class="btn light" id="snm" style="margin-top:8px">Show all ${L.length}</button>` : ''}`
         : `<p class="small muted" style="margin:0">${q ? 'No such serial number in stock' : 'None entered yet'}</p>`;
       if ($('#snm')) $('#snm').onclick = () => { all = true; draw(q); };
-      $('#snl').querySelectorAll('[data-sn]').forEach(b => b.onclick = () => { if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.sn).then(() => toast('Copied ' + b.dataset.sn)).catch(() => {}); });
+      $('#snl').querySelectorAll('[data-sn]').forEach(b => b.onclick = () => { const s = r.serials.find(x => x.sn === b.dataset.sn); if (edit && s.can) serialFixSheet(it, s, again); else copySn(s.sn); });
     };
     draw('');
     if ($('#snq')) $('#snq').oninput = debounce(e => draw(e.target.value.trim().toLowerCase()), 150);
@@ -552,12 +572,17 @@ async function itemScreen(id) {
     const f = $('form', c), aft = () => { const n = parseFloat(f.qty.value) || 0, m = f.elements.mode.value; $('#aft', c).textContent = qty(m === 'in' ? it.qty + n : m === 'out' ? it.qty - n : f.qty.value === '' ? it.qty : n); };
     f.addEventListener('input', aft); c.querySelectorAll('[data-chips] .chip').forEach(b => b.addEventListener('click', () => setTimeout(aft)));
   };
-  const priceS = () => small('Prices', `<label class="field"><span>Selling price${gstOn() ? ' (with GST)' : ''}</span><input name="sale" inputmode="decimal" data-calc value="${it.price}" required></label>
-      ${it.cost != null ? `<label class="field"><span>Purchase price (with GST)</span><input name="purchase" inputmode="decimal" data-calc value="${it.cost}" data-nofocus="1"></label>` : ''}`, 'item_prices', x => 'Prices saved · selling ' + inr2(x.price));
+  const priceS = (k = 'sale') => {   // all three prices; the one that was tapped is ready to type over
+    const c = small('Prices', `<label class="field"><span>Selling price${gstOn() ? ' (with GST)' : ''}</span><input name="sale" inputmode="decimal" data-calc value="${it.price}" required data-nofocus="1"></label>
+      ${it.cost != null ? `<label class="field"><span>Purchase price (with GST)</span><input name="purchase" inputmode="decimal" data-calc value="${it.cost}" data-nofocus="1"></label>` : ''}
+      ${it.mrp_edit ? `<label class="field"><span>MRP${gstOn() ? ' (with GST)' : ''}</span><input name="mrp" inputmode="decimal" data-calc value="${it.mrp > 0 ? it.mrp : ''}" placeholder="Not set" data-nofocus="1"></label>` : ''}`, 'item_prices', x => 'Prices saved · selling ' + inr2(x.price));
+    const i = $(`input[name=${k}]`, c); if (i) setTimeout(() => { i.focus(); i.select(); }, 250);
+  };
   const alertS = () => small('Low stock alert', `<label class="field"><span>Alert me when stock falls to</span><input name="level" inputmode="decimal" value="${qty(it.low_at)}"></label>`, 'low_level', () => 'Alert level saved');
   const editS = () => productForm(again, '', it.id);
   if ($('#adj')) $('#adj').onclick = stockS;
-  if ($('#prc')) $('#prc').onclick = priceS;
+  if ($('#edb')) $('#edb').onclick = editS;
+  main.querySelectorAll('[data-price]').forEach(b => b.onclick = () => priceS(b.dataset.price));
   if ($('#sna')) $('#sna').onclick = () => serialAddSheet(it, again);
   $('#plus').onclick = () => plusSheet(it.name, [
     ['Stock', [
@@ -567,7 +592,7 @@ async function itemScreen(id) {
       can('purchases.create') && { ic: 'truck', t: 'Purchase', tone: 'green', href: '#/buy' },
     ]],
     ['Product', [
-      edit && { ic: 'rupee', t: 'Prices', tone: 'green', run: priceS },
+      edit && { ic: 'rupee', t: 'Prices', tone: 'green', run: () => priceS() },
       edit && { ic: 'image', t: 'Photos', tone: 'rose', run: () => itemPhotosSheet(it, again) },
       edit && { ic: 'edit', t: 'Edit details', tone: 'blue', run: editS },
       { ic: 'scan', t: 'Barcode label', tone: 'teal', run: () => barcodeSheet(it) },
@@ -581,6 +606,26 @@ function serialAddSheet(it, done) {
   const card = sheet(`<h3>${ic('barcode')}Add serial numbers</h3><p class="small muted" style="margin:-8px 0 12px">${esc(it.name)}</p><form>${snBoxHtml('')}<button class="btn" type="submit">Save</button></form>`);
   snBoxWire(card);
   sheetForm(card, 'item_serials_add', r => { toast(r.warn || r.added + ' serial number' + (r.added === 1 ? '' : 's') + ' added'); done(); }, () => ({ item_id: it.id }));
+}
+
+const copySn = sn => { if (navigator.clipboard) navigator.clipboard.writeText(sn).then(() => toast('Copied ' + sn)).catch(() => {}); };
+/** app 1.58: a serial number in stock that was entered wrongly: correct it, or take it off. s = {sn, free, from}. */
+function serialFixSheet(it, s, done) {
+  const card = sheet(`<h3>${ic('barcode')}Serial number</h3><p class="small muted" style="margin:-8px 0 12px">${esc(it.name)}${s.from ? ' · ' + esc(s.from.sup) + ' · ' + dmy(s.from.date) : ''}</p><form>
+    <label class="field"><span>Correct the number</span><input name="new" required maxlength="80" autocapitalize="characters" autocomplete="off" data-nofocus="1" value="${esc(s.sn)}"></label>
+    <p class="small muted" style="margin:-4px 0 12px">${s.free ? '' : 'It changes on the purchase bill too. '}The stock quantity does not change.</p>
+    <button class="btn" type="submit">${ic('check')}Save</button></form>
+    <div class="btns"><button type="button" class="btn light" id="sfs">${ic('scan')}Scan</button><button type="button" class="btn light" id="sfc">${ic('copy')}Copy</button><button type="button" class="btn light" id="sfd" style="color:var(--bad)">${ic('trash')}Remove</button></div>`);
+  const inp = $('input[name=new]', card);
+  sheetForm(card, 'item_serial_edit', r => { toast('Saved ' + r.serial); done(); }, () => ({ item_id: it.id, serial: s.sn }));
+  $('#sfs', card).onclick = async () => { const code = await scanCode(); if (!code || !inp.isConnected) return; const f = snFind([code], []), x = [...f.sure, ...f.maybe][0]; if (x) inp.value = x; else toast('No serial number in this code'); };
+  $('#sfc', card).onclick = () => copySn(s.sn);
+  $('#sfd', card).onclick = async e => {
+    const b = e.currentTarget;
+    if (!confirm('Remove serial number ' + s.sn + '?')) return;
+    busy(b, true);
+    try { await post('item_serial_del', { item_id: it.id, serial: s.sn }); await closeSheet(); toast('Removed ' + s.sn); done(); } catch (err) { toast(err.message); busy(b, false); }
+  };
 }
 
 /** Photos of a product, each saved at once. */

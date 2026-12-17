@@ -214,7 +214,7 @@ $suppliers = all("SELECT id, name, phone FROM suppliers WHERE ((active = 1 AND "
       <div id="snItem" class="mt-2<?= empty($item['has_serial']) ? ' d-none' : '' ?>">
         <?php $snHave = $id ? all("SELECT serial, purchase_id FROM item_serials WHERE item_id = ? AND status = 'in_stock' ORDER BY purchase_id IS NOT NULL, id LIMIT 500", [$id]) : []; ?>
         <?php if ($snHave): ?><div class="mb-2"><small class="text-muted d-block">Serial numbers in stock</small>
-          <?php foreach ($snHave as $s): ?><span class="sn-chip me-1 mb-1"><?= e($s['serial']) ?><?php if ($s['purchase_id'] === null): ?><button type="button" data-sndel="<?= e($s['serial']) ?>" aria-label="Remove <?= e($s['serial']) ?>">×</button><?php endif; ?></span><?php endforeach; ?></div><?php endif; ?>
+          <?php foreach ($snHave as $s): ?><span class="sn-chip me-1 mb-1"><?= e($s['serial']) ?><?php if (serials_can_change((int) $s['purchase_id'])): ?><button type="button" data-sndel="<?= e($s['serial']) ?>" aria-label="Remove <?= e($s['serial']) ?>">×</button><?php endif; ?></span><?php endforeach; ?></div><?php endif; ?>
         <label class="form-label mb-0"><?= $id ? 'Add serial numbers' : 'Serial numbers of the units in stock' ?></label>
         <input type="hidden" name="serials" value="<?= e((string) post('serials')) ?>"><div class="sn-host"></div>
         <small class="text-muted"><?= $id ? 'The stock quantity does not change here.' : 'Optional. Type their number in Opening Stock Qty too, unless a purchase will bring them in.' ?></small>

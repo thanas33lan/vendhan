@@ -266,11 +266,14 @@ function mobile_shop_photo(int $id): ?string
     }
     return 'data:image/jpeg;base64,' . base64_encode($data);
 }
-/** Photos on a bill for the app: small previews as data URIs (the app has no session cookie for an <img> link). */
+/** Stand-in picture of a PDF for apps that only show photos. */
+const MOBILE_PDF_TILE = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23fff'/%3E%3Ctext x='50' y='60' font-size='30' font-weight='700' font-family='sans-serif' text-anchor='middle' fill='%23b91c1c'%3EPDF%3C/text%3E%3C/svg%3E";
+/** Photos and PDFs on a bill for the app: small previews as data URIs (the app has no session cookie for an <img> link). */
 function mobile_bill_photos(int $invoiceId): array
 {
     $out = [];
     foreach (bill_files($invoiceId) as $f) {
+        if ($f['pdf']) { $out[] = ['id' => (int) $f['id'], 'pdf' => true, 'name' => (string) $f['title'], 'thumb' => MOBILE_PDF_TILE]; continue; }   // app 1.58; apps before it show the tile
         $out[] = ['id' => (int) $f['id'], 'thumb' => 'data:image/jpeg;base64,' . base64_encode(bill_file_jpeg_bytes((string) scalar("SELECT data FROM invoice_files WHERE id = ?", [$f['id']]), true))];
     }
     return $out;
@@ -306,7 +309,7 @@ function mobile_bill_edit_block(array $inv): ?string
 /** Can this login add / remove photos on bills? (null = the site has no bill photos yet: V051 not run). */
 function mobile_bill_photo_rights(): ?array
 {
-    return bill_files_ready() ? ['add' => can('bills.create') || can('bills.edit'), 'del' => can('bills.edit'), 'max' => BILL_FILES_PER_BILL] : null;
+    return bill_files_ready() ? ['add' => can('bills.create') || can('bills.edit'), 'del' => can('bills.edit'), 'max' => BILL_FILES_PER_BILL, 'pdf_max' => bill_file_pdf_max(true)] : null;
 }
 /** app 1.54: photos with a payment, small previews as data URIs + what this login may do; photo_rights null = V068 not run. $kind customer | supplier */
 function mobile_payment_photos(string $kind, int $payId): array
@@ -360,7 +363,7 @@ function pdf_url(string $what, int $id, int $tid, string $from = '', string $to 
 {
     $exp = time() + MOBILE_PDF_MINUTES * 60;
     $receipt = $receipt && $what === 'bill';
-    $key = $what === 'stmt' ? "stmt:$id:$from:$to" : (in_array($what, ['pbill', 'note', 'po', 'por'], true) ? "$what:$id" : "bill:$id" . ($receipt ? ':receipt' : ''));
+    $key = $what === 'stmt' ? "stmt:$id:$from:$to" : (in_array($what, ['pbill', 'bfile', 'note', 'po', 'por'], true) ? "$what:$id" : "bill:$id" . ($receipt ? ':receipt' : ''));
     $qs = ['a' => 'pdf', 'w' => $what, 'id' => $id, 'tid' => $tid, 'exp' => $exp] + ($what === 'stmt' ? ['from' => $from, 'to' => $to] : [])
         + ($receipt ? ['fmt' => 'receipt'] : []) + ($lang !== '' && isset(langs_menu()[$lang]) ? ['lang' => $lang] : []) + ['sig' => pdf_sig($key, $tid, $exp)];
     return self_base() . 'admin/api/mobile.php?' . http_build_query($qs);
@@ -598,7 +601,7 @@ try {
         $tid = (int) get('tid'); $exp = (int) get('exp'); $what = (string) get('w'); $id = (int) get('id');
         $from = clean_date(get('from')); $to = clean_date(get('to'));
         $fmt = get('fmt') === 'receipt' ? 'receipt' : '';
-        $key = $what === 'stmt' ? "stmt:$id:$from:$to" : (in_array($what, ['pbill', 'note', 'po', 'por'], true) ? "$what:$id" : "bill:$id" . ($fmt ? ':receipt' : ''));
+        $key = $what === 'stmt' ? "stmt:$id:$from:$to" : (in_array($what, ['pbill', 'bfile', 'note', 'po', 'por'], true) ? "$what:$id" : "bill:$id" . ($fmt ? ':receipt' : ''));
         $rep = (string) get('r'); $view = (bool) get('view'); $rfmt = get('fmt') === 'xlsx' ? 'xlsx' : 'pdf';
         if (in_array($what, ['doc', 'rep'], true)) $key = mobile_home_file_key($what, $id, $rep, $from, $to, $rfmt, $view);   // app 1.56
         if ($exp < time() || !hash_equals(pdf_sig($key, $tid, $exp), (string) get('sig'))) { require_once APP_ROOT . '/includes/error_page.php'; $_SERVER['SCRIPT_NAME'] = 'pdf'; error_page(403, 'This link has expired', 'For safety, these links work for 10 minutes. Open the bill again from the app.', [], 'link'); }
@@ -625,6 +628,14 @@ try {
             header('Cache-Control: private, no-store');
             echo $bytes;
             exit;
+        }
+        if ($what === 'bfile') {   // app 1.58: a PDF kept with a sales bill
+            mobile_need('bills.view');
+            $f = bill_files_ready() ? one("SELECT * FROM invoice_files WHERE id = ?", [$id]) : null;
+            $inv = $f ? one("SELECT * FROM invoices WHERE id = ?", [$f['invoice_id']]) : null;
+            if (!$inv || !bill_file_is_pdf($f['data'])) { require_once APP_ROOT . '/includes/error_page.php'; $_SERVER['SCRIPT_NAME'] = 'pdf'; error_page(404, 'File not found', 'It may have been removed.', [], 'search'); }
+            party_guard_bill($inv);
+            bill_file_pdf_out($f, $inv);
         }
         if ($what === 'pbill') {   // the supplier's bill PDF kept with a purchase
             mobile_need('purchases.view');
@@ -659,7 +670,7 @@ try {
     licence_json_block();
 
     // V060: a login limited to its own products opens only those
-    if (in_array($a, ['item_prices', 'item_get', 'item_photo_add', 'item_photo_del', 'item_photo_main', 'item_update', 'item_barcode', 'stock_adjust', 'low_level', 'serials', 'item_serials', 'item_serial_del', 'item_serials_add', 'item_view'], true)
+    if (in_array($a, ['item_prices', 'item_get', 'item_photo_add', 'item_photo_del', 'item_photo_main', 'item_update', 'item_barcode', 'stock_adjust', 'low_level', 'serials', 'item_serials', 'item_serial_del', 'item_serial_edit', 'item_serials_add', 'item_view'], true)
         || ($a === 'report' && in('kind') === 'item')) item_guard((int) (in('item_id', null) ?? in('id')));
 
     switch ($a) {
@@ -757,6 +768,7 @@ try {
         $inv = $f ? one("SELECT * FROM invoices WHERE id = ?", [$f['invoice_id']]) : null;
         if (!$f || !$inv) fail('Photo not found.', 404);
         party_guard_bill($inv);
+        if (bill_file_is_pdf($f['data'])) out(['ok' => true, 'photo' => MOBILE_PDF_TILE, 'url' => pdf_url('bfile', (int) $f['id'], (int) $U['tid'])]);
         out(['ok' => true, 'photo' => 'data:image/jpeg;base64,' . base64_encode($f['data'])]);
 
     case 'bill_photo_add':   // a photo (data URL) on a saved bill
@@ -764,7 +776,7 @@ try {
         $inv = one("SELECT * FROM invoices WHERE id = ?", [(int) in('id')]);
         if (!$inv) fail('Bill not found.', 404);
         party_guard_bill($inv);
-        try { bill_file_add_data((int) $inv['id'], (string) in('photo'), (int) $U['id']); }
+        try { bill_file_add_data((int) $inv['id'], (string) in('photo'), (int) $U['id'], (string) in('name')); }
         catch (RuntimeException $e) { fail($e->getMessage()); }
         out(['ok' => true, 'photos' => mobile_bill_photos((int) $inv['id'])]);
 
@@ -776,32 +788,38 @@ try {
         bill_file_delete((int) $inv['id'], (int) in('photo_id'));
         out(['ok' => true, 'photos' => mobile_bill_photos((int) $inv['id'])]);
 
-    case 'item_prices':   // purchase / selling price of a product, typed including GST (same log as the website's item page)
+    case 'item_prices':   // purchase / selling price / MRP (app 1.58) of a product, typed including GST (same log as the website's item page)
         mobile_need('items.edit');
         $id = (int) in('item_id');
         $it = one("SELECT * FROM items WHERE id = ?", [$id]);
         if (!$it) fail('Product not found.', 404);
         $g = (float) $it['gst_rate'];
-        $new = [];
+        $new = []; $given = false;
+        $put = function (string $f, float $v) use (&$new, &$given, $it, $g) { $given = true; if (abs(with_gst((float) $it[$f], $g) - $v) >= 0.005) $new[$f] = without_gst($v, $g); };   // a price left as it was is not written again
         if (in('sale', null) !== null && in('sale') !== '') {
             $v = num(in('sale'));
             if ($v < 0) fail('Enter a selling price.');
             $field = in('ctype') === 'dealer' && (float) $it['dealer_price'] > 0 ? 'dealer_price' : 'sale_price';   // the price the bill used
-            $new[$field] = without_gst($v, $g);
+            $put($field, $v);
         }
         if (in('purchase', null) !== null && in('purchase') !== '') {
             mobile_need('items.cost');
             $v = num(in('purchase'));
             if ($v < 0) fail('Enter a purchase price.');
-            $new['purchase_price'] = without_gst($v, $g);
+            $put('purchase_price', $v);
         }
-        if (!$new) fail('Enter a price.');
+        if (in('mrp', null) !== null) {   // MRP is kept as printed, with GST; empty = none
+            $v = num(in('mrp'));
+            if ($v < 0) fail('Enter the MRP.');
+            $given = true;
+            if (abs((float) $it['mrp'] - $v) >= 0.005) $new['mrp'] = $v;
+        }
+        if (!$given) fail('Enter a price.');
         $old = one("SELECT purchase_price, sale_price, dealer_price, mrp FROM items WHERE id = ?", [$id]);
-        update('items', $new, 'id = :id', ['id' => $id]);
-        log_price_changes($id, $old, $new, 'manual', null, null, true);
+        if ($new) { update('items', $new, 'id = :id', ['id' => $id]); log_price_changes($id, $old, $new, 'manual', null, null, true); }
         $it = one("SELECT * FROM items WHERE id = ?", [$id]);
         out(['ok' => true, 'price' => with_gst($it['sale_price'], $g), 'dealer' => with_gst($it['dealer_price'], $g),
-             'cost' => can('items.cost') ? with_gst($it['purchase_price'], $g) : null]);
+             'cost' => can('items.cost') ? with_gst($it['purchase_price'], $g) : null, 'mrp' => fnum($it['mrp'])]);
 
     // ------------------------------------------------------------------------- dashboard
     case 'dashboard':
@@ -1145,13 +1163,18 @@ try {
 
     case 'item_serials':   // app 1.55: a product's numbers in stock, for Edit product and purchases; free = entered on the product, on no purchase yet
         if (!can('purchases.create')) mobile_need('items.edit');
-        out(['ok' => true, 'rows' => !serials_ready() ? [] : array_map(fn($r) => ['sn' => $r['serial'], 'free' => $r['purchase_id'] === null],
+        out(['ok' => true, 'rows' => !serials_ready() ? [] : array_map(fn($r) => ['sn' => $r['serial'], 'free' => $r['purchase_id'] === null, 'can' => serials_can_change((int) $r['purchase_id'])],
             all("SELECT serial, purchase_id FROM item_serials WHERE item_id = ? AND status = 'in_stock' ORDER BY purchase_id IS NOT NULL, id LIMIT 500", [(int) in('item_id')]))]);
 
     case 'item_serial_del':   // app 1.55: a wrongly entered number off the product
         mobile_need('items.edit');
-        if (!serials_remove_from_item((int) in('item_id'), trim((string) in('serial')))) fail('This number came with a purchase or was sold, so it stays.');
+        try { serials_change((int) in('item_id'), (string) in('serial')); } catch (PDOException $e) { throw $e; } catch (RuntimeException $e) { fail($e->getMessage()); }
         out(['ok' => true]);
+
+    case 'item_serial_edit':   // app 1.58: a wrongly entered number corrected (on its purchase too)
+        mobile_need('items.edit');
+        try { $sn = serials_change((int) in('item_id'), (string) in('serial'), (string) in('new')); } catch (PDOException $e) { throw $e; } catch (RuntimeException $e) { fail($e->getMessage()); }
+        out(['ok' => true, 'serial' => $sn]);
 
     case 'item_serials_add':   // app 1.56: numbers of units in stock, from the product page's + (the product is marked "has serial numbers")
         mobile_need('items.edit');
@@ -1234,9 +1257,9 @@ try {
         } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
         if (!$dayBill) { try { require_once APP_ROOT . '/includes/invoice_pdf.php'; save_invoice_pdf((int) $invId); } catch (Throwable $e) { /* made on first open */ } }
         $bal = $custId && $custId !== direct_customer_id() ? round(customer_balance($custId), 2) : null;
-        $phBad = [];   // photos taken while billing (warranty card …): after the bill is safe
+        $phBad = [];   // photos taken while billing (warranty card …): after the bill is safe. A PDF (app 1.58) is {data, name}
         foreach (array_slice((array) in('photos', []), 0, BILL_FILES_PER_BILL) as $ph) {
-            try { bill_file_add_data((int) $invId, (string) $ph, (int) $U['id']); } catch (Throwable $e) { $phBad[] = $e->getMessage(); }
+            try { bill_file_add_data((int) $invId, (string) (is_array($ph) ? $ph['data'] ?? '' : $ph), (int) $U['id'], is_array($ph) ? (string) ($ph['name'] ?? '') : ''); } catch (Throwable $e) { $phBad[] = $e->getMessage(); }
         }
         require_once APP_ROOT . '/includes/low_stock.php'; low_stock_check(true);   // app 1.30: products that just went low → the admins' phones
         out(['ok' => true, 'id' => (int) $invId, 'no' => $invNo, 'date' => $billDate, 'total' => fnum($total), 'paid' => fnum($paid), 'receipt' => (bool) $dayBill, 'balance' => $bal,
@@ -2405,7 +2428,7 @@ try {
         mobile_need('reminders.view');
         if (!task_reminders_ready()) fail('Reminders need the database update (migration V042). Ask your software provider.');
         $map = fn($r) => ['id' => (int) $r['id'], 'kind' => $r['kind'], 'title' => $r['title'], 'text' => task_reminder_text($r), 'loan' => task_reminder_loan((int) $r['id']),   // app 1.56: an instalment is paid on the loan
-            'party' => $r['party'], 'party_key' => $r['supplier_id'] ? 's:' . $r['supplier_id'] : ($r['customer_id'] ? 'c:' . $r['customer_id'] : ''),
+            'party' => $r['party'], 'phone' => task_reminder_call($r), 'party_key' => $r['supplier_id'] ? 's:' . $r['supplier_id'] : ($r['customer_id'] ? 'c:' . $r['customer_id'] : ''),
             'amount' => $r['amount'] === null ? null : fnum($r['amount']), 'cheque_no' => $r['cheque_no'], 'bank_name' => $r['bank_name'],
             'date' => $r['due_date'], 'time' => $r['due_time'], 'days' => $r['days'], 'when' => $r['when'], 'remind_before' => (int) $r['remind_before'],
             'repeat' => $r['repeat_every'], 'note' => $r['note'],

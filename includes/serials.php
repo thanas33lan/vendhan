@@ -162,11 +162,55 @@ function serials_add_to_item(int $itemId, array $serials): array
     return [$n, $notes];
 }
 
-/** A wrongly entered number off the product: only a unit in stock that came from no purchase. False = it has to stay. */
-function serials_remove_from_item(int $itemId, string $serial): bool
+/** May this login correct / remove a number in stock? One that came with a purchase is on that bill too, so it needs "edit purchases". */
+function serials_can_change(?int $purchaseId): bool
 {
-    if (!serials_ready()) return false;
-    return q("DELETE FROM item_serials WHERE item_id = ? AND serial = ? AND status = 'in_stock' AND purchase_id IS NULL AND invoice_id IS NULL", [$itemId, $serial])->rowCount() > 0;
+    return can('items.edit') && (!$purchaseId || can('purchases.edit'));
+}
+
+/**
+ * A wrongly entered number of a unit in stock: corrected ($new), or taken off ($new = null). One that came with a purchase is
+ * changed on that purchase's line as well, so both always show the same. The stock quantity is not touched.
+ * Sold and returned units stay: they are on a bill. Returns the number as saved; throws a readable message.
+ */
+function serials_change(int $itemId, string $serial, ?string $new = null): string
+{
+    if (!serials_ready()) throw new RuntimeException('Serial numbers need a website update.');
+    if ($new !== null) {
+        $L = serials_parse($new);
+        if (count($L) !== 1) throw new RuntimeException($L ? 'Enter one serial number only.' : 'Enter the serial number.');
+        $new = $L[0];
+    }
+    $pdo = db();
+    $own = !$pdo->inTransaction();
+    if ($own) $pdo->beginTransaction();
+    try {
+        $r = one("SELECT s.id, s.serial, s.status, s.purchase_id, i.invoice_no, p.supplier_id FROM item_serials s LEFT JOIN invoices i ON i.id = s.invoice_id LEFT JOIN purchases p ON p.id = s.purchase_id
+                  WHERE s.item_id = ? AND s.serial = ? FOR UPDATE", [$itemId, trim($serial)]);
+        if (!$r) throw new RuntimeException('This serial number is not on the product any more. Open the product again.');
+        if ($r['status'] === 'sold') throw new RuntimeException($r['serial'] . ' is already sold' . ($r['invoice_no'] ? ' on bill ' . $r['invoice_no'] : '') . '. Correct it on the bill.');
+        if ($r['status'] !== 'in_stock') throw new RuntimeException($r['serial'] . ' was returned to the supplier, so it stays.');
+        $pid = (int) $r['purchase_id'];
+        if (!serials_can_change($pid)) throw new RuntimeException('This number came with a purchase, and your login may not edit purchases. Ask the admin.');
+        if ($pid && !party_allowed('supplier', (int) $r['supplier_id'])) throw new RuntimeException('This number came with a purchase of another login. Ask the admin.');
+        if ($new !== null && one("SELECT id FROM item_serials WHERE item_id = ? AND serial = ? AND id <> ?", [$itemId, $new, $r['id']])) throw new RuntimeException($new . ' is already on this product.');
+        if ($pid) {
+            $up = mb_strtoupper($r['serial']);
+            foreach (all("SELECT id, serials FROM purchase_items WHERE purchase_id = ? AND item_id = ? AND serials IS NOT NULL ORDER BY id", [$pid, $itemId]) as $l) {
+                $list = serials_parse($l['serials']); $hit = false;
+                foreach ($list as $k => $s) {
+                    if (mb_strtoupper($s) !== $up) continue;
+                    $hit = true;
+                    if ($new === null) unset($list[$k]); else $list[$k] = $new;
+                }
+                if ($hit) q("UPDATE purchase_items SET serials = ? WHERE id = ?", [serials_text(array_values($list)), $l['id']]);
+            }
+        }
+        if ($new === null) q("DELETE FROM item_serials WHERE id = ?", [$r['id']]);
+        else q("UPDATE item_serials SET serial = ? WHERE id = ?", [$new, $r['id']]);
+        if ($own) $pdo->commit();
+    } catch (Throwable $e) { if ($own) $pdo->rollBack(); throw $e; }
+    return $new ?? $r['serial'];
 }
 
 /** Small text under a product name on bills / PDFs: "S/N: A1, A2". '' when none. */
