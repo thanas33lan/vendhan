@@ -96,12 +96,11 @@ function pdf_text(?string $s, float $pt = 8, bool $bold = false, string $color =
     return $cache[$key] = $out;
 }
 
-/** Bill design: 'tally' (classic Tally-style GST invoice — the grocery default) or 'modern' (the blue design). */
+/** Bill design: a key of BILL_DESIGNS (includes/doc_designs.php). 'tally' has its own layout, the others are made from 'modern'. */
 function invoice_layout(): string
 {
-    $v = (string) setting('invoice_layout', '');
-    if ($v === '') $v = is_grocery() ? 'tally' : 'modern';
-    return $v === 'tally' ? 'tally' : 'modern';
+    require_once __DIR__ . '/doc_designs.php';
+    return design_of('bill');
 }
 
 /** "Rupees Ten Thousand Two Hundred Fifty Only" */
@@ -165,7 +164,8 @@ function invoice_pdf_html_for(array $data, int $fillerH = 0, bool $noGst = false
 /** The bill in the chosen design, in English. */
 function invoice_pdf_html_layout(array $data, int $fillerH = 0, bool $noGst = false): string
 {
-    if (invoice_layout() === 'tally') {
+    $design = invoice_layout();
+    if ($design === 'tally') {
         require_once __DIR__ . '/invoice_pdf_tally.php';
         return invoice_pdf_tally_html($data, $fillerH, $noGst);
     }
@@ -287,25 +287,50 @@ function invoice_pdf_html_layout(array $data, int $fillerH = 0, bool $noGst = fa
   .bank td { font-size: 7.6pt; padding: 1pt 0; }
   .sign { text-align: center; }
   .foot { margin-top: 8pt; border-top: 0.5pt solid #cbd5e1; padding-top: 4pt; font-size: 6.6pt; color: #6b7280; }
+  <?= bill_design_css($design) ?>
+
 </style></head>
 <body>
+  <?php
+    $docTitle = !empty($inv['_receipt_of']) ? 'RECEIPT' : (!empty($inv['account_only']) ? 'ACCOUNT RECEIPT' : ($gstOn ? 'TAX INVOICE' : 'CASH BILL'));
+    $docCopy  = !empty($inv['_receipt_of']) ? 'INCLUDED IN TAX INVOICE ' . e($inv['_receipt_of']) : (!empty($inv['_day_bill']) ? 'ORIGINAL · DAY BILL (DIRECT CUSTOMERS)' : 'ORIGINAL FOR RECIPIENT');
+    $stateLine = !$incl && setting('company_state') ? (gst_state_label(setting('company_state_code', '33')) ?: setting('company_state')) : '';
+    $wide = in_array($design, ['band', 'royal', 'wave'], true);
+  ?>
+  <?php if ($design === 'royal'): ?><div class="frame"></div><?php endif; ?>
+  <?php if ($design === 'elegant'): ?>
+  <!-- header: everything in the centre -->
+  <div class="hc">
+    <?php if ($logo): ?><img src="<?= $logo ?>"><?php endif; ?>
+    <div class="co"><?= e($co) ?></div>
+    <?php if ($tag !== ''): ?><div class="tag"><?= e($tag) ?></div><?php endif; ?>
+    <div style="font-size:7.8pt; color:#374151"><?= e($addr) ?><br>
+      <?php if ($ph): ?>Ph: <?= e($ph) ?><?php endif; ?><?php if ($ph && $mail): ?> &nbsp;|&nbsp; <?php endif; ?><?php if ($mail): ?><?= e($mail) ?><?php endif; ?><br>
+      <?php if ($gstin): ?><b class="navy">GSTIN: <?= e($gstin) ?></b><?php endif; ?><?php if ($stateLine !== ''): ?> &nbsp;|&nbsp; State: <?= e($stateLine) ?><?php endif; ?></div>
+    <div class="rule"></div>
+    <table class="hm"><tr><td style="width:30%; text-align:left">Invoice No.<br><b class="navy"><?= e($inv['invoice_no']) ?></b></td>
+      <td><div class="doc-title"><?= $docTitle ?></div><div class="copy"><?= $docCopy ?></div></td>
+      <td style="width:30%; text-align:right">Invoice Date<br><b><?= date('d-M-Y', strtotime($inv['invoice_date'])) ?></b></td></tr></table>
+  </div>
+  <?php else: ?>
   <!-- header: seller | document -->
+  <?= $wide ? '<div class="hb">' : '' ?>
   <table class="head">
     <tr>
-      <td style="width:66pt"><?php if ($logo): ?><img src="<?= $logo ?>" style="width:60pt"><?php endif; ?></td>
-      <td style="padding-left:8pt">
+      <td style="width:<?= $wide && !$logo ? 1 : 66 ?>pt"><?php if ($logo): ?><?php if ($wide): ?><div class="lg"><img src="<?= $logo ?>" style="width:52pt"></div><?php else: ?><img src="<?= $logo ?>" style="width:60pt"><?php endif; ?><?php endif; ?></td>
+      <td style="padding-left:<?= $wide && !$logo ? 0 : 8 ?>pt">
         <div class="co"><?= e($co) ?></div>
         <?php if ($tag !== ''): ?><div class="tag"><?= e($tag) ?></div><?php endif; ?>
-        <div style="font-size:7.6pt; color:#374151">
+        <div class="sm" style="font-size:7.6pt;<?= $wide ? '' : ' color:#374151' ?>">
           <?= e($addr) ?><br>
           <?php if ($ph): ?>Ph: <?= e($ph) ?><?php endif; ?><?php if ($ph && $mail): ?> &nbsp;|&nbsp; <?php endif; ?><?php if ($mail): ?><?= e($mail) ?><?php endif; ?><br>
           <?php if ($gstin): ?><b class="navy">GSTIN: <?= e($gstin) ?></b><?php endif; ?>
-          <?php if (!$incl && setting('company_state')): ?> &nbsp;|&nbsp; State: <?= e(gst_state_label(setting('company_state_code', '33')) ?: setting('company_state')) ?><?php endif; ?>
+          <?php if ($stateLine !== ''): ?> &nbsp;|&nbsp; State: <?= e($stateLine) ?><?php endif; ?>
         </div>
       </td>
       <td style="width:172pt">
-        <div class="doc-title"><?= !empty($inv['_receipt_of']) ? 'RECEIPT' : (!empty($inv['account_only']) ? 'ACCOUNT RECEIPT' : ($gstOn ? 'TAX INVOICE' : 'CASH BILL')) ?></div>
-        <div class="copy"><?= !empty($inv['_receipt_of']) ? 'INCLUDED IN TAX INVOICE ' . e($inv['_receipt_of']) : (!empty($inv['_day_bill']) ? 'ORIGINAL · DAY BILL (DIRECT CUSTOMERS)' : 'ORIGINAL FOR RECIPIENT') ?></div>
+        <div class="doc-title"><?= $docTitle ?></div>
+        <div class="copy"><?= $docCopy ?></div>
         <table class="meta">
           <tr><td class="k">Invoice No.</td><td class="v navy"><?= e($inv['invoice_no']) ?></td></tr>
           <tr><td class="k">Invoice Date</td><td class="v"><?= date('d-M-Y', strtotime($inv['invoice_date'])) ?></td></tr>
@@ -313,7 +338,9 @@ function invoice_pdf_html_layout(array $data, int $fillerH = 0, bool $noGst = fa
       </td>
     </tr>
   </table>
-  <div class="accent"></div>
+  <?= $wide ? '</div>' : '' ?>
+  <?= $wide ? '<div style="height:9pt"></div>' : '<div class="accent"></div>' ?>
+  <?php endif; ?>
 
   <!-- parties -->
   <table>
@@ -474,7 +501,8 @@ function invoice_pdf_html_layout(array $data, int $fillerH = 0, bool $noGst = fa
   </div>
 </body></html>
 <?php
-    return ob_get_clean();
+    $html = ob_get_clean();
+    return isset(BILL_INK[$design]) ? str_replace(['#1e3a8a', '#2b8fcb', '#eef2fb'], BILL_INK[$design], $html) : $html;   // same bill in the design's colours
 }
 
 /** Render HTML to a finished Dompdf object. */
@@ -558,6 +586,7 @@ function invoice_pdf_saved(int $id, bool $regen = false): array
         $fresh = is_file($path) && !$regen
             && filemtime($path) >= filemtime(APP_ROOT . '/includes/invoice_pdf.php')
             && filemtime($path) >= filemtime(APP_ROOT . '/includes/invoice_pdf_tally.php')
+            && filemtime($path) >= filemtime(APP_ROOT . '/includes/doc_designs.php')
             && filemtime($path) >= filemtime(APP_ROOT . '/includes/upi.php')
             && filemtime($path) >= (int) setting('pdf_settings_ts', 0)
             && filemtime($path) >= $changed;

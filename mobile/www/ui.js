@@ -143,7 +143,7 @@ async function homeScreen() {
   setTimeout(maybeAskReview, 2500);
   const [from, to] = dashRange();
   const briefP = api('brief').catch(() => null);   // older shop website: no brief, no card
-  main.innerHTML = `<div class="skel" style="height:150px"></div>${frontBtns()}<div class="tiles"><div class="skel hero"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>`;
+  main.innerHTML = `<div class="skel" style="height:140px;margin-top:30px"></div><div class="skel" style="height:150px"></div>${frontBtns()}<div class="tiles"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>`;
   if ($('#fbill')) $('#fbill').onclick = () => billChooser();
   let d;
   try { d = await api('dashboard', { from, to }); } catch (e) { return showError(main, e, routes.home); }
@@ -154,10 +154,11 @@ async function homeScreen() {
     api('closing').then(c => { if (c && c.widget) window.BilloraNative.setWidget(JSON.stringify(c.widget), cfg); }).catch(() => {});
   }
   const heroTag = tileOk('sales') ? 'a' : 'div';
-  let t = '';
-  if (rs) t += `<${heroTag} class="tile hero" ${heroTag === 'a' ? 'href="#/tile/sales"' : ''}><div class="l">Sales · ${esc(plabel)}</div><div class="v">${up(rs.total)}</div>
+  const sp = d.sales ? sparkSvg(d.sales.chart) : '', tall = sp ? ' tall' : '';   // app 1.63: the big figure is on top, with the last months as a line
+  let t = '', top = '';
+  if (rs) top += `<${heroTag} class="tile hero${tall}" ${heroTag === 'a' ? 'href="#/tile/sales"' : ''}>${sp}<div class="l">Sales · ${esc(plabel)}</div><div class="v">${up(rs.total)}</div>
       <div class="s">${rs.bills} bill${rs.bills === 1 ? '' : 's'}${rs.bills ? ' · avg ' + inr(rs.avg) : ''}${d.sales ? ` · today ${inr(d.sales.today)}` : ''}</div>${heroTag === 'a' ? '<span class="go">›</span>' : ''}</${heroTag}>`;
-  else if (d.sales) t += `<div class="tile hero"><div class="l">Today's sales</div><div class="v">${up(d.sales.today)}</div><div class="s">${d.sales.bills_today} bill${d.sales.bills_today === 1 ? '' : 's'} today · ${inr(d.sales.month)} this month</div></div>`;
+  else if (d.sales) top += `<div class="tile hero${tall}">${sp}<div class="l">Today's sales</div><div class="v">${up(d.sales.today)}</div><div class="s">${d.sales.bills_today} bill${d.sales.bills_today === 1 ? '' : 's'} today · ${inr(d.sales.month)} this month</div></div>`;
   if (rs) t += homeTile('collected', up(rs.collected, 'short'), 'cash + payments', '', 'adv');
   if (rs && rs.profit !== undefined) t += homeTile('profit', up(rs.profit, 'short'), 'sales − cost of goods', '', rs.profit < 0 ? 'due' : '');
   if (d.pending) t += homeTile('dues', up(d.pending.total, 'short'), d.pending.customers + ' customers', '#/customers/due', 'due');
@@ -165,6 +166,7 @@ async function homeScreen() {
   if (R.purchases) t += homeTile('purchases', up(R.purchases.total, 'short'), esc(plabel), '#/purchases');
   else if (d.purchases) t += homeTile('purchases', up(d.purchases.month, 'short'), 'This month', '#/purchases');
   if (R.expenses) t += homeTile('expenses', up(R.expenses.total, 'short'), esc(plabel), '#/expenses');
+  if (d.stock) menuCounts.stock = d.stock.low || 0;
   if (d.stock) t += homeTile('low', up(d.stock.low, 'int'), 'products', '#/stock/low', 'warn') + homeTile('out', up(d.stock.out, 'int'), 'products', '#/stock/out', 'due');
   const quick = roundRow([
     can('purchases.create') && { ic: 'truck', t: 'Purchase', tone: 'orange', href: '#/buy' },
@@ -174,15 +176,16 @@ async function homeScreen() {
     repOk() && { ic: 'chart', t: 'Reports', tone: 'blue', href: '#/reports' },
   ]);
   main.innerHTML = `<p class="muted small greet" style="margin:4px 0 0"><a href="#/me" class="greet" aria-label="My work">${S().user.photo && /^data:image\//.test(S().user.photo) ? `<img class="gav" src="${S().user.photo}" alt="">` : ''}Good ${hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening'}, ${esc(S().user.name)}</a> · ${dmy(d.today)}</p>
-    ${learnCard()}<div id="payin"></div><div id="brief"><div class="skel" style="height:150px"></div></div>${frontBtns()}${quick ? `<div class="card qk">${quick}</div>` : ''}
+    ${top ? `<div class="hometop tiles rise">${top}</div>` : ''}${askBar()}${learnCard()}<div id="payin"></div><div id="brief"><div class="skel" style="height:150px"></div></div>${frontBtns()}${quick ? `<div class="card qk">${quick}</div>` : ''}
     ${t ? `<button class="period-line" id="pline">${ic('cal', 'sm')} ${esc(plabel)} <span class="small muted">· change</span>${R.from ? '' : ' · update the shop\'s website for period charts'}</button><div class="tiles rise">${t}</div>` : ''}`;
   countUps(main);
   if ($('#fbill')) $('#fbill').onclick = () => billChooser();
   if ($('#pline')) $('#pline').onclick = filterSheet;
-  learnWire(main); payinCard();
+  learnWire(main); payinCard(); askWire();
   briefP.then(b => {
     const box = $('#brief'); if (!box) return;
     if (!b) { box.innerHTML = ''; return; }
+    menuCounts.reminders = [(b.tasks || []).length, (b.tasks || []).filter(x => x.days < 0).length];
     box.innerHTML = homeReminders(b);
     box.querySelectorAll('[data-task]').forEach(x => x.onclick = async () => {
       x.classList.add('busy');
@@ -599,6 +602,7 @@ async function itemScreen(id) {
       edit && { ic: 'rupee', t: 'Prices', tone: 'green', run: () => priceS() },
       edit && { ic: 'image', t: 'Photos', tone: 'rose', run: () => itemPhotosSheet(it, again) },
       edit && { ic: 'edit', t: 'Edit details', tone: 'blue', run: editS },
+      uiInfo().posters && { ic: 'spark', t: 'Poster', tone: 'rose', run: () => go('#/posters/' + it.id) },
       { ic: 'scan', t: 'Barcode label', tone: 'teal', run: () => barcodeSheet(it) },
       can('items.create') && { ic: 'copy', t: 'Copy as new', tone: 'violet', run: () => productForm(x => go('#/item/' + x.id), '', 0, it.id) },
       it.del_ok && !it.del_asked && { ic: 'trash', t: 'Delete', tone: 'red', run: () => deleteNowSheet('item', it.id, 'product', () => appBack()) },
@@ -650,7 +654,7 @@ async function billsScreen() {
   const main = frame('bills', { title: 'Billing', sub: '' });
   const full = srv56() && can('bills.view');
   let q = '', show = '', seq = 0;
-  main.innerHTML = `${canBillAny() ? `<div class="front one"><button class="fb bill" id="fbill"><span class="fb-i">${ic('plus')}</span><b>New bill</b><small>${billKinds().map(k => k[3]).slice(0, 3).join(', ')}</small></button></div>` : ''}
+  main.innerHTML = `${canBillAny() ? `<button type="button" class="nbar" id="fbill"><i>${ic('plus')}</i><span class="grow"><b>New bill</b><small>${billKinds().map(k => k[3]).slice(0, 3).join(', ')}</small></span>${ic('back')}</button>` : ''}
     ${roundRow([
       photoBillOk() && { ic: 'spark', t: 'From a photo', tone: 'violet', href: `#/bill/${gstOn() ? 'gst' : 'cash'}/photo` },
       can('quotes.view') && srv56() && { ic: 'file', t: 'Quotes', tone: 'teal', href: '#/docs' },

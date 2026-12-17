@@ -152,6 +152,10 @@ function receipt_pdf_html_en(int $id, float $pageH = 0, bool $noGst = false): st
     $m = fn($n) => money($n);
     $pageCss = $pageH > 0 ? sprintf('%.2fpt %.2fpt', RECEIPT_W, $pageH) : sprintf('%.2fpt 5000pt', RECEIPT_W);
 
+    require_once __DIR__ . '/doc_designs.php';
+    $design = design_of('receipt');   // Settings → Designs; 'thermal' = the ordinary receipt
+    $midHead = in_array($design, ['center', 'colour', 'royal'], true);
+
     ob_start(); ?>
 <!doctype html>
 <html><head><meta charset="utf-8">
@@ -173,14 +177,25 @@ function receipt_pdf_html_en(int $id, float $pageH = 0, bool $noGst = false): st
   .title span { font-size: 10pt; font-weight: bold; letter-spacing: 2pt; border-bottom: 1.2pt dotted #000; padding: 0 2pt 1pt; }
   .items td { padding: 1pt 0 1pt 3pt; } .items td:first-child { padding-left: 0; }
   .ih td { font-size: 6.6pt; font-weight: bold; border-bottom: 0.6pt solid #000; }
+  <?= receipt_design_css($design) ?>
+
 </style></head>
 <body>
+  <?php if ($midHead): ?>
+  <div class="rh">
+    <?php if ($logo): ?><img class="<?= $design === 'center' ? '' : 'lg' ?>" src="<?= $logo ?>" style="width:46pt"><?php endif; ?>
+    <div class="co"><?= e(strtoupper(company_name())) ?></div>
+    <div class="co-addr"><?= nl2br(e($addr)) ?></div>
+    <?php if ($ph): ?><div class="co-ph">Ph: <?= e($ph) ?></div><?php endif; ?>
+  </div>
+  <?php endif; ?>
   <?php $rcptOf = !empty($inv['day_bill_id']) ? scalar("SELECT invoice_no FROM day_bills WHERE id = ?", [$inv['day_bill_id']]) : null; ?>
   <div class="title"><span><?= $rcptOf ? 'RECEIPT' : ($gstOn ? 'TAX INVOICE' : 'CASH BILL') ?></span></div>
+  <?php if (!$midHead): ?>
   <!-- header: logo | company name, address, phone -->
   <table>
     <tr>
-      <?php if ($logo): ?><td style="width:44pt; vertical-align:middle; padding-right:4pt"><img src="<?= $logo ?>" style="width:42pt"></td><?php endif; ?>
+      <?php if ($logo && $design !== 'compact'): ?><td style="width:44pt; vertical-align:middle; padding-right:4pt"><img src="<?= $logo ?>" style="width:42pt"></td><?php endif; ?>
       <td class="rt">
         <div class="co"><?= e(strtoupper(company_name())) ?></div>
         <div class="co-addr"><?= nl2br(e($addr)) ?></div>
@@ -189,6 +204,7 @@ function receipt_pdf_html_en(int $id, float $pageH = 0, bool $noGst = false): st
     </tr>
   </table>
   <div class="cut"></div>
+  <?php endif; ?>
   <!-- GSTIN | bill type (incl. GST) + bill no;  customer | date -->
   <table>
     <tr>

@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.62.1';
+const APP_VERSION = '1.63.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -242,16 +242,21 @@ function doodles(hex) {   // the "illustrated" background: light line drawings o
 function applyLook() {
   const s = S();
   const themed = !s || s.themes !== false;   // the edition decides (Demo: default look only)
-  const L = themed ? look : { mode: look.mode, accent: 'blue', bg: 'plain' };
+  let L = themed ? look : { mode: look.mode, accent: 'blue', bg: 'plain' };
   const hex = ACCENTS[L.accent] || ACCENTS.blue;
-  const dark = L.mode === 'dark' || (L.mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  const st = s && s.token ? menuStyle() : 'bar', prem = st === 'ai';   // app 1.63: the Premium look is dark blue unless Light is chosen
+  if (['image', 'glow'].includes(L.bg) && s && !lookFull()) L = { ...L, bg: 'illustrated' };
+  const dark = L.mode === 'dark' || (L.mode === 'auto' && (prem || matchMedia('(prefers-color-scheme: dark)').matches));
   const root = document.documentElement;
-  root.classList.toggle('dark', dark);
+  root.classList.toggle('dark', dark); root.classList.toggle('prem', prem);
+  for (const k of ['float', 'side', 'ai', 'bar']) document.body.classList.toggle('s-' + k, k === st);
+  if (!menuCfg().auto) document.body.classList.remove('nav-off');
+  const covered = bgDraw(L, st);
   root.style.setProperty('--brand', hex);
   root.style.setProperty('--brand-rgb', [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(', '));
   document.body.classList.toggle('bg-soft', L.bg === 'soft');
-  document.body.style.backgroundImage = L.bg === 'illustrated' ? doodles(dark ? '#ffffff' : hex) : '';
-  $('meta[name=theme-color]').content = dark ? '#111214' : '#f3f5f9';
+  document.body.style.backgroundImage = L.bg === 'illustrated' && !covered ? doodles(dark ? '#ffffff' : hex) : '';
+  $('meta[name=theme-color]').content = dark ? (prem ? '#071231' : '#111214') : '#f3f5f9';
   applyUiLang();   // app 1.39: the screens in this phone's language for the open shop
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyLook);
@@ -348,7 +353,7 @@ function normaliseBase(s) {
   return s + '/';
 }
 async function refreshMe() {   // privileges / edition / name may have changed on the web
-  try { const r = await api('me'); Object.assign(S(), { shop: r.shop, user: r.user, edition: r.edition, pay_photos: r.pay_photos || 0, upi: !!r.upi, perms: r.perms, route: r.route || null, themes: r.themes, send_lang: r.send_lang, biz: r.biz, ai: r.ai || {},
+  try { const r = await api('me'); Object.assign(S(), { shop: r.shop, user: r.user, edition: r.edition, ui: r.ui || null, pay_photos: r.pay_photos || 0, upi: !!r.upi, perms: r.perms, route: r.route || null, themes: r.themes, send_lang: r.send_lang, biz: r.biz, ai: r.ai || {},
     lock: r.lock || null, profile: r.profile || null, langs: r.langs || null, settings: r.settings || null, gst: r.gst !== false, docs: r.docs, tiles: r.tiles }); saveShops(); applyLook(); applyLockPolicy(); } catch (e) { /* offline: keep */ }
 }
 
@@ -383,7 +388,7 @@ function frame(tab, { title, sub, back, action } = {}) {
     ? `${action || ''}${cashAlertHtml()}${bellHtml()}<button class="icon-btn" id="hmenu" onclick="homeMenu(this)" aria-label="Menu">${ic('menu')}</button>`
     : `${action || ''}${mic}${calc}${back || tab === 'settings' ? '' : cashAlertHtml() + bellHtml()}`;
   app.innerHTML = `<header class="top">${head}${right}</header><main id="main"><div class="spin"></div></main>
-    <nav class="tabs">${(isRoute() ? RC_TABS : TABS).filter(t => t[3]()).map(t => `<a href="#/${t[0]}" class="${t[0] === tab ? 'on' : ''}">${ic(t[2])}<span>${t[1]}</span></a>`).join('')}</nav>`;
+    ${navHtml(tab)}`;
   return $('#main');
 }
 function showError(main, e, retry) {
@@ -507,7 +512,7 @@ async function shareBillIn(id, fmt, btn, lang) {
 window.shareDone = (ok, msg) => { if (!ok) toast(msg || 'Could not share it'); };
 
 // ------------------------------------------------------------------ pictures for WhatsApp (receipt, statement) — drawn on the phone
-const PIC_FONT = 'system-ui, -apple-system, Roboto, "Noto Sans", "Noto Sans Tamil", "Nirmala UI", sans-serif';
+const PIC_FONT = 'Figtree, system-ui, -apple-system, Roboto, "Noto Sans", "Noto Sans Tamil", "Nirmala UI", sans-serif';
 const dlong = s => { const t = dmy(s); return t ? t.slice(0, -2) + s.slice(0, 4) : ''; };   // 02-Dec-2026
 const picMoney = (n, dp) => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: dp ?? 0, maximumFractionDigits: 2 });
 function loadImg(src) { return new Promise(res => { if (!src) return res(null); const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; }); }
@@ -537,7 +542,7 @@ function painter(W, maxH) {
       g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
       if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = 1.5; g.stroke(); }
     },
-    rule: (x1, x2, y, color = '#e5e7eb', dash) => { g.save(); g.strokeStyle = color; g.lineWidth = 1; if (dash) g.setLineDash([5, 4]); g.beginPath(); g.moveTo(x1, y); g.lineTo(x2, y); g.stroke(); g.restore(); },
+    rule: (x1, x2, y, color = P.lineC || '#e5e7eb', dash) => { g.save(); g.strokeStyle = color; g.lineWidth = 1; if (dash) g.setLineDash([5, 4]); g.beginPath(); g.moveTo(x1, y); g.lineTo(x2, y); g.stroke(); g.restore(); },
     done: y => { const out = document.createElement('canvas'); out.width = W * SC; out.height = Math.ceil(y * SC); out.getContext('2d').drawImage(cv, 0, 0); return out.toDataURL('image/png'); },
   };
   return P;
@@ -546,21 +551,10 @@ const accentHex = () => (S() && S().themes !== false ? ACCENTS[look.accent] : nu
 
 /** Receipt picture of a bill (data from API "bill" with shop=1): shop, items, totals, paid / pending / balance. */
 async function receiptPicture(r) {
-  const b = r.bill, shop = r.shop || { name: S().shop.name }, gst = b.type === 'gst', W = 560, X = 26;
-  const P = painter(W, 1000 + r.lines.length * 70 + r.payments.length * 26);
-  const { g, font, text, fit, wrap, rrect, rule } = P, C = { ink: '#111827', mute: '#6b7280', brand: accentHex(), red: '#dc2626', green: '#15803d' };
-  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, 1e5);
-  g.fillStyle = C.brand; g.fillRect(0, 0, W, 8);
-  let y = 26;
-  const logo = await loadImg(shop.logo);
-  if (logo) { const hh = 62, ww = Math.min(170, logo.width * hh / logo.height); g.drawImage(logo, (W - ww) / 2, y, ww, hh); y += hh + 6; }
-  font('800', 24); y += 26; text(fit(shop.name, W - 2 * X), W / 2, y, 'center', C.ink);
-  font('400', 13);
-  for (const l of shop.address ? wrap(shop.address, W - 2 * X, 2) : []) { y += 19; text(l, W / 2, y, 'center', C.mute); }
-  const contact = [shop.phone && tr('Ph: ') + shop.phone, gst && shop.gstin && 'GSTIN: ' + shop.gstin].filter(Boolean).join('  ·  ');
-  if (contact) { y += 19; text(fit(contact, W - 2 * X), W / 2, y, 'center', C.mute); }
-  y += 18; rule(X, W - X, y, '#cbd5e1', true);
-  font('700', 15); y += 26; text(tr(b.receipt ? 'RECEIPT' : gst ? 'TAX INVOICE' : 'CASH BILL'), W / 2, y, 'center', C.brand);
+  const b = r.bill, shop = r.shop || { name: S().shop.name }, gst = b.type === 'gst', W = 560, C = picSkin(), X = C.x;
+  const P = painter(W, 1100 + r.lines.length * 70 + r.payments.length * 26);
+  const { font, text, fit, wrap, rule } = P;
+  let y = await slipHead(P, gst ? shop : { ...shop, gstin: '' }, W, X, tr(b.receipt ? 'RECEIPT' : gst ? 'TAX INVOICE' : 'CASH BILL'), C);
   y += 26; font('600', 15); text(tr('No: ') + b.no, X, y, 'left', C.ink);
   font('400', 14); text(dlong(b.date) + (r.time ? '  ' + r.time : ''), W - X, y, 'right', C.mute);
   y += 22; font('600', 15); text(fit(tr('To: ') + b.customer, W - 2 * X - (b.phone ? 150 : 0)), X, y, 'left', C.ink);
@@ -575,7 +569,7 @@ async function receiptPicture(r) {
     y += 20; font('400', 13);
     text(`${qty(l.qty)}${l.unit ? ' ' + l.unit : ''} × ${picMoney(l.rate, 2)}${l.disc ? ' − ' + picMoney(l.disc, 2) : ''}${gst ? '  ·  GST ' + (+l.gst) + '%' : ''}`, X, y, 'left', C.mute);
     font('700', 15); text(picMoney(l.amount, 2), W - X, y, 'right', C.ink);
-    y += 10; rule(X, W - X, y, '#f1f5f9');
+    y += 10; rule(X, W - X, y, C.faint);
   });
   const kv = (l, v, color = C.ink, bold) => { y += 24; font(bold ? '700' : '400', 15); text(l, X, y, 'left', bold ? C.ink : C.mute); font(bold ? '700' : '600', 15); text(v, W - X, y, 'right', color); };
   y += 4;
@@ -585,19 +579,19 @@ async function receiptPicture(r) {
     if (b.igst) kv('IGST', picMoney(b.igst, 2)); else { kv('CGST', picMoney(b.cgst, 2)); kv('SGST', picMoney(b.sgst, 2)); }
   }
   if (Math.abs(b.round) > 0.004) kv(tr('Round off'), (b.round > 0 ? '+ ' : '− ') + picMoney(Math.abs(b.round), 2));
-  y += 14; rrect(X, y, W - 2 * X, 56, 12, C.brand);
-  font('700', 18); text(tr('TOTAL'), X + 18, y + 35, 'left', '#fff'); font('800', 26); text(picMoney(b.total, 2), W - X - 18, y + 37, 'right', '#fff');
+  y += 14; picBar(P, X, y, W - 2 * X, 56, C);
+  font('700', 18); text(tr('TOTAL'), X + 18, y + 35, 'left', C.on); font('800', 26); text(picMoney(b.total, 2), W - X - 18, y + 37, 'right', C.on);
   y += 58;
   kv(tr('Total paid') + (b.mode && b.mode !== 'Credit' && b.paid > 0 ? ' (' + (b.mode === 'Bank Transfer' ? 'Bank' : b.mode) + ')' : ''), picMoney(b.paid, 2), C.green);
   kv(tr('This bill due'), picMoney(b.due, 2), b.due > 0.5 ? C.red : C.ink);
   const prev = b.balance !== null && b.balance !== undefined ? b.balance - b.due : 0;   // the customer's other bills / payments
   if (Math.abs(prev) > 0.5) kv(tr(prev < 0 ? 'Previous advance' : 'Previous balance'), picMoney(Math.abs(prev), 2), prev > 0 ? C.red : C.green);
   if (b.balance !== null && b.balance !== undefined) kv(tr(b.balance < -0.5 ? 'Advance with us' : 'Balance amount (all bills)'), picMoney(Math.abs(b.balance), 2), b.balance > 0.5 ? C.red : C.green, true);
-  y += 16; rule(X, W - X, y, '#cbd5e1', true);
+  y += 16; rule(X, W - X, y, C.dash, true);
   if (b.due > 0.5 && shop.upi) { y += 26; font('600', 14); text(tr('Pay by UPI: ') + shop.upi, W / 2, y, 'center', C.ink); }
   y += 28; font('600', 16); text(tr('Thank you! Visit again.'), W / 2, y, 'center', C.ink);
-  y += 20; font('400', 11); text(tr('Generated ') + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', '#9ca3af');
-  return P.done(y + 18);
+  y += 20; font('400', 11); text(tr('Generated ') + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', C.mute);
+  return picDone(P, y + 18, W, C);
 }
 
 /** Receipt as a picture: preview, then the share menu. Receipts never go as PDF. */
@@ -612,8 +606,9 @@ async function receiptImageIn(id, btn, lang) {
   finally { picLang = 'en'; }
   busy(btn, false);
   const file = sh.file.replace(/\.pdf$/i, '') + '.png';
-  const card = sheet(`<h3>${lang === 'ta' ? 'ரசீது படம்' : 'Receipt picture'}</h3><img class="pic" src="${url}" alt="Receipt ${esc(r.bill.no)}">
+  const card = sheet(`<h3>${lang === 'ta' ? 'ரசீது படம்' : 'Receipt picture'}</h3><img class="pic" src="${url}" alt="Receipt ${esc(r.bill.no)}">${waChipsHtml()}
     <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share picture</button></div>`);
+  waChipsWire(card, async () => { try { await setPicLang(lang); return url = await receiptPicture(r); } finally { picLang = 'en'; } });
   $('#si', card).onclick = () => sharePicture(url, file, sh.text, sh.phone);
 }
 
@@ -621,7 +616,7 @@ async function receiptImageIn(id, btn, lang) {
 async function sharePicture(dataUrl, file, text, phone) {
   if (window.BilloraNative && window.BilloraNative.shareImage) { window.BilloraNative.shareImage(dataUrl, file, text || '', phone || ''); toast('Opening share…'); return; }
   try {
-    const blob = await (await fetch(dataUrl)).blob(), f = new File([blob], file, { type: 'image/png' });
+    const blob = await (await fetch(dataUrl)).blob(), f = new File([blob], file, { type: blob.type || 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], text }); return; }
   } catch (e) { if (e.name === 'AbortError') return; }
   const a = document.createElement('a'); a.href = dataUrl; a.download = file; document.body.appendChild(a); a.click(); a.remove();
@@ -906,7 +901,7 @@ const routes = {};
 
 /** Signed in: keep the shop on this phone and open it. */
 function loginDone(base, r) {
-  const entry = { base, token: r.token, shop: r.shop, user: r.user, edition: r.edition, perms: r.perms, route: r.route || null, themes: r.themes, send_lang: r.send_lang, biz: r.biz, pay_photos: r.pay_photos || 0, ai: r.ai || {},
+  const entry = { base, token: r.token, shop: r.shop, user: r.user, edition: r.edition, ui: r.ui || null, perms: r.perms, route: r.route || null, themes: r.themes, send_lang: r.send_lang, biz: r.biz, pay_photos: r.pay_photos || 0, ai: r.ai || {},
                   lock: r.lock || null, profile: r.profile || null,   // app 1.32 (V058): app lock set on the website, profile + ID
                   langs: r.langs || null, settings: r.settings || null, gst: r.gst !== false, docs: r.docs, tiles: r.tiles };   // app 1.39: languages, Settings sections; 1.41: GST billing
   const i = shops.findIndex(s => s.base === base && s.user?.username === r.user.username);
@@ -2610,28 +2605,11 @@ async function slipSheet(sl) {
   delWire(card, 'spay', sl.id, 'payment', async () => { await closeSheet(); if (sl.supplier_id) routes.supplier(String(sl.supplier_id), 'ledger'); else route(); });
 }
 
-/** Header of the shop's slips (logo, name, address, phone · GSTIN), then the title; returns the next y. */
-async function slipHead(P, shop, W, X, title, C) {
-  const { g, font, text, fit, wrap, rule } = P;
-  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, 1e5);
-  g.fillStyle = C.brand; g.fillRect(0, 0, W, 8);
-  let y = 26;
-  const logo = await loadImg(shop.logo);
-  if (logo) { const hh = 62, ww = Math.min(170, logo.width * hh / logo.height); g.drawImage(logo, (W - ww) / 2, y, ww, hh); y += hh + 6; }
-  font('800', 24); y += 26; text(fit(shop.name, W - 2 * X), W / 2, y, 'center', C.ink);
-  font('400', 13);
-  for (const l of shop.address ? wrap(shop.address, W - 2 * X, 2) : []) { y += 19; text(l, W / 2, y, 'center', C.mute); }
-  const contact = [shop.phone && 'Ph: ' + shop.phone, shop.gstin && 'GSTIN: ' + shop.gstin].filter(Boolean).join('  ·  ');
-  if (contact) { y += 19; text(fit(contact, W - 2 * X), W / 2, y, 'center', C.mute); }
-  y += 18; rule(X, W - X, y, '#cbd5e1', true);
-  font('700', 15); y += 26; text(title, W / 2, y, 'center', C.brand);
-  return y;
-}
-const slipColors = () => ({ ink: '#111827', mute: '#6b7280', brand: accentHex(), red: '#dc2626', green: '#15803d' });
+const slipColors = () => picSkin();
 
 /** Supplier payment receipt: old balance → amount paid (or received from them) → balance now. Balance + = we owe the supplier. */
 async function paySlipPicture(sl) {
-  const shop = sl.shop || { name: S().shop.name }, W = 560, X = 26, C = slipColors();
+  const shop = sl.shop || { name: S().shop.name }, W = 560, C = slipColors(), X = C.x;
   const P = painter(W, 1000), { font, text, fit, rrect, rule } = P;
   let y = await slipHead(P, shop, W, X, sl.in ? 'RECEIPT FROM SUPPLIER' : 'PAYMENT RECEIPT', C);
   y += 26; font('600', 15); text('No: ' + sl.no, X, y, 'left', C.ink);
@@ -2641,24 +2619,24 @@ async function paySlipPicture(sl) {
   const kv = (l, v, color = C.ink, bold) => { y += 26; font(bold ? '700' : '400', 15); text(l, X, y, 'left', bold ? C.ink : C.mute); font(bold ? '700' : '600', 15); text(fit(v, W - 2 * X - 200), W - X, y, 'right', color); };
   const bal = (n, when, bold) => n > 0.5 ? kv(when + ' balance payable', picMoney(n, 2), C.red, bold) : n < -0.5 ? kv(when + ' balance (you owe us)', picMoney(-n, 2), C.green, bold) : kv(when + ' balance', bold ? 'Settled ✓' : picMoney(0, 2), bold ? C.green : C.ink, bold);
   if (sl.before !== undefined) { y += 6; bal(sl.before, 'Old'); y += 14; } else y += 18;   // servers before 1.16 send no old balance
-  rrect(X, y, W - 2 * X, 64, 12, C.brand);
-  font('700', 17); text(sl.in ? 'AMOUNT RECEIVED' : 'AMOUNT PAID', X + 18, y + 39, 'left', '#fff');
-  font('800', 28); text(picMoney(sl.amount, 2), W - X - 18, y + 42, 'right', '#fff');
+  picBar(P, X, y, W - 2 * X, 64, C);
+  font('700', 17); text(sl.in ? 'AMOUNT RECEIVED' : 'AMOUNT PAID', X + 18, y + 39, 'left', C.on);
+  font('800', 28); text(picMoney(sl.amount, 2), W - X - 18, y + 42, 'right', C.on);
   y += 66;
   kv('Paid by', sl.mode || 'Cash');
   if (sl.bill_no) kv('Against bill', sl.bill_no);
   if (sl.note) kv('Note', sl.note);
   y += 10; rule(X, W - X, y);
   bal(sl.balance, 'Now', true);
-  y += 44; rule(X, X + 200, y, '#9ca3af'); rule(W - X - 200, W - X, y, '#9ca3af');
+  y += 44; rule(X, X + 200, y, C.mute); rule(W - X - 200, W - X, y, C.mute);
   y += 18; font('400', 13); text('Received by', X + 100, y, 'center', C.mute); text(fit('For ' + shop.name, 200), W - X - 100, y, 'center', C.mute);
-  y += 26; font('400', 11); text('Generated ' + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', '#9ca3af');
-  return P.done(y + 18);
+  y += 26; font('400', 11); text('Generated ' + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', C.mute);
+  return picDone(P, y + 18, W, C);
 }
 
 /** A purchase bill as a picture: supplier, bill no., each product (qty × rate, GST %, HSN), totals, paid, due, what we owe on all bills. */
 async function purchaseSlipPicture(sl) {
-  const shop = sl.shop || { name: S().shop.name }, W = 560, X = 26, C = slipColors();
+  const shop = sl.shop || { name: S().shop.name }, W = 560, C = slipColors(), X = C.x;
   const P = painter(W, 380 + sl.lines.length * 80 + 560), { font, text, fit, wrap, rrect, rule } = P;
   let y = await slipHead(P, shop, W, X, 'PURCHASE BILL', C);
   y += 26; font('600', 15); text(fit('Bill No: ' + sl.bill_no, W - 2 * X - 150), X, y, 'left', C.ink);
@@ -2666,7 +2644,7 @@ async function purchaseSlipPicture(sl) {
   y += 22; font('600', 15); text(fit('Supplier: ' + sl.supplier, W - 2 * X - (sl.phone ? 150 : 0)), X, y, 'left', C.ink);
   if (sl.phone) { font('400', 14); text(sl.phone, W - X, y, 'right', C.mute); }
   if (sl.gstin) { y += 19; font('400', 13); text('GSTIN: ' + sl.gstin, X, y, 'left', C.mute); }
-  y += 16; rule(X, W - X, y, '#cbd5e1');
+  y += 16; rule(X, W - X, y, C.dash);
   y += 18; font('700', 12); text('ITEM', X, y, 'left', C.mute); text('AMOUNT', W - X, y, 'right', C.mute);
   for (const l of sl.lines) {
     font('600', 15);
@@ -2680,18 +2658,18 @@ async function purchaseSlipPicture(sl) {
   kv('Before GST', picMoney(sl.subtotal, 2));
   kv('GST', picMoney(sl.gst, 2));
   if (Math.abs(sl.other) >= 0.005) kv(Math.abs(sl.other) < 1 ? 'Round off' : 'Other charges', (sl.other < 0 ? '− ' : '') + picMoney(Math.abs(sl.other), 2));
-  y += 16; rrect(X, y, W - 2 * X, 64, 12, C.brand);
-  font('700', 17); text('BILL TOTAL', X + 18, y + 39, 'left', '#fff');
-  font('800', 28); text(picMoney(sl.total, 2), W - X - 18, y + 42, 'right', '#fff');
+  y += 16; picBar(P, X, y, W - 2 * X, 64, C);
+  font('700', 17); text('BILL TOTAL', X + 18, y + 39, 'left', C.on);
+  font('800', 28); text(picMoney(sl.total, 2), W - X - 18, y + 42, 'right', C.on);
   y += 66;
   kv('Paid', picMoney(sl.paid, 2));
   if (sl.returned > 0) kv('Goods returned', picMoney(sl.returned, 2));
   y += 10; rule(X, W - X, y);
   if (sl.due > 0.5) kv('Due on this bill', picMoney(sl.due, 2), C.red, true); else kv('This bill', 'Settled ✓', C.green, true);
   if (sl.balance < -0.5) kv('Supplier owes us (all bills)', picMoney(-sl.balance, 2), C.green); else kv('We owe (all bills)', picMoney(Math.max(0, sl.balance), 2), sl.balance > 0.5 ? C.red : C.ink);
-  y += 16; rule(X, W - X, y, '#cbd5e1', true);
-  y += 22; font('400', 11); text('Generated ' + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', '#9ca3af');
-  return P.done(y + 18);
+  y += 16; rule(X, W - X, y, C.dash, true);
+  y += 22; font('400', 11); text('Generated ' + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', C.mute);
+  return picDone(P, y + 18, W, C);
 }
 /** Balance words for a statement slip: customer + = they owe us, supplier + = we owe them. → [label, color key, amount]. */
 function acctBal(type, n) {
@@ -2701,7 +2679,7 @@ function acctBal(type, n) {
 }
 /** One account as a receipt-size statement: opening, each entry (+ raises / − lowers the balance) with the running balance, totals, closing. */
 async function accountSlipPicture(sl) {
-  const shop = sl.shop || { name: S().shop.name }, W = 560, X = 26, C = slipColors();
+  const shop = sl.shop || { name: S().shop.name }, W = 560, C = slipColors(), X = C.x;
   const P = painter(W, 420 + sl.rows.length * 66 + 420), { font, text, fit, wrap, rrect, rule } = P;
   const col = k => k === 'red' ? C.red : k === 'green' ? C.green : C.ink;
   const money = n => (n < -0.004 ? '−' : '') + picMoney(Math.abs(n), 2);
@@ -2713,7 +2691,7 @@ async function accountSlipPicture(sl) {
   const kv = (l, v, color = C.ink, bold) => { y += 26; font(bold ? '700' : '400', 15); text(l, X, y, 'left', bold ? C.ink : C.mute); font(bold ? '700' : '600', 15); text(fit(v, W - 2 * X - 240), W - X, y, 'right', color); };
   const [ol, oc, oa] = acctBal(sl.type, sl.opening);
   y += 4; kv('Opening · ' + ol, picMoney(oa, 2), col(oc));
-  y += 12; rule(X, W - X, y, '#cbd5e1');
+  y += 12; rule(X, W - X, y, C.dash);
   y += 18; font('700', 12); text('DATE · ENTRY', X, y, 'left', C.mute); text('AMOUNT', W - X - 120, y, 'right', C.mute); text('BALANCE', W - X, y, 'right', C.mute);
   for (const r of sl.rows) {
     font('600', 14);
@@ -2729,11 +2707,11 @@ async function accountSlipPicture(sl) {
   kv(sl.up_label, '+' + picMoney(sl.up, 2), C.red);
   kv(sl.down_label, '−' + picMoney(sl.down, 2), C.green);
   const [cl, cc, ca] = acctBal(sl.type, sl.closing);
-  y += 16; rrect(X, y, W - 2 * X, 64, 12, C.brand);
-  font('700', 17); text(ca ? cl.toUpperCase() : 'ACCOUNT SETTLED', X + 18, y + 39, 'left', '#fff');
-  font('800', 28); text(picMoney(ca, 2), W - X - 18, y + 42, 'right', '#fff');
-  y += 64 + 26; font('400', 11); text('Generated ' + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', '#9ca3af');
-  return P.done(y + 18);
+  y += 16; picBar(P, X, y, W - 2 * X, 64, C);
+  font('700', 17); text(ca ? cl.toUpperCase() : 'ACCOUNT SETTLED', X + 18, y + 39, 'left', C.on);
+  font('800', 28); text(picMoney(ca, 2), W - X - 18, y + 42, 'right', C.on);
+  y += 64 + 26; font('400', 11); text('Generated ' + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', C.mute);
+  return picDone(P, y + 18, W, C);
 }
 async function accountSlipSheet(type, id, from, to, btn) {
   busy(btn, true, 'Drawing…');
@@ -2837,28 +2815,18 @@ async function custSlipIn(sl, lang) {
       T('Now: {balance}', { balance: bal2(sl.balance) }), T('Thank you!')].join('\n')
     : ta ? `அன்புள்ள ${sl.customer},\n${sl.shop.name} — பணம் பெற்ற ரசீது ${sl.no}\n${dlong(sl.date)} ${sl.time || ''}\nமுந்தைய ${bal(sl.before)}\nபெற்றது: ${r2(sl.amount)} (${sl.mode})\nஇப்போது ${bal(sl.balance)}\nநன்றி!`
     : `Dear ${sl.customer},\n${sl.shop.name} — payment receipt ${sl.no}\n${dlong(sl.date)} ${sl.time || ''}\nOld ${bal(sl.before)}\n${sl.refund ? 'Refunded' : 'Received'}: ${r2(sl.amount)} (${sl.mode})${sl.bill_no ? ' against ' + sl.bill_no : ''}\nNow ${bal(sl.balance)}\nThank you!`;
-  const card = sheet(`<h3>${ta ? 'பணம் பெற்ற ரசீது' : 'Payment receipt'}</h3><img class="pic" src="${url}" alt="Receipt ${esc(sl.no)}">
+  const card = sheet(`<h3>${ta ? 'பணம் பெற்ற ரசீது' : 'Payment receipt'}</h3><img class="pic" src="${url}" alt="Receipt ${esc(sl.no)}">${waChipsHtml()}
     <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share receipt</button></div><div data-payph></div>${payEditHtml(sl.edit)}${delHtml(sl.del, 'payment')}`);
+  waChipsWire(card, async () => { try { await setPicLang(lang); return url = await custSlipPicture(sl); } finally { picLang = 'en'; } });
   payPhotosCard($('[data-payph]', card), 'customer', sl.id, sl.photos || [], sl.photo_rights);
   $('#si', card).onclick = () => sharePicture(url, 'receipt-' + sl.no + '.png', text, sl.wa);
   if ($('#pedit', card)) $('#pedit', card).onclick = async () => { await closeSheet(); payEditForm('cpay', sl); };
   delWire(card, 'cpay', sl.id, 'payment', async () => { await closeSheet(); routes.customer(String(sl.customer_id), 'ledger'); });
 }
 async function custSlipPicture(sl) {
-  const shop = sl.shop || { name: S().shop.name }, W = 560, X = 26;
-  const P = painter(W, 1000), { g, font, text, fit, wrap, rrect, rule } = P, C = { ink: '#111827', mute: '#6b7280', brand: accentHex(), red: '#dc2626', green: '#15803d' };
-  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, 1e5);
-  g.fillStyle = C.brand; g.fillRect(0, 0, W, 8);
-  let y = 26;
-  const logo = await loadImg(shop.logo);
-  if (logo) { const hh = 62, ww = Math.min(170, logo.width * hh / logo.height); g.drawImage(logo, (W - ww) / 2, y, ww, hh); y += hh + 6; }
-  font('800', 24); y += 26; text(fit(shop.name, W - 2 * X), W / 2, y, 'center', C.ink);
-  font('400', 13);
-  for (const l of shop.address ? wrap(shop.address, W - 2 * X, 2) : []) { y += 19; text(l, W / 2, y, 'center', C.mute); }
-  const contact = [shop.phone && tr('Ph: ') + shop.phone, shop.gstin && 'GSTIN: ' + shop.gstin].filter(Boolean).join('  ·  ');
-  if (contact) { y += 19; text(fit(contact, W - 2 * X), W / 2, y, 'center', C.mute); }
-  y += 18; rule(X, W - X, y, '#cbd5e1', true);
-  font('700', 15); y += 26; text(tr('PAYMENT RECEIPT'), W / 2, y, 'center', C.brand);
+  const shop = sl.shop || { name: S().shop.name }, W = 560, C = picSkin(), X = C.x;
+  const P = painter(W, 1100), { font, text, fit, rule } = P;
+  let y = await slipHead(P, shop, W, X, tr('PAYMENT RECEIPT'), C);
   y += 26; font('600', 15); text(tr('No: ') + sl.no, X, y, 'left', C.ink);
   font('400', 14); text(dlong(sl.date) + (sl.time ? ' · ' + sl.time : ''), W - X, y, 'right', C.mute);
   y += 22; font('600', 15); text(fit(tr('From: ') + sl.customer, W - 2 * X - (sl.phone ? 150 : 0)), X, y, 'left', C.ink);
@@ -2868,9 +2836,9 @@ async function custSlipPicture(sl) {
   if (sl.before > 0.5) kv(tr('Old balance'), picMoney(sl.before, 2), C.red);
   else if (sl.before < -0.5) kv(tr('Old advance'), picMoney(-sl.before, 2), C.green);
   else kv(tr('Old balance'), picMoney(0, 2));
-  y += 14; rrect(X, y, W - 2 * X, 64, 12, C.brand);
-  font('700', 17); text(tr(sl.refund ? 'AMOUNT REFUNDED' : 'AMOUNT RECEIVED'), X + 18, y + 39, 'left', '#fff');
-  font('800', 28); text(picMoney(sl.amount, 2), W - X - 18, y + 42, 'right', '#fff');
+  y += 14; picBar(P, X, y, W - 2 * X, 64, C);
+  font('700', 17); text(tr(sl.refund ? 'AMOUNT REFUNDED' : 'AMOUNT RECEIVED'), X + 18, y + 39, 'left', C.on);
+  font('800', 28); text(picMoney(sl.amount, 2), W - X - 18, y + 42, 'right', C.on);
   y += 66;
   kv(tr('Paid by'), sl.mode || 'Cash');
   if (sl.bill_no) kv(tr('Against bill'), sl.bill_no);
@@ -2879,10 +2847,10 @@ async function custSlipPicture(sl) {
   if (sl.balance > 0.5) kv(tr('Balance now'), picMoney(sl.balance, 2), C.red, true);
   else if (sl.balance < -0.5) kv(tr('Advance now'), picMoney(-sl.balance, 2), C.green, true);
   else kv(tr('Account'), tr('Settled ✓'), C.green, true);
-  y += 16; rule(X, W - X, y, '#cbd5e1', true);
+  y += 16; rule(X, W - X, y, C.dash, true);
   y += 28; font('600', 16); text(tr('Thank you!'), W / 2, y, 'center', C.ink);
-  y += 20; font('400', 11); text(tr('Generated ') + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', '#9ca3af');
-  return P.done(y + 18);
+  y += 20; font('400', 11); text(tr('Generated ') + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', C.mute);
+  return picDone(P, y + 18, W, C);
 }
 function lastSix(list) {
   const n = new Date(), out = [];
@@ -2891,6 +2859,9 @@ function lastSix(list) {
   return out;
 }
 
+routes.posters = id => postersScreen(id);   // app 1.63 (Premium): poster.js
+routes.posterpick = size => posterPick(size);
+routes.poster = (id, size) => posterScreen(id, size);
 routes.purchase = async (id) => {
   const main = frame('purchases', { back: true, title: 'Purchase bill' });
   let r;
@@ -3020,6 +2991,8 @@ const SET_SECS = {
   profile: ['My profile', 'Photo, details, ID card'],
   lock: ['App lock', 'Fingerprint and PIN'],
   look: ['Look of the app', 'Light, dark, colour, background'],
+  menu: ['Menu', 'Style, show, hide, arrange'],
+  designs: ['Bill and receipt designs', 'Bill, receipt, WhatsApp picture'],
   company: ['Company & invoice', 'Details, logo, bill design, UPI'],
   messages: ['WhatsApp messages', 'Reminder texts sent to customers'],
   categories: ['Expense categories', 'Rent, salary, tea…'],
@@ -3044,13 +3017,13 @@ function settingsHub() {
     <div class="mcard look"><div class="mgroup" style="margin:0 0 8px">Appearance</div>${chipGroup('mode', [['auto', 'System'], ['light', 'Light'], ['dark', 'Dark']], look.mode)}</div>
     ${group('Website', [row('#', 'globe', 'green', 'Shop website', esc(s.base.replace(/^https?:\/\//, '').replace(/\/$/, '')), ' data-web=""'),
       row('#', 'lock', 'blue', 'Website admin login', 'Billing, reports and settings on the web', ' data-web="admin/login"')])}
-    ${group('Me', [sec('profile', 'users', 'blue'), sec('lock', 'finger', 'violet'), sec('look', 'sliders', 'teal')])}
+    ${group('Me', [sec('profile', 'users', 'blue'), sec('lock', 'finger', 'violet'), sec('look', 'sliders', 'teal'), !isRoute() && sec('menu', 'menu', 'orange')])}
     ${group('Money & work', [
       repOk() ? row('#/reports', 'chart', 'blue', 'Reports', 'Sales, products, customers, suppliers — tap for details') : '',
       can('reminders.view') ? row('#/reminders', 'bell', 'orange', 'Reminders', 'Cheques, payments, to-dos') : '',
       can('expenses.view') || can('expenses.add') ? row('#/expenses', 'expense', 'rose', 'Expenses', 'Shop spending, add with a receipt photo') : '',
     ])}
-    ${group('Shop', [sec('company', 'shop', 'blue'), setTab('messages') ? sec('messages', 'chat', 'green') : '', setTab('categories') ? sec('categories', 'expense', 'rose') : '',
+    ${group('Shop', [sec('company', 'shop', 'blue'), setTab('company') && sec('designs', 'file', 'violet'), setTab('messages') ? sec('messages', 'chat', 'green') : '', setTab('categories') ? sec('categories', 'expense', 'rose') : '',
       setTab('users') ? sec('users', 'users', 'violet') : '', setTab('licence') ? sec('licence', 'lock', 'orange') : '', sec('shops', 'globe', 'green')])}
     ${group('Printing & languages', [sec('printer', 'print', 'gray'), sec('language', 'globe', 'teal'), can('payments.receive') && nativeHas('payList') ? sec('payin', 'qr', 'green') : '', sec('alerts', 'bell', 'orange')])}
     ${group('', [isRoute() ? '' : row('#/learn', 'help', 'blue', 'How to use', 'Lessons for beginners, on the real screens'), sec('app', 'star', 'violet'), row('#', 'file', 'gray', 'Privacy & terms', 'How Billora keeps your data', ' id="mterms"'),
@@ -3097,8 +3070,7 @@ routes.settings = async (sec) => {   // app 1.31: More = a short menu; each row 
     <div data-sec="look" class="card"><h2>Look of the app</h2>
       <div class="field"><span>Mode</span>${chipGroup('mode', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], look.mode)}</div>
       <div class="field"><span>Colour</span><div class="swatches">${Object.entries(ACCENTS).map(([k, v]) => `<button class="sw ${look.accent === k ? 'on' : ''}" data-acc="${k}" style="background:${v}" aria-label="${k}" ${themed ? '' : 'disabled'}></button>`).join('')}</div></div>
-      <div class="field"><span>Background</span><div class="bgs">${[['plain', 'Plain'], ['soft', 'Soft glow'], ['illustrated', 'Illustrated']].map(([k, l]) =>
-        `<button data-bg="${k}" class="${look.bg === k ? 'on' : ''}" ${themed ? '' : 'disabled'} style="${k === 'illustrated' ? 'background-image:' + doodles(ACCENTS[look.accent] || ACCENTS.blue).replace(/"/g, "'") : k === 'soft' ? 'background-image:radial-gradient(circle at 100% 0, rgba(var(--brand-rgb),.35), transparent 70%)' : ''}">${l}</button>`).join('')}</div></div>
+      ${bgCard(themed)}
       ${themed ? '' : `<div class="locked">${ic('lock')}Colours and backgrounds come with the Professional edition and above.</div>`}
     </div>
     <div data-sec="alerts" class="card" id="ntf"><h2>${ic('bell')}Morning notification</h2>
@@ -3184,7 +3156,7 @@ routes.settings = async (sec) => {   // app 1.31: More = a short menu; each row 
     window.BilloraNative.testBrief(); toast('Getting today\'s summary…');
   };
   main.querySelectorAll('[data-acc]').forEach(b => b.onclick = () => { look.accent = b.dataset.acc; store.set('look', look); applyLook(); routes.settings(sec); });
-  main.querySelectorAll('[data-bg]').forEach(b => b.onclick = () => { look.bg = b.dataset.bg; store.set('look', look); applyLook(); routes.settings(sec); });
+  bgWire(main, () => { const y = scrollY; routes.settings(sec); setTimeout(() => scrollTo(0, y), 0); });
   main.querySelectorAll('[data-shop]').forEach(b => b.onclick = () => { cur = +b.dataset.shop; saveShops(); applyLook(); go(S().token ? '#/home' : '#/login'); });
   $('#addshop').onclick = e => { e.preventDefault(); cur = shops.length; saveShops(); go('#/login'); };
   $('#out').onclick = async () => {
@@ -3266,7 +3238,7 @@ async function companyFullPage(main) {
     <div class="card"><h2>${ic('bill')}Bills</h2>
       <div class="grid2">${F('invoice_prefix', 'Bill number prefix')}${F('quote_prefix', 'Quotation prefix')}</div>
       <p class="small muted" style="margin:-6px 0 10px">GST bills: ${esc(c.prefix_example)}, /2 …</p>
-      <div class="field"><span>Bill design (GST bill PDF)</span>${chipGroup('invoice_layout', [['tally', 'Classic (Tally style)'], ['modern', 'Modern (blue)']], c.layout)}</div>
+      <a class="linkrow" href="#/settings/designs" style="margin:0 0 12px">${ic('file')}<span class="grow">Bill and receipt designs</span>${ic('back', 'chev')}</a>
       <label class="field"><span>Language of bills and messages to customers</span><select name="bill_lang" translate="no">${c.langs.map(l => `<option value="${esc(l.code)}" ${l.code === c.bill_lang ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
       ${onOff('ask', c.send_lang_ask, 'Ask the language every time I send', 'Bill, receipt, statement, due reminder')}
       ${c.serials !== null ? onOff('sn', c.serials, 'Serial number box on every product line', 'Off: only products with "Has serial numbers"') : ''}
@@ -3502,7 +3474,7 @@ async function wordsSheet(code, name) {
     try { await post('lang_words_save', { code, text: e.target.text.value }); await closeSheet(); toast('Words saved'); await refreshMe(); applyUiLang(true); } catch (err) { toast(err.message); }
   };
 }
-const SET_PAGES = { licence: licencePage, messages: msgPage, categories: catPage, users: usersPage, language: langPage, payin: payinPage };
+const SET_PAGES = { licence: licencePage, messages: msgPage, categories: catPage, users: usersPage, language: langPage, payin: payinPage, menu: menuPage, designs: designsPage };
 
 async function companyCard() {
   const box = $('#co');
@@ -6682,6 +6654,7 @@ function filterSheet() {
 window.appBack = function () {
   if (document.getElementById('lockScr')) return false;   // app 1.29: locked — back leaves the app
   if (tour) { tourStop(); return true; }   // app 1.59: a lesson stops first
+  if ($('#drawer')) { menuClose(); return true; }   // app 1.63
   if (window.photoCropCancel) { window.photoCropCancel(); return true; }
   if ($('.pview')) { $('.pview').remove(); return true; }   // app 1.54: a photo seen big closes before its sheet
   if ($('#vmode') && window.voiceClose) { window.voiceClose(); return true; }   // the voice screen closes first

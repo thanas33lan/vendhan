@@ -199,6 +199,7 @@ function session_info(array $u): array
         'edition' => ['code' => $s['edition'], 'label' => edition_label(), 'demo_left' => $s['edition'] === 'demo' ? $s['left'] : null,
                       'trial_days_left' => $s['status'] === 'demo' && isset($s['left_days']) ? $s['left_days'] : null],
         'themes'  => edition_has('themes'),
+        'ui'      => mobile_ui_info(),   // app 1.63: menu by edition, designs, posters
         'send_lang' => send_lang_info(can('settings.company')),
         'pay_photos' => payment_files_ready() ? PAYMENT_FILES_MAX : 0,   // app 1.54: photos with a payment (V068)
         'upi' => mobile_upi_on(),   // app 1.62: a QR with the amount while receiving a payment
@@ -675,7 +676,7 @@ try {
     licence_json_block();
 
     // V060: a login limited to its own products opens only those
-    if (in_array($a, ['item_prices', 'item_get', 'item_photo_add', 'item_photo_del', 'item_photo_main', 'item_update', 'item_barcode', 'stock_adjust', 'low_level', 'serials', 'item_serials', 'item_serial_del', 'item_serial_edit', 'item_serials_add', 'item_view'], true)
+    if (in_array($a, ['item_prices', 'item_get', 'poster_item', 'item_photo_add', 'item_photo_del', 'item_photo_main', 'item_update', 'item_barcode', 'stock_adjust', 'low_level', 'serials', 'item_serials', 'item_serial_del', 'item_serial_edit', 'item_serials_add', 'item_view'], true)
         || ($a === 'report' && in('kind') === 'item')) item_guard((int) (in('item_id', null) ?? in('id')));
 
     switch ($a) {
@@ -2227,6 +2228,24 @@ try {
              'purchase' => can('items.cost') ? with_gst($r['purchase_price'], $g) : null, 'low' => fqty($r['reorder_level']), 'qty' => fqty($r['stock_qty']), 'rack' => (string) $r['rack_location'],
              'serial' => !empty($r['has_serial']),
              'photos' => in('clone') ? [] : mobile_item_photos((int) $r['id'])], 'photo_max' => mobile_item_photo_max()]);
+
+    case 'poster_shop':
+        out(['ok' => true, 'shop' => share_shop()]);
+
+    case 'poster_item':   // app 1.63 (Premium): a product for a poster; photos as data addresses, so the phone may draw them
+        mobile_need('items.view');
+        require_once APP_ROOT . '/includes/doc_designs.php';
+        if (design_level() < 2) fail('Posters come with the Premium edition.', 403);
+        require_once APP_ROOT . '/includes/item_photos.php';
+        $it = one("SELECT * FROM items WHERE id = ?", [(int) in('id')]);
+        if (!$it) fail('Product not found.', 404);
+        $pics = [];
+        foreach (array_slice(item_photos(mobile_item_photo_owner((int) $it['id'])), 0, 6) as $p) {
+            $f = APP_ROOT . '/' . $p['file'];
+            if (item_photo_url((string) $p['file']) !== '') $pics[] = 'data:image/webp;base64,' . base64_encode((string) file_get_contents($f));
+        }
+        out(['ok' => true, 'item' => ['id' => (int) $it['id'], 'name' => $it['name'], 'brand' => (string) ($it['brand'] ?? ''), 'unit' => (string) ($it['unit'] ?? ''),
+             'price' => round(with_gst($it['sale_price'], (float) $it['gst_rate']), 2), 'mrp' => round((float) ($it['mrp'] ?? 0))], 'photos' => $pics, 'shop' => share_shop()]);
 
     case 'item_photo_add':   // app 1.24+: a photo (data URL) on a saved product — Edit product → +
     case 'item_photo_del':

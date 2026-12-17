@@ -523,6 +523,26 @@ public class MainActivity extends BridgeActivity {
             }).start();
         }
 
+        /** App 1.63: keep a poster in Pictures/Billora. Reports by window.shareDone(false, message) (a short message on the screen). */
+        @JavascriptInterface
+        public void saveImage(String base64, String fileName) {
+            new Thread(() -> {
+                try {
+                    byte[] bytes = Base64.decode(base64.replaceFirst("^data:[^,]*,", ""), Base64.DEFAULT);
+                    String name = fileName.replaceAll("[\\\\/:*?\"<>|]", "-");
+                    if (Build.VERSION.SDK_INT < 29) { shareImage(base64, name, "", ""); return; }   // old Android: the share list has Files / Gallery
+                    android.content.ContentValues v = new android.content.ContentValues();
+                    v.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name);
+                    v.put(android.provider.MediaStore.Images.Media.MIME_TYPE, name.endsWith(".jpg") ? "image/jpeg" : "image/png");
+                    v.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Billora");
+                    Uri uri = getContentResolver().insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                    if (uri == null) throw new Exception("Could not save the picture.");
+                    try (OutputStream os = getContentResolver().openOutputStream(uri)) { if (os == null) throw new Exception("Could not save the picture."); os.write(bytes); }
+                    reply(false, "Saved in your gallery: Pictures / Billora");
+                } catch (Exception e) { reply(false, e.getMessage() != null ? e.getMessage() : "Could not save the picture."); }
+            }).start();
+        }
+
         @JavascriptInterface
         public void shareImage(String base64, String fileName, String text, String phone) {
             new Thread(() -> {

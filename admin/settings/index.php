@@ -97,7 +97,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                   'country_code', 'invoice_prefix', 'quote_prefix', 'invoice_terms', 'bank_details', 'company_email', 'company_tagline'] as $k) {
             save_setting($k, trim(post($k)));
         }
-        save_setting('invoice_layout', post('invoice_layout') === 'tally' ? 'tally' : 'modern');   // bill design
+        require_once APP_ROOT . '/includes/doc_designs.php';
+        foreach (['bill', 'receipt', 'wa'] as $dk) if ((string) post('design_' . $dk) !== '') design_save($dk, (string) post('design_' . $dk));   // Designs
         save_setting('invoice_declaration', trim(post('invoice_declaration')));
         save_setting('bill_lang', lang_customer_ok((string) post('bill_lang')));   // PDF bills in the shop's language (includes/pdf_lang.php)
         save_setting('send_lang_ask', post('send_lang_ask') ? '1' : '0');      // Send → ask English / தமிழ் (includes/send_lang.php)
@@ -380,15 +381,20 @@ $roleId = array_column($roles, 'id', 'slug');
         <div class="col-md-2"><label class="form-label">Country Code</label><input class="form-control" name="country_code" value="<?= $s('country_code', '91') ?>"></div>
         <div class="col-md-2"><label class="form-label">Invoice Prefix</label><input class="form-control" name="invoice_prefix" value="<?= $s('invoice_prefix') ?>"><div class="form-text">GST bills: <?= $s('invoice_prefix') ?><?= e(fin_year_full(today())) ?>/1, /2 …</div></div>
         <div class="col-md-2"><label class="form-label">Quote Prefix</label><input class="form-control" name="quote_prefix" value="<?= $s('quote_prefix') ?>"></div>
-<?php require_once APP_ROOT . '/includes/invoice_pdf.php'; $lay = invoice_layout(); ?>
-        <div class="col-12"><label class="form-label">Bill design (GST invoice PDF)</label>
-          <div class="biz-pick">
-            <input type="radio" class="btn-check" name="invoice_layout" id="layTally" value="tally" <?= $lay === 'tally' ? 'checked' : '' ?>>
-            <label class="biz-card biz-grocery" for="layTally"><i class="bi bi-table"></i><strong>Classic (Tally style)</strong><small>Ruled table — Sl No, Description of Goods, HSN, GST Rate, Quantity, Rate incl. tax, Rate, per, Amount; discount, CGST, SGST and round off inside the table; HSN tax summary; declaration and bank details.</small></label>
-            <input type="radio" class="btn-check" name="invoice_layout" id="layModern" value="modern" <?= $lay === 'modern' ? 'checked' : '' ?>>
-            <label class="biz-card biz-spares" for="layModern"><i class="bi bi-palette"></i><strong>Modern (blue)</strong><small>Coloured header, boxes for buyer and details, GST table and totals box.</small></label>
+<?php require_once APP_ROOT . '/includes/doc_designs.php';
+      foreach (['bill' => ['Bill design (GST invoice PDF)', 'Saved bills are re-made in the new design the next time they are opened.'],
+                'receipt' => ['Receipt design (80 mm)', 'For the receipt PDF and printing from the browser. A Bluetooth printer in the app prints the ordinary receipt.'],
+                'wa' => ['WhatsApp receipt picture', 'The picture the app sends for a bill or a payment. It can also be changed while sending.']] as $dk => [$dt, $dh]): ?>
+        <div class="col-12"><label class="form-label"><?= e($dt) ?></label>
+          <div class="dz-row">
+            <?php foreach (design_list($dk) as $dz): ?>
+            <input type="radio" class="btn-check" name="design_<?= $dk ?>" id="dz-<?= $dk . '-' . $dz['key'] ?>" value="<?= $dz['key'] ?>" <?= $dz['on'] ? 'checked' : '' ?> <?= $dz['locked'] ? 'disabled' : '' ?>>
+            <label class="dz <?= $dz['locked'] ? 'is-locked' : '' ?>" for="dz-<?= $dk . '-' . $dz['key'] ?>" title="<?= e($dz['about']) ?>"><?php if ($dz['img']): ?><img src="<?= e($dz['img']) ?>" alt="" loading="lazy"><?php endif; ?>
+              <strong><?= e($dz['name']) ?></strong><?php if ($dz['locked']): ?><small class="dz-l"><i class="bi bi-lock-fill"></i> <?= $dz['level'] > 1 ? 'Premium' : 'Enterprise' ?></small><?php else: ?><small><?= e($dz['about']) ?></small><?php endif; ?></label>
+            <?php endforeach; ?>
           </div>
-          <div class="form-text">Saved bills are re-made in the new design the next time they are opened.</div></div>
+          <div class="form-text"><?= e($dh) ?></div></div>
+<?php endforeach; ?>
         <div class="col-md-6"><label class="form-label">Language for customers (bills, receipts, statements, WhatsApp messages)</label>
           <select class="form-select js-search" name="bill_lang" translate="no">
             <?php foreach (langs_menu() as $lc => $ln): ?><option value="<?= e($lc) ?>" <?= bill_lang() === $lc ? 'selected' : '' ?>><?= e($ln) ?><?= $lc !== 'en' ? ' (' . e(lang_name_en($lc)) . ')' : '' ?></option><?php endforeach; ?>

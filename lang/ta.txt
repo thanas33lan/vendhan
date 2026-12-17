@@ -2892,3 +2892,206 @@ If one of these was money from a customer, send a screenshot to CodeWeMedia.	இ
 When Google Pay for Business, Google Pay, PhonePe, Paytm or BHIM on this phone shows a money received message, Billora asks you to save it.	இந்த போனில் Google Pay for Business, Google Pay, PhonePe, Paytm அல்லது BHIM பணம் வந்த செய்தியைக் காட்டும்போது, சேமிக்கவா என்று Billora கேட்கும்.
 Billora can read the money received message of your UPI app and ask you to save the payment.	உங்கள் UPI ஆப்பின் பணம் வந்த செய்தியை Billora படித்து, சேமிக்கவா என்று கேட்கும்.
 Android lets Billora see all notifications, but it only looks at these UPI apps. The messages stay on this phone. When you save, the amount and the sender's name go to your shop.	எல்லா அறிவிப்புகளையும் பார்க்க Android அனுமதிக்கும்; ஆனால் Billora இந்த UPI ஆப்களை மட்டுமே பார்க்கும். செய்திகள் இந்த போனிலேயே இருக்கும். நீங்கள் சேமிக்கும்போது தொகையும் அனுப்பியவர் பெயரும் உங்கள் கடைக்குச் செல்லும்.
+# App 1.63: menus, designs, posters
+Ask Billora	Billora-விடம் கேளுங்கள்
+“2 Amaron 35Ah for Ravi, UPI”	“ரவிக்கு 2 Amaron 35Ah, UPI”
+“today's sales”	“இன்றைய விற்பனை”
+“Ravi balance”	“ரவி பாக்கி”
+“open stock”	“இருப்பைத் திற”
+Posters & flex	போஸ்டர், ஃப்ளெக்ஸ்
+Poster	போஸ்டர்
+No page with this name	இந்தப் பெயரில் பக்கம் இல்லை
+Change the menu	மெனுவை மாற்று
+Style, show, hide, arrange	வடிவம், காட்டு, மறை, வரிசை
+Menu style	மெனு வடிவம்
+Floating	மிதக்கும் மெனு
+Side menu	பக்க மெனு
+Premium AI	பிரீமியம் AI
+Simple bar	எளிய பட்டை
+Pages in the menu	மெனுவில் உள்ள பக்கங்கள்
+The first three are at the bottom of the screen, the others under Menu.	முதல் மூன்றும் திரையின் கீழே இருக்கும், மற்றவை மெனுவில் இருக்கும்.
+Hold the dots and move a page up or down.	இடது குறியைப் பிடித்து பக்கத்தை மேலே அல்லது கீழே நகர்த்துங்கள்.
+Always shown	எப்போதும் காட்டப்படும்
+Hide while scrolling	நகர்த்தும்போது மறை
+The menu goes away when you read down and comes back on the way up.	கீழே படிக்கும்போது மெனு மறையும், மேலே வரும்போது திரும்ப வரும்.
+Back to the usual menu	வழக்கமான மெனுவுக்குத் திரும்பு
+The usual menu is back	வழக்கமான மெனு திரும்ப வந்தது
+Choosing another menu, hiding pages and arranging them come with the Enterprise edition and above.	வேறு மெனு, பக்கங்களை மறைத்தல், வரிசை மாற்றுதல் ஆகியவை Enterprise மற்றும் அதற்கு மேற்பட்ட பதிப்பில் கிடைக்கும்.
+Background	பின்னணி
+Plain	வெறுமை
+Soft glow	மென் ஒளி
+Drawings	வரைபடங்கள்
+Moving glow	நகரும் ஒளி
+My picture	என் படம்
+Choose a picture	படத்தைத் தேர்ந்தெடு
+Change the picture	படத்தை மாற்று
+Blur	மங்கல்
+Fade	வெளிறல்
+Background changed	பின்னணி மாற்றப்பட்டது
+This phone has no room for the picture.	படத்திற்கு இந்த போனில் இடம் இல்லை.
+That file is not a picture.	அந்தக் கோப்பு படம் அல்ல.
+Own background picture, blur and moving glow come with the Enterprise edition and above.	சொந்தப் பின்னணிப் படம், மங்கல், நகரும் ஒளி ஆகியவை Enterprise மற்றும் அதற்கு மேற்பட்ட பதிப்பில் கிடைக்கும்.
+It takes you to every part of the shop. Menu has all the other pages.	கடையின் எல்லாப் பகுதிகளுக்கும் இது அழைத்துச் செல்லும். மற்ற பக்கங்கள் எல்லாம் மெனுவில் உள்ளன.
+Bill and receipt designs	பில், ரசீது வடிவங்கள்
+Bill, receipt, WhatsApp picture	பில், ரசீது, WhatsApp படம்
+The A4 bill for printing and sending as PDF. Saved bills are made again in the new design.	அச்சிடவும் PDF ஆக அனுப்பவும் A4 பில். சேமித்த பில்கள் புதிய வடிவத்தில் மீண்டும் உருவாகும்.
+The small 80 mm receipt. A Bluetooth printer prints the ordinary receipt.	சிறிய 80 மி.மீ ரசீது. Bluetooth பிரிண்டர் சாதாரண ரசீதையே அச்சிடும்.
+The picture sent on WhatsApp for a bill or a payment. You can also change it while sending.	பில் அல்லது பணத்திற்கு WhatsApp-இல் அனுப்பும் படம். அனுப்பும்போதும் மாற்றலாம்.
+More designs come with the Enterprise edition, and the gold and colour ones with Premium.	மேலும் வடிவங்கள் Enterprise பதிப்பில், தங்க மற்றும் வண்ண வடிவங்கள் Premium பதிப்பில் கிடைக்கும்.
+In use	பயன்பாட்டில்
+Use this design	இந்த வடிவத்தைப் பயன்படுத்து
+{x1} is in use	{x1} பயன்பாட்டில் உள்ளது
+This design comes with the Premium edition.	இந்த வடிவம் Premium பதிப்பில் கிடைக்கும்.
+This design comes with the Enterprise edition and above.	இந்த வடிவம் Enterprise மற்றும் அதற்கு மேற்பட்ட பதிப்பில் கிடைக்கும்.
+This design comes with a higher edition.	இந்த வடிவம் மேல் பதிப்பில் கிடைக்கும்.
+Could not draw the receipt	ரசீதை வரைய முடியவில்லை
+Navy	நீலம்
+Blue header, boxes for buyer and details, GST table	நீலத் தலைப்பு, வாங்குபவர் மற்றும் விவரப் பெட்டிகள், GST அட்டவணை
+Classic table	கிளாசிக் அட்டவணை
+Ruled like Tally: HSN tax summary, declaration, bank	Tally போல கோடுகள்: HSN வரி விவரம், உறுதிமொழி, வங்கி
+Colour band	வண்ணப் பட்டை
+A wide teal band with the shop name across the page	பக்கம் முழுவதும் கடைப் பெயருடன் அகலமான பச்சை நீலப் பட்டை
+Clean lines	தெளிவான கோடுகள்
+White paper, thin lines, big title. Uses little ink	வெள்ளைத் தாள், மெல்லிய கோடுகள், பெரிய தலைப்பு. குறைந்த மை
+Elegant	நேர்த்தி
+Shop name in the centre, maroon and gold, book letters	நடுவில் கடைப் பெயர், மெரூன் மற்றும் தங்கம், புத்தக எழுத்து
+Royal gold	ராயல் தங்கம்
+Deep blue and gold with a frame around the page	அடர் நீலம், தங்கம், பக்கத்தைச் சுற்றி சட்டம்
+Colour wave	வண்ண அலை
+Blue to green wave behind the shop name	கடைப் பெயரின் பின்னால் நீலப் பச்சை அலை
+Ordinary thermal	சாதாரண தெர்மல்
+The plain receipt for every thermal printer	எல்லா தெர்மல் பிரிண்டருக்கும் எளிய ரசீது
+Centred	நடுவில்
+Logo and shop name in the middle	லோகோவும் கடைப் பெயரும் நடுவில்
+Boxed	பெட்டி
+Frames and a solid total bar	சட்டங்கள், திடமான மொத்தப் பட்டை
+Big letters	பெரிய எழுத்து
+Easy to read, total very large	எளிதாகப் படிக்கலாம், மொத்தம் மிகப் பெரிது
+Paper saver	தாள் சேமிப்பு
+Small and short, no logo	சிறியது, லோகோ இல்லை
+Teal header, for sending as PDF	பச்சை நீலத் தலைப்பு, PDF ஆக அனுப்ப
+Deep blue and gold, for sending as PDF	அடர் நீலம், தங்கம், PDF ஆக அனுப்ப
+Classic	கிளாசிக்
+White, your colour on top	வெள்ளை, மேலே உங்கள் வண்ணம்
+Colour head	வண்ணத் தலைப்பு
+Shop name on a wide colour band	அகலமான வண்ணப் பட்டையில் கடைப் பெயர்
+Ticket	டிக்கெட்
+Like a ticket with cut edges	வெட்டிய ஓரங்களுடன் டிக்கெட் போல
+Simple	எளிமை
+Black on white with thin lines	வெள்ளையில் கருப்பு, மெல்லிய கோடுகள்
+Soft green	மென் பச்சை
+Light green, round boxes	வெளிர் பச்சை, வட்டப் பெட்டிகள்
+Night blue	இரவு நீலம்
+Dark blue with a bright total	அடர் நீலம், பளிச்சென்ற மொத்தம்
+Deep blue and gold with a frame	அடர் நீலம், தங்கம், சட்டத்துடன்
+Aurora	அரோரா
+Blue and green glow behind the shop name	கடைப் பெயரின் பின்னால் நீலப் பச்சை ஒளி
+Where will you use it?	எங்கே பயன்படுத்துவீர்கள்?
+WhatsApp status	WhatsApp ஸ்டேட்டஸ்
+WhatsApp poster	WhatsApp போஸ்டர்
+Instagram post	Instagram பதிவு
+Instagram tall post	Instagram உயரப் பதிவு
+Instagram story	Instagram ஸ்டோரி
+Facebook post	Facebook பதிவு
+Facebook cover	Facebook கவர் படம்
+Facebook profile	Facebook சுயவிவரப் படம்
+1080 × 1080, round	1080 × 1080, வட்டம்
+Flex banner	ஃப்ளெக்ஸ் பேனர்
+Size in feet	அளவு அடியில்
+Own size	சொந்த அளவு
+Width × height	அகலம் × உயரம்
+Width (feet)	அகலம் (அடி)
+Height (feet)	உயரம் (அடி)
+Width (pixels)	அகலம் (பிக்சல்)
+Height (pixels)	உயரம் (பிக்சல்)
+Enter a width and height from {x1} to {x2}	{x1} முதல் {x2} வரை அகலமும் உயரமும் இடுங்கள்
+Choose the product	பொருளைத் தேர்ந்தெடு
+Search products	பொருட்களைத் தேடு
+Only words, no product	வார்த்தைகள் மட்டும், பொருள் வேண்டாம்
+No products found	பொருட்கள் கிடைக்கவில்லை
+Touch a word or the photo to move it	நகர்த்த ஒரு வார்த்தையையோ படத்தையோ தொடுங்கள்
+Size	அளவு
+Back in place	பழைய இடத்திற்கு
+Design	வடிவம்
+Words	வார்த்தைகள்
+Share or save	பகிர் அல்லது சேமி
+Spotlight	ஸ்பாட்லைட்
+Two colours	இரு வண்ணம்
+Big offer	பெரிய சலுகை
+Clean	தெளிவு
+Night glow	இரவு ஒளி
+Waves	அலைகள்
+Festival	திருவிழா
+Big words	பெரிய வார்த்தைகள்
+Small line	சிறிய வரி
+Old price (crossed out)	பழைய விலை (கோடிட்டது)
+Phone and address	போன், முகவரி
+Show the shop name and logo	கடைப் பெயர், லோகோவைக் காட்டு
+No photo	படம் வேண்டாம்
+Cut out the background	பின்னணியை நீக்கு
+Best when the photo has one plain colour behind the product.	பொருளின் பின்னால் ஒரே நிறம் இருந்தால் சிறப்பாக வரும்.
+Add a photo of the product. A plain white paper behind it gives the best poster.	பொருளின் படத்தைச் சேருங்கள். பின்னால் வெள்ளைத் தாள் வைத்தால் போஸ்டர் சிறப்பாக வரும்.
+The background has many colours, so it stays in the photo.	பின்னணியில் பல நிறங்கள் உள்ளதால் அது படத்திலேயே இருக்கும்.
+Your poster is ready	உங்கள் போஸ்டர் தயார்
+Words sent with it	அதனுடன் அனுப்பும் வார்த்தைகள்
+Save on this phone	இந்த போனில் சேமி
+Could not make the picture.	படத்தை உருவாக்க முடியவில்லை.
+In the list choose WhatsApp, then My status.	பட்டியலில் WhatsApp, பிறகு My status-ஐத் தேர்ந்தெடுங்கள்.
+In the list choose Instagram Stories or Facebook.	பட்டியலில் Instagram Stories அல்லது Facebook-ஐத் தேர்ந்தெடுங்கள்.
+In the list choose Instagram, then Post.	பட்டியலில் Instagram, பிறகு Post-ஐத் தேர்ந்தெடுங்கள்.
+In the list choose Facebook.	பட்டியலில் Facebook-ஐத் தேர்ந்தெடுங்கள்.
+Save it, then choose it as your picture on Facebook.	சேமித்து, Facebook-இல் உங்கள் படமாகத் தேர்ந்தெடுங்கள்.
+Send this file to the flex printer. It is made in the right shape for your size.	இந்தக் கோப்பை ஃப்ளெக்ஸ் அச்சகத்திற்கு அனுப்புங்கள். உங்கள் அளவுக்கு ஏற்ற வடிவில் உள்ளது.
+Posters come with the Premium edition.	போஸ்டர்கள் Premium பதிப்பில் கிடைக்கும்.
+Posters for WhatsApp status, Instagram, Facebook and flex banners come with the Premium edition.	WhatsApp ஸ்டேட்டஸ், Instagram, Facebook, ஃப்ளெக்ஸ் பேனர் போஸ்டர்கள் Premium பதிப்பில் கிடைக்கும்.
+Saved in your gallery: Pictures / Billora	உங்கள் கேலரியில் சேமிக்கப்பட்டது: Pictures / Billora
+Receipt design (80 mm)	ரசீது வடிவம் (80 மி.மீ)
+For the receipt PDF and printing from the browser. A Bluetooth printer in the app prints the ordinary receipt.	ரசீது PDF மற்றும் உலாவியிலிருந்து அச்சிட. செயலியின் Bluetooth பிரிண்டர் சாதாரண ரசீதை அச்சிடும்.
+WhatsApp receipt picture	WhatsApp ரசீது படம்
+The picture the app sends for a bill or a payment. It can also be changed while sending.	பில் அல்லது பணத்திற்கு செயலி அனுப்பும் படம். அனுப்பும்போதும் மாற்றலாம்.
+5 bill designs, 5 receipt designs, 5 WhatsApp receipt designs	5 பில், 5 ரசீது, 5 WhatsApp ரசீது வடிவங்கள்
+Choose the app's menu: show, hide and arrange; your own background	செயலியின் மெனு: காட்டு, மறை, வரிசை; சொந்தப் பின்னணி
+Posters and flex banners	போஸ்டர், ஃப்ளெக்ஸ் பேனர்
+Posters for WhatsApp status, Instagram, Facebook and flex banners	WhatsApp ஸ்டேட்டஸ், Instagram, Facebook, ஃப்ளெக்ஸ் பேனர் போஸ்டர்கள்
+Premium bill, receipt and WhatsApp designs, AI look of the app	பிரீமியம் பில், ரசீது, WhatsApp வடிவங்கள், செயலியின் AI தோற்றம்
+Undo	செயல் நீக்கு
+Redo	மீண்டும் செய்
+Keep	சேமி
+Kept in My designs	என் வடிவமைப்புகளில் சேமிக்கப்பட்டது
+My designs	என் வடிவமைப்புகள்
+New design	புதிய வடிவமைப்பு
+Remove this design?	இந்த வடிவமைப்பை நீக்கவா?
+Touch anything on the poster to change it	மாற்ற போஸ்டரில் எதையும் தொடவும்
+Fonts	எழுத்துரு
+English letters	ஆங்கில எழுத்துரு
+Tamil letters	தமிழ் எழுத்துரு
+Of the design	வடிவமைப்பின்படி
+Same as all	எல்லாம் போல
+For one line only: touch it on the poster, then choose its letters.	ஒரு வரிக்கு மட்டும்: போஸ்டரில் அதைத் தொட்டு, எழுத்துருவைத் தேர்வு செய்யவும்.
+Turn	திருப்பு
+To front	முன்னால்
+To back	பின்னால்
+Own background	சொந்தப் பின்னணி
+Any colour	எந்த நிறமும்
+Offer star	சலுகை நட்சத்திரம்
+Ribbon	ரிப்பன்
+Circle	வட்டம்
+Star	நட்சத்திரம்
+Heart	இதயம்
+Arrow	அம்பு
+Tick	டிக்
+Line	கோடு
+Round	வட்டமான
+Modern	நவீனம்
+Tall	உயரமான
+Style	ஸ்டைல்
+Look of the app	ஆப்பின் தோற்றம்
+Light, dark, colour, background	வெளிச்சம், இருள், நிறம், பின்னணி
+Sales · This month	விற்பனை · இந்த மாதம்
+To collect · {x1}	வசூலிக்க · {x1}
+To pay · {x1}	செலுத்த · {x1}
+{x1} low	{x1} குறைவு
+{x1} due	{x1} நிலுவை
+Colour of the design	வடிவமைப்பின் நிறம்
+5 bill designs, own menu	5 பில் வடிவங்கள், சொந்த மெனு
+Posters & flex banners	போஸ்டர், ஃப்ளெக்ஸ் பேனர்

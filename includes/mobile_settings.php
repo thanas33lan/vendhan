@@ -65,6 +65,14 @@ function mobile_settings_tabs(): array
             'roles_web' => edition_has('privileges') ? self_base() . 'admin/settings/roles.php' : null];
 }
 
+/** The look of the app by edition (app 1.63): menu float | side | ai, may the person change it, the WhatsApp design, posters. */
+function mobile_ui_info(): array
+{
+    require_once APP_ROOT . '/includes/doc_designs.php';
+    $lvl = design_level();
+    return ['menu' => $lvl >= 2 ? 'ai' : ($lvl === 1 ? 'side' : 'float'), 'change' => $lvl >= 1, 'level' => $lvl, 'posters' => $lvl >= 2 && can('items.view'), 'wa' => design_of('wa')];
+}
+
 /** A picture sent by the app (data URL) → bytes, after the usual checks. */
 function mobile_settings_image_bytes(string $data, int $maxBytes = 5242880): string
 {
@@ -145,7 +153,7 @@ function mobile_settings_action(string $a, array $U): void
                   'invoice_prefix', 'quote_prefix', 'invoice_terms', 'bank_details', 'company_email', 'company_tagline', 'invoice_declaration', 'upi_name'] as $k) {
             if (in($k, null) !== null) save_setting($k, mb_substr(trim((string) in($k)), 0, 2000));
         }
-        if (in('invoice_layout', null) !== null) save_setting('invoice_layout', in('invoice_layout') === 'tally' ? 'tally' : 'modern');
+        if (in('invoice_layout', null) !== null) { require_once APP_ROOT . '/includes/doc_designs.php'; design_save('bill', (string) in('invoice_layout')); }
         if (in('bill_lang', null) !== null) save_setting('bill_lang', function_exists('lang_customer_ok') ? lang_customer_ok((string) in('bill_lang')) : (in('bill_lang') === 'ta' ? 'ta' : 'en'));
         if (in('send_lang_ask', null) !== null) save_setting('send_lang_ask', in('send_lang_ask') ? '1' : '0');
         if (in('serials_all_lines', null) !== null && serials_ready()) save_setting('serials_all_lines', in('serials_all_lines') ? '1' : '0');
@@ -193,6 +201,15 @@ function mobile_settings_action(string $a, array $U): void
         }
         save_setting('pdf_settings_ts', (string) time());
         out(['ok' => true, 'shop' => shop_info(), 'company' => mobile_company_full()]);
+
+    // ------------------------------------------------------------------ Designs (app 1.63): bill, receipt, WhatsApp picture
+    case 'designs':
+    case 'designs_save':
+        mobile_need('settings.company');
+        require_once APP_ROOT . '/includes/doc_designs.php';
+        if ($a === 'designs_save' && !design_save((string) in('kind'), (string) in('key'))) fail('This design comes with a higher edition.', 403);
+        $list = fn($k) => array_map(fn($d) => ['img' => $d['img'] !== '' ? abs_url($d['img']) : ''] + $d, design_list($k));
+        out(['ok' => true, 'level' => design_level(), 'bill' => $list('bill'), 'receipt' => $list('receipt'), 'wa' => $list('wa'), 'ui' => mobile_ui_info()]);
 
     // ------------------------------------------------------------------ WhatsApp messages
     case 'msg_templates':

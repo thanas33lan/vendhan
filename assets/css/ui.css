@@ -141,3 +141,15 @@ html[data-accent] .input-group > .btn:disabled { color:color-mix(in srgb, var(--
 .dash-go a > span:first-child, .dash-go a > i:first-child, .dash-go a .icon-wrap, .dash-go a .ic { background:color-mix(in srgb, var(--brand) 9%, var(--ua-face)) !important; color:var(--brand) !important; }
 html.dark .dash-go a > span:first-child, html.dark .dash-go a .ic { color:var(--brand-text, #9db4ff) !important; } .dash-go a:hover { outline:1px solid color-mix(in srgb, var(--brand) 45%, var(--ua-line)); }
 @media (max-width:575.98px) { .btn kbd { display:none; } .page-head .btn + .btn, .d-flex > div > .btn + .btn:not(.btn-icon) { margin-top:.3rem; } }
+
+/* ---------- designs (Settings → Company & invoice): bill, receipt, WhatsApp picture */
+.dz-row { display: flex; gap: 14px; overflow-x: auto; padding: 4px 4px 12px; scroll-snap-type: x proximity; }
+.dz { flex: 0 0 168px; scroll-snap-align: start; cursor: pointer; border: 1px solid var(--bs-border-color); border-radius: 14px; padding: 10px; background: var(--bs-body-bg); display: flex; flex-direction: column; gap: 3px; transition: transform .15s ease, box-shadow .15s ease; }
+.dz img { width: 100%; height: 190px; object-fit: cover; object-position: top; border-radius: 8px; border: 1px solid var(--bs-border-color); background: #fff; margin-bottom: 6px; }
+.dz img[src*="/wa-"] { height: auto; aspect-ratio: auto; max-height: 190px; object-fit: contain; }
+.dz strong { font-size: .93rem; } .dz small { color: var(--bs-secondary-color); font-size: .78rem; line-height: 1.35; }
+.dz:hover { transform: translateY(-2px); box-shadow: 0 8px 20px -10px rgba(16, 24, 40, .35); }
+.btn-check:checked + .dz { border-color: var(--bs-primary); box-shadow: inset 0 0 0 1px var(--bs-primary), 0 8px 20px -12px var(--bs-primary); }
+.btn-check:focus-visible + .dz { outline: 3px solid rgba(var(--bs-primary-rgb), .35); }
+.dz.is-locked { cursor: not-allowed; } .dz.is-locked img { opacity: .55; } .dz.is-locked:hover { transform: none; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .dz { transition: none; } }

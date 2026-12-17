@@ -119,14 +119,25 @@ echo pub_header(['#day' => 'A shop day', '#ai' => 'AI', '#features' => 'Features
   </div>
 </div></section>
 
+<section class="band navy" id="posters"><div class="wrap appgrid rev">
+  <div><p class="eyebrow">Premium edition</p><h2>Tonight's offer,<br><span>ready as a poster.</span></h2>
+    <p class="lead">Choose a product. Billora puts its photo, name and price into a finished design. Touch anything to change it, then share.</p>
+    <ol>
+      <li><b>Say where it goes</b><span>WhatsApp status, Instagram, a Facebook post, cover or profile, a flex banner in feet, or your own width and height.</span></li>
+      <li><b>Make it yours</b><span>Eight designs, separate fonts for English and Tamil, your colours, offer badges and more photos.</span></li>
+      <li><b>Share it or keep it</b><span>Send it straight to the app you use, save it in the gallery, or keep the design for next week.</span></li>
+    </ol></div>
+  <div class="phone"><img src="<?= pub_img('app-poster') ?>" width="560" height="1148" alt="Making an Instagram post for a product in the Billora app, with a Tamil ribbon and the price" loading="lazy"></div>
+</div></section>
+
 <section class="band sky" id="screens"><div class="wrap">
   <div class="head"><div><p class="eyebrow">In the app</p><h2>Made for thumbs,<br><span>not for experts.</span></h2></div><p>Big buttons, plain words and lessons on the real screens. Someone who joins today can bill today.</p></div>
   <ol class="shots">
     <?php foreach ([
       ['app-reminder', 'See who should pay', 'A reminder has the call button and the payment button together.', 'A reminder in the Billora app with the customer name, Collect payment and Call'],
       ['app-collect', 'Take the money', 'The balance is already filled in. Choose cash, UPI or cheque, and save.', 'Receiving a payment from a customer in the Billora app'],
+      ['app-premium', 'Ask, do not search', 'In Premium, tap the microphone and say what you want in Tamil or English.', 'The Premium look of the Billora app, with the microphone in the middle of the menu'],
       ['app-sales', 'Know your day', 'Tap a figure to see the days, products and bills behind it.', 'Sales report for the month in the Billora app'],
-      ['app-lesson', 'Learn by looking', 'The app shows new staff where to tap, one button at a time.', 'A lesson in the Billora app pointing at the Collect button'],
     ] as [$im, $t, $d, $alt]): ?><li><div class="phone"><img src="<?= pub_img($im) ?>" width="560" height="1148" alt="<?= e($alt) ?>" loading="lazy"></div><h3><?= $t ?></h3><p><?= $d ?></p></li><?php endforeach; ?>
   </ol>
 </div></section>
@@ -135,6 +146,9 @@ echo pub_header(['#day' => 'A shop day', '#ai' => 'AI', '#features' => 'Features
   <div class="side"><p class="eyebrow">December 2026</p><h2>Just <span>added.</span></h2><p>Updates come to the website by themselves. The app tells you when a new version is ready.</p></div>
   <div class="qs">
     <?php foreach ([
+      ['Menus that fit your shop', 'A floating menu for everyone, a side menu in Enterprise and the AI look in Premium. Enterprise and Premium can change the menu, hide pages and use their own photo as the background.'],
+      ['Your bill, your design', 'Enterprise has five bill designs, and more for receipts and WhatsApp pictures. Premium adds gold, wave and night designs. Standard bills and receipts stay in every edition.'],
+      ['Posters and flex banners', 'In Premium, turn a product into a poster for WhatsApp status, Instagram, Facebook or the flex printer, in the exact size.'],
       ['This bill, or the old dues?', 'When a customer pays while you make a bill, Billora asks what the money is for, and shows what stays due either way. Entered it wrong? Tap the pencil in the ledger and correct it.'],
       ['Purchase papers in one place', 'Keep the supplier\'s bill as a photo or PDF, and the payment receipt or G-Pay screenshot, while you enter the purchase.'],
       ['Lessons inside the app', 'Open How to use and choose a lesson. The app points at the real button and says what it does, in English or Tamil. Nothing is saved while you learn.'],

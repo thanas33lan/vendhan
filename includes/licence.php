@@ -67,10 +67,12 @@ const EDITION_DENY = [
  *  'themes' = the Modern style (dark mode, colours, animations) — Demo stays Classic;
  *  'shortcuts' = keyboard shortcuts (G / N + letter, Ctrl+K, /, ?, Ctrl+B) and their hints;
  *  'group_quotes' = Group Quotations (one price list for several customers) — Enterprise and Premium;
+ *  'templates' = the five bill / receipt / WhatsApp designs, changing the app's menu, own background picture — Enterprise and Premium;
+ *  'posters' = posters, status pictures and flex banners of a product + the Premium designs — Premium only;
  *  'voice' = voice control (speak commands, bills, questions) and 'ai' = the AI model behind it — Premium only. */
-const EDITION_FEATURES_OFF = ['enterprise'   => ['voice', 'ai', 'calc_photo'],
-                              'professional' => ['privileges', 'group_quotes', 'voice', 'ai', 'calc_photo'],
-                              'demo'         => ['privileges', 'themes', 'shortcuts', 'group_quotes', 'voice', 'ai', 'calc_photo', 'app_messages']];
+const EDITION_FEATURES_OFF = ['enterprise'   => ['voice', 'ai', 'calc_photo', 'posters'],
+                              'professional' => ['privileges', 'group_quotes', 'voice', 'ai', 'calc_photo', 'templates', 'posters'],
+                              'demo'         => ['privileges', 'themes', 'shortcuts', 'group_quotes', 'voice', 'ai', 'calc_photo', 'app_messages', 'templates', 'posters']];
 /**
  * Features the owner can switch on / off per edition (licence server → Edition Features, admin/licence/editions.php).
  * The defaults are EDITION_FEATURES_OFF above; the owner's choices go to every copy with its licence check / message
@@ -79,6 +81,7 @@ const EDITION_FEATURES_OFF = ['enterprise'   => ['voice', 'ai', 'calc_photo'],
  */
 const EDITION_SWITCHES = ['calc_photo' => 'Calculator: check a photo with AI (app)', 'voice' => 'Voice assistant',
     'app_messages' => 'Admin sends messages to users (app + website)', 'group_quotes' => 'Group quotations',
+    'templates' => 'Bill, receipt and WhatsApp designs, own app menu and background', 'posters' => 'Posters, status pictures and flex banners + Premium designs',
     'privileges' => 'Roles & privileges', 'themes' => 'Modern theme (dark mode, colours)', 'shortcuts' => 'Keyboard shortcuts'];
 /** Counted limits: how many rows a table may have (bills, quotations) and how many logins. Missing = no limit. */
 const EDITION_LIMITS = [
@@ -100,22 +103,24 @@ const EDITION_POINTS = [
                ['Stock, Purchase, Expense & Customer reports', true],
                ['AI reads supplier bills: photo or PDF → purchase, kept with it', true],
                ['AI fills a new supplier (from their bill), customer (shop board / visiting card) or product (its label) from a photo', true],
+               ['5 bill designs, 5 receipt designs, 5 WhatsApp receipt designs', true], ['Choose the app\'s menu: show, hide and arrange; your own background', true],
                ['AI usage page: what each reading cost', true],
                ['Offers (buy N get M free)', true],
                ['Group quotations (one price list, many customers)', true], ['Unlimited logins', true],
-               ['Chat with your software provider', true], ['Voice assistant', false]],
+               ['Chat with your software provider', true], ['Posters and flex banners', false], ['Voice assistant', false]],
     'premium' => [['Everything in Enterprise', true], ['Voice control on every page (Tamil & English)', true],
                ['Speak a whole bill: "2 Amaron 35Ah for Ravi, UPI"', true], ['Ask by voice: stock, price, dues, today\'s sales', true],
                ['Spoken answers', true], ['Free voice reader first, AI helps when it does not understand', true],
                ['Calculator checks a photo of a hand-written bill (✓ right / ✗ wrong)', true],
+               ['Posters for WhatsApp status, Instagram, Facebook and flex banners', true], ['Premium bill, receipt and WhatsApp designs, AI look of the app', true],
                ['No AI subscription for you — included', true]],
 ];
 /** The short list shown on the product website and the licence page: 4 highlights per edition (full list: EDITION_POINTS). */
 const EDITION_HIGHLIGHTS = [
     'demo'         => ['Every everyday screen', '1 hour, no key needed', 'First 2 bills & quotations', 'Chat with us'],
     'professional' => ['Unlimited GST & cash bills', 'Stock, purchases & returns', 'GSTR-1, GSTR-3B & books', 'Up to 3 logins'],
-    'enterprise'   => ['Everything in Professional', 'AI reads supplier bills', 'Staff roles & all reports', 'Unlimited logins'],
-    'premium'      => ['Everything in Enterprise', 'Voice in Tamil & English', 'Speak a whole bill', 'AI photo calculator'],
+    'enterprise'   => ['Everything in Professional', 'AI reads supplier bills', '5 bill designs, own menu', 'Staff roles & all reports', 'Unlimited logins'],
+    'premium'      => ['Everything in Enterprise', 'Posters & flex banners', 'Voice in Tamil & English', 'Speak a whole bill', 'AI photo calculator'],
 ];
 // ---------------------------------------------------------------- the edition of this copy
 
