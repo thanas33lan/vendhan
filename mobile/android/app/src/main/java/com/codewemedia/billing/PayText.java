@@ -24,6 +24,21 @@ final class PayText {
         Pattern.compile("\\bfrom\\s+([^\\n₹·|]{2,50}?)(?=\\s+(?:via|on|to|in|into|using|for|through|at|with|is|has|was)\\b|\\s*[.,!·|\\n(]|\\s*$)", Pattern.CASE_INSENSITIVE),
         Pattern.compile("(?:^|[\\n·|])\\s*([^\\n₹·|]{2,50}?)\\s+(?:has\\s+)?(?:paid|sent)\\b", Pattern.CASE_INSENSITIVE) };
 
+    private static String name(String f) { return f == null ? "" : f.toLowerCase(java.util.Locale.ROOT).replaceAll("[^\\p{L}\\p{M}\\p{N}]", ""); }
+    /**
+     * App 1.64.1: is this the same payment told again? UPI apps post one payment more than once, with other words around it or
+     * hours later. Same amount and sender (a message without a name fits any), and the same minute of the day when both say the
+     * time (a message shown again the next day gets that day's date), or a few minutes apart when they do not.
+     */
+    static boolean same(double a1, String f1, long at1, boolean t1, double a2, String f2, long at2, boolean t2) {
+        if (Math.abs(a1 - a2) > .004) return false;
+        String x = name(f1), y = name(f2);
+        if (!x.isEmpty() && !y.isEmpty() && !x.startsWith(y) && !y.startsWith(x)) return false;
+        long gap = Math.abs(at1 - at2), day = 86400000L;
+        if (t1 && t2) return gap < 60000 || (gap < 7 * day && gap % day < 60000 && !x.isEmpty() && x.equals(y));
+        return gap < (t1 || t2 ? 180000 : 60000);
+    }
+
     static PayText read(String text) {
         if (text == null) return null;
         String t = text.replace('\u00a0', ' ').replace('\u202f', ' ').replace('\u2009', ' ');

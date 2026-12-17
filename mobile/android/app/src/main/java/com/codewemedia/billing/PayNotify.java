@@ -46,17 +46,32 @@ public class PayNotify extends NotificationListenerService {
     /** Payments waiting for an answer, newest first: [{k, app, amount, from, at}]. */
     static synchronized String list(Context c) {
         JSONArray out = new JSONArray(), a = arr(c, "in"); long min = System.currentTimeMillis() - KEEP;
-        for (int i = 0; i < a.length(); i++) { JSONObject o = a.optJSONObject(i); if (o != null && o.optLong("at") > min && !o.optBoolean("done")) out.put(o); }
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i); if (o == null || o.optLong("at") <= min || o.optBoolean("done")) continue;
+            boolean told = false;   // already answered, or already in this list
+            for (int j = 0; j < a.length() && !told; j++) { JSONObject d = a.optJSONObject(j); told = d != null && d.optBoolean("done") && same(o, d); }
+            for (int j = 0; j < out.length() && !told; j++) told = same(o, out.optJSONObject(j));
+            if (!told) out.put(o);
+        }
         return out.toString();
+    }
+    private static boolean same(JSONObject a, JSONObject b) {
+        return PayText.same(a.optDouble("amount"), a.optString("from"), a.optLong("at"), a.optBoolean("timed"), b.optDouble("amount"), b.optString("from"), b.optLong("at"), b.optBoolean("timed"));
     }
     /** Money messages the app did not understand (shown on the help page only): [{app, text, at}]. */
     static synchronized String unread(Context c) { return arr(c, "odd").toString(); }
 
     static synchronized void done(Context c, String key) {
         JSONArray a = arr(c, "in");
-        for (int i = 0; i < a.length(); i++) { JSONObject o = a.optJSONObject(i); if (o != null && key.equals(o.optString("k"))) try { o.put("done", true); } catch (Exception ignored) { } }
-        prefs(c).edit().putString("in", a.toString()).apply();
-        NotificationManagerCompat.from(c).cancel(("payin" + key).hashCode());
+        JSONObject me = null;
+        for (int i = 0; i < a.length(); i++) { JSONObject o = a.optJSONObject(i); if (o != null && key.equals(o.optString("k"))) me = o; }
+        if (me == null) return;
+        for (int i = 0; i < a.length(); i++) {   // with every copy of the same payment
+            JSONObject o = a.optJSONObject(i); if (o == null || (o != me && !same(o, me))) continue;
+            try { o.put("done", true); } catch (Exception ignored) { }
+            NotificationManagerCompat.from(c).cancel(("payin" + o.optString("k")).hashCode());
+        }
+        prefs(c).edit().putString("in", a.toString()).commit();   // on the disk before anything else: it must not come back
     }
     /** The shop a tapped message opens. */
     static void shop(Context c, String base) { prefs(c).edit().putString("base", base == null ? "" : base).apply(); }
@@ -68,6 +83,7 @@ public class PayNotify extends NotificationListenerService {
             long gap = Math.abs(row.optLong("at") - o.optLong("at"));
             if (row.optBoolean("timed") && row.optString("raw").equals(o.optString("raw")) && gap < 1000) return false;   // it says when it was paid: the same payment shown again later
             if (row.optString("raw").equals(o.optString("raw")) && !row.optBoolean("timed") && (gap < 60000 || row.optLong("when") == o.optLong("when"))) return false;   // the same message, shown again
+            if (list.equals("in") && same(row, o)) return false;   // the same payment in other words, or shown again later
             if (list.equals("in") && gap < 120000 && !row.optString("app").equals(o.optString("app")) && Math.abs(row.optDouble("amount") - o.optDouble("amount")) < 0.005) return false;   // one payment told by two apps
         }
         b.put(row);

@@ -93,10 +93,19 @@ function payinCard() {
   box.innerHTML = L.length ? `<div class="card payin"><h2>${ic('qr')}UPI money received <span class="cnt">${L.length}</span></h2>${payinRows(L.slice(0, 3))}${L.length > 3 ? `<a class="more" href="#/settings/payin">See all</a>` : ''}</div>` : '';
   payinRowsWire(box, L);
 }
-const payinRows = L => L.map(m => { const w = payinMatch(m); return `<button type="button" class="hr" data-pk="${esc(m.k)}"><span class="mi sm green">${ic('rupee')}</span><span class="grow"><b>${inr2(m.amount)}${m.from ? ' · ' + esc(m.from) : ''}</b>
-    <small>${w.length === 1 ? 'For ' + esc(w[0].name) + '?' : w.length ? w.length + ' customers match' : 'Choose the customer'} · ${payinWhen(m.at)}</small></span><em>Save</em></button>`; }).join('');
+const payinRows = L => L.map(m => { const w = payinMatch(m); return `<div class="pkr"><button type="button" class="hr" data-pk="${esc(m.k)}"><span class="mi sm green">${ic('rupee')}</span><span class="grow"><b>${inr2(m.amount)}${m.from ? ' · ' + esc(m.from) : ''}</b>
+    <small>${w.length === 1 ? 'For ' + esc(w[0].name) + '?' : w.length ? w.length + ' customers match' : 'Choose the customer'} · ${payinWhen(m.at)}</small></span><em>Save</em></button><button type="button" class="pkx" data-px="${esc(m.k)}" aria-label="Remove from this list">${ic('x', 'sm')}</button></div>`; }).join('');
 const payinWhen = at => { const d = new Date(at), t = d.toTimeString().slice(0, 5); return ymd(d) === ymd(new Date()) ? t : dmy(ymd(d)) + ' ' + t; };
-const payinRowsWire = (box, L) => box.querySelectorAll('[data-pk]').forEach(b => b.onclick = () => payinSheet(L.find(m => m.k === b.dataset.pk)));
+const payinRowsWire = (box, L) => {
+  box.querySelectorAll('[data-pk]').forEach(b => b.onclick = () => payinSheet(L.find(m => m.k === b.dataset.pk)));
+  box.querySelectorAll('[data-px]').forEach(b => b.onclick = () => payinSkip(L.find(m => m.k === b.dataset.px)));
+};
+const payinSkip = async m => { if (!await ask('Remove ' + inr2(m.amount) + ' from this list? No payment is saved.')) return false; payinDone(m); return true; };
+/** App 1.64.1: a UPI payment was typed in by hand: is it the one still waiting on Home? Then it must not be asked again. */
+async function payinSaved(amount) {
+  const a = +String(amount).replace(/[₹,\s]/g, ''), m = payinOn() ? payinList().find(x => Math.abs(x.amount - a) < 0.005) : null;
+  if (m && await ask(m.from ? `Is this the ${inr2(m.amount)} from ${m.from} that came by UPI at ${payinWhen(m.at)}?` : `Is this the ${inr2(m.amount)} that came by UPI at ${payinWhen(m.at)}?`, { no: 'No, another one' })) payinDone(m);
+}
 const payinDone = m => { window.BilloraNative.payDone(m.k); payinCard(); if ($('#payinBox')) payinPage(); };
 
 /** "₹850 received — save it for Anand?" One tap saves; the person always decides. */
@@ -121,7 +130,7 @@ async function payinSheet(m) {
     } catch (err) { busy(btn, false); toast(err.message); }
   };
   $('[data-other]', card).onclick = async () => { await closeSheet(); payinFor = m; go('#/collect'); };
-  $('[data-skip]', card).onclick = async () => { if (!await ask('Remove ' + inr2(m.amount) + ' from this list? No payment is saved.')) return; payinDone(m); await closeSheet(); };
+  $('[data-skip]', card).onclick = async () => { if (await payinSkip(m)) await closeSheet(); };
 }
 let payinFor = null;   // Collect was opened to find the customer of this money
 const payinTake = () => { const m = payinFor; payinFor = null; return m ? { amount: m.amount, from: m.from, done: () => payinDone(m) } : null; };

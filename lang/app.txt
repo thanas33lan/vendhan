@@ -46,22 +46,18 @@
 80 mm paper
 ^\s*(no|nope|cancel|stop|wrong|not now|later|venda|vendam|venam|illa|illai|வேண்டாம்|வேணாம்|இல்லை|இல்ல|நோ)
 ^\s*(yes|yeah|yep|yup|ok|okay|sure|correct|right|make( it| the bill| bill)?|do it|go ahead|open( it)?|haan|ha|aama|aamaa|sari|seri|podu|ஆமா|ஆமாம்|சரி|போடு|ஓகே|ஓக்கே|எஸ்)
-a bill number
 A bill takes the goods out of stock. A purchase brings them in.
-a customer: due and last bill
 A day-bill receipt keeps its walk-in customer
 A new code is on its way
 A photo of a hand-written bill or sum: every line and the total are checked — ✓ correct or ✗ wrong.
 A photo, kept as it is
 A picture of the account to share: pending, each day's sales and payments, balance due.
 A product with this name is already there. Search for it in Stock.
-a product: stock and price
 A route collection role: everything outside its work is always off.
 A screenshot of your QR, cut to the square code. Bills print it with the amount due.
 A serial number is found once it was entered on a purchase or a bill.
 A short rating helps other shops find us. It takes a minute.
 A supplier named "
-a supplier: what we owe
 A {x1} of the bill is kept with this purchase.
 A4 bill
 A4 page
@@ -180,7 +176,6 @@ Another language
 Another product already has this name.
 Another UPI ID, like shop@okbizaxis
 Any colour
-any page
 App
 App lock
 App lock off
@@ -363,7 +358,6 @@ CGST
 CGST + SGST + IGST
 Change
 Change collection
-Change date
 Change details
 Change due date
 Change logo
@@ -609,7 +603,6 @@ Discount on the bill
 Document
 Done
 Done without payment
-Done · move to next date
 Done · next on
 Done · {x1} added
 Done, no payment
@@ -925,6 +918,8 @@ is needed
 is ready
 is ready · free trial started
 is still shown as not paid.
+Is this the {x1} from {x2} that came by UPI at {x3}?
+Is this the {x1} that came by UPI at {x2}?
 It changes on the purchase bill too.
 It is a different bill
 It is kept on this phone. Open Billing and tap it to carry on.
@@ -1236,6 +1231,7 @@ No supplier yet
 No suppliers found
 No thanks
 No UPI app on this phone
+No, another one
 No. of EMIs
 No:
 None
@@ -1665,6 +1661,7 @@ Reminders need the database update (migration V042). Ask your software provider.
 Remove
 Remove bill
 Remove from bill
+Remove from this list
 Remove serial number
 Remove the bill from this purchase? The file is deleted.
 Remove the photo?

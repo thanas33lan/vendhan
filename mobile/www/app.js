@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.64.0';
+const APP_VERSION = '1.64.1';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -1899,7 +1899,7 @@ function paymentForm(c, bills, after, upiPay) {
   wireChips(card, k => { if (k === 'mode') qrShow(); });
   const photos = payPhotos($('[data-payph]', card));
   sheetForm(card, 'payment', async r => {
-    payWaitDel('c' + c.id); if (upiPay && upiPay.done) upiPay.done();
+    payWaitDel('c' + c.id); if (upiPay && upiPay.done) upiPay.done(); else if ($('[name=mode]', card).value === 'UPI') await payinSaved($('[name=amount]', card).value);
     toast(r.warn || 'Payment saved · balance ' + inr2(r.balance));
     if (after) return after(r);
     await routes.customer(String(c.id), 'ledger');

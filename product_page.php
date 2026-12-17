@@ -147,7 +147,7 @@ echo pub_header(['#day' => 'A shop day', '#ai' => 'AI', '#features' => 'Features
     <?php foreach ([
       ['One search for everything', 'Type a few letters in the app or press Ctrl + K on the website. A customer shows the due and the last bill, a supplier shows what you owe, a product shows its price and stock.'],
       ['A new dashboard on the computer', 'Sales, collections and dues next to each other, compared with the days before. Below them are today\'s reminders, the charts and the latest bills.'],
-      ['Finish a reminder where you see it', 'On the first screen of the app, call the customer or collect the payment. The small arrow opens the rest: change the due date, done without payment, edit or cancel.'],
+      ['Finish a reminder where you see it', 'Tap a reminder on the first screen of the app, then call the customer or collect the payment. The small arrow opens the rest: change the due date, done without payment, edit or cancel.'],
       ['Dates that tell you how long', 'Bills, payments and dues show the date and the days since then, like 16-Nov-2026, 31 days ago.'],
       ['Premium in black and gold', 'The Premium app is always dark, with gold edges on the logo and the header. Choose the gold colour to take it all the way.'],
       ['Menus that fit your shop', 'A floating menu for everyone, a side menu in Enterprise and the AI look in Premium. Enterprise and Premium can change the menu, hide pages and use their own photo as the background.'],

@@ -124,7 +124,7 @@ function homeReminders(b) {
   if (!b.collect && !b.pay && !can('reminders.view')) return '';
   const T = b.tasks || [], late = T.filter(t => t.days < 0).length, n = T.length;
   const rows = T.slice(0, HOME_REMS).map(t => `<div class="hrw"><button type="button" class="hr" data-task="${t.id}"><span class="mi sm ${t.days < 0 ? 'red' : 'orange'}">${ic(KIND_ICON[t.kind] || 'bell')}</span>
-      <span class="grow"><b>${esc(t.party || t.title || t.text)}</b><small class="${t.days < 0 ? 'due' : ''}">${t.amount && t.party ? inr2(t.amount) + ' · ' : ''}${t.date ? `${dmy(t.date)}${t.days ? ` · <span>${lateT(t)}</span>` : ' · <span>today</span>'}` : esc(t.when)}${t.repeat !== 'none' ? ' · every ' + t.repeat : ''}</small></span></button>${taskBar(t)}</div>`).join('');
+      <span class="grow"><b>${esc(t.party || t.title || t.text)}</b><small class="${t.days < 0 ? 'due' : ''}">${t.amount && t.party ? inr2(t.amount) + ' · ' : ''}${t.date ? `${dmy(t.date)}${t.days ? ` · <span>${lateT(t)}</span>` : ' · <span>today</span>'}` : esc(t.when)}${t.repeat !== 'none' ? ' · every ' + t.repeat : ''}</small></span>${ic('back', 'chev')}</button></div>`).join('');
   const sum = [b.collect && b.collect.count ? `<a class="hs" href="#/customers/due"><small>To collect · ${b.collect.count}</small><b class="adv">${short(b.collect.total)}</b></a>` : '',
     b.pay && b.pay.count ? `<a class="hs" href="#/reminders"><small>To pay · ${b.pay.count}</small><b class="due">${short(b.pay.total)}</b></a>` : ''].join('');
   return `<div class="card hrem"><h2>${ic('bell')}Reminders${n ? ` <span class="cnt ${late ? 'late' : ''}">${n}</span>` : ''}${can('reminders.send') ? `<a class="more" href="#/reminders/new">${ic('plus', 'sm')}New</a>` : ''}</h2>
@@ -176,12 +176,12 @@ async function homeScreen() {
     repOk() && { ic: 'chart', t: 'Reports', tone: 'blue', href: '#/reports' },
   ]);
   main.innerHTML = `<p class="muted small greet" style="margin:4px 0 0"><a href="#/me" class="greet" aria-label="My work">${S().user.photo && /^data:image\//.test(S().user.photo) ? `<img class="gav" src="${S().user.photo}" alt="">` : ''}Good ${hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening'}, ${esc(S().user.name)}</a> · ${dmy(d.today)}</p>
-    ${top ? `<div class="hometop tiles rise">${top}</div>` : ''}${askBar()}${learnCard()}<div id="payin"></div><div id="brief"><div class="skel" style="height:150px"></div></div>${frontBtns()}${quick ? `<div class="card qk">${quick}</div>` : ''}
+    ${top ? `<div class="hometop tiles rise">${top}</div>` : ''}${learnCard()}<div id="payin"></div><div id="brief"><div class="skel" style="height:150px"></div></div>${frontBtns()}${quick ? `<div class="card qk">${quick}</div>` : ''}
     ${t ? `<button class="period-line" id="pline">${ic('cal', 'sm')} ${esc(plabel)} <span class="small muted">· change</span>${R.from ? '' : ' · update the shop\'s website for period charts'}</button><div class="tiles rise">${t}</div>` : ''}`;
   countUps(main);
   if ($('#fbill')) $('#fbill').onclick = () => billChooser();
   if ($('#pline')) $('#pline').onclick = filterSheet;
-  learnWire(main); payinCard(); askWire();
+  learnWire(main); payinCard();
   briefP.then(b => {
     const box = $('#brief'); if (!box) return;
     if (!b) { box.innerHTML = ''; return; }
@@ -193,7 +193,6 @@ async function homeScreen() {
       try { const r = await full(x.dataset.task); if (r) taskSheet(r, () => routes.home()); }
       catch (e) { toast(e.message); } finally { x.classList.remove('busy'); }
     });
-    taskBarWire(box, full, () => routes.home());
   });
 }
 
@@ -262,7 +261,7 @@ async function taskCancel(r, done) {
   try { await post('task_cancel', { id: r.id }); await closeSheet(); toast('Reminder cancelled'); done(); } catch (e) { toast(e.message); }
 }
 /** get(id) → the full reminder; done() after a change. */
-function taskBarWire(root, get, done) {
+function taskBarWire(root, get, done, inSheet) {
   root.querySelectorAll('.tb-x').forEach(x => x.onclick = () => {
     const o = x.parentElement.nextElementSibling, on = o.hidden;
     root.querySelectorAll('.tb-x[aria-expanded=true]').forEach(y => { y.setAttribute('aria-expanded', 'false'); y.parentElement.nextElementSibling.hidden = true; });   // one at a time
@@ -276,6 +275,7 @@ function taskBarWire(root, get, done) {
       if (k === 'cancel') return await taskCancel(me, done);   // these two need only the number: the question comes at once
       if (k === 'only') { if (!b.dataset.ask || await ask('Close this reminder without entering a payment?')) await taskDoneOnly(me, done); return; }
       const r = await get(b.dataset.id); if (!r) return;
+      if (inSheet) await closeSheet();
       if (k === 'pay') settleSheet(r, done);
       else if (k === 'done') await taskDone(r, done);
       else if (k === 'move') moveSheet(r, done);
@@ -296,29 +296,16 @@ function dueWire(root, done) {
     } catch (e) { toast(e.message); } finally { b.disabled = false; }
   });
 }
-/** A tap on a reminder: what it is, then the round buttons. */
+/** A tap on a reminder: what it is, then Call · Collect payment · ^ with the other choices (app 1.64.1: here, not on Home). */
 function taskSheet(r, done) {
-  const side = taskSide(r), add = can('reminders.send'), asks = taskAsks(r), tel = telHref(r.phone);
+  const side = taskSide(r);
   const sees = side && r.party && (side === 'c' ? can('customers.view') : can('suppliers.view') || can('purchases.view')), page = (side === 'c' ? '#/customer/' : '#/supplier/') + String(r.party_key || '').slice(2);   // app 1.59: the name opens the customer / supplier
   const card = sheet(`<div class="rm-h"><span class="mi ${r.days < 0 ? 'red' : 'orange'}">${ic(KIND_ICON[r.kind] || 'bell')}</span><div class="grow"><h3>${sees ? `<a class="rm-p" id="tl" href="${page}">${esc(r.party)}${ic('back', 'chev')}</a>` : esc(r.party || r.title || r.text)}</h3>
       <p class="small ${r.days < 0 ? 'due' : 'muted'}">${dmy(r.date)}${r.time ? ' ' + esc(r.time) : ''} · <span>${lateT(r)}</span>${r.repeat !== 'none' ? ' · every ' + r.repeat : ''}</p></div>${r.amount ? `<b class="num">${inr2(r.amount)}</b>` : ''}</div>
     ${r.party && r.title ? `<p class="small" style="margin:0 0 4px">${esc(r.title)}</p>` : ''}${r.cheque_no ? `<p class="small muted" style="margin:0 0 4px">Cheque ${esc(r.cheque_no)}${r.bank_name ? ' · ' + esc(r.bank_name) : ''}</p>` : ''}${r.note ? `<p class="small muted" style="margin:0 0 4px">${esc(r.note)}</p>` : ''}
-    <button class="btn" id="td" style="margin-top:10px">${ic(r.loan ? 'bank' : asks ? 'rupee' : 'check')}${r.loan ? 'Pay on the loan · Cash & Bank' : asks ? (side === 'c' ? 'Collect payment' : 'Pay supplier') : r.repeat === 'none' ? 'Mark done' : 'Done · move to next date'}</button>
-    ${roundRow([
-      tel && { ic: 'phone', t: 'Call', tone: 'green', href: tel },
-      !asks && taskPays(r) && { ic: 'rupee', t: payWord(side), tone: 'green', id: 'tp' },
-      add && !r.loan && { ic: 'cal', t: 'Change date', tone: 'orange', id: 'tm' },
-      add && asks && { ic: 'check', t: 'Done, no payment', tone: 'green', id: 'tn' },
-      add && { ic: 'edit', t: 'Edit', tone: 'violet', id: 'te' },
-      add && { ic: 'x', t: 'Cancel it', tone: 'red', id: 'tc' },
-    ])}`);
-  $('#td', card).onclick = async e => { if (!r.loan && !asks) return busy(e.currentTarget, true), taskDoneOnly(r, done); await closeSheet(); taskDone(r, done); };
-  if ($('#tp', card)) $('#tp', card).onclick = async () => { await closeSheet(); settleSheet(r, done); };
-  if ($('#tm', card)) $('#tm', card).onclick = async () => { await closeSheet(); moveSheet(r, done); };
-  if ($('#tn', card)) $('#tn', card).onclick = async () => { if (await ask('Close this reminder without entering a payment?')) taskDoneOnly(r, done); };
+    ${taskBar(r)}`);
+  taskBarWire(card, () => r, done, true);
   if ($('#tl', card)) $('#tl', card).onclick = async e => { e.preventDefault(); await closeSheet(); go(page); };
-  if ($('#te', card)) $('#te', card).onclick = async () => { await closeSheet(); taskForm(r); };
-  if ($('#tc', card)) $('#tc', card).onclick = () => taskCancel(r, done);
 }
 const DATE_CHIPS = () => [[dayPlus(1), 'Tomorrow'], [dayPlus(3), '3 days'], [dayPlus(7), '1 week'], [dayPlus(15), '15 days'], [dayPlus(30), '1 month']];
 /** Change due date: one tap on a quick choice, or the calendar. */
@@ -356,6 +343,7 @@ function billCollect(b, upi, done) {
   sheetForm(card, 'bill_collect', async r => {
     store.set('payMode', f.elements.mode.value);
     toast(r.warn || 'Payment saved');
+    if (f.elements.mode.value === 'UPI') await payinSaved(f.amount.value);
     await done();
     if (b.customer_id) try { custSlipSheet((await api('customer_slip', { id: r.id })).slip); } catch (e) { /* a walk-in bill: no receipt of its own */ }
   }, () => ({ id: b.id, ...(photos.length ? { photos } : {}) }));
@@ -406,6 +394,7 @@ function settleSheet(r, done) {
       store.set('payMode', f.elements.mode.value);
       await closeSheet();
       toast(x.warn || (cus ? 'Received · ledger updated' : 'Paid · ledger updated') + (x.next ? ' · next on ' + dmy(x.next) : ''));
+      if (cus && f.elements.mode.value === 'UPI') await payinSaved(f.amount.value);
       await done();
       if (x.slip) (cus ? custSlipSheet : slipSheet)(x.slip);
     } catch (err) { $('.err', f)?.remove(); f.insertAdjacentHTML('afterbegin', `<div class="err">${esc(err.message)}</div>`); busy(btn, false); }

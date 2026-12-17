@@ -3177,3 +3177,7 @@ of {n} products	{n} பொருட்களில்
 {n} suppliers · purchases over {x} days	{n} சப்ளையர்கள் · {x} நாட்களுக்கு மேலான கொள்முதல்
 {n} overdue	{n} தாமதம்
 Charts	வரைபடங்கள்
+Is this the {x1} from {x2} that came by UPI at {x3}?	{x3} மணிக்கு UPI-ல் {x2} அனுப்பிய {x1} இதுதானா?
+Is this the {x1} that came by UPI at {x2}?	{x2} மணிக்கு UPI-ல் வந்த {x1} இதுதானா?
+No, another one	இல்லை, வேறு
+Remove from this list	பட்டியலிலிருந்து நீக்கு

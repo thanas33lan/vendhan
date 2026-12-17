@@ -203,20 +203,13 @@ function menuPage(main) {
   draw();
 }
 
-// ------------------------------------------------------------------ Home: sales line, search bar
+// ------------------------------------------------------------------ Home: sales line
 /** A small line of the last months' sales under the figure. */
 function sparkSvg(chart) {
   const v = (chart || []).map(x => +x.v || 0); if (v.length < 3 || Math.max(...v) <= 0) return '';
   const max = Math.max(...v), P = v.map((n, i) => [i * 100 / (v.length - 1), 34 - n / max * 26]);
   let d = `M${P[0]}`; for (let i = 1; i < P.length; i++) { const [a, b] = P[i - 1], [x, y] = P[i], m = (a + x) / 2; d += ` C${m} ${b} ${m} ${y} ${x} ${y}`; }
   return `<svg class="sp" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path class="f" d="${d} L100 40 L0 40Z"/><path class="ln" d="${d}" vector-effect="non-scaling-stroke"/></svg>`;
-}
-const ASK_HINTS = ['a customer: due and last bill', 'a supplier: what we owe', 'a product: stock and price', 'a bill number', 'any page'];
-const askBar = () => menuStyle() === 'ai' ? `<button type="button" class="askb" id="askb"><span class="orb">${ic('search')}</span><span class="grow"><b>Search</b><small>${ASK_HINTS[0]}</small></span></button>` : '';
-function askWire() {
-  const b = $('#askb'); if (!b) return;
-  b.onclick = () => findOpen();
-  let i = 0; const t = setInterval(() => { if (!b.isConnected) return clearInterval(t); $('small', b).textContent = ASK_HINTS[++i % ASK_HINTS.length]; }, 3200);
 }
 
 // ------------------------------------------------------------------ app 1.64: one search for everything (the website's Ctrl+K)
