@@ -88,12 +88,12 @@ function homeTile(kind, html, sub, old, cls = '') {
 }
 const canBillAny = () => can('bills.create') || ((S().docs || []).length > 0);
 const canCollect = () => can('payments.receive') && can('customers.view');
-function frontBtns() {   // app 1.59: two separate glossy buttons, under the reminders
+function frontBtns() {   // app 1.59: two separate buttons, under the reminders (look: app 1.61)
   const c = canCollect(), b = canBillAny();
   if (!c && !b) return '';
   return `<div class="front ${c && b ? '' : 'one'}">
-    ${c ? `<a class="gb collect" href="#/collect">Collect</a>` : ''}
-    ${b ? `<button type="button" class="gb bill" id="fbill">Bill</button>` : ''}</div>`;
+    ${c ? `<a class="gb collect" href="#/collect"><span class="gb-i">${ic('rupee')}</span><span>Collect</span></a>` : ''}
+    ${b ? `<button type="button" class="gb bill" id="fbill"><span class="gb-i">${ic('bill')}</span><span>Bill</span></button>` : ''}</div>`;
 }
 const DOC_LOOK = { quote: ['file', 'violet', 'Quotation', 'Price offer'], proforma: ['draft', 'teal', 'Proforma invoice', 'Before the bill'], challan: ['truck', 'orange', 'Delivery challan', 'Goods go now, bill later'] };
 /** What this login may make: bills by "Make bills", the others by "Make quotations". cust = already chosen on their page. */

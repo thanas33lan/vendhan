@@ -33,11 +33,11 @@ p { margin: 0; }
 .navy .fine { color: #b9cadb; }
 
 /* ---- buttons ---- */
-.btn { display: inline-flex; min-height: 50px; align-items: center; justify-content: center; gap: 14px; padding: 0 22px; border: 1px solid transparent; border-radius: 4px; background: var(--ink); color: #fff;
-  font: 700 15px/1.2 var(--body); text-decoration: none; cursor: pointer; transition: transform .18s, background .18s, border-color .18s; }
-.btn:hover { transform: translateY(-2px); background: #0a3260; }
-.btn.grad { background: linear-gradient(120deg, #008f9c, #0061c3 70%); }
-.btn.grad:hover { filter: brightness(1.08); }
+.btn { display: inline-flex; min-height: 50px; align-items: center; justify-content: center; gap: 10px; padding: 0 22px; border: 1px solid transparent; border-radius: 12px; background: var(--ink); color: #fff;
+  font: 600 15px/1.2 var(--body); text-decoration: none; cursor: pointer; transition: transform .18s, background .18s, border-color .18s; }
+.btn:hover { background: #0a3260; }
+.btn.grad { background: #0b5fce; }
+.btn.grad:hover { background: #094fab; }
 .btn.line { background: #fff; color: var(--ink); border-color: var(--line); }
 .btn.line:hover { border-color: var(--blue); color: var(--blue); }
 .navy .btn.ghost { background: transparent; border-color: rgb(255 255 255 / 35%); }

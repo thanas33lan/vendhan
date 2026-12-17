@@ -190,9 +190,9 @@ $goLinks = array_filter([   // [link, name, icon, colour]; $links = the menu pag
 <?php endif; ?>
 <?php $billKinds = ua_bill_kinds(); $canCollect = can('payments.receive') && can('customers.view'); if ($billKinds || $canCollect): /* two separate buttons, under the reminders (like the app) */ ?>
 <div class="ua-front my-4">
-  <?php if ($canCollect): ?><a class="ua-gb collect" href="<?= url('admin/customers/collect.php') ?>">Collect</a><?php endif; ?>
-  <?php if (count($billKinds) === 1): $bk1 = reset($billKinds); ?><a class="ua-gb bill" href="<?= e($bk1[3]) ?>">Bill</a>
-  <?php elseif ($billKinds): ?><button type="button" class="ua-gb bill" data-ua-open="#billSheet">Bill</button><?= ua_sheet('billSheet', 'What do you want to make?', [['', ua_bill_buttons()]]) ?><?php endif; ?>
+  <?php if ($canCollect): ?><a class="ua-gb collect" href="<?= url('admin/customers/collect.php') ?>"><span class="ua-gb-i"><i class="bi bi-cash-coin"></i></span><span>Collect</span></a><?php endif; ?>
+  <?php if (count($billKinds) === 1): $bk1 = reset($billKinds); ?><a class="ua-gb bill" href="<?= e($bk1[3]) ?>"><span class="ua-gb-i"><i class="bi bi-receipt"></i></span><span>Bill</span></a>
+  <?php elseif ($billKinds): ?><button type="button" class="ua-gb bill" data-ua-open="#billSheet"><span class="ua-gb-i"><i class="bi bi-receipt"></i></span><span>Bill</span></button><?= ua_sheet('billSheet', 'What do you want to make?', [['', ua_bill_buttons()]]) ?><?php endif; ?>
 </div>
 <?php endif; ?>
 <?php if ($goLinks): ?><nav class="dash-go mb-3" aria-label="Shortcuts">
