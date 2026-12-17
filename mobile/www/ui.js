@@ -88,12 +88,12 @@ function homeTile(kind, html, sub, old, cls = '') {
 }
 const canBillAny = () => can('bills.create') || ((S().docs || []).length > 0);
 const canCollect = () => can('payments.receive') && can('customers.view');
-function frontBtns() {   // money in and billing come first
+function frontBtns() {   // app 1.59: two separate glossy buttons, under the reminders
   const c = canCollect(), b = canBillAny();
   if (!c && !b) return '';
   return `<div class="front ${c && b ? '' : 'one'}">
-    ${c ? `<a class="fb collect" href="#/collect"><span class="fb-i">${ic('rupee')}</span><b>Collect</b><small>Receive money</small></a>` : ''}
-    ${b ? `<button class="fb bill" id="fbill"><span class="fb-i">${ic('bill')}</span><b>Bill</b><small>${can('bills.create') ? 'Cash, GST, quotation' : 'Quotation, proforma'}</small></button>` : ''}</div>`;
+    ${c ? `<a class="gb collect" href="#/collect">Collect</a>` : ''}
+    ${b ? `<button type="button" class="gb bill" id="fbill">Bill</button>` : ''}</div>`;
 }
 const DOC_LOOK = { quote: ['file', 'violet', 'Quotation', 'Price offer'], proforma: ['draft', 'teal', 'Proforma invoice', 'Before the bill'], challan: ['truck', 'orange', 'Delivery challan', 'Goods go now, bill later'] };
 /** What this login may make: bills by "Make bills", the others by "Make quotations". cust = already chosen on their page. */
@@ -143,7 +143,7 @@ async function homeScreen() {
   setTimeout(maybeAskReview, 2500);
   const [from, to] = dashRange();
   const briefP = api('brief').catch(() => null);   // older shop website: no brief, no card
-  main.innerHTML = `${frontBtns()}<div class="skel" style="height:96px"></div><div class="tiles"><div class="skel hero"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>`;
+  main.innerHTML = `<div class="skel" style="height:150px"></div>${frontBtns()}<div class="tiles"><div class="skel hero"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>`;
   if ($('#fbill')) $('#fbill').onclick = () => billChooser();
   let d;
   try { d = await api('dashboard', { from, to }); } catch (e) { return showError(main, e, routes.home); }
@@ -174,13 +174,15 @@ async function homeScreen() {
     repOk() && { ic: 'chart', t: 'Reports', tone: 'blue', href: '#/reports' },
   ]);
   main.innerHTML = `<p class="muted small greet" style="margin:4px 0 0"><a href="#/me" class="greet" aria-label="My work">${S().user.photo && /^data:image\//.test(S().user.photo) ? `<img class="gav" src="${S().user.photo}" alt="">` : ''}Good ${hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening'}, ${esc(S().user.name)}</a> · ${dmy(d.today)}</p>
-    ${frontBtns()}<div id="brief"></div>${quick ? `<div class="card qk">${quick}</div>` : ''}
+    ${learnCard()}<div id="brief"><div class="skel" style="height:150px"></div></div>${frontBtns()}${quick ? `<div class="card qk">${quick}</div>` : ''}
     ${t ? `<button class="period-line" id="pline">${ic('cal', 'sm')} ${esc(plabel)} <span class="small muted">· change</span>${R.from ? '' : ' · update the shop\'s website for period charts'}</button><div class="tiles rise">${t}</div>` : ''}`;
   countUps(main);
   if ($('#fbill')) $('#fbill').onclick = () => billChooser();
   if ($('#pline')) $('#pline').onclick = filterSheet;
+  learnWire(main);
   briefP.then(b => {
-    const box = $('#brief'); if (!box || !b) return;
+    const box = $('#brief'); if (!box) return;
+    if (!b) { box.innerHTML = ''; return; }
     box.innerHTML = homeReminders(b);
     box.querySelectorAll('[data-task]').forEach(x => x.onclick = async () => {
       x.classList.add('busy');
@@ -255,7 +257,8 @@ function dueWire(root, done) {
 /** A tap on a reminder: what it is, then the round buttons. */
 function taskSheet(r, done) {
   const side = taskSide(r), add = can('reminders.send'), asks = taskAsks(r), tel = telHref(r.phone);
-  const card = sheet(`<div class="rm-h"><span class="mi ${r.days < 0 ? 'red' : 'orange'}">${ic(KIND_ICON[r.kind] || 'bell')}</span><div class="grow"><h3>${esc(r.party || r.title || r.text)}</h3>
+  const sees = side && r.party && (side === 'c' ? can('customers.view') : can('suppliers.view') || can('purchases.view')), page = (side === 'c' ? '#/customer/' : '#/supplier/') + String(r.party_key || '').slice(2);   // app 1.59: the name opens the customer / supplier
+  const card = sheet(`<div class="rm-h"><span class="mi ${r.days < 0 ? 'red' : 'orange'}">${ic(KIND_ICON[r.kind] || 'bell')}</span><div class="grow"><h3>${sees ? `<a class="rm-p" id="tl" href="${page}">${esc(r.party)}${ic('back', 'chev')}</a>` : esc(r.party || r.title || r.text)}</h3>
       <p class="small ${r.days < 0 ? 'due' : 'muted'}">${dmy(r.date)}${r.time ? ' ' + esc(r.time) : ''} · ${esc(r.when)}${r.repeat !== 'none' ? ' · every ' + r.repeat : ''}</p></div>${r.amount ? `<b class="num">${inr2(r.amount)}</b>` : ''}</div>
     ${r.party && r.title ? `<p class="small" style="margin:0 0 4px">${esc(r.title)}</p>` : ''}${r.cheque_no ? `<p class="small muted" style="margin:0 0 4px">Cheque ${esc(r.cheque_no)}${r.bank_name ? ' · ' + esc(r.bank_name) : ''}</p>` : ''}${r.note ? `<p class="small muted" style="margin:0 0 4px">${esc(r.note)}</p>` : ''}
     <button class="btn" id="td" style="margin-top:10px">${ic(r.loan ? 'bank' : asks ? 'rupee' : 'check')}${r.loan ? 'Pay on the loan · Cash & Bank' : asks ? (side === 'c' ? 'Collect payment' : 'Pay supplier') : r.repeat === 'none' ? 'Mark done' : 'Done · move to next date'}</button>
@@ -264,7 +267,6 @@ function taskSheet(r, done) {
       !asks && taskPays(r) && { ic: 'rupee', t: payWord(side), tone: 'green', id: 'tp' },
       add && !r.loan && { ic: 'cal', t: 'Change date', tone: 'orange', id: 'tm' },
       add && asks && { ic: 'check', t: 'Done, no payment', tone: 'green', id: 'tn' },
-      side && (side === 'c' ? can('customers.view') : can('suppliers.view') || can('purchases.view')) && { ic: 'wallet', t: side === 'c' ? 'Customer' : 'Supplier', tone: 'blue', id: 'tl' },
       add && { ic: 'edit', t: 'Edit', tone: 'violet', id: 'te' },
       add && { ic: 'x', t: 'Cancel it', tone: 'red', id: 'tc' },
     ])}`);
@@ -272,7 +274,7 @@ function taskSheet(r, done) {
   if ($('#tp', card)) $('#tp', card).onclick = async () => { await closeSheet(); settleSheet(r, done); };
   if ($('#tm', card)) $('#tm', card).onclick = async () => { await closeSheet(); moveSheet(r, done); };
   if ($('#tn', card)) $('#tn', card).onclick = () => { if (confirm('Close this reminder without entering a payment?')) taskDoneOnly(r, done); };
-  if ($('#tl', card)) $('#tl', card).onclick = async () => { await closeSheet(); go((side === 'c' ? '#/customer/' : '#/supplier/') + r.party_key.slice(2) + '/ledger'); };
+  if ($('#tl', card)) $('#tl', card).onclick = async e => { e.preventDefault(); await closeSheet(); go(page); };
   if ($('#te', card)) $('#te', card).onclick = async () => { await closeSheet(); taskForm(r); };
   if ($('#tc', card)) $('#tc', card).onclick = async () => { if (!confirm('Cancel this reminder?')) return; try { await post('task_cancel', { id: r.id }); await closeSheet(); toast('Reminder cancelled'); done(); } catch (e) { toast(e.message); } };
 }

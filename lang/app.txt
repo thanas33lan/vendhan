@@ -38,6 +38,7 @@
 58 mm
 7 days
 80 mm
+A bill takes the goods out of stock. A purchase brings them in.
 A new code is on its way
 A photo of a hand-written bill or sum: every line and the total are checked — ✓ correct or ✗ wrong.
 A photo, kept as it is
@@ -66,11 +67,13 @@ Activate on the website
 Add
 Add +
 Add a fingerprint in the phone's Settings to unlock with it.
+Add a product and see what is left
 Add another payment
 Add another product
 Add at least one product with its quantity.
 Add at least one product.
 Add customer
+Add each line of the bill with its quantity and price.
 Add expense
 Add later
 Add loan / instalments
@@ -99,6 +102,7 @@ advance with us:
 Advance with us: {amount}
 After saving this purchase you will owe {x1} (less any later payments).
 after the update
+After you add a product, the payment box appears. Choose Cash, UPI or Credit, then press this button.
 Against
 Against bill
 against bill
@@ -271,8 +275,10 @@ By category
 by day
 by month
 Calculator
+Calculator, notifications and these lessons are here.
 Calendar
 Call
+Call the customer, or press Collect when the money comes. The reminder closes by itself.
 Camera
 can {x1} back
 Cancel
@@ -288,13 +294,13 @@ cash + payments
 Cash back
 CASH BILL
 Cash bill
+Cash bill has no GST. GST invoice is the tax invoice.
 Cash bills
 Cash counted ₹
 Cash in hand
 Cash is less
 Cash is more
 Cash moves
-Cash, GST, quotation
 Category
 Category A – Z
 Category, paid to or note
@@ -313,6 +319,7 @@ Change printer
 Change reminder
 Change stock
 Change the amount
+Change the quantity or type a discount in percent. Tap an item to change its rate.
 Changes {x1}'s opening balance so the balance before this bill is {x2}.
 Chart image
 Charts on Home
@@ -324,6 +331,7 @@ Check In →
 Check out
 Check out first?
 Check out of
+Check the items
 Check the page
 Check the scanned bill
 Check your email
@@ -352,6 +360,7 @@ Choose a photo (JPG, PNG or WebP).
 Choose a PNG or JPG picture.
 Choose a role.
 Choose both dates
+Choose Cash, UPI, Card, Bank or Cheque.
 Choose dates
 Choose how many of which product go back.
 Choose language…
@@ -361,14 +370,18 @@ Choose supplier
 Choose the
 Choose the customer
 Choose the customer for a credit bill.
+Choose the customer on the bill and type the amount paid now. The rest is added to the balance.
 Choose the dates
+Choose the day. If you also give a time, the phone rings then.
 Choose the GST rate.
+Choose the kind
 Choose the printer in Settings → Receipt printer
 Choose the supplier
 Choose the supplier to compare the old balance with your books.
 Choose the supplier.
 Choose when the rest is due, or No reminder
 Choose who gets it
+Choose who sent the goods, or add a new supplier.
 Choose your Bluetooth printer
 Choose…
 Classic (Tally style)
@@ -408,10 +421,12 @@ Confirm this order
 Contacts permission was refused — allow it in the phone settings: Apps → Billora → Permissions.
 Content-Type
 Copied
+Copy
 Copy as new
 Copy as new product
 Corners
 Correct and send again
+Correct the number
 Correct!
 Correct! That opens {x1}.
 Could not draw the bill
@@ -453,6 +468,7 @@ Date and note
 Date of birth
 Date of the payment
 DATE · ENTRY
+Dates
 Dates…
 Day bill receipt
 Day by day
@@ -562,6 +578,7 @@ Enjoying Billora?
 Enter
 Enter a licence key
 Enter a price.
+Enter a purchase
 Enter a purchase price.
 Enter a quantity.
 Enter a selling price.
@@ -575,6 +592,7 @@ Enter the amount.
 Enter the cash counted
 Enter the code we emailed you
 Enter the customer's name.
+Enter the MRP.
 Enter the OTP
 Enter the product name.
 Enter the quantity and rate
@@ -607,6 +625,7 @@ Expense saved
 Expenses
 Expenses by category
 Feb
+Figures
 File
 Fill from a photo
 Fill from a receipt
@@ -614,8 +633,12 @@ Filled in · check it, then Save
 Filled in — please check the details, then save.
 Filling forms from a photo comes with the Enterprise edition.
 Filter by
+Find a customer
 Find a privilege…
+Find a product
 Find a serial number
+Find the customer
+Find your way
 Finding location…
 Finding your shop…
 Finding you…
@@ -624,6 +647,7 @@ Fingerprint and PIN
 Fingerprint off — PIN only
 Fingerprint on
 Fingerprint unlock is switched off by your admin — PIN only.
+Finish
 Finished
 Finishes on
 First 100 shown · search to find more
@@ -645,6 +669,7 @@ Free trial
 From
 From (bank, finance or person)
 From a photo
+From choosing the product to sending the bill
 From gallery
 From the photo · pick {x1} more
 from the shop's languages?
@@ -702,14 +727,20 @@ Hold to record
 Home
 How Billora keeps your data
 How is the app for your shop? Your words may be shown on our website (with your name and shop).
+How it was paid
+How to use
 HSN
 HSN code (optional)
 I am finding it hard to understand. Shall I teach you with a short practice? Say yes or no.
 I could not hear you. Tap the ball, then say:
 I did not hear anything. Say:
+I forgot the app PIN
 I have activated · try again
 I have read and agree to the
+I left a bill half way
+I made a mistake in a bill
 I understood:
+I want the app in my language
 ID
 If this login has an email address, a 6-digit OTP is on its way to it. It works for {x1} minutes.
 IGST
@@ -726,6 +757,7 @@ In stock — tap to add
 in stock, {x1} low, {x2} out
 In stock: highest first
 In stock: lowest first
+In the morning
 In the saved bill but not read on this one:
 Install
 Install {v}
@@ -738,10 +770,13 @@ Invoice No.
 is needed
 is ready · free trial started
 is still shown as not paid.
+It changes on the purchase bill too.
 It is a different bill
+It is kept on this phone. Open Billing and tap it to carry on.
 It is no longer there.
 It is saved with the product, so scanning the label finds it in bills and stock.
 It is used for your visits, the day's route and km, and your rank. It stops at End Day.
+It takes you to every part of the shop. More has the settings.
 italic 400
 Item
 ITEM
@@ -777,6 +812,7 @@ Last used
 Later
 Latitude
 Lay the bill flat, in good light, the whole page in the picture.
+Learn on the real screens
 Least stock
 Leave out
 Leave today
@@ -784,6 +820,10 @@ Ledger
 left · release to stop
 Less
 Lesson
+Lesson finished
+Lesson stopped. Start it again from How to use
+Lessons for beginners
+Lessons for beginners, on the real screens
 Licence
 Licence key
 Light
@@ -829,6 +869,7 @@ Main languages: Settings → Languages
 Main photo
 Main photo changed
 Make a barcode from its number
+Make a bill
 Make a GST bill from {x1}?
 Make bill
 Make it
@@ -853,6 +894,7 @@ matches ✓
 May
 May unlock with fingerprint
 MB
+MB)
 MB). Take a photo instead.
 Me
 Menu
@@ -892,6 +934,7 @@ Navigate to the first
 Nearest next from where you are · ≈ {x1} in all (straight lines)
 Needs correction
 Needs the database update (V059).
+Never forget a cheque or a payment
 New
 New bill
 New business? Register free
@@ -911,11 +954,13 @@ New reminder
 New roles are made on the website: Settings → Roles.
 New sales
 New supplier
+New to Billora?
 New version
 New version downloaded — tap Install in Settings
 Newest added
 Newest first
 Next
+Next lesson
 next number
 next on
 NFKD
@@ -1008,6 +1053,7 @@ Not found.
 Not in stock yet? Add it here
 Not in the list — add it{x1} and use it here
 Not needed
+Not now
 not planned
 Not quite. I was expecting
 Not readable
@@ -1063,10 +1109,12 @@ old line
 Oldest first
 On account (no single bill)
 on bills · {x1} old dues
+On Home
 on order
 On the bill:
 On the day
 on the next screen. Your shops and data stay as they are.
+On the PIN screen tap Forgot PIN, then sign in with your password and choose a new PIN.
 Once
 One more screen.
 One per line:
@@ -1077,6 +1125,8 @@ Only the admin can change the licence.
 Only the admin can change these.
 Only their own
 Open
+Open a customer
+Open a reminder
 Open a screen
 Open bill
 open bills
@@ -1086,11 +1136,13 @@ open expenses
 Open in Maps
 Open it
 Open low stock
+Open More, then Languages.
 open purchases
 open reminders
 Open reminders
 open stock
 Open the bill
+Open the bill and choose Edit. If you do not see Edit, ask the admin of your shop.
 Open the day
 Open the PDF to print
 Open visit
@@ -1110,6 +1162,7 @@ Optimized route
 Optional
 Optional. Billing then asks which number is sold.
 or enter your PIN
+Or let the AI type
 or no. of instalments
 or type the latitude and longitude.
 or vehicle
@@ -1151,7 +1204,6 @@ Paid to (optional)
 Paid to supplier now
 paid to them
 Paid to:
-Paid · enter the payment
 Paid · ledger updated
 Pair the Bluetooth printer in the phone's Bluetooth settings first, then choose it here.
 Pair the printer in the phone's Bluetooth settings first
@@ -1174,6 +1226,7 @@ Pay supplier
 Payee name (optional)
 Payment
 Payment acknowledgement
+Payment and save
 Payment changed
 Payment modes
 Payment not found.
@@ -1190,6 +1243,7 @@ Payments
 Payments after the bill
 pb:
 PDF
+PDFs need a website update
 Pending amount
 Pending before {date}
 Pending dues
@@ -1212,13 +1266,12 @@ Photo of written ack
 Photo of {x1} — AI fills the form, you check and save
 Photo removed
 Photo saved
-Photo saved with the bill
 Photo saved with the payment
 Photo, details, ID card
 Photos
+Photos and PDFs
 Photos need the database update (V056). Ask your software provider.
 Photos of the list
-Photos with the bill
 Photos · up to {x1}, the first is the main photo
 photos:
 Pick
@@ -1265,6 +1318,7 @@ Product photos need a website update.
 Product, {x1}, brand or barcode
 Product, {x1}, brand or serial no.
 Products
+Products and stock
 Products from them
 Profile
 Proforma invoice
@@ -1291,7 +1345,6 @@ Quantity becomes
 Quantity must be more than 0 · use − to remove
 Quotation
 Quotation prefix
-Quotation, proforma
 Quotations
 Quotes
 Rack
@@ -1318,12 +1371,10 @@ Receipt photo
 Receipt photo (optional)
 Receipt picture
 Receipt printer
-Receive money
 Receive payment
 Received
 Received by
 Received from
-Received · enter the payment
 Received · ledger updated
 Recent bills
 Recent first
@@ -1346,7 +1397,7 @@ Remove
 Remove bill
 Remove serial number
 Remove the bill from this purchase? The file is deleted.
-Remove this photo from the bill?
+Remove this file from the bill?
 Remove this photo?
 Remove −
 Removed
@@ -1389,10 +1440,13 @@ Sales trend
 Sales vs collected
 Sales · last 6 months
 sales − cost of goods
+Sales, dues and expenses
+Sales, money collected, dues and stock at a glance.
 Sales, products, customers, suppliers — tap for details
 Same number as your
 Save
 Save / share photo
+Save a customer and see the balance
 Save alert level
 Save as the product's price (next bills too)
 Save bill
@@ -1420,6 +1474,7 @@ Saved bill
 saved item
 Saved on {x1} for {x2}. Nothing is entered twice — check it against the paper bill below.
 Saved quotations and challans
+Saved with the bill
 Saved · a reminder comes before every instalment
 Saved.
 Saving the bill…
@@ -1440,6 +1495,7 @@ Scan, take a photo, or type
 Scanner:
 Screenshot
 Search
+Search by name or scan the barcode. Add as many products as you need.
 Search in the list…
 Search in this report
 Search languages
@@ -1450,6 +1506,7 @@ Search suppliers…
 Search {x1} contacts · name or number
 Security given, agreed by …
 See all
+See how the shop is doing
 Seen by the admin — it can no longer be changed
 Select all
 Select none
@@ -1465,6 +1522,7 @@ Send in which language?
 Send OTP
 Send PDF
 Send PDF with rates
+Send the bill
 Send them from the website
 Sending messages is not in this edition.
 Sending the code…
@@ -1474,6 +1532,7 @@ Sent to
 Sep
 Separate App switches come with the next database update of the website.
 serial number
+Serial number
 Serial number box on every product line
 Serial numbers
 Serial numbers in stock
@@ -1516,6 +1575,7 @@ Shop spending
 Shop spending, add with a receipt photo
 Shop website
 Shops on this phone
+Short lessons show you each button. Nothing is saved while you learn.
 Should be
 Show
 Show all
@@ -1552,6 +1612,7 @@ STAFF IDENTITY CARD
 Start
 Start again
 Start Day
+Start here
 Start practice
 Start using voice
 Start your day first (Today → Start Day)
@@ -1576,6 +1637,7 @@ Stock now is {x1}.
 Stock now matches.
 Stock · {x1} products
 Stop practice
+Stop the lesson
 stop{x1} not visited will be marked missed.
 stop{x1} · {x2} visited
 Sub Total ({x1} item{x2})
@@ -1612,25 +1674,42 @@ Tab
 Tagline
 Tagline (under the name on the bill)
 Take a loan
+Take a photo of the supplier’s bill. Check the lines before you save.
 Take off the dues
 Take photo
 Take the selfie
 Taken from the advance {x1}{x2}.
 Taken on
 Tap
+Tap + and enter the name and phone number. The rest can wait.
+Tap + and enter the name, the price and how many you have.
+Tap + to add a cheque, a payment or a to-do.
+Tap a bar or a name to see the details.
 Tap a bar to see its amount
 Tap a bar to see its details
 Tap a bill to see its details, PDF and sharing
 Tap an item to change its rate or discount
+Tap any figure to see the bills behind it.
+Tap Bill on Home.
+Tap Collect on Home.
 tap for the receipt
+Tap it to change the date or cancel it. Tap the name there to see the customer.
+Tap Low or Out to see what to order.
+Tap New purchase when the goods arrive with a bill.
 tap one, or type your own
 Tap the ball and speak.
+Tap the customer
+Tap the name to see the bills, the payments and the balance. You can call or send a message from there.
 Tap the stars first
+Tap this when a customer gives you money for old bills.
+Tap this when you sell something.
 Tap to add serial no.
+Tap to choose the customer. For someone who pays and goes, leave it as Walk-in customer.
 TAX INVOICE
 Tax invoice
 Taxable value
 Tea / snacks
+Tea, transport, rent. Add them the same day so that nothing is forgotten.
 Tea, transport, salary…
 tel:
 Test print
@@ -1651,20 +1730,30 @@ The AI reads the list
 The AI reads the supplier, bill number, date and every line, and fills in a New purchase. You check it before saving — nothing is saved until then.
 The amount could not be read
 The amount is booked in, and a reminder comes before every EMI.
+The amount on the right is what the customer owes you.
+The app points at each button and tells you what it does. You cannot break anything: nothing is saved during a lesson.
 the app sends where you are every few minutes to the office, and shows a notification "On duty" while it does.
+The app tells you every morning what is due. Change the time in More, Notifications.
+The balance goes down and a receipt is ready to share.
+The bar at the bottom
 The bill could not be read
 The bill date is in the future.
 The bill did not arrive — try again.
 the Bluetooth printer
 The camera could not start
+The count looks after itself
+The customer pays only a part
 The customer scans it with GPay, PhonePe, Paytm or any UPI app.
 The date is in the future.
 The day has not been started.
 The discount cannot be more than 100 %
 The discount is more than the line (qty × rate)
 The edition comes from the key. Your data stays as it is.
+The figures below are for these dates. Tap here to see today, last month or any days you choose.
 The file is too big (up to 8 MB)
+The full balance is filled in. If less is paid, type what you received.
 The goods already left the stock with the challan.
+The goods go into stock, and what you did not pay is added to the supplier’s balance.
 The goods leave the stock when you save. Make the bill from it later.
 The last one
 The letters did not match. Type the new picture.
@@ -1685,6 +1774,7 @@ The picture must be under
 The picture must be under 2 MB.
 the product or its label
 The receipt photo could not be read. Take it again.
+The saved bill opens. From there you can print it or share it on WhatsApp.
 The screens of Billora on this phone.
 The server did not answer properly (
 The shop
@@ -1692,6 +1782,7 @@ The shop did not answer properly (
 The shop's server is busy — try again in a minute.
 The stock does not change. You can make a GST bill from it later.
 The stock goes down now.
+The stock quantity does not change.
 The stock quantity does not change. Use "Change stock" if these units are not counted yet.
 The update failed — try again
 The username needs at least 3 letters.
@@ -1718,7 +1809,6 @@ This file could not be read
 This is how fast I will talk.
 This is not a valid licence key — check it for a typo. A key starts with VPRO-, VENT- or VPRM- (copy and paste it if you can).
 This month
-This number came with a purchase or was sold, so it stays.
 This one cannot be changed for this role.
 This OTP is wrong, used or too old. Check it, or ask for a new one.
 This phone cannot tell the location — type the latitude and longitude.
@@ -1798,11 +1888,14 @@ Turn on Bluetooth on the phone
 turn on “Allow from this source” for Billora, then come back — the install starts by itself.
 Type
 Type any one — the other two are worked out. Bill without GST (estimate)? Choose GST 0%.
+Type its name, code or brand. With the scan button you can read the barcode.
 Type more of the name to find others
 Type the category name.
 Type the letters in the picture
 Type the letters in the picture.
 Type the name below
+Type the name or phone number.
+Type the name or phone number. The highest due is first.
 Type your email or username first.
 Type your shop website first
 uiLang:
@@ -1899,30 +1992,38 @@ What do you want to make?
 What each role may do, on the website and in the app
 What each role may open and do — opens on the website
 What is it?
+What is running low
 What is this photo?
+What is where on Home
 What was it? (required)
 What's new
 WhatsApp
 WhatsApp messages
+When a customer pays an old balance
+When goods come from a supplier
 When it finishes, tap the downloaded file and then
 When will the other {x1} come?
 When will you pay the other {x1}?
+When you are stuck
 Where did it come from?
 Where did it go?
 Which is the serial number? Tap it
 Which product is this?
 Which serial number?
 Who buys it
+Who has to pay you today, and whom you have to pay.
 Whole photo
 Why did the visit take long?
 Why was nothing collected?
 with GST
 With interest
+with the bill
 with this name
 Withdrawn from bank
 Without a QR picture, bills print a QR made from this UPI ID with the amount filled in.
 Without GST · GST was ₹
 Worked out
+Write down expenses
 Wrong item
 Wrong PIN —
 X-Auth-Token
@@ -1938,8 +2039,10 @@ You are still checked in at
 You can close this and go on working.
 You cannot change your own role.
 You cannot switch off your own login.
+You find the lessons in the menu: How to use
 You got {x1} of {x2} right.
 You have
+You have seen every lesson
 You have the newest version (
 Your admin keeps the app lock on for your login.
 Your app PIN was reset by the admin — sign in again
@@ -1964,6 +2067,7 @@ Your name
 Your password (the one you chose for {x1})
 Your photo shows on the lock screen, Home and your reviews. A new one replaces the old.
 your products
+Your reminders
 Your role does not see purchase rates.
 Your role may not change payments. Ask the admin.
 Your shop website:

@@ -353,6 +353,20 @@ test('app 1.58: a PDF with a bill: new bill, later, signed link, website', funct
     web("admin/invoices/view.php?id=$id", ['action' => 'photo_add', 'bill_photos[0]' => new CURLFile($t, 'application/pdf', 'from-web.pdf')]); unlink($t); [, $h] = web("admin/invoices/view.php?id=$id");
     foreach (['from-web.pdf', 'bi-file-earmark-pdf', 'data-pdf="'] as $x) has_ok(str_contains($h, $x), "bill page: $x");
 });
+test('website 1.59: Collect and Bill under the reminders; the name on a reminder opens the customer / supplier', function () use ($rem) {
+    $c = insert('customers', ['name' => 'Link Motors']); $s = insert('suppliers', ['name' => 'Link Agency']);
+    $rem(['customer_id' => $c, 'amount' => 10, 'due_date' => '2020-01-01']); $rem(['supplier_id' => $s, 'amount' => 10, 'due_date' => '2020-01-01']);
+    [$st, $h] = web('admin/index.php'); eq($st, 200);
+    $at = fn(string $x) => strpos($h, $x) ?: throw new Exception("$x is missing");
+    has_ok($at('class="dash-rem') < $at('ua-gb collect') && $at('ua-gb collect') < $at('ua-gb bill') && $at('ua-gb bill') < $at('class="dash-go'), 'order on the dashboard');
+    preg_match_all('/data-ua-task="([^"]+)"/', $h, $m); $link = array_column(array_map(fn($x) => json_decode(html_entity_decode($x), true), $m[1]), 'link', 'party');
+    has_ok(str_contains($link['Link Motors'] ?? '', "customers/view?id=$c") && str_contains($link['Link Agency'] ?? '', "suppliers/view?id=$s"), json_encode($link));
+});
+test('app 1.59: every text of the lessons has Tamil', function () {
+    $ta = []; foreach (file(__DIR__ . '/../lang/ta.txt') as $l) if ($l[0] !== '#' && str_contains($l, "\t")) $ta[explode("\t", $l)[0]] = 1;
+    preg_match_all("/\\b[td]: '([^']+)'/", file_get_contents(__DIR__ . '/../mobile/www/learn.js'), $m);
+    has_ok(count($m[1]) > 60); eq(array_values(array_filter($m[1], fn($x) => !isset($ta[$x]))), []);
+});
 test('website: a limited login', function () use ($login, $rem, $cust) {
     $u = (int) scalar("SELECT id FROM users WHERE username = 'field'"); $login('field', $u); $id = $rem(['customer_id' => $cust, 'amount' => 50]); $was = customer_balance($cust);
     web('admin/reminders/index.php?tab=todo', ['action' => 'task_settle', 'id' => $id, 'amount' => '50', 'mode' => 'Cash'], 'field'); web('admin/reminders/index.php?tab=todo', ['action' => 'task_move', 'id' => $id, 'date' => date('Y-m-d', strtotime('+3 days'))], 'field');

@@ -20,6 +20,7 @@ $signup = app_site_url('register.php');
 $start  = app_site_url();
 $faqs   = [
     ['Which shops use Billora?', 'Any shop that sells goods and gives a bill: auto spares, batteries, tyres, hardware, electricals, lubricants, retail and wholesale.'],
+    ['My staff are new to computers. Can they use it?', 'Yes. The Android app has short lessons, in English and Tamil, that point at each button on the real screen. Nothing is saved during a lesson.'],
     ['Can I bill without a GST number?', 'Yes. Make cash bills, and add your GSTIN later in Settings when you have one.'],
     ['Can two people bill at the same time?', 'Yes. Each person has a login, and the stock is shared, so both see the same quantity.'],
     ['What will my auditor get?', 'A monthly GST register with the bills, the HSN summary, and the GSTR-1 and GSTR-3B figures, as PDF or Excel.'],
@@ -44,7 +45,7 @@ echo pub_head('Billora | GST billing software for shops, web and Android', ['pat
     'keywords' => 'Billora, GST billing software for shops',
     'description' => "GST billing for Indian shops. Bill at the counter, collect dues on the road, reorder before you run out and hand the month to your auditor. Free for $days days."],
     '', '<link href="https://fonts.googleapis.com/css2?family=Kalam&display=swap" rel="stylesheet"><script type="application/ld+json">' . json_encode($ld, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) . "</script>\n");
-echo pub_header(['#day' => 'A shop day', '#ai' => 'AI', '#features' => 'Features', '#new' => "What's new", '#editions' => 'Editions', '#faq' => 'Questions'],
+echo pub_header(['#day' => 'A shop day', '#ai' => 'AI', '#features' => 'Features', '#screens' => 'The app', '#new' => "What's new", '#editions' => 'Editions', '#faq' => 'Questions'],
     '<a class="btn line small hide" href="' . e($signin) . '">Sign in</a><a class="btn grad small" href="' . e($signup) . '">Start free</a>');
 ?>
 <main id="main">
@@ -57,8 +58,8 @@ echo pub_header(['#day' => 'A shop day', '#ai' => 'AI', '#features' => 'Features
     <p class="fine">No card needed. Not sure where to begin? <a class="tlink" href="<?= e($start) ?>">See how to get started</a></p>
   </div>
   <div class="stage">
-    <div class="window"><p>Billora on the shop computer</p><img src="<?= pub_img('web-dashboard') ?>" width="1280" height="817" alt="Billora dashboard: sales, collections, purchases, dues and low stock"></div>
-    <div class="phone"><img src="<?= pub_img('app-home') ?>" width="560" height="1148" alt="Billora app home screen: reminders, new bill buttons and this month's sales"></div>
+    <div class="window"><p>Billora on the shop computer</p><img src="<?= pub_img('web-dashboard') ?>" width="1280" height="817" alt="Billora dashboard: today's reminders, the Collect and Bill buttons, and shortcuts"></div>
+    <div class="phone"><img src="<?= pub_img('app-home') ?>" width="560" height="1148" alt="Billora app home screen: reminders, the Collect and Bill buttons, and this month's sales"></div>
   </div>
 </section>
 
@@ -118,15 +119,28 @@ echo pub_header(['#day' => 'A shop day', '#ai' => 'AI', '#features' => 'Features
   </div>
 </div></section>
 
+<section class="band sky" id="screens"><div class="wrap">
+  <div class="head"><div><p class="eyebrow">In the app</p><h2>Made for thumbs,<br><span>not for experts.</span></h2></div><p>Big buttons, plain words and lessons on the real screens. Someone who joins today can bill today.</p></div>
+  <ol class="shots">
+    <?php foreach ([
+      ['app-reminder', 'See who should pay', 'A reminder has the call button and the payment button together.', 'A reminder in the Billora app with the customer name, Collect payment and Call'],
+      ['app-collect', 'Take the money', 'The balance is already filled in. Choose cash, UPI or cheque, and save.', 'Receiving a payment from a customer in the Billora app'],
+      ['app-sales', 'Know your day', 'Tap a figure to see the days, products and bills behind it.', 'Sales report for the month in the Billora app'],
+      ['app-lesson', 'Learn by looking', 'The app shows new staff where to tap, one button at a time.', 'A lesson in the Billora app pointing at the Collect button'],
+    ] as [$im, $t, $d, $alt]): ?><li><div class="phone"><img src="<?= pub_img($im) ?>" width="560" height="1148" alt="<?= e($alt) ?>" loading="lazy"></div><h3><?= $t ?></h3><p><?= $d ?></p></li><?php endforeach; ?>
+  </ol>
+</div></section>
+
 <section class="band tint" id="new"><div class="wrap faq">
   <div class="side"><p class="eyebrow">December 2026</p><h2>Just <span>added.</span></h2><p>Updates come to the website by themselves. The app tells you when a new version is ready.</p></div>
   <div class="qs">
     <?php foreach ([
-      ['Find a battery by its QR or serial number', 'Scan it in Stock. You see which product it is, when you bought it and from whom, or the bill you sold it on. Useful when a customer returns for warranty.'],
-      ['Purchase prices with GST everywhere', 'Type and see the rate you really pay. If the supplier prints the rate before GST, there is a small box for that.'],
-      ['Everyone starts where they work', 'Choose the page that opens after signing in: the dashboard, Quick Bill, stock or another page, for each person.'],
-      ['Website rights and app rights, separately', 'A person can bill on the counter computer and only view stock on the phone. You decide for each role.'],
-      ['App updates that wait for you', 'The app downloads the new version and asks: install now or later.'],
+      ['Lessons inside the app', 'Open How to use and choose a lesson. The app points at the real button and says what it does, in English or Tamil. Nothing is saved while you learn.'],
+      ['Collect and Bill, two big buttons', 'The two things you do all day are on the first screen, in the app and on the website.'],
+      ['Reminders that finish the job', 'Call the customer, take the payment and share the receipt from the reminder itself. Tap the name to see the whole account.'],
+      ['A report behind every figure', 'Tap sales, dues or profit on the first screen to see what is behind it. Share it as PDF or Excel.'],
+      ['Photos and PDFs kept with the bill', 'Keep the warranty card or the customer\'s order with the bill it belongs to.'],
+      ['Find a battery by its QR or serial number', 'Scan it in Stock. You see which product it is, when you bought it and from whom, or the bill you sold it on. A wrong number can be corrected.'],
     ] as $i => [$t, $d]): ?><details<?= $i ? '' : ' open' ?>><summary><?= $t ?></summary><p><?= $d ?></p></details><?php endforeach; ?>
   </div>
 </div></section>

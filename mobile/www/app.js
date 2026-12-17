@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.58.0';
+const APP_VERSION = '1.59.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -177,6 +177,7 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 const debounce = (fn, ms = 300) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
 const ICONS = {
+  play: '<path d="M8 5l11 7-11 7z"/>', help: '<circle cx="12" cy="12" r="9"/><path d="M9.2 9.3a2.9 2.9 0 015.6 1c0 1.9-2.8 2.3-2.8 4M12 17.4v.1"/>',
   wallet: '<path d="M3 7a2 2 0 012-2h12v4"/><path d="M3 7v10a2 2 0 002 2h15V9H5a2 2 0 01-2-2z"/><circle cx="16" cy="14" r="1.3"/>',
   bank: '<path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 20h18"/>',
   expense: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
@@ -777,7 +778,8 @@ function sheet(html, onMount) {
   sh.hidden = false;
   history.pushState({ sheet: 1 }, '');   // the phone's back button closes the sheet
   onMount && onMount(card);
-  const f = card.querySelector('input:not([type=hidden]):not([readonly])'); if (f && !f.dataset.nofocus) setTimeout(() => f.focus(), 250);
+  const f = card.querySelector('input:not([type=hidden]):not([readonly])'); if (f && !f.dataset.nofocus && !tour) setTimeout(() => f.focus(), 250);   // a lesson (learn.js) does not open the keyboard
+ 
   return card;
 }
 /** Hides the sheet; when it also has to step back in history, resolves after that step (so a following hash change is not undone). */
@@ -2978,7 +2980,7 @@ function settingsHub() {
     ${group('Shop', [sec('company', 'shop', 'blue'), setTab('messages') ? sec('messages', 'chat', 'green') : '', setTab('categories') ? sec('categories', 'expense', 'rose') : '',
       setTab('users') ? sec('users', 'users', 'violet') : '', setTab('licence') ? sec('licence', 'lock', 'orange') : '', sec('shops', 'globe', 'green')])}
     ${group('Printing & languages', [sec('printer', 'print', 'gray'), sec('language', 'globe', 'teal'), sec('alerts', 'bell', 'orange')])}
-    ${group('', [sec('app', 'star', 'violet'), row('#', 'file', 'gray', 'Privacy & terms', 'How Billora keeps your data', ' id="mterms"'),
+    ${group('', [isRoute() ? '' : row('#/learn', 'help', 'blue', 'How to use', 'Lessons for beginners, on the real screens'), sec('app', 'star', 'violet'), row('#', 'file', 'gray', 'Privacy & terms', 'How Billora keeps your data', ' id="mterms"'),
       `<button class="mrow" id="mout"><span class="mi red">${ic('logout')}</span><span class="grow"><b>Sign out</b><small>${esc(s.shop.name)}</small></span></button>`])}
     <p class="small muted" style="text-align:center;margin:14px 0 4px">Billora ${APP_VERSION}</p>`;
   wireChips(main, (k, v) => { if (k === 'mode') { look.mode = v; store.set('look', look); applyLook(); } });
@@ -6558,7 +6560,7 @@ function homeMenu(btn) {
   const m = document.createElement('div');
   m.id = 'hmenu-pop'; m.className = 'popmenu';
   const items = [['filter', 'sliders', 'Filter by'], voiceOk() ? ['mic', 'mic', 'Voice'] : null, ['refresh', 'refresh', 'Refresh'], ['calc', 'calc', 'Calculator'],
-    ['notes', 'bell', 'Notifications'], ['settings', 'gear', 'Settings']].filter(Boolean);
+    ['notes', 'bell', 'Notifications'], ['learn', 'help', 'How to use'], ['settings', 'gear', 'Settings']].filter(Boolean);
   m.innerHTML = items.map(([k, i, l]) => `<button data-m="${k}">${ic(i)}<span>${l}</span>${k === 'notes' && noteCount ? `<span class="nbadge inl">${noteCount}</span>` : ''}</button>`).join('');
   document.body.appendChild(m);
   const close = () => { m.remove(); document.removeEventListener('click', out, true); };
@@ -6572,6 +6574,7 @@ function homeMenu(btn) {
     else if (k === 'refresh') routes.home();
     else if (k === 'calc') calcOpen();
     else if (k === 'notes') go('#/notes');
+    else if (k === 'learn') go('#/learn');
     else go('#/settings');
   });
 }
@@ -6583,6 +6586,7 @@ function filterSheet() {
 /** Called by the Android back button. true = handled here; false = leave the app. */
 window.appBack = function () {
   if (document.getElementById('lockScr')) return false;   // app 1.29: locked — back leaves the app
+  if (tour) { tourStop(); return true; }   // app 1.59: a lesson stops first
   if (window.photoCropCancel) { window.photoCropCancel(); return true; }
   if ($('.pview')) { $('.pview').remove(); return true; }   // app 1.54: a photo seen big closes before its sheet
   if ($('#vmode') && window.voiceClose) { window.voiceClose(); return true; }   // the voice screen closes first
@@ -6945,6 +6949,7 @@ document.addEventListener('visibilitychange', () => {
   lockHiddenAt = 0;
 });
 uiRoutes();   // app 1.56: the screens of ui.js
+learnRoutes();   // app 1.59: How to use
 addEventListener('hashchange', route);
 applyLook();
 // opened by tapping the morning notification: that shop's Reminders

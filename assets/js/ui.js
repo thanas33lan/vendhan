@@ -26,6 +26,7 @@
     const m = $('#uaTask'), set = (k, v) => $$('[data-t="' + k + '"]', m).forEach(x => { x.textContent = v; });
     const money = n => '₹' + Number(n).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
     set('party', d.party || d.title); set('title', d.party ? d.title + (d.amount ? ' · ' + money(d.amount) : '') : ''); set('date', d.dateText);
+    const who = $('a[data-t=party]', m); if (d.link) who.href = d.link; else who.removeAttribute('href');   // the name opens the customer / supplier
     set('amtLabel', d.sup ? 'Amount paid' : 'Amount received'); set('goPay', d.sup ? 'Save payment to supplier' : 'Save money received');
     set('doneText', d.loan ? 'This is a loan instalment. Pay it on the loan in the app (Cash & Bank). Here the reminder only moves to its next date.' : d.repeat ? 'No money is entered. The reminder moves to its next date.' : 'No money is entered. The reminder is closed.');
     $$('form', m).forEach(f => { f.reset(); f.id.value = d.id; f.seen.value = d.date; $$('.ua-go', f).forEach(b => { b.disabled = false; }); });

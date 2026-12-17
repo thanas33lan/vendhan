@@ -2699,3 +2699,107 @@ The stock quantity does not change.	இருப்பு எண்ணிக்�
 Collect payment	பணம் வசூல்
 Pay supplier	சப்ளையருக்குச் செலுத்து
 Call	அழை
+# ---- app 1.59: How to use (lessons), Collect and Bill buttons
+How to use	எப்படிப் பயன்படுத்துவது
+Lessons for beginners	புதியவர்களுக்கான பாடங்கள்
+Lessons for beginners, on the real screens	புதியவர்களுக்கான பாடங்கள், உண்மையான திரைகளில்
+New to Billora?	Billora-க்குப் புதியவரா?
+Short lessons show you each button. Nothing is saved while you learn.	சிறிய பாடங்கள் ஒவ்வொரு பொத்தானையும் காட்டும். கற்கும்போது எதுவும் சேமிக்கப்படாது.
+Not now	இப்போது வேண்டாம்
+You find the lessons in the menu: How to use	பாடங்கள் மெனுவில் உள்ளன: எப்படிப் பயன்படுத்துவது
+You have seen every lesson	எல்லா பாடங்களையும் பார்த்துவிட்டீர்கள்
+Learn on the real screens	உண்மையான திரைகளிலேயே கற்றுக்கொள்ளுங்கள்
+The app points at each button and tells you what it does. You cannot break anything: nothing is saved during a lesson.	ஆப் ஒவ்வொரு பொத்தானையும் காட்டி, அது என்ன செய்யும் என்று சொல்லும். எதுவும் கெட்டுப்போகாது: பாடத்தின்போது எதுவும் சேமிக்கப்படாது.
+Next lesson	அடுத்த பாடம்
+Finish	முடி
+Stop the lesson	பாடத்தை நிறுத்து
+Lesson stopped. Start it again from How to use	பாடம் நிறுத்தப்பட்டது. "எப்படிப் பயன்படுத்துவது" பக்கத்தில் மீண்டும் தொடங்கலாம்
+Lesson finished	பாடம் முடிந்தது
+When you are stuck	சந்தேகம் வந்தால்
+The customer pays only a part	வாடிக்கையாளர் ஒரு பகுதியை மட்டும் செலுத்துகிறார்
+Choose the customer on the bill and type the amount paid now. The rest is added to the balance.	பில்லில் வாடிக்கையாளரைத் தேர்வு செய்து, இப்போது செலுத்திய தொகையை உள்ளிடுங்கள். மீதி அவரது பாக்கியில் சேரும்.
+I left a bill half way	பில்லைப் பாதியில் விட்டுவிட்டேன்
+It is kept on this phone. Open Billing and tap it to carry on.	அது இந்த போனில் உள்ளது. பில்லிங் திறந்து, அதைத் தட்டித் தொடருங்கள்.
+I made a mistake in a bill	பில்லில் தவறு செய்துவிட்டேன்
+Open the bill and choose Edit. If you do not see Edit, ask the admin of your shop.	பில்லைத் திறந்து திருத்து என்பதைத் தேர்வு செய்யுங்கள். அது தெரியாவிட்டால் உங்கள் கடை நிர்வாகியிடம் கேளுங்கள்.
+I forgot the app PIN	ஆப் PIN மறந்துவிட்டது
+On the PIN screen tap Forgot PIN, then sign in with your password and choose a new PIN.	PIN திரையில் "Forgot PIN" தட்டி, கடவுச்சொல்லுடன் உள்நுழைந்து புதிய PIN அமையுங்கள்.
+I want the app in my language	ஆப் என் மொழியில் வேண்டும்
+Open More, then Languages.	மேலும் திறந்து, மொழி என்பதைத் தட்டுங்கள்.
+Find your way	எது எங்கே உள்ளது
+What is where on Home	முகப்பில் என்னென்ன உள்ளன
+Who has to pay you today, and whom you have to pay.	இன்று உங்களுக்கு யார் செலுத்த வேண்டும், நீங்கள் யாருக்குச் செலுத்த வேண்டும்.
+Tap this when a customer gives you money for old bills.	பழைய பில்களுக்கு வாடிக்கையாளர் பணம் கொடுக்கும்போது இதைத் தட்டுங்கள்.
+Tap this when you sell something.	பொருள் விற்கும்போது இதைத் தட்டுங்கள்.
+The figures below are for these dates. Tap here to see today, last month or any days you choose.	கீழே உள்ள தொகைகள் இந்தத் தேதிகளுக்கானவை. இன்று, சென்ற மாதம் அல்லது வேறு நாட்களைப் பார்க்க இங்கே தட்டுங்கள்.
+Figures	தொகைகள்
+Tap any figure to see the bills behind it.	எந்தத் தொகையையும் தட்டினால் அதற்கான பில்கள் தெரியும்.
+The bar at the bottom	கீழே உள்ள பட்டை
+It takes you to every part of the shop. More has the settings.	கடையின் எல்லாப் பகுதிகளுக்கும் இது அழைத்துச் செல்லும். அமைப்புகள் "மேலும்" பகுதியில் உள்ளன.
+Calculator, notifications and these lessons are here.	கால்குலேட்டர், அறிவிப்புகள், இந்தப் பாடங்கள் இங்கே உள்ளன.
+Make a bill	பில் போடுங்கள்
+From choosing the product to sending the bill	பொருளைத் தேர்வு செய்வது முதல் பில் அனுப்புவது வரை
+Start here	இங்கே தொடங்குங்கள்
+Tap Bill on Home.	முகப்பில் பில் பொத்தானைத் தட்டுங்கள்.
+Choose the kind	வகையைத் தேர்வு செய்யுங்கள்
+Cash bill has no GST. GST invoice is the tax invoice.	ரொக்க பில்லில் GST இல்லை. GST இன்வாய்ஸ் என்பது வரி விலைப்பட்டியல்.
+Tap to choose the customer. For someone who pays and goes, leave it as Walk-in customer.	வாடிக்கையாளரைத் தேர்வு செய்யத் தட்டுங்கள். உடனே பணம் செலுத்திச் செல்பவருக்கு அப்படியே விட்டுவிடலாம்.
+Search by name or scan the barcode. Add as many products as you need.	பெயரால் தேடுங்கள் அல்லது பார்கோடை ஸ்கேன் செய்யுங்கள். தேவையான அளவு பொருட்களைச் சேர்க்கலாம்.
+Check the items	பொருட்களைச் சரிபாருங்கள்
+Change the quantity or type a discount in percent. Tap an item to change its rate.	அளவை மாற்றுங்கள் அல்லது தள்ளுபடியைச் சதவீதத்தில் உள்ளிடுங்கள். விலையை மாற்ற பொருளைத் தட்டுங்கள்.
+Payment and save	பணம் பெற்று சேமி
+After you add a product, the payment box appears. Choose Cash, UPI or Credit, then press this button.	பொருளைச் சேர்த்ததும் பணம் செலுத்தும் பெட்டி தோன்றும். ரொக்கம், UPI அல்லது கடன் தேர்வு செய்து இந்தப் பொத்தானை அழுத்துங்கள்.
+Send the bill	பில்லை அனுப்பு
+The saved bill opens. From there you can print it or share it on WhatsApp.	சேமித்த பில் திறக்கும். அங்கிருந்து அச்சிடலாம் அல்லது WhatsApp-இல் பகிரலாம்.
+When a customer pays an old balance	வாடிக்கையாளர் பழைய பாக்கியைச் செலுத்தும்போது
+Tap Collect on Home.	முகப்பில் வசூலி பொத்தானைத் தட்டுங்கள்.
+Find the customer	வாடிக்கையாளரைத் தேடுங்கள்
+Type the name or phone number. The highest due is first.	பெயர் அல்லது போன் எண்ணை உள்ளிடுங்கள். அதிக பாக்கி உள்ளவர் முதலில் இருப்பார்.
+Tap the customer	வாடிக்கையாளரைத் தட்டுங்கள்
+The amount on the right is what the customer owes you.	வலதுபுறம் உள்ள தொகை அவர் உங்களுக்குத் தர வேண்டியது.
+The full balance is filled in. If less is paid, type what you received.	முழு பாக்கியும் நிரப்பப்பட்டிருக்கும். குறைவாகக் கொடுத்தால், பெற்ற தொகையை உள்ளிடுங்கள்.
+How it was paid	எப்படிச் செலுத்தினார்
+Choose Cash, UPI, Card, Bank or Cheque.	ரொக்கம், UPI, கார்டு, வங்கி அல்லது காசோலை தேர்வு செய்யுங்கள்.
+The balance goes down and a receipt is ready to share.	பாக்கி குறையும், பகிர ரசீதும் தயாராக இருக்கும்.
+Never forget a cheque or a payment	காசோலையையோ பணத்தையோ மறக்க வேண்டாம்
+Tap + to add a cheque, a payment or a to-do.	காசோலை, பணம் அல்லது வேலையைச் சேர்க்க + தட்டுங்கள்.
+Choose the day. If you also give a time, the phone rings then.	நாளைத் தேர்வு செய்யுங்கள். நேரமும் கொடுத்தால், அப்போது போன் ஒலிக்கும்.
+Your reminders	உங்கள் நினைவூட்டல்கள்
+Call the customer, or press Collect when the money comes. The reminder closes by itself.	வாடிக்கையாளரை அழையுங்கள், அல்லது பணம் வந்ததும் வசூலி அழுத்துங்கள். நினைவூட்டல் தானாக முடியும்.
+Open a reminder	நினைவூட்டலைத் திறங்கள்
+Tap it to change the date or cancel it. Tap the name there to see the customer.	தேதியை மாற்ற அல்லது ரத்து செய்ய அதைத் தட்டுங்கள். அங்குள்ள பெயரைத் தட்டினால் வாடிக்கையாளர் பக்கம் திறக்கும்.
+In the morning	காலையில்
+The app tells you every morning what is due. Change the time in More, Notifications.	இன்று என்னென்ன உள்ளன என்று ஆப் தினமும் காலையில் சொல்லும். நேரத்தை மேலும் → அறிவிப்புகள் பகுதியில் மாற்றலாம்.
+Products and stock	பொருட்களும் இருப்பும்
+Add a product and see what is left	பொருளைச் சேர்த்து, மீதி எவ்வளவு என்று பாருங்கள்
+Tap + and enter the name, the price and how many you have.	+ தட்டி, பெயர், விலை, எத்தனை உள்ளன என்பதை உள்ளிடுங்கள்.
+Find a product	பொருளைத் தேடுங்கள்
+Type its name, code or brand. With the scan button you can read the barcode.	பெயர், குறியீடு அல்லது பிராண்டை உள்ளிடுங்கள். ஸ்கேன் பொத்தானால் பார்கோடைப் படிக்கலாம்.
+What is running low	எது குறைகிறது
+Tap Low or Out to see what to order.	என்ன வாங்க வேண்டும் என்று பார்க்க குறைவு அல்லது தீர்ந்தது தட்டுங்கள்.
+The count looks after itself	எண்ணிக்கை தானாக மாறும்
+A bill takes the goods out of stock. A purchase brings them in.	பில் போட்டால் இருப்பு குறையும். கொள்முதல் செய்தால் கூடும்.
+Save a customer and see the balance	வாடிக்கையாளரைச் சேமித்து பாக்கியைப் பாருங்கள்
+Tap + and enter the name and phone number. The rest can wait.	+ தட்டி, பெயர், போன் எண்ணை உள்ளிடுங்கள். மற்றவை பிறகு போதும்.
+Find a customer	வாடிக்கையாளரைத் தேடு
+Type the name or phone number.	பெயர் அல்லது போன் எண்ணை உள்ளிடுங்கள்.
+Open a customer	வாடிக்கையாளர் பக்கத்தைத் திறங்கள்
+Tap the name to see the bills, the payments and the balance. You can call or send a message from there.	பில்கள், பணம், பாக்கியைப் பார்க்க பெயரைத் தட்டுங்கள். அங்கிருந்தே அழைக்கலாம், செய்தி அனுப்பலாம்.
+Enter a purchase	கொள்முதலை உள்ளிடுங்கள்
+When goods come from a supplier	சப்ளையரிடமிருந்து பொருட்கள் வரும்போது
+Tap New purchase when the goods arrive with a bill.	பொருட்கள் பில்லுடன் வந்ததும் புதிய கொள்முதல் தட்டுங்கள்.
+Choose who sent the goods, or add a new supplier.	பொருட்களை அனுப்பியவரைத் தேர்வு செய்யுங்கள் அல்லது புதிய சப்ளையரைச் சேருங்கள்.
+Add each line of the bill with its quantity and price.	பில்லின் ஒவ்வொரு வரியையும் அளவு, விலையுடன் சேருங்கள்.
+The goods go into stock, and what you did not pay is added to the supplier’s balance.	பொருட்கள் இருப்பில் சேரும். செலுத்தாத தொகை சப்ளையர் பாக்கியில் சேரும்.
+Or let the AI type	அல்லது AI உள்ளிடட்டும்
+Take a photo of the supplier’s bill. Check the lines before you save.	சப்ளையரின் பில்லைப் புகைப்படம் எடுங்கள். சேமிக்கும் முன் வரிகளைச் சரிபாருங்கள்.
+See how the shop is doing	கடை எப்படி நடக்கிறது
+Sales, dues and expenses	விற்பனை, பாக்கி, செலவுகள்
+On Home	முகப்பில்
+Sales, money collected, dues and stock at a glance.	விற்பனை, வசூல், பாக்கி, இருப்பு ஒரே பார்வையில்.
+Write down expenses	செலவுகளை எழுதுங்கள்
+Tea, transport, rent. Add them the same day so that nothing is forgotten.	டீ, போக்குவரத்து, வாடகை. எதுவும் மறக்காமல் அன்றே சேருங்கள்.
+Tap a bar or a name to see the details.	விவரங்களைப் பார்க்க பட்டையை அல்லது பெயரைத் தட்டுங்கள்.
+Add product	பொருள் சேர்
+New product	புதிய பொருள்
+Save purchase	கொள்முதலைச் சேமி

@@ -98,7 +98,7 @@ function ua_task_button(array $t, string $class = 'btn btn-sm btn-success'): str
     if (!$edit && !$pay) return '';
     if ($loan) { $pay = false; if (!$edit) return ''; }   // its instalment is paid on the loan (app: Cash & Bank)
     $d = ['id' => (int) $t['id'], 'date' => $t['due_date'], 'dateText' => date('d-M-Y', strtotime($t['due_date'])), 'title' => (string) $t['title'], 'party' => (string) $t['party'],
-          'sup' => (bool) $t['supplier_id'], 'amount' => $t['amount'] === null ? '' : (string) round((float) $t['amount'], 2), 'cheque' => $t['kind'] === 'cheque',
+          'sup' => (bool) $t['supplier_id'], 'link' => $t['party'] !== '' && !empty($t['link']) && ($t['supplier_id'] ? can('suppliers.view') : can('customers.view')) ? url($t['link']) : '', 'amount' => $t['amount'] === null ? '' : (string) round((float) $t['amount'], 2), 'cheque' => $t['kind'] === 'cheque',
           'repeat' => $t['repeat_every'] !== 'none', 'pay' => $pay, 'edit' => $edit, 'loan' => (bool) $loan];
     return '<button type="button" class="' . $class . '" data-ua-task="' . e(json_encode($d, JSON_UNESCAPED_UNICODE)) . '"><i class="bi bi-check2"></i> Done</button>';
 }
@@ -115,7 +115,7 @@ function ua_task_sheet(string $back = ''): string
     $modes = '';
     foreach (['Cash' => 'bi-cash', 'UPI' => 'bi-phone', 'Card' => 'bi-credit-card', 'Bank' => 'bi-bank', 'Cheque' => 'bi-card-heading'] as $m => $ic)
         $modes .= '<label><input type="radio" name="mode" value="' . $m . '"' . ($m === 'Cash' ? ' checked' : '') . '><span><i class="bi ' . $ic . '"></i>' . $m . '</span></label>';
-    $body = '<div class="ua-task-top"><span class="ua-ic ua-orange"><i class="bi bi-bell"></i></span><div><b data-t="party" translate="no"></b><small data-t="title"></small></div><span class="ua-task-date" data-t="date"></span></div>'
+    $body = '<div class="ua-task-top"><span class="ua-ic ua-orange"><i class="bi bi-bell"></i></span><div><b translate="no"><a data-t="party"></a></b><small data-t="title"></small></div><span class="ua-task-date" data-t="date"></span></div>'
         . '<div class="ua-seg" role="tablist"><button type="button" data-pane="pay">Payment</button><button type="button" data-pane="move">Change date</button><button type="button" data-pane="done">No payment</button></div>'
         . '<form method="post" action="' . $act . '" enctype="multipart/form-data" data-form="pay">' . csrf_field() . '<input type="hidden" name="action" value="task_settle">' . $hid
         . '<label class="form-label" for="uaAmt" data-t="amtLabel">Amount received</label><div class="ua-amt"><span>₹</span><input id="uaAmt" name="amount" inputmode="decimal" autocomplete="off" required></div>'

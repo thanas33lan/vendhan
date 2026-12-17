@@ -26,7 +26,7 @@ $lane   = fn(string $cls, string $h, array $nodes) => '<section class="lane way 
 echo pub_head('Get started with Billora | Sign up, sign in, install the app', ['path' => '',
     'keywords' => 'Billora sign up, Billora login, Billora app download',
     'description' => "Open your shop on Billora in four steps, sign in with your email, or install the Android app. Clear instructions and a free $days-day trial."], '', pub_manifest());
-echo pub_header(['#flow' => 'Find your way', '#signup' => 'Sign-up steps', '#app' => 'Install the app', '#first' => 'First day', '#help' => 'Help', PRODUCT_PAGE_URL => 'About Billora'],
+echo pub_header(['#flow' => 'Find your way', '#signup' => 'Sign-up steps', '#app' => 'Install the app', '#first' => 'First day', '#learn' => 'Lessons', '#help' => 'Help', PRODUCT_PAGE_URL => 'About Billora'],
     '<a class="btn line small" href="' . $signin . '">Sign in</a><a class="btn grad small hide" href="' . $signup . '">Open a shop</a>');
 ?>
 <main id="main">
@@ -143,6 +143,21 @@ echo pub_header(['#flow' => 'Find your way', '#signup' => 'Sign-up steps', '#app
       ['person-plus', 'Add your staff', 'Give each person a login and choose what they may open.', 'Settings, then Users'],
     ] as [$i, $t, $d, $w]): ?><li><?= pub_ic($i) ?><h3><?= $t ?></h3><p><?= $d ?></p><small>Find it in: <?= $w ?></small></li><?php endforeach; ?>
   </ol>
+</div></section>
+
+<section class="band sky" id="learn"><div class="wrap learn">
+  <div><p class="eyebrow">New to the app?</p><h2>Let the app<br><span>teach you.</span></h2>
+    <p class="lead">Open the menu at the top right of the app and tap <b>How to use</b>. Choose a lesson. The app opens the real screen, points at the button and tells you what it does.</p>
+    <dl class="lessons">
+      <?php foreach ([
+        ['Find your way', 'What is where on the first screen'], ['Make a bill', 'From choosing the product to sending the bill'],
+        ['Collect money', 'When a customer pays an old balance'], ['Reminders', 'Cheques, payments and to-dos'],
+        ['Products and stock', 'Add a product and see what is left'], ['Customers', 'Save a customer and see the balance'],
+        ['Enter a purchase', 'When goods come from a supplier'], ['See how the shop is doing', 'Sales, dues and expenses'],
+      ] as [$t, $d]): ?><div><dt><?= $t ?></dt><dd><?= $d ?></dd></div><?php endforeach; ?>
+    </dl>
+    <p class="fine">You cannot break anything: nothing is saved during a lesson. Each person sees the lessons for the work their login may do.</p></div>
+  <div class="phone"><img src="<?= pub_img('app-lesson') ?>" width="560" height="1148" alt="A lesson in the Billora app: the Collect button is lit, with a short explanation below it" loading="lazy"></div>
 </div></section>
 
 <section class="band tint" id="help"><div class="wrap faq">
