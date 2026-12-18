@@ -169,3 +169,6 @@ html { --dl: color-mix(in srgb, var(--ua-line) 70%, transparent); }
 .dash-follow .bi { color: var(--brand); font-size: 1.1rem; } html.dark .dash-follow .bi { color: var(--brand-text, #9db4ff); } .dash-follow span { flex: 1; min-width: 0; } .dash-follow b { display: block; font-weight: 600; font-size: .92rem; } .dash-follow small { color: var(--bs-secondary-color); } .dash-follow strong { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media screen and (max-width: 991.98px) { .dash-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dash-head > .me-auto { flex: 1 0 100%; } }
 @media screen and (max-width: 575.98px) { .dk .card-body { padding: 12px 14px 42px; } .dk-val { font-size: 1.18rem; } .dk-foot { padding-inline: 14px; } .dk-foot span:first-child { display: none; } .df { padding: 11px 14px; } .dash-head form { width: 100%; } .dash-head form .col-auto { width: 100%; } }
+
+/* the top bar runs from the side menu to the right edge of the page, no gap around it */
+.iq-navbar.iq-navbar.navbar { margin: 0 !important; border-radius: 0 !important; border-width: 0 0 1px !important; }

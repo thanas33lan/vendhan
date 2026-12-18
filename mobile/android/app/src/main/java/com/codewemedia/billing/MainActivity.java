@@ -192,6 +192,19 @@ public class MainActivity extends BridgeActivity {
         public void payDone(String key) { PayNotify.done(MainActivity.this, key); }
         @JavascriptInterface
         public void payShop(String base) { PayNotify.shop(MainActivity.this, base); }
+        /** App 1.67: the bank's SMS (PayNotify, BankText): on / off, waiting ones, answered, one pasted by hand ("" = not a bank message about money). */
+        @JavascriptInterface
+        public boolean bankOn() { return PayNotify.bankOn(MainActivity.this); }
+        @JavascriptInterface
+        public void bankSet(boolean on) { PayNotify.bankSet(MainActivity.this, on); }
+        @JavascriptInterface
+        public String bankList() { return PayNotify.bankList(MainActivity.this); }
+        @JavascriptInterface
+        public void bankDone(String key) { PayNotify.bankDone(MainActivity.this, key); }
+        @JavascriptInterface
+        public String bankRead(String text) {
+            try { JSONObject o = PayNotify.bankPut(MainActivity.this, text, System.currentTimeMillis(), true); return o == null ? "" : o.toString(); } catch (Exception e) { return ""; }
+        }
         /** what = access: Android's Notification access list · app: Billora's App info ("Allow restricted settings"). */
         @JavascriptInterface
         public void payOpen(String what) {

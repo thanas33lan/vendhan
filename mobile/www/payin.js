@@ -71,7 +71,7 @@ const payinList = () => { if (!nativeHas('payList')) return []; try { return JSO
 const payinMatch = m => payWaitAll().filter(w => w.base === S().base && Math.abs(w.amount - m.amount) < 0.005);
 let payinTold = '';   // the newest one already shown by itself
 
-window.payArrived = () => payinCheck(true);
+window.payArrived = () => { payinCheck(true); bankCheck(true); };
 /** New money while the app is open: the sheet opens by itself only when a QR is on the screen or nothing else is being done. */
 function payinCheck(now) {
   if (!S() || !S().token || document.body.classList.contains('applock') || !payinOn()) return;
@@ -153,7 +153,7 @@ function payinPage(main) {
         + step(3, 'If Android says Restricted setting', 'Tap OK, then tap Open App info below. Tap the three dots at the top, then Allow restricted settings. Then do step 2 again.') + step(4, 'Try it', 'Ask someone to pay ₹1 with your QR. Billora should ask you to save it.')}</ol>
       ${on ? `<button class="btn light" data-open="access">${ic('sliders')}Switch it off</button>` : `<button class="btn light" data-open="app">${ic('sliders')}Open App info</button>`}</div>
     ${odd.length ? `<div class="card"><h2>${ic('alert')}Messages Billora did not save</h2><p class="small muted" style="margin:0 0 8px">If one of these was money from a customer, send a screenshot to CodeWeMedia.</p>${odd.map(o => `<p class="small odd"><b>${esc(o.app)}</b> · ${payinWhen(o.at)}<br>${esc(o.raw)}</p>`).join('')}</div>` : ''}
-    <p class="small muted" style="margin:0 6px">Android lets Billora see all notifications, but it only looks at these UPI apps. The messages stay on this phone. When you save, the amount and the sender's name go to your shop.</p></div>`;
+    <p class="small muted" style="margin:0 6px">Android lets Billora see all notifications, but it only looks at these UPI apps, and at the bank messages if you switch them on. The messages stay on this phone. When you save, the amount and the sender's name go to your shop.</p></div>`;
   payinRowsWire(main, L);
   main.querySelectorAll('[data-open]').forEach(b => b.onclick = () => window.BilloraNative.payOpen(b.dataset.open));
 }

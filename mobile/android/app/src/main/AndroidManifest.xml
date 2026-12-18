@@ -61,8 +61,8 @@
         <!-- app 1.47: route collection — on duty, the location every few minutes (a notification shows while it runs) -->
         <service android:name=".DutyService" android:exported="false" android:foregroundServiceType="location" />
 
-        <!-- app 1.62: "money received" messages of UPI apps; works only after the owner allows it in Android's Notification access -->
-        <service android:name=".PayNotify" android:exported="true" android:label="Billora: UPI money received"
+        <!-- app 1.62: "money received" messages of UPI apps, app 1.67: the bank's SMS; works only after the owner allows it in Android's Notification access -->
+        <service android:name=".PayNotify" android:exported="true" android:label="Billora: UPI and bank payments"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
         </service>

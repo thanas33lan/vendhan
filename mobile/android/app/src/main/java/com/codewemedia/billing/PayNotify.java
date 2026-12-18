@@ -22,6 +22,8 @@ import org.json.JSONObject;
  * App 1.62: "money received" messages of the UPI apps (Google Pay for Business, PhonePe, Paytm, BHIM …). The owner switches
  * this on in Android's "Notification access". Only these apps are looked at, nothing is sent anywhere: the amount and the
  * sender's name wait on the phone (last 40, two days) until the person says whose payment it is (www/payin.js).
+ * App 1.67: the bank's SMS too (money in, money out, a cheque that came to the bank), from the notification of the phone's SMS
+ * app, only after the owner switched that on in Billora (www/bank.js). They wait a week.
  */
 public class PayNotify extends NotificationListenerService {
     private static final String PREFS = "pay_in", CHANNEL = "payin";
@@ -38,6 +40,82 @@ public class PayNotify extends NotificationListenerService {
         APPS.put("in.org.npci.upiapp", "BHIM");
     }
 
+    private static final long KEEP_BANK = 7 * 86400000L;
+    private static boolean sms(Context c, String pkg) {
+        return "com.google.android.apps.messaging".equals(pkg) || "com.samsung.android.messaging".equals(pkg) || (pkg != null && pkg.equals(android.provider.Telephony.Sms.getDefaultSmsPackage(c)));
+    }
+    static boolean bankOn(Context c) { return prefs(c).getBoolean("bankOn", false); }
+    static void bankSet(Context c, boolean on) { prefs(c).edit().putBoolean("bankOn", on).apply(); }
+
+    /** Bank messages waiting for an answer, newest first: [{k, kind, amount, who, ref, cheque, acc, upi, at, raw}]. */
+    static synchronized String bankList(Context c) {
+        JSONArray out = new JSONArray(), a = arr(c, "bank"), in = arr(c, "in"); long min = System.currentTimeMillis() - KEEP_BANK;
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o == null || o.optLong("seen") <= min || o.optBoolean("done") || twice(o, in, false)) continue;   // the UPI app told it too: that one has the name
+            out.put(o);
+        }
+        return out.toString();
+    }
+    /** Money in told by the UPI app and by the bank: the same amount within three minutes. doneOnly: only one already answered counts. */
+    private static boolean twice(JSONObject o, JSONArray list, boolean doneOnly) {
+        if (o.has("kind") && !("in".equals(o.optString("kind")) && o.optBoolean("timed"))) return false;
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject d = list.optJSONObject(i);
+            if (d == null || (doneOnly && !d.optBoolean("done")) || (d.has("kind") && !("in".equals(d.optString("kind")) && d.optBoolean("timed")))) continue;
+            if (Math.abs(d.optDouble("amount") - o.optDouble("amount")) < .005 && Math.abs(d.optLong("at") - o.optLong("at")) < 180000) return true;
+        }
+        return false;
+    }
+    static synchronized void bankDone(Context c, String key) {
+        JSONArray a = arr(c, "bank");
+        for (int i = 0; i < a.length(); i++) { JSONObject o = a.optJSONObject(i); if (o != null && key.equals(o.optString("k"))) try { o.put("done", true); } catch (Exception ignored) { } }
+        prefs(c).edit().putString("bank", a.toString()).commit();
+        NotificationManagerCompat.from(c).cancel(("bank" + key).hashCode());
+    }
+    /** Keeps one bank SMS. Returns its row, or null when it is not about money or (not pasted) already known. */
+    static synchronized JSONObject bankPut(Context c, String text, long got, boolean pasted) throws Exception {
+        BankText b = BankText.read(text);
+        if (b == null) return null;
+        long at = b.at < 0 || b.at > System.currentTimeMillis() + 86400000L ? got : b.at;
+        String id = b.ref.isEmpty() ? b.kind + b.amount + b.who + b.acc + (b.at < 0 ? text : String.valueOf(at)) : b.kind + b.ref + b.amount, key = Integer.toHexString(id.hashCode());
+        JSONArray a = arr(c, "bank"), n = new JSONArray();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i); if (o == null || !key.equals(o.optString("k"))) continue;
+            if (!pasted) return null;
+            o.remove("done"); o.put("seen", got); prefs(c).edit().putString("bank", a.toString()).commit(); return o;
+        }
+        JSONObject o = new JSONObject().put("k", key).put("kind", b.kind).put("amount", b.amount).put("who", b.who).put("ref", b.ref).put("cheque", b.cheque).put("acc", b.acc)
+                .put("upi", b.upi).put("at", at).put("timed", b.timed).put("seen", got).put("raw", text.length() > 400 ? text.substring(0, 400) : text);
+        n.put(o);
+        for (int i = 0; i < a.length() && n.length() < 60; i++) n.put(a.opt(i));
+        prefs(c).edit().putString("bank", n.toString()).commit();
+        return o;
+    }
+    /** The SMS app's notification: every message in it that a bank sent. */
+    private void takeSms(StatusBarNotification s) throws Exception {
+        Notification n = s.getNotification();
+        if (!bankOn(this) || n == null || n.extras == null || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
+        Bundle x = n.extras;
+        if (!BankText.bankSender(str(x.getCharSequence(Notification.EXTRA_TITLE)))) return;
+        java.util.LinkedHashMap<String, Long> all = new java.util.LinkedHashMap<>();
+        android.os.Parcelable[] ms = x.getParcelableArray("android.messages");   // a conversation: several messages not read yet
+        if (ms != null) for (android.os.Parcelable m : ms) if (m instanceof Bundle) { String t = str(((Bundle) m).getCharSequence("text")); if (!t.isEmpty()) all.put(t, ((Bundle) m).getLong("time", s.getPostTime())); }
+        if (all.isEmpty()) {
+            String text = str(x.getCharSequence(Notification.EXTRA_TEXT)), big = str(x.getCharSequence(Notification.EXTRA_BIG_TEXT));
+            all.put(big.length() >= text.length() ? big : text, s.getPostTime());
+        }
+        boolean any = false;
+        for (Map.Entry<String, Long> m : all.entrySet()) {
+            if (System.currentTimeMillis() - m.getValue() > KEEP_BANK) continue;
+            JSONObject o = bankPut(this, m.getKey(), m.getValue(), false);
+            if (o == null) continue;
+            any = true;
+            if (!MainActivity.front && !twice(o, arr(this, "in"), false)) tellBank(this, o);
+        }
+        if (any) sendBroadcast(new Intent(ACTION).setPackage(getPackageName()));
+    }
+
     static boolean allowed(Context c) { return NotificationManagerCompat.getEnabledListenerPackages(c).contains(c.getPackageName()); }
 
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, MODE_PRIVATE); }
@@ -51,7 +129,7 @@ public class PayNotify extends NotificationListenerService {
             boolean told = false;   // already answered, or already in this list
             for (int j = 0; j < a.length() && !told; j++) { JSONObject d = a.optJSONObject(j); told = d != null && d.optBoolean("done") && same(o, d); }
             for (int j = 0; j < out.length() && !told; j++) told = same(o, out.optJSONObject(j));
-            if (!told) out.put(o);
+            if (!told && !twice(o, arr(c, "bank"), true)) out.put(o);   // already answered on the bank's message
         }
         return out.toString();
     }
@@ -100,6 +178,7 @@ public class PayNotify extends NotificationListenerService {
     private static String str(CharSequence s) { return s == null ? "" : s.toString().trim(); }
 
     private void take(StatusBarNotification s) throws Exception {
+        if (s != null && sms(this, s.getPackageName())) { takeSms(s); return; }
         String app = s == null ? null : APPS.get(s.getPackageName());
         if (app == null) return;
         Notification n = s.getNotification();
@@ -129,18 +208,27 @@ public class PayNotify extends NotificationListenerService {
         return c.getTimeInMillis();
     }
 
+    private static String money(double a) { return "₹" + (a == Math.rint(a) ? String.valueOf((long) a) : String.format(java.util.Locale.ENGLISH, "%.2f", a)); }
     private static void tell(Context c, String key, PayText p, String app) {
+        show(c, CHANNEL, "UPI money received", "payin", key, money(p.amount) + " received" + (p.from.isEmpty() ? "" : " from " + p.from), "Tap to save it in Billora · " + app);
+    }
+    private static void tellBank(Context c, JSONObject o) {
+        String kind = o.optString("kind"), who = o.optString("who"), amt = money(o.optDouble("amount"));
+        show(c, "bank", "Bank messages", "bank", o.optString("k"),
+                kind.equals("cheque") ? "Cheque " + amt + " came to the bank" + (who.isEmpty() ? "" : " · " + who) : kind.equals("out") ? amt + " paid" + (who.isEmpty() ? "" : " to " + who) : amt + " came to the bank" + (who.isEmpty() ? "" : " from " + who),
+                kind.equals("cheque") ? "Tap to mark it done or not" : "Tap to save it in Billora");
+    }
+    private static void show(Context c, String channel, String channelName, String page, String key, String title, String text) {
         if (!MorningBrief.allowed(c)) return;
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager nm = c.getSystemService(NotificationManager.class);
-            if (nm != null && nm.getNotificationChannel(CHANNEL) == null) nm.createNotificationChannel(new NotificationChannel(CHANNEL, "UPI money received", NotificationManager.IMPORTANCE_HIGH));
+            if (nm != null && nm.getNotificationChannel(channel) == null) nm.createNotificationChannel(new NotificationChannel(channel, channelName, NotificationManager.IMPORTANCE_HIGH));
         }
-        int id = ("payin" + key).hashCode();
+        int id = (page + key).hashCode();
         Intent open = new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra("open", "#/payin/" + key).putExtra("base", prefs(c).getString("base", ""));
-        String amt = p.amount == Math.rint(p.amount) ? String.valueOf((long) p.amount) : String.format(java.util.Locale.ENGLISH, "%.2f", p.amount);
-        NotificationCompat.Builder nb = new NotificationCompat.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_stat_billora).setColor(PushService.BRAND)
-                .setContentTitle("₹" + amt + " received" + (p.from.isEmpty() ? "" : " from " + p.from)).setContentText("Tap to save it in Billora · " + app)
+                .putExtra("open", "#/" + page + "/" + key).putExtra("base", prefs(c).getString("base", ""));
+        NotificationCompat.Builder nb = new NotificationCompat.Builder(c, channel).setSmallIcon(R.drawable.ic_stat_billora).setColor(PushService.BRAND)
+                .setContentTitle(title).setContentText(text)
                 .setContentIntent(PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
                 .setAutoCancel(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPriority(NotificationCompat.PRIORITY_HIGH);
         try { NotificationManagerCompat.from(c).notify(id, nb.build()); } catch (SecurityException ignored) { }

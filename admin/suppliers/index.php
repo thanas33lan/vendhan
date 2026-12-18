@@ -32,14 +32,14 @@ $DELREQ_IDS = delreq_pending_ids('supplier');   // records the app asked to dele
 </form></div></div>
 <div class="card"><div class="table-responsive">
   <table class="table table-sm table-hover mb-0">
-    <thead><tr><th>Name</th><th>Phone</th><th>GSTIN</th><th class="text-nowrap">Last purchase</th><th class="num">Pending Due</th><th class="no-sort text-nowrap">Action</th></tr></thead>
+    <thead><tr><th>Name</th><th class="num">Pending Due</th><th>Phone</th><th>GSTIN</th><th class="text-nowrap">Last purchase</th><th class="no-sort text-nowrap">Action</th></tr></thead>
     <tbody>
     <?php foreach ($list as $s): ?>
       <tr>
         <td><a href="<?= url('admin/suppliers/view.php?id=' . $s['id']) ?>" class="fw-semibold"><?= e($s['name']) ?></a><?= !empty($s['legal_name']) && $s['legal_name'] !== $s['name'] ? '<div class="small text-muted">' . e($s['legal_name']) . '</div>' : '' ?><?= isset($DELREQ_IDS[(int) $s['id']]) ? delreq_badge() : '' ?></td>
+        <td class="num <?= $s['bal'] > 0.5 ? 'text-danger fw-semibold' : '' ?>"><?= money($s['bal']) ?></td>
         <td><?= e($s['phone']) ?><?= !empty($s['phone2']) ? '<br><span class="small text-muted">' . e($s['phone2']) . '</span>' : '' ?></td><td><?= e($s['gstin']) ?></td>
         <td class="text-nowrap"><?= date_ago($lastBills[(int) $s['id']] ?? null, '—') ?></td>
-        <td class="num <?= $s['bal'] > 0.5 ? 'text-danger fw-semibold' : '' ?>"><?= money($s['bal']) ?></td>
         <td class="text-end text-nowrap">
           <?php if (can('suppliers.edit')): ?><a class="btn btn-sm btn-outline-primary" href="<?= url('admin/suppliers/edit.php?id=' . $s['id']) ?>"><i class="bi bi-pencil"></i></a><?php endif; ?>
           <a class="btn btn-sm btn-outline-primary" href="<?= url('admin/suppliers/view.php?id=' . $s['id']) ?>">Ledger</a>

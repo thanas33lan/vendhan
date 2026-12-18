@@ -110,6 +110,21 @@ test('web push: VAPID key and ES256 JWT verify', function () {
     eq((int) scalar("SELECT COUNT(*) FROM push_subscriptions"), 1, 'same browser = one row');
 });
 
+test("a customer's payment reminder for everything they owe follows the balance; a fixed amount stays (Sundar, 18-Dec-2026)", function () use ($d) {
+    $bill = fn(int $c, float $t, string $at) => insert('invoices', ['invoice_no' => 'T' . uniqid(), 'invoice_date' => substr($at, 0, 10), 'customer_id' => $c, 'customer_name' => 'S', 'total' => $t, 'paid_amount' => 0, 'status' => 'unpaid', 'created_at' => $at]);
+    $amt = fn(int $id) => array_values(array_filter(task_reminders_open(), fn($r) => (int) $r['id'] === $id))[0];
+    $c = insert('customers', ['name' => 'Sundar']); $bill($c, 2125, $d(-9) . ' 10:00:00');
+    $id = task_reminder_save(['kind' => 'payment', 'party' => "c:$c", 'amount' => '2125', 'due_date' => $d(0), 'repeat_every' => 'day'], 0, 1);
+    $old = task_reminder_save(['kind' => 'payment', 'party' => "c:$c", 'amount' => '2125', 'due_date' => $d(0), 'repeat_every' => 'day'], 0, 1);
+    $fix = task_reminder_save(['kind' => 'payment', 'party' => "c:$c", 'amount' => '500', 'due_date' => $d(0), 'repeat_every' => 'week'], 0, 1);
+    q("UPDATE task_reminders SET whole_due = NULL, created_at = ? WHERE id = ?", [$d(-4) . ' 16:39:43', $old]);   // made before V070
+    $bill($c, 1000, date('Y-m-d H:i:s'));
+    eq($amt($id)['amount'], 3125); eq($amt($old)['amount'], 3125, 'made before V070'); eq([$amt($fix)['amount'], $amt($fix)['due']], [500, 3125]);
+    task_reminder_settle($id, ['amount' => 1125, 'mode' => 'Cash'], 1);
+    eq($amt($id)['amount'], 2000, 'after a part payment'); eq($amt($old)['amount'], 2000);
+    insert('customer_payments', ['customer_id' => $c, 'amount' => 1990, 'mode' => 'Cash', 'paid_on' => today()]);
+    eq($amt($fix)['amount'], 10, 'never more than is owed'); eq($amt($id)['amount'], 10);
+});
 $root->exec('DROP DATABASE IF EXISTS vendhan_test_tasks');
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

@@ -31,20 +31,20 @@ body { font-family: Figtree, system-ui, -apple-system, "Segoe UI", Roboto, "Noto
 #bgpic i { position: absolute; width: 92vmax; height: 92vmax; border-radius: 50%; will-change: transform; }
 #bgpic i:nth-child(1) { left: -46vmax; top: -52vmax; background: radial-gradient(closest-side, rgba(var(--brand-rgb), .30), transparent); animation: drift1 15s ease-in-out infinite alternate; }
 #bgpic i:nth-child(2) { right: -56vmax; top: -30vmax; background: radial-gradient(closest-side, rgba(0, 184, 169, .22), transparent); animation: drift2 19s ease-in-out infinite alternate; }
-html.prem.dark #bgpic i:nth-child(1) { background: radial-gradient(closest-side, rgba(29, 92, 255, .78), transparent); }
-html.prem.dark #bgpic i:nth-child(2) { background: radial-gradient(closest-side, rgba(0, 184, 169, .58), transparent); }
-html.prem.dark #bgpic i:nth-child(3) { width: 46vmax; height: 46vmax; right: -14vmax; top: 4vmax; background: radial-gradient(closest-side, rgba(245, 165, 36, .30), transparent); animation: drift1 12s ease-in-out infinite alternate-reverse; }
+html.navy.dark #bgpic i:nth-child(1) { background: radial-gradient(closest-side, rgba(29, 92, 255, .78), transparent); }
+html.navy.dark #bgpic i:nth-child(2) { background: radial-gradient(closest-side, rgba(0, 184, 169, .58), transparent); }
+html.navy.dark #bgpic i:nth-child(3) { width: 46vmax; height: 46vmax; right: -14vmax; top: 4vmax; background: radial-gradient(closest-side, rgba(245, 165, 36, .30), transparent); animation: drift1 12s ease-in-out infinite alternate-reverse; }
 @keyframes drift1 { to { transform: translate(16vmax, 12vmax) scale(1.14); } }
 @keyframes drift2 { to { transform: translate(-18vmax, 6vmax) scale(.92); } }
 body.haspic { background: transparent !important; } html:has(body.haspic) { background: var(--bg); }
 body.haspic .top { background: color-mix(in srgb, var(--bg) 72%, transparent); }
 
 /* ---------- Premium look */
-html.prem.dark { --bg: #071231; --card: #0f1f4f; --line: #22356f; --text: #eef3ff; --muted: #aebde6; --chip: #1a2c62; --bline: #2b3f7d; --shadow: 0 10px 26px -14px rgba(0, 0, 0, .7); }
-html.prem.dark .top { background: transparent; backdrop-filter: none; } html.prem.dark .top.stuck { background: rgba(7, 18, 49, .86); backdrop-filter: blur(10px); }
-html.prem.dark .icon-btn { background: rgba(255, 255, 255, .12); box-shadow: none; }
-html.prem.dark { --t-blue: #8db8ff; } html.prem.dark :is(.av, .micbtn, .bellbtn, .linkrow > svg:first-child, .chip.on svg, .search + svg) { color: var(--t-blue); } html.prem.dark .av { background: rgba(141, 184, 255, .16); } html.prem.dark main a:not(.btn, .gb, .w, .tile, .chip, [class*="row"]) { color: var(--t-blue); } html.prem.dark main .badge:not(.ok, .low, .out, .ed) { color: var(--t-blue); background: rgba(141, 184, 255, .16); }
-html.prem.dark .tabbar .chip.on { color: #fff; }
+html.navy.dark { --bg: #071231; --card: #0f1f4f; --line: #22356f; --text: #eef3ff; --muted: #aebde6; --chip: #1a2c62; --bline: #2b3f7d; --shadow: 0 10px 26px -14px rgba(0, 0, 0, .7); }
+html.navy.dark .top { background: transparent; backdrop-filter: none; } html.navy.dark .top.stuck { background: rgba(7, 18, 49, .86); backdrop-filter: blur(10px); }
+html.navy.dark .icon-btn { background: rgba(255, 255, 255, .12); box-shadow: none; }
+html.navy.dark { --t-blue: #8db8ff; } html.navy.dark :is(.av, .micbtn, .bellbtn, .linkrow > svg:first-child, .chip.on svg, .search + svg) { color: var(--t-blue); } html.navy.dark .av { background: rgba(141, 184, 255, .16); } html.navy.dark main a:not(.btn, .gb, .w, .tile, .chip, [class*="row"]) { color: var(--t-blue); } html.navy.dark main .badge:not(.ok, .low, .out, .ed) { color: var(--t-blue); background: rgba(141, 184, 255, .16); }
+html.navy.dark .tabbar .chip.on { color: #fff; }
 :not(html).gold { display: inline-block; background: #ffd27a; color: #4a2d00; border-radius: 7px; padding: 1px 7px; font-size: 11px; font-weight: 800; }
 
 /* ---------- menus */
@@ -86,7 +86,7 @@ body:is(.s-float, .s-side) :is(.billbar, .os-bar, .btn.big, .rt-bottom) { bottom
 /* ---------- Home */
 .tile.hero { background: color-mix(in srgb, var(--brand) 55%, #0a1c4e); border-radius: 24px; padding: 18px 18px 20px; overflow: hidden; } .tile.hero > * { position: relative; } .tile.hero .v { font-size: 34px; font-weight: 800; letter-spacing: -.03em; line-height: 1.12; } .tile.hero .l, .tile.hero .s { font-size: 13.5px; }
 .tile.hero .sp { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 74px; stroke: #8fbcff; stroke-width: 2.5; fill: none; } .tile.hero .sp .f { fill: #8fbcff; opacity: .16; stroke: none; } .tile.hero .sp { animation: draw 1.5s ease-out; } @keyframes draw { from { clip-path: inset(-10px 100% 0 0); } to { clip-path: inset(-10px 0 0 0); } }
-.tile.hero.tall { padding-bottom: 62px; } html.prem.dark .tile.hero { background: rgba(9, 24, 72, .62); box-shadow: 0 0 0 1px rgba(255, 255, 255, .16); } html.prem .tile.hero .v { font-size: 42px; } html.prem.dark .tile.hero .sp { stroke: #35d6c6; } html.prem.dark .tile.hero .sp .f { fill: #35d6c6; }
+.tile.hero.tall { padding-bottom: 62px; } html.navy.dark .tile.hero { background: rgba(9, 24, 72, .62); box-shadow: 0 0 0 1px rgba(255, 255, 255, .16); } html.prem .tile.hero .v { font-size: 42px; } html.navy.dark .tile.hero .sp { stroke: #35d6c6; } html.navy.dark .tile.hero .sp .f { fill: #35d6c6; }
 .hometop { display: grid; margin: 8px 0 12px; } .t2 { border-radius: 20px; } .t2 .v { font-size: 21px; letter-spacing: -.02em; }
 .nbar { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 72px; margin: 12px 0 14px; border: 0; border-radius: 20px; background: var(--brand); color: #fff; padding: 11px 16px 11px 12px; text-align: left; position: relative; overflow: hidden; box-shadow: 0 12px 24px -12px rgba(var(--brand-rgb), .8); transition: transform .14s ease; }
 .nbar > i { width: 48px; height: 48px; flex: none; border-radius: 15px; background: rgba(255, 255, 255, .18); display: grid; place-items: center; } .nbar > i svg { width: 26px; height: 26px; stroke-width: 2.2; } .nbar .grow { flex: 1; min-width: 0; } .nbar b { display: block; font-size: 18.5px; line-height: 1.2; } .nbar small { display: block; opacity: .88; font-size: 13.5px; } .nbar > svg { transform: rotate(180deg); opacity: .85; } .nbar:active { transform: scale(.98); }
@@ -135,7 +135,7 @@ body:is(.s-float, .s-side) :is(.billbar, .os-bar, .btn.big, .rt-bottom) { bottom
 .ago { color: var(--muted); white-space: nowrap; } .dt { white-space: nowrap; } .dt:has(+ .ago)::after { content: " ·"; } .phero .ago, .tile.hero .ago, .due .ago, .rt-od.due .ago { color: inherit; opacity: .85; }
 .rt-since { color: var(--muted); font-size: 12px; align-self: center; }
 #find { position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; background: var(--bg); animation: fadein .16s ease-out; }
-html.prem.dark #find { background: #071231; }
+html.navy.dark #find { background: #071231; }
 #find .f-h { display: flex; align-items: center; gap: 6px; padding: calc(var(--safe-top) + 12px) 8px 12px 16px; border-bottom: 1px solid var(--line); }
 #find .f-s { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 50px; padding: 0 14px; border-radius: 16px; background: var(--card); box-shadow: 0 0 0 1px var(--line); } #find .f-s:focus-within { box-shadow: 0 0 0 2px var(--brand); } html.dark #find .f-s:focus-within { box-shadow: 0 0 0 2px var(--t-blue); } #find .f-s > svg { color: var(--muted); }
 #find .f-s input { flex: 1; min-width: 0; border: 0; background: none; outline: none; box-shadow: none; padding: 0; font-size: 16.5px; text-overflow: ellipsis; }
@@ -168,7 +168,7 @@ html.gtheme.dark :is(.btn:not(.light, .wa, .ok, .red, .bad), .tb .tb-m, .gb.bill
 html.gtheme.dark .tabbar .chip.on { background: none; color: #fbf4e4; } html.gtheme.dark .tabbar .chip.on::after { background: #e2b762; }
 html.gtheme.dark .tile.hero { background: linear-gradient(150deg, rgba(74, 55, 18, .9), rgba(24, 19, 10, .92)); } html.gtheme.dark .tile.hero .v { background: linear-gradient(180deg, #fff6dc, #ecc873); -webkit-background-clip: text; background-clip: text; color: transparent; } html.gtheme.dark .tile.hero .sp { stroke: #f0cf87; } html.gtheme.dark .tile.hero .sp .f { fill: #f0cf87; }
 html.gtheme.dark #drawer .d-in, html.gtheme.dark nav.tabs.m-side { background: #1b150a; } html.gtheme.dark #drawer.m-ai .d-in::before { background: radial-gradient(closest-side, rgba(190, 140, 50, .6), transparent); } html.gtheme.dark #drawer.m-ai .d-in::after { background: radial-gradient(closest-side, rgba(120, 78, 20, .6), transparent); } html.gtheme.dark #drawer .d-i { color: var(--text); } html.gtheme.dark #drawer .d-i.on { background: rgba(240, 207, 135, .2); color: #fff3cf; }
-html.gtheme.prem.dark dialog.dlg { --d-bg: #1d1810; } html.gtheme.dark dialog.dlg:not(.red) .d-b button.y { background: var(--gbtn); color: #2b1d02; }
+html.gtheme.navy.dark dialog.dlg { --d-bg: #1d1810; } html.gtheme.dark dialog.dlg:not(.red) .d-b button.y { background: var(--gbtn); color: #2b1d02; }
 .d:has(> .ago) { white-space: normal; overflow: visible; line-height: 1.4; } #find .row .d { white-space: normal; }
 html.gtheme.dark .nbar { background: var(--gbtn); color: #2b1d02; } html.gtheme.dark .nbar :is(b, small, svg, span) { color: inherit; }
 #find input::-webkit-search-cancel-button { filter: grayscale(1) brightness(1.4); }
@@ -194,7 +194,7 @@ html.gtheme.dark .nbar { background: color-mix(in srgb, var(--card) 55%, transpa
 /* the poster pages: their own small menu */
 nav.tabs.m-poster { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(var(--safe-bot) + 14px); width: max-content; height: 58px; padding: 0 7px; gap: 6px; border: 1px solid var(--line); border-radius: 20px; align-items: center; background: color-mix(in srgb, var(--card) 80%, transparent); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: 0 14px 30px -12px rgba(0, 0, 0, .45); }
 nav.tabs.m-poster a { flex: none; flex-direction: row; gap: 8px; height: 44px; padding: 0 18px; font-size: 14.5px; font-weight: 600; color: var(--muted); } nav.tabs.m-poster a.on { background: var(--chip); color: var(--text); } nav.tabs.m-poster a.on svg { background: none; padding: 0; width: 22px; }
-.top a.icon-btn, html.prem.dark .top a.icon-btn { display: grid; place-items: center; color: var(--text); text-decoration: none; }
+.top a.icon-btn, html.navy.dark .top a.icon-btn { display: grid; place-items: center; color: var(--text); text-decoration: none; }
 body:has(nav.tabs [data-pnew]) :is(#add, #addp).fab { display: none; }   /* the + in the middle of the menu does this (no second + on the page) */
 
 /* ---------- app 1.65.1: the menus take the colour chosen in Look of the app, see-through over a blur */
@@ -213,7 +213,7 @@ body.loading::before { animation: bar 1s ease-in-out infinite !important; } .ske
 
 /* ---------- app 1.66: the menu attached to the bottom edge (Premium AI, Simple bar): plain surface, solid icon + dot on the open page, round Search in the middle */
 nav.tabs.m-bar { --navbg: #fff; align-items: center; height: calc(var(--safe-bot) + 70px); padding: 0 8px var(--safe-bot); border: 0; border-radius: 26px 26px 0 0; background: var(--navbg); box-shadow: 0 -8px 26px -12px rgba(15, 27, 51, .22); }
-html.dark nav.tabs.m-bar { --navbg: #1f2024; box-shadow: 0 -8px 26px -10px #000, inset 0 1px 0 rgba(255, 255, 255, .07); } html.prem.dark nav.tabs.m-bar { --navbg: #101a38; } html.gtheme.dark nav.tabs.m-bar { --navbg: #1b150a; }
+html.dark nav.tabs.m-bar { --navbg: #1f2024; box-shadow: 0 -8px 26px -10px #000, inset 0 1px 0 rgba(255, 255, 255, .07); } html.navy.dark nav.tabs.m-bar { --navbg: #101a38; } html.gtheme.dark nav.tabs.m-bar { --navbg: #1b150a; }
 nav.tabs.m-bar > * { flex: 1 1 0; min-width: 0; height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0 0 6px; border: 0; border-radius: 16px; background: none; color: var(--muted); font-size: 12px; font-weight: 500; position: relative; }
 nav.tabs.m-bar > .on { color: var(--text); font-weight: 700; }
 nav.tabs.m-bar > .on::after { content: ""; position: absolute; bottom: 2px; width: 6px; height: 4px; border-radius: 3px; background: currentColor; }
@@ -224,3 +224,14 @@ nav.tabs.m-bar > :focus-visible { outline: 2px solid var(--brand); outline-offse
 #find .f-scan { flex: none; width: 44px; height: 44px; margin-right: -10px; border: 0; background: none; color: var(--brand); display: grid; place-items: center; } html.dark #find .f-scan { color: var(--t-blue); }
 body:is(.s-bar, .s-ai) main { padding-bottom: calc(var(--safe-bot) + 104px); } body:is(.s-bar, .s-ai) :is(.billbar, .os-bar, .btn.big, .rt-bottom) { bottom: calc(var(--safe-bot) + 78px); } body:is(.s-bar, .s-ai) :is(.fab, .rt-qb) { bottom: calc(var(--safe-bot) + 88px); }
 @media (max-width: 350px) { nav.tabs.m-bar { padding-left: 4px; padding-right: 4px; } nav.tabs.m-bar > * { font-size: 11px; } nav.tabs.m-bar .mid { flex-basis: 60px; } }
+
+/* date, time and scroll bars of the phone follow the dark look */
+html.dark { color-scheme: dark; }
+
+/* ---------- app 1.67: Dark is plain grey; the deep blue look is the mode Premium (html.navy), the Gold colour keeps its warm one */
+html.dark:not(.navy, .gtheme) #bgpic i { background: radial-gradient(closest-side, rgba(255, 255, 255, .05), transparent); }
+html.dark:not(.navy, .gtheme) .tile.hero { background: #202226; box-shadow: 0 0 0 1px rgba(255, 255, 255, .09); } html.dark:not(.navy, .gtheme) .tile.hero .sp { stroke: var(--t-blue); } html.dark:not(.navy, .gtheme) .tile.hero .sp .f { fill: var(--t-blue); }
+html.dark:not(.navy, .gtheme) .phero { background: linear-gradient(120deg, color-mix(in srgb, var(--h1, var(--brand)) 34%, rgba(28, 29, 33, .6)), color-mix(in srgb, var(--h1, var(--brand)) 10%, rgba(28, 29, 33, .5)) 75%); }
+html.dark:not(.navy, .gtheme) #drawer .d-in { background: #17181b !important; box-shadow: 30px 0 60px rgba(0, 0, 0, .5); } html.dark:not(.navy, .gtheme) #drawer .d-bg { background: rgba(0, 0, 0, .55); } html.dark:not(.navy, .gtheme) #drawer .d-i.on { background: rgba(255, 255, 255, .09); color: #fff; } html.dark:not(.navy, .gtheme) #drawer .d-i.on > svg { color: var(--t-blue); }
+html.dark:not(.navy, .gtheme) nav.tabs.m-side { background: rgba(32, 34, 38, .94) !important; } html.dark:not(.navy, .gtheme) .lock { background: var(--bg); }
+html.dark:not(.navy, .gtheme) :is(.av, .micbtn, .bellbtn, .linkrow > svg:first-child, .chip.on svg, .search + svg), html.dark:not(.navy, .gtheme) main a:not(.btn, .gb, .w, .tile, .chip, [class*="row"]) { color: var(--t-blue); } html.dark:not(.navy, .gtheme) .tabbar .chip.on { color: #fff; }

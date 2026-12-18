@@ -269,7 +269,7 @@ function loan_supplier_mode(int $acc): string
 }
 
 /** Pays one instalment (or any amount) from cash / a bank. For a supplier's bills it is a payment to the supplier. */
-function loan_pay(int $id, int $acc, float $amount, int $uid, string $on = '', string $note = ''): void
+function loan_pay(int $id, int $acc, float $amount, int $uid, string $on = '', string $note = ''): int
 {
     $own = !db()->inTransaction();
     if ($own) db()->beginTransaction();
@@ -285,14 +285,15 @@ function loan_pay(int $id, int $acc, float $amount, int $uid, string $on = '', s
         $supplier = ($l['kind'] ?? 'money') === 'supplier';
         $text = mb_substr(($supplier ? 'Instalment ' : 'EMI ') . $n . ($l['emis'] ? ' of ' . $l['emis'] : '') . ($supplier ? '' : ' · ' . $l['lender']) . ($note !== '' ? ' · ' . $note : ''), 0, 255);
         if ($supplier) {
-            insert('supplier_payments', ['supplier_id' => $l['supplier_id'], 'purchase_id' => null, 'amount' => round($amount, 2), 'mode' => loan_supplier_mode($acc),
+            $pid = (int) insert('supplier_payments', ['supplier_id' => $l['supplier_id'], 'purchase_id' => null, 'amount' => round($amount, 2), 'mode' => loan_supplier_mode($acc),
                                          'paid_on' => $on, 'note' => $text, 'created_by' => $uid, 'loan_id' => $id]);
         } else {
             if ($acc !== 0 && !one("SELECT id FROM bank_accounts WHERE id = ? AND active = 1", [$acc])) throw new RuntimeException('Choose cash or a bank.');
-            insert('money_transfers', ['entry_date' => $on, 'from_acc' => $acc, 'to_acc' => null, 'amount' => round($amount, 2), 'note' => $text, 'created_by' => $uid, 'loan_id' => $id]);
+            $pid = (int) insert('money_transfers', ['entry_date' => $on, 'from_acc' => $acc, 'to_acc' => null, 'amount' => round($amount, 2), 'note' => $text, 'created_by' => $uid, 'loan_id' => $id]);
         }
         loan_refresh($id);
         if ($own) db()->commit();
+        return $pid;
     } catch (Throwable $e) { if ($own) db()->rollBack(); throw $e; }
 }
 

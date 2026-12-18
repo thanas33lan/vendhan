@@ -93,7 +93,8 @@ $add = function (string $t) use (&$set) {
 };
 
 $js = file_get_contents("$root/mobile/www/app.js") . "\n" . file_get_contents("$root/mobile/www/crop.js") . "\n" . file_get_contents("$root/mobile/www/scan.js") . "\n" . file_get_contents("$root/mobile/www/ui.js") . "\n" . file_get_contents("$root/mobile/www/learn.js") . "\n" . file_get_contents("$root/mobile/www/payin.js")
-    . "\n" . file_get_contents("$root/mobile/www/menu.js") . "\n" . file_get_contents("$root/mobile/www/designs.js") . "\n" . file_get_contents("$root/mobile/www/poster.js") . "\n" . file_get_contents("$root/mobile/www/dialog.js");
+    . "\n" . file_get_contents("$root/mobile/www/menu.js") . "\n" . file_get_contents("$root/mobile/www/designs.js") . "\n" . file_get_contents("$root/mobile/www/poster.js") . "\n" . file_get_contents("$root/mobile/www/dialog.js")
+    . "\n" . file_get_contents("$root/mobile/www/pick.js") . "\n" . file_get_contents("$root/mobile/www/bank.js");
 foreach (js_literals($js) as [$s, $kind]) {
     $hasTag = (bool) preg_match('/<[a-zA-Z\/!]/', $s);
     if ($hasTag || $kind === 'tpl') {

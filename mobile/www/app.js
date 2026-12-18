@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.66.0';
+const APP_VERSION = '1.67.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -230,7 +230,8 @@ const ic = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidd
 // ------------------------------------------------------------------ look (per phone)
 const ACCENTS = { blue: '#2563eb', violet: '#7c3aed', teal: '#0d9488', green: '#16a34a', orange: '#ea580c', rose: '#e11d48', gold: '#96690c' };   // gold (app 1.64): Premium only, see html.gtheme in fresh.css
 const accOk = k => k !== 'gold' || alwaysDark();
-let look = store.get('look', { mode: 'auto', accent: 'blue', bg: 'illustrated' });
+let look = store.get('look', { mode: 'light', accent: 'blue', bg: 'illustrated', v: 2 });
+if (!look.v) { if (look.mode === 'auto') look.mode = 'light'; if (look.pmode === 'dark') look.pmode = 'premium'; look.v = 2; store.set('look', look); }   // app 1.67: light is the default in every edition; System was the old default; Dark of the Premium edition was the blue look, now the mode called Premium
 function doodles(hex) {   // the "illustrated" background: light line drawings of parts, boxes, bills and charts
   const c = encodeURIComponent(hex);
   const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220' fill='none' stroke='${c}' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round' opacity='0.13'>`
@@ -242,10 +243,11 @@ function doodles(hex) {   // the "illustrated" background: light line drawings o
     + `<path d='M70 70h.01M200 90h.01M110 200h.01M10 110h.01' stroke-width='3'/></svg>`;
   return `url("data:image/svg+xml,${svg}")`;
 }
-/** The Premium edition (gold touches, the Gold colour). App 1.65: dark by default, Light / System may be chosen again. */
+/** The Premium edition (gold touches, the Gold colour). App 1.67: light by default like the others; Dark / System may be chosen. */
 const alwaysDark = () => !!(S() && S().token && uiInfo().level === 2);
-/** Light / dark / system: Premium keeps its own choice (pmode, default dark), the other editions look.mode. */
-const lookMode = () => alwaysDark() ? (look.pmode || 'dark') : look.mode;
+/** Light / system / dark (grey) / premium (deep blue, Premium edition only): Premium keeps its own choice (pmode, default light since 1.67), the other editions look.mode. */
+const lookMode = () => alwaysDark() ? (look.pmode || 'light') : look.mode;
+const lookModes = () => [['light', 'Light'], ['auto', 'System'], ['dark', 'Dark'], ...(alwaysDark() ? [['premium', 'Premium']] : [])];
 const lookModeSet = v => { if (alwaysDark()) look.pmode = v; else look.mode = v; store.set('look', look); applyLook(); };
 function applyLook() {
   const s = S();
@@ -255,9 +257,10 @@ function applyLook() {
   const hex = ACCENTS[L.accent] || ACCENTS.blue;
   const st = s && s.token ? menuStyle() : 'bar', prem = st === 'ai';
   if (['image', 'glow'].includes(L.bg) && s && !lookFull()) L = { ...L, bg: 'illustrated' };
-  const mode = lookMode(), dark = mode === 'dark' || (mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  const mode = lookMode(), dark = mode === 'dark' || mode === 'premium' || (mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  const navy = dark && (mode === 'premium' || (prem && L.accent === 'gold'));   // the deep blue look; the Gold colour builds on it
   const root = document.documentElement;
-  root.classList.toggle('dark', dark); root.classList.toggle('prem', prem); root.classList.toggle('gold', alwaysDark()); root.classList.toggle('gtheme', L.accent === 'gold');
+  root.classList.toggle('navy', navy); root.classList.toggle('dark', dark); root.classList.toggle('prem', prem); root.classList.toggle('gold', alwaysDark()); root.classList.toggle('gtheme', L.accent === 'gold');
   for (const k of ['float', 'side', 'ai', 'bar']) document.body.classList.toggle('s-' + k, k === st);
   if (!menuCfg().auto) document.body.classList.remove('nav-off');
   const covered = bgDraw(L, st);
@@ -265,7 +268,7 @@ function applyLook() {
   root.style.setProperty('--brand-rgb', [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(', '));
   document.body.classList.toggle('bg-soft', L.bg === 'soft');
   document.body.style.backgroundImage = L.bg === 'illustrated' && !covered ? doodles(dark ? '#ffffff' : hex) : '';
-  $('meta[name=theme-color]').content = dark ? (prem ? '#071231' : '#111214') : '#f3f5f9';
+  $('meta[name=theme-color]').content = dark ? (navy ? '#071231' : '#111214') : '#f3f5f9';
   applyUiLang();   // app 1.39: the screens in this phone's language for the open shop
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyLook);
@@ -1462,9 +1465,9 @@ function expenseForm(cats, done) {
 }
 
 /** New / change reminder (sheet). r = a row from API tasks, or null. */
-let taskLists = null;
+let taskLists = null;   // the suppliers and customers to choose from: asked again after a minute
 async function taskForm(r, preset) {
-  if (!taskLists) { try { taskLists = await api('tasks', { lists: 1 }); } catch (e) { return toast(e.message); } }
+  if (!taskLists || taskLists.base !== S().base || Date.now() - taskLists.at > 60000) { try { taskLists = Object.assign(await api('tasks', { lists: 1 }), { base: S().base, at: Date.now() }); } catch (e) { return toast(e.message); } }
   const v = r || Object.assign({ kind: 'cheque', party_key: '', title: '', amount: null, date: '', time: '', cheque_no: '', bank_name: '', remind_before: 1, repeat: 'none', note: '' }, preset || {});
   const timeOk = !!taskLists.time_ok;   // server with V047: a time of day, the phone rings then
   const opt = (val, label) => `<option value="${val}" ${v.party_key === val ? 'selected' : ''}>${esc(label)}</option>`;
@@ -1473,7 +1476,7 @@ async function taskForm(r, preset) {
     <input type="hidden" name="id" value="${r ? r.id : 0}">
     <div class="field">${chipGroup('kind', [['cheque', 'Cheque'], ['payment', 'Payment'], ['task', 'To-do']], v.kind)}</div>
     <label class="field"><span>Supplier / customer (optional)</span><select name="party"><option value="">— none —</option>
-      <optgroup label="Suppliers">${taskLists.suppliers.map(x => opt('s:' + x.id, x.name)).join('')}</optgroup>
+      <optgroup label="Suppliers">${taskLists.suppliers.map(x => opt('s:' + x.id, x.name + (x.phone ? ' · ' + x.phone : ''))).join('')}</optgroup>
       <optgroup label="Customers">${taskLists.customers.map(x => opt('c:' + x.id, x.name + (x.phone ? ' · ' + x.phone : ''))).join('')}</optgroup></select></label>
     <label class="field"><span>What</span><input name="title" maxlength="150" value="${esc(v.title)}" placeholder="Cheque given / Pay weekly dues / Order oil" data-nofocus="1"></label>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
@@ -3008,6 +3011,7 @@ const SET_SECS = {
   printer: ['Receipt printer', 'Bluetooth 58 / 80 mm'],
   language: ['Languages', 'This phone, the shop, customers'],
   payin: ['UPI money received', 'Billora reads the payment message'],
+  bank: ['Bank messages', 'Money in, money out, cheques'],
   alerts: ['Notifications', 'Morning reminders, evening closing'],
   app: ['Billora app', 'Updates, rate us, version'],
 };
@@ -3020,7 +3024,7 @@ function settingsHub() {
   const group = (title, rows) => rows.filter(Boolean).length ? `${title ? `<div class="mgroup">${title}</div>` : ''}<div class="mcard">${rows.filter(Boolean).join('')}</div>` : '';
   main.innerHTML = `<a class="mme" href="#/settings/profile"><span class="pf-av">${avatarHtml(s.user)}</span><span class="grow"><b>${esc(s.user.name)}</b>
       <small>${esc(s.user.username)} · ${esc(s.user.role || '')} · <span class="badge ed">${esc(edLabel(s.edition))}</span></small></span><span class="chev">›</span></a>
-    <div class="mcard look"><div class="mgroup" style="margin:0 0 8px">Appearance</div>${chipGroup('mode', [['auto', 'System'], ['light', 'Light'], ['dark', 'Dark']], lookMode())}</div>
+    <div class="mcard look"><div class="mgroup" style="margin:0 0 8px">Appearance</div>${chipGroup('mode', lookModes(), lookMode())}</div>
     ${group('Website', [row('#', 'globe', 'green', 'Shop website', esc(s.base.replace(/^https?:\/\//, '').replace(/\/$/, '')), ' data-web=""'),
       row('#', 'lock', 'blue', 'Website admin login', 'Billing, reports and settings on the web', ' data-web="admin/login"')])}
     ${group('Me', [sec('profile', 'users', 'blue'), sec('lock', 'finger', 'violet'), sec('look', 'sliders', 'teal'), !isRoute() && sec('menu', 'menu', 'orange')])}
@@ -3031,7 +3035,7 @@ function settingsHub() {
     ])}
     ${group('Shop', [sec('company', 'shop', 'blue'), setTab('company') && sec('designs', 'file', 'violet'), setTab('messages') ? sec('messages', 'chat', 'green') : '', setTab('categories') ? sec('categories', 'expense', 'rose') : '',
       setTab('users') ? sec('users', 'users', 'violet') : '', setTab('licence') ? sec('licence', 'lock', 'orange') : '', sec('shops', 'globe', 'green')])}
-    ${group('Printing & languages', [sec('printer', 'print', 'gray'), sec('language', 'globe', 'teal'), can('payments.receive') && nativeHas('payList') ? sec('payin', 'qr', 'green') : '', sec('alerts', 'bell', 'orange')])}
+    ${group('Printing & languages', [sec('printer', 'print', 'gray'), sec('language', 'globe', 'teal'), can('payments.receive') && nativeHas('payList') ? sec('payin', 'qr', 'green') : '', bankHas() ? sec('bank', 'bank', 'blue') : '', sec('alerts', 'bell', 'orange')])}
     ${group('', [isRoute() ? '' : row('#/learn', 'help', 'blue', 'How to use', 'Lessons for beginners, on the real screens'), sec('app', 'star', 'violet'), row('#', 'file', 'gray', 'Privacy & terms', 'How Billora keeps your data', ' id="mterms"'),
       `<button class="mrow" id="mout"><span class="mi red">${ic('logout')}</span><span class="grow"><b>Sign out</b><small>${esc(s.shop.name)}</small></span></button>`])}
     <p class="small muted" style="text-align:center;margin:14px 0 4px">Billora ${APP_VERSION}</p>`;
@@ -3074,7 +3078,7 @@ routes.settings = async (sec) => {   // app 1.31: More = a short menu; each row 
       <div class="btns"><button class="btn light" data-web="">${ic('globe')}Shop website</button><button class="btn light" data-web="admin/login">${ic('lock')}Billing on the web</button></div></div>
     <div data-sec="company" class="card" id="co"><h2>Company details</h2><div class="spin"></div></div>
     <div data-sec="look" class="card"><h2>Look of the app</h2>
-      <div class="field"><span>Mode</span>${chipGroup('mode', [['auto', 'System'], ['light', 'Light'], ['dark', 'Dark']], lookMode())}${alwaysDark() ? '<small class="muted">Premium starts in Dark.</small>' : ''}</div>
+      <div class="field"><span>Mode</span>${chipGroup('mode', lookModes(), lookMode())}</div>
       <div class="field"><span>Colour</span><div class="swatches">${Object.entries(ACCENTS).filter(([k]) => accOk(k)).map(([k, v]) => `<button class="sw ${look.accent === k ? 'on' : ''}" data-acc="${k}" style="background:${v}" aria-label="${k}" ${themed ? '' : 'disabled'}></button>`).join('')}</div></div>
       ${bgCard(themed)}
       ${themed ? '' : `<div class="locked">${ic('lock')}Colours and backgrounds come with the Professional edition and above.</div>`}
@@ -3480,7 +3484,7 @@ async function wordsSheet(code, name) {
     try { await post('lang_words_save', { code, text: e.target.text.value }); await closeSheet(); toast('Words saved'); await refreshMe(); applyUiLang(true); } catch (err) { toast(err.message); }
   };
 }
-const SET_PAGES = { licence: licencePage, messages: msgPage, categories: catPage, users: usersPage, language: langPage, payin: payinPage, menu: menuPage, designs: designsPage };
+const SET_PAGES = { licence: licencePage, messages: msgPage, categories: catPage, users: usersPage, language: langPage, payin: payinPage, bank: bankPage, menu: menuPage, designs: designsPage };
 
 async function companyCard() {
   const box = $('#co');
@@ -5100,6 +5104,7 @@ routes.cash = async (dayArg) => {
     main.querySelectorAll('[data-emi]').forEach(x => x.onclick = () => payEmi(D.loans.find(l => l.id === +x.dataset.emi)));
     main.querySelectorAll('[data-loan]').forEach(x => x.onclick = () => loanSheet(D.loans.find(l => l.id === +x.dataset.loan)));
     if (openLoan) { const l = D.loans.find(x => x.id === openLoan); openLoan = 0; if (l) setTimeout(() => loanSheet(l)); }   // app 1.56: from the loan's reminder
+    if (bankLoan) { const b = bankLoan; bankLoan = null; if (M) setTimeout(() => loanForm({ principal: b.m.amount, taken_on: b.on, into_acc: b.acc, lender: b.m.who, note: b.m.ref ? 'Ref ' + b.m.ref : '' }, async r => { await bankLoanDone(b, r.id); load(); })); }   // app 1.67: money in that was a loan
     const la = $('#loanadd'); if (la) la.onclick = () => loanForm();
   };
   /** The count against the books: equal → saved; different → explain the difference (each reason is booked), then saved. */
@@ -5210,7 +5215,7 @@ routes.cash = async (dayArg) => {
     const plus = n => { const t = new Date(); t.setDate(t.getDate() + n); return ymd(t); };
     const card = sheet(`<h3>${supOk ? 'Loan or instalments' : 'Loan taken'}</h3><form>
       <div class="field" ${supOk ? '' : 'hidden'}><span>What is it?</span>${chipGroup('kind', [['money', 'Money taken'], ['supplier', 'Supplier bills in instalments']], 'money')}</div>
-      <div id="lmoney"><label class="field"><span>From (bank, finance or person)</span><input name="lender" required data-nofocus="1"></label>
+      <div id="lmoney"><label class="field"><span>From (bank, finance or person)</span><input name="lender" required data-nofocus="1" value="${esc(pre.lender || '')}"></label>
         <div class="grid2"><label class="field"><span>Phone (optional)</span><input name="phone" type="tel" inputmode="tel"></label>
           <label class="field"><span>Loan / account no. (optional)</span><input name="ref_no"></label></div></div>
       <div id="lsup" hidden><input type="hidden" name="supplier_id"><label class="field"><span>Supplier</span><input id="lsq" type="search" placeholder="Search name" autocomplete="off"></label><div id="lsl" class="chips" style="margin:-4px 0 12px"></div>
@@ -5225,8 +5230,8 @@ routes.cash = async (dayArg) => {
         <label class="field"><span>or no. of instalments</span><input name="emis" inputmode="numeric" placeholder="e.g. 52"></label></div>
       <div class="grid2"><label class="field"><span>Each instalment ₹</span><input name="emi_amount" inputmode="decimal" data-calc></label>
         <label class="field"><span>First instalment on</span><input name="first_emi" type="date" required value="${plus(7)}"></label></div>
-      <div class="field" id="linto"><span>Money came into</span>${chipGroup('into_acc', [['0', 'Cash'], ...D.banks.map(x => [String(x.id), x.name])], '0')}</div>
-      <label class="field"><span>Note (optional)</span><input name="note" placeholder="Security given, agreed by …"></label>
+      <div class="field" id="linto"><span>Money came into</span>${chipGroup('into_acc', [['0', 'Cash'], ...D.banks.map(x => [String(x.id), x.name])], String(pre.into_acc || 0))}</div>
+      <label class="field"><span>Note (optional)</span><input name="note" value="${esc(pre.note || '')}" placeholder="Security given, agreed by …"></label>
       <div class="card loansum" id="lsum" hidden></div>
       <button class="btn" type="submit">Save</button></form>`);
     const f = $('form', card), num = k => parseFloat(f[k].value) || 0, sup = () => f.kind.value === 'supplier';
@@ -5283,7 +5288,7 @@ routes.cash = async (dayArg) => {
       if (k === 'emi_every' && !firstTyped) { const t = new Date(); if (f.emi_every.value === 'month') t.setMonth(t.getMonth() + 1); else t.setDate(t.getDate() + (f.emi_every.value === 'day' ? 1 : 7)); f.first_emi.value = ymd(t); }
       calc();
     });
-    sheetForm(card, 'loan_save', () => { toast('Saved · a reminder comes before every instalment'); after ? after() : load(); }, () => {
+    sheetForm(card, 'loan_save', r => { toast('Saved · a reminder comes before every instalment'); after ? after(r) : load(); }, () => {
       const int = f.intr.value === '1';
       return { interest_rate: int ? num('interest_rate') : 0, repay_total: int ? num('repay_total') || Math.max(num('principal'), num('emis') * num('emi_amount')) : num('principal') };
     });
@@ -6592,7 +6597,7 @@ window.updateEvent = ev => {
   if (ev.type === 'error') { if (upd) upd.state = ''; clearInterval(updTimer); updTimer = 0; updPaint(); toast(ev.message || 'The update failed — try again'); }
 };
 window.appResumed = () => {
-  payinCheck();
+  payinCheck(); bankCheck();
   if (S() && isRoute()) { rcqSync(); rcqBadge(); }   // app 1.47: offline items and GPS points upload when the app comes back
   const N = window.BilloraNative;
   if (upd && upd.state === 'perm' && N && N.canInstallApps && N.canInstallApps()) { upd.state = ''; N.installDownloaded(upd.version); }
@@ -6660,6 +6665,7 @@ function filterSheet() {
 /** Called by the Android back button. true = handled here; false = leave the app. */
 window.appBack = function () {
   if (window.askCancel) { window.askCancel(); return true; }   // app 1.64: our own question box closes first
+  if (window.pickCancel) { window.pickCancel(); return true; }   // app 1.67: a list to choose from
   if (document.getElementById('lockScr')) return false;   // app 1.29: locked — back leaves the app
   if (tour) { tourStop(); return true; }   // app 1.59: a lesson stops first
   if ($('#find')) { findClose(); return true; }   // app 1.64
@@ -7030,6 +7036,7 @@ document.addEventListener('visibilitychange', () => {
 uiRoutes();   // app 1.56: the screens of ui.js
 learnRoutes();   // app 1.59: How to use
 payinRoutes();   // app 1.62: UPI money received
+bankRoutes();   // app 1.67: bank messages
 addEventListener('hashchange', route);
 applyLook();
 // opened by tapping the morning notification: that shop's Reminders

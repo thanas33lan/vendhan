@@ -46,12 +46,45 @@ function task_reminders_open(bool $dueOnly = false, int $limit = 500): array
     return array_map('task_reminder_decorate', $rows);
 }
 
+/** Has task_reminders.whole_due (migration V070)? */
+function task_reminder_whole_ready(): bool
+{
+    static $ok = [];
+    $k = function_exists('tenant_prefix') ? tenant_prefix() : '';
+    if (!isset($ok[$k])) { try { scalar("SELECT whole_due FROM task_reminders LIMIT 1"); $ok[$k] = true; } catch (Throwable $e) { $ok[$k] = false; } }
+    return $ok[$k];
+}
+
+/**
+ * What an open payment reminder of a customer asks for today: ['due' => what they owe in all, 'amount' => to collect]. One that
+ * was made for the whole balance follows it (a new bill, a payment); a fixed amount stays, but never more than is owed.
+ * Null for every other reminder (cheques, suppliers, to-dos, loans): their amount is as typed.
+ */
+function task_reminder_due(array $r): ?array
+{
+    if ($r['kind'] !== 'payment' || !$r['customer_id'] || $r['status'] !== 'open') return null;
+    $cid = (int) $r['customer_id'];
+    $due = max(0.0, customer_balance($cid));
+    if ($r['amount'] === null) return ['due' => $due, 'amount' => null, 'whole' => false];
+    $amt = (float) $r['amount'];
+    $whole = $r['whole_due'] ?? null;
+    if ($whole === null) {   // made before V070: was it the whole balance then? Today's balance without what was entered since
+        $at = [$cid, $r['created_at']];
+        $then = customer_balance($cid) - (float) scalar("SELECT COALESCE(SUM(total - paid_amount), 0) FROM invoices WHERE customer_id = ? AND created_at > ?", $at)
+            + (float) scalar("SELECT COALESCE(SUM(amount), 0) FROM customer_payments WHERE customer_id = ? AND created_at > ?", $at);
+        $whole = abs($then - $amt) < 0.01;
+    }
+    return ['due' => $due, 'amount' => $whole ? $due : min($amt, $due), 'whole' => (bool) $whole];
+}
+
 /** Adds party, link, days (to the date; negative = overdue) and a short "when" text. */
 function task_reminder_decorate(array $r): array
 {
     $r['party'] = $r['sname'] ?? $r['cname'] ?? '';
     $r['phone'] = $r['sphone'] ?? $r['cphone'] ?? '';
     $r['link']  = $r['supplier_id'] ? 'admin/suppliers/view.php?id=' . $r['supplier_id'] : ($r['customer_id'] ? 'admin/customers/view.php?id=' . $r['customer_id'] : '');
+    $r['due'] = null;
+    if ($d = task_reminder_due($r)) { $r['due'] = $d['due']; $r['amount'] = $d['amount']; }   // due: all the customer owes today
     $r['days']  = (int) round((strtotime($r['due_date']) - strtotime(today())) / 86400);
     $r['when']  = $r['days'] === 0 ? 'today' : ($r['days'] === 1 ? 'tomorrow' : ($r['days'] < 0 ? 'overdue ' . date('d-M', strtotime($r['due_date'])) . ' · ' . days_ago($r['due_date']) : 'on ' . date('d-M', strtotime($r['due_date'])) . ' · ' . days_ago($r['due_date'])));
     $r['due_time'] = !empty($r['due_time']) ? substr((string) $r['due_time'], 0, 5) : null;   // V047: "HH:MM" or null
@@ -116,6 +149,7 @@ function task_reminder_save(array $d, int $id, int $userId): int
         'repeat_every' => array_key_exists($d['repeat_every'] ?? '', TASK_REPEATS) && ($d['repeat_every'] !== 'day' || task_daily_ready()) ? $d['repeat_every'] : 'none',
         'note' => mb_substr(trim((string) ($d['note'] ?? '')), 0, 255) ?: null,
     ];
+    if (task_reminder_whole_ready()) $row['whole_due'] = $kind === 'payment' && $cus && $amt !== '' ? (int) (abs((float) $amt - customer_balance($cus)) < 0.01) : null;
     if (task_reminder_time_ready()) {   // V047: optional time of day
         $tm = trim((string) ($d['due_time'] ?? ''));
         if ($tm !== '' && !preg_match('/^([01]?\d|2[0-3]):[0-5]\d$/', $tm)) throw new RuntimeException('Pick a time like 10:30.');
@@ -188,6 +222,8 @@ function task_reminder_settle(int $id, array $d, int $userId): array
         $r = one("SELECT * FROM task_reminders WHERE id = ? FOR UPDATE", [$id]);
         if (!$r || $r['status'] !== 'open' || (!empty($d['seen']) && $d['seen'] !== $r['due_date'])) throw new RuntimeException('This reminder was already settled. Open the list again.');
         $cus = (int) $r['customer_id']; $sup = (int) $r['supplier_id'];
+        $due = task_reminder_due($r);   // before the payment: what it asks for today
+        if ($due) $r['amount'] = $due['amount'];
         if (!$cus && !$sup) throw new RuntimeException('This reminder has no customer or supplier.');
         $note = trim((string) ($d['note'] ?? ''));
         if ($note === '' && $mode === 'Cheque' && $r['cheque_no']) $note = 'Cheque ' . $r['cheque_no'] . ($r['bank_name'] ? ' · ' . $r['bank_name'] : '');
@@ -209,6 +245,7 @@ function task_reminder_settle(int $id, array $d, int $userId): array
             $after = ['status' => 'open', 'due_date' => task_reminder_next($r['due_date'], $r['repeat_every']),
                       'amount' => $cus && $asked !== null ? min($asked, $bal) : $r['amount']];
         }
+        if ($due && $due['amount'] !== null && task_reminder_whole_ready()) $after['whole_due'] = (int) ($due['whole'] && abs((float) $after['amount'] - max(0, $bal)) < 0.01);
         update('task_reminders', $after + ['last_done_on' => today()], 'id = :id', ['id' => $id]);
         $pdo->commit();
     } catch (Throwable $e) { $pdo->rollBack(); throw $e; }

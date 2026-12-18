@@ -56,6 +56,10 @@ a { text-decoration:none; }
 .ts-wrapper .ts-control { min-height: calc(1.5em + 1rem + 2px); border: 1px solid #eee; border-radius: .25rem; background: #fff; }
 .ts-wrapper.focus .ts-control { border-color: var(--bs-primary, #3a57e8); box-shadow: none; }
 .ts-wrapper.field-missing .ts-control { border-color: #dc3545 !important; background: #fff0f0 !important; }
+/* the library hides the border of a searchable drop-down; give it the same one as the other fields */
+.ts-wrapper { --ts-line: var(--bs-border-color, #dee2e6); } html[data-style="classic"] .ts-wrapper { --ts-line: #b8b0a0; } html.dark .ts-wrapper { --ts-line: #2b3450; }
+.ts-wrapper.focus { --ts-line: var(--bs-primary, #3a57e8) !important; } .ts-wrapper.field-missing { --ts-line: #dc3545 !important; }
+.ts-wrapper.form-select:not(.nav-lang) .ts-control, .ts-wrapper.form-select.single.input-active:not(.nav-lang) .ts-control { border: 1px solid var(--ts-line) !important; }
 .ts-dropdown .option.active { background: var(--brand-soft); color: inherit; }
 
 /* Item search results (bill / quotation / purchase lines): fixed to the viewport so the

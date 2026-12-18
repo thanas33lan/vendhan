@@ -58,6 +58,7 @@ A serial number is found once it was entered on a purchase or a bill.
 A short rating helps other shops find us. It takes a minute.
 A supplier named "
 A {x1} of the bill is kept with this purchase.
+A/c *0007 Credited for Rs:3000.00 …
 A4 bill
 A4 page
 Aa
@@ -169,7 +170,7 @@ Amount ₹
 Anand Two Wheelers
 and the {x1} paid with it is removed
 and up to
-Android lets Billora see all notifications, but it only looks at these UPI apps. The messages stay on this phone. When you save, the amount and the sender's name go to your shop.
+Android lets Billora see all notifications, but it only looks at these UPI apps, and at the bank messages if you switch them on. The messages stay on this phone. When you save, the amount and the sender's name go to your shop.
 Another customer
 Another language
 Another product already has this name.
@@ -240,6 +241,9 @@ Bank
 Bank / UPI
 Bank account
 Bank details (on the bill)
+Bank message
+Bank messages
+Bank messages need the database update (migration V069). Ask your software provider.
 Bank Transfer
 Bank transfer screenshot
 Barcode
@@ -326,6 +330,8 @@ Calculator, notifications and these lessons are here.
 Calendar
 Call
 Call the customer, or press Collect when the money comes. The reminder closes by itself.
+Came to the bank
+came to the bank
 Camera
 can {x1} back
 Cancel
@@ -398,13 +404,18 @@ Checking the sums…
 Checking your books…
 Checking…
 Cheque
+Cheque came to the bank
 Cheque date
+Cheque done
+Cheque given
 Cheque given / Pay weekly dues / Order oil
 Cheque no.
 Cheque no., UPI ref. …
+Cheque reminder
 cheque to do
 Cheque {x1} · {x2}
 Cheques, payments, to-dos
+Choose
 Choose 4 numbers. You will use them (or your fingerprint) to open Billora.
 Choose a language.
 Choose a lesson. All lessons is best the first time.
@@ -417,6 +428,7 @@ Choose Cash, UPI, Card, Bank or Cheque.
 Choose dates
 Choose how many of which product go back.
 Choose language…
+Choose one
 Choose or type a category.
 Choose or type a name
 Choose printer
@@ -522,6 +534,7 @@ Customer balance
 Customer from a photo
 Customer not found.
 Customer on the photo:
+Customer or loan?
 Customer paid
 Customer saved
 Customer, supplier, product, bill, page
@@ -538,6 +551,7 @@ Dark
 data:
 Date
 Date and note
+Date and the bank's message
 Date of birth
 Date of the payment
 DATE · ENTRY
@@ -604,6 +618,7 @@ Done without payment
 Done · next on
 Done · {x1} added
 Done, no payment
+Done?
 Download
 Download or share ▾
 Downloaded. Install it now or later — your shops and data stay as they are.
@@ -679,6 +694,7 @@ Enter the amount.
 Enter the cash counted
 Enter the code we emailed you
 Enter the customer's name.
+Enter the loan
 Enter the MRP.
 Enter the OTP
 Enter the price and quantity
@@ -715,6 +731,7 @@ Expected
 Expense
 Expense categories
 Expense deleted
+Expense entered
 Expense not found.
 Expense saved
 Expenses
@@ -771,6 +788,7 @@ Floating
 Fonts
 For
 For a supplier, say "supplier", the name, and "balance".
+For an older message, or one that did not come by itself: copy it in your SMS app and paste it here.
 For how many months
 For more than one product, join them with "and".
 For one line only: touch it on the poster, then choose its letters.
@@ -913,6 +931,8 @@ Invoice No.
 invoice sale cash gst
 is already on this bill
 is in use
+Is it one of these?
+Is it this one?
 is needed
 is ready
 is ready · free trial started
@@ -954,6 +974,7 @@ Languages
 Last
 Last 100
 Last added
+Last answers
 last bill
 Last bill
 Last month
@@ -964,6 +985,7 @@ Last reset
 Last sold
 Last sold: newest first
 Last sold: oldest first
+Last time you said this is not for the shop.
 Last used
 Late bill
 Later
@@ -971,9 +993,11 @@ Latitude
 Lay the bill flat, in good light, the whole page in the picture.
 Learn on the real screens
 Least stock
+Leave it out
 Leave out
 Leave today
 Ledger
+Left out
 left · release to stop
 Less
 Lesson
@@ -1001,14 +1025,21 @@ line(s) from the photo are not on the bill:
 line{x1} not matched to your products — pick each one, or add it as new:
 line{x1} on the paper bill {x2} not in the saved bill:
 Listening…
+Loan
 Loan / account no.
 Loan / account no. (optional)
 Loan amount ₹
 Loan closed
 Loan deleted
+Loan due
+loan due
+Loan entered
 Loan or instalments
+loan paid
+Loan payment entered
 Loan saved · EMI reminder set
 Loan taken
+loan taken
 Location permission was refused (allow it in the phone settings)
 Location saved
 Location set · accuracy about
@@ -1080,6 +1111,7 @@ Mode
 Modern
 Money back by
 Money came into
+Money in, money out, cheques
 Money paid
 Money received
 Money taken
@@ -1109,6 +1141,7 @@ My rank
 My work
 Name
 name changed on
+Name or phone
 Name, phone
 Name, phone, GSTIN
 nav.tabs button
@@ -1152,6 +1185,7 @@ Next
 Next lesson
 next number
 next on
+NFC
 NFKD
 Night blue
 Night glow
@@ -1232,6 +1266,7 @@ No suppliers found
 No thanks
 No UPI app on this phone
 No, another one
+No.
 No. of EMIs
 No:
 None
@@ -1242,6 +1277,8 @@ Normal
 Normal / PDF
 Nos
 Not a customer payment
+Not a payment to save?
+Not allowed for your login. Ask the admin.
 Not allowed — ask the owner
 Not enough stops with a saved location to order
 Not entered yet — similar to S/N
@@ -1250,6 +1287,7 @@ Not finished · kept in Billing until you save or delete it
 Not finished · kept in Purchases until you save or delete it
 Not finished · on this phone
 Not finished · {x1} · {x2} item{x3}{x4}
+Not for the shop
 Not found
 Not found.
 Not in stock yet? Add it here
@@ -1262,6 +1300,7 @@ Not readable
 Not set
 Not sure which product these are. Tap the right one, Search, or Skip. In a hurry? Save now — these go into the bill's note to add later.
 Not uploaded:
+Not yet
 NotAllowedError
 Note
 Note (needed for Other)
@@ -1278,6 +1317,7 @@ Nothing here
 Nothing here for your login.
 Nothing here yet
 Nothing in this period
+Nothing is due
 Nothing is waiting.
 Nothing more to pay · close it
 Nothing overdue 🎉
@@ -1299,6 +1339,7 @@ Number or customer
 Oct
 Of it
 Of the design
+of {x1} due
 of {x1} paid · {x2} left
 Off
 off the dues
@@ -1332,6 +1373,7 @@ On the PIN screen tap Forgot PIN, then sign in with your password and choose a n
 Once
 One more screen.
 One per line:
+One step is left: find Billora in the list, switch it on and tap Allow.
 One time only:
 Online
 Only
@@ -1389,6 +1431,7 @@ Optional. Billing then asks which number is sold.
 or enter your PIN
 Or let the AI type
 or no. of instalments
+Or something else
 or type the latitude and longitude.
 or vehicle
 Order
@@ -1439,6 +1482,8 @@ Paid a supplier
 Paid at billing
 Paid by
 Paid from
+Paid from the bank
+paid from the bank
 Paid now
 Paid so far
 Paid to (optional)
@@ -1458,6 +1503,7 @@ Part received
 Password
 Password changed.
 Password changed. Sign in with the new one.
+Paste a bank message
 Pay
 Pay by QR
 Pay by UPI:
@@ -1473,6 +1519,7 @@ Payment acknowledgement
 Payment and save
 Payment changed
 Payment changed · balance
+Payment entered
 Payment modes
 Payment not found.
 Payment photo
@@ -1546,7 +1593,6 @@ Practice done
 Practice stopped. Tap Practice at the top whenever you want to continue.
 Premium
 Premium AI
-Premium starts in Dark.
 Prepare order sheets
 Preparing…
 Press back again to exit
@@ -1623,6 +1669,8 @@ rct:
 reach your account? Check the UPI app or the bank SMS first.
 Read by AI
 Read from the bill — check every line
+Read it
+Read the bank's messages
 Reading photos is not set up on this shop's website.
 Reading the bill…
 Reading the list…
@@ -1689,6 +1737,7 @@ Reports in the app are switched off for your login. Ask the admin.
 Request cancelled
 Reset PIN
 Reset the app PIN of
+Restricted setting? Open App info
 Retail
 Retake
 Return
@@ -1721,6 +1770,7 @@ Sales, dues and expenses
 Sales, money collected, dues and stock at a glance.
 Sales, products, customers, suppliers — tap for details
 Same as all
+Same as last time
 Same number as your
 Save
 Save / share photo
@@ -1971,6 +2021,7 @@ supplier {x1} balance
 Supplier's bill
 Supplier's bill not saved
 Supplier, date and every line · up to a minute
+Supplier, loan or expense?
 Supplier:
 Suppliers
 Suppliers with purchases older than {x1} days not yet paid
@@ -2025,6 +2076,7 @@ Tap the stars first
 Tap this when a customer gives you money for old bills.
 Tap this when you sell something.
 Tap to add serial no.
+Tap to change
 Tap to choose the customer. For someone who pays and goes, leave it as Walk-in customer.
 Tap to speak
 Tap Yes
@@ -2139,6 +2191,8 @@ they paid us
 They scan it with any UPI app and pay.
 Thinking…
 This address is not a billing shop (or its software is too old).
+This bank message could not be read.
+This bank message is already saved.
 This bill
 This bill due
 This bill is settled ✓
@@ -2149,9 +2203,11 @@ This customer has no phone number.
 This design comes with a higher edition.
 This design comes with the Enterprise edition and above.
 This design comes with the Premium edition.
+This does not look like a bank message about money.
 This file could not be read
 This is how fast I will talk.
 This is not a valid licence key — check it for a typo. A key starts with VPRO-, VENT- or VPRM- (copy and paste it if you can).
+This is your own UPI money reaching the bank. Save the customers' payments, not this one.
 This money was for
 This month
 This must be the phone where Google Pay for Business shows the money received message.
@@ -2251,6 +2307,7 @@ Type
 Type any one — the other two are worked out. Bill without GST (estimate)? Choose GST 0%.
 Type it in
 Type its name, code or brand. With the scan button you can read the barcode.
+Type more letters to see the rest
 Type more of the name to find others
 Type the amount paid, or remove the payment photo
 Type the category name.
@@ -2259,6 +2316,7 @@ Type the letters in the picture.
 Type the name below
 Type the name or phone number.
 Type the name or phone number. The highest due is first.
+Type to search
 Type your email or username first.
 Type your shop website first
 uiLang:
@@ -2308,6 +2366,7 @@ Use
 Use current location
 Use photo
 use strict
+Use the phone that gets the bank's SMS. The SMS stays on this phone. When you save, the amount, the name and the reference number go to your shop.
 Use the right phone
 Use this design
 Username
@@ -2338,6 +2397,7 @@ Voice order
 Voice orders
 VPRO-… / VENT-… / VPRM-…
 waiting for review on the website. Nothing has changed yet.
+Waiting for your answer
 Waiting to be saved
 waiting to upload
 Walk-in
@@ -2371,6 +2431,7 @@ What is running low
 What is this money for?
 What is this photo?
 What is where on Home
+What was it for?
 What was it? (required)
 What {x1} sees
 What's new
@@ -2382,19 +2443,25 @@ When a customer pays an old balance
 When goods come from a supplier
 When Google Pay for Business, Google Pay, PhonePe, Paytm or BHIM on this phone shows a money received message, Billora asks you to save it.
 When it finishes, tap the downloaded file and then
+When the bank sends an SMS about money in, money out or a cheque, Billora asks what it was.
 When will the other {x1} come?
 When will you pay the other {x1}?
 When you are stuck
 Where did it come from?
 Where did it go?
 Where will you use it?
+Which customer?
+Which expense?
 Which is the serial number? Tap it
+Which loan?
 Which product is it?
 Which product is this?
 Which serial number?
+Which supplier?
 Which UPI ID gets the money?
 Who buys it
 Who has to pay you today, and whom you have to pay.
+Who was it from?
 Whole photo
 Whose payment is it?
 Why did the visit take long?
@@ -2420,6 +2487,8 @@ X-Auth-Token
 Yes
 Yes, cancel it
 Yes, delete
+Yes, mark it done
+Yes, save it
 Yes, save the payment
 Yesterday
 You are about

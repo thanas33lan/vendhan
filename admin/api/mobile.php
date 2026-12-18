@@ -2514,16 +2514,41 @@ try {
         if (!task_reminders_ready()) fail('Reminders need the database update (migration V042). Ask your software provider.');
         $map = fn($r) => ['id' => (int) $r['id'], 'kind' => $r['kind'], 'title' => $r['title'], 'text' => task_reminder_text($r), 'loan' => task_reminder_loan((int) $r['id']),   // app 1.56: an instalment is paid on the loan
             'party' => $r['party'], 'phone' => task_reminder_call($r), 'party_key' => $r['supplier_id'] ? 's:' . $r['supplier_id'] : ($r['customer_id'] ? 'c:' . $r['customer_id'] : ''),
-            'amount' => $r['amount'] === null ? null : fnum($r['amount']), 'cheque_no' => $r['cheque_no'], 'bank_name' => $r['bank_name'],
+            'amount' => $r['amount'] === null ? null : fnum($r['amount']), 'due' => $r['due'] === null ? null : fnum($r['due']), 'cheque_no' => $r['cheque_no'], 'bank_name' => $r['bank_name'],
             'date' => $r['due_date'], 'time' => $r['due_time'], 'days' => $r['days'], 'when' => $r['when'], 'remind_before' => (int) $r['remind_before'],
             'repeat' => $r['repeat_every'], 'note' => $r['note'],
             'showing' => strtotime($r['due_date'] . ' -' . (int) $r['remind_before'] . ' days') <= strtotime(today())];
         $res = ['ok' => true, 'rows' => array_map($map, task_reminders_open()), 'due_days' => supplier_due_days(), 'time_ok' => task_reminder_time_ready()];
         if (in('lists')) {
-            $res['suppliers'] = array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name']], all("SELECT id, name FROM suppliers WHERE active = 1 AND " . party_sql('supplier', 'id') . " ORDER BY name"));
+            $res['suppliers'] = array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'phone' => (string) $r['phone']], all("SELECT id, name, phone FROM suppliers WHERE active = 1 AND " . party_sql('supplier', 'id') . " ORDER BY name"));
             $res['customers'] = array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'phone' => (string) $r['phone']], all("SELECT id, name, phone FROM customers WHERE active = 1 AND " . party_sql('customer', 'id') . " ORDER BY name"));
         }
         out($res);
+
+    case 'bank_look':   // app 1.67: what the bank's messages on this phone are (includes/bank_messages.php); nothing is saved
+    case 'bank_save':   // … the answer to one
+    case 'bank_log':    // … the last answers
+        require_once APP_ROOT . '/includes/bank_messages.php';
+        if (!can('payments.receive') && !can('suppliers.pay')) mobile_need('payments.receive');
+        if (!bank_messages_ready()) fail('Bank messages need the database update (migration V069). Ask your software provider.', 409);
+        if ($a === 'bank_log') out(['ok' => true, 'rows' => bank_message_log()]);
+        $need = fn($m) => $m['kind'] === 'in' ? 'payments.receive' : 'suppliers.pay';
+        try {
+            if ($a === 'bank_look') {
+                $rows = []; $accs = [];
+                foreach (array_slice((array) in('rows', []), 0, 60) as $x) {
+                    if (!is_array($x)) continue;
+                    try { $m = bank_message_clean($x); } catch (RuntimeException $e) { continue; }
+                    if (can($need($m))) $rows[] = ['k' => (string) ($x['k'] ?? ''), 'bank' => $accs[$m['acc']] ??= bank_message_account($m)] + bank_message_look($m);
+                }
+                out(['ok' => true, 'rows' => $rows, 'loans' => bank_message_loans(), 'can_loan' => can('books.manage') && cash_ready(), 'can_expense' => can('expenses.add'),
+                     'categories' => can('expenses.add') ? array_column(all("SELECT name FROM expense_categories ORDER BY name"), 'name') : []]);
+            }
+            $m = bank_message_clean((array) in('msg', []));
+            mobile_need($need($m));
+            $r = bank_message_save($m, (string) in('src'), clean_date(in('date')) ?: '', (string) in('category'), (int) $U['id']);
+        } catch (PDOException $e) { throw $e; } catch (RuntimeException $e) { fail($e->getMessage()); }
+        out(['ok' => true] + $r);
 
     case 'task_save':
         mobile_need('reminders.send');

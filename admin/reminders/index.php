@@ -213,6 +213,7 @@ $horizon = (int) get('days', 14);
   <div class="alert alert-warning">Cheque &amp; to-do reminders need the database update (migration V042). Ask your software provider.</div>
   <?php else:
   $edit = (int) get('edit') ? one("SELECT * FROM task_reminders WHERE id = ?", [(int) get('edit')]) : null;
+  if ($edit && ($eDue = task_reminder_due($edit))) $edit['amount'] = $eDue['amount'];   // as the list shows it
   $f = $edit ?: ['kind' => in_array(get('kind'), array_keys(TASK_KINDS), true) ? get('kind') : 'cheque', 'title' => '', 'amount' => get('amount'), 'cheque_no' => '', 'bank_name' => '',
                  'due_date' => '', 'due_time' => '', 'remind_before' => 1, 'repeat_every' => 'none', 'note' => '', 'supplier_id' => null, 'customer_id' => null];
   $fParty = $edit ? ($edit['supplier_id'] ? 's:' . $edit['supplier_id'] : ($edit['customer_id'] ? 'c:' . $edit['customer_id'] : '')) : (string) get('party');
@@ -221,7 +222,7 @@ $horizon = (int) get('days', 14);
   $later = array_values(array_filter($open, fn($r) => !in_array($r, $showing, true)));
   $closed = array_map('task_reminder_decorate', all("SELECT t.*, s.name sname, s.phone sphone, c.name cname, c.phone cphone FROM task_reminders t
               LEFT JOIN suppliers s ON s.id = t.supplier_id LEFT JOIN customers c ON c.id = t.customer_id WHERE t.status <> 'open' ORDER BY t.updated_at DESC LIMIT 50"));
-  $sups = all("SELECT id, name FROM suppliers WHERE ((active = 1 AND " . party_sql('supplier', 'id') . ") OR id = ?) ORDER BY name", [(int) ($f['supplier_id'] ?? 0)]);
+  $sups = all("SELECT id, name, phone FROM suppliers WHERE ((active = 1 AND " . party_sql('supplier', 'id') . ") OR id = ?) ORDER BY name", [(int) ($f['supplier_id'] ?? 0)]);
   $custs = all("SELECT id, name, phone FROM customers WHERE ((active = 1 AND " . party_sql('customer', 'id') . ") OR id = ?) ORDER BY name", [(int) ($f['customer_id'] ?? 0)]);
   $canEdit = can('reminders.send');
   $kindIcon = ['cheque' => 'bi-card-heading', 'payment' => 'bi-currency-rupee', 'task' => 'bi-check2-square'];
@@ -265,9 +266,9 @@ $horizon = (int) get('days', 14);
       </div>
       <div class="row g-2">
         <div class="col-12"><label class="form-label">Party <span class="text-muted small">(optional)</span></label>
-          <select class="form-select" name="party">
+          <select class="form-select js-search" name="party" data-placeholder="Type a name or phone…">
             <option value="">— none —</option>
-            <?php if ($sups): ?><optgroup label="Suppliers"><?php foreach ($sups as $s): ?><option value="s:<?= $s['id'] ?>" <?= $fParty === 's:' . $s['id'] ? 'selected' : '' ?>><?= e($s['name']) ?></option><?php endforeach; ?></optgroup><?php endif; ?>
+            <?php if ($sups): ?><optgroup label="Suppliers"><?php foreach ($sups as $s): ?><option value="s:<?= $s['id'] ?>" <?= $fParty === 's:' . $s['id'] ? 'selected' : '' ?>><?= e($s['name']) ?><?= $s['phone'] ? ' · ' . e($s['phone']) : '' ?></option><?php endforeach; ?></optgroup><?php endif; ?>
             <?php if ($custs): ?><optgroup label="Customers"><?php foreach ($custs as $c): ?><option value="c:<?= $c['id'] ?>" <?= $fParty === 'c:' . $c['id'] ? 'selected' : '' ?>><?= e($c['name']) ?><?= $c['phone'] ? ' · ' . e($c['phone']) : '' ?></option><?php endforeach; ?></optgroup><?php endif; ?>
           </select></div>
         <div class="col-12"><label class="form-label">What</label>
@@ -345,7 +346,7 @@ $horizon = (int) get('days', 14);
               <span class="rm-chip"><i class="bi bi-bell"></i> <?= (int) $r['remind_before'] ? rm_count((int) $r['remind_before'], 'day before', 'days before') : 'On the day' ?></span>
             </div>
           </div>
-          <?php if ($r['amount'] !== null && (float) $r['amount'] != 0): ?><div class="rm-amt"><?= inr($r['amount']) ?></div><?php endif; ?>
+          <?php if ($r['amount'] !== null && (float) $r['amount'] != 0): ?><div class="rm-amt"><?= inr($r['amount']) ?><?php if ($r['due'] !== null && $r['due'] - (float) $r['amount'] > 0.5): ?><div class="small text-muted fw-normal">of <?= inr($r['due']) ?> due</div><?php endif; ?></div><?php elseif ($r['due'] !== null): ?><div class="rm-amt"><?= $r['due'] > 0.5 ? inr($r['due']) : '<span class="small text-muted fw-normal">Nothing is due</span>' ?></div><?php endif; ?>
           <?php if ($canEdit || ua_task_can_pay($r)): ?><div class="rm-acts"><?= ua_task_button($r) ?>
             <?php if ($canEdit): ?>
             <a class="btn btn-sm btn-icon btn-outline-primary" href="?tab=todo&edit=<?= $r['id'] ?>#taskForm" title="Change"><i class="bi bi-pencil"></i></a>

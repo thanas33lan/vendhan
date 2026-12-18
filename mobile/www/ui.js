@@ -175,12 +175,12 @@ async function homeScreen() {
     repOk() && { ic: 'chart', t: 'Reports', tone: 'blue', href: '#/reports' },
   ]);
   main.innerHTML = `<p class="muted small greet" style="margin:4px 0 0"><a href="#/me" class="greet" aria-label="My work">${S().user.photo && /^data:image\//.test(S().user.photo) ? `<img class="gav" src="${S().user.photo}" alt="">` : ''}Good ${hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening'}, ${esc(S().user.name)}</a> · ${dmy(d.today)}</p>
-    ${top ? `<div class="hometop tiles rise">${top}</div>` : ''}${learnCard()}<div id="payin"></div>${frontBtns()}<div id="brief"><div class="skel" style="height:110px"></div></div>${quick ? `<div class="card qk">${quick}</div>` : ''}
+    ${top ? `<div class="hometop tiles rise">${top}</div>` : ''}${learnCard()}<div id="payin"></div><div id="bankin"></div>${frontBtns()}<div id="brief"><div class="skel" style="height:110px"></div></div>${quick ? `<div class="card qk">${quick}</div>` : ''}
     ${t ? `<button class="period-line" id="pline">${ic('cal', 'sm')} ${esc(plabel)} <span class="small muted">· change</span>${R.from ? '' : ' · update the shop\'s website for period charts'}</button><div class="tiles rise">${t}</div>` : ''}`;
   countUps(main);
   if ($('#fbill')) $('#fbill').onclick = () => billChooser();
   if ($('#pline')) $('#pline').onclick = filterSheet;
-  learnWire(main); payinCard();
+  learnWire(main); payinCard(); bankCard();
   briefP.then(b => {
     const box = $('#brief'); if (!box) return;
     if (!b) { box.innerHTML = ''; return; }
@@ -232,6 +232,8 @@ const taskSide = r => r.party_key ? r.party_key[0] : '';
 /** The money can be entered from the reminder: any kind (To-do too, app 1.58) with a customer or supplier, and this login may enter it. */
 const taskPays = r => srv56() && !r.loan && taskSide(r) && can(taskSide(r) === 'c' ? 'payments.receive' : 'suppliers.pay');
 /** … and "Done" asks for it. A to-do without an amount ("Order oil") is simply done; its money has a button of its own. */
+/** What it asks for: its amount, or all the customer owes when none was typed (app 1.67: the server keeps it at today's balance). */
+const taskAmt = r => r.amount ?? r.due ?? 0;
 const taskAsks = r => taskPays(r) && (r.kind !== 'task' || r.amount > 0);
 const payWord = side => side === 'c' ? 'Collect' : 'Pay';
 const telHref = p => { const n = String(p || '').replace(/[^\d+]/g, ''); return n.length >= 5 ? 'tel:' + n : ''; };
@@ -318,7 +320,7 @@ function taskSheet(r, done) {
   const side = taskSide(r);
   const sees = side && r.party && (side === 'c' ? can('customers.view') : can('suppliers.view') || can('purchases.view')), page = (side === 'c' ? '#/customer/' : '#/supplier/') + String(r.party_key || '').slice(2);   // app 1.59: the name opens the customer / supplier
   const card = sheet(`<div class="rm-h"><span class="mi ${r.days < 0 ? 'red' : 'orange'}">${ic(KIND_ICON[r.kind] || 'bell')}</span><div class="grow"><h3>${sees ? `<a class="rm-p" id="tl" href="${page}">${esc(r.party)}${ic('back', 'chev')}</a>` : esc(r.party || r.title || r.text)}</h3>
-      <p class="small ${r.days < 0 ? 'due' : 'muted'}">${dmy(r.date)}${r.time ? ' ' + esc(r.time) : ''} · <span>${lateT(r)}</span>${r.repeat !== 'none' ? ' · every ' + r.repeat : ''}</p></div>${r.amount ? `<b class="num">${inr2(r.amount)}</b>` : ''}</div>
+      <p class="small ${r.days < 0 ? 'due' : 'muted'}">${dmy(r.date)}${r.time ? ' ' + esc(r.time) : ''} · <span>${lateT(r)}</span>${r.repeat !== 'none' ? ' · every ' + r.repeat : ''}</p></div>${taskAmt(r) ? `<span class="rm-am"><b class="num">${inr2(taskAmt(r))}</b>${r.due - taskAmt(r) > 0.5 ? `<small class="muted">of ${inr2(r.due)} due</small>` : ''}</span>` : r.due === 0 ? '<small class="muted">Nothing is due</small>' : ''}</div>
     ${r.party && r.title ? `<p class="small" style="margin:0 0 4px">${esc(r.title)}</p>` : ''}${r.cheque_no ? `<p class="small muted" style="margin:0 0 4px">Cheque ${esc(r.cheque_no)}${r.bank_name ? ' · ' + esc(r.bank_name) : ''}</p>` : ''}${r.note ? `<p class="small muted" style="margin:0 0 4px">${esc(r.note)}</p>` : ''}
     ${taskBar(r)}`);
   taskBarWire(card, () => r, done, true);
@@ -374,7 +376,7 @@ function delAsk(kind, del, id, what, reload, gone) {
 function settleSheet(r, done) {
   const cus = taskSide(r) === 'c', once = r.repeat === 'none';
   const card = sheet(`<div class="rm-h"><span class="mi ${cus ? 'green' : 'orange'}">${ic('rupee')}</span><div class="grow"><h3>${cus ? 'Money received' : 'Money paid'}</h3><p class="small muted">${esc(r.party)} · due ${dago(r.date)}</p></div></div><form>
-    <label class="bigamt"><span>₹</span><input name="amount" inputmode="decimal" data-calc required placeholder="0" value="${r.amount || ''}" autocomplete="off"></label>
+    <label class="bigamt"><span>₹</span><input name="amount" inputmode="decimal" data-calc required placeholder="0" value="${taskAmt(r) || ''}" autocomplete="off"></label>
     ${modesHtml()}
     <div class="rest" hidden><b></b><div class="chips">${DATE_CHIPS().slice(0, 4).map(([d, l]) => `<button type="button" class="chip" data-n="${d}">${l}</button>`).join('')}<label class="chip pickd">${ic('cal', 'sm')}<span>Pick a date</span><input type="date" min="${ymd(new Date())}" data-nofocus="1" aria-label="Pick a date"></label><button type="button" class="chip" data-n="">No reminder</button></div></div>
     <div data-payph></div>

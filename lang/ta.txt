@@ -3185,7 +3185,74 @@ New poster	புதிய போஸ்டர்
 No designs saved yet. Make a poster and keep it as your own design.	இன்னும் வடிவமைப்பு எதுவும் சேமிக்கவில்லை. ஒரு போஸ்டர் செய்து உங்கள் வடிவமைப்பாக வைத்துக்கொள்ளுங்கள்.
 Open one to change it	மாற்ற ஒன்றைத் திறக்கவும்
 Open the menu	மெனுவைத் திற
-Premium starts in Dark.	Premium இருள் தோற்றத்தில் தொடங்கும்.
 Send reminder on WhatsApp	WhatsApp-ல் நினைவூட்டல் அனுப்பு
 This customer has no phone number.	இந்த வாடிக்கையாளருக்கு தொலைபேசி எண் இல்லை.
 New purchase	புதிய கொள்முதல்
+Android lets Billora see all notifications, but it only looks at these UPI apps, and at the bank messages if you switch them on. The messages stay on this phone. When you save, the amount and the sender's name go to your shop.	Android எல்லா அறிவிப்புகளையும் Billora பார்க்க அனுமதிக்கும்; ஆனால் இந்த UPI ஆப்களையும், நீங்கள் இயக்கினால் வங்கி செய்திகளையும் மட்டுமே அது பார்க்கும். செய்திகள் இந்தப் போனிலேயே இருக்கும். நீங்கள் சேமிக்கும்போது தொகையும் அனுப்பியவர் பெயரும் உங்கள் கடைக்குச் செல்லும்.
+Bank message	வங்கி செய்தி
+Bank messages	வங்கி செய்திகள்
+Bank messages need the database update (migration V069). Ask your software provider.	வங்கி செய்திகளுக்கு தரவுத்தள மேம்படுத்தல் (V069) தேவை. உங்கள் மென்பொருள் வழங்குநரிடம் கேளுங்கள்.
+came to the bank	வங்கிக்கு வந்தது
+Came to the bank	வங்கிக்கு வந்தது
+Cheque came to the bank	காசோலை வங்கிக்கு வந்தது
+Cheque done	காசோலை முடிந்தது
+Cheque given	காசோலை கொடுத்தது
+Cheque reminder	காசோலை நினைவூட்டல்
+Choose	தேர்ந்தெடு
+Choose one	ஒன்றைத் தேர்ந்தெடுக்கவும்
+Customer or loan?	வாடிக்கையாளரா, கடனா?
+Date and the bank's message	தேதியும் வங்கியின் செய்தியும்
+Done?	முடிந்ததா?
+Enter the loan	கடனைப் பதிவு செய்
+Expense entered	செலவு பதிவானது
+For an older message, or one that did not come by itself: copy it in your SMS app and paste it here.	பழைய செய்தி அல்லது தானாக வராத செய்திக்கு: SMS ஆப்பில் நகலெடுத்து இங்கே ஒட்டவும்.
+Is it one of these?	இவற்றில் ஒன்றா?
+Is it this one?	இதுவா?
+Last answers	கடைசி பதில்கள்
+Last time you said this is not for the shop.	இது கடைக்கானது அல்ல என்று கடந்த முறை சொன்னீர்கள்.
+Leave it out	விட்டுவிடு
+Left out	விடப்பட்டது
+Loan	கடன்
+loan due	கடன் தவணை
+Loan due	கடன் தவணை
+Loan entered	கடன் பதிவானது
+loan paid	கடன் கட்டியது
+Loan payment entered	கடன் கட்டியது பதிவானது
+loan taken	கடன் வாங்கியது
+Money in, money out, cheques	வந்த பணம், சென்ற பணம், காசோலைகள்
+Not allowed for your login. Ask the admin.	உங்கள் உள்நுழைவுக்கு அனுமதி இல்லை. நிர்வாகியிடம் கேளுங்கள்.
+Not a payment to save?	சேமிக்க வேண்டிய பணம் இல்லையா?
+Not for the shop	கடைக்கானது அல்ல
+Nothing is due	பாக்கி எதுவும் இல்லை
+of {x1} due	மொத்த பாக்கி {x1}
+One step is left: find Billora in the list, switch it on and tap Allow.	இன்னும் ஒரு படி: பட்டியலில் Billora-வைக் கண்டுபிடித்து, இயக்கி, Allow தட்டவும்.
+Or something else	அல்லது வேறு ஏதாவது
+paid from the bank	வங்கியிலிருந்து சென்றது
+Paid from the bank	வங்கியிலிருந்து சென்றது
+Paste a bank message	வங்கி செய்தியை ஒட்டவும்
+Payment entered	பணம் பதிவானது
+Read it	படி
+Read the bank's messages	வங்கியின் செய்திகளைப் படி
+Restricted setting? Open App info	கட்டுப்படுத்தப்பட்ட அமைப்பா? App info-வைத் திற
+Same as last time	கடந்த முறை போலவே
+Supplier, loan or expense?	சப்ளையரா, கடனா, செலவா?
+Tap to change	மாற்ற தட்டவும்
+This bank message could not be read.	இந்த வங்கி செய்தியைப் படிக்க முடியவில்லை.
+This bank message is already saved.	இந்த வங்கி செய்தி ஏற்கனவே சேமிக்கப்பட்டுள்ளது.
+This does not look like a bank message about money.	இது பணம் பற்றிய வங்கி செய்தி போல் தெரியவில்லை.
+This is your own UPI money reaching the bank. Save the customers' payments, not this one.	இது உங்கள் சொந்த UPI பணம் வங்கிக்கு வருவது. வாடிக்கையாளர்களின் பணத்தைச் சேமிக்கவும், இதை அல்ல.
+Type more letters to see the rest	மீதியைப் பார்க்க இன்னும் எழுத்துகளைத் தட்டச்சு செய்யவும்
+Type to search	தேட தட்டச்சு செய்யவும்
+Use the phone that gets the bank's SMS. The SMS stays on this phone. When you save, the amount, the name and the reference number go to your shop.	வங்கியின் SMS வரும் போனைப் பயன்படுத்தவும். SMS இந்தப் போனிலேயே இருக்கும். சேமிக்கும்போது தொகை, பெயர், குறிப்பு எண் உங்கள் கடைக்குச் செல்லும்.
+Waiting for your answer	உங்கள் பதிலுக்காகக் காத்திருக்கிறது
+What was it for?	இது எதற்காக?
+When the bank sends an SMS about money in, money out or a cheque, Billora asks what it was.	பணம் வந்தது, சென்றது அல்லது காசோலை பற்றி வங்கி SMS அனுப்பும்போது, அது என்ன என்று Billora கேட்கும்.
+Which customer?	எந்த வாடிக்கையாளர்?
+Which expense?	எந்தச் செலவு?
+Which loan?	எந்தக் கடன்?
+Which supplier?	எந்த சப்ளையர்?
+Who was it from?	யாரிடமிருந்து வந்தது?
+Yes, mark it done	ஆம், முடிந்ததாகக் குறி
+Yes, save it	ஆம், சேமி
+System	சிஸ்டம்
+Premium	Premium
