@@ -55,6 +55,12 @@ ErrorDocument 403 /404.php
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteRule ^([a-z0-9]{3,20})/$ index.php [L]
+  # A page of the top folder (/<code>/activate, /<code>/terms): straight to its .php file. Hostinger (LiteSpeed) does not
+  # run rule 2 again for these once the code is taken off, and answered "not found".
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteCond %{DOCUMENT_ROOT}/$2.php -f
+  RewriteRule ^([a-z0-9]{3,20})/([a-z0-9_]+)/?$ $2.php [L]
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteRule ^([a-z0-9]{3,20})/(.+)$ $2 [L]
