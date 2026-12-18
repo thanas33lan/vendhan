@@ -6,6 +6,7 @@
  *   Billora:       companies registered on the multi-company copy (billora.codewemedia.com) with trial / licence state
  *                  and activity, plus sign-ups still waiting for their email code. Read from that copy's database:
  *                  BILLORA_DB_NAME, BILLORA_DB_USER, BILLORA_DB_PASS (BILLORA_DB_HOST, BILLORA_URL) in config/local.php.
+ *                  Extend trial: 1 to 90 more days for a company without a licence key (billora_trial_extend()).
  *                  Delete a company (type its code to confirm): its tables + companies row are first saved to
  *                  BACKUP_DIR/billora-deleted/<code>_<time>.sql.gz, then dropped; its folders (BILLORA_DIR assets/uploads/c/<code>,
  *                  bills/c/<code>, BILLORA_BILL_STORAGE_BASE/c/<code>) are moved next to that backup, not deleted.
@@ -94,6 +95,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'delete_thread')
     redirect('admin/licence/customers.php');
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'extend_trial') {   // more days for a company without a licence key
+    if (!($bdb = billora_pdo($err))) flash($err, 'danger');
+    else {
+        try {
+            $code = strtolower(trim((string) post('code')));
+            $end = billora_trial_extend($bdb, $code, (int) post('days'));
+            flash('Trial of <strong>/' . e($code) . '</strong> extended: it now ends on ' . date('d-M-Y, g:i A', $end) . '.', 'success');
+        } catch (Throwable $e) { flash('Trial not extended: ' . e($e->getMessage()), 'danger'); }
+    }
+    redirect('admin/licence/customers.php?tab=billora');
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'delete_company') {
     $code = strtolower(trim((string) post('code')));
     if ($code === '' || strtolower(trim((string) post('confirm_code'))) !== $code) {
@@ -149,7 +162,6 @@ if ($tab === 'billora') {
         try {
             $has = fn(string $t) => (bool) $bdb->query("SHOW TABLES LIKE " . $bdb->quote($t))->fetchColumn();
             if ($has('companies')) {
-                $trialDays = max(1, (int) (defined('BILLORA_TRIAL_DAYS') ? BILLORA_TRIAL_DAYS : 14));
                 foreach ($bdb->query("SELECT * FROM companies ORDER BY id DESC")->fetchAll() as $c) {
                     if (!preg_match('/^[a-z0-9]{3,20}$/', $c['code'])) continue;
                     $p = 'c_' . $c['code'] . '_';
@@ -167,7 +179,8 @@ if ($tab === 'billora') {
                         $c['state'] = 'licensed'; $c['edition'] = $s['licence_edition'] ?? ''; $c['since'] = $s['licence_activated_at'] ?? '';
                     } else {
                         $start = strtotime($s['demo_started_at'] ?? '') ?: strtotime($c['created_at']);
-                        $c['left'] = max(0, $trialDays - (int) floor((time() - $start) / 86400));
+                        $c['ends'] = $start + billora_trial_days() * 86400;
+                        $c['left'] = max(0, (int) ceil(($c['ends'] - time()) / 86400));
                         $c['state'] = ($s['licence_revoked'] ?? '') !== '' ? 'cancelled' : ($c['left'] > 0 ? 'trial' : 'expired');
                     }
                     $companies[] = $c;
@@ -286,7 +299,10 @@ $count = fn(array $rows, string $state) => count(array_filter($rows, fn($c) => (
         elseif ($c['state'] === 'trial') echo '<span class="badge bg-soft-info text-info">Trial · ' . $c['left'] . ' day' . ($c['left'] === 1 ? '' : 's') . ' left</span>';
         elseif ($c['state'] === 'cancelled') echo '<span class="badge bg-soft-danger text-danger">Licence cancelled</span>';
         else echo '<span class="badge bg-soft-warning text-warning">Trial over</span>';
-      ?></td>
+        if (empty($c['broken']) && in_array($c['state'], ['trial', 'expired'], true)): ?><br><small class="text-muted"><?= $c['state'] === 'trial' ? 'ends' : 'ended' ?> <?= date('d-M-Y, g:i A', $c['ends']) ?></small>
+        <form method="post" class="d-flex align-items-center gap-1 mt-1 mb-0"><?= csrf_field() ?><input type="hidden" name="action" value="extend_trial"><input type="hidden" name="code" value="<?= e($c['code']) ?>">
+          <input class="form-control form-control-sm" style="width:64px" type="number" name="days" value="7" min="1" max="90" required aria-label="Days to add to the trial of <?= e($c['name']) ?>"><span class="small">days</span>
+          <button class="btn btn-sm btn-outline-primary text-nowrap" title="Counted from the end of the trial, or from now when it is over">Extend trial</button></form><?php endif; ?></td>
       <td class="text-end"><?= (int) ($c['bills'] ?? 0) ?></td>
       <td class="text-end"><?= (int) ($c['items'] ?? 0) ?></td>
       <td class="text-end"><?= (int) ($c['users'] ?? 0) ?></td>

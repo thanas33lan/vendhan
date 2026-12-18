@@ -415,7 +415,7 @@ function licence_lock_page(array $s): never
             'error' => ($s['status'] === 'expired' && multi_company() ? 'Your free trial is over.' : 'Licence invalid.') . ' Enter a licence key on the website: ' . $act]));
     }
     $why = match ($s['status']) {
-        'expired' => multi_company() ? 'The free trial of ' . trial_days() . ' days is over.' : 'The demo period of ' . DEMO_MINUTES . ' minutes is over.',
+        'expired' => multi_company() ? 'The free trial is over.' : 'The demo period of ' . DEMO_MINUTES . ' minutes is over.',
         'revoked' => 'The licence of this copy has been cancelled.',
         default   => 'The licence of this copy is not valid.',
     };

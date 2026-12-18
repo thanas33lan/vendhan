@@ -178,6 +178,19 @@ test('trial over: locked, with the trial message', function () {
     eq(demo_left_text($s), '0 days');
     tenant_use_none('');
 });
+test('trial extended by the provider: from now when it is over, else from its end; never with a licence key', function () {
+    require_once APP_ROOT . '/includes/billora_db.php';
+    $raw = new PDO('mysql:host=' . DB_HOST . ';port=' . DB_PORT . ';dbname=vendhan_test_mc;charset=utf8mb4', DB_USER, DB_PASS, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $end = billora_trial_extend($raw, 'beta', 7);
+    ok(abs($end - time() - 7 * 86400) < 5, 'over: 7 days from now');
+    tenant_use('beta'); $s = licence_state(true); eq([$s['status'], $s['locked'], $s['left_days']], ['demo', false, 7]);
+    eq(billora_trial_extend($raw, 'beta', 3), $end + 3 * 86400, 'running: added to its end');
+    foreach ([['beta', 0], ['beta', 91], ['nosuch', 7], ['bad-code', 7]] as [$c, $d]) { try { billora_trial_extend($raw, $c, $d); $no = false; } catch (RuntimeException $e) { $no = true; } ok($no, "$c $d refused"); }
+    tenant_use('beta'); save_setting('licence_token', 'x');
+    try { billora_trial_extend($raw, 'beta', 7); $no = false; } catch (RuntimeException $e) { $no = true; } ok($no, 'licensed: refused');
+    q("DELETE FROM settings WHERE k = 'licence_token'"); save_setting('demo_started_at', date('Y-m-d H:i:s', time() - 15 * 86400)); licence_state(true);
+    tenant_use_none('');
+});
 test('AI: each company counts its own readings; monthly limit and provider switches', function () {
     require_once APP_ROOT . '/includes/ai.php';
     tenant_use('acme');

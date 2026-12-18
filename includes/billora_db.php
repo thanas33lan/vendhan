@@ -23,3 +23,26 @@ function billora_db_cfg(): array
     return ['host' => defined('BILLORA_DB_HOST') ? BILLORA_DB_HOST : 'localhost', 'port' => 3306, 'name' => BILLORA_DB_NAME,
             'user' => defined('BILLORA_DB_USER') ? BILLORA_DB_USER : '', 'pass' => defined('BILLORA_DB_PASS') ? BILLORA_DB_PASS : ''];
 }
+
+/** Days a Billora trial runs from its start (trial_days() on the Billora copy). */
+function billora_trial_days(): int { return max(1, (int) (defined('BILLORA_TRIAL_DAYS') ? BILLORA_TRIAL_DAYS : 14)); }
+
+/**
+ * More trial days for one Billora company: counted from the end of its trial, or from now when the trial is over already.
+ * The trial has no end date of its own, so its start (setting demo_started_at) is moved. Returns the new end (timestamp).
+ */
+function billora_trial_extend(PDO $bdb, string $code, int $days): int
+{
+    if (!preg_match('/^[a-z0-9]{3,20}$/', $code)) throw new RuntimeException('Bad company code.');
+    if ($days < 1 || $days > 90) throw new RuntimeException('Give 1 to 90 days.');
+    $st = $bdb->prepare("SELECT created_at FROM companies WHERE code = ?"); $st->execute([$code]);
+    $made = $st->fetchColumn();
+    if (!$made) throw new RuntimeException("No company with the code \"$code\".");
+    $s = [];
+    foreach ($bdb->query("SELECT k, v FROM `c_{$code}_settings` WHERE k IN ('demo_started_at','licence_token')")->fetchAll(PDO::FETCH_ASSOC) as $r) $s[$r['k']] = (string) $r['v'];
+    if (($s['licence_token'] ?? '') !== '') throw new RuntimeException('This company has a licence key, so it has no trial to extend.');
+    $len = billora_trial_days() * 86400;
+    $end = max(time(), (strtotime($s['demo_started_at'] ?? '') ?: strtotime((string) $made)) + $len) + $days * 86400;
+    $bdb->prepare("INSERT INTO `c_{$code}_settings` (k, v) VALUES ('demo_started_at', ?) ON DUPLICATE KEY UPDATE v = VALUES(v)")->execute([date('Y-m-d H:i:s', $end - $len)]);
+    return $end;
+}
