@@ -45,7 +45,7 @@ html.prem.dark .top { background: transparent; backdrop-filter: none; } html.pre
 html.prem.dark .icon-btn { background: rgba(255, 255, 255, .12); box-shadow: none; }
 html.prem.dark { --t-blue: #8db8ff; } html.prem.dark :is(.av, .micbtn, .bellbtn, .linkrow > svg:first-child, .chip.on svg, .search + svg) { color: var(--t-blue); } html.prem.dark .av { background: rgba(141, 184, 255, .16); } html.prem.dark main a:not(.btn, .gb, .w, .tile, .chip, [class*="row"]) { color: var(--t-blue); } html.prem.dark main .badge:not(.ok, .low, .out, .ed) { color: var(--t-blue); background: rgba(141, 184, 255, .16); }
 html.prem.dark .tabbar .chip.on { color: #fff; }
-.gold { display: inline-block; background: #ffd27a; color: #4a2d00; border-radius: 7px; padding: 1px 7px; font-size: 11px; font-weight: 800; }
+:not(html).gold { display: inline-block; background: #ffd27a; color: #4a2d00; border-radius: 7px; padding: 1px 7px; font-size: 11px; font-weight: 800; }
 
 /* ---------- menus */
 nav.tabs.m-float, nav.tabs.m-ai { left: 12px; right: 12px; bottom: calc(var(--safe-bot) + 12px); margin: 0 auto; max-width: 560px; height: 68px; padding: 0 6px; border: 0; border-radius: 24px; align-items: center;
@@ -203,20 +203,21 @@ html.gtheme.dark .nbar { background: color-mix(in srgb, var(--card) 55%, transpa
 /* the poster pages: their own small menu */
 nav.tabs.m-poster { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(var(--safe-bot) + 14px); width: max-content; height: 58px; padding: 0 7px; gap: 6px; border: 1px solid var(--line); border-radius: 20px; align-items: center; background: color-mix(in srgb, var(--card) 80%, transparent); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: 0 14px 30px -12px rgba(0, 0, 0, .45); }
 nav.tabs.m-poster a { flex: none; flex-direction: row; gap: 8px; height: 44px; padding: 0 18px; font-size: 14.5px; font-weight: 600; color: var(--muted); } nav.tabs.m-poster a.on { background: var(--chip); color: var(--text); } nav.tabs.m-poster a.on svg { background: none; padding: 0; width: 22px; }
-/* Enterprise, Premium: away from Home the menu waits behind a small ^ at the bottom; tap it or swipe up */
-.nhandle, .nveil { display: none; }
-body.peek .nhandle { display: grid; place-items: center; position: fixed; z-index: 6; left: 50%; bottom: calc(var(--safe-bot) + 10px); transform: translateX(-50%); width: 64px; height: 30px; padding: 0; border: 1px solid var(--bline); border-radius: 15px; background: color-mix(in srgb, var(--card) 65%, transparent); color: var(--muted); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 6px 18px -8px rgba(0, 0, 0, .45); transition: opacity .2s, transform .2s; }
-body.peek .nhandle svg { width: 20px; height: 20px; transform: rotate(90deg); } body.peek .nhandle:active { transform: translateX(-50%) scale(.92); }
-body.peek.nav-up .nhandle { opacity: 0; pointer-events: none; }
-body.peek .nveil { display: block; position: fixed; inset: 0; z-index: 5; background: rgba(6, 10, 22, .32); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); opacity: 0; pointer-events: none; transition: opacity .22s; } body.peek.nav-up .nveil { opacity: 1; pointer-events: auto; }
-body.peek nav.tabs { transition: transform .28s cubic-bezier(.3, .9, .4, 1), opacity .2s; }
-body.peek nav.tabs:is(.m-float, .m-ai, .m-bar) { transform: translateY(calc(130px + var(--safe-bot))); opacity: 0; pointer-events: none; } body.peek nav.tabs.m-side { transform: translate(-50%, calc(130px + var(--safe-bot))); opacity: 0; pointer-events: none; }
-body.peek.nav-up nav.tabs:is(.m-float, .m-ai, .m-bar) { transform: none; opacity: 1; pointer-events: auto; } body.peek.nav-up nav.tabs.m-side { transform: translateX(-50%); opacity: 1; pointer-events: auto; }
-body.peek nav.tabs.m-float, body.peek nav.tabs.m-bar { background: color-mix(in srgb, var(--card) 72%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3); }
-body.peek nav.tabs.m-ai { background: rgba(18, 34, 90, .62); -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3); } body.peek nav.tabs.m-side { background: rgba(15, 42, 107, .66); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
-html.gtheme.dark body.peek nav.tabs:is(.m-ai, .m-side) { background: rgba(27, 21, 10, .66); }
-body.peek main { padding-bottom: calc(var(--safe-bot) + 64px) !important; }
-body.peek:is(.s-float, .s-ai, .s-side, .s-bar) :is(.fab, .rt-qb) { bottom: calc(var(--safe-bot) + 52px); } body.peek:is(.s-float, .s-ai, .s-side, .s-bar) .toast { bottom: calc(var(--safe-bot) + 56px); }
-@media (prefers-reduced-motion: reduce) { body.peek nav.tabs, body.peek .nveil, body.peek .nhandle { transition: none; } }
 .top a.icon-btn, html.prem.dark .top a.icon-btn { display: grid; place-items: center; color: var(--text); text-decoration: none; }
-body.peek :is(#add, #addp).fab { display: none; }   /* the + in the middle of the menu does this (no second + on the page) */
+body:has(nav.tabs [data-pnew]) :is(#add, #addp).fab { display: none; }   /* the + in the middle of the menu does this (no second + on the page) */
+
+/* ---------- app 1.65.1: the menus take the colour chosen in Look of the app, see-through over a blur */
+nav.tabs.m-float, nav.tabs.m-bar { background: color-mix(in srgb, var(--brand) 9%, color-mix(in srgb, var(--card) 76%, transparent)) !important; -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3); box-shadow: 0 14px 30px -12px rgba(0, 0, 0, .35), inset 0 0 0 1px color-mix(in srgb, var(--brand) 22%, transparent); }
+nav.tabs.m-bar { border-top: 0; }
+nav.tabs:is(.m-ai, .m-side) { background: color-mix(in srgb, var(--brand) 40%, rgba(8, 12, 28, .7)) !important; -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3); box-shadow: 0 16px 32px -12px rgba(0, 0, 0, .55), inset 0 0 0 1px rgba(255, 255, 255, .16); }
+nav.tabs.m-ai > *, html.gtheme.dark nav.tabs.m-ai > * { color: rgba(255, 255, 255, .72); } nav.tabs.m-ai > .on, nav.tabs.m-ai > .on svg, html.gtheme.dark nav.tabs.m-ai > .on { color: #fff; }
+nav.tabs.m-side .w { background: #fff; color: color-mix(in srgb, var(--brand) 75%, #000); }
+#drawer .d-in, #drawer.m-ai .d-in, html.gtheme.dark #drawer .d-in { background: color-mix(in srgb, var(--brand) 30%, rgba(8, 12, 28, .86)) !important; -webkit-backdrop-filter: blur(20px) saturate(1.3); backdrop-filter: blur(20px) saturate(1.3); }
+#drawer.m-ai .d-in::before, #drawer.m-ai .d-in::after { display: none; }
+nav.tabs .mid i:not(.orb) { box-shadow: 0 0 0 5px color-mix(in srgb, var(--bg) 70%, transparent), 0 10px 20px -8px rgba(var(--brand-rgb), .7); }
+
+/* ---------- app 1.65.1: no animations in the app — only what shows that something is loading */
+*, *::before, *::after { animation: none !important; }
+.spin, .bspin, .icon-btn.turning svg, #find .f-w::after { animation: rot .8s linear infinite !important; } #find .f-w::after { animation: fw 1s ease-in-out infinite alternate !important; }
+body.loading::before { animation: bar 1s ease-in-out infinite !important; } .skel { animation: shimmer 1.2s linear infinite !important; }
+.btn, .tile, .gb, .rb, .bkb, .row, .chip, .sortb, .icon-btn, nav.tabs, nav.tabs .mid i { transition: none !important; }

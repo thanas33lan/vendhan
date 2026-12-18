@@ -8,7 +8,7 @@
 /** The shop's website knows the 1.56 actions (older ones: the app keeps the old way). */
 const srv56 = () => !!(S() && Array.isArray(S().tiles));
 const tileOk = k => srv56() && S().tiles.includes(k) && (!S().perms || !('mobile.reports' in S().perms) || can('mobile.reports'));
-const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const calm = () => true;   // app 1.65.1: no animations in the app (the user: not professional) — figures, menus and lists show at once
 const dayPlus = n => { const d = new Date(); d.setDate(d.getDate() + n); return ymd(d); };
 
 /** Round tinted button with its word below: {ic, t, tone, id | href | act, sub}. */

@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.65.0';
+const APP_VERSION = '1.65.1';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -398,14 +398,11 @@ function frame(tab, { title, sub, back, action, home } = {}) {
   const right = tab === 'home' && !back && !isRoute()
     ? `${action || ''}${cashAlertHtml()}${bellHtml()}<button class="icon-btn" id="hmenu" onclick="homeMenu(this)" aria-label="Menu">${ic('menu')}</button>`
     : `${action || ''}${find}${mic}${calc}${back || tab === 'settings' ? '' : cashAlertHtml() + bellHtml()}`;
-  const peek = navPeek(tab, back);   // app 1.65 (Enterprise, Premium): away from Home the menu waits behind a small ^
-  document.body.classList.toggle('peek', peek); document.body.classList.remove('nav-up');
   app.innerHTML = `<header class="top">${head}${right}</header><main id="main"><div class="spin"></div></main>
-    ${navHtml(tab, back)}${peek ? `<div class="nveil"></div><button type="button" class="nhandle" aria-label="Open the menu">${ic('back')}</button>` : ''}`;
+    ${navHtml(tab, back)}`;
   return $('#main');
 }
 function frameHome(tab, head, action) {
-  document.body.classList.remove('peek', 'nav-up');
   app.innerHTML = `<header class="top">${head}${action || ''}<a class="icon-btn" href="#/home" aria-label="Home">${ic('home')}</a></header><main id="main"><div class="spin"></div></main>${tab === 'posters' ? posterNav() : ''}`;
   return $('#main');
 }
@@ -6675,7 +6672,6 @@ window.appBack = function () {
   if (tour) { tourStop(); return true; }   // app 1.59: a lesson stops first
   if ($('#find')) { findClose(); return true; }   // app 1.64
   if ($('#drawer')) { menuClose(); return true; }   // app 1.63
-  if (document.body.classList.contains('nav-up')) { navUp(false); return true; }   // app 1.65: the menu pulled up closes first
   if (window.photoCropCancel) { window.photoCropCancel(); return true; }
   if ($('.pview')) { $('.pview').remove(); return true; }   // app 1.54: a photo seen big closes before its sheet
   if ($('#vmode') && window.voiceClose) { window.voiceClose(); return true; }   // the voice screen closes first

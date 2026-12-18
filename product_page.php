@@ -59,7 +59,7 @@ echo pub_header(['#day' => 'A shop day', '#ai' => 'AI', '#features' => 'Features
   </div>
   <div class="stage">
     <div class="window"><p>Billora on the shop computer</p><img src="<?= pub_img('web-dashboard') ?>" width="1280" height="817" alt="Billora dashboard: sales, collections, dues and today's reminders of a sample shop"></div>
-    <div class="phone"><img src="<?= pub_img('app-home') ?>" width="560" height="1148" alt="Billora app home screen: reminders, the Collect and Bill buttons, and this month's sales"></div>
+    <div class="phone"><img src="<?= pub_img('app-home') ?>" width="560" height="1148" alt="Billora app home screen: this month's sales, the Collect and Bill buttons, and today's reminders"></div>
   </div>
 </section>
 
@@ -147,11 +147,12 @@ echo pub_header(['#day' => 'A shop day', '#ai' => 'AI', '#features' => 'Features
     <?php foreach ([
       ['One search for everything', 'Type a few letters in the app or press Ctrl + K on the website. A customer shows the due and the last bill, a supplier shows what you owe, a product shows its price and stock.'],
       ['A new dashboard on the computer', 'Sales, collections and dues next to each other, compared with the days before. Below them are today\'s reminders, the charts and the latest bills.'],
-      ['Finish a reminder where you see it', 'Tap a reminder on the first screen of the app, then call the customer or collect the payment. The small arrow opens the rest: change the due date, done without payment, edit or cancel.'],
+      ['Finish a reminder where you see it', 'Tap a reminder on the first screen of the app, then call the customer or collect the payment. The small arrow opens the rest: send the due reminder on WhatsApp in the shop\'s own words, change the due date, done without payment, edit or cancel.'],
       ['Dates that tell you how long', 'Bills, payments and dues show the date and the days since then, like 16-Nov-2026, 31 days ago.'],
-      ['Premium in black and gold', 'The Premium app is always dark, with a gold line under the header and gold edges on the main cards. Choose the gold colour to take it all the way.'],
-      ['Menus that fit your shop', 'A floating menu for everyone, a side menu in Enterprise and the AI look in Premium. Enterprise and Premium can change the menu, hide pages and use their own photo as the background.'],
+      ['Premium in black and gold', 'The Premium app starts dark, with a gold line under the header. Prefer it light? Choose Light, or let it follow the phone. Choose the gold colour to take it all the way.'],
+      ['Menus that fit your shop', 'A floating menu for everyone, a side menu in Enterprise and the AI look in Premium, in the colour you choose and see-through. In Enterprise and Premium the button in the middle adds a bill, a customer, a purchase or a product on those pages. They can also change the menu, hide pages and use their own photo as the background.'],
       ['Your bill, your design', 'Enterprise has five bill designs, and more for receipts and WhatsApp pictures. Premium adds gold, wave and night designs. Standard bills and receipts stay in every edition.'],
+      ['Calm, clear screens', 'Figures and menus show at once, without moving effects. Collect and Bill sit right on top of the first screen, and a product without a photo shows its first letters.'],
       ['Posters and flex banners', 'In Premium, turn a product into a poster for WhatsApp status, Instagram, Facebook or the flex printer, in the exact size.'],
       ['This bill, or the old dues?', 'When a customer pays while you make a bill, Billora asks what the money is for, and shows what stays due either way. Entered it wrong? Tap the pencil in the ledger and correct it.'],
       ['Purchase papers in one place', 'Keep the supplier\'s bill as a photo or PDF, and the payment receipt or G-Pay screenshot, while you enter the purchase.'],

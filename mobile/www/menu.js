@@ -44,9 +44,7 @@ function menuPages(all) {
 let menuCounts = {};   // filled by Home: {reminders: [n, late], stock: n}
 const menuDot = () => noteCount > 0 || (menuCounts.reminders && menuCounts.reminders[1] > 0) ? '<span class="mdot"></span>' : '';
 
-/** App 1.65 (Enterprise, Premium): on every page but Home the menu is hidden; a small ^ at the bottom (or a swipe up) brings it. */
-const navPeek = (tab, back) => !!(S() && S().token) && uiInfo().level >= 1 && !isRoute() && !(tab === 'home' && !back);
-/** … and the button in its middle fits the page: + New bill on Billing, + New customer on Customers … (list pages only). */
+/** App 1.65 (Enterprise, Premium): the button in the middle of the menu fits the page: + New bill on Billing, + New customer on Customers … (list pages only). */
 const PAGE_NEW = {
   bills: [() => canBillAny(), 'New bill', () => billChooser()],
   customers: [() => can('customers.create'), 'New customer', () => customerForm(null)],
@@ -54,7 +52,6 @@ const PAGE_NEW = {
   stock: [() => can('items.create'), 'New product', () => $('#addp') ? $('#addp').click() : productForm(() => routes.stock())],
 };
 const pageNew = (tab, back) => !back && uiInfo().level >= 1 && !isRoute() && PAGE_NEW[tab] && PAGE_NEW[tab][0]() ? PAGE_NEW[tab] : null;
-function navUp(on) { document.body.classList.toggle('nav-up', !!on && document.body.classList.contains('peek')); }
 /** The poster pages: their own two tabs (Home is on top). */
 function posterNav() {
   const h = location.hash || '', mine = /^#\/posters\/mine/.test(h);
@@ -81,11 +78,7 @@ function navHtml(tab, back) {
   return `<nav class="tabs m-${st}">${dock.slice(0, 2).map(link).join('')}${mid}${dock.slice(2).map(link).join('')}${more}</nav>`;
 }
 document.addEventListener('click', e => {
-  if (e.target.closest && e.target.closest('.nhandle')) return navUp(true);
-  if (e.target.closest && e.target.closest('.nveil')) return navUp(false);
-  if (e.target.closest && e.target.closest('nav.tabs a')) return navUp(false);
   const b = e.target.closest && e.target.closest('nav.tabs button'); if (!b) return;
-  navUp(false);
   if (b.dataset.pnew) { const x = PAGE_NEW[b.dataset.pnew]; if (x && x[0]()) x[2](); }
   else if ('menu' in b.dataset) menuOpen();
   else if ('find' in b.dataset) findOpen();
@@ -134,21 +127,11 @@ function menuClose() {
   if (calm()) return d.remove();
   d.classList.add('out'); setTimeout(() => d.remove(), 210);
 }
-/** app 1.65: a swipe up from the bottom edge shows the hidden menu, a swipe down hides it again. */
-let navT = null;
-addEventListener('touchstart', e => { const t = e.touches[0]; navT = document.body.classList.contains('peek') && e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null; }, { passive: true });
-addEventListener('touchend', e => {
-  if (!navT || $('#drawer') || !$('#sheet').hidden) return;
-  const t = e.changedTouches[0], dx = t.clientX - navT.x, dy = t.clientY - navT.y, fromBottom = innerHeight - navT.y, up = document.body.classList.contains('nav-up'); navT = null;
-  if (Math.abs(dx) > 70) return;
-  if (!up && dy < -40 && fromBottom < 90) navUp(true);   // started at the bottom edge
-  else if (up && dy > 40) navUp(false);
-}, { passive: true });
 /** Hide the menu while reading down, show it again on the way up (Change the menu → Hide while scrolling). */
 let navY = 0;
 addEventListener('scroll', () => {
   const y = scrollY, top = document.querySelector('header.top'); if (top) top.classList.toggle('stuck', y > 6);
-  if (!menuCfg().auto || document.body.classList.contains('peek')) { navY = y; return; }
+  if (!menuCfg().auto) { navY = y; return; }
   if (y < 40 || y < navY - 8) document.body.classList.remove('nav-off');
   else if (y > navY + 8 && y + innerHeight < document.documentElement.scrollHeight - 30) document.body.classList.add('nav-off');
   if (Math.abs(y - navY) > 8) navY = y;
@@ -159,7 +142,8 @@ const lookFull = () => !S() || uiInfo().change;   // own picture, glow and blur:
 /** Draws #bgpic behind the page; returns true when it covers the background. */
 function bgDraw(L, st) {
   let el = $('#bgpic');
-  const pic = L.bg === 'image' && lookFull() ? store.get('bgphoto', '') : '', glow = L.bg === 'glow' && lookFull() || (st === 'ai' && !pic && L.bg !== 'plain');
+  // app 1.65.1: the Premium AI look starts with the glow, but a background the person picks (Drawings, Soft, Plain) is kept
+  const pic = L.bg === 'image' && lookFull() ? store.get('bgphoto', '') : '', glow = L.bg === 'glow' && lookFull() || (st === 'ai' && !pic && !L.bgSet && L.bg !== 'plain');
   document.body.classList.toggle('haspic', !!(pic || glow));
   if (!pic && !glow) { if (el) el.remove(); return false; }
   if (!el) { el = document.createElement('div'); el.id = 'bgpic'; document.body.prepend(el); }
@@ -186,7 +170,7 @@ function bgCard(themed) {
 }
 function bgWire(main, again) {
   main.querySelectorAll('[data-bg]').forEach(b => b.onclick = () => {
-    look.bg = b.dataset.bg; store.set('look', look); applyLook();
+    look.bg = b.dataset.bg; look.bgSet = true; store.set('look', look); applyLook();
     if (look.bg === 'image' && !store.get('bgphoto', '')) { again(); setTimeout(() => $('#bgfile') && $('#bgfile').click(), 60); } else again();
   });
   const f = $('#bgfile', main);
@@ -196,7 +180,7 @@ function bgWire(main, again) {
       const d = await shrinkPhoto(f.files[0], 1100, 0.72);
       store.set('bgphoto', d);
       if (store.get('bgphoto', '') !== d) throw new Error('This phone has no room for the picture.');
-      look.bg = 'image'; store.set('look', look); applyLook(); again(); toast('Background changed');
+      look.bg = 'image'; look.bgSet = true; store.set('look', look); applyLook(); again(); toast('Background changed');
     } catch (e) { toast(e.message === 'bad image' ? 'That file is not a picture.' : e.message); }
   };
   for (const [id, key, unit] of [['#bgblur', 'blur', ''], ['#bgdim', 'dim', '%']]) { const r = $(id, main); if (r) r.oninput = () => { look[key] = +r.value; r.nextElementSibling.textContent = r.value + unit; store.set('look', look); applyLook(); }; }
