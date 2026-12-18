@@ -211,7 +211,6 @@ At the customer's shop tap
 Aug
 Aurora
 Authorised signature
-Auto
 Automatic bill reading is not set up on this shop's website.
 Awaiting
 Awaiting verification by the office — not in the account yet.
@@ -842,6 +841,7 @@ Hear again
 Heart
 Height ({x1})
 Hello {x1}, greetings from {x2}.
+Hello {x1}, this is a gentle reminder from {x2}. Your pending balance is {x3}. Kindly clear it at your convenience. Thank you!
 Hidden · old records keep it
 Hide all
 Hide it
@@ -1112,6 +1112,7 @@ Name
 name changed on
 Name, phone
 Name, phone, GSTIN
+nav.tabs a
 nav.tabs button
 Navigate to the first
 Nearest next from where you are · ≈ {x1} in all (straight lines)
@@ -1126,7 +1127,6 @@ New business? Register free
 New cash bill
 New category
 New customer
-New design
 New expense
 New for
 New GST bill
@@ -1137,6 +1137,7 @@ New order sheet
 New password
 New password for
 New picture
+New poster
 New product
 New purchase
 New quotation
@@ -1172,6 +1173,7 @@ No contacts with a phone number
 No customer bills in this period
 No customer found
 No customers found
+No designs saved yet. Make a poster and keep it as your own design.
 No due
 No email? Look in Spam, or ask your shop admin for a new password.
 No entries in this period
@@ -1356,6 +1358,7 @@ Open it
 Open low stock
 Open More, then Languages.
 Open Notification access
+Open one to change it
 open purchases
 open reminders
 Open reminders
@@ -1367,6 +1370,7 @@ Open the bill and choose Edit. If you do not see Edit, ask the admin of your sho
 Open the customer, tap Receive payment, choose UPI. The QR has the amount in it.
 Open the day
 Open the licence page on the website
+Open the menu
 Open the PDF to print
 Open visit
 opened with
@@ -1545,6 +1549,7 @@ Practice done
 Practice stopped. Tap Practice at the top whenever you want to continue.
 Premium
 Premium AI
+Premium starts in Dark.
 Prepare order sheets
 Preparing…
 Press back again to exit
@@ -1808,6 +1813,7 @@ Send in which language?
 Send OTP
 Send PDF
 Send PDF with rates
+Send reminder on WhatsApp
 Send the bill
 Send them from the website
 Send this file to the flex printer. It is made in the right shape for your size.
@@ -2104,7 +2110,6 @@ The photo was not saved
 The picture must be under
 The picture must be under 2 MB.
 The picture sent on WhatsApp for a bill or a payment. You can also change it while sending.
-The Premium edition is always dark.
 the product or its label
 The receipt photo could not be read. Take it again.
 The saved bill opens. From there you can print it or share it on WhatsApp.
@@ -2143,6 +2148,7 @@ This bill is settled ✓
 this bill is taken from it
 This can't be deleted at once from the app.
 This can't be deleted from the app.
+This customer has no phone number.
 This design comes with a higher edition.
 This design comes with the Enterprise edition and above.
 This design comes with the Premium edition.

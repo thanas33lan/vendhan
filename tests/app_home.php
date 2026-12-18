@@ -378,6 +378,16 @@ test('1.62: a pay QR with the typed amount, app and website; not for another cus
     $x = $good(app('pay_qr', ['customer_id' => $cust, 'amount' => 10, 'vpa' => 'shop2@okbizaxis'])); eq([$x['upi']['vpa'], $x['ids'][0], $x['can_add']], ['shop2@okbizaxis', 'shop@okaxis', true]); has_ok(str_contains($x['upi']['uri'], 'pa=shop2@okbizaxis&'));
     save_setting('upi_ids', '');
 });
+test('app 1.65: Send reminder on WhatsApp — the shop\'s own due text to the customer\'s WhatsApp number', function () use ($good) {
+    save_setting('due_msg', 'Dear {name}, {company} reminds you: Rs.{amount} is due.');
+    $c = insert('customers', ['name' => 'Kavin', 'phone' => '98765 11111', 'whatsapp' => '9000000002', 'opening_balance' => 450]);
+    $r = $good(app('due_text', ['id' => $c, 'lang' => 'en']));
+    has_ok(str_starts_with($r['text'], 'Dear Kavin, ') && str_contains($r['text'], 'Rs.450.00 is due'), $r['text']);
+    has_ok(str_starts_with($r['wa'], 'https://wa.me/919000000002'), $r['wa']);
+    $n = insert('customers', ['name' => 'No Phone', 'phone' => '', 'opening_balance' => 10]);
+    has_ok(empty(app('due_text', ['id' => $n])['ok']), 'no phone number');
+    has_ok(empty(app('due_text', ['id' => 999999])['ok']), 'no such customer');
+});
 test('app 1.59: every text of the lessons has Tamil', function () {
     $ta = []; foreach (file(__DIR__ . '/../lang/ta.txt') as $l) if ($l[0] !== '#' && str_contains($l, "\t")) $ta[explode("\t", $l)[0]] = 1;
     preg_match_all("/\\b[td]: '([^']+)'/", file_get_contents(__DIR__ . '/../mobile/www/learn.js'), $m);

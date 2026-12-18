@@ -997,6 +997,15 @@ try {
             'del' => mobile_del('customer', $id),
         ], 'bills' => $bills]);
 
+    case 'due_text':            // app 1.65: Reminders → ^ → Send reminder on WhatsApp: the shop's own due text (Settings → WhatsApp messages)
+        mobile_need('customers.view');
+        $c = one("SELECT * FROM (" . customers_sql() . ") x WHERE id = ?", [(int) in('id')]);
+        if (!$c) fail('Customer not found.', 404);
+        $ph = (string) ($c['whatsapp'] ?: $c['phone']);
+        if (preg_replace('/\D+/', '', $ph) === '') fail('This customer has no phone number.');
+        $text = due_message($c['name'], (float) $c['balance'], send_lang((string) in('lang', '')));
+        out(['ok' => true, 'text' => $text, 'wa' => wa_link($ph, $text), 'balance' => fnum($c['balance'])]);
+
     case 'payment_photo':       // app 1.54: one photo of a payment, full size (data URI)
     case 'payment_photo_add':   // a photo (data URL) with a saved payment
     case 'payment_photo_del':

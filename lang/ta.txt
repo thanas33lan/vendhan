@@ -3181,3 +3181,11 @@ Is this the {x1} from {x2} that came by UPI at {x3}?	{x3} மணிக்கு 
 Is this the {x1} that came by UPI at {x2}?	{x2} மணிக்கு UPI-ல் வந்த {x1} இதுதானா?
 No, another one	இல்லை, வேறு
 Remove from this list	பட்டியலிலிருந்து நீக்கு
+New poster	புதிய போஸ்டர்
+No designs saved yet. Make a poster and keep it as your own design.	இன்னும் வடிவமைப்பு எதுவும் சேமிக்கவில்லை. ஒரு போஸ்டர் செய்து உங்கள் வடிவமைப்பாக வைத்துக்கொள்ளுங்கள்.
+Open one to change it	மாற்ற ஒன்றைத் திறக்கவும்
+Open the menu	மெனுவைத் திற
+Premium starts in Dark.	Premium இருள் தோற்றத்தில் தொடங்கும்.
+Send reminder on WhatsApp	WhatsApp-ல் நினைவூட்டல் அனுப்பு
+This customer has no phone number.	இந்த வாடிக்கையாளருக்கு தொலைபேசி எண் இல்லை.
+New purchase	புதிய கொள்முதல்

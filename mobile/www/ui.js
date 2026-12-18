@@ -119,17 +119,16 @@ function billChooser(cust) {
 }
 
 /** Reminders on Home: the three that matter most, then "See all". */
-const HOME_REMS = 3;
+const HOME_REMS = 2;   // app 1.65: a short card; the rest under See all
 function homeReminders(b) {
   if (!b.collect && !b.pay && !can('reminders.view')) return '';
   const T = b.tasks || [], late = T.filter(t => t.days < 0).length, n = T.length;
   const rows = T.slice(0, HOME_REMS).map(t => `<div class="hrw"><button type="button" class="hr" data-task="${t.id}"><span class="mi sm ${t.days < 0 ? 'red' : 'orange'}">${ic(KIND_ICON[t.kind] || 'bell')}</span>
       <span class="grow"><b>${esc(t.party || t.title || t.text)}</b><small class="${t.days < 0 ? 'due' : ''}">${t.amount && t.party ? inr2(t.amount) + ' · ' : ''}${t.date ? `${dmy(t.date)}${t.days ? ` · <span>${lateT(t)}</span>` : ' · <span>today</span>'}` : esc(t.when)}${t.repeat !== 'none' ? ' · every ' + t.repeat : ''}</small></span>${ic('back', 'chev')}</button></div>`).join('');
-  const sum = [b.collect && b.collect.count ? `<a class="hs" href="#/customers/due"><small>To collect · ${b.collect.count}</small><b class="adv">${short(b.collect.total)}</b></a>` : '',
-    b.pay && b.pay.count ? `<a class="hs" href="#/reminders"><small>To pay · ${b.pay.count}</small><b class="due">${short(b.pay.total)}</b></a>` : ''].join('');
+  // app 1.65: no To collect / To pay boxes here — the big Collect button is right above, To pay is on Reminders
+  const sum = (b.collect && b.collect.count) || (b.pay && b.pay.count);
   return `<div class="card hrem"><h2>${ic('bell')}Reminders${n ? ` <span class="cnt ${late ? 'late' : ''}">${n}</span>` : ''}${can('reminders.send') ? `<a class="more" href="#/reminders/new">${ic('plus', 'sm')}New</a>` : ''}</h2>
     ${rows || `<p class="small muted" style="margin:0 0 6px">All clear for today 🎉</p>`}
-    ${sum ? `<div class="hsum">${sum}</div>` : ''}
     ${n > HOME_REMS ? `<a class="seeall" href="#/reminders">See all ${n}${late ? ` · ${late} overdue` : ''}${ic('back', 'chev')}</a>` : n || sum ? `<a class="seeall" href="#/reminders">Open reminders${ic('back', 'chev')}</a>` : ''}</div>`;
 }
 /** The full reminder row behind a short one. */
@@ -143,7 +142,7 @@ async function homeScreen() {
   setTimeout(maybeAskReview, 2500);
   const [from, to] = dashRange();
   const briefP = api('brief').catch(() => null);   // older shop website: no brief, no card
-  main.innerHTML = `<div class="skel" style="height:140px;margin-top:30px"></div><div class="skel" style="height:150px"></div>${frontBtns()}<div class="tiles"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>`;
+  main.innerHTML = `<div class="skel" style="height:140px;margin-top:30px"></div>${frontBtns()}<div class="skel" style="height:110px"></div><div class="tiles"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>`;
   if ($('#fbill')) $('#fbill').onclick = () => billChooser();
   let d;
   try { d = await api('dashboard', { from, to }); } catch (e) { return showError(main, e, routes.home); }
@@ -176,7 +175,7 @@ async function homeScreen() {
     repOk() && { ic: 'chart', t: 'Reports', tone: 'blue', href: '#/reports' },
   ]);
   main.innerHTML = `<p class="muted small greet" style="margin:4px 0 0"><a href="#/me" class="greet" aria-label="My work">${S().user.photo && /^data:image\//.test(S().user.photo) ? `<img class="gav" src="${S().user.photo}" alt="">` : ''}Good ${hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening'}, ${esc(S().user.name)}</a> · ${dmy(d.today)}</p>
-    ${top ? `<div class="hometop tiles rise">${top}</div>` : ''}${learnCard()}<div id="payin"></div><div id="brief"><div class="skel" style="height:150px"></div></div>${frontBtns()}${quick ? `<div class="card qk">${quick}</div>` : ''}
+    ${top ? `<div class="hometop tiles rise">${top}</div>` : ''}${learnCard()}<div id="payin"></div>${frontBtns()}<div id="brief"><div class="skel" style="height:110px"></div></div>${quick ? `<div class="card qk">${quick}</div>` : ''}
     ${t ? `<button class="period-line" id="pline">${ic('cal', 'sm')} ${esc(plabel)} <span class="small muted">· change</span>${R.from ? '' : ' · update the shop\'s website for period charts'}</button><div class="tiles rise">${t}</div>` : ''}`;
   countUps(main);
   if ($('#fbill')) $('#fbill').onclick = () => billChooser();
@@ -247,14 +246,30 @@ function taskDone(r, done) {
   if (taskAsks(r)) return settleSheet(r, done);
   return taskDoneOnly(r, done);
 }
-/** Under a reminder: Call on the left, Collect payment in the middle, ^ on the right with the other choices. */
+/** Under a reminder: Call on the left, Collect payment in the middle, ^ on the right with the other choices (WhatsApp first for a customer). */
 function taskBar(r) {
   const add = can('reminders.send'), pays = taskPays(r), tel = telHref(r.phone), side = taskSide(r);
   const main = r.loan ? ['done', 'bank', 'Pay on the loan'] : pays ? ['pay', 'rupee', side === 'c' ? 'Collect payment' : 'Pay supplier'] : add ? ['done', 'check', r.repeat === 'none' ? 'Mark done' : 'Done'] : null;
-  const more = add ? [!r.loan && ['move', 'cal', 'orange', 'Change due date'], pays && ['only', 'check', 'green', taskAsks(r) ? 'Done, no payment' : 'Done'], ['edit', 'edit', 'violet', 'Edit reminder'], ['cancel', 'x', 'red', 'Cancel it']].filter(Boolean) : [];
+  const wa = side === 'c' && tel && can('customers.view') && ['wa', 'chat', 'teal', 'Send reminder on WhatsApp'];   // app 1.65: customers only
+  const more = [wa, ...(add ? [!r.loan && ['move', 'cal', 'orange', 'Change due date'], pays && ['only', 'check', 'green', taskAsks(r) ? 'Done, no payment' : 'Done'], ['edit', 'edit', 'violet', 'Edit reminder'], ['cancel', 'x', 'red', 'Cancel it']] : [])].filter(Boolean);
   if (!tel && !main) return '';
   return `<div class="tb">${tel ? `<a class="tb-c" href="${tel}">${ic('phone', 'sm')}<span>Call</span></a>` : ''}${main ? `<button type="button" class="tb-m" data-tb="${main[0]}" data-id="${r.id}">${ic(main[1], 'sm')}<span>${main[2]}</span></button>` : ''}${more.length ? `<button type="button" class="tb-x" aria-expanded="false" aria-label="More choices">${ic('back', 'chev')}</button>` : ''}</div>
     ${more.length ? `<div class="tb-o" hidden>${more.map(([k, i, tone, t]) => `<button type="button" data-tb="${k}" data-id="${r.id}"${k === 'only' && taskAsks(r) ? ' data-ask="1"' : ''}><span class="mi sm ${tone}">${ic(i)}</span><span>${t}</span></button>`).join('')}</div>` : ''}`;
+}
+/** app 1.65: the shop's due reminder text (Settings → WhatsApp messages) to the reminder's customer, in the language chosen. */
+function taskWa(r) {
+  const id = +String(r.party_key || '').slice(2); if (!id) return;
+  askLang(async lang => {
+    try { const x = await api('due_text', { id, lang }); window.open(x.wa, '_system'); }
+    catch (e) {
+      if (/phone/i.test(e.message)) return toast(e.message);
+      try {   // an older shop website: the app's own words
+        const c = (await api('customer', { id })).customer;
+        if (!c.wa) return toast('This customer has no phone number.');
+        window.open(c.wa + encodeURIComponent(`Hello ${c.name}, this is a gentle reminder from ${S().shop.name}. Your pending balance is ${inr2(Math.max(0, c.balance))}. Kindly clear it at your convenience. Thank you!`), '_system');
+      } catch (e2) { toast(e2.message); }
+    }
+  });
 }
 async function taskCancel(r, done) {
   if (!await ask('Cancel this reminder?')) return;
@@ -275,6 +290,7 @@ function taskBarWire(root, get, done, inSheet) {
       if (k === 'cancel') return await taskCancel(me, done);   // these two need only the number: the question comes at once
       if (k === 'only') { if (!b.dataset.ask || await ask('Close this reminder without entering a payment?')) await taskDoneOnly(me, done); return; }
       const r = await get(b.dataset.id); if (!r) return;
+      if (k === 'wa') return taskWa(r);
       if (inSheet) await closeSheet();
       if (k === 'pay') settleSheet(r, done);
       else if (k === 'done') await taskDone(r, done);
@@ -285,7 +301,8 @@ function taskBarWire(root, get, done, inSheet) {
 }
 /** Call / Collect on a row of "To collect" / "To pay" (Reminders). p = {id, call | phone}, side c | s. */
 const dueBtns = (p, side) => { const tel = telHref(p.call || p.phone), pay = side === 'c' ? canCollect() : can('suppliers.pay') && (can('suppliers.view') || can('purchases.view'));
-  return tel || pay ? `<div class="due-a">${tel ? `<a class="btn light sm" href="${tel}">${ic('phone', 'sm')}Call</a>` : ''}${pay ? `<button type="button" class="btn sm" data-due="${side}:${p.id}">${ic('rupee', 'sm')}${payWord(side)}</button>` : ''}</div>` : ''; };
+  // app 1.65: under the name, the full width, see-through buttons
+  return tel || pay ? `<div class="due-a ${tel && pay ? '' : 'one'}">${tel ? `<a class="btn light sm da-c" href="${tel}">${ic('phone', 'sm')}Call</a>` : ''}${pay ? `<button type="button" class="btn light sm da-p" data-due="${side}:${p.id}">${ic('rupee', 'sm')}${payWord(side)}</button>` : ''}</div>` : ''; };
 function dueWire(root, done) {
   root.querySelectorAll('[data-due]').forEach(b => b.onclick = async () => {
     const [side, id] = b.dataset.due.split(':'); b.disabled = true;

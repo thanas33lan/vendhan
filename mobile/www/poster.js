@@ -190,31 +190,35 @@ function trimCut(cv, g, D) {
 // ------------------------------------------------------------------ screens: where → product → make it
 const posterLocked = main => { main.innerHTML = `<div class="card empty">${ic('lock')}<p>Posters for WhatsApp status, Instagram, Facebook and flex banners come with the Premium edition.</p></div>`; };
 async function postersScreen(id) {
-  const main = frame('posters', { back: true, title: 'Posters & flex', sub: 'Where will you use it?' });
+  const mineOnly = id === 'mine'; if (mineOnly) id = '';   // app 1.65: My designs is its own tab of the poster menu
+  const main = frame('posters', { back: true, home: true, title: mineOnly ? 'My designs' : 'Posters & flex', sub: mineOnly ? 'Open one to change it' : 'Where will you use it?' });
   if (!uiInfo().posters) return posterLocked(main);
   const next = k => go(id ? `#/poster/${id}/${k}` : `#/posterpick/${k}`);
   const shape = (w, h, r) => { const s = 36 / Math.max(w, h); return `<span class="sh"><i style="width:${Math.max(9, w * s)}px;height:${Math.max(9, h * s)}px;${r ? 'border-radius:50%' : ''}"></i></span>`; };
-  const mine = id ? [] : posterMine();
-  main.innerHTML = `${mine.length ? `<h2 class="sec">My designs</h2><div class="pmine">${mine.map(m => `<div><button type="button" data-m="${m.id}"><img src="${m.th}" alt=""><span translate="no">${esc(m.d.head || posterSize(m.size).name)}</span></button><button type="button" class="x" data-x="${m.id}" aria-label="Remove">${ic('close', 'sm')}</button></div>`).join('')}</div><h2 class="sec">New design</h2>` : ''}<div class="pwh">${POSTER_SIZES.map((z, i) => `<button type="button" style="--d:${i}" data-z="${z[0]}">${shape(z[3], z[4], z[0] === 'fbp')}<span><b>${z[1]}</b><small>${z[2]}</small></span></button>`).join('')}
+  const mine = mineOnly ? posterMine() : [];
+  if (mineOnly) main.innerHTML = mine.length ? `<div class="pmine" style="margin-top:12px">${mine.map(m => `<div><button type="button" data-m="${m.id}"><img src="${m.th}" alt=""><span translate="no">${esc(m.d.head || posterSize(m.size).name)}</span></button><button type="button" class="x" data-x="${m.id}" aria-label="Remove">${ic('close', 'sm')}</button></div>`).join('')}</div>`
+    : `<div class="card empty">${ic('image')}<p>No designs saved yet. Make a poster and keep it as your own design.</p><a class="btn" href="#/posters">${ic('plus')}New poster</a></div>`;
+  else main.innerHTML = `<div class="pwh">${POSTER_SIZES.map((z, i) => `<button type="button" style="--d:${i}" data-z="${z[0]}">${shape(z[3], z[4], z[0] === 'fbp')}<span><b>${z[1]}</b><small>${z[2]}</small></span></button>`).join('')}
       <button type="button" style="--d:8" data-flex>${shape(6, 3)}<span><b>Flex banner</b><small>Size in feet</small></span></button><button type="button" style="--d:9" data-own>${shape(4, 3)}<span><b>Own size</b><small>Width × height</small></span></button></div>`;
   main.querySelectorAll('[data-z]').forEach(b => b.onclick = () => next(b.dataset.z));
   main.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { const m = posterMine().find(x => x.id === +b.dataset.m); if (!m) return; posterOpen = m; posterNow = null; go(`#/poster/${m.item}/${m.size}`); });
-  main.querySelectorAll('[data-x]').forEach(b => b.onclick = async () => { if (!await ask(uiT('Remove this design?'))) return; store.set(posterMineKey(), posterMine().filter(x => x.id !== +b.dataset.x)); postersScreen(); });
-  const ask = (title, unit, presets, min, max, key) => {
+  main.querySelectorAll('[data-x]').forEach(b => b.onclick = async () => { if (!await ask(uiT('Remove this design?'))) return; store.set(posterMineKey(), posterMine().filter(x => x.id !== +b.dataset.x)); postersScreen('mine'); });
+  const askSize = (title, unit, presets, min, max, key) => {
     const card = sheet(`<h3>${title}</h3>${presets.length ? `<div class="chips" style="flex-wrap:wrap;margin-bottom:14px">${presets.map(([a, b]) => `<button type="button" class="chip" data-p="${a}x${b}">${a} × ${b}</button>`).join('')}</div>` : ''}<form><div class="grid2"><label class="field"><span>Width (${unit})</span><input name="w" inputmode="decimal" required data-nofocus="1"></label><label class="field"><span>Height (${unit})</span><input name="h" inputmode="decimal" required></label></div><button class="btn">${ic('check')}Next</button></form>`);
     const ok = async (a, b) => { if (!(a >= min && a <= max && b >= min && b <= max) || a / b > 6 || b / a > 6) return toast(`Enter a width and height from ${min} to ${max}`); await closeSheet(); next(`${key}${a}x${b}`); };
     card.querySelectorAll('[data-p]').forEach(b => b.onclick = () => ok(...b.dataset.p.split('x').map(Number)));
     $('form', card).onsubmit = e => { e.preventDefault(); const f = e.target.elements; ok(+f.w.value, +f.h.value); };
   };
-  $('[data-flex]', main).onclick = () => ask('Flex banner', 'feet', FLEX_SIZES, 1, 40, 'f');
-  $('[data-own]', main).onclick = () => ask('Own size', 'pixels', [], 200, 4800, 'c');
+  if (mineOnly) return;
+  $('[data-flex]', main).onclick = () => askSize('Flex banner', 'feet', FLEX_SIZES, 1, 40, 'f');
+  $('[data-own]', main).onclick = () => askSize('Own size', 'pixels', [], 200, 4800, 'c');
 }
 async function posterPick(size) {
-  const main = frame('posters', { back: true, title: 'Choose the product', sub: posterSize(size).name }); if (!uiInfo().posters) return posterLocked(main);
+  const main = frame('posters', { back: true, home: true, title: 'Choose the product', sub: posterSize(size).name }); if (!uiInfo().posters) return posterLocked(main);
   main.innerHTML = `<div class="search">${ic('search')}<input id="q" type="search" placeholder="Search products" autocomplete="off"></div><button type="button" class="linkrow" id="noit" style="width:100%;text-align:left">${ic('edit')}<span class="grow">Only words, no product</span>${ic('back', 'chev')}</button><div id="res"><div class="spin"></div></div>`;
   $('#noit').onclick = () => go('#/poster/0/' + size); let n = 0;
   const load = async () => { const me = ++n, res = $('#res'); try { const r = await api('stock', { f: '', q: $('#q').value.trim() }); if (me !== n || !res.isConnected) return;
-    res.innerHTML = r.rows.length ? `<div class="list">${r.rows.slice(0, 80).map(it => `<a class="row" href="#/poster/${it.id}/${size}"><span class="ithumb">${it.thumb ? `<img src="${esc(it.thumb)}" alt="" loading="lazy">` : ic('image')}</span><span class="grow"><div class="t">${esc(it.name)}</div><div class="d">${esc([it.part, it.brand].filter(Boolean).join(' · '))}</div></span><span class="chev">›</span></a>`).join('')}</div>` : '<div class="card empty">No products found</div>'; } catch (e) { showError(res, e, load); } };
+    res.innerHTML = r.rows.length ? `<div class="list">${r.rows.slice(0, 80).map(it => `<a class="row" href="#/poster/${it.id}/${size}">${itemPic(it)}<span class="grow"><div class="t">${esc(it.name)}</div><div class="d">${esc([it.part, it.brand].filter(Boolean).join(' · '))}</div></span><span class="chev">›</span></a>`).join('')}</div>` : '<div class="card empty">No products found</div>'; } catch (e) { showError(res, e, load); } };
   $('#q').oninput = debounce(load); load();
 }
 const POSTER_TAGS = ['New arrival', 'Best price', 'Special offer', 'In stock now', 'Festival sale', 'புதிய வரவு', 'சிறந்த விலை', 'சிறப்பு சலுகை'];
@@ -226,7 +230,7 @@ const POSTER_INKS = ['#ffffff', '#101828', '#ffd23f', '#e5233d', '#f26a0f', '#1a
 /** A picture small enough to keep with an own design (keeps a see-through background). */
 const posterSmall = (i, max) => { const k = Math.min(1, max / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); return c.toDataURL('image/webp', .8); };
 async function posterScreen(id, size) {
-  const z = posterSize(size), main = frame('posters', { back: true, title: z.name, sub: z.sub }); if (!uiInfo().posters) return posterLocked(main);
+  const z = posterSize(size), main = frame('posters', { back: true, home: true, title: z.name, sub: z.sub }); if (!uiInfo().posters) return posterLocked(main);
   $('nav.tabs').remove(); main.style.paddingBottom = '24px';   // the whole screen is for the poster; Back is on top
   const keep = store.get('poster', {}), open = posterOpen; posterOpen = null;
   let p = !open && posterNow && posterNow.id === +id ? { ...posterNow, size, mv: posterNow.size === size ? posterNow.mv : {} } : null;

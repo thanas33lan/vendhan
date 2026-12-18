@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.64.1';
+const APP_VERSION = '1.65.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -242,8 +242,11 @@ function doodles(hex) {   // the "illustrated" background: light line drawings o
     + `<path d='M70 70h.01M200 90h.01M110 200h.01M10 110h.01' stroke-width='3'/></svg>`;
   return `url("data:image/svg+xml,${svg}")`;
 }
-/** App 1.64: the Premium edition is always dark, whatever was chosen before. */
+/** The Premium edition (gold touches, the Gold colour). App 1.65: dark by default, Light / System may be chosen again. */
 const alwaysDark = () => !!(S() && S().token && uiInfo().level === 2);
+/** Light / dark / system: Premium keeps its own choice (pmode, default dark), the other editions look.mode. */
+const lookMode = () => alwaysDark() ? (look.pmode || 'dark') : look.mode;
+const lookModeSet = v => { if (alwaysDark()) look.pmode = v; else look.mode = v; store.set('look', look); applyLook(); };
 function applyLook() {
   const s = S();
   const themed = !s || s.themes !== false;   // the edition decides (Demo: default look only)
@@ -252,7 +255,7 @@ function applyLook() {
   const hex = ACCENTS[L.accent] || ACCENTS.blue;
   const st = s && s.token ? menuStyle() : 'bar', prem = st === 'ai';
   if (['image', 'glow'].includes(L.bg) && s && !lookFull()) L = { ...L, bg: 'illustrated' };
-  const dark = alwaysDark() || L.mode === 'dark' || (L.mode === 'auto' && (prem || matchMedia('(prefers-color-scheme: dark)').matches));
+  const mode = lookMode(), dark = mode === 'dark' || (mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   const root = document.documentElement;
   root.classList.toggle('dark', dark); root.classList.toggle('prem', prem); root.classList.toggle('gold', alwaysDark()); root.classList.toggle('gtheme', L.accent === 'gold');
   for (const k of ['float', 'side', 'ai', 'bar']) document.body.classList.toggle('s-' + k, k === st);
@@ -382,7 +385,7 @@ function logoHtml(shop, cls = 'logo') {
 }
 const VENDOR_URL = 'https://codewemedia.com';
 const creditHtml = () => `<p class="credit">Software by <a href="${VENDOR_URL}" target="_blank" rel="noopener">CodeWeMedia</a></p>`;
-function frame(tab, { title, sub, back, action } = {}) {
+function frame(tab, { title, sub, back, action, home } = {}) {
   const s = S();
   const head = back
     ? `<button class="icon-btn" onclick="appBack()" aria-label="Back">${ic('back')}</button><h1>${esc(title)}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</h1>`
@@ -391,11 +394,19 @@ function frame(tab, { title, sub, back, action } = {}) {
   const mic = voiceOk() && !isRoute() && tab !== 'settings' ? `<button class="icon-btn micbtn" onclick="voiceMode()" aria-label="Voice assistant">${ic('mic')}</button>` : '';
   const find = !isRoute() && tab !== 'settings' ? `<button class="icon-btn" onclick="findOpen()" aria-label="Search">${ic('search')}</button>` : '';
   const calc = tab !== 'settings' ? `<button class="icon-btn" onclick="calcOpen()" aria-label="Calculator">${ic('calc')}</button>` : '';
+  if (home) return frameHome(tab, head, action);   // app 1.65: the poster pages — Home on top, their own menu below
   const right = tab === 'home' && !back && !isRoute()
     ? `${action || ''}${cashAlertHtml()}${bellHtml()}<button class="icon-btn" id="hmenu" onclick="homeMenu(this)" aria-label="Menu">${ic('menu')}</button>`
     : `${action || ''}${find}${mic}${calc}${back || tab === 'settings' ? '' : cashAlertHtml() + bellHtml()}`;
+  const peek = navPeek(tab, back);   // app 1.65 (Enterprise, Premium): away from Home the menu waits behind a small ^
+  document.body.classList.toggle('peek', peek); document.body.classList.remove('nav-up');
   app.innerHTML = `<header class="top">${head}${right}</header><main id="main"><div class="spin"></div></main>
-    ${navHtml(tab)}`;
+    ${navHtml(tab, back)}${peek ? `<div class="nveil"></div><button type="button" class="nhandle" aria-label="Open the menu">${ic('back')}</button>` : ''}`;
+  return $('#main');
+}
+function frameHome(tab, head, action) {
+  document.body.classList.remove('peek', 'nav-up');
+  app.innerHTML = `<header class="top">${head}${action || ''}<a class="icon-btn" href="#/home" aria-label="Home">${ic('home')}</a></header><main id="main"><div class="spin"></div></main>${tab === 'posters' ? posterNav() : ''}`;
   return $('#main');
 }
 function showError(main, e, retry) {
@@ -1930,6 +1941,8 @@ async function sendPayQr(u, name, wa) {
 /** app 1.51: the unit a scanned / typed serial number belongs to, under its product. similar = never entered, only looks the same. */
 const snFound = sn => !sn ? '' : `<div class="d snf ${sn.match === 'similar' ? 'sim' : sn.status === 'in_stock' ? 'ok' : 'gone'}">${ic('barcode', 'sm')}<span>${sn.match === 'similar' ? `Not entered yet — similar to S/N ${esc(sn.serial)}` : `S/N ${esc(sn.serial)} · ${esc(sn.text)}`}</span></div>`;
 const scanMiss = code => `<div class="card empty">${ic('scan')}<p>No product for “${esc(code.slice(0, 80))}”.</p><p class="small muted">A serial number is found once it was entered on a purchase or a bill.</p></div>`;
+/** app 1.65: the product's photo, or its first letters like a customer (no empty picture). */
+const itemPic = it => it.thumb ? `<span class="ithumb"><img src="${esc(it.thumb)}" alt="" loading="lazy"></span>` : `<span class="av">${esc(initials(it.name))}</span>`;
 routes.stock = async (f) => {
   const main = frame('stock', { title: 'Stock', sub: '' });
   let filter = ['ok', 'low', 'out'].includes(f) ? f : '', q = stockFind || '', scanned = ''; stockFind = '';
@@ -1948,8 +1961,7 @@ routes.stock = async (f) => {
       if (can('purchases.orders') && (filter === 'low' || filter === 'out')) $('#cnt').insertAdjacentHTML('beforeend', `<a class="linkrow" href="#/ordersheets/${filter}" style="margin-top:10px">${ic('bill')}Prepare order sheets${ic('back', 'chev')}</a>`);
       $('#cnt').querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f; load(); });
       const st = { ok: ['ok', 'In stock'], low: ['low', 'Low'], out: ['out', 'Out'] };
-      const anyPic = r.rows.some(it => it.thumb);   // photos on the website (product page → Photos): a thumbnail on every row
-      res.innerHTML = r.rows.length ? `<div class="list">${r.rows.map((it, i) => `<button class="row" data-i="${i}">${anyPic ? `<span class="ithumb">${it.thumb ? `<img src="${esc(it.thumb)}" alt="" loading="lazy">` : ic('image')}</span>` : ''}<span class="grow"><div class="t">${esc(it.name)}</div>
+      res.innerHTML = r.rows.length ? `<div class="list">${r.rows.map((it, i) => `<button class="row" data-i="${i}">${itemPic(it)}<span class="grow"><div class="t">${esc(it.name)}</div>
         <div class="d">${esc([it.part, it.brand, it.rack ? 'Rack ' + it.rack : ''].filter(Boolean).join(' · '))}</div>${snFound(it.sn)}</span>
         <span class="right"><div class="b num">${qty(it.qty)} <span class="small muted">${esc(it.unit)}</span></div><span class="badge ${st[it.state][0]}">${st[it.state][1]}${it.low_at > 0 ? ' · alert ' + qty(it.low_at) : ''}</span>${it.del_asked ? '<span class="badge out">delete asked</span>' : ''}</span></button>`).join('')}</div>
         ${r.rows.length >= 300 ? '<p class="small muted" style="text-align:center">First 300 shown — search to find more</p>' : ''}` : q && q === scanned ? scanMiss(q) : '<div class="card empty">Nothing here</div>';
@@ -3019,7 +3031,7 @@ function settingsHub() {
   const group = (title, rows) => rows.filter(Boolean).length ? `${title ? `<div class="mgroup">${title}</div>` : ''}<div class="mcard">${rows.filter(Boolean).join('')}</div>` : '';
   main.innerHTML = `<a class="mme" href="#/settings/profile"><span class="pf-av">${avatarHtml(s.user)}</span><span class="grow"><b>${esc(s.user.name)}</b>
       <small>${esc(s.user.username)} · ${esc(s.user.role || '')} · <span class="badge ed">${esc(edLabel(s.edition))}</span></small></span><span class="chev">›</span></a>
-    ${alwaysDark() ? '' : `<div class="mcard look"><div class="mgroup" style="margin:0 0 8px">Appearance</div>${chipGroup('mode', [['auto', 'System'], ['light', 'Light'], ['dark', 'Dark']], look.mode)}</div>`}
+    <div class="mcard look"><div class="mgroup" style="margin:0 0 8px">Appearance</div>${chipGroup('mode', [['auto', 'System'], ['light', 'Light'], ['dark', 'Dark']], lookMode())}</div>
     ${group('Website', [row('#', 'globe', 'green', 'Shop website', esc(s.base.replace(/^https?:\/\//, '').replace(/\/$/, '')), ' data-web=""'),
       row('#', 'lock', 'blue', 'Website admin login', 'Billing, reports and settings on the web', ' data-web="admin/login"')])}
     ${group('Me', [sec('profile', 'users', 'blue'), sec('lock', 'finger', 'violet'), sec('look', 'sliders', 'teal'), !isRoute() && sec('menu', 'menu', 'orange')])}
@@ -3034,7 +3046,7 @@ function settingsHub() {
     ${group('', [isRoute() ? '' : row('#/learn', 'help', 'blue', 'How to use', 'Lessons for beginners, on the real screens'), sec('app', 'star', 'violet'), row('#', 'file', 'gray', 'Privacy & terms', 'How Billora keeps your data', ' id="mterms"'),
       `<button class="mrow" id="mout"><span class="mi red">${ic('logout')}</span><span class="grow"><b>Sign out</b><small>${esc(s.shop.name)}</small></span></button>`])}
     <p class="small muted" style="text-align:center;margin:14px 0 4px">Billora ${APP_VERSION}</p>`;
-  wireChips(main, (k, v) => { if (k === 'mode') { look.mode = v; store.set('look', look); applyLook(); } });
+  wireChips(main, (k, v) => { if (k === 'mode') lookModeSet(v); });
   $('#mterms').onclick = e => { e.preventDefault(); window.open(REG_BASE + 'terms', '_system'); };
   main.querySelectorAll('[data-web]').forEach(a => a.onclick = e => { e.preventDefault(); window.open(s.base + a.dataset.web, '_system'); });   // the phone's browser
   $('#mout').onclick = async () => {
@@ -3073,7 +3085,7 @@ routes.settings = async (sec) => {   // app 1.31: More = a short menu; each row 
       <div class="btns"><button class="btn light" data-web="">${ic('globe')}Shop website</button><button class="btn light" data-web="admin/login">${ic('lock')}Billing on the web</button></div></div>
     <div data-sec="company" class="card" id="co"><h2>Company details</h2><div class="spin"></div></div>
     <div data-sec="look" class="card"><h2>Look of the app</h2>
-      ${alwaysDark() ? '<p class="small muted" style="margin:-4px 0 14px">The Premium edition is always dark.</p>' : `<div class="field"><span>Mode</span>${chipGroup('mode', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], look.mode)}</div>`}
+      <div class="field"><span>Mode</span>${chipGroup('mode', [['auto', 'System'], ['light', 'Light'], ['dark', 'Dark']], lookMode())}${alwaysDark() ? '<small class="muted">Premium starts in Dark.</small>' : ''}</div>
       <div class="field"><span>Colour</span><div class="swatches">${Object.entries(ACCENTS).filter(([k]) => accOk(k)).map(([k, v]) => `<button class="sw ${look.accent === k ? 'on' : ''}" data-acc="${k}" style="background:${v}" aria-label="${k}" ${themed ? '' : 'disabled'}></button>`).join('')}</div></div>
       ${bgCard(themed)}
       ${themed ? '' : `<div class="locked">${ic('lock')}Colours and backgrounds come with the Professional edition and above.</div>`}
@@ -3121,7 +3133,7 @@ routes.settings = async (sec) => {   // app 1.31: More = a short menu; each row 
   $('#updchk').onclick = () => checkUpdate(true);
   main.querySelectorAll('[data-web]').forEach(b => b.onclick = () => window.open(s.base + b.dataset.web, '_system'));   // the phone's browser
   wireChips(main, (k, v) => {
-    if (k === 'mode') { look.mode = v; store.set('look', look); applyLook(); }
+    if (k === 'mode') lookModeSet(v);
     if (k === 'evOn') { evening.on = v === '1'; store.set('evening', evening); syncBrief(); if (evening.on && nativeHas('askNotify')) window.BilloraNative.askNotify(); toast(evening.on ? 'Evening summary on · ' + evening.time : 'Evening summary off'); }
     if (k === 'paper') { const w = +v; const p = printer(); if (p) store.set('printer', { ...p, width: w }); store.set('paper', { width: w }); toast(w === 48 ? '80 mm paper' : '58 mm paper'); }
     if (k === 'ntOn') { notify.on = v === '1'; store.set('notify', notify); syncBrief(); if (notify.on) window.BilloraNative.askNotify(); toast(notify.on ? 'Morning notification on · ' + notify.time : 'Morning notification off'); }
@@ -6663,6 +6675,7 @@ window.appBack = function () {
   if (tour) { tourStop(); return true; }   // app 1.59: a lesson stops first
   if ($('#find')) { findClose(); return true; }   // app 1.64
   if ($('#drawer')) { menuClose(); return true; }   // app 1.63
+  if (document.body.classList.contains('nav-up')) { navUp(false); return true; }   // app 1.65: the menu pulled up closes first
   if (window.photoCropCancel) { window.photoCropCancel(); return true; }
   if ($('.pview')) { $('.pview').remove(); return true; }   // app 1.54: a photo seen big closes before its sheet
   if ($('#vmode') && window.voiceClose) { window.voiceClose(); return true; }   // the voice screen closes first

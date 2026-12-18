@@ -44,25 +44,50 @@ function menuPages(all) {
 let menuCounts = {};   // filled by Home: {reminders: [n, late], stock: n}
 const menuDot = () => noteCount > 0 || (menuCounts.reminders && menuCounts.reminders[1] > 0) ? '<span class="mdot"></span>' : '';
 
+/** App 1.65 (Enterprise, Premium): on every page but Home the menu is hidden; a small ^ at the bottom (or a swipe up) brings it. */
+const navPeek = (tab, back) => !!(S() && S().token) && uiInfo().level >= 1 && !isRoute() && !(tab === 'home' && !back);
+/** … and the button in its middle fits the page: + New bill on Billing, + New customer on Customers … (list pages only). */
+const PAGE_NEW = {
+  bills: [() => canBillAny(), 'New bill', () => billChooser()],
+  customers: [() => can('customers.create'), 'New customer', () => customerForm(null)],
+  purchases: [() => can('purchases.create'), 'New purchase', () => go('#/buy')],
+  stock: [() => can('items.create'), 'New product', () => $('#addp') ? $('#addp').click() : productForm(() => routes.stock())],
+};
+const pageNew = (tab, back) => !back && uiInfo().level >= 1 && !isRoute() && PAGE_NEW[tab] && PAGE_NEW[tab][0]() ? PAGE_NEW[tab] : null;
+function navUp(on) { document.body.classList.toggle('nav-up', !!on && document.body.classList.contains('peek')); }
+/** The poster pages: their own two tabs (Home is on top). */
+function posterNav() {
+  const h = location.hash || '', mine = /^#\/posters\/mine/.test(h);
+  return `<nav class="tabs m-poster"><a href="#/posters" class="${mine ? '' : 'on'}">${ic('plus')}<span>New poster</span></a><a href="#/posters/mine" class="${mine ? 'on' : ''}">${ic('image')}<span>My designs</span></a></nav>`;
+}
+
 /** The menu at the bottom of every page (app.js frame()). */
-function navHtml(tab) {
-  const st = menuStyle(), on = k => k === tab ? 'on' : '';
+function navHtml(tab, back) {
+  const st = menuStyle(), on = k => k === tab ? 'on' : '', pn = pageNew(tab, back);
   if (st === 'bar') {
     const hide = isRoute() ? [] : menuCfg().hide;
     return `<nav class="tabs m-bar">${(isRoute() ? RC_TABS : TABS).filter(t => t[3]() && (MENU_FIXED.includes(t[0]) || !hide.includes(t[0]))).map(t => `<a href="#/${t[0]}" class="${on(t[0])}">${ic(t[2])}<span>${t[1]}</span></a>`).join('')}</nav>`;
   }
   if (st === 'side') {
     const b = canBillAny();
+    if (pn) return `<nav class="tabs m-side"><button type="button" data-menu>${ic('menu')}<span>Menu</span>${menuDot()}</button><button type="button" class="w" data-pnew="${tab}">${ic('plus')}<span>${pn[1]}</span></button></nav>`;
     return `<nav class="tabs m-side"><button type="button" data-menu>${ic('menu')}<span>Menu</span>${menuDot()}</button>${b ? `<button type="button" class="w" data-newbill>${ic('plus')}<span>New bill</span></button>` : canCollect() ? `<a class="w" href="#/collect">${ic('rupee')}<span>Collect</span></a>` : tab !== 'home' ? `<a class="w" href="#/home">${ic('home')}<span>Home</span></a>` : ''}</nav>`;
   }
-  const P = menuPages().filter(p => p[0] !== 'settings'), dock = P.slice(0, 3), link = p => `<a href="${p[4]}" class="${on(p[0])}">${ic(p[2])}<span>${p[1]}</span></a>`;
-  const more = `<button type="button" data-menu class="${dock.some(p => p[0] === tab) ? '' : 'on'}" aria-label="Menu">${ic('menu')}<span>Menu</span>${menuDot()}</button>`;
-  const mid = `<button type="button" class="mid" ${st === 'ai' ? 'data-find aria-label="Search"' : 'data-quick aria-label="New"'}>${st === 'ai' ? `<i class="orb"><b class="pul"></b>${ic('search')}</i>` : `<i>${ic('plus')}</i>`}</button>`;
+  // app 1.65: no Home in the bar (it is in Menu): Billing, Customers · middle · Stock, Menu — two on each side
+  const P = menuPages().filter(p => p[0] !== 'settings' && p[0] !== 'home'), dock = P.slice(0, 3), link = p => `<a href="${p[4]}" class="${on(p[0])}">${ic(p[2])}<span>${p[1]}</span></a>`;
+  const more = `<button type="button" data-menu class="${dock.some(p => p[0] === tab) || tab === 'home' ? '' : 'on'}" aria-label="Menu">${ic('menu')}<span>Menu</span>${menuDot()}</button>`;
+  const mid = pn ? `<button type="button" class="mid" data-pnew="${tab}" aria-label="${pn[1]}"><i>${ic('plus')}</i></button>`
+    : `<button type="button" class="mid" ${st === 'ai' ? 'data-find aria-label="Search"' : 'data-quick aria-label="New"'}>${st === 'ai' ? `<i class="orb"><b class="pul"></b>${ic('search')}</i>` : `<i>${ic('plus')}</i>`}</button>`;
   return `<nav class="tabs m-${st}">${dock.slice(0, 2).map(link).join('')}${mid}${dock.slice(2).map(link).join('')}${more}</nav>`;
 }
 document.addEventListener('click', e => {
+  if (e.target.closest && e.target.closest('.nhandle')) return navUp(true);
+  if (e.target.closest && e.target.closest('.nveil')) return navUp(false);
+  if (e.target.closest && e.target.closest('nav.tabs a')) return navUp(false);
   const b = e.target.closest && e.target.closest('nav.tabs button'); if (!b) return;
-  if ('menu' in b.dataset) menuOpen();
+  navUp(false);
+  if (b.dataset.pnew) { const x = PAGE_NEW[b.dataset.pnew]; if (x && x[0]()) x[2](); }
+  else if ('menu' in b.dataset) menuOpen();
   else if ('find' in b.dataset) findOpen();
   else if ('quick' in b.dataset) quickNew();
   else if ('newbill' in b.dataset) billChooser();
@@ -109,11 +134,21 @@ function menuClose() {
   if (calm()) return d.remove();
   d.classList.add('out'); setTimeout(() => d.remove(), 210);
 }
+/** app 1.65: a swipe up from the bottom edge shows the hidden menu, a swipe down hides it again. */
+let navT = null;
+addEventListener('touchstart', e => { const t = e.touches[0]; navT = document.body.classList.contains('peek') && e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null; }, { passive: true });
+addEventListener('touchend', e => {
+  if (!navT || $('#drawer') || !$('#sheet').hidden) return;
+  const t = e.changedTouches[0], dx = t.clientX - navT.x, dy = t.clientY - navT.y, fromBottom = innerHeight - navT.y, up = document.body.classList.contains('nav-up'); navT = null;
+  if (Math.abs(dx) > 70) return;
+  if (!up && dy < -40 && fromBottom < 90) navUp(true);   // started at the bottom edge
+  else if (up && dy > 40) navUp(false);
+}, { passive: true });
 /** Hide the menu while reading down, show it again on the way up (Change the menu → Hide while scrolling). */
 let navY = 0;
 addEventListener('scroll', () => {
   const y = scrollY, top = document.querySelector('header.top'); if (top) top.classList.toggle('stuck', y > 6);
-  if (!menuCfg().auto) { navY = y; return; }
+  if (!menuCfg().auto || document.body.classList.contains('peek')) { navY = y; return; }
   if (y < 40 || y < navY - 8) document.body.classList.remove('nav-off');
   else if (y > navY + 8 && y + innerHeight < document.documentElement.scrollHeight - 30) document.body.classList.add('nav-off');
   if (Math.abs(y - navY) > 8) navY = y;
