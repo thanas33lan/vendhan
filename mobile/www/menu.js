@@ -44,7 +44,7 @@ function menuPages(all) {
 let menuCounts = {};   // filled by Home: {reminders: [n, late], stock: n}
 const menuDot = () => noteCount > 0 || (menuCounts.reminders && menuCounts.reminders[1] > 0) ? '<span class="mdot"></span>' : '';
 
-/** App 1.65 (Enterprise, Premium): the button in the middle of the menu fits the page: + New bill on Billing, + New customer on Customers … (list pages only). */
+/** App 1.65 (Enterprise, Premium; since 1.66 only the floating and the side menu — the attached one always has Search): the button in the middle of the menu fits the page: + New bill on Billing, + New customer on Customers … (list pages only). */
 const PAGE_NEW = {
   bills: [() => canBillAny(), 'New bill', () => billChooser()],
   customers: [() => can('customers.create'), 'New customer', () => customerForm(null)],
@@ -58,24 +58,33 @@ function posterNav() {
   return `<nav class="tabs m-poster"><a href="#/posters" class="${mine ? '' : 'on'}">${ic('plus')}<span>New poster</span></a><a href="#/posters/mine" class="${mine ? 'on' : ''}">${ic('image')}<span>My designs</span></a></nav>`;
 }
 
-/** The menu at the bottom of every page (app.js frame()). */
+/** App 1.66: the open page's icon in the bar is solid (f = filled, k = line in the bar's own colour). Others only get a thicker line. */
+const NAV_SOLID = {
+  bill: '<path class="f" d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path class="k" d="M9 7h6M9 11h6M9 15h4"/>',
+  users: '<circle class="f" cx="9" cy="8" r="4"/><path class="f" d="M2 21c0-4 3-6 7-6s7 2 7 6z"/><path d="M16.5 4a4 4 0 010 8M22 21c0-3-2-5-4-5.6"/>',
+  box: '<path class="f" d="M12 3l9 5v8l-9 5-9-5V8z"/><path class="k" d="M4 8.6l8 4.4 8-4.4M12 13v7"/>',
+  truck: '<path class="f" d="M1 6h13v10H1zM15 9h3l4 3v4h-7z"/><circle class="f w" cx="5.5" cy="18" r="2.6"/><circle class="f w" cx="17.5" cy="18" r="2.6"/>',
+  bell: '<path class="f" d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9z"/><path d="M13.7 21a2 2 0 01-3.4 0"/>',
+};
+const navIc = (n, on) => on && NAV_SOLID[n] ? `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${NAV_SOLID[n]}</svg>` : ic(n);
+/** Is Search the middle button of the menu? Then no page has a second one on top. */
+const navFinds = () => ['ai', 'bar'].includes(menuStyle()) && !isRoute();
+
+/** The menu at the bottom of every page (app.js frame()). Premium AI and Simple bar: attached to the edge, Search in the middle. */
 function navHtml(tab, back) {
-  const st = menuStyle(), on = k => k === tab ? 'on' : '', pn = pageNew(tab, back);
-  if (st === 'bar') {
-    const hide = isRoute() ? [] : menuCfg().hide;
-    return `<nav class="tabs m-bar">${(isRoute() ? RC_TABS : TABS).filter(t => t[3]() && (MENU_FIXED.includes(t[0]) || !hide.includes(t[0]))).map(t => `<a href="#/${t[0]}" class="${on(t[0])}">${ic(t[2])}<span>${t[1]}</span></a>`).join('')}</nav>`;
-  }
+  const st = menuStyle(), on = k => k === tab ? 'on' : '', pn = pageNew(tab, back), flat = st !== 'float';
+  if (isRoute()) return `<nav class="tabs m-bar">${RC_TABS.filter(t => t[3]()).map(t => `<a href="#/${t[0]}" class="${on(t[0])}">${ic(t[2])}<span>${t[1]}</span></a>`).join('')}</nav>`;
   if (st === 'side') {
     const b = canBillAny();
     if (pn) return `<nav class="tabs m-side"><button type="button" data-menu>${ic('menu')}<span>Menu</span>${menuDot()}</button><button type="button" class="w" data-pnew="${tab}">${ic('plus')}<span>${pn[1]}</span></button></nav>`;
     return `<nav class="tabs m-side"><button type="button" data-menu>${ic('menu')}<span>Menu</span>${menuDot()}</button>${b ? `<button type="button" class="w" data-newbill>${ic('plus')}<span>New bill</span></button>` : canCollect() ? `<a class="w" href="#/collect">${ic('rupee')}<span>Collect</span></a>` : tab !== 'home' ? `<a class="w" href="#/home">${ic('home')}<span>Home</span></a>` : ''}</nav>`;
   }
   // app 1.65: no Home in the bar (it is in Menu): Billing, Customers · middle · Stock, Menu — two on each side
-  const P = menuPages().filter(p => p[0] !== 'settings' && p[0] !== 'home'), dock = P.slice(0, 3), link = p => `<a href="${p[4]}" class="${on(p[0])}">${ic(p[2])}<span>${p[1]}</span></a>`;
+  const P = menuPages().filter(p => p[0] !== 'settings' && p[0] !== 'home'), dock = P.slice(0, 3), link = p => `<a href="${p[4]}" class="${on(p[0])}">${navIc(p[2], flat && on(p[0]))}<span>${p[1]}</span></a>`;
   const more = `<button type="button" data-menu class="${dock.some(p => p[0] === tab) || tab === 'home' ? '' : 'on'}" aria-label="Menu">${ic('menu')}<span>Menu</span>${menuDot()}</button>`;
-  const mid = pn ? `<button type="button" class="mid" data-pnew="${tab}" aria-label="${pn[1]}"><i>${ic('plus')}</i></button>`
-    : `<button type="button" class="mid" ${st === 'ai' ? 'data-find aria-label="Search"' : 'data-quick aria-label="New"'}>${st === 'ai' ? `<i class="orb"><b class="pul"></b>${ic('search')}</i>` : `<i>${ic('plus')}</i>`}</button>`;
-  return `<nav class="tabs m-${st}">${dock.slice(0, 2).map(link).join('')}${mid}${dock.slice(2).map(link).join('')}${more}</nav>`;
+  const mid = pn && !flat ? `<button type="button" class="mid" data-pnew="${tab}" aria-label="${pn[1]}"><i>${ic('plus')}</i></button>`
+    : `<button type="button" class="mid" ${flat ? 'data-find aria-label="Search"' : 'data-quick aria-label="New"'}><i>${ic(flat ? 'search' : 'plus')}</i></button>`;
+  return `<nav class="tabs ${flat ? 'm-bar' : 'm-float'}">${dock.slice(0, 2).map(link).join('')}${mid}${dock.slice(2).map(link).join('')}${more}</nav>`;
 }
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('nav.tabs button'); if (!b) return;
@@ -193,7 +202,7 @@ function menuPage(main) {
   const draw = () => {
     const c = menuCfg(), st = menuStyle(), P = menuPages(true);
     main.innerHTML = `<div class="card"><h2>Menu style</h2><div class="mstyle">${menuStyles().map(([k, l]) => `<button type="button" class="k-${k} ${st === k ? 'on' : ''}" data-st="${k}"><i></i>${l}</button>`).join('')}</div></div>
-      <div class="card"><h2>Pages in the menu</h2><p class="small muted" style="margin:-4px 0 12px">${st === 'float' || st === 'ai' ? '<span>The first three are at the bottom of the screen, the others under Menu.</span> ' : ''}<span>Hold the dots and move a page up or down.</span></p>
+      <div class="card"><h2>Pages in the menu</h2><p class="small muted" style="margin:-4px 0 12px">${st !== 'side' ? '<span>The first three are at the bottom of the screen, the others under Menu.</span> ' : ''}<span>Hold the dots and move a page up or down.</span></p>
         <div class="ord">${P.map(p => { const fix = MENU_FIXED.includes(p[0]), off = c.hide.includes(p[0]); return `<div class="o ${off ? 'off' : ''}" data-k="${p[0]}"><button type="button" class="grip" aria-label="Move ${p[1]}">${ic('menu', 'sm')}</button><span class="mi sm ${p[3]}">${ic(p[2])}</span><span class="grow">${p[1]}${fix ? '<small>Always shown</small>' : ''}</span>
           <input type="checkbox" class="swt" data-hide="${p[0]}" aria-label="${p[1]}" ${off ? '' : 'checked'} ${fix ? 'disabled' : ''}></div>`; }).join('')}</div></div>
       <div class="card"><label class="swrow" style="padding:0"><span class="grow"><b>Hide while scrolling</b><small>The menu goes away when you read down and comes back on the way up.</small></span><input type="checkbox" class="swt" id="mauto" ${c.auto ? 'checked' : ''}></label></div>
@@ -269,7 +278,7 @@ function findOpen() {
   if ($('#find') || $('#lockScr') || !S() || !S().token || isRoute()) return;
   menuClose(); if ($('#hmenu-pop')) $('#hmenu-pop').remove();
   const d = document.createElement('div'); d.id = 'find'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Search');
-  d.innerHTML = `<div class="f-h"><label class="f-s">${ic('search')}<input type="search" enterkeyhint="search" placeholder="Customer, supplier, product, bill, page" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Search"></label><button type="button" class="f-x">Close</button></div><div class="f-l"></div>`;
+  d.innerHTML = `<div class="f-h"><label class="f-s">${ic('search')}<input type="search" enterkeyhint="search" placeholder="Customer, supplier, product, bill, page" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Search">${can('items.view') && nativeHas('scanCode') ? `<button type="button" class="f-scan" aria-label="Scan barcode">${ic('scan')}</button>` : ''}</label><button type="button" class="f-x">Close</button></div><div class="f-l"></div>`;
   document.body.appendChild(d);
   const q = $('input', d), box = $('.f-l', d), L = findLocal(); let seq = 0, got = null, acts = [];
   const row = (act, icon, tone, t, sub, right = '', plain = false) => { acts.push(act); return `<button type="button" class="row" data-f="${acts.length - 1}"><span class="mi sm ${tone}">${ic(icon)}</span><span class="grow"><div class="t"${plain ? '' : ' translate="no"'}>${t}</div>${sub ? `<div class="d">${sub}</div>` : ''}</span>${right}</button>`; };
@@ -303,6 +312,20 @@ function findOpen() {
   };
   box.addEventListener('touchmove', () => q.blur(), { passive: true });   // the keyboard makes room for the list
   $('.f-x', d).onclick = findClose;
+  // app 1.66: scan a barcode, a QR or a serial number — one product opens at once, several are listed (the same search as Stock)
+  const scan = $('.f-scan', d);
+  if (scan) scan.onclick = async e => {
+    e.preventDefault(); q.blur();
+    const code = ((await scanCode()) || '').trim(); if (!code || !d.isConnected) return;
+    const my = ++seq; q.value = code; got = null; box.innerHTML = '<div class="f-w"></div>';
+    try {
+      const r = await api('stock', { q: code }); if (my !== seq || !d.isConnected) return;
+      const open = it => { findLast = ''; d.remove(); if (!srv56()) return itemSheet({ ...it, del_ok: !!r.del_ok, del_direct: !!r.del_direct }, () => {}); itemSn = it.sn ? { id: it.id, sn: it.sn } : null; go('#/item/' + it.id); };
+      if (r.rows.length === 1 && !(r.rows[0].sn && r.rows[0].sn.match === 'similar')) return open(r.rows[0]);
+      acts = [];
+      box.innerHTML = r.rows.length ? sec('Products', r.rows.slice(0, 30).map(i => row(() => open(i), 'box', 'teal', esc(i.name), esc([i.part, i.brand].filter(Boolean).join(' · ')) + snFound(i.sn), `<span class="right"><div class="b num">${inr(i.price)}</div><small class="${i.qty > 0 ? 'muted' : 'due'}">${i.qty > 0 ? `<span>${qty(i.qty)}</span> <span>in stock</span>` : 'Out of stock'}</small></span>`))) : scanMiss(code);
+    } catch (x) { if (my === seq && d.isConnected) box.innerHTML = `<p class="f-n">${esc(x.message)}</p>`; }
+  };
   q.value = findLast; draw(findLast.length > 1 ? 'wait' : ''); q.focus(); if (findLast) { q.select(); ask(); }
 }
 function findClose() { const d = $('#find'); if (d) d.remove(); }

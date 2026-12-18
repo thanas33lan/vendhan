@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.65.1';
+const APP_VERSION = '1.66.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -367,14 +367,6 @@ async function refreshMe() {   // privileges / edition / name may have changed o
 }
 
 // ------------------------------------------------------------------ page frame
-const TABS = [
-  ['home', 'Home', 'home', () => true],
-  ['bills', 'Billing', 'bill', () => can('bills.create') || can('bills.view')],
-  ['customers', 'Customers', 'users', () => can('customers.view')],
-  ['stock', 'Stock', 'box', () => can('items.view')],
-  ['purchases', 'Purchases', 'truck', () => can('purchases.view') || can('suppliers.view') || can('purchases.orders')],
-  ['settings', 'More', 'menu', () => true],   // app 1.31: settings one tap away
-];
 /** app 1.45: a route collection login (S().route.on) has only Today · Customers · Collections · Me; no billing, stock, purchases or deletes. */
 const isRoute = () => !!(S() && S().route && S().route.on);
 const RC_TABS = [['home', 'Today', 'cal', () => true], ['customers', 'Customers', 'users', () => true],
@@ -390,9 +382,9 @@ function frame(tab, { title, sub, back, action, home } = {}) {
   const head = back
     ? `<button class="icon-btn" onclick="appBack()" aria-label="Back">${ic('back')}</button><h1>${esc(title)}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</h1>`
     : `<a href="#/settings" class="logolink" aria-label="Settings · website">${logoHtml(s.shop)}</a><h1>${esc(title || s.shop.name)}<span class="sub">${esc(sub ?? s.user.name + ' · ' + edLabel(s.edition))}</span></h1>`;
-  // app 1.28: Home has the bell + ☰ menu (Filter by, Mic, Refresh, Calculator, Settings); every other screen has Search (app 1.64) + Calculator; the mic only while voice control is on (VOICE_ON, website)
+  // app 1.28: Home has the bell + ☰ menu (Filter by, Mic, Refresh, Calculator, Settings); every other screen has Calculator, and Search (app 1.64) when it is not the middle button of the menu (app 1.66); the mic only while voice control is on (VOICE_ON, website)
   const mic = voiceOk() && !isRoute() && tab !== 'settings' ? `<button class="icon-btn micbtn" onclick="voiceMode()" aria-label="Voice assistant">${ic('mic')}</button>` : '';
-  const find = !isRoute() && tab !== 'settings' ? `<button class="icon-btn" onclick="findOpen()" aria-label="Search">${ic('search')}</button>` : '';
+  const find = !isRoute() && tab !== 'settings' && !navFinds() ? `<button class="icon-btn" onclick="findOpen()" aria-label="Search">${ic('search')}</button>` : '';
   const calc = tab !== 'settings' ? `<button class="icon-btn" onclick="calcOpen()" aria-label="Calculator">${ic('calc')}</button>` : '';
   if (home) return frameHome(tab, head, action);   // app 1.65: the poster pages — Home on top, their own menu below
   const right = tab === 'home' && !back && !isRoute()
@@ -6640,7 +6632,7 @@ function homeMenu(btn) {
   if ($('#hmenu-pop')) return $('#hmenu-pop').remove();
   const m = document.createElement('div');
   m.id = 'hmenu-pop'; m.className = 'popmenu';
-  const items = [['find', 'search', 'Search'], ['filter', 'sliders', 'Filter by'], voiceOk() ? ['mic', 'mic', 'Voice'] : null, ['refresh', 'refresh', 'Refresh'], ['calc', 'calc', 'Calculator'],
+  const items = [navFinds() ? null : ['find', 'search', 'Search'], ['filter', 'sliders', 'Filter by'], voiceOk() ? ['mic', 'mic', 'Voice'] : null, ['refresh', 'refresh', 'Refresh'], ['calc', 'calc', 'Calculator'],
     ['notes', 'bell', 'Notifications'], ['learn', 'help', 'How to use'], ['settings', 'gear', 'Settings']].filter(Boolean);
   m.innerHTML = items.map(([k, i, l]) => `<button data-m="${k}">${ic(i)}<span>${l}</span>${k === 'notes' && noteCount ? `<span class="nbadge inl">${noteCount}</span>` : ''}</button>`).join('');
   document.body.appendChild(m);
