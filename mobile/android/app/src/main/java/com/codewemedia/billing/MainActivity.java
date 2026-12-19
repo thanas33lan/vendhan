@@ -182,11 +182,8 @@ public class MainActivity extends BridgeActivity {
 
     private class NativeShare {
         /** App 1.62: UPI "money received" messages (PayNotify). Allowed in Android's settings; new ones → window.payArrived(). */
-        @JavascriptInterface
         public boolean payAllowed() { return PayNotify.allowed(MainActivity.this); }
-        @JavascriptInterface
         public String payList() { return PayNotify.list(MainActivity.this); }
-        @JavascriptInterface
         public String payUnread() { return PayNotify.unread(MainActivity.this); }
         @JavascriptInterface
         public void payDone(String key) { PayNotify.done(MainActivity.this, key); }

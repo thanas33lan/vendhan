@@ -126,23 +126,23 @@ async function bankLoanDone(b, loanId) {
 async function bankPage(main) {
   main = main || ($('#bankBox') && $('#bankBox').parentElement); if (!main) return;
   if (!nativeHas('bankList')) { main.innerHTML = '<div class="card" id="bankBox">Update the Billora app to use this.</div>'; return; }
-  const N = window.BilloraNative, access = N.payAllowed(), on = access && N.bankOn(), all = bankList();
+  const N = window.BilloraNative, auto = nativeHas('payAllowed'), access = auto && N.payAllowed(), on = access && N.bankOn(), all = bankList();
   let L = [], log = [];
   if (!$('#bankBox')) main.innerHTML = '<div id="bankBox"><div class="spin"></div></div>';
   try { L = await bankLook(all); log = (await api('bank_log')).rows; } catch (e) { if (e.status) bankErr = e.message; else return showError(main, e, () => bankPage(main)); }
   if (!$('#bankBox')) return;
   const names = { customer: 'Customer', supplier: 'Supplier', loan: 'Loan', expense: 'Expense' };
   main.innerHTML = `<div id="bankBox">${bankErr ? `<div class="err">${esc(bankErr)}</div>` : ''}
-    <div class="card"><label class="swrow" style="padding:0"><span class="grow"><b>Read the bank's messages</b><small>When the bank sends an SMS about money in, money out or a cheque, Billora asks what it was.</small></span><input type="checkbox" class="swt" id="bkon" ${on ? 'checked' : ''}></label>
-      ${!access && N.bankOn() ? `<p class="small muted" style="margin:12px 0 8px">One step is left: find Billora in the list, switch it on and tap Allow.</p><button type="button" class="btn" data-open="access">${ic('sliders')}Open Notification access</button><button type="button" class="btn light" data-open="app" style="margin-top:8px">${ic('sliders')}Restricted setting? Open App info</button>` : ''}</div>
+    ${auto ? `<div class="card"><label class="swrow" style="padding:0"><span class="grow"><b>Read the bank's messages</b><small>When the bank sends an SMS about money in, money out or a cheque, Billora asks what it was.</small></span><input type="checkbox" class="swt" id="bkon" ${on ? 'checked' : ''}></label>
+      ${!access && N.bankOn() ? `<p class="small muted" style="margin:12px 0 8px">One step is left: find Billora in the list, switch it on and tap Allow.</p><button type="button" class="btn" data-open="access">${ic('sliders')}Open Notification access</button><button type="button" class="btn light" data-open="app" style="margin-top:8px">${ic('sliders')}Restricted setting? Open App info</button>` : ''}</div>` : ''}
     ${L.length ? `<div class="card payin"><h2>${ic('bank')}Waiting for your answer <span class="cnt">${L.length}</span></h2>${bankRows(L)}</div>` : on ? '<div class="card"><p class="small muted" style="margin:0">Nothing is waiting.</p></div>' : ''}
-    <div class="card"><h2>${ic('copy')}Paste a bank message</h2><p class="small muted" style="margin:0 0 8px">For an older message, or one that did not come by itself: copy it in your SMS app and paste it here.</p>
+    <div class="card"><h2>${ic('copy')}Paste a bank message</h2><p class="small muted" style="margin:0 0 8px">Copy it in your SMS app and paste it here.</p>
       <label class="field"><textarea id="bkt" rows="3" placeholder="A/c *0007 Credited for Rs:3000.00 …" aria-label="Bank message"></textarea></label><button type="button" class="btn light" id="bkr">Read it</button></div>
     ${log.length ? `<div class="card"><h2>${ic('bill')}Last answers</h2>${log.map(r => `<div class="kv bklog"><span class="grow"><b translate="no">${esc(r.party || r.who || '')}</b><small>${r.status === 'ignored' ? 'Not for the shop' : names[r.type]} · ${r.kind === 'cheque' ? 'Cheque' + ' · ' : ''}${payinWhen(r.at)}${r.who && r.party ? ' · <span translate="no">' + esc(r.who) + '</span>' : ''}</small></span><span class="num ${r.kind === 'in' ? 'adv' : ''}">${r.kind === 'in' ? '+' : '−'}${inr2(r.amount)}</span></div>`).join('')}</div>` : ''}
     <p class="small muted" style="margin:0 6px">Use the phone that gets the bank's SMS. The SMS stays on this phone. When you save, the amount, the name and the reference number go to your shop.</p></div>`;
   bankRowsWire(main, L);
   main.querySelectorAll('[data-open]').forEach(b => b.onclick = () => N.payOpen(b.dataset.open));
-  $('#bkon').onchange = e => { N.bankSet(e.target.checked); if (e.target.checked && !access) N.payOpen('access'); bankPage(main); };
+  if (auto) $('#bkon').onchange = e => { N.bankSet(e.target.checked); if (e.target.checked && !access) N.payOpen('access'); bankPage(main); };
   $('#bkr').onclick = async () => {
     const t = $('#bkt').value.trim(); if (!t) return $('#bkt').focus();
     const r = N.bankRead(t); if (!r) return toast('This does not look like a bank message about money.');
