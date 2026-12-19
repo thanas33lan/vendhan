@@ -706,9 +706,6 @@ try {
         $cid = (int) $inv['customer_id'];
         $walkin = !$cid || $cid === direct_customer_id();
         $bal = $walkin ? null : round(customer_balance($cid), 2);
-        $c = $cid ? one("SELECT whatsapp, phone FROM customers WHERE id = ?", [$cid]) : null;
-        $phone = preg_replace('/\D+/', '', (string) ($c['whatsapp'] ?? '') ?: (string) ($c['phone'] ?? '') ?: (string) $inv['customer_phone']);
-        if (strlen($phone) === 10) $phone = '91' . $phone;
         $rs = fn($n) => 'Rs. ' . money($n);
         $lang = send_lang(in('lang'));
         if ($lang === 'ta') {
@@ -733,7 +730,8 @@ try {
         }
         out(['ok' => true, 'lang' => $lang, 'url' => pdf_url('bill', (int) $inv['id'], (int) $U['tid'], '', '', $receipt, $lang),
              'file' => preg_replace('/[^A-Za-z0-9_-]+/', '_', $inv['invoice_no']) . ($receipt ? '_receipt' : '') . '.pdf',
-             'phone' => strlen($phone) >= 11 ? $phone : '', 'text' => implode("\n", $lines),
+             'phone' => '',   // empty on purpose: with a number the app sends WhatsApp straight to that chat, which shares nothing when the number is not on WhatsApp
+             'text' => implode("\n", $lines),
              'total' => fnum($inv['total']), 'paid' => fnum($paid), 'due' => fnum($due), 'balance' => $bal]);
 
     case 'bill':   // one bill for the details screen: lines, totals, what is paid and pending, the customer's balance
@@ -1122,7 +1120,7 @@ try {
         $mode = in_array($mode, ['Cash', 'UPI', 'Card', 'Bank', 'Cheque'], true) ? $mode : 'Cash';
         $pid = customer_payment_receive($id, $amt, $mode, $paidOn, $invId, (string) in('note'), (int) $U['id']);
         $warn = mobile_payment_photos_save('customer', (int) $pid, (int) $U['id']);
-        $slip = customer_payment_slip((int) $pid);   // the receipt picture: old balance, received, balance now
+        $slip = customer_payment_slip((int) $pid); if ($slip) $slip['wa'] = '';   // the receipt picture: old balance, received, balance now
         out(['ok' => true, 'id' => $pid, 'balance' => customer_balance($id), 'warn' => $warn, 'slip' => $slip ? $slip + mobile_payment_photos('customer', (int) $pid) + ['shop' => share_shop(), 'del' => mobile_del('cpay', (int) $pid), 'edit' => mobile_pay_edit('cpay', (int) $pid)] : null]);
 
     case 'pay_qr':   // app 1.62: the shop's UPI QR with an amount, for a customer who pays now
@@ -1156,7 +1154,7 @@ try {
 
     case 'customer_slip':   // the receipt of an earlier payment (from the customer's ledger)
         mobile_need('customers.view');
-        $slip = customer_payment_slip((int) in('id'));
+        $slip = customer_payment_slip((int) in('id')); if ($slip) $slip['wa'] = '';
         if (!$slip) fail('Payment not found.', 404);
         party_guard('customer', $slip['customer_id']);
         out(['ok' => true, 'slip' => $slip + mobile_payment_photos('customer', (int) $slip['id']) + ['shop' => share_shop(), 'del' => mobile_del('cpay', (int) $slip['id']), 'edit' => mobile_pay_edit('cpay', (int) $slip['id'])]]);
@@ -1170,7 +1168,7 @@ try {
         party_guard('customer', $cid);
         try { customer_payment_update($id, ['amount' => in('amount'), 'mode' => in('mode'), 'paid_on' => in('paid_on'), 'note' => in('note'), 'invoice_id' => in('invoice_id')]); }
         catch (RuntimeException $e) { fail($e->getMessage()); }
-        $slip = customer_payment_slip($id);
+        $slip = customer_payment_slip($id); if ($slip) $slip['wa'] = '';
         out(['ok' => true, 'balance' => customer_balance($cid), 'slip' => $slip + mobile_payment_photos('customer', $id) + ['shop' => share_shop(), 'del' => mobile_del('cpay', $id), 'edit' => mobile_pay_edit('cpay', $id)]]);
 
     case 'bill_paid':          // app 1.60: the "Paid at billing" entry of the ledger, for its edit form

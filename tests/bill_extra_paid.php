@@ -172,6 +172,12 @@ test('purchase: payment photo and the supplier\'s bill', function () use ($item)
     $r = app('purchase_save', $P + ['paid' => 0, 'photos' => [$ph]]); eq([$r['ok'], $n()], [true, 0]);
     $h = web('admin/purchases/edit.php'); eq([substr_count($h, 'data-pick="'), str_contains($h, 'pay_photos[]'), substr_count($h, 'doc_scan.js'), str_contains($h, 'Fatal')], [4, true, 1, false]);
 });
+test('app: sharing a bill or a payment receipt gives no number (WhatsApp shows its contact list)', function () use ($ways, $item) {
+    $c = insert('customers', ['name' => 'WITH PHONE', 'phone' => '9000000011', 'whatsapp' => '9000000011', 'state_code' => '33', 'opening_balance' => 500]);
+    $id = $ways['app']($c, 1500)['id'];
+    foreach (['', 'receipt'] as $fmt) foreach (['en', 'ta'] as $l) { $r = app('bill_share', ['id' => $id, 'fmt' => $fmt, 'lang' => $l]); eq([$r['ok'], $r['phone'], $r['url'] !== '', $r['text'] !== ''], [true, '', true, true], json_encode($r)); eq(substr(file_get_contents(preg_replace('~^https?://[^/]+/~', "http://127.0.0.1:{$GLOBALS['port']}/", $r['url'])), 0, 4), '%PDF'); }
+    $r = app('customer_slip', ['id' => scalar("SELECT id FROM customer_payments WHERE customer_id = ?", [$c])]); eq([$r['ok'], $r['slip']['wa'], $r['slip']['customer']], [true, '', 'WITH PHONE'], json_encode($r));
+});
 
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);
