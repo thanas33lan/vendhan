@@ -77,7 +77,7 @@ const WA_BILL_TA = ['Old balance: {amount}' => 'முந்தைய நில�
     'This bill: {amount}' => 'இந்த பில்: {amount}', 'Subtotal: {amount}' => 'கூட்டுத்தொகை: {amount}', 'Collection: {amount}' => 'வசூல்: {amount}', 'Balance: {amount}' => 'நிலுவை: {amount}',
     'Balance today (all bills): {amount}' => 'இன்றைய மொத்த நிலுவை (அனைத்து பில்கள்): {amount}', 'Bill total: {amount}' => 'பில் தொகை: {amount}', 'This bill due: {amount}' => 'இந்த பில் நிலுவை: {amount}',
     'Advance with us: {amount}' => 'எங்களிடம் முன்பணம்: {amount}', 'Dear Customer,' => 'அன்புள்ள வாடிக்கையாளர்,', 'Dear {name},' => 'அன்புள்ள {name},',
-    'Thank you for shopping at {company}.' => '{company}-இல் வாங்கியதற்கு நன்றி.', 'Receipt {no} · {date}' => 'ரசீது {no} · {date}', 'Bill {no} · {date}' => 'பில் {no} · {date}'];
+    'Thank you for shopping at {company}.' => '{company}-இல் வாங்கியதற்கு நன்றி.', 'Receipt {no} · {date}' => 'ரசீது {no} · {date}', 'Bill {no} · {date}' => 'பில் {no} · {date}', 'Payment receipt' => 'பணம் பெற்ற ரசீது'];
 
 /**
  * The text sent with a bill / receipt (app and website):
@@ -102,6 +102,7 @@ function bill_wa_text(array $inv, string $lang, bool $receipt = false): string
     $L = [['greet', $a ? $T('Dear {name},', ['name' => $inv['customer_name']]) : $T('Dear Customer,')],
           ['thanks', $T('Thank you for shopping at {company}.', ['company' => company_name()])],
           ['no', $T($receipt ? 'Receipt {no} · {date}' : 'Bill {no} · {date}', ['no' => $inv['invoice_no'], 'date' => date('d-M-Y', strtotime($inv['invoice_date']))])]];
+    if ($a && $a['rc'] !== '' && $m['paid']) $L[] = ['no', $T('Payment receipt') . ' ' . $a['rc']];
     $this_ = $inv['invoice_date'] === today() ? "Today's bill: {amount}" : 'This bill: {amount}';
     if ($a && $m['old']) {
         $hasOld = abs($a['old']) > 0.5; $got = $a['got'];

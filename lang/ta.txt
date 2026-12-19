@@ -3304,3 +3304,4 @@ Shop name and phone at the end	கடைசியில் கடை பெய�
 Due reminder	நிலுவை நினைவூட்டல்
 Write .00 after amounts	தொகைக்குப் பின் .00 எழுது
 Off: 2,500 · On: 2,500.00	ஆஃப்: 2,500 · ஆன்: 2,500.00
+Payment receipt	பணம் பெற்ற ரசீது

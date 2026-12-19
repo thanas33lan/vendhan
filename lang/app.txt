@@ -1534,9 +1534,9 @@ Payment not found.
 Payment photo
 Payment photos
 Payment QR (GPay / PhonePe / bank)
+Payment receipt
 PAYMENT RECEIPT
 payment receipt
-Payment receipt
 Payment received
 Payment saved
 Payment saved · balance

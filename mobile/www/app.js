@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.68.0';
+const APP_VERSION = '1.68.1';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -496,7 +496,7 @@ const TA_PIC = {
   'Kindly pay the balance at the earliest.': 'மீதித் தொகையை விரைவில் செலுத்தவும்.', 'Thank you for your business!': 'உங்கள் வணிகத்திற்கு நன்றி!',
   'CGST': 'CGST', 'SGST': 'SGST', 'IGST': 'IGST', 'GST ': 'GST ',
   "Today's bill": 'இன்றைய பில்', 'This bill': 'இந்த பில்', 'Subtotal': 'கூட்டுத்தொகை', 'Collection': 'வசூல்', 'Balance': 'நிலுவை', 'Balance today (all bills)': 'இன்றைய மொத்த நிலுவை', 'Advance today': 'இன்றைய முன்பணம்',
-  'PAYMENT RECEIPT': 'பணம் பெற்ற ரசீது', 'From: ': 'பெயர்: ', 'Old balance': 'முந்தைய நிலுவை', 'Old advance': 'முந்தைய முன்பணம்',
+  'Payment receipt': 'பணம் பெற்ற ரசீது', 'Cash': 'ரொக்கம்', 'Bank': 'வங்கி', 'Cheque': 'காசோலை', 'PAYMENT RECEIPT': 'பணம் பெற்ற ரசீது', 'From: ': 'பெயர்: ', 'Old balance': 'முந்தைய நிலுவை', 'Old advance': 'முந்தைய முன்பணம்',
   'AMOUNT RECEIVED': 'பெற்ற தொகை', 'AMOUNT REFUNDED': 'திருப்பிய தொகை', 'Paid by': 'செலுத்திய முறை', 'Against bill': 'பில்', 'Note': 'குறிப்பு',
   'Balance now': 'இப்போது நிலுவை', 'Advance now': 'இப்போது முன்பணம்', 'Account': 'கணக்கு', 'Settled ✓': 'முடிந்தது ✓', 'Thank you!': 'நன்றி!',
 };
@@ -571,12 +571,12 @@ function acctRows(a, b) {
   if (old) R.push({ l: a.old < 0 ? 'Old advance' : 'Old balance', v: (a.old < 0 ? '− ' : '') + m(a.old), c: a.old < 0 ? 'ok' : 'due' });
   R.push({ l: b.date === ymd(new Date()) ? "Today's bill" : 'This bill', v: m(a.bill) });
   if (old && got) R.push({ l: 'Subtotal', v: (a.sub < 0 ? '− ' : '') + m(a.sub), rule: true });
-  if (got) R.push({ l: 'Collection', v: (a.got < 0 ? '+ ' : '− ') + m(a.got), c: 'ok', mode: b.mode && b.mode !== 'Credit' ? (b.mode === 'Bank Transfer' ? 'Bank' : b.mode) : '' });
+  if (got) R.push({ l: 'Collection', v: (a.got < 0 ? '+ ' : '− ') + m(a.got), c: 'ok', mode: b.mode && b.mode !== 'Credit' ? (b.mode === 'Bank Transfer' ? 'Bank' : b.mode) : '', rc: a.rc || '' });
   R.push({ l: a.balance < -0.5 ? 'Advance with us' : 'Balance', v: m(a.balance), c: a.balance > 0.5 ? 'due' : 'ok', b: true, rule: true });
   if (Math.abs(a.now - a.balance) > 0.5) R.push({ l: a.now < -0.5 ? 'Advance today' : 'Balance today (all bills)', v: m(a.now), c: a.now > 0.5 ? 'due' : 'ok', b: true });
   return R;
 }
-const acctHtml = (a, b) => acctRows(a, b).map(r => `<div class="kv ${r.b ? 'b' : ''}${r.rule ? ' akrule' : ''}"><span><span>${r.l}</span>${r.mode ? ' · ' + esc(r.mode) : ''}</span><span class="${r.c || ''}">${r.v}</span></div>`).join('');
+const acctHtml = (a, b) => acctRows(a, b).map(r => `<div class="kv ${r.b ? 'b' : ''}${r.rule ? ' akrule' : ''}"><span><span>${r.l}</span>${r.mode ? ' · ' + esc(r.mode) : ''}${r.rc ? ' · ' + esc(r.rc) : ''}</span><span class="${r.c || ''}">${r.v}</span></div>`).join('');
 
 /** Receipt picture of a bill (data from API "bill" with shop=1): shop, items, totals, paid / pending / balance. */
 async function receiptPicture(r) {
@@ -586,6 +586,7 @@ async function receiptPicture(r) {
   let y = await slipHead(P, gst ? shop : { ...shop, gstin: '' }, W, X, tr(b.receipt ? 'RECEIPT' : gst ? 'TAX INVOICE' : 'CASH BILL'), C);
   y += 26; font('600', 15); text(tr('No: ') + b.no, X, y, 'left', C.ink);
   font('400', 14); text(dlong(b.date) + (r.time ? '  ' + r.time : ''), W - X, y, 'right', C.mute);
+  if (b.acct && b.acct.rc) { y += 21; font('600', 15); text(fit(tr('Payment receipt') + ' ' + b.acct.rc, W - 2 * X), X, y, 'left', C.ink); }
   y += 22; font('600', 15); text(fit(tr('To: ') + b.customer, W - 2 * X - (b.phone ? 150 : 0)), X, y, 'left', C.ink);
   if (b.phone) { font('400', 14); text(b.phone, W - X, y, 'right', C.mute); }
   if (b.note) { y += 19; font('400', 13); text(fit(b.note, W - 2 * X), X, y, 'left', C.mute); }

@@ -382,7 +382,21 @@ function bill_account(array $inv): ?array
     $got = invoice_paid_total($id) + (float) scalar("SELECT COALESCE(SUM(amount), 0) FROM customer_payments WHERE customer_id = ? AND invoice_id IS NULL AND note IN (?, ?)", [$cid, ...$with]);
     $total = (float) $inv['total'];
     return ['old' => round($old, 2), 'bill' => round($total, 2), 'sub' => round($old + $total, 2), 'got' => round($got, 2),
-            'balance' => round($old + $total - $got, 2), 'now' => round(customer_balance($cid), 2)];
+            'balance' => round($old + $total - $got, 2), 'now' => round(customer_balance($cid), 2),
+            'rc' => bill_receipt_nos($inv)];
+}
+
+/**
+ * Receipt numbers of the money received with / against a bill, for "Payment receipt" beside the bill number: "RC-B12" = paid at
+ * billing (kept on the bill itself: B + the bill's id), "RC-345" = a payment entry, as in the statement. '' = no money.
+ */
+function bill_receipt_nos(array $inv): string
+{
+    $id = (int) $inv['id']; $no = $inv['invoice_no'];
+    $r = (float) $inv['paid_amount'] > 0.004 ? ['RC-B' . $id] : [];
+    foreach (all("SELECT id FROM customer_payments WHERE amount > 0 AND (invoice_id = ? OR (customer_id = ? AND invoice_id IS NULL AND note IN (?, ?))) ORDER BY id",
+        [$id, (int) $inv['customer_id'], 'Extra paid with bill ' . $no, 'Old dues, paid with bill ' . $no]) as $p) $r[] = 'RC-' . $p['id'];
+    return count($r) > 3 ? implode(', ', array_slice($r, 0, 3)) . ' +' . (count($r) - 3) : implode(', ', $r);
 }
 
 /**

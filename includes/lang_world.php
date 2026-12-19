@@ -73,7 +73,7 @@ const LANG_DOC_PHRASES = [
     'Dear Customer,', 'Thank you for shopping at {company}.', 'Receipt {no} · {date}', 'Bill {no} · {date}', 'Bill total: {amount}',
     'Total paid: {amount}', 'This bill due: {amount}', 'Previous advance: {amount}', 'Previous balance: {amount}', 'Balance amount (all bills): {amount}',
     'Old balance: {amount}', 'Old advance: {amount}', "Today's bill: {amount}", 'This bill: {amount}', 'Subtotal: {amount}', 'Collection: {amount}', 'Balance: {amount}',
-    'Balance today (all bills): {amount}', 'Old balance', 'Old advance', "Today's bill", 'This bill', 'Subtotal', 'Collection', 'Balance', 'Balance today (all bills)',
+    'Balance today (all bills): {amount}', 'Old balance', 'Payment receipt', 'Old advance', "Today's bill", 'This bill', 'Subtotal', 'Collection', 'Balance', 'Balance today (all bills)',
     'Account update from {shop} ({period}):',
     // the website's due-reminder picture and message (admin/customers/view.php)
     'Yesterday', 'Ph:', 'Account update', 'Opening balance', 'Pending amount', 'No sales or payments in this period', 'SALE', 'RECEIVED', 'Advance',

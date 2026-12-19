@@ -16,7 +16,7 @@ function statement_rows(array $L, string $lang = 'en'): array
         $ref = (string) ($r['ref'] ?? ''); $v = ''; $ag = []; $note = '';
         switch ($r['type']) {
             case 'bill': $text = $T('Bill No.') . ' ' . $ref; break;
-            case 'paid_at_bill': $text = $T('Received') . $mode($r); $ag = [$ref]; break;
+            case 'paid_at_bill': $v = 'RC-B' . $r['id']; $text = $T('Received') . $mode($r); $ag = [$ref]; break;
             case 'payment':
                 $in = $cust ? $r['credit'] > 0 : $r['credit'] > 0;   // money to us
                 $v = ($cust ? 'RC-' : 'SP-') . $r['id'];

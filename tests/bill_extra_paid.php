@@ -194,6 +194,20 @@ test('WhatsApp: old balance + today\'s bill = subtotal, − collection = balance
     $c = $new(-300); $r = $ways['app']($c, 0, 'Credit'); $t = $txt($r['id']); eq([str_contains($t, 'Old advance: - Rs. 300'), str_contains($t, '*Balance: Rs. 700*')], [true, true], $t);
     $ways['app'](null, 1000); $t = $txt($last = (int) scalar("SELECT MAX(id) FROM invoices")); eq([str_contains($t, 'Dear Customer'), str_contains($t, 'This bill due: Rs. 0'), str_contains($t, 'Old')], [true, true, false], $t);
 });
+test('one message for bill and payment: opening balance, both numbers', function () use ($ways, $item) {   // old 1,500 + bill 2,500 = 4,000, gave 2,000, balance 2,000
+    foreach (['bill', 'old'] as $for) {
+        $c = insert('customers', ['name' => 'OPENING', 'opening_balance' => 3000]); $r = $ways['app']($c, 2000, 'Cash', $for);   // the test bill is 1,000
+        $b = one("SELECT * FROM invoices WHERE id = ?", [$r['id']]); $ids = array_column(all("SELECT id FROM customer_payments WHERE customer_id = ?", [$c]), 'id');
+        $want = implode(', ', [...((float) $b['paid_amount'] > 0 ? ['RC-B' . $b['id']] : []), ...array_map(fn($i) => 'RC-' . $i, $ids)]);
+        foreach (['en' => 'Payment receipt', 'ta' => 'பணம் பெற்ற ரசீது'] as $l => $w) {
+            $t = app('bill_share', ['id' => $r['id'], 'fmt' => 'receipt', 'lang' => $l])['text']; eq([str_contains($t, "$w $want\n"), str_contains($t, ' ' . $b['invoice_no'] . ' ')], [true, true], $t);
+        }
+        eq([$r['acct']['old'], $r['acct']['sub'], $r['acct']['got'], $r['acct']['balance'], $r['acct']['rc']], [3000, 4000, 2000, 2000, $want]);
+        $s = app('account_slip', ['type' => 'customer', 'id' => $c, 'from' => today(), 'to' => today()]);
+        if ((float) $b['paid_amount'] > 0 && $s['ok']) eq(str_contains(json_encode($s), '"voucher":"RC-B' . $b['id'] . '"'), true, json_encode($s));
+    }
+    $c = insert('customers', ['name' => 'CREDIT', 'opening_balance' => 10]); $r = $ways['app']($c, 0, 'Credit'); eq($r['acct']['rc'], '');
+});
 test('WhatsApp messages: each one on / off, its parts, own line (app and website)', function () use ($ways, $new, $tok) {
     $c = $new(4000); $id = $ways['app']($c, 2000)['id']; $txt = fn() => app('bill_share', ['id' => $id, 'fmt' => 'receipt', 'lang' => 'en'])['text'];
     $f = app('msg_templates'); eq([array_column($f['kinds'], 'key'), min(array_column($f['kinds'], 'on'))], [['bill', 'collection', 'statement', 'reminder'], true], json_encode($f));
