@@ -8,7 +8,7 @@ require_once APP_ROOT . '/includes/daily_brief.php';     // customers_sql()
 require_once APP_ROOT . '/includes/reminder_ui.php';     // party_avatar()
 need('payments.receive'); need('customers.view');
 
-$rows = all("SELECT id, name, phone, balance, last_bill FROM (" . customers_sql() . " WHERE c.active = 1) x ORDER BY balance > 0.5 DESC, CASE WHEN balance > 0.5 THEN balance END DESC, name LIMIT 2000");
+$rows = with_due_days('customer', all("SELECT id, name, phone, balance, last_bill FROM (" . customers_sql() . " WHERE c.active = 1) x ORDER BY balance > 0.5 DESC, CASE WHEN balance > 0.5 THEN balance END DESC, name LIMIT 2000"));
 $due = array_filter($rows, fn($r) => $r['balance'] > 0.5);
 ?>
 <h4 class="mb-3">Who is paying?</h4>
@@ -23,7 +23,7 @@ $due = array_filter($rows, fn($r) => $r['balance'] > 0.5);
     <div>
       <?php foreach ($rows as $r): ?><a class="ua-pick" data-find="<?= e(mb_strtolower($r['name'] . ' ' . $r['phone'])) ?>" href="<?= url('admin/customers/view.php?id=' . $r['id']) ?>#pay">
         <?= party_avatar($r['name']) ?><span class="w"><b translate="no"><?= e($r['name']) ?></b><small class="text-muted"><?= e($r['phone']) ?><?= $r['last_bill'] ? ($r['phone'] ? ' · ' : '') . 'last bill ' . date_ago($r['last_bill']) : '' ?></small></span>
-        <span class="amt <?= $r['balance'] > 0.5 ? 'text-danger' : 'text-muted fw-normal' ?>"><?= $r['balance'] > 0.5 ? inr($r['balance']) : ($r['balance'] < -0.5 ? 'Advance ' . inr(-$r['balance']) : 'No due') ?></span><i class="bi bi-chevron-right text-muted"></i></a><?php endforeach; ?>
+        <span class="amt <?= $r['balance'] > 0.5 ? 'text-danger' : 'text-muted fw-normal' ?>"><?= $r['balance'] > 0.5 ? inr($r['balance']) . ($r['due_days'] !== null ? '<small class="d-block fw-normal text-end">' . due_days_text($r['due_days']) . '</small>' : '') : ($r['balance'] < -0.5 ? 'Advance ' . inr(-$r['balance']) : 'No due') ?></span><i class="bi bi-chevron-right text-muted"></i></a><?php endforeach; ?>
       <div class="text-center text-muted py-4" id="cNone"<?= $rows ? ' hidden' : '' ?>>No customer found</div>
     </div>
   </div></div>

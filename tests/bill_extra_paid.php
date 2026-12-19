@@ -184,11 +184,11 @@ test('WhatsApp: old balance + today\'s bill = subtotal, − collection = balance
     foreach (['bill', 'old'] as $for) {   // whichever the money was for, the message is the same
         $c = $new(4000); $r = $ways['app']($c, 2000, 'UPI', $for); $t = $txt($r['id']);
         eq([$r['acct']['old'], $r['acct']['sub'], $r['acct']['got'], $r['acct']['balance'], $r['acct']['now']], [4000, 5000, 2000, 3000, 3000], "acct $for");
-        eq(str_contains($t, "Old balance: Rs. 4,000\nToday's bill: Rs. 1,000\n--------------------\nSubtotal: Rs. 5,000\nCollection: - Rs. 2,000\n--------------------\n*Balance: Rs. 3,000*"), true, $t);
+        eq(str_contains(preg_replace('/ \(RC-[^)]*\)/', '', $t, 1), "Old balance: Rs. 4,000\nToday's bill: Rs. 1,000\n--------------------\nSubtotal: Rs. 5,000\nCollection: - Rs. 2,000\n--------------------\n*Balance: Rs. 3,000*"), true, $t);
         eq(str_contains($txt($r['id'], 'ta'), 'முந்தைய நிலுவை: Rs. 4,000'), true, 'ta');
     }
     $r2 = $ways['app']($c, 500); eq([$r2['acct']['old'], $r2['acct']['got'], $r2['acct']['balance']], [3000, 500, 3500], 'second bill the same day');
-    $t = $txt($r['id']); eq([str_contains($t, '*Balance: Rs. 3,000*'), str_contains($t, 'Balance today (all bills): Rs. 3,500')], [true, true], "the first one sent again: $t");
+    $t = $txt($r['id']); eq([str_contains($t, "\nBalance: Rs. 3,000\n"), str_contains($t, '*Balance today (all bills): Rs. 3,500*')], [true, true], "the first one sent again: $t");
     app('payment', ['customer_id' => $c, 'amount' => 100, 'invoice_id' => $r2['id']]); $a = app('bill', ['id' => $r2['id']])['bill']['acct']; eq([$a['old'], $a['got'], $a['balance'], $a['now']], [3000, 600, 3400, 3400], 'collected later on the bill');
     $c = $new(0); $r = $ways['app']($c, 0, 'Credit'); $t = $txt($r['id']); eq([str_contains($t, 'Old'), str_contains($t, 'Subtotal'), str_contains($t, 'Collection'), str_contains($t, '*Balance: Rs. 1,000*')], [false, false, false, true], $t);
     $c = $new(-300); $r = $ways['app']($c, 0, 'Credit'); $t = $txt($r['id']); eq([str_contains($t, 'Old advance: - Rs. 300'), str_contains($t, '*Balance: Rs. 700*')], [true, true], $t);
@@ -199,8 +199,8 @@ test('one message for bill and payment: opening balance, both numbers', function
         $c = insert('customers', ['name' => 'OPENING', 'opening_balance' => 3000]); $r = $ways['app']($c, 2000, 'Cash', $for);   // the test bill is 1,000
         $b = one("SELECT * FROM invoices WHERE id = ?", [$r['id']]); $ids = array_column(all("SELECT id FROM customer_payments WHERE customer_id = ?", [$c]), 'id');
         $want = implode(', ', [...((float) $b['paid_amount'] > 0 ? ['RC-B' . $b['id']] : []), ...array_map(fn($i) => 'RC-' . $i, $ids)]);
-        foreach (['en' => 'Payment receipt', 'ta' => 'பணம் பெற்ற ரசீது'] as $l => $w) {
-            $t = app('bill_share', ['id' => $r['id'], 'fmt' => 'receipt', 'lang' => $l])['text']; eq([str_contains($t, "$w $want\n"), str_contains($t, ' ' . $b['invoice_no'] . ' ')], [true, true], $t);
+        foreach (['en', 'ta'] as $l) {
+            $t = app('bill_share', ['id' => $r['id'], 'fmt' => 'receipt', 'lang' => $l])['text']; eq([str_contains($t, "2,000 ($want)\n"), str_contains($t, ' ' . $b['invoice_no'] . ' ')], [true, true], $t);
         }
         eq([$r['acct']['old'], $r['acct']['sub'], $r['acct']['got'], $r['acct']['balance'], $r['acct']['rc']], [3000, 4000, 2000, 2000, $want]);
         $s = app('account_slip', ['type' => 'customer', 'id' => $c, 'from' => today(), 'to' => today()]);

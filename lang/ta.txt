@@ -3305,3 +3305,47 @@ Due reminder	நிலுவை நினைவூட்டல்
 Write .00 after amounts	தொகைக்குப் பின் .00 எழுது
 Off: 2,500 · On: 2,500.00	ஆஃப்: 2,500 · ஆன்: 2,500.00
 Payment receipt	பணம் பெற்ற ரசீது
+(received)	(பெற்றது)
+1 day	1 நாள்
+day	நாள்
+days	நாட்கள்
+{n} days	{n} நாட்கள்
+Enter the dealer price.	டீலர் விலையை உள்ளிடவும்.
+Home and the next three pages are at the bottom of the screen, the others in the menu on top.	முகப்பும் அடுத்த மூன்று பக்கங்களும் திரையின் கீழே இருக்கும், மற்றவை மேலே உள்ள மெனுவில்.
+Of this, paid on account (no bill chosen)	இதில், கணக்கில் செலுத்தியது (பில் தேர்வு செய்யவில்லை)
+Of this, paid on account	இதில், கணக்கில் செலுத்தியது
+Open the purchase	கொள்முதலைத் திற
+Same as the selling price	விற்பனை விலையே
+Selling	விற்பனை
+Due days	நிலுவை நாட்கள்
+Save to gallery	கேலரியில் சேமி
+Picture downloaded	படம் பதிவிறக்கப்பட்டது
+Receipt No:	ரசீது எண்:
+It takes you to the main parts of the shop. Search finds everything.	கடையின் முக்கிய பக்கங்களுக்கு இது அழைத்துச் செல்லும். தேடல் எல்லாவற்றையும் கண்டுபிடிக்கும்.
+All the other pages, the calculator, notifications and these lessons are here.	மற்ற எல்லா பக்கங்களும், கால்குலேட்டரும், அறிவிப்புகளும், இந்தப் பாடங்களும் இங்கே உள்ளன.
+Bill for	பில் தொகை
+received	பெறப்பட்டது
+Add the products. This money pays the bill.	பொருட்களைச் சேர்க்கவும். இந்தப் பணம் பில்லுக்குச் செலுத்தப்படும்.
+The bill is fully paid	பில் முழுவதும் செலுத்தப்பட்டது
+still to pay on this bill	இந்த பில்லில் இன்னும் செலுத்த வேண்டும்
+more than the bill: kept in the account	பில்லை விட அதிகம்: கணக்கில் வைக்கப்படும்
+more than the bill	பில்லை விட அதிகம்
+Make the bill without this money	இந்தப் பணம் இல்லாமல் பில் போடு
+Choose the customer	வாடிக்கையாளரைத் தேர்ந்தெடுக்கவும்
+The money stays in the list to be saved later	பணம் பட்டியலில் இருக்கும், பிறகு சேமிக்கலாம்
+Make this bill without the money? It stays in the list to be saved later.	இந்தப் பணம் இல்லாமல் பில் போடவா? அது பட்டியலில் இருக்கும், பிறகு சேமிக்கலாம்.
+Bill saved. The bank message is still in the list: choose Not for the shop.	பில் சேமிக்கப்பட்டது. வங்கி செய்தி இன்னும் பட்டியலில் உள்ளது: கடைக்கு அல்ல என்பதைத் தேர்ந்தெடுக்கவும்.
+Send the attachments too?	இணைப்புகளையும் அனுப்பவா?
+This bill has 1 photo or PDF.	இந்த பில்லில் 1 படம் அல்லது PDF உள்ளது.
+This bill has {n} photos or PDFs.	இந்த பில்லில் {n} படங்கள் அல்லது PDF உள்ளன.
+With attachments	இணைப்புகளுடன்
+Bill and all files	பில்லும் எல்லா கோப்புகளும்
+Without	இணைப்பு இல்லாமல்
+Only the bill	பில் மட்டும்
+1 attachment goes with it	1 இணைப்பும் செல்லும்
+{n} attachments go with it	{n} இணைப்புகளும் செல்லும்
+Could not share the files	கோப்புகளைப் பகிர முடியவில்லை
+Files downloaded. Attach them in WhatsApp.	கோப்புகள் பதிவிறக்கப்பட்டன. WhatsApp-இல் இணைக்கவும்.
+This bill has 1 photo or PDF. Send it too?	இந்த பில்லில் 1 படம் அல்லது PDF உள்ளது. அதையும் அனுப்பவா?
+This bill has {n} photos or PDFs. Send them too?	இந்த பில்லில் {n} படங்கள் அல்லது PDF உள்ளன. அவற்றையும் அனுப்பவா?
+{a} came, the bill is {b}. Choose the customer and the rest is kept in their account. For a walk-in, make the amount paid {c}.	{a} வந்தது, பில் தொகை {b}. வாடிக்கையாளரைத் தேர்ந்தெடுத்தால் மீதி அவர் கணக்கில் வைக்கப்படும். நேரடி வாடிக்கையாளர் என்றால் செலுத்திய தொகையை {c} ஆக மாற்றவும்.

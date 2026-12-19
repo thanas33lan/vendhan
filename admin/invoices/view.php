@@ -80,7 +80,8 @@ $paid  = invoice_paid_total($id);
 require_once APP_ROOT . '/includes/credit_notes.php';
 $cnotes   = invoice_credit_notes($id);   // sales returns of this bill
 $credited = invoice_credited($id);       // the ones taken off the due (not refunded)
-$due   = max(0, $inv['total'] - $paid - $credited);
+$inv   = bill_with_due($inv);            // money on account counts too: status, due, on_account
+$due   = $inv['due'];
 $gstOn = $inv['invoice_type'] === 'gst';
 $cust  = $inv['customer_id'] ? one("SELECT * FROM customers WHERE id = ?", [$inv['customer_id']]) : null;
 require_once APP_ROOT . '/includes/upi.php';
@@ -234,6 +235,7 @@ foreach (array_keys(langs_menu()) as $l) $shareMsgs[$l] = bill_wa_text($inv, $l)
             <?php if ($inv['round_off'] != 0): ?><tr><td>Round Off</td><td class="num"><?= money($inv['round_off']) ?></td></tr><?php endif; ?>
             <tr class="fw-bold"><td>TOTAL</td><td class="num">₹ <?= money($inv['total']) ?></td></tr>
             <tr><td>Paid</td><td class="num"><?= money($paid) ?></td></tr>
+            <?php if ($inv['on_account'] > 0.004): ?><tr><td>Of this, paid on account</td><td class="num"><?= money($inv['on_account']) ?></td></tr><?php endif; ?>
             <?php if ($credited > 0): ?><tr><td>Returned (credit note)</td><td class="num">− <?= money($credited) ?></td></tr><?php endif; ?>
             <tr class="fw-bold"><td>Balance Due</td><td class="num">₹ <?= money($due) ?></td></tr>
           </table>
@@ -390,6 +392,7 @@ function printBillPdf() {
 // Send: share the file itself where the device allows it (phones, most tablets); otherwise download it and open
 // WhatsApp with the message so the file can be attached. With "Receipt" on, the receipt goes as a picture (PNG),
 // not a PDF — the PDF is used only when the picture can't be made.
+const BILL_ATT = <?= json_encode(array_map(fn($f) => ['url' => url('admin/invoices/photo.php?id=' . $f['id']), 'name' => preg_replace('/[^A-Za-z0-9_-]+/', '_', $inv['invoice_no']) . '_file_' . $f['id'] . ($f['pdf'] ? '.pdf' : '.jpg'), 'mime' => $f['pdf'] ? 'application/pdf' : 'image/jpeg'], $billPhotos)) ?>;   // photos and PDFs kept with the bill
 function sendBill() { SendLang.pick(lang => sendBillIn(lang)); }   // English / தமிழ் first (assets/js/send_lang.js)
 async function sendBillIn(lang) {
   const pdf = withFmt(PDF_URL) + '&lang=' + lang, asImg = isReceipt(), msg = SHARE_MSG[lang] ?? SHARE_MSG.en, WA_LINK = WA_BASE + encodeURIComponent(msg);
@@ -400,15 +403,20 @@ async function sendBillIn(lang) {
     if (!res.ok) throw new Error('File ' + res.status);
     const name = (res.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/)?.[1] || (type === 'image/png' ? 'receipt.png' : 'bill.pdf');
     const blob = await res.blob();
-    const file = new File([blob], name, { type });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], text: msg });
+    const files = [new File([blob], name, { type })];
+    if (BILL_ATT.length && await ask(BILL_ATT.length === 1 ? 'This bill has 1 photo or PDF. Send it too?' : 'This bill has ' + BILL_ATT.length + ' photos or PDFs. Send them too?', { ok: 'With attachments', no: 'Only the bill' })) {
+      for (const f of BILL_ATT) { const x = await fetch(f.url, { credentials: 'same-origin' }); if (!x.ok) throw new Error('File ' + x.status); files.push(new File([await x.blob()], f.name, { type: f.mime })); }
+    }
+    if (navigator.canShare && navigator.canShare({ files })) {
+      await navigator.share({ files, text: msg });
       return;
     }
     // computer: save the same file, then open WhatsApp to attach it
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    for (const f of files) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    }
     window.open(WA_LINK, '_blank');
     return;
   } catch (e) {

@@ -117,15 +117,7 @@ function rv_due(int $customerId): array
 {
     $due = round(customer_balance($customerId), 2);
     $awaiting = (float) scalar("SELECT COALESCE(SUM(amount), 0) FROM route_collections WHERE customer_id = ? AND status IN ('awaiting','needs_correction')", [$customerId]);
-    $days = null;
-    if ($due > 0.5) {
-        $acc = 0.0; $oldest = null;
-        foreach (all("SELECT invoice_date, total FROM invoices WHERE customer_id = ? ORDER BY invoice_date DESC, id DESC LIMIT 1000", [$customerId]) as $b) {
-            $acc += (float) $b['total']; $oldest = $b['invoice_date'];
-            if ($acc >= $due - 0.5) break;
-        }
-        if ($oldest) $days = max(0, (int) floor((strtotime(today()) - strtotime($oldest)) / 86400));
-    }
+    $days = party_due_days('customer', [$customerId => $due])[$customerId] ?? null;
     return ['due' => max(0, $due), 'awaiting' => round($awaiting, 2), 'days' => $days,
             'overdue' => $days !== null && $days > (int) route_setting('route_overdue_days')];
 }

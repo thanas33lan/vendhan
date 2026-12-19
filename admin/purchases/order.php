@@ -121,7 +121,7 @@ $init = $po ? array_map(fn($l) => ['id' => (int) $l['item_id'], 'name' => $l['de
   <?= csrf_field() ?>
   <div class="row g-2 mb-3">
     <div class="col-md-4"><label class="form-label">Supplier</label><select class="form-select js-search" name="supplier_id" required>
-      <option value="">— select —</option><?php foreach ($suppliers as $s): ?><option value="<?= $s['id'] ?>" <?= $sid === (int) $s['id'] ? 'selected' : '' ?>><?= e($s['name']) ?></option><?php endforeach; ?></select></div>
+      <option value="">— select —</option><?php $dueOf = party_due_options('supplier'); foreach ($suppliers as $s): ?><option value="<?= $s['id'] ?>"<?= $dueOf($s['id']) ?> <?= $sid === (int) $s['id'] ? 'selected' : '' ?>><?= e($s['name']) ?></option><?php endforeach; ?></select></div>
     <div class="col-md-2 col-6"><label class="form-label">Order date</label><input type="date" class="form-control" name="po_date" value="<?= e($po['po_date'] ?? today()) ?>"></div>
     <div class="col-md-2 col-6"><label class="form-label">Deliver by</label><input type="date" class="form-control" name="expected_date" value="<?= e($po['expected_date'] ?? '') ?>"></div>
     <div class="col-md-4"><label class="form-label">Note to supplier</label><input class="form-control" name="notes" maxlength="400" value="<?= e($po['notes'] ?? '') ?>"></div>

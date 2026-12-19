@@ -82,7 +82,7 @@ $usedReasons = array_column(all("SELECT DISTINCT reason FROM stock_issues WHERE 
         <div class="col-12"><label class="form-label">Given to (shop / customer)</label>
           <select class="form-select js-search" name="customer_id" data-placeholder="Type the shop name…">
             <option value="">— not a customer / walk-in —</option>
-            <?php foreach ($customers as $c): ?><option value="<?= $c['id'] ?>"><?= e($c['name']) ?><?= $c['phone'] ? ' · ' . e($c['phone']) : '' ?></option><?php endforeach; ?>
+            <?php $dueOf = party_due_options('customer'); foreach ($customers as $c): ?><option value="<?= $c['id'] ?>"<?= $dueOf($c['id']) ?>><?= e($c['name']) ?><?= $c['phone'] ? ' · ' . e($c['phone']) : '' ?></option><?php endforeach; ?>
           </select></div>
         <?php endif; ?>
         <div class="col-12"><label class="form-label">Note</label><input class="form-control" name="note" maxlength="255" placeholder="<?= $kind === 'free' ? 'e.g. Diwali gift, new shop opening' : 'e.g. batch B12, found in back store' ?>"></div>
@@ -113,7 +113,7 @@ $usedReasons = array_column(all("SELECT DISTINCT reason FROM stock_issues WHERE 
         <?php if ($kind === 'free'): ?>
         <div class="col-auto" style="min-width:200px"><label class="form-label">Shop</label><select class="form-select js-search" name="customer_id" onchange="this.form.submit()">
           <option value="">All</option>
-          <?php foreach ($customers as $c): ?><option value="<?= $c['id'] ?>" <?= $fCust === (int) $c['id'] ? 'selected' : '' ?>><?= e($c['name']) ?></option><?php endforeach; ?>
+          <?php foreach ($customers as $c): ?><option value="<?= $c['id'] ?>"<?= $dueOf($c['id']) ?> <?= $fCust === (int) $c['id'] ? 'selected' : '' ?>><?= e($c['name']) ?></option><?php endforeach; ?>
         </select></div>
         <?php endif; ?>
         <div class="col-auto"><button class="btn btn-primary">Go</button></div>

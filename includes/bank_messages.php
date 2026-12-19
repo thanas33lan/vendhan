@@ -15,6 +15,7 @@ require_once __DIR__ . '/cash_day.php';    // loans
 /** UPI companies paying the day's takings into the bank: the customers' payments are entered one by one already. */
 const BANK_UPI_COMPANY = '/google ?india|googlepay|phonepe|paytm|one ?97|razorpay|bharatpe|cashfree|pine ?labs/i';
 const BANK_SOURCES = ['customer_payments', 'supplier_payments', 'money_transfers', 'expenses'];
+const BANK_ENTRIES = [...BANK_SOURCES, 'invoices'];   // + a bill made from the message (bank_message_bill)
 
 function bank_messages_ready(): bool
 {
@@ -45,7 +46,7 @@ function bank_message_answered(array $m): ?array
 {
     $r = one("SELECT * FROM bank_messages WHERE ukey = ?", [$m['ukey']]);
     if (!$r) return null;
-    if ($r['source_id'] && in_array($r['source'], BANK_SOURCES, true) && !one("SELECT id FROM {$r['source']} WHERE id = ?", [$r['source_id']])) return null;
+    if ($r['source_id'] && in_array($r['source'], BANK_ENTRIES, true) && !one("SELECT id FROM {$r['source']} WHERE id = ?", [$r['source_id']])) return null;
     return $r;
 }
 
@@ -208,6 +209,23 @@ function bank_message_save(array $m, string $src, string $date, string $category
         $what = 'cleared';
     }
     return ['type' => (string) $type, 'party' => (string) $name, 'party_id' => $party, 'source' => (string) $to, 'source_id' => $pay, 'what' => $what];
+}
+
+/** App 1.69: money in, answered by making a bill (bill_save, inside its transaction): the message belongs to that bill, so it is never asked or saved again. */
+function bank_message_bill(array $m, int $invoiceId, ?int $customerId, string $invNo, int $userId): void
+{
+    require_once __DIR__ . '/day_bill.php';
+    if ($m['kind'] !== 'in') throw new RuntimeException('Only money that came in can be settled with a bill.');
+    if (bank_message_answered($m)) throw new RuntimeException('This bank message is already saved.');
+    if ($customerId && $customerId === direct_customer_id()) $customerId = null;   // a walk-in: not "the customer of this name" next time
+    q("DELETE FROM bank_messages WHERE ukey = ?", [$m['ukey']]);
+    try {
+        insert('bank_messages', ['ukey' => $m['ukey'], 'kind' => 'in', 'amount' => $m['amount'], 'who' => $m['who'] ?: null, 'who_key' => $m['who_key'] ?: null, 'ref_no' => $m['ref'] ?: null, 'account' => $m['acc'] ?: null,
+            'msg_at' => $m['at'], 'status' => 'saved', 'party_type' => 'customer', 'party_id' => $customerId ?: null, 'category' => mb_substr('Bill ' . $invNo, 0, 80), 'source' => 'invoices', 'source_id' => $invoiceId, 'created_by' => $userId ?: null]);
+    } catch (PDOException $e) {
+        if ($e->getCode() === '23000') throw new RuntimeException('This bank message is already saved.');   // another phone was faster
+        throw $e;
+    }
 }
 
 /** The last answers, newest first (a login limited to its own parties sees only those). */

@@ -150,8 +150,8 @@ $suppliers = all("SELECT id, name, phone FROM suppliers WHERE ((active = 1 AND "
     <div class="col-md-4"><label class="form-label">Supplier</label>
       <select class="form-select js-search" name="supplier_id" id="supplierSel" data-placeholder="Type supplier name…"<?= can('suppliers.create') ? ' data-create="supplier"' : '' ?>>
         <option value="">— not set —</option>
-        <?php foreach ($suppliers as $s): ?>
-          <option value="<?= $s['id'] ?>" <?= $supId === (int) $s['id'] ? 'selected' : '' ?>><?= e($s['name']) ?><?= $s['phone'] ? ' · ' . e($s['phone']) : '' ?></option>
+        <?php $dueOf = party_due_options('supplier'); foreach ($suppliers as $s): ?>
+          <option value="<?= $s['id'] ?>"<?= $dueOf($s['id']) ?> <?= $supId === (int) $s['id'] ? 'selected' : '' ?>><?= e($s['name']) ?><?= $s['phone'] ? ' · ' . e($s['phone']) : '' ?></option>
         <?php endforeach; ?>
       </select>
       <small class="text-muted"><?= $supFromPurchase ? 'From the last purchase of this product — saved when you save.' : (can('suppliers.create') ? 'Pick an existing supplier, or type a new name to add it.' : 'Pick an existing supplier.') ?></small></div>

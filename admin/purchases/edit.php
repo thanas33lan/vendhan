@@ -141,7 +141,7 @@ if ($mode !== '' && !in_array($mode, $modes, true)) $modes[] = $mode;
     <div class="col-md-4"><label class="form-label required">Supplier</label>
       <select class="form-select js-search" name="supplier_id" required<?= $EDIT ? ' disabled' : '' ?>>
         <option value="">— select —</option>
-        <?php foreach ($suppliers as $s): ?><option value="<?= $s['id'] ?>" <?= $preSup === (int) $s['id'] ? 'selected' : '' ?>><?= e($s['name']) ?><?= $s['gstin'] ? ' · ' . e($s['gstin']) : '' ?></option><?php endforeach; ?>
+        <?php $dueOf = party_due_options('supplier'); foreach ($suppliers as $s): ?><option value="<?= $s['id'] ?>"<?= $dueOf($s['id']) ?> <?= $preSup === (int) $s['id'] ? 'selected' : '' ?>><?= e($s['name']) ?><?= $s['gstin'] ? ' · ' . e($s['gstin']) : '' ?></option><?php endforeach; ?>
       </select>
       <small<?= $EDIT ? ' class="d-none"' : '' ?>><a href="#" id="supAdd"><i class="bi bi-plus-circle"></i> New supplier (search by GSTIN)</a></small>
     </div>

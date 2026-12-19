@@ -322,8 +322,8 @@ if ($edit && serials_ready()) {   // serial numbers of the saved lines (products
         <option value="">Walk-in / New</option>
         <?php endif; ?>
         <?php require_once APP_ROOT . '/includes/vehicles.php'; $vehMap = customer_vehicles_map(array_column($customers, 'id')); ?>
-        <?php foreach ($customers as $c): ?>
-          <option value="<?= $c['id'] ?>" data-vehicles="<?= e(implode('|', $vehMap[(int) $c['id']] ?? [])) ?>" data-phone="<?= e($c['whatsapp'] ?: $c['phone']) ?>" data-state="<?= e($c['state_code']) ?>" data-vehicle="<?= e($c['vehicle_no']) ?>" data-type="<?= e($c['customer_type']) ?>" data-daybill="<?= $c['day_bill'] && trim((string) $c['gstin']) === '' ? 1 : 0 ?>" data-adv="<?= max(0, (float) ($advances[(int) $c['id']] ?? 0)) ?>" data-due="<?= max(0, -(float) ($advances[(int) $c['id']] ?? 0)) ?>" <?= $preCust === (int) $c['id'] ? 'selected' : '' ?>>
+        <?php $dueOf = party_due_options('customer'); foreach ($customers as $c): ?>
+          <option value="<?= $c['id'] ?>"<?= $dueOf($c['id']) ?> data-vehicles="<?= e(implode('|', $vehMap[(int) $c['id']] ?? [])) ?>" data-phone="<?= e($c['whatsapp'] ?: $c['phone']) ?>" data-state="<?= e($c['state_code']) ?>" data-vehicle="<?= e($c['vehicle_no']) ?>" data-type="<?= e($c['customer_type']) ?>" data-daybill="<?= $c['day_bill'] && trim((string) $c['gstin']) === '' ? 1 : 0 ?>" data-adv="<?= max(0, (float) ($advances[(int) $c['id']] ?? 0)) ?>" data-due="<?= max(0, -(float) ($advances[(int) $c['id']] ?? 0)) ?>" <?= $preCust === (int) $c['id'] ? 'selected' : '' ?>>
             <?= e($c['name']) ?><?= $c['customer_type'] === 'dealer' ? ' [' . biz('dealer') . ']' : '' ?><?= $c['phone'] ? ' · ' . e($c['phone']) : '' ?>
           </option>
         <?php endforeach; ?>

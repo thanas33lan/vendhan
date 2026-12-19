@@ -172,7 +172,7 @@ $cats = array_values(array_unique(array_merge(array_column(all("SELECT DISTINCT 
     <div class="col-md-4"><label class="form-label">Supplier</label>
       <select class="form-select js-search" name="supplier_id" data-placeholder="Type supplier name…"<?= can('suppliers.create') ? ' data-create="supplier"' : '' ?>>
         <option value="">— not set —</option>
-        <?php foreach ($suppliers as $s): ?><option value="<?= $s['id'] ?>" <?= $supId === (int) $s['id'] ? 'selected' : '' ?>><?= e($s['name']) ?><?= $s['phone'] ? ' · ' . e($s['phone']) : '' ?></option><?php endforeach; ?>
+        <?php $dueOf = party_due_options('supplier'); foreach ($suppliers as $s): ?><option value="<?= $s['id'] ?>"<?= $dueOf($s['id']) ?> <?= $supId === (int) $s['id'] ? 'selected' : '' ?>><?= e($s['name']) ?><?= $s['phone'] ? ' · ' . e($s['phone']) : '' ?></option><?php endforeach; ?>
       </select></div>
     <div class="col-md-3"><label class="form-label">HSN Code</label><input class="form-control" name="hsn_code" value="<?= $h('hsn_code') ?>" list="hsns" placeholder="e.g. 09103030"></div>
     <div class="col-md-2"><label class="form-label">GST %</label>

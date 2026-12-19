@@ -130,6 +130,7 @@
   const REMOTE = ['Customers', 'Suppliers', 'Stock items', 'Bills'];
   const rs = n => '₹' + Math.round(+n).toLocaleString('en-IN');
   const when = d => fmtDate(d) + ' · ' + daysAgo(d);
+  const since = d => d === null || d === undefined ? '' : d === 0 ? ' (today)' : ' (' + d + (d === 1 ? ' day)' : ' days)');   // the oldest bill not paid yet
   async function remote(q) {
     const my = ++remoteSeq;
     const base = (typeof BASE_URL !== 'undefined' && BASE_URL) || '/';   // BASE_URL is a top-level const in header.php, not a window property
@@ -137,13 +138,14 @@
     if (my !== remoteSeq || !finder.classList.contains('show')) return;
     const extra = [];
     (r.customers || []).forEach(c => extra.push({ group: 'Customers', label: c.name, icon: 'bi-person', href: base + 'admin/customers/view.php?id=' + c.id, parts: [
-      [c.phone], c.balance > 0.5 ? ['Due ' + rs(c.balance), 'f-due'] : c.balance < -0.5 ? ['Advance ' + rs(-c.balance), 'f-ok'] : ['No due', 'f-ok'],
+      [c.phone], c.balance > 0.5 ? ['Due ' + rs(c.balance) + since(c.due_days), 'f-due'] : c.balance < -0.5 ? ['Advance ' + rs(-c.balance), 'f-ok'] : ['No due', 'f-ok'],
       ...(c.last_bill ? [['Last bill ' + when(c.last_bill)], [c.last_total !== null ? rs(c.last_total) : '']] : [['No bills yet']])] }));
     (r.suppliers || []).forEach(s => extra.push({ group: 'Suppliers', label: s.name, icon: 'bi-truck', href: base + 'admin/suppliers/view.php?id=' + s.id, parts: [
-      [s.phone], s.balance > 0.5 ? ['We owe ' + rs(s.balance), 'f-due'] : s.balance < -0.5 ? ['They owe us ' + rs(-s.balance), 'f-ok'] : ['Nothing to pay', 'f-ok'],
+      [s.phone], s.balance > 0.5 ? ['We owe ' + rs(s.balance) + since(s.due_days), 'f-due'] : s.balance < -0.5 ? ['They owe us ' + rs(-s.balance), 'f-ok'] : ['Nothing to pay', 'f-ok'],
       ...(s.last_bill ? [['Last purchase ' + when(s.last_bill)], [s.last_total !== null ? rs(s.last_total) : '']] : [['No purchases yet']])] }));
     (r.items || []).forEach(i => extra.push({ group: 'Stock items', label: i.name, icon: 'bi-box', href: base + 'admin/items/edit.php?id=' + i.id, parts: [
-      [i.part], [i.brand], ['Stock ' + i.qty + (i.unit ? ' ' + i.unit : ''), i.qty > 0 ? '' : 'f-due'], [rs(i.price)]] }));
+      [i.part], [i.brand], ['Stock ' + i.qty + (i.unit ? ' ' + i.unit : ''), i.qty > 0 ? '' : 'f-due'], ['Selling ' + rs(i.price)],
+      [i.dealer > 0 ? (typeof BIZ !== 'undefined' ? BIZ.dealer : 'Dealer') + ' ' + rs(i.dealer) : ''], [i.cost !== null && i.cost !== undefined ? 'Purchase ' + rs(i.cost) : '']] }));
     (r.bills || []).forEach(b => extra.push({ group: 'Bills', label: b.no, icon: 'bi-receipt', href: base + 'admin/invoices/view.php?id=' + b.id, parts: [
       [b.customer], [when(b.date)], [rs(b.total)], b.due > 0.5 ? ['Due ' + rs(b.due), 'f-due'] : ['Paid', 'f-ok']] }));
     const keepActive = results[active];

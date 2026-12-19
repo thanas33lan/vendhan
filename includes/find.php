@@ -27,7 +27,7 @@ function find_all(string $q, int $n = 6): array
         return $m;
     };
     $party = fn(array $r, ?array $b) => ['id' => (int) $r['id'], 'name' => $r['name'], 'phone' => (string) $r['phone'], 'balance' => round((float) $r['balance'], 2),
-        'bills' => (int) $r['bills'], 'last_bill' => $r['last_bill'], 'last_no' => (string) ($b['no'] ?? ''), 'last_total' => $b ? round((float) $b['total'], 2) : null];
+        'due_days' => $r['due_days'], 'bills' => (int) $r['bills'], 'last_bill' => $r['last_bill'], 'last_no' => (string) ($b['no'] ?? ''), 'last_total' => $b ? round((float) $b['total'], 2) : null];
 
     if (can('customers.view')) {
         $P = [$like, $like, $like, $like, $like];
@@ -35,13 +35,13 @@ function find_all(string $q, int $n = 6): array
         $rows = all("SELECT * FROM (" . customers_sql() . " WHERE c.active = 1 AND (c.name LIKE ? OR c.legal_name LIKE ? OR c.phone LIKE ? OR c.whatsapp LIKE ? OR c.vehicle_no LIKE ?" . vehicle_search_sql('c', '?') . ")) x
                      ORDER BY (name LIKE ?) DESC, last_activity DESC, id DESC LIMIT $n", [...$P, $starts]);
         $b = can('bills.view') ? $last('invoices', 'customer_id', 'invoice_date', 'invoice_no', $rows) : [];
-        $out['customers'] = array_map(fn($r) => $party($r, $b[(int) $r['id']] ?? null), $rows);
+        $out['customers'] = array_map(fn($r) => $party($r, $b[(int) $r['id']] ?? null), with_due_days('customer', $rows));
     }
     if (can('suppliers.view') || can('purchases.view')) {
         $rows = all("SELECT * FROM (" . suppliers_sql() . " WHERE s.active = 1 AND (s.name LIKE ? OR s.phone LIKE ? OR s.gstin LIKE ?)) x
                      ORDER BY (name LIKE ?) DESC, last_activity DESC, id DESC LIMIT $n", [$like, $like, $like, $starts]);
         $b = can('purchases.view') ? $last('purchases', 'supplier_id', 'bill_date', 'bill_no', $rows) : [];
-        $out['suppliers'] = array_map(fn($r) => $party($r, $b[(int) $r['id']] ?? null), $rows);
+        $out['suppliers'] = array_map(fn($r) => $party($r, $b[(int) $r['id']] ?? null), with_due_days('supplier', $rows));
     }
     if (can('items.view')) {
         // every word somewhere in the name, brand or codes: "turmeric 50" finds "50 GM Turmeric Powder"; a serial number finds its product
@@ -50,17 +50,18 @@ function find_all(string $q, int $n = 6): array
             $w[] = '(name LIKE ? OR part_number LIKE ? OR brand LIKE ? OR mfr_part_no LIKE ? OR category LIKE ? OR barcode LIKE ?)';
             array_push($P, ...array_fill(0, 6, '%' . $esc($x) . '%'));
         }
-        $run = fn(int $sn) => all("SELECT id, name, part_number, brand, unit, stock_qty, sale_price, gst_rate FROM items
+        $run = fn(int $sn) => all("SELECT id, name, part_number, brand, unit, stock_qty, sale_price, dealer_price, purchase_price, gst_rate FROM items
                      WHERE active = 1 AND " . item_sql('id') . " AND ((" . implode(' AND ', $w) . ") OR id = ?)
                      ORDER BY (id = ?) DESC, (part_number = ? OR barcode = ?) DESC, (name LIKE ?) DESC, " . item_last_used_sql() . " DESC, id DESC LIMIT $n", [...$P, $sn, $sn, $q, $q, $starts]);
         $rows = $run((int) (serials_find($q, false)[0]['item_id'] ?? 0));
         $out['items'] = array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'part' => (string) $r['part_number'], 'brand' => (string) $r['brand'], 'unit' => (string) $r['unit'],
-            'qty' => round((float) $r['stock_qty'], 3), 'price' => round((float) with_gst($r['sale_price'], $r['gst_rate']), 2)], $rows);
+            'qty' => round((float) $r['stock_qty'], 3), 'price' => round((float) with_gst($r['sale_price'], $r['gst_rate']), 2),
+            'dealer' => round((float) with_gst($r['dealer_price'], $r['gst_rate']), 2), 'cost' => can('items.cost') ? round((float) with_gst($r['purchase_price'], $r['gst_rate']), 2) : null], $rows);
     }
     if (can('bills.view') && preg_match('/\d/', $q)) {
-        $rows = all("SELECT id, invoice_no, invoice_date, customer_name, total, status FROM invoices WHERE " . party_bill_sql() . " AND invoice_no LIKE ? ORDER BY invoice_date DESC, id DESC LIMIT $n", [$like]);
+        $rows = all("SELECT id, invoice_no, invoice_date, customer_id, customer_name, total, status FROM invoices WHERE " . party_bill_sql() . " AND invoice_no LIKE ? ORDER BY invoice_date DESC, id DESC LIMIT $n", [$like]);
         $out['bills'] = array_map(fn($r) => ['id' => (int) $r['id'], 'no' => $r['invoice_no'], 'date' => $r['invoice_date'], 'customer' => (string) $r['customer_name'],
-            'total' => round((float) $r['total'], 2), 'due' => $r['status'] === 'paid' ? 0.0 : max(0.0, round((float) $r['total'] - invoice_paid_total((int) $r['id']), 2))], $rows);
+            'total' => round((float) $r['total'], 2), 'due' => $r['due']], bills_with_due($rows));
     }
     return $out;
 }

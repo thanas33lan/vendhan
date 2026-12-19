@@ -51,7 +51,7 @@ $seeCost = can('items.cost');
 
 <div class="card mb-3"><div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
   <div style="min-width:220px"><select class="form-select form-select-sm js-search" id="osSup" aria-label="Supplier"><option value="">All suppliers</option>
-    <?php foreach ($allSup as $s): ?><option value="<?= $s['id'] ?>" <?= $only === (int) $s['id'] ? 'selected' : '' ?>><?= e($s['name']) ?></option><?php endforeach; ?></select></div>
+    <?php $dueOf = party_due_options('supplier'); foreach ($allSup as $s): ?><option value="<?= $s['id'] ?>"<?= $dueOf($s['id']) ?> <?= $only === (int) $s['id'] ? 'selected' : '' ?>><?= e($s['name']) ?></option><?php endforeach; ?></select></div>
   <div class="btn-group btn-group-sm" id="osShow" role="group" aria-label="Show">
     <?php foreach (['' => 'All', 'low' => 'Low stock', 'out' => 'Out of stock'] as $k => $l): ?><button type="button" class="btn btn-outline-primary<?= $show === $k ? ' active' : '' ?>" data-show="<?= $k ?>"><?= $l ?></button><?php endforeach; ?></div>
   <input type="search" class="form-control form-control-sm" id="osQ" placeholder="Search in the list…" style="max-width:240px" autocomplete="off">
@@ -75,7 +75,7 @@ $seeCost = can('items.cost');
     <?php else: ?>
       <span class="fw-semibold"><i class="bi bi-question-circle"></i> No supplier yet</span>
       <div style="min-width:220px"><select class="form-select form-select-sm js-search" name="supplier_id" required><option value="">— order from —</option>
-        <?php foreach ($allSup as $s): ?><option value="<?= $s['id'] ?>"><?= e($s['name']) ?></option><?php endforeach; ?></select></div>
+        <?php foreach ($allSup as $s): ?><option value="<?= $s['id'] ?>"<?= $dueOf($s['id']) ?>><?= e($s['name']) ?></option><?php endforeach; ?></select></div>
     <?php endif; ?>
     <span class="small text-muted me-auto"><span class="os-n"><?= count($items) ?></span> products</span>
     <?php if ($sid && !empty($openPo[$sid])): ?><select class="form-select form-select-sm" name="order_id" style="width:auto" aria-label="Order"><option value="">New order sheet</option>

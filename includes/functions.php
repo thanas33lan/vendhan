@@ -500,6 +500,9 @@ function supplier_balance_before(int $supplierId, string $date, int $purchaseId 
  */
 function gst_on(): bool { return setting('gst_on', '1') !== '0'; }
 
+require_once __DIR__ . '/party_dues.php';   // what is still owed on bills, and since how many days
+
+/** Paid at billing + payments linked to the bill. Money on account is not in it: see bill_with_due(). */
 function invoice_paid_total(int $invoiceId): float
 {
     $direct = (float) scalar("SELECT paid_amount FROM invoices WHERE id = ?", [$invoiceId]);

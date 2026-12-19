@@ -109,7 +109,7 @@ $billPaidEdit = function (int $inv): string {
     return ua_pay_edit_btn(['what' => 'bill', 'id' => $inv, 'amount' => $b['paid'], 'mode' => $b['mode'], 'old' => $b['old'], 'sub' => $b['no'] . ' · ' . inr($b['total'])]);
 };
 $reminders = all("SELECT * FROM service_reminders WHERE customer_id = ? ORDER BY due_date DESC", [$id]);
-$openInvoices = all("SELECT * FROM invoices WHERE customer_id = ? AND status <> 'paid' ORDER BY invoice_date DESC, id DESC", [$id]);
+$openInvoices = array_filter(bills_with_due(all("SELECT * FROM invoices WHERE customer_id = ? AND status <> 'paid' ORDER BY invoice_date DESC, id DESC", [$id])), fn($i) => $i['status'] !== 'paid');   // not the ones money on account already settled
 
 $wa = $c['whatsapp'] ?: $c['phone'];
 // WhatsApp due reminder image: day-wise timeline for the selected date range (same range as the statement + Statement PDF)
@@ -236,12 +236,12 @@ $lastBill = $invoices ? max(array_column($invoices, 'invoice_date')) : null;
       <div class="table-responsive"><table class="table table-sm mb-0">
         <thead><tr><th>No.</th><th>Date</th><th class="num">Total</th><th class="num">Paid</th><th>Status</th></tr></thead>
         <tbody>
-        <?php foreach ($invoices as $i): ?>
+        <?php foreach (bills_with_due($invoices) as $i): ?>
           <tr>
             <td><a href="<?= url('admin/invoices/view.php?id=' . $i['id']) ?>"><?= e($i['invoice_no']) ?></a></td>
             <td><?= date_ago($i['invoice_date']) ?></td>
             <td class="num"><?= money($i['total']) ?></td>
-            <td class="num"><?= money(invoice_paid_total((int) $i['id'])) ?></td>
+            <td class="num"><?= money(invoice_paid_total((int) $i['id']) + $i['on_account']) ?></td>
             <td><span class="badge badge-soft-<?= $i['status'] === 'paid' ? 'success' : ($i['status'] === 'partial' ? 'warning' : 'danger') ?>"><?= $i['status'] ?></span></td>
           </tr>
         <?php endforeach; ?>
@@ -340,7 +340,7 @@ $lastBill = $invoices ? max(array_column($invoices, 'invoice_date')) : null;
             <div class="small text-muted mt-1">Record the payment after the money reaches your account.</div></div><?php endif; ?>
           <div class="col-12" id="againstWrap"><label class="form-label">Against Bill</label><select class="form-select js-search" name="invoice_id">
             <option value="">General / On account</option>
-            <?php foreach ($openInvoices as $i): ?><option value="<?= $i['id'] ?>"><?= e($i['invoice_no']) ?> (<?= money($i['total'] - invoice_paid_total((int) $i['id'])) ?> due)</option><?php endforeach; ?>
+            <?php foreach ($openInvoices as $i): ?><option value="<?= $i['id'] ?>"><?= e($i['invoice_no']) ?> (<?= money($i['due']) ?> due)</option><?php endforeach; ?>
           </select></div>
           <div class="col-12"><label class="form-label">Note</label><input class="form-control" name="note"></div>
           <?php if (payment_files_ready()): ?><div class="col-12"><?= payment_files_input_html() ?></div><?php endif; ?>

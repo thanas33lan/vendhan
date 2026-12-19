@@ -27,12 +27,10 @@ if ($id) {
     $c = one(CUST_SQL . " WHERE c.id = ?", [$id]);
     if (!$c) { http_response_code(404); echo '{}'; exit; }
     // open bills, oldest first, with what is still owed on each
-    $c['bills'] = all(
-        "SELECT i.id, i.invoice_no, i.invoice_date, i.total,
-                ROUND(i.total - i.paid_amount - COALESCE((SELECT SUM(amount) FROM customer_payments cp WHERE cp.invoice_id = i.id), 0), 2) AS due,
-                DATEDIFF(CURDATE(), i.invoice_date) AS days
-         FROM invoices i WHERE i.customer_id = ? AND i.status <> 'paid'
-         ORDER BY i.invoice_date, i.id LIMIT 6", [$id]);
+    $open = array_values(array_filter(bills_with_due(all("SELECT i.id, i.customer_id, i.invoice_no, i.invoice_date, i.total, i.status, DATEDIFF(CURDATE(), i.invoice_date) AS days
+         FROM invoices i WHERE i.customer_id = ? AND i.status <> 'paid' ORDER BY i.invoice_date, i.id", [$id])), fn($b) => $b['status'] !== 'paid'));
+    $c['bills'] = array_slice($open, 0, 6);
+    $c['unpaid_bills'] = count($open);
     $c['last_payment'] = one(
         "SELECT amount, paid_on, mode FROM (
             SELECT amount, paid_on, mode, created_at FROM customer_payments WHERE customer_id = :a AND amount > 0
@@ -61,5 +59,12 @@ if ($term === '') {
         foreach ($r['vehicles'] as $vno) if (stripos($vno, $term) !== false) { $r['vehicle_no'] = $vno; break; }
     }
     unset($r);
+}
+if ($rows) {   // how many bills are really unpaid (money on account counts), and since how many days
+    $n = array_count_values(array_map('intval', array_column(array_filter(bills_with_due(all("SELECT id, customer_id, total, status FROM invoices WHERE status <> 'paid' AND customer_id IN ("
+        . implode(',', array_map('intval', array_column($rows, 'id'))) . ")")), fn($b) => $b['status'] !== 'paid'), 'customer_id')));
+    foreach ($rows as &$r) $r['unpaid_bills'] = $n[(int) $r['id']] ?? 0;
+    unset($r);
+    $rows = with_due_days('customer', $rows);
 }
 echo json_encode($rows);

@@ -107,11 +107,11 @@ function mobile_home_action(string $a, array $U): void
         $q = trim((string) in('q')); $P = [];
         $w = 'account_only = 0 AND ' . party_bill_sql();
         if ($q !== '') { $w .= " AND (invoice_no LIKE ? OR customer_name LIKE ? OR customer_phone LIKE ?)"; $P = array_fill(0, 3, "%$q%"); }
-        $w .= ['unpaid' => " AND status <> 'paid'", 'gst' => " AND invoice_type = 'gst'", 'cash' => " AND invoice_type <> 'gst'"][in('show')] ?? '';
-        $order = ['amount' => 'total DESC, id DESC', 'due' => '(total - paid) DESC, id DESC', 'name' => 'customer_name, id DESC', 'old' => 'invoice_date, id', 'date' => 'invoice_date DESC, id DESC'][in('sort')] ?? 'id DESC';
+        $w .= ['unpaid' => in('show') === 'unpaid' ? ' AND ' . bill_status_sql('open') : '', 'gst' => " AND invoice_type = 'gst'", 'cash' => " AND invoice_type <> 'gst'"][in('show')] ?? '';
+        $order = ['amount' => 'total DESC, id DESC', 'due' => in('sort') === 'due' ? bill_due_order_sql() : '', 'name' => 'customer_name, id DESC', 'old' => 'invoice_date, id', 'date' => 'invoice_date DESC, id DESC'][in('sort')] ?? 'id DESC';
         out(['ok' => true, 'rows' => array_map(fn($b) => ['id' => (int) $b['id'], 'no' => $b['invoice_no'], 'date' => $b['invoice_date'], 'type' => $b['invoice_type'],
-                'customer' => $b['customer_name'], 'total' => fnum($b['total']), 'paid' => fnum($b['paid']), 'status' => $b['status']],
-            all("SELECT id, invoice_no, invoice_date, invoice_type, customer_name, total, paid_amount + (SELECT COALESCE(SUM(p.amount), 0) FROM customer_payments p WHERE p.invoice_id = invoices.id) paid, status FROM invoices WHERE $w ORDER BY $order LIMIT 100", $P))]);
+                'customer' => $b['customer_name'], 'total' => fnum($b['total']), 'paid' => fnum($b['total'] - $b['due']), 'due' => fnum($b['due']), 'status' => $b['status']],
+            bills_with_due(all("SELECT id, invoice_no, invoice_date, invoice_type, customer_id, customer_name, total, status FROM invoices WHERE $w ORDER BY $order LIMIT 100", $P)))]);
 
     case 'docs':
         mobile_need('quotes.view');
@@ -172,6 +172,7 @@ function mobile_home_action(string $a, array $U): void
         out(['ok' => true, 'item' => ['id' => $id, 'part' => $r['part_number'], 'name' => $r['name'], 'brand' => $r['brand'], 'category' => (string) $r['category'], 'hsn' => (string) $r['hsn_code'], 'unit' => $r['unit'], 'qty' => fqty($r['stock_qty']),
                 'low_at' => fqty($r['reorder_level']), 'state' => $r['stock_qty'] <= 0 ? 'out' : ($r['stock_qty'] <= $r['reorder_level'] ? 'low' : 'ok'), 'price' => with_gst($r['sale_price'], $r['gst_rate']), 'mrp' => fnum($r['mrp']),
                 'rack' => $r['rack_location'], 'gst' => fnum($r['gst_rate']), 'cost' => can('items.cost') ? with_gst($r['purchase_price'], $r['gst_rate']) : null, 'serial' => serials_ready() && !empty($r['has_serial']), 'serials_ok' => serials_ready(),
+                'dealer' => with_gst($r['dealer_price'], $r['gst_rate']), 'dealer_edit' => true,   // app 1.69: shown and changed in the app
                 'mrp_edit' => true,   // app 1.58: item_prices takes the MRP
                 'photo' => $pic ? abs_url(item_photo_url($pic)) : null, 'sold30' => $sold ? fqty($sold['q']) : null, 'last_sold' => $sold['last'] ?? null,
                 'del_ok' => delreq_can_ask('item'), 'del_direct' => true, 'del_asked' => (bool) delreq_pending('item', $id)],

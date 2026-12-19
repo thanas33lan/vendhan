@@ -402,6 +402,70 @@ test('website: a limited login', function () use ($login, $rem, $cust) {
     $w = json_decode(web("admin/customers/pay_qr.php?id=$cust&amount=850", null, 'field')[1], true); has_ok(empty($w['ok']), 'no QR for another customer');
 });
 
+test('app 1.69: money on account settles the oldest bills, so a customer who owes nothing has no unpaid bill', function () use ($good, $item, $direct) {
+    $c = (int) insert('customers', ['name' => 'On Account Motors', 'opening_balance' => 0]);
+    $bill = fn(int $cid, string $d, float $t, float $paid = 0, string $no = '') => (int) insert('invoices', ['invoice_no' => $no ?: 'OA-' . $cid . '-' . $d, 'invoice_type' => 'non_gst', 'customer_id' => $cid, 'customer_name' => 'x', 'invoice_date' => $d,
+        'subtotal' => $t, 'taxable_value' => $t, 'total' => $t, 'paid_amount' => $paid, 'payment_mode' => 'Credit', 'status' => $paid > 0 ? 'partial' : 'unpaid']);
+    $day = fn(int $n) => date('Y-m-d', strtotime("-$n days"));
+    $old = $bill($c, $day(45), 370); $new = $bill($c, $day(5), 200, 50);
+    eq([bill_with_due(one('SELECT * FROM invoices WHERE id = ?', [$old]))['status'], customer_balance($c)], ['unpaid', 520.0], 'nothing paid yet');
+    $row = fn(string $a) => array_values(array_filter(app($a, ['q' => 'On Account'])['rows'], fn($r) => $r['id'] === $c))[0];
+    eq([$row('customers')['balance'], $row('customers')['due_days']], [520, 45], 'due and days in the search');
+    $good(app('payment', ['customer_id' => $c, 'amount' => 370, 'mode' => 'Cash']));
+    $r = app('bill', ['id' => $old])['bill']; eq([$r['status'], $r['due'], $r['paid'], $r['on_account'], $r['party_id']], ['paid', 0, 370, 370, $c], 'the old bill');
+    $r = app('bill', ['id' => $new])['bill']; eq([$r['status'], $r['due'], $r['paid']], ['partial', 150, 50], 'the newer bill'); eq($row('customers')['due_days'], 5, 'days of the newer one');
+    $d = []; foreach (app('customer', ['id' => $c])['bills'] as $b) $d[$b['id']] = $b['due']; eq([$d[$old], $d[$new]], [0, 150], 'bills of the customer');
+    $ids = fn(array $p) => array_column(app('bills', $p + ['q' => 'OA-'])['rows'], 'id'); eq($ids(['show' => 'unpaid']), [$new], 'unpaid only'); eq($ids(['sort' => 'due'])[0], $new, 'highest due');
+    $good(app('payment', ['customer_id' => $c, 'amount' => 150, 'mode' => 'Cash'])); eq($ids(['show' => 'unpaid']), [], 'all settled');
+    eq([app('bill', ['id' => $new])['bill']['due'], app('bill', ['id' => $new])['upi'], $row('customers')['due_days']], [0, null, null]);
+    [$st, $h] = web("admin/invoices/view.php?id=$new"); eq($st, 200); has_ok(str_contains($h, 'Paid in full') && str_contains($h, 'Of this, paid on account'), 'website bill');
+    foreach (['admin/invoices/index.php?range=all&status=paid' => 1, 'admin/invoices/index.php?range=all&status=unpaid' => 0, 'admin/reports/sales.php?range=all&status=paid' => 1] as $p => $there) { [$st, $h] = web($p . '&from=' . $day(60) . '&to=' . $day(0)); eq([$st, str_contains($h, 'OA-' . $c)], [200, (bool) $there], $p); }
+    eq(scalar('SELECT status FROM invoices WHERE id = ?', [$old]), 'unpaid', 'nothing is rewritten');
+    // the direct customers' account: a bill there is settled the same way, and its name opens the account
+    $b = $bill($direct, $day(0), 370, 0, 'OA-direct'); $was = customer_balance($direct); $good(app('payment', ['customer_id' => $direct, 'amount' => max(370, $was), 'mode' => 'Cash']));
+    $r = app('bill', ['id' => $b])['bill']; eq([$r['status'], $r['due'], $r['customer_id'], $r['party_id']], ['paid', 0, null, $direct]);
+});
+test('app 1.69: suppliers with what we owe and the days; prices in every product search; dealer price in the app', function () use ($good, $item, $sup) {
+    $s = (int) insert('suppliers', ['name' => 'Days Agency']); insert('purchases', ['supplier_id' => $s, 'bill_no' => 'D1', 'bill_date' => date('Y-m-d', strtotime('-12 days')), 'subtotal' => 900, 'total' => 900]);
+    $r = app('suppliers', ['q' => 'Days'])['rows'][0]; eq([$r['balance'], $r['due_days']], [900, 12]); $f = app('find', ['q' => 'Days'])['suppliers'][0]; eq([$f['balance'], $f['due_days']], [900, 12]);
+    foreach (['admin/suppliers/index.php', 'admin/customers/index.php', 'admin/customers/collect.php', 'admin/purchases/edit.php', 'admin/purchases/order.php', 'admin/purchases/return.php', 'admin/purchases/reorder.php', 'admin/invoices/edit.php', 'admin/invoices/credit_note.php', 'admin/invoices/quick.php', 'admin/invoices/day_bills.php', 'admin/quotations/edit.php', 'admin/stock/issues.php', 'admin/items/edit.php', 'admin/items/product.php', 'admin/index.php', 'admin/reports/sales.php'] as $p) {
+        [$st, $h] = web($p); eq($st, 200, $p); has_ok(!preg_match('/<b>(Warning|Notice|Deprecated|Fatal error)/', $h), "$p: " . substr(strip_tags((string) strstr($h, '<b>')), 0, 200)); }
+    has_ok(str_contains(web('admin/purchases/edit.php')[1], '12 days'), 'due in the supplier list of a purchase');
+    $good(app('item_prices', ['item_id' => $item, 'sale' => 118, 'purchase' => 59, 'dealer' => 94.4]));
+    $v = app('item_view', ['id' => $item])['item']; eq([$v['price'], $v['cost'], $v['dealer']], [118, 59, 94.4]); eq((float) scalar('SELECT dealer_price FROM items WHERE id = ?', [$item]), 80.0, 'kept before GST');
+    foreach (['stock' => 'cost', 'bill_items' => 'cost', 'purchase_items' => 'rate'] as $a => $k) { $r = app($a, ['q' => 'BRAKE PAD'])['rows'][0]; eq([$r['price'], $r['dealer'], $r[$k]], [118, 94.4, $k === 'rate' ? 50 : 59], $a); }
+    $f = app('find', ['q' => 'BRAKE PAD'])['items'][0]; eq([$f['price'], $f['dealer'], $f['cost']], [118, 94.4, 59]);
+    $n = app('item_save', ['name' => 'DEALER TEST', 'gst' => 18, 'unit' => 'pcs', 'sale' => 236, 'dealer' => 118, 'purchase' => 59]); $good($n); $g = app('item_get', ['id' => $n['item']['id']])['item']; eq([$g['sale'], $g['dealer']], [236, 118], 'new product');
+    $good(app('item_update', ['id' => $g['id'], 'name' => 'DEALER TEST', 'gst' => 18, 'unit' => 'pcs', 'sale' => 236, 'dealer' => ''])); eq(app('item_get', ['id' => $g['id']])['item']['dealer'], 0, 'emptied');
+    $good(app('item_update', ['id' => $g['id'], 'name' => 'DEALER TEST', 'gst' => 18, 'unit' => 'pcs', 'sale' => 236]));
+});
+
+test('app 1.69: money from a bank message is settled with a new bill: once, the rest stays in the account', function () use ($good, $item, $direct) {
+    $c = (int) insert('customers', ['name' => 'Bank Bill Motors']); $at = time() * 1000; $n = fn() => (int) scalar('SELECT COUNT(*) FROM invoices');
+    $msg = fn(string $ref, float $amt) => ['kind' => 'in', 'amount' => $amt, 'who' => 'SELVAM', 'ref' => $ref, 'acc' => '0007', 'at' => $at, 'k' => $ref, 'upi' => true];
+    $save = fn(array $x) => app('bill_save', $x + ['type' => 'non_gst', 'mode' => 'UPI', 'keep_extra' => 1, 'lines' => [['item_id' => $item, 'qty' => 1, 'rate' => 100, 'disc' => 0]]]);
+    $r = $save(['customer_id' => $c, 'paid' => 150, 'bank_msg' => $msg('900000000001', 150)]); $good($r);
+    eq([$r['paid'], $r['balance'], $r['bank_saved']], [100, -50, true], json_encode($r)); eq(customer_balance($c), -50.0, 'advance kept');
+    $was = $n(); $x = $save(['customer_id' => $c, 'paid' => 150, 'bank_msg' => $msg('900000000001', 150)]); eq([$x['ok'], $n()], [false, $was], 'the same message again: no second bill');
+    $look = app('bank_look', ['rows' => [$msg('900000000001', 150), $msg('900000000002', 60)]]); eq(array_column($look['rows'], 'done'), [true, false]); eq($look['rows'][1]['last']['id'], $c, 'the same name next time');
+    $r = $save(['paid' => 60, 'bank_msg' => $msg('900000000003', 60)]); $good($r); eq([$r['paid'], $r['total'], $r['bank_saved']], [60, 100, true], 'walk-in, part paid');
+    eq(app('bank_log')['rows'][0]['party'], 'Bill ' . $r['no']);
+    $was = $n(); eq($save(['customer_id' => $c, 'paid' => 5, 'bank_msg' => ['kind' => 'out'] + $msg('900000000004', 5)])['ok'], false, 'money that went out'); eq($n(), $was, 'rolled back');
+    $r = $save(['customer_id' => $c, 'paid' => 100]); $good($r); eq($r['bank_saved'], false, 'an ordinary bill');
+    $k = (int) insert('customers', ['name' => 'Cash Over']); $good(app('bill_save', ['type' => 'non_gst', 'mode' => 'Cash', 'customer_id' => $k, 'paid' => 150, 'lines' => [['item_id' => $item, 'qty' => 1, 'rate' => 100, 'disc' => 0]]])); eq(customer_balance($k), 0.0, 'cash over: change is given back, as before');
+});
+
+test('app 1.69: a bill is shared with its photos and PDFs when asked', function () use ($good, $item, $cust) {
+    $im = imagecreatetruecolor(40, 30); ob_start(); imagejpeg($im); $jpg = base64_encode(ob_get_clean());
+    $r = app('bill_save', ['type' => 'non_gst', 'mode' => 'Cash', 'customer_id' => $cust, 'lines' => [['item_id' => $item, 'qty' => 1, 'rate' => 10, 'disc' => 0]],
+        'photos' => ['data:image/jpeg;base64,' . $jpg, ['data' => 'data:application/pdf;base64,' . base64_encode("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF"), 'name' => 'card.pdf']]]); $good($r);
+    $f = app('bill_share', ['id' => $r['id'], 'fmt' => 'receipt', 'lang' => 'en'])['files']; eq(array_column($f, 'mime'), ['image/jpeg', 'application/pdf']);
+    eq([substr(file_get_contents($f[0]['url']), 0, 2), substr(file_get_contents($f[1]['url']), 0, 5)], ["\xFF\xD8", '%PDF-'], 'the files themselves');
+    has_ok(!str_starts_with((string) @file_get_contents(str_replace('sig=', 'sig=0', $f[0]['url'])), "\xFF\xD8"), 'not without the signature');
+    [$st, $h] = web('admin/invoices/view.php?id=' . $r['id']); eq($st, 200); has_ok(preg_match('/const BILL_ATT = (\[.*?\]);/', $h, $m) && count(json_decode($m[1], true)) === 2, 'website: asks too');
+    $x = app('bill_save', ['type' => 'non_gst', 'mode' => 'Cash', 'lines' => [['item_id' => $item, 'qty' => 1, 'rate' => 10, 'disc' => 0]]]); eq(app('bill_share', ['id' => $x['id']])['files'], [], 'nothing kept: nothing to ask');
+});
+
 if (in_array('--keep', $argv, true)) { echo "http://127.0.0.1:$port/ token tok, customer $cust, supplier $sup, item $item\n"; for ($i = 0; $i < 600 && !is_file(sys_get_temp_dir() . '/vendhan_home_stop'); $i++) sleep(1); @unlink(sys_get_temp_dir() . '/vendhan_home_stop'); }
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

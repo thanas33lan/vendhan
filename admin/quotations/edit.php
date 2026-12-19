@@ -97,7 +97,7 @@ foreach ($exItems as $it) $jsRows[] = ['pn' => $it['part_number'], 'desc' => $it
     <div class="col-md-3"><label class="form-label">Customer</label>
       <select class="form-select js-search" name="customer_id" id="custSelect">
         <option value="">New / one-time</option>
-        <?php foreach ($customers as $c): ?><option value="<?= $c['id'] ?>" data-state="<?= e($c['state_code']) ?>" data-type="<?= e($c['customer_type']) ?>" <?= ($existing['customer_id'] ?? 0) == $c['id'] ? 'selected' : '' ?>><?= e($c['name']) ?><?= $c['customer_type'] === 'dealer' ? ' [Dealer]' : '' ?></option><?php endforeach; ?>
+        <?php $dueOf = party_due_options('customer'); foreach ($customers as $c): ?><option value="<?= $c['id'] ?>"<?= $dueOf($c['id']) ?> data-state="<?= e($c['state_code']) ?>" data-type="<?= e($c['customer_type']) ?>" <?= ($existing['customer_id'] ?? 0) == $c['id'] ? 'selected' : '' ?>><?= e($c['name']) ?><?= $c['customer_type'] === 'dealer' ? ' [Dealer]' : '' ?></option><?php endforeach; ?>
       </select>
       <div class="small mt-1">Price list: <span id="priceTypeBadge"></span> <span id="repriceNote" class="text-muted"></span></div></div>
     <div class="col-md-3 newcust"><label class="form-label">Name</label><input class="form-control" name="customer_name" value="<?= e($existing['customer_name'] ?? '') ?>"></div>

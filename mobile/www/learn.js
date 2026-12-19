@@ -14,8 +14,8 @@ function lessons() {
       { at: '#/home', sel: '#fbill', opt: 1, t: 'Bill', d: 'Tap this when you sell something.' },
       { at: '#/home', sel: '#pline', opt: 1, t: 'Dates', d: 'The figures below are for these dates. Tap here to see today, last month or any days you choose.' },
       { at: '#/home', sel: '.tile.hero', opt: 1, t: 'Figures', d: 'Tap any figure to see the bills behind it.' },
-      { at: '#/home', sel: 'nav.tabs', t: 'The bar at the bottom', d: 'It takes you to every part of the shop. Menu has all the other pages.' },
-      { at: '#/home', sel: '#hmenu', opt: 1, t: 'Menu', d: 'Calculator, notifications and these lessons are here.' },
+      { at: '#/home', sel: 'nav.tabs', t: 'The bar at the bottom', d: 'It takes you to the main parts of the shop. Search finds everything.' },
+      { at: '#/home', sel: '#hmenu', opt: 1, t: 'Menu', d: 'All the other pages, the calculator, notifications and these lessons are here.' },
     ] },
     { k: 'bill', ic: 'bill', tone: 'blue', t: 'Make a bill', d: 'From choosing the product to sending the bill', ok: can('bills.create'), steps: [
       { at: '#/home', sel: '#fbill', t: 'Start here', d: 'Tap Bill on Home.' },

@@ -177,7 +177,7 @@ test('one search (app 1.64): due + last bill, we owe + last purchase, stock; pri
     $s = find_all('sup one')['suppliers'][0]; eq($s['balance'], supplier_balance($s1)); eq($s['last_no'], 'FP1'); eq($s['last_total'], 300);
     $i = find_all('turmeric 50')['items'][0]; eq($i['qty'], 7); eq($i['price'], 105);
     eq(find_all('%%')['customers'], [], 'a % is only a %'); eq(find_all('b')['customers'], [], 'two letters first');
-    $b = find_all('F-901')['bills'][0]; eq([$b['customer'], $b['due'], $b['date']], ['BETA', 850, $d]);
+    $b = find_all('F-901')['bills'][0]; eq([$b['customer'], $b['due'], $b['date']], ['BETA', round(min(850, customer_balance($c2) - 100), 2), $d]);   // app 1.69: money on account counts; 100 is the newer bill
     login_as($staff); ok(party_scoped());
     party_set_for_user($staff, 'customer', [$c1]); login_as($staff);
     eq(find_all('beta')['customers'], [], 'not their customer'); eq(find_all('F-901')['bills'], [], 'nor the bill'); eq(count(find_all('alpha')['customers']), 1);

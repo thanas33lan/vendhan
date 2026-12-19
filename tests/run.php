@@ -1148,6 +1148,21 @@ test('calculator check: wrong lines and a wrong total are found, rounding to the
     $g = calc_check_math(['lines' => [['qty' => 2, 'rate' => 50, 'amount' => 100]], 'written_total' => 100]);
     ok($g['all_ok'], 'all right');
 });
+test('calculator check: subtotal, money received and balance (40 + 10 = 50, received 30, balance 20)', function () {
+    $l = fn($t, $a, $k = null) => ['text' => $t, 'qty' => null, 'rate' => null, 'amount' => $a, 'minus' => false] + ($k ? ['kind' => $k] : []);
+    $note = [$l('DC Inner', 40, 'item'), $l('Tunin', 10, 'item'), $l('', 50, 'subtotal'), $l('Varavu', 30, 'received'), $l('Balance', 20, 'balance')];
+    $r = calc_check_math(['lines' => $note, 'written_total' => 20]);
+    ok($r['all_ok'], 'all right'); eq([$r['total']['right'], $r['total']['written'], $r['total']['balance']], [20.0, 20.0, true]);
+    $plain = array_map(fn($x) => ['kind' => 'item'] + $x, $note);   // every line called an item: the words and the sums sort it out
+    $r = calc_check_math(['lines' => $plain, 'written_total' => 20]);
+    ok($r['all_ok'], 'kinds not told'); eq($r['total']['right'], 20.0);
+    $note[4]['amount'] = 25; $r = calc_check_math(['lines' => $note, 'written_total' => 25]);
+    eq([$r['all_ok'], $r['total']['right'], $r['lines'][4]['ok']], [false, 20.0, false], 'a wrong balance');
+    $r = calc_check_math(['lines' => [$l('Old balance', 100, 'balance'), $l('Oil', 50, 'item'), $l('paid', 120)], 'written_total' => 30]);
+    ok($r['all_ok'], 'an old balance is added'); eq($r['total']['right'], 30.0);
+    $r = calc_check_math(['lines' => [$l('', 50), $l('', 30), $l('', 80)], 'written_total' => 160]);
+    ok($r['all_ok'], 'a real third figure stays an item');
+});
 test('a message reaches only the users it was sent to; read marks it read', function () {
     ok(appmsg_ready(), 'V054 tables');
     $u2 = (int) insert('users', ['username' => 'msgtest', 'password_hash' => 'x', 'name' => 'Msg Test', 'role' => 'staff', 'active' => 1]);

@@ -23,6 +23,7 @@ foreach ($rows as $c) {
     if ($filter === 'pending' && $bal <= 0.5) continue;
     $list[] = $c + ['bal' => $bal];
 }
+$DAYS = party_due_days('customer', array_column($list, 'bal', 'id'));   // since the oldest bill not paid yet
 if ($sort === 'due') usort($list, fn($a, $b) => $b['bal'] <=> $a['bal']);
 $totalPending = array_sum(array_map(fn($c) => max(0, $c['bal']), $list));
 $DELREQ_IDS = delreq_pending_ids('customer');   // records the app asked to delete (V045)
@@ -46,12 +47,13 @@ $DELREQ_IDS = delreq_pending_ids('customer');   // records the app asked to dele
 </form></div></div>
 <div class="card" data-live="list"><div class="table-responsive">
   <table class="table table-sm table-hover mb-0">
-    <thead><tr><th>Name</th><th class="num">Balance</th><th>Phone</th><?php if ($VEH): ?><th>Vehicle</th><?php endif; ?><th>GSTIN</th><th class="text-nowrap">Created</th><th class="text-nowrap">Last bill</th><th class="no-sort text-nowrap">Action</th></tr></thead>
+    <thead><tr><th>Name</th><th class="num">Balance</th><th class="num text-nowrap" title="Since the oldest bill not paid yet">Due days</th><th>Phone</th><?php if ($VEH): ?><th>Vehicle</th><?php endif; ?><th>GSTIN</th><th class="text-nowrap">Created</th><th class="text-nowrap">Last bill</th><th class="no-sort text-nowrap">Action</th></tr></thead>
     <tbody>
     <?php foreach ($list as $c): ?>
       <tr>
         <td><a href="<?= url('admin/customers/view.php?id=' . $c['id']) ?>" class="fw-semibold"><?= e($c['name']) ?></a> <?= customer_type_badge($c['customer_type']) ?><?= isset($DELREQ_IDS[(int) $c['id']]) ? delreq_badge() : '' ?><?php if (trim((string) $c['legal_name']) !== '' && strcasecmp(trim($c['legal_name']), $c['name']) !== 0): ?><br><small class="text-muted"><?= e($c['legal_name']) ?></small><?php endif; ?></td>
         <td class="num <?= $c['bal'] > 0.5 ? 'text-danger fw-semibold' : ($c['bal'] < -0.5 ? 'text-success' : '') ?>"><?= money($c['bal']) ?></td>
+        <td class="num"><?= $DAYS[(int) $c['id']] ?? '<span class="text-muted">—</span>' ?></td>
         <td><?= e($c['phone']) ?></td>
         <?php $vs = $vehMap[(int) $c['id']] ?? []; ?>
         <?php if ($VEH): ?><td><?= e($c['vehicle_no']) ?> <span class="text-muted small"><?= e($c['vehicle_model']) ?></span><?php if (count($vs) > 1): ?> <span class="badge bg-soft-primary text-primary" title="<?= e(implode(', ', $vs)) ?>">+<?= count($vs) - 1 ?> more</span><?php endif; ?></td><?php endif; ?>
@@ -64,7 +66,7 @@ $DELREQ_IDS = delreq_pending_ids('customer');   // records the app asked to dele
         </td>
       </tr>
     <?php endforeach; ?>
-    <?php if (!$list): ?><tr><td colspan="8" class="text-center text-muted py-4">No customers</td></tr><?php endif; ?>
+    <?php if (!$list): ?><tr><td colspan="9" class="text-center text-muted py-4">No customers</td></tr><?php endif; ?>
     </tbody>
   </table>
 </div></div>

@@ -511,6 +511,49 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void sharePdf(String url, String fileName, String text, String phone) { shareFile(url, fileName, text, phone, "application/pdf"); }
 
+        /** App 1.69: the bill with its photos and PDFs in one share. json = [{name, mime, url | data}]: all of them, or none is sent. */
+        @JavascriptInterface
+        public void shareFiles(String json, String text, String phone) {
+            new Thread(() -> {
+                try {
+                    JSONArray a = new JSONArray(json);
+                    ArrayList<Uri> uris = new ArrayList<>();
+                    boolean img = true, pdf = true;
+                    for (int i = 0; i < a.length(); i++) {
+                        JSONObject o = a.getJSONObject(i);
+                        String mime = o.optString("mime", "image/jpeg"), name = (i + 1) + "_" + o.optString("name", "file");
+                        File out = i == 0 ? freshShareFile(name, "bill") : new File(new File(getCacheDir(), "share"), name.replaceAll("[^A-Za-z0-9._-]", "_"));   // the first empties the folder
+                        try (OutputStream os = new FileOutputStream(out)) {
+                            if (o.has("data")) os.write(Base64.decode(o.getString("data").replaceFirst("^data:[^,]*,", ""), Base64.DEFAULT));
+                            else {
+                                HttpURLConnection con = (HttpURLConnection) new URL(o.getString("url")).openConnection();
+                                con.setConnectTimeout(20000);
+                                con.setReadTimeout(60000);
+                                try {
+                                    if (con.getResponseCode() != 200) throw new Exception("The shop did not send the file (" + con.getResponseCode() + ").");
+                                    try (InputStream in = con.getInputStream()) { byte[] buf = new byte[16384]; for (int n; (n = in.read(buf)) > 0; ) os.write(buf, 0, n); }
+                                } finally { con.disconnect(); }
+                            }
+                        }
+                        img &= mime.startsWith("image/"); pdf &= mime.equals("application/pdf");
+                        uris.add(FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", out));
+                    }
+                    if (uris.isEmpty()) throw new Exception("Nothing to share.");
+                    String type = img ? "image/*" : pdf ? "application/pdf" : "*/*";
+                    runOnUiThread(() -> {
+                        Intent it = new Intent(Intent.ACTION_SEND_MULTIPLE);
+                        it.setType(type);
+                        it.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+                        if (text != null && !text.isEmpty()) it.putExtra(Intent.EXTRA_TEXT, text);
+                        it.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        if (phone != null && !phone.isEmpty()) it.putExtra("jid", phone + "@s.whatsapp.net");
+                        try { startActivity(Intent.createChooser(it, "Share")); reply(true, ""); }
+                        catch (Exception e) { reply(false, "No app found to share it."); }
+                    });
+                } catch (Exception e) { reply(false, e.getMessage() != null ? e.getMessage() : "Could not get the files. Check the internet."); }
+            }).start();
+        }
+
         /** App 1.56: any file of the shop (a report as Excel) to the share menu. */
         @JavascriptInterface
         public void shareFile(String url, String fileName, String text, String phone, String mime) {

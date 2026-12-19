@@ -203,7 +203,8 @@ async function collectScreen() {
   let money = payinTake();   // app 1.62: UPI money that came in, looking for its customer
   let q = '', seq = 0;
   main.innerHTML = `<div class="lhead"><div class="search">${ic('search')}<input id="q" type="search" placeholder="Name, phone${featOn('vehicles') ? ' or vehicle' : ''}"></div>${sortBtn('collect', opts)}</div><div id="res"><div class="spin"></div></div>`;
-  if (money) main.insertAdjacentHTML('afterbegin', `<div class="card paymoney">${ic('rupee')}<span class="grow"><b>${inr2(money.amount)}${money.from ? ' · ' + esc(money.from) : ''}</b><small>Tap the customer who paid this</small></span></div>`);
+  if (money) main.insertAdjacentHTML('afterbegin', `<div class="card paymoney">${ic('rupee')}<span class="grow"><b>${inr2(money.amount)}${money.from ? ' · ' + esc(money.from) : ''}</b><small>Tap the customer who paid this</small></span>${can('bills.create') ? `<button type="button" class="btn light sm" data-mkbill style="width:auto;flex:none">${ic('bill', 'sm')}Make a bill</button>` : ''}</div>`);
+  if (money && $('[data-mkbill]')) $('[data-mkbill]').onclick = () => moneyBill(payinMoney(money.m));
   const load = async () => {
     const res = $('#res'), my = ++seq;
     try {
@@ -213,7 +214,7 @@ async function collectScreen() {
       res.innerHTML = (!q && dueN.length ? `<div class="csum"><span>${dueN.length}${rows.length >= 300 ? '+' : ''} customers to collect from</span><b>${inr(dueN.reduce((t, c) => t + c.balance, 0))}</b></div>` : '')
         + (rows.length ? `<div class="list">${rows.map((c, i) => `<button class="row" data-i="${i}"><span class="av">${esc(initials(c.name))}</span>
           <span class="grow"><div class="t">${esc(c.name)}</div><div class="d">${[esc(c.phone || ''), c.last_bill ? '<span>last bill</span> ' + dago(c.last_bill) : ''].filter(Boolean).join('<br>')}</div></span>
-          <span class="right"><div class="b num ${c.balance > 0.5 ? 'due' : c.balance < -0.5 ? 'adv' : 'muted'}">${Math.abs(c.balance) > 0.5 ? inr(Math.abs(c.balance)) : '—'}</div>
+          <span class="right"><div class="b num ${c.balance > 0.5 ? 'due' : c.balance < -0.5 ? 'adv' : 'muted'}">${Math.abs(c.balance) > 0.5 ? inr(Math.abs(c.balance)) : '—'}</div>${dueDays(c)}
           <span class="badge ok">Collect</span></span></button>`).join('')}</div>` : '<div class="card empty">No customers found</div>');
       res.querySelectorAll('[data-i]').forEach(b => b.onclick = async () => {
         const c = rows[+b.dataset.i]; b.classList.add('busy');
@@ -480,7 +481,7 @@ function tileDownload(kind, R, label) {
     ['Download', [
       { ic: 'table', t: 'Excel', tone: 'green', run: async () => { const r = await file('xlsx'); if (r) window.open(r.url, '_system'); } },
       { ic: 'file', t: 'PDF', tone: 'red', run: async () => { const r = await file('pdf'); if (r) window.open(r.url, '_system'); } },
-      { ic: 'image', t: 'Chart image', tone: 'violet', run: async () => { try { const url = await tilePicture(R, label); const c = sheet(`<h3>${esc(R.title)}</h3><img class="pic" src="${url}" alt="${esc(R.title)}"><div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share picture</button></div>`); $('#si', c).onclick = () => sharePicture(url, kind + '-report.png', text); } catch (e) { toast(e.message); } } },
+      { ic: 'image', t: 'Chart image', tone: 'violet', run: async () => { try { const url = await tilePicture(R, label); const c = sheet(`<h3>${esc(R.title)}</h3><img class="pic" src="${url}" alt="${esc(R.title)}"><div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share picture</button>${saveBtn()}</div>`); saveWire(c, () => [url, kind + '-report.png']); $('#si', c).onclick = () => sharePicture(url, kind + '-report.png', text); } catch (e) { toast(e.message); } } },
       { ic: 'print', t: 'Print', tone: 'blue', run: async () => { const r = await file('pdf', 1); if (r) window.open(r.url, '_system'); } },
     ]],
     ['Share', [
@@ -589,7 +590,7 @@ async function itemScreen(id) {
         <div class="ih-q"><b class="num ${it.state === 'out' ? 'due' : ''}">${up(it.qty, 'qty')}</b> ${esc(it.unit || '')} <span class="badge ${st[0]}">${st[1]}</span></div></div></div>
     ${sn ? `<div class="card">${snFound(sn)}</div>` : ''}
     <div class="mainbar">${can('items.adjust') ? `<button class="btn" id="adj">${ic('box')}Change stock</button>` : ''}${edit ? `<button class="btn light" id="edb">${ic('edit')}Edit</button>` : ''}${plusBtn()}</div>
-    <div class="rcards">${[['Selling price', inr2(it.price), 'sale'], it.cost !== null && it.cost !== undefined ? ['Purchase price', inr2(it.cost), 'purchase'] : null, it.mrp > 0 || (edit && it.mrp_edit) ? ['MRP', it.mrp > 0 ? inr2(it.mrp) : 'Not set', 'mrp'] : null].filter(Boolean).map(([l, v, k], i) => edit ? `<button type="button" class="rcard tap" style="--d:${i}" data-price="${k}"><small>${l}${ic('edit', 'sm')}</small><b>${v}</b></button>` : `<div class="rcard" style="--d:${i}"><small>${l}</small><b>${v}</b></div>`).join('')}</div>
+    <div class="rcards">${[['Selling price', inr2(it.price), 'sale'], it.cost !== null && it.cost !== undefined ? ['Purchase price', inr2(it.cost), 'purchase'] : null, it.dealer > 0 || (edit && it.dealer_edit) ? [esc(W('dealer_price')), it.dealer > 0 ? inr2(it.dealer) : 'Not set', 'dealer'] : null, it.mrp > 0 || (edit && it.mrp_edit) ? ['MRP', it.mrp > 0 ? inr2(it.mrp) : 'Not set', 'mrp'] : null].filter(Boolean).map(([l, v, k], i) => edit ? `<button type="button" class="rcard tap" style="--d:${i}" data-price="${k}"><small>${l}${ic('edit', 'sm')}</small><b>${v}</b></button>` : `<div class="rcard" style="--d:${i}"><small>${l}</small><b>${v}</b></div>`).join('')}</div>
     ${gstOn() ? `<p class="small muted" style="margin:6px 2px 0">Prices include GST ${+it.gst}%${margin !== null ? ` · margin ${margin}%` : ''}</p>` : margin !== null ? `<p class="small muted" style="margin:6px 2px 0">Margin ${margin}%</p>` : ''}
     ${it.serial ? `<div class="card"><h2>${ic('barcode')}Serial numbers in stock <span class="cnt">${r.serials.length}</span>${edit ? `<button type="button" class="more lnk" id="sna">${ic('plus', 'sm')}Add</button>` : ''}</h2>
       ${r.serials.length > 8 ? `<div class="search inset">${ic('search')}<input id="snq" type="search" placeholder="Find a serial number"></div>` : ''}<div id="snl"></div>
@@ -628,6 +629,7 @@ async function itemScreen(id) {
   const priceS = (k = 'sale') => {   // all three prices; the one that was tapped is ready to type over
     const c = small('Prices', `<label class="field"><span>Selling price${gstOn() ? ' (with GST)' : ''}</span><input name="sale" inputmode="decimal" data-calc value="${it.price}" required data-nofocus="1"></label>
       ${it.cost != null ? `<label class="field"><span>Purchase price (with GST)</span><input name="purchase" inputmode="decimal" data-calc value="${it.cost}" data-nofocus="1"></label>` : ''}
+      ${it.dealer_edit ? `<label class="field"><span><span style="display:inline">${esc(W('dealer_price'))}</span>${gstOn() ? ' <span style="display:inline">(with GST)</span>' : ''}</span><input name="dealer" inputmode="decimal" data-calc value="${it.dealer > 0 ? it.dealer : ''}" placeholder="Same as the selling price" data-nofocus="1"></label>` : ''}
       ${it.mrp_edit ? `<label class="field"><span>MRP${gstOn() ? ' (with GST)' : ''}</span><input name="mrp" inputmode="decimal" data-calc value="${it.mrp > 0 ? it.mrp : ''}" placeholder="Not set" data-nofocus="1"></label>` : ''}`, 'item_prices', x => 'Prices saved · selling ' + inr2(x.price));
     const i = $(`input[name=${k}]`, c); if (i) setTimeout(() => { i.focus(); i.select(); }, 250);
   };

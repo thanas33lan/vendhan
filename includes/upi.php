@@ -151,8 +151,7 @@ function invoice_upi_qr(array $inv): ?array
     $img = payqr_abs();
     if (!$img && upi_id() === '') return null;
     if ($img && !payqr_as_picture()) $img = null;
-    require_once __DIR__ . '/credit_notes.php';
-    $due = round((float) $inv['total'] - invoice_paid_total((int) $inv['id']) - invoice_credited((int) $inv['id']), 2);
+    $due = bill_with_due($inv)['due'];   // nothing to pay when money on account already settled it
     if ($due <= 0.009) return null;
     if ($img) {
         return ['qr' => 'data:image/png;base64,' . base64_encode(file_get_contents($img)), 'amount' => $due,

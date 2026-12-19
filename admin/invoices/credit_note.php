@@ -155,7 +155,7 @@ $canAccount = (bool) $cid;
     <p class="small text-muted">Pick the customer, then the products that came back.</p>
     <div class="input-group"><select class="form-select js-search" name="customer_id" required>
       <option value="">— customer —</option>
-      <?php foreach ($customers as $c): ?><option value="<?= $c['id'] ?>"><?= e($c['name']) ?><?= $c['phone'] ? ' · ' . e($c['phone']) : '' ?></option><?php endforeach; ?>
+      <?php $dueOf = party_due_options('customer'); foreach ($customers as $c): ?><option value="<?= $c['id'] ?>"<?= $dueOf($c['id']) ?>><?= e($c['name']) ?><?= $c['phone'] ? ' · ' . e($c['phone']) : '' ?></option><?php endforeach; ?>
     </select><button class="btn btn-primary">Next</button></div>
     <a class="small d-inline-block mt-2" href="?walkin=1">Walk-in customer (no account) — refund in cash →</a>
   </div></form></div>

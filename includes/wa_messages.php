@@ -95,14 +95,12 @@ function bill_wa_text(array $inv, string $lang, bool $receipt = false): string
     $amt = fn(string $en, $n, string $sign = '') => $T($en, ['amount' => $sign . $rs($n)]);
     $a = bill_account($inv);
     $m = wa_msg('bill')['p'];
-    $paid = invoice_paid_total((int) $inv['id']);
-    require_once __DIR__ . '/credit_notes.php';
-    $due = max(0, round((float) $inv['total'] - $paid - invoice_credited((int) $inv['id']), 2));
+    $x = bill_with_due($inv); $due = $x['due'];   // money on account counts too
+    $paid = round(invoice_paid_total((int) $inv['id']) + $x['on_account'], 2);
     $rule = '--------------------';
     $L = [['greet', $a ? $T('Dear {name},', ['name' => $inv['customer_name']]) : $T('Dear Customer,')],
           ['thanks', $T('Thank you for shopping at {company}.', ['company' => company_name()])],
           ['no', $T($receipt ? 'Receipt {no} · {date}' : 'Bill {no} · {date}', ['no' => $inv['invoice_no'], 'date' => date('d-M-Y', strtotime($inv['invoice_date']))])]];
-    if ($a && $a['rc'] !== '' && $m['paid']) $L[] = ['no', $T('Payment receipt') . ' ' . $a['rc']];
     $this_ = $inv['invoice_date'] === today() ? "Today's bill: {amount}" : 'This bill: {amount}';
     if ($a && $m['old']) {
         $hasOld = abs($a['old']) > 0.5; $got = $a['got'];
@@ -110,14 +108,15 @@ function bill_wa_text(array $inv, string $lang, bool $receipt = false): string
         $L[] = ['', $amt($this_, $a['bill'])];
         if (abs($got) > 0.004 && $m['paid']) {
             if ($hasOld) { $L[] = ['', $rule]; $L[] = ['', $amt('Subtotal: {amount}', $a['sub'], $a['sub'] < 0 ? '- ' : '')]; }
-            $L[] = ['', $amt('Collection: {amount}', $got, $got < 0 ? '+ ' : '- ')];
+            $L[] = ['', $amt('Collection: {amount}', $got, $got < 0 ? '+ ' : '- ') . ($a['rc'] !== '' ? ' (' . $a['rc'] . ')' : '')];
         }
         $L[] = ['bal', $rule];
-        $L[] = ['bal', '*' . $amt($a['balance'] < -0.009 ? 'Advance with us: {amount}' : 'Balance: {amount}', $a['balance']) . '*'];
-        if (abs($a['now'] - $a['balance']) > 0.5) $L[] = ['bal', $a['now'] < -0.009 ? $amt('Advance with us: {amount}', $a['now']) : $amt('Balance today (all bills): {amount}', $a['now'])];
+        $later = abs($a['now'] - $a['balance']) > 0.5; $b = $later ? '' : '*';   // bold: the last total balance
+        $L[] = ['bal', $b . $amt($a['balance'] < -0.009 ? 'Advance with us: {amount}' : 'Balance: {amount}', $a['balance']) . $b];
+        if ($later) $L[] = ['bal', '*' . ($a['now'] < -0.009 ? $amt('Advance with us: {amount}', $a['now']) : $amt('Balance today (all bills): {amount}', $a['now'])) . '*'];
     } else {
         $L[] = ['', $amt('Bill total: {amount}', $inv['total'])];
-        if ($paid > 0.004) $L[] = ['paid', $amt('Collection: {amount}', $paid, '- ')];
+        if ($paid > 0.004) $L[] = ['paid', $amt('Collection: {amount}', $paid, '- ') . ($a && $a['rc'] !== '' ? ' (' . $a['rc'] . ')' : '')];
         $L[] = ['bal', '*' . $amt('This bill due: {amount}', $due) . '*'];
     }
     if ($due > 0.5 || ($a && $m['old'] && $a['now'] > 0.5)) $L[] = ['upi', wa_msg_upi()];

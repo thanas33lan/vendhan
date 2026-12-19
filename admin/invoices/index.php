@@ -8,15 +8,15 @@ $status = get('status');
 $search = trim(get('q'));
 $SORTS = ['' => 'Newest date first', 'new' => 'Last entered first', 'old' => 'Oldest first', 'amount' => 'Highest amount first', 'due' => 'Highest due first', 'name' => 'Customer A–Z'];
 $sort = ua_sort('bills', $SORTS);
-$order = ['new' => 'id DESC', 'old' => 'invoice_date, id', 'amount' => 'total DESC, id DESC', 'due' => '(total - paid_amount - (SELECT COALESCE(SUM(cp.amount), 0) FROM customer_payments cp WHERE cp.invoice_id = invoices.id)) DESC, id DESC', 'name' => 'customer_name, id DESC'][$sort] ?? 'invoice_date DESC, id DESC';
+$order = ['new' => 'id DESC', 'old' => 'invoice_date, id', 'amount' => 'total DESC, id DESC', 'due' => $sort === 'due' ? bill_due_order_sql() : '', 'name' => 'customer_name, id DESC'][$sort] ?? 'invoice_date DESC, id DESC';
 $w = ['invoice_date BETWEEN :f AND :t', party_bill_sql()]; $p = ['f' => $R['sql_from'], 't' => $R['sql_to']];
-if ($status && in_array($status, ['paid', 'partial', 'unpaid'])) { $w[] = 'status = :st'; $p['st'] = $status; }
+if ($status && in_array($status, ['paid', 'partial', 'unpaid'])) { $w[] = bill_status_sql($status); }
 if ($search === '') $w[] = 'account_only = 0';   // credit-book account entries: on the customer's page (or search by number)
 if ($search !== '') { $w[] = '(invoice_no LIKE :q1 OR customer_name LIKE :q2 OR customer_phone LIKE :q3)'; $p['q1'] = $p['q2'] = $p['q3'] = "%$search%"; }
 
-$rows = all("SELECT * FROM invoices WHERE " . implode(' AND ', $w) . " ORDER BY $order", $p);
+$rows = bills_with_due(all("SELECT * FROM invoices WHERE " . implode(' AND ', $w) . " ORDER BY $order", $p));   // money on account settles bills too
 $sumTotal = array_sum(array_column($rows, 'total'));
-$sumPaid  = 0; foreach ($rows as $r) $sumPaid += invoice_paid_total((int) $r['id']);
+$sumPaid  = 0; foreach ($rows as $r) $sumPaid += $r['total'] - $r['due'];
 $sumGst   = array_sum(array_map(fn($r) => $r['cgst'] + $r['sgst'] + $r['igst'], $rows));
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -51,7 +51,7 @@ $sumGst   = array_sum(array_map(fn($r) => $r['cgst'] + $r['sgst'] + $r['igst'], 
   <table class="table table-sm table-hover mb-0">
     <thead><tr><th>No.</th><th>Date</th><th>Customer</th><th>Type</th><th class="num">Taxable</th><th class="num">GST</th><th class="num">Total</th><th class="num">Due</th><th>Status</th><th class="no-sort text-nowrap">Action</th></tr></thead>
     <tbody>
-    <?php foreach ($rows as $r): $paid = invoice_paid_total((int) $r['id']); ?>
+    <?php foreach ($rows as $r): ?>
       <tr>
         <td><a href="<?= url('admin/invoices/view.php?id=' . $r['id']) ?>" class="fw-semibold"><?= e($r['invoice_no']) ?></a></td>
         <td><?= date_ago($r['invoice_date']) ?></td>
@@ -61,7 +61,7 @@ $sumGst   = array_sum(array_map(fn($r) => $r['cgst'] + $r['sgst'] + $r['igst'], 
         <td class="num"><?= money($r['taxable_value']) ?></td>
         <td class="num"><?= money($r['cgst'] + $r['sgst'] + $r['igst']) ?></td>
         <td class="num fw-semibold"><?= money($r['total']) ?></td>
-        <td class="num <?= $r['total'] - $paid > 0.5 ? 'text-danger' : '' ?>"><?= money(max(0, $r['total'] - $paid)) ?></td>
+        <td class="num <?= $r['due'] > 0.5 ? 'text-danger' : '' ?>"><?= money($r['due']) ?></td>
         <td><span class="badge badge-soft-<?= $r['status'] === 'paid' ? 'success' : ($r['status'] === 'partial' ? 'warning' : 'danger') ?>"><?= $r['status'] ?></span></td>
         <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="<?= url('admin/invoices/view.php?id=' . $r['id']) ?>"><i class="bi bi-eye"></i></a></td>
       </tr>

@@ -44,8 +44,8 @@ $lowStockCount = (int) scalar("SELECT COUNT(*) FROM items WHERE active = 1 AND s
 $dueReminders = all("SELECT * FROM service_reminders WHERE status = 'pending' AND due_date <= ? ORDER BY due_date LIMIT 8", [date('Y-m-d', strtotime('+7 days'))]);
 $dueRemCount  = (int) scalar("SELECT COUNT(*) FROM service_reminders WHERE status = 'pending' AND due_date <= ?", [date('Y-m-d', strtotime('+7 days'))]);
 
-$recent = all("SELECT i.*, c.name cust FROM invoices i LEFT JOIN customers c ON c.id = i.customer_id
-                WHERE i.account_only = 0 AND i.invoice_date BETWEEN ? AND ? ORDER BY i.invoice_date DESC, i.id DESC LIMIT 8", $RP);
+$recent = bills_with_due(all("SELECT i.*, c.name cust FROM invoices i LEFT JOIN customers c ON c.id = i.customer_id
+                WHERE i.account_only = 0 AND i.invoice_date BETWEEN ? AND ? ORDER BY i.invoice_date DESC, i.id DESC LIMIT 8", $RP));
 
 $topPending = [];
 foreach (all("SELECT id, name, phone FROM customers") as $c) {

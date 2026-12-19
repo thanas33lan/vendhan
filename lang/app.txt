@@ -15,10 +15,13 @@
 (only to replace it)
 (pointer: coarse)
 (prefers-color-scheme: dark)
+(received)
 (with GST)
 ({x1} of 5)
 + GST
 0 stock
+1 attachment goes with it
+1 day
 1 day before
 1 day late
 1 month
@@ -103,6 +106,7 @@ Add serial numbers
 Add serial numbers — one per line
 Add shop
 Add the customer with the word "for", and say how they pay: cash, UPI or credit.
+Add the products. This money pays the bill.
 Add to
 Add {x1} as a new supplier
 Add {x1} line{x2} to bill
@@ -130,7 +134,6 @@ Alert level saved
 Alert me when stock falls to
 Alert when stock falls to
 All
-All bills of
 all cash not yet handed to the office
 All clear for today 🎉
 All correct
@@ -139,6 +142,7 @@ All marked as read
 All overdue
 all paid
 All stops are done.
+All the other pages, the calculator, notifications and these lessons are here.
 Allow "Nearby devices" for Billora
 Allow "Nearby devices" for Billora to use the printer
 Allow location
@@ -209,6 +213,7 @@ asks every time
 at day end
 At most
 At the customer's shop tap
+attachments go with it
 Aug
 Aurora
 Authorised signature
@@ -259,9 +264,11 @@ Best when the photo has one plain colour behind the product.
 Big offer
 Big words
 Bill
+Bill and all files
 Bill and receipt designs
 Bill date
 Bill discount
+Bill for
 Bill from a photo
 Bill No.
 Bill no., customer or phone
@@ -273,6 +280,7 @@ Bill PDF
 Bill photo
 Bill removed
 Bill saved with the purchase
+Bill saved. The bank message is still in the list: choose Not for the shop.
 Bill slip
 BILL TOTAL
 Bill total
@@ -328,12 +336,12 @@ By category
 by day
 by month
 Calculator
-Calculator, notifications and these lessons are here.
 Calendar
 Call
 Call the customer, or press Collect when the money comes. The reminder closes by itself.
 Came to the bank
 came to the bank
+came, the bill is {x1}. Choose the customer and the rest is kept in their account. For a walk-in, make the amount paid {x2}.
 Camera
 can {x1} back
 Cancel
@@ -520,6 +528,7 @@ Could not play
 Could not read the bill
 Could not read the photo
 Could not share it
+Could not share the files
 Count and confirm — until then the alert stays at the top
 Count the cash at closing. The books say
 Count the cash in the drawer now. The books say
@@ -698,6 +707,7 @@ Enter the amount.
 Enter the cash counted
 Enter the code we emailed you
 Enter the customer's name.
+Enter the dealer price.
 Enter the loan
 Enter the MRP.
 Enter the OTP
@@ -754,6 +764,7 @@ Figtree, system-ui, -apple-system, Roboto, "Noto Sans", "Noto Sans Tamil", "Nirm
 Figures
 File
 File not found.
+Files downloaded. Attach them in WhatsApp.
 Fill from a photo
 Fill from a receipt
 Filled in · check it, then Save
@@ -876,6 +887,7 @@ Hold the button while you speak
 Hold the dots and move a page up or down.
 Hold to record
 Home
+Home and the next three pages are at the bottom of the screen, the others in the menu on top.
 How Billora keeps your data
 How is the app for your shop? Your words may be shown on our website (with your name and shop).
 How it was paid
@@ -949,7 +961,7 @@ It is kept on this phone. Open Billing and tap it to carry on.
 It is no longer there.
 It is saved with the product, so scanning the label finds it in bills and stock.
 It is used for your visits, the day's route and km, and your rank. It stops at End Day.
-It takes you to every part of the shop. Menu has all the other pages.
+It takes you to the main parts of the shop. Search finds everything.
 italic 400
 Item
 ITEM
@@ -1081,6 +1093,8 @@ Make it
 Make order sheet
 Make order sheet ({x1})
 Make the bill
+Make the bill without this money
+Make this bill without the money? It stays in the list to be saved later.
 Make words
 Making the bill…
 Making the Excel file…
@@ -1125,6 +1139,8 @@ More
 More choices
 More designs come with the Enterprise edition, and the gold and colour ones with Premium.
 More options
+more than the bill
+more than the bill: kept in the account
 More…
 Morning notification
 Morning notification off
@@ -1344,6 +1360,7 @@ Number or customer
 Oct
 Of it
 Of the design
+Of this, paid on account (no bill chosen)
 of {x1} due
 of {x1} paid · {x2} left
 Off
@@ -1386,6 +1403,7 @@ Only
 Only someone allowed to change company settings can change this.
 Only the admin can change the licence.
 Only the admin can change these.
+Only the bill
 Only their own
 Only words, no product
 Open
@@ -1417,6 +1435,7 @@ Open the customer, tap Receive payment, choose UPI. The QR has the amount in it.
 Open the day
 Open the licence page on the website
 Open the PDF to print
+Open the purchase
 Open visit
 opened with
 Opened with {x1} at
@@ -1587,6 +1606,7 @@ Pick from contacts
 Pick the start date
 picked last time
 Picture
+Picture downloaded
 Plain
 Planned
 Play
@@ -1784,9 +1804,9 @@ Sales, money collected, dues and stock at a glance.
 Sales, products, customers, suppliers — tap for details
 Same as all
 Same as last time
+Same as the selling price
 Same number as your
 Save
-Save / share photo
 Save a customer and see the balance
 Save alert level
 Save as the product's price (next bills too)
@@ -1799,7 +1819,6 @@ Save it, then choose it as your picture on Facebook.
 Save loan
 Save location here
 Save money received
-Save on this phone
 Save payment
 Save prices
 Save product
@@ -1810,6 +1829,7 @@ Save return
 Save supplier
 Save the payment after the money reaches your account.
 Save the shop's location?
+Save to gallery
 Save · awaiting verification
 Save · Done
 Saved
@@ -1865,6 +1885,7 @@ Seen by the admin — it can no longer be changed
 Select all
 Select none
 Selfie with the customer · front camera
+Selling
 Selling price
 Selling price (with GST)
 Send
@@ -1878,6 +1899,7 @@ Send OTP
 Send PDF
 Send PDF with rates
 Send reminder on WhatsApp
+Send the attachments too?
 Send the bill
 Send them from the website
 Send this file to the flex printer. It is made in the right shape for your size.
@@ -2001,6 +2023,7 @@ Statement slip · this period
 Stationery
 Still to pay
 Still to pay in all
+still to pay on this bill
 Stock
 stock adjusted
 Stock is updated for {x1} product{x2}.
@@ -2137,6 +2160,7 @@ The bar at the bottom
 The bill could not be read
 The bill date is in the future.
 The bill did not arrive — try again.
+The bill is fully paid
 the Bluetooth printer
 The camera could not start
 The cheque, front and back, a bill …
@@ -2154,7 +2178,6 @@ The discount is more than the line (qty × rate)
 The edition comes from the key. Your data stays as it is.
 The figures below are for these dates. Tap here to see today, last month or any days you choose.
 The file is too big (up to 8 MB)
-The first three are at the bottom of the screen, the others under Menu.
 The full balance is filled in. If less is paid, type what you received.
 The goods already left the stock with the challan.
 The goods go into stock, and what you did not pay is added to the supplier’s balance.
@@ -2166,6 +2189,7 @@ The logo could not be saved on the server (assets/uploads not writable).
 The maker's barcode
 The menu goes away when you read down and comes back on the way up.
 The microphone could not start
+The money stays in the list to be saved later
 The office confirms it when they count it.
 The official receipt follows after it is verified.
 The owner (Admin) always sees everything.
@@ -2214,6 +2238,8 @@ This bank message could not be read.
 This bank message is already saved.
 This bill
 This bill due
+This bill has 1 photo or PDF.
+This bill has {x1} photos or PDFs.
 This bill is settled ✓
 this bill is taken from it
 This can't be deleted at once from the app.
@@ -2403,13 +2429,11 @@ verified {x1} · awaiting
 Verify and create my company
 Version
 View bill
-View purchase
 Visit
 Visited
 Visiting card, shop board or flex banner · the AI fills name, phone, GSTIN, address
 Visits
 visit{x1} need{x2} a reason
-Voice
 voice / photo
 Voice / Photo
 Voice assistant
@@ -2490,11 +2514,13 @@ Why did the visit take long?
 Why was nothing collected?
 Width ({x1})
 Width × height
+With attachments
 with GST
 With interest
 with the bill
 with this name
 Withdrawn from bank
+Without
 Without a QR picture, bills print a QR made from this UPI ID with the amount filled in.
 Without GST · GST was ₹
 Words

@@ -131,8 +131,8 @@ function receipt_pdf_html_en(int $id, float $pageH = 0, bool $noGst = false): st
         }
         unset($it);
     }
-    $paid = invoice_paid_total($id);
-    $due  = max(0, round($inv['total'] - $paid, 2));
+    $own  = bill_with_due($inv); $due = $own['due'];   // money on account counts too
+    $paid = round(invoice_paid_total($id) + $own['on_account'], 2);
     // the customer's account around this bill; not for walk-in / day-bill sales
     require_once APP_ROOT . '/includes/customer_ledger.php';
     $acct = empty($inv['day_bill_id']) ? bill_account($inv) : null;
@@ -170,6 +170,9 @@ function receipt_pdf_html_en(int $id, float $pageH = 0, bool $noGst = false): st
   .sub td { font-size: 6.6pt; color: #333; padding-bottom: 2pt; }
   .grand td { font-size: 9.5pt; font-weight: bold; padding: 2pt 0; border-top: 0.6pt solid #000; }
   .rt { text-align: right; }
+  .tot td { font-size: 8.6pt; font-weight: bold; padding: 2pt 0; border-top: 0.6pt solid #000; }
+  .billno { font-size: 9.5pt; font-weight: bold; margin: 1pt 0 2pt; }
+  .balbox td { font-size: 9pt; font-weight: bold; padding: 3pt; border-top: 1.2pt solid #000; border-bottom: 1.2pt solid #000; } .balbox td:first-child { border-left: 1.2pt solid #000; } .balbox td:last-child { border-right: 1.2pt solid #000; }
   .title { text-align: center; margin-bottom: 4pt; }
   .title span { font-size: 10pt; font-weight: bold; letter-spacing: 2pt; border-bottom: 1.2pt dotted #000; padding: 0 2pt 1pt; }
   .items td { padding: 1pt 0 1pt 3pt; } .items td:first-child { padding-left: 0; }
@@ -202,11 +205,12 @@ function receipt_pdf_html_en(int $id, float $pageH = 0, bool $noGst = false): st
   </table>
   <div class="cut"></div>
   <?php endif; ?>
+  <div class="billno"><?= $rcptOf ? 'Receipt' : 'Bill' ?> No: <?= e($inv['invoice_no']) ?></div>
   <!-- GSTIN | bill type (incl. GST) + bill no;  customer | date -->
   <table>
     <tr>
       <td><?php if ($gstOn && $gstin): ?>GSTIN: <?= e($gstin) ?><?php endif; ?></td>
-      <td class="rt"><?php if ($gstOn): ?><span class="small">incl. GST</span><br><?php endif; ?><b><?= e($inv['invoice_no']) ?></b></td>
+      <td class="rt"><?php if ($gstOn): ?><span class="small">incl. GST</span><?php endif; ?></td>
     </tr>
     <tr>
       <td>
@@ -238,20 +242,20 @@ function receipt_pdf_html_en(int $id, float $pageH = 0, bool $noGst = false): st
     <?php if ($billDisc > 0): ?><tr><td>Discount</td><td class="r">-<?= $m($billDisc * ($gstOn && $taxable > 0 ? 1 + $tax / $taxable : 1)) ?></td></tr><?php endif; ?>
     <?php if ((float) $inv['round_off'] != 0): ?><tr><td>Round Off</td><td class="r"><?= $inv['round_off'] > 0 ? '+' : '' ?><?= $m($inv['round_off']) ?></td></tr><?php endif; ?>
   </table>
-  <table class="grand"><tr><td>TOTAL <span class="small" style="font-weight:normal">(<?= count($items) ?> item<?= count($items) === 1 ? '' : 's' ?>)</span></td><td class="r">Rs. <?= $m($inv['total']) ?></td></tr></table>
+  <table class="tot"><tr><td>TOTAL <span class="small" style="font-weight:normal">(<?= count($items) ?> item<?= count($items) === 1 ? '' : 's' ?>)</span></td><td class="r">Rs. <?= $m($inv['total']) ?></td></tr></table>
   <table>
     <tr><td>Payment</td><td class="r"><?= $due <= 0.009 ? e($inv['payment_mode'] ?: 'Cash') : ($paid > 0 ? 'Part paid' : 'Credit') ?></td></tr>
     <?php if ($acct): /* old balance, today's bill, subtotal, − collection, balance */ $hasOld = abs($acct['old']) > 0.5; $hasGot = abs($acct['got']) > 0.004; ?>
       <?php if ($hasOld): ?><tr><td><?= $acct['old'] < 0 ? 'Old advance' : 'Old balance' ?></td><td class="r"><?= ($acct['old'] < 0 ? '-' : '') . $m(abs($acct['old'])) ?></td></tr><?php endif; ?>
       <tr><td><?= $inv['invoice_date'] === today() ? "Today's bill" : 'This bill' ?></td><td class="r"><?= $m($acct['bill']) ?></td></tr>
       <?php if ($hasOld && $hasGot): ?><tr><td class="b">Subtotal</td><td class="r b"><?= ($acct['sub'] < 0 ? '-' : '') . $m(abs($acct['sub'])) ?></td></tr><?php endif; ?>
-      <?php if ($hasGot && $acct['rc'] !== ''): ?><tr class="sub"><td>Payment receipt</td><td class="r"><?= e($acct['rc']) ?></td></tr><?php endif; ?>
-      <?php if ($hasGot): ?><tr><td>Collection</td><td class="r"><?= ($acct['got'] < 0 ? '+' : '-') . $m(abs($acct['got'])) ?></td></tr><?php endif; ?>
-      <tr class="grand"><td><?= $acct['balance'] < -0.009 ? 'Advance with us' : 'Balance' ?></td><td class="r">Rs. <?= $m(abs($acct['balance'])) ?></td></tr>
-      <?php if (abs($acct['now'] - $acct['balance']) > 0.5): ?><tr><td><?= $acct['now'] < -0.009 ? 'Advance today' : 'Balance today (all bills)' ?></td><td class="r"><?= $m(abs($acct['now'])) ?></td></tr><?php endif; ?>
+      <?php if ($hasGot): ?><tr><td>Collection<?= $acct['rc'] !== '' ? ' <span class="small">' . e($acct['rc']) . '</span>' : '' ?></td><td class="r"><?= ($acct['got'] < 0 ? '+' : '-') . $m(abs($acct['got'])) ?></td></tr><?php endif; ?>
+      <?php $later = abs($acct['now'] - $acct['balance']) > 0.5; /* the last balance stands in a border */ ?>
+      <tr class="<?= $later ? 'b' : 'balbox' ?>"><td><?= $acct['balance'] < -0.009 ? 'Advance with us' : 'Balance' ?></td><td class="r">Rs. <?= $m(abs($acct['balance'])) ?></td></tr>
+      <?php if ($later): ?><tr class="balbox"><td><?= $acct['now'] < -0.009 ? 'Advance today' : 'Balance today <span class="small">(all bills)</span>' ?></td><td class="r">Rs. <?= $m(abs($acct['now'])) ?></td></tr><?php endif; ?>
     <?php else: ?>
       <tr><td>Total paid</td><td class="r"><?= $m($paid) ?></td></tr>
-      <tr><td class="b">This bill due</td><td class="r b"><?= $m($due) ?></td></tr>
+      <tr class="balbox"><td>This bill due</td><td class="r">Rs. <?= $m($due) ?></td></tr>
     <?php endif; ?>
   </table>
   <?php if ($pay): ?>

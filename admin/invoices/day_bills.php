@@ -70,12 +70,12 @@ $badge = fn($s) => ['open' => 'warning', 'closed' => 'success', 'void' => 'secon
   <div class="table-responsive mt-3"><table class="table table-sm mb-0">
     <thead><tr><th>Receipt</th><th>Time</th><th>Customer</th><th class="num">Taxable</th><th class="num">GST</th><th class="num">Total</th><th class="num">Paid</th><th>Mode</th></tr></thead>
     <tbody>
-    <?php foreach ($rec as $r): ?>
+    <?php foreach (bills_with_due($rec) as $r): ?>
       <tr><td><a href="<?= url('admin/invoices/view.php?id=' . $r['id']) ?>" class="fw-semibold"><?= e($r['invoice_no']) ?></a></td>
         <td><?= date('h:i A', strtotime($r['created_at'])) ?></td>
         <td><?php if ($r['customer_id'] && (int) $r['customer_id'] !== $directId): ?><a href="<?= url('admin/customers/view.php?id=' . $r['customer_id']) ?>"><?= e($r['customer_name']) ?></a><?php else: ?><?= e($r['customer_name']) ?><?php endif; ?><?php if (!empty($r['customer_note'])): ?><br><small class="text-muted"><?= e($r['customer_note']) ?></small><?php endif; ?></td>
         <td class="num"><?= money($r['taxable_value']) ?></td><td class="num"><?= money($r['cgst'] + $r['sgst'] + $r['igst']) ?></td>
-        <td class="num fw-semibold"><?= money($r['total']) ?></td><td class="num"><?= money(invoice_paid_total((int) $r['id'])) ?></td>
+        <td class="num fw-semibold"><?= money($r['total']) ?></td><td class="num"><?= money(invoice_paid_total((int) $r['id']) + $r['on_account']) ?></td>
         <td><?= e($r['payment_mode']) ?></td></tr>
     <?php endforeach; ?>
     <?php if (!$rec): ?><tr><td colspan="8" class="text-center text-muted py-3">No receipts</td></tr><?php endif; ?>

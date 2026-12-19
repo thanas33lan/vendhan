@@ -55,7 +55,7 @@ function bankCheck(now) {
   bankTold = m.k; toast(`${uiT(BANK_WHAT[m.kind])} · ${inr2(m.amount)}${m.who ? ' · ' + m.who : ''}`);
 }
 
-const BANK_TYPES = { customer: ['users', 'Customer paid'], supplier: ['truck', 'Supplier'], loan: ['bank', 'Loan due'], expense: ['expense', 'Expense'], newloan: ['bank', 'Loan taken'] };
+const BANK_TYPES = { customer: ['users', 'Customer paid'], supplier: ['truck', 'Supplier'], loan: ['bank', 'Loan due'], expense: ['expense', 'Expense'], newloan: ['bank', 'Loan taken'], bill: ['bill', 'Make a bill'] };
 const BANK_FOUND = { cheque: 'Cheque given', reminder: 'Cheque reminder', payment: 'Payment entered', expense: 'Expense entered', 'loan taken': 'Loan entered', 'loan paid': 'Loan payment entered', 'loan due': 'Loan due' };
 /** "₹1,800 paid to NEW T": what was it? */
 async function bankSheet(m) {
@@ -64,7 +64,7 @@ async function bankSheet(m) {
   const a = bankAns[m.k]; if (!a) return toast('This bank message could not be read.');
   if (a.done) { bankCard(); return toast('This bank message is already saved.'); }
   await closeSheet();
-  const chq = m.kind === 'cheque', types = (m.kind === 'in' ? ['customer', bankMore.can_loan && 'newloan'] : ['supplier', bankMore.can_loan && 'loan', bankMore.can_expense && 'expense']).filter(Boolean);
+  const chq = m.kind === 'cheque', types = (m.kind === 'in' ? ['customer', can('bills.create') && 'bill', bankMore.can_loan && 'newloan'] : ['supplier', bankMore.can_loan && 'loan', bankMore.can_expense && 'expense']).filter(Boolean);
   let sel = bankFirst(a); const today = ymd(new Date()), day = ymd(new Date(m.at));
   const title = chq ? 'came to the bank' : m.kind === 'out' ? 'paid from the bank' : 'came to the bank', [icn, tone] = bankIcon(m);
   const card = sheet(`<div class="bkh"><span class="mi ${tone}">${ic(icn)}</span><div class="grow"><div class="v num">${inr2(m.amount)}</div><b>${chq ? 'Cheque ' : ''}${title}</b>
@@ -90,7 +90,11 @@ async function bankSheet(m) {
     if ($('[data-p]', card)) $('[data-p]', card).onclick = () => choose(sel.type);
   };
   const set = (type, id, name) => { sel = { type, id, name }; draw(); };
-  const choose = t => {
+  const choose = async t => {
+    if (t === 'bill') {   // app 1.69: the bill is made now and this money pays it; the message is answered when the bill is saved
+      const { raw, ...msg } = m, cid = sel && sel.type === 'customer' ? sel.id : 0;
+      await closeSheet(); return moneyBill({ amount: m.amount, from: m.who || '', mode: m.upi ? 'UPI' : 'Bank Transfer', bank: msg, k: m.k }, cid);
+    }
     const val = sel && sel.type === t ? sel.id : null;
     if (t === 'newloan') { if (!a.bank) return toast('Add your bank account first: on the website, Cash & Bank, Accounts.'); return set(t, 0, ''); }
     if (t === 'loan') return bankMore.loans.length ? pickBox({ title: uiT('Which loan?'), value: val, items: bankMore.loans.map(l => ({ v: l.id, t: l.name, d: [l.due && uiT('due') + ' ' + dmy(l.due), l.left !== null && uiT('left') + ' ' + inr2(l.left)].filter(Boolean).join(' · '), r: l.amount ? inr2(l.amount) : '' })), onPick: (v, x) => set(t, v, x.t) }) : toast('No loan is open. Add it in Cash & Bank.');

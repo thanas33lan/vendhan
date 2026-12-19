@@ -680,9 +680,9 @@ try {
             mobile_need('bills.view');
             $f = bill_files_ready() ? one("SELECT * FROM invoice_files WHERE id = ?", [$id]) : null;
             $inv = $f ? one("SELECT * FROM invoices WHERE id = ?", [$f['invoice_id']]) : null;
-            if (!$inv || !bill_file_is_pdf($f['data'])) { require_once APP_ROOT . '/includes/error_page.php'; $_SERVER['SCRIPT_NAME'] = 'pdf'; error_page(404, 'File not found', 'It may have been removed.', [], 'search'); }
+            if (!$inv) { require_once APP_ROOT . '/includes/error_page.php'; $_SERVER['SCRIPT_NAME'] = 'pdf'; error_page(404, 'File not found', 'It may have been removed.', [], 'search'); }
             party_guard_bill($inv);
-            bill_file_pdf_out($f, $inv);
+            file_photo_or_pdf_out($f['data'], $inv['invoice_no'] . '-' . $f['id']);   // app 1.69: photos too, to send them with the bill
         }
         if ($what === 'pbill') {   // the supplier's bill PDF kept with a purchase
             mobile_need('purchases.view');
@@ -742,8 +742,8 @@ try {
         party_guard_bill($inv);
         require_once APP_ROOT . '/includes/day_bill.php';
         $receipt = in('fmt') === 'receipt';
-        $paid = invoice_paid_total((int) $inv['id']);
-        $due = max(0, round((float) $inv['total'] - $paid, 2));
+        $x = bill_with_due($inv); $due = $x['due'];   // money on account counts too
+        $paid = round(invoice_paid_total((int) $inv['id']) + $x['on_account'], 2);
         $cid = (int) $inv['customer_id'];
         $walkin = !$cid || $cid === direct_customer_id();
         $bal = $walkin ? null : round(customer_balance($cid), 2);
@@ -751,6 +751,8 @@ try {
         out(['ok' => true, 'lang' => $lang, 'url' => pdf_url('bill', (int) $inv['id'], (int) $U['tid'], '', '', $receipt, $lang),
              'file' => preg_replace('/[^A-Za-z0-9_-]+/', '_', $inv['invoice_no']) . ($receipt ? '_receipt' : '') . '.pdf',
              'phone' => '',   // empty on purpose: with a number the app sends WhatsApp straight to that chat, which shares nothing when the number is not on WhatsApp
+             'files' => array_map(fn($f) => ['name' => preg_replace('/[^A-Za-z0-9_-]+/', '_', $inv['invoice_no']) . '_file_' . $f['id'] . ($f['pdf'] ? '.pdf' : '.jpg'), 'mime' => $f['pdf'] ? 'application/pdf' : 'image/jpeg',
+                 'url' => pdf_url('bfile', (int) $f['id'], (int) $U['tid'])], bill_files((int) $inv['id'])),   // app 1.69: the app asks whether they go along
              'text' => bill_wa_text($inv, $lang, $receipt),   // what is in it: Settings → WhatsApp messages
              'total' => fnum($inv['total']), 'paid' => fnum($paid), 'due' => fnum($due), 'balance' => $bal]);
 
@@ -760,7 +762,8 @@ try {
         if (!$inv) fail('Bill not found.', 404);
         party_guard_bill($inv);
         require_once APP_ROOT . '/includes/day_bill.php';
-        $paid = invoice_paid_total((int) $inv['id']);
+        $x = bill_with_due($inv);   // money on account counts too: a customer who owes nothing has no unpaid bill
+        $paid = round(invoice_paid_total((int) $inv['id']) + $x['on_account'], 2);
         $cid = (int) $inv['customer_id'];
         $walkin = !$cid || $cid === direct_customer_id();
         $incl = (int) $inv['prices_include_gst'] === 1;
@@ -769,11 +772,12 @@ try {
         out(['ok' => true, 'bill' => [
                 'id' => (int) $inv['id'], 'no' => $inv['invoice_no'], 'type' => $inv['invoice_type'], 'date' => $inv['invoice_date'],
                 'receipt' => (bool) $inv['day_bill_id'], 'customer_id' => $walkin ? null : $cid,
+                'party_id' => $cid && party_allowed('customer', $cid) ? $cid : null,   // app 1.69: the name opens the customer, the direct customers' account too
                 'customer' => $inv['customer_name'] ?: 'Walk-in', 'phone' => $inv['customer_phone'], 'note' => $inv['customer_note'],
                 'subtotal' => fnum($inv['subtotal']), 'discount' => fnum($inv['discount']), 'taxable' => fnum($inv['taxable_value']),
                 'cgst' => fnum($inv['cgst']), 'sgst' => fnum($inv['sgst']), 'igst' => fnum($inv['igst']), 'round' => fnum($inv['round_off']),
-                'total' => fnum($inv['total']), 'paid' => fnum($paid), 'due' => max(0, fnum((float) $inv['total'] - $paid)),
-                'mode' => $inv['payment_mode'], 'status' => $inv['status'], 'notes' => $inv['notes'],
+                'total' => fnum($inv['total']), 'paid' => fnum($paid), 'due' => fnum($x['due']), 'on_account' => fnum($x['on_account']),
+                'mode' => $inv['payment_mode'], 'status' => $x['status'], 'notes' => $inv['notes'],
                 'balance' => $walkin ? null : round(customer_balance($cid), 2), 'acct' => bill_account($inv)],   // acct (app 1.68): old balance, bill, collection, balance
              'lines' => array_map(fn($l) => ['name' => $l['description'], 'part' => $l['part_number'], 'hsn' => $l['hsn_code'], 'qty' => fqty($l['qty']),
                 'unit' => $l['unit'], 'rate' => $incl ? with_gst($l['rate'], $l['gst_rate']) : fnum($l['rate']), 'disc' => fnum($l['discount']),
@@ -781,7 +785,7 @@ try {
              'payments' => array_map(fn($p) => ['amount' => fnum($p['amount']), 'mode' => $p['mode'], 'date' => $p['paid_on'], 'note' => $p['note']], $pays),
              'time' => $inv['created_at'] ? date('h:i A', strtotime($inv['created_at'])) : '',
              'photos' => mobile_bill_photos((int) $inv['id']), 'photo_rights' => mobile_bill_photo_rights(),   // app 1.20+: warranty card …
-             'upi' => mobile_bill_upi($inv, max(0, (float) $inv['total'] - $paid)),   // app 1.30: Collect by UPI (QR + the phone's UPI apps)
+             'upi' => mobile_bill_upi($inv, $x['due']),   // app 1.30: Collect by UPI (QR + the phone's UPI apps)
              'can_collect' => can('payments.receive'),
              'can_edit' => mobile_bill_edit_block($inv) === null,   // app 1.41: Edit bill (lines, payment, customer)
              'shop' => in('shop') ? share_shop() : null]);
@@ -864,6 +868,11 @@ try {
             if ($v < 0) fail('Enter the MRP.');
             $given = true;
             if (abs((float) $it['mrp'] - $v) >= 0.005) $new['mrp'] = $v;
+        }
+        if (in('dealer', null) !== null) {   // app 1.69: empty = dealers pay the selling price
+            $v = num(in('dealer'));
+            if ($v < 0) fail('Enter the dealer price.');
+            $put('dealer_price', $v);
         }
         if (!$given) fail('Enter a price.');
         $old = one("SELECT purchase_price, sale_price, dealer_price, mrp FROM items WHERE id = ?", [$id]);
@@ -973,10 +982,10 @@ try {
             if ($type === 'gst') $w .= " AND i.invoice_type = 'gst'"; elseif ($type === 'cash') $w .= " AND i.invoice_type <> 'gst'";
             if ($mode !== '') $w .= $mode === 'Cash' ? " AND (i.payment_mode IN ('', 'Cash', 'Credit') OR i.payment_mode IS NULL) AND i.paid_amount > 0"
                                   : ($mode === 'Bank' ? " AND i.payment_mode = 'Bank Transfer' AND i.paid_amount > 0" : ' AND i.payment_mode = ' . db()->quote($mode) . ' AND i.paid_amount > 0');
-            $rows = all("SELECT i.id, i.invoice_no, i.invoice_date, i.total, i.paid_amount, i.status, COALESCE(c.name, '') customer FROM invoices i LEFT JOIN customers c ON c.id = i.customer_id
+            $rows = all("SELECT i.id, i.invoice_no, i.invoice_date, i.customer_id, i.total, i.paid_amount, i.status, COALESCE(c.name, '') customer FROM invoices i LEFT JOIN customers c ON c.id = i.customer_id
                          WHERE i.account_only = 0 AND " . party_bill_sql('i.') . " AND i.invoice_date BETWEEN ? AND ? $w ORDER BY i.invoice_date DESC, i.id DESC LIMIT 200", $P);
             out(['ok' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'no' => $r['invoice_no'], 'date' => $r['invoice_date'], 'customer' => $r['customer'],
-                 'total' => fnum($r['total']), 'paid' => fnum($r['paid_amount']), 'status' => $r['status']], $rows),
+                 'total' => fnum($r['total']), 'paid' => fnum($r['paid_amount']), 'status' => $r['status']], bills_with_due($rows)),
                  'total' => fnum(array_sum(array_column($rows, 'total')))]);
         }
         if ($kind === 'purchases') {   // purchase bills of a bar
@@ -1018,7 +1027,7 @@ try {
                          ORDER BY (name LIKE ?) DESC, $sort LIMIT 100", [$like, $like, $like, $like, $term . '%']);
         }
         out(['ok' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'phone' => $r['phone'],
-            'type' => $r['customer_type'], 'state' => (string) ($r['state_code'] ?? ''), 'balance' => fnum($r['balance']), 'bills' => (int) $r['bills'], 'last_bill' => $r['last_bill']], $rows)]);
+            'type' => $r['customer_type'], 'state' => (string) ($r['state_code'] ?? ''), 'balance' => fnum($r['balance']), 'due_days' => $r['due_days'], 'bills' => (int) $r['bills'], 'last_bill' => $r['last_bill']], with_due_days('customer', $rows))]);
 
     case 'customer':
         mobile_need('customers.view');
@@ -1026,10 +1035,9 @@ try {
         $c = one("SELECT * FROM (" . customers_sql() . ") x WHERE id = ?", [$id]);
         if (!$c) fail('Customer not found.', 404);
         $geo = customer_geo_ready() ? one("SELECT latitude, longitude FROM customers WHERE id = ?", [$id]) : null;
-        $bills = can('bills.view') ? all("SELECT i.id, i.invoice_no, i.invoice_date, i.total, i.status,
-                ROUND(i.total - i.paid_amount - COALESCE((SELECT SUM(amount) FROM customer_payments cp WHERE cp.invoice_id = i.id), 0), 2) AS due
-             FROM invoices i WHERE i.customer_id = ? ORDER BY i.invoice_date DESC, i.id DESC LIMIT 200", [$id]) : [];
-        foreach ($bills as &$b) { $b['id'] = (int) $b['id']; $b['total'] = fnum($b['total']); $b['due'] = $b['status'] === 'paid' ? 0.0 : max(0, fnum($b['due'])); }
+        $bills = can('bills.view') ? bills_with_due(all("SELECT i.id, i.customer_id, i.invoice_no, i.invoice_date, i.total, i.status
+             FROM invoices i WHERE i.customer_id = ? ORDER BY i.invoice_date DESC, i.id DESC LIMIT 200", [$id])) : [];
+        foreach ($bills as &$b) { $b['id'] = (int) $b['id']; $b['total'] = fnum($b['total']); $b['due'] = fnum($b['due']); }
         unset($b);
         out(['ok' => true, 'customer' => [
             'id' => (int) $c['id'], 'name' => $c['name'], 'legal_name' => $c['legal_name'], 'type' => $c['customer_type'],
@@ -1243,7 +1251,7 @@ try {
              'photo_rights' => mobile_bill_photo_rights(),   // app 1.20+: photos with the bill (warranty card …)
              'recent' => can('bills.view') ? array_map(fn($b) => ['id' => (int) $b['id'], 'no' => $b['invoice_no'], 'date' => $b['invoice_date'], 'type' => $b['invoice_type'],
                     'customer' => $b['customer_name'], 'total' => fnum($b['total']), 'status' => $b['status']],
-                all("SELECT id, invoice_no, invoice_date, invoice_type, customer_name, total, status FROM invoices WHERE account_only = 0 AND " . party_bill_sql() . " ORDER BY id DESC LIMIT 30")) : []]);
+                bills_with_due(all("SELECT id, invoice_no, invoice_date, invoice_type, customer_id, customer_name, total, status FROM invoices WHERE account_only = 0 AND " . party_bill_sql() . " ORDER BY id DESC LIMIT 30"))) : []]);
 
     case 'bill_items':   // product search for a bill: price for this customer's type, including GST
         if (!mobile_doc_kinds()) mobile_need('bills.create');
@@ -1260,7 +1268,7 @@ try {
         [$rows, $units] = $term !== '' ? serials_search($term, $run) : [$run(), []];   // app 1.51: scan a battery's serial number
         out(['ok' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'part' => $r['part_number'], 'brand' => $r['brand'],
             'hsn' => $r['hsn_code'], 'unit' => $r['unit'], 'qty' => fqty($r['stock_qty']), 'gst' => fnum($r['gst_rate']),
-            'price' => item_price_for($r, $ctype, true), 'mrp' => fnum($r['mrp']), 'sn' => serials_unit_info($units[(int) $r['id']] ?? null),
+            'price' => item_price_for($r, $ctype, true), 'sale' => with_gst($r['sale_price'], $r['gst_rate']), 'dealer' => with_gst($r['dealer_price'], $r['gst_rate']), 'mrp' => fnum($r['mrp']), 'sn' => serials_unit_info($units[(int) $r['id']] ?? null),
             'serial' => serials_ready() && !empty($r['has_serial']),   // app 1.21+: ask for the serial numbers
             'cost' => can('items.cost') ? with_gst($r['purchase_price'], $r['gst_rate']) : null], $rows)]);
 
@@ -1333,6 +1341,13 @@ try {
         $late = $type === 'gst' && $billDate < date('Y-m-01') && gst_month_filed($billDate);   // that month's GST is filed: a late bill, as on the website
         if ($late && !gst_late_ready()) fail('GST for that month is filed. Late bills need a database update on the website first.');
         $mode = in_array(in('mode'), ['Cash', 'UPI', 'Card', 'Bank Transfer', 'Credit'], true) ? in('mode') : 'Cash';
+        $bankMsg = null;   // app 1.69: a bill made from a bank message about money that came in
+        if (is_array(in('bank_msg', null)) && $mode !== 'Credit') {
+            mobile_need('payments.receive');
+            require_once APP_ROOT . '/includes/bank_messages.php';
+            try { $bankMsg = bank_messages_ready() ? bank_message_clean(in('bank_msg')) : null; } catch (RuntimeException $e) { fail($e->getMessage()); }
+            if ($bankMsg && bank_message_answered($bankMsg)) fail('This bank message is already saved.');
+        }
         $pdo = db();
         $pdo->beginTransaction();
         try {
@@ -1360,9 +1375,10 @@ try {
             }
             $warn = serials_sell_invoice((int) $invId, $billDate);
             $free = apply_bill_offers((int) $invId, (int) $U['id']);
-            $extraMsg = $mode === 'Credit' ? [] : bill_extra_paid($custId, $given, $total, $mode, $billDate, $invNo, (int) $U['id'], $oldFirst);   // more than the bill: to the old balance
+            $extraMsg = $mode === 'Credit' ? [] : bill_extra_paid($custId, $given, $total, $mode, $billDate, $invNo, (int) $U['id'], $oldFirst, (bool) in('keep_extra'));   // more than the bill: to the old balance
+            if ($bankMsg) bank_message_bill($bankMsg, (int) $invId, $custId, $invNo, (int) $U['id']);
             $pdo->commit();
-        } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
+        } catch (Throwable $e) { $pdo->rollBack(); if ($bankMsg && $e instanceof RuntimeException && !$e instanceof PDOException) fail($e->getMessage()); throw $e; }
         if (!$dayBill) { try { require_once APP_ROOT . '/includes/invoice_pdf.php'; save_invoice_pdf((int) $invId); } catch (Throwable $e) { /* made on first open */ } }
         $bal = $custId && $custId !== direct_customer_id() ? round(customer_balance($custId), 2) : null;
         $phBad = [];   // photos taken while billing (warranty card …): after the bill is safe. A PDF (app 1.58) is {data, name}
@@ -1370,7 +1386,7 @@ try {
             try { bill_file_add_data((int) $invId, (string) (is_array($ph) ? $ph['data'] ?? '' : $ph), (int) $U['id'], is_array($ph) ? (string) ($ph['name'] ?? '') : ''); } catch (Throwable $e) { $phBad[] = $e->getMessage(); }
         }
         require_once APP_ROOT . '/includes/low_stock.php'; low_stock_check(true);   // app 1.30: products that just went low → the admins' phones
-        out(['ok' => true, 'id' => (int) $invId, 'no' => $invNo, 'date' => $billDate, 'total' => fnum($total), 'paid' => fnum($paid), 'receipt' => (bool) $dayBill, 'balance' => $bal, 'acct' => bill_account(one("SELECT * FROM invoices WHERE id = ?", [(int) $invId])),
+        out(['ok' => true, 'id' => (int) $invId, 'no' => $invNo, 'date' => $billDate, 'total' => fnum($total), 'paid' => fnum($paid), 'receipt' => (bool) $dayBill, 'bank_saved' => (bool) $bankMsg, 'balance' => $bal, 'party_id' => $custId && party_allowed('customer', (int) $custId) ? (int) $custId : null, 'acct' => bill_account(one("SELECT * FROM invoices WHERE id = ?", [(int) $invId])),
              'notes' => array_values(array_filter([
                  ...$extraMsg,
                  $late ? 'Late bill: reported in the ' . date('F Y', strtotime(gst_late_period() . '-01')) . ' GST return.' : null,
@@ -1482,7 +1498,7 @@ try {
         try { if ($dayBill && $dayBill['status'] === 'closed') save_day_bill_pdf((int) $dayBill['id']); elseif (!$dayBill) save_invoice_pdf($id); } catch (Throwable $e) { /* made on first open */ }
         $bal = !$walkin ? round(customer_balance($custId), 2) : null;
         $paidAll = invoice_paid_total($id);
-        out(['ok' => true, 'id' => $id, 'no' => $invNo, 'date' => $billDate, 'total' => fnum($total), 'paid' => fnum($paidAll), 'receipt' => (bool) $dayBill, 'balance' => $bal, 'acct' => bill_account(one("SELECT * FROM invoices WHERE id = ?", [$id])), 'edited' => true,
+        out(['ok' => true, 'id' => $id, 'no' => $invNo, 'date' => $billDate, 'total' => fnum($total), 'paid' => fnum($paidAll), 'receipt' => (bool) $dayBill, 'balance' => $bal, 'party_id' => $custId && party_allowed('customer', (int) $custId) ? (int) $custId : null, 'acct' => bill_account(one("SELECT * FROM invoices WHERE id = ?", [$id])), 'edited' => true,
              'notes' => array_values(array_filter([
                  $mode !== 'Credit' && num(in('paid')) > max(0, $total - $later) + 0.01 ? 'Only ' . inr($paid) . ' is kept as paid on this bill. Enter the extra ' . inr(num(in('paid')) - $paid) . ' with Receive payment.' : null,
                  $later > $total + 0.01 ? 'Already collected ' . inr($later) . ' against this bill — more than the new total.' : null,
@@ -1498,7 +1514,7 @@ try {
         if ($term !== '') { $w .= " AND (s.name LIKE ? OR s.phone LIKE ? OR s.gstin LIKE ?)"; $P = array_fill(0, 3, "%$term%"); }
         $rows = all("SELECT * FROM (" . suppliers_sql() . " $w) x ORDER BY $sort LIMIT 300", $P);
         out(['ok' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'phone' => $r['phone'],
-            'balance' => fnum($r['balance']), 'purchased' => fnum($r['purchased']), 'bills' => (int) $r['bills'], 'last_bill' => $r['last_bill']], $rows)]);
+            'balance' => fnum($r['balance']), 'due_days' => $r['due_days'], 'purchased' => fnum($r['purchased']), 'bills' => (int) $r['bills'], 'last_bill' => $r['last_bill']], with_due_days('supplier', $rows))]);
 
     case 'supplier':
         if (!can('suppliers.view')) mobile_need('purchases.view');
@@ -1772,6 +1788,7 @@ try {
         $cost = can('items.cost');
         out(['ok' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'part' => $r['part_number'], 'brand' => $r['brand'],
             'unit' => $r['unit'], 'qty' => fqty($r['stock_qty']), 'gst' => fnum($r['gst_rate']), 'rate' => $cost ? round((float) $r['purchase_price'], 2) : null,
+            'price' => with_gst($r['sale_price'], $r['gst_rate']), 'dealer' => with_gst($r['dealer_price'], $r['gst_rate']),   // app 1.69
             'serial' => !empty($r['has_serial']), 'sn' => serials_unit_info($units[(int) $r['id']] ?? null)], $rows)]);
 
     case 'purchase_save':   // same as the website's New Purchase (create_purchase): stock in, prices noted, supplier dues
@@ -2274,7 +2291,7 @@ try {
         $col = fn($c) => array_column(all("SELECT DISTINCT $c v FROM items WHERE $c IS NOT NULL AND $c <> '' ORDER BY $c LIMIT 300"), 'v');
         $units = array_values(array_unique([...biz_units(), ...$col('unit')]));
         out(['ok' => true, 'brands' => $col('brand'), 'categories' => $col('category'), 'units' => array_slice($units, 0, 8),
-             'gst' => biz_default_gst(), 'rates' => [0, 5, 12, 18, 28], 'cost' => can('items.cost'), 'serials' => serials_ready(), 'photo_max' => mobile_item_photo_max()]);
+             'gst' => biz_default_gst(), 'rates' => [0, 5, 12, 18, 28], 'cost' => can('items.cost'), 'dealer' => true, 'serials' => serials_ready(), 'photo_max' => mobile_item_photo_max()]);
 
     case 'item_get':   // one product for the Edit product form (prices including GST); clone=1: to copy it as a new product
         if (in('clone') && can('items.create')) { /* copying needs only "add products" */ } else mobile_need('items.edit');
@@ -2282,7 +2299,7 @@ try {
         if (!$r) fail('Product not found.', 404);
         $g = (float) $r['gst_rate'];
         out(['ok' => true, 'item' => ['id' => (int) $r['id'], 'name' => $r['name'], 'part' => $r['part_number'], 'brand' => (string) $r['brand'], 'category' => (string) $r['category'],
-             'unit' => (string) $r['unit'], 'gst' => fnum($g), 'hsn' => (string) $r['hsn_code'], 'sale' => with_gst($r['sale_price'], $g), 'mrp' => fnum($r['mrp']),
+             'unit' => (string) $r['unit'], 'gst' => fnum($g), 'hsn' => (string) $r['hsn_code'], 'sale' => with_gst($r['sale_price'], $g), 'dealer' => with_gst($r['dealer_price'], $g), 'mrp' => fnum($r['mrp']),
              'purchase' => can('items.cost') ? with_gst($r['purchase_price'], $g) : null, 'low' => fqty($r['reorder_level']), 'qty' => fqty($r['stock_qty']), 'rack' => (string) $r['rack_location'],
              'serial' => !empty($r['has_serial']),
              'photos' => in('clone') ? [] : mobile_item_photos((int) $r['id'])], 'photo_max' => mobile_item_photo_max()]);
@@ -2338,7 +2355,8 @@ try {
                  'rack_location' => mb_substr(trim((string) in('rack')), 0, 50) ?: null];
         if (serials_ready() && in('has_serial', null) !== null) $data['has_serial'] = in('has_serial') ? 1 : 0;   // app 1.21+
         // a dealer price was kept before GST at the old rate: keep the same price with GST at the new rate
-        if ((float) $old['dealer_price'] > 0 && abs($g - (float) $old['gst_rate']) > 0.001) $data['dealer_price'] = without_gst(with_gst($old['dealer_price'], $old['gst_rate']), $g);
+        if (in('dealer', null) !== null) $data['dealer_price'] = without_gst(max(0, num(in('dealer'))), $g);   // app 1.69; empty = dealers pay the selling price
+        elseif ((float) $old['dealer_price'] > 0 && abs($g - (float) $old['gst_rate']) > 0.001) $data['dealer_price'] = without_gst(with_gst($old['dealer_price'], $old['gst_rate']), $g);
         if (can('items.cost') && in('purchase', null) !== null && in('purchase') !== '') $data['purchase_price'] = without_gst(max(0, num(in('purchase'))), $g);
         elseif (abs($g - (float) $old['gst_rate']) > 0.001) $data['purchase_price'] = without_gst(with_gst($old['purchase_price'], $old['gst_rate']), $g);
         $pdo = db();
@@ -2370,6 +2388,7 @@ try {
                  'purchase_price' => can('items.cost') ? without_gst(max(0, num(in('purchase'))), $g) : 0,
                  'reorder_level' => max(0, num(in('low'))), 'price_includes_gst' => 1, 'active' => 1, 'stock_qty' => 0];
         if (serials_ready() && in('has_serial', null) !== null) $data['has_serial'] = in('has_serial') ? 1 : 0;   // app 1.21+
+        if (in('dealer', null) !== null) $data['dealer_price'] = without_gst(max(0, num(in('dealer'))), $g);   // app 1.69
         if (($v = mb_substr(trim((string) in('mfr_part_no')), 0, 80)) !== '') $data['mfr_part_no'] = $v;   // app 1.22+: read from the product photo
         if (($v = preg_replace('/\D/', '', (string) in('barcode'))) !== '' && strlen($v) <= 40 && !scalar("SELECT 1 FROM items WHERE barcode = ?", [$v])) $data['barcode'] = $v;
         // "Copy as new product" (app 1.21+): what the form doesn't show comes from the copied product, like the website's Clone
@@ -2622,7 +2641,7 @@ try {
         if (($term = trim((string) in('q'))) !== '') array_push($P, "%$term%", "%$term%", "%$term%", $term);
         $order = $f === 'low' || $f === 'out' ? 'stock_qty - reorder_level, name' : item_last_used_sql() . ' DESC, id DESC';   // recently used first
         $order = ['new' => 'id DESC', 'az' => 'name, id', 'qty' => 'stock_qty DESC, id DESC', 'least' => 'stock_qty, id DESC', 'price' => 'sale_price DESC, id DESC', 'recent' => item_last_used_sql() . ' DESC, id DESC'][in('sort')] ?? $order;
-        $run = fn(string $or = '', array $op = []) => all("SELECT id, group_id, part_number, name, brand, unit, stock_qty, reorder_level, sale_price, purchase_price, gst_rate, mrp, rack_location, " . STOCK_STATE_SQL . " state
+        $run = fn(string $or = '', array $op = []) => all("SELECT id, group_id, part_number, name, brand, unit, stock_qty, reorder_level, sale_price, dealer_price, purchase_price, gst_rate, mrp, rack_location, " . STOCK_STATE_SQL . " state
                      FROM items WHERE " . implode(' AND ', $w) . ($term !== '' ? " AND (name LIKE ? OR part_number LIKE ? OR brand LIKE ? OR barcode = ?$or)" : '') . " ORDER BY $order LIMIT 300", [...$P, ...$op]);
         [$rows, $units] = $term !== '' ? serials_search($term, $run) : [$run(), []];   // app 1.51: a battery's serial number (QR) finds its product
         require_once APP_ROOT . '/includes/delete_requests.php';
@@ -2633,7 +2652,7 @@ try {
             'thumb' => isset($pics[(int) $r['id']]) ? abs_url(item_thumb_url($pics[(int) $r['id']])) : null,
             'photo' => isset($pics[(int) $r['id']]) ? abs_url(item_photo_url($pics[(int) $r['id']])) : null,
             'brand' => $r['brand'], 'unit' => $r['unit'], 'qty' => fqty($r['stock_qty']), 'low_at' => fqty($r['reorder_level']), 'state' => $r['state'],
-            'price' => with_gst($r['sale_price'], $r['gst_rate']), 'mrp' => fnum($r['mrp']), 'rack' => $r['rack_location'], 'gst' => fnum($r['gst_rate']),
+            'price' => with_gst($r['sale_price'], $r['gst_rate']), 'dealer' => with_gst($r['dealer_price'], $r['gst_rate']), 'mrp' => fnum($r['mrp']), 'rack' => $r['rack_location'], 'gst' => fnum($r['gst_rate']),
             'cost' => can('items.cost') ? with_gst($r['purchase_price'], $r['gst_rate']) : null], $rows)]);
 
     case 'stock_adjust':

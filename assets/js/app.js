@@ -69,11 +69,12 @@ function attachItemSearch(input, onPick, opts = {}) {
       box.appendChild(none);
     }
     rows.forEach(r => {
+      const wg = n => (parseFloat(n) || 0) * (1 + (parseFloat(r.gst_rate) || 0) / 100);   // prices with GST, so they can be compared
       const a = document.createElement('button');
       a.type = 'button';
       a.className = 'list-group-item list-group-item-action';
       a.innerHTML = `<strong>${escHtml(r.part_number)}</strong>${r.mfr_part_no ? ' <span class="text-muted">[' + escHtml(r.mfr_part_no) + ']</span>' : ''} — ${escHtml(r.name)} <span class="text-muted">(${escHtml(r.brand || '')})</span>
-        <br><small>Stock: ${escHtml(r.stock_qty)} · MRP ₹${money(r.mrp)} · Retail ₹${money(r.sale_price)}${parseFloat(r.dealer_price) > 0 ? ' · ' + BIZ.dealer + ' ₹' + money(r.dealer_price) : ''} · GST ${escHtml(r.gst_rate)}%</small>`;
+        <br><small>Stock: ${escHtml(r.stock_qty)} · MRP ₹${money(r.mrp)} · Retail ₹${money(wg(r.sale_price))}${parseFloat(r.dealer_price) > 0 ? ' · ' + BIZ.dealer + ' ₹' + money(wg(r.dealer_price)) : ''}${r.purchase_price !== undefined ? ' · Purchase ₹' + money(wg(r.purchase_price)) : ''} · with GST ${escHtml(+r.gst_rate)}%</small>`;
       a.addEventListener('mousedown', ev => ev.preventDefault());   // keep focus in the input
       a.onclick = () => { onPick(r); close(); };
       box.appendChild(a);
@@ -305,6 +306,7 @@ function makeSearchable(sel) {
     searchField: ['text'],
     placeholder: sel.dataset.placeholder || 'Type to search…',
     render: {
+      option: (d, escape) => '<div>' + escape(d.text) + (d.due ? '<div class="small ' + (d.owe === '1' ? 'text-danger' : 'text-success') + '" translate="no">' + escape(d.due) + '</div>' : '') + '</div>',   // balance and days (party_due_options())
       option_create: (data, escape) => '<div class="create"><i class="bi bi-plus-circle"></i> Add new ' + escape(sel.dataset.create || '') +
         ': <strong>' + escape(data.input) + '</strong></div>',
       no_results: sel.dataset.create ? () => null : () => '<div class="no-results">No match</div>',   // with "Add new" there is no dead end

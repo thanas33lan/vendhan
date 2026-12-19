@@ -16,14 +16,16 @@ $P = [$R['sql_from'], $R['sql_to']];
 if ($cid = (int) get('customer')) { $W[] = 'i.customer_id = ?'; $P[] = $cid; }
 if (($q = trim((string) get('q'))) !== '') { $W[] = '(i.invoice_no LIKE ? OR i.customer_name LIKE ? OR i.customer_phone LIKE ?)'; array_push($P, "%$q%", "%$q%", "%$q%"); }
 if (in_array(get('type'), ['gst', 'non_gst'], true)) { $W[] = 'i.invoice_type = ?'; $P[] = get('type'); }
-if (in_array(get('status'), ['paid', 'partial', 'unpaid'], true)) { $W[] = 'i.status = ?'; $P[] = get('status'); }
+if (in_array(get('status'), ['paid', 'partial', 'unpaid'], true)) { $W[] = bill_status_sql(get('status'), 'i.'); }
 if (($mode = (string) get('mode')) !== '') { $W[] = 'i.payment_mode = ?'; $P[] = $mode; }
 $WHERE = implode(' AND ', $W);
 
-$bills = all("SELECT i.id, i.invoice_no, i.invoice_date, i.invoice_type, i.customer_id, i.customer_name, i.payment_mode, i.status,
+$bills = bills_with_due(all("SELECT i.id, i.invoice_no, i.invoice_date, i.invoice_type, i.customer_id, i.customer_name, i.payment_mode, i.status,
                      i.taxable_value, i.cgst + i.sgst + i.igst gst, i.total, i.paid_amount,
                      i.paid_amount + COALESCE((SELECT SUM(p.amount) FROM customer_payments p WHERE p.invoice_id = i.id), 0) paid
-              FROM invoices i WHERE $WHERE ORDER BY i.invoice_date DESC, i.id DESC", $P);
+              FROM invoices i WHERE $WHERE ORDER BY i.invoice_date DESC, i.id DESC", $P));
+foreach ($bills as &$b) $b['paid'] = round((float) $b['paid'] + $b['on_account'], 2);   // money on account settles bills too (includes/party_dues.php)
+unset($b);
 $sum = fn($k) => round(array_sum(array_map(fn($r) => (float) $r[$k], $bills)), 2);
 $total = $sum('total'); $paid = $sum('paid'); $gst = $sum('gst'); $taxable = $sum('taxable_value');
 $n = count($bills);
@@ -31,8 +33,10 @@ $gstBills = count(array_filter($bills, fn($r) => $r['invoice_type'] === 'gst'));
 
 // trend
 $buckets = rk_buckets($R, $by, (string) scalar("SELECT MIN(i.invoice_date) FROM invoices i WHERE $WHERE", $P));
+$onAcc = array_filter(array_column($bills, 'on_account', 'id'));
+$accSql = $onAcc ? ' + COALESCE(ELT(FIELD(i.id, ' . implode(',', array_keys($onAcc)) . '), ' . implode(',', $onAcc) . '), 0)' : '';
 $trendRows = all("SELECT " . rk_bucket_sql('i.invoice_date', $by) . " b, SUM(i.total) sales, COUNT(*) bills,
-                         SUM(i.paid_amount + COALESCE((SELECT SUM(p.amount) FROM customer_payments p WHERE p.invoice_id = i.id), 0)) paid
+                         SUM(i.paid_amount + COALESCE((SELECT SUM(p.amount) FROM customer_payments p WHERE p.invoice_id = i.id), 0)$accSql) paid
                   FROM invoices i WHERE $WHERE GROUP BY b", $P);
 $modes = all("SELECT COALESCE(NULLIF(i.payment_mode, ''), 'Cash') m, SUM(i.total) v FROM invoices i WHERE $WHERE GROUP BY m ORDER BY v DESC", $P);
 $topProducts = all("SELECT COALESCE(NULLIF(ii.part_number, ''), '') pn, ii.description d, it.category cat, SUM(ii.qty) qty, SUM(ii.amount) amt,

@@ -46,7 +46,7 @@ function qrSendWire(box, u, ask, name, phone, changed) {
   const draw = (ids, val, canAdd) => {
     box.innerHTML = `<div class="qrsend"><b>Which UPI ID gets the money?</b><div class="radios">${ids.map((v, i) => `<button type="button" class="rad ${v === val ? 'on' : ''}" data-v="${esc(v)}"><span class="grow"><b>${esc(v)}</b>${i ? '' : '<small>Main UPI ID of the shop</small>'}</span><i></i></button>`).join('')}</div>
       ${canAdd ? `<div class="qradd"><input data-new inputmode="email" autocapitalize="off" autocomplete="off" placeholder="Another UPI ID, like shop@okbizaxis" data-nofocus="1"><button type="button" class="btn light" data-add>Add</button></div>` : ''}
-      <div class="btns"><button type="button" class="btn light" data-no>Cancel</button><button type="button" class="btn" data-ok>${ic('share')}Send</button></div></div>`;
+      <div class="btns"><button type="button" class="btn light" data-no>Cancel</button><button type="button" class="btn" data-ok>${ic('share')}Send</button>${saveBtn()}</div></div>`;
     box.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { val = b.dataset.v; box.querySelectorAll('.rad').forEach(x => x.classList.toggle('on', x === b)); });
     $('[data-no]', box).onclick = first;
     if (canAdd) {
@@ -57,9 +57,9 @@ function qrSendWire(box, u, ask, name, phone, changed) {
         try { const r = await post('upi_add', { vpa: v }); draw(r.ids, r.ids.find(x => x.toLowerCase() === v.toLowerCase()) || val, true); } catch (err) { busy(btn, false); toast(err.message); }
       };
     }
-    $('[data-ok]', box).onclick = async e => {
-      const btn = e.currentTarget; busy(btn, true);
-      try { const x = (await api('pay_qr', { ...ask, vpa: val })).upi; u = x; changed && changed(x); first(); sendPayQr(x, name, phone); } catch (err) { busy(btn, false); toast(err.message); }
+    $('[data-ok]', box).onclick = $('[data-save]', box).onclick = async e => {
+      const btn = e.currentTarget, keep = 'save' in btn.dataset; busy(btn, true);
+      try { const x = (await api('pay_qr', { ...ask, vpa: val })).upi; u = x; changed && changed(x); first(); sendPayQr(x, name, phone, keep); } catch (err) { busy(btn, false); toast(err.message); }
     };
   };
   first();
@@ -117,6 +117,7 @@ async function payinSheet(m) {
     ${W.length ? `<p class="small muted" style="margin:0 0 6px">${W.length > 1 ? 'Whose payment is it?' : 'You showed this QR to:'}</p><div class="radios">${W.map((w, n) => `<button type="button" class="rad ${n ? '' : 'on'}" data-n="${n}"><span class="grow"><b>${esc(w.name)}</b>${w.no ? `<small>${esc(w.no)}</small>` : ''}</span><i></i></button>`).join('')}</div>
       <button class="btn" data-save>${ic('check')}Yes, save the payment</button>` : '<p class="muted" style="text-align:center;margin:0 0 12px">Whose payment is it?</p>'}
     <button class="btn ${W.length ? 'light' : ''}" data-other style="margin-top:8px">${ic('users')}${W.length ? 'Another customer' : 'Choose the customer'}</button>
+    ${can('bills.create') ? `<button class="btn light" data-mkbill style="margin-top:8px">${ic('bill')}Make a bill</button>` : ''}
     <button class="btn light" data-skip style="margin-top:8px">${ic('x')}Not a customer payment</button>`);
   card.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { i = +b.dataset.n; card.querySelectorAll('.rad').forEach(x => x.classList.toggle('on', x === b)); });
   if (W.length) $('[data-save]', card).onclick = async e => {
@@ -130,10 +131,12 @@ async function payinSheet(m) {
     } catch (err) { busy(btn, false); toast(err.message); }
   };
   $('[data-other]', card).onclick = async () => { await closeSheet(); payinFor = m; go('#/collect'); };
+  if ($('[data-mkbill]', card)) $('[data-mkbill]', card).onclick = async () => { const w = W[i]; await closeSheet(); moneyBill(payinMoney(m), w && !w.bill ? w.cid : 0); };
   $('[data-skip]', card).onclick = async () => { if (await payinSkip(m)) await closeSheet(); };
 }
+const payinMoney = m => ({ amount: m.amount, from: m.from || '', mode: 'UPI', bank: null, k: m.k });
 let payinFor = null;   // Collect was opened to find the customer of this money
-const payinTake = () => { const m = payinFor; payinFor = null; return m ? { amount: m.amount, from: m.from, done: () => payinDone(m) } : null; };
+const payinTake = () => { const m = payinFor; payinFor = null; return m ? { m, amount: m.amount, from: m.from, done: () => payinDone(m) } : null; };
 
 /** More → UPI money received: on / off, the steps, what came in. */
 function payinPage(main) {

@@ -192,19 +192,20 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
         <?= $data['supplier']['gstin'] ? ' · GSTIN ' . e($data['supplier']['gstin']) : '' ?>
         <?= $data['supplier']['phone'] ? ' · ' . e($data['supplier']['phone']) : '' ?></div>
     <?php endif; ?>
+    <?php $dueOf = party_due_options('supplier'); ?>
     <select class="form-select js-search <?= $f['supplier_choice'] === '' ? 'field-missing' : '' ?>" name="supplier_choice" id="supplierChoice" required>
       <option value="">— choose the supplier —</option>
       <?php if ($supMatch['candidates']): ?>
       <optgroup label="Possible matches">
         <?php foreach ($supMatch['candidates'] as $c): ?>
-          <option value="<?= $c['id'] ?>" <?= $f['supplier_choice'] === (string) $c['id'] ? 'selected' : '' ?>><?= e($c['name']) ?> — <?= e($c['why']) ?></option>
+          <option value="<?= $c['id'] ?>"<?= $dueOf($c['id']) ?> <?= $f['supplier_choice'] === (string) $c['id'] ? 'selected' : '' ?>><?= e($c['name']) ?> — <?= e($c['why']) ?></option>
         <?php endforeach; ?>
       </optgroup>
       <?php endif; ?>
       <option value="new" <?= $f['supplier_choice'] === 'new' ? 'selected' : '' ?>>+ Create new supplier from this bill</option>
       <optgroup label="All suppliers">
         <?php foreach ($suppliers as $s): if (in_array((int) $s['id'], $supIds, true)) continue; ?>
-          <option value="<?= $s['id'] ?>" <?= $f['supplier_choice'] === (string) $s['id'] ? 'selected' : '' ?>><?= e($s['name']) ?><?= $s['gstin'] ? ' · ' . e($s['gstin']) : '' ?></option>
+          <option value="<?= $s['id'] ?>"<?= $dueOf($s['id']) ?> <?= $f['supplier_choice'] === (string) $s['id'] ? 'selected' : '' ?>><?= e($s['name']) ?><?= $s['gstin'] ? ' · ' . e($s['gstin']) : '' ?></option>
         <?php endforeach; ?>
       </optgroup>
     </select>

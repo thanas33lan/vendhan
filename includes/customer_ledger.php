@@ -335,17 +335,22 @@ function bill_paid_split(?int $customerId, float $given, float $billTotal, strin
  * transaction. Returns messages for the person billing: what went to the old balance, and what was more than everything owed
  * (not recorded: change to give back, or an advance to enter with Receive payment).
  */
-function bill_extra_paid(?int $customerId, float $given, float $billTotal, ?string $mode, string $date, string $invNo, int $by, float $oldFirst = 0.0): array
+function bill_extra_paid(?int $customerId, float $given, float $billTotal, ?string $mode, string $date, string $invNo, int $by, float $oldFirst = 0.0, bool $keep = false): array   // $keep: money already in the bank or UPI — what is over stays as the customer's advance
 {
     if ($oldFirst >= 0.01) {   // "received for old dues" (bill_paid_split): that part first, on account
         customer_payment_receive((int) $customerId, $oldFirst, payment_mode_of_bill($mode), $date, null, 'Old dues, paid with bill ' . $invNo, $by);
         return [inr($oldFirst) . ' was taken to the old dues. Balance now: ' . inr(max(0, customer_balance((int) $customerId))) . '.',
-                ...bill_extra_paid($customerId, round($given - $oldFirst, 2), $billTotal, $mode, $date, $invNo, $by)];
+                ...bill_extra_paid($customerId, round($given - $oldFirst, 2), $billTotal, $mode, $date, $invNo, $by, 0.0, $keep)];
     }
     $extra = round($given - $billTotal, 2);
     if ($extra < 0.01) return [];
     require_once __DIR__ . '/day_bill.php';
     $known = $customerId && $customerId !== direct_customer_id();
+    if ($known && $keep) {
+        customer_payment_receive($customerId, $extra, payment_mode_of_bill($mode), $date, null, 'Extra paid with bill ' . $invNo, $by);
+        $b = customer_balance($customerId);
+        return [inr($extra) . ' more than the bill is kept in the account. ' . ($b < -0.009 ? 'Advance now: ' : 'Balance now: ') . inr(abs($b)) . '.'];
+    }
     $old = $known ? min($extra, max(0.0, customer_balance($customerId))) : 0.0;   // the bill itself is paid: what is left is the old due
     $msg = [];
     if ($old >= 0.01) {

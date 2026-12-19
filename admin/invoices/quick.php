@@ -325,7 +325,7 @@ async function custSearch() {
   html += rows.map((c, i) => `<button type="button" data-i="${i}">
       <div class="me-auto"><strong>${escHtml(c.name)}</strong> ${c.customer_type === 'dealer' ? '<span class="badge badge-soft-dealer">' + BIZ.dealer + '</span>' : ''}
         <div class="small text-muted">${escHtml([c.phone, c.vehicle_no].filter(Boolean).join(' · '))}${num(c.unpaid_bills) ? ` · ${num(c.unpaid_bills)} unpaid bill${num(c.unpaid_bills) > 1 ? 's' : ''}` : ''}</div></div>
-      <span class="qb-bal ${num(c.balance) > 0.5 ? 'is-due' : ''}">${num(c.balance) > 0.5 ? rupee(c.balance) + ' due' : 'No dues'}</span></button>`).join('');
+      <span class="qb-bal ${num(c.balance) > 0.5 ? 'is-due' : ''}">${num(c.balance) > 0.5 ? rupee(c.balance) + ' due' + (c.due_days !== null && c.due_days !== undefined ? `<small class="d-block text-end fw-normal">${c.due_days === 0 ? 'today' : c.due_days + (c.due_days === 1 ? ' day' : ' days')}</small>` : '') : 'No dues'}</span></button>`).join('');
   if (q !== '') html += `<button type="button" data-new="1" class="qb-new"><i class="bi bi-person-plus"></i> New customer “${escHtml(q)}”</button>`;
   drop.innerHTML = html;
   drop.classList.toggle('d-none', html === '');
@@ -394,7 +394,7 @@ async function itemSearch() {
       <div class="me-auto text-start"><div class="fw-semibold">${escHtml(r.name)}</div>
         <div class="small text-muted"><span class="text-primary">${escHtml(r.part_number)}</span>${r.mfr_part_no ? ' · ' + escHtml(r.mfr_part_no) : ''}${r.brand ? ' · ' + escHtml(r.brand) : ''}</div></div>
       <span class="qb-stock ${st <= 0 ? 'out' : st <= 2 ? 'low' : ''}">${st <= 0 ? 'No stock' : escHtml(+st) + ' ' + escHtml(r.unit || '')}</span>
-      <span class="qb-prices"><span>R ${rupee(priceFor(r, 'retail', inc))}</span>${d > 0 ? `<span class="dl">D ${rupee(priceFor(r, 'dealer', inc))}</span>` : ''}</span></button>`;
+      <span class="qb-prices"><span>R ${rupee(priceFor(r, 'retail', inc))}</span>${d > 0 ? `<span class="dl">D ${rupee(priceFor(r, 'dealer', inc))}</span>` : ''}${r.purchase_price !== undefined ? `<span class="small text-muted fw-normal" title="Purchase price with GST">P ${rupee(num(r.purchase_price) * (1 + num(r.gst_rate) / 100))}</span>` : ''}</span></button>`;
   }).join('') + addBtn;
   drop.classList.remove('d-none');
   drop.querySelectorAll('button').forEach(b => {

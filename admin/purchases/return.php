@@ -114,7 +114,7 @@ $snItems = serials_returns_ready() ? array_column(all("SELECT id FROM items WHER
   <div class="col-md-4"><label class="form-label">Supplier</label>
     <select class="form-select js-search" name="supplier_id" onchange="this.form.purchase_id.value='';this.form.submit()">
       <option value="">— select —</option>
-      <?php foreach ($suppliers as $s): ?><option value="<?= $s['id'] ?>" <?= $sid === (int) $s['id'] ? 'selected' : '' ?>><?= e($s['name']) ?></option><?php endforeach; ?>
+      <?php $dueOf = party_due_options('supplier'); foreach ($suppliers as $s): ?><option value="<?= $s['id'] ?>"<?= $dueOf($s['id']) ?> <?= $sid === (int) $s['id'] ? 'selected' : '' ?>><?= e($s['name']) ?></option><?php endforeach; ?>
     </select></div>
   <div class="col-md-5"><label class="form-label">From which bill?</label>
     <select class="form-select" name="purchase_id" onchange="this.form.submit()" <?= $sid ? '' : 'disabled' ?>>
