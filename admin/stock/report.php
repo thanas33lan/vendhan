@@ -36,7 +36,7 @@ $bar = fn($v, $max) => '<div class="rep-bar"><span style="width:' . ($max > 0 ? 
 <div class="card" style="border-top-left-radius:0"><div class="card-body">
 <?php if (in_array($tab, ['spend', 'free', 'waste'], true)): ?>
   <form class="row g-2 align-items-end mb-3 d-print-none"><input type="hidden" name="tab" value="<?= $tab ?>"><?= date_range_field($R, 'Period') ?>
-    <div class="col-auto"><button class="btn btn-primary">Go</button></div></form>
+    <div class="col-auto"><button class="btn btn-primary">Go</button></div><div class="col-12"><?= date_range_chips($R) ?></div></form>
   <div class="d-none d-print-block mb-2"><strong><?= e(company_name()) ?></strong> — <?= $TABS[$tab][0] ?> · <?= e($R['label']) ?></div>
 <?php endif; ?>
 

@@ -679,6 +679,8 @@ function date_preset(string $name): array
         '7d'    => [date('Y-m-d', strtotime('-6 days')), $t],   // the default of list and report pages (user 2026-12-07)
         'month' => [date('Y-m-01'), $t],
         'last_month' => [date('Y-m-01', strtotime(date('Y-m-01', strtotime($t)) . ' -1 month')), date('Y-m-t', strtotime(date('Y-m-01', strtotime($t)) . ' -1 month'))],
+        'quarter' => [date('Y-m-01', strtotime(date('Y-m-01', strtotime($t)) . ' -' . ((date('n', strtotime($t)) - 1) % 3) . ' months')), $t],   // Apr–Jun, Jul–Sep …
+        'last_fy' => [((int) substr(fin_year_full($t), 0, 4) - 1) . '-04-01', substr(fin_year_full($t), 0, 4) . '-03-31'],
         'fy'    => [substr(fin_year_full($t), 0, 4) . '-04-01', $t],
         default => ['', ''],   // all dates
     };
@@ -701,6 +703,18 @@ function date_range(string $default = 'today'): array
     $label = !$f && !$t ? 'All dates'
         : ($f === $t ? $fmt($f) : ($f ? $fmt($f) : 'Start') . ' – ' . ($t ? $fmt($t) : 'Today'));
     return ['from' => $f, 'to' => $t, 'sql_from' => $f ?: '1000-01-01', 'sql_to' => $t ?: '9999-12-31', 'label' => $label];
+}
+
+/** One-tap periods of a report page: each opens the page again with that period, the other filters stay. */
+function date_range_chips(array $r): string
+{
+    $h = '<div class="ua-chips d-print-none" role="group" aria-label="Period">';
+    foreach (['today' => 'Today', 'yesterday' => 'Yesterday', '7d' => 'Last 7 days', 'month' => 'This month', 'last_month' => 'Last month', 'quarter' => 'This quarter',
+              'fy' => 'This financial year', 'last_fy' => 'Last financial year'] as $k => $l) {
+        [$f, $t] = date_preset($k);
+        $h .= '<a class="' . ($r['from'] === $f && $r['to'] === $t ? 'on' : '') . '" href="?' . e(http_build_query(['from' => $f, 'to' => $t] + array_diff_key($_GET, ['page' => 1]))) . '">' . $l . '</a>';
+    }
+    return $h . '</div>';
 }
 
 /**

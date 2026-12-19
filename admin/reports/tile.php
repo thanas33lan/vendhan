@@ -40,10 +40,6 @@ $link = fn($go) => !$go ? '' : match ($go[0]) {
 $pct = $R['prev'] && (float) $R['prev']['total'] > 0 ? round(($R['total'] - $R['prev']['total']) / $R['prev']['total'] * 100) : null;
 $hero = ['collected' => 'good', 'dues' => 'due', 'expenses' => 'due', 'out' => 'due', 'profit' => 'violet', 'purchases' => 'violet'][$kind] ?? '';
 $hasChart = $R['trend'] && count($R['trend']) > 1;
-$presets = [];
-foreach (['Today' => ['today', 'today'], 'Yesterday' => ['-1 day', '-1 day'], 'This week' => ['monday this week', 'today'], 'This month' => [date('Y-m-01'), 'today'],
-          'Last month' => ['first day of last month', 'last day of last month'], 'This year' => [substr(fin_year_full(today()), 0, 4) . '-04-01', 'today']] as $l => [$f, $t])
-    $presets[$l] = [date('Y-m-d', strtotime($f)), date('Y-m-d', strtotime($t))];
 $max = max([0.01, ...array_map(fn($x) => abs((float) $x['v']), $R['split'])]);
 $splitFmt = in_array($R['fmt'], ['money'], true) ? 'money' : 'int';
 ?>
@@ -68,7 +64,7 @@ $splitFmt = in_array($R['fmt'], ['money'], true) ? 'money' : 'int';
 </nav>
 <?php if ($R['dated']): ?>
 <div class="card mb-3 d-print-none"><div class="card-body py-3 d-flex flex-wrap align-items-end gap-3">
-  <div class="ua-chips me-auto"><?php foreach ($presets as $l => [$f, $t]): ?><a class="<?= $D['from'] === $f && $D['to'] === $t ? 'on' : '' ?>" href="<?= e($qs(['from' => $f, 'to' => $t])) ?>"><?= $l ?></a><?php endforeach; ?></div>
+  <div class="me-auto"><?= date_range_chips($D) ?></div>
   <form class="row g-2 align-items-end"><input type="hidden" name="kind" value="<?= e($kind) ?>"><?= date_range_field($D, 'Other dates') ?></form>
 </div></div>
 <?php endif; ?>

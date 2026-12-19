@@ -47,6 +47,7 @@ $oneDay = $from === $to;
   <div class="col-auto"><label class="form-label">Show</label><select class="form-select" name="kind" onchange="this.form.submit()">
     <option value="">Everything</option><?php foreach ($KINDS as $k => $l): ?><option value="<?= $k ?>" <?= $kind === $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></div>
   <div class="col-auto"><button class="btn btn-primary">Go</button></div>
+  <div class="col-12"><?= date_range_chips($R) ?></div>
 </form></div></div>
 
 <?php if ($cut): ?><div class="alert alert-info small py-2">The day book shows up to 3 months at a time — from <?= date('d-M-Y', strtotime($from)) ?>.</div><?php endif; ?>

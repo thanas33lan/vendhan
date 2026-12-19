@@ -14,56 +14,50 @@ $returns = all("SELECT * FROM purchase_returns WHERE purchase_id = ? ORDER BY re
 $retTotal = array_sum(array_column($returns, 'total'));
 $hasExp = (bool) array_filter($items, fn($i) => $i['expiry_date'] || $i['batch_no']);
 require_once __DIR__ . '/../../includes/bill_scan.php';
-require_once __DIR__ . '/../../includes/party_files.php';   // doc_scan_script()
+require_once __DIR__ . '/../../includes/party_files.php';
 // keep the supplier's bill (photo or PDF) with this purchase: attach, replace or remove
 $canBill = can('purchases.create') || can('purchases.edit');
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array(post('action'), ['attach_bill', 'remove_bill'], true)) {
     if (!$canBill) {
         flash('You are not allowed to change the bill of a purchase.', 'danger');
     } elseif (post('action') === 'remove_bill') {
-        flash(purchase_remove_bill($id) ? 'Bill photo removed from this purchase.' : 'This purchase has no bill photo.', 'success');
+        flash(purchase_remove_bill($id, (int) post('file_id')) ? 'Removed from this purchase.' : 'This file is not there any more.', 'success');
     } else {
-        try {
-            purchase_attach_bill($id, $_FILES['bill_file'] ?? null, (int) $U['id']);
-            flash('Bill saved with this purchase.');
-        } catch (BillUploadError $ex) {
-            flash($ex->getMessage(), 'danger');
-        }
+        [$n, $bad] = purchase_bills_upload($id, (int) $U['id']);
+        if ($n) flash($n === 1 ? 'Bill saved with this purchase.' : $n . ' files saved with this purchase.');
+        foreach ($bad as $b) flash('Not saved: ' . e($b), 'danger');
+        if (!$n && !$bad) flash('Choose a photo or PDF first.', 'warning');
     }
     redirect('admin/purchases/view.php?id=' . $id);
 }
-$billPhoto = purchase_bill_file($id);
-$billPhotoId = $billPhoto['id'] ?? null;
-$billIsPdf = $billPhoto && bill_pdf_path($billPhoto['image_file']);
-$billMaxMb = round(bill_effective_max_bytes() / 1048576, 1);
+$billFiles = array_values(array_filter(purchase_bill_files($id), fn($f) => bill_image_path($f['image_file'])));
 ?>
 <?= delreq_banner('purchase', $id) ?>
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
   <h4 class="mb-0">Purchase <?= e($p['bill_no'] ?: '#' . $p['id']) ?> <span class="text-muted fs-6">· <?= e($p['sup']) ?></span></h4>
   <div class="d-flex flex-wrap gap-2">
     <?php if (can('purchases.create') && can('purchases.edit') && !purchase_locked_reason($id)): ?><a href="<?= url('admin/purchases/edit.php?id=' . $id) ?>" class="btn btn-primary"><i class="bi bi-pencil"></i> Edit</a><?php endif; ?>
-    <?php if ($billPhotoId): ?><a href="<?= url('admin/purchases/bill_image.php?' . ($billIsPdf ? 'pdf=1&' : '') . 'id=' . $billPhotoId) ?>" target="_blank" rel="noopener" class="btn btn-outline-secondary"><i class="bi bi-<?= $billIsPdf ? 'file-earmark-pdf' : 'image' ?>"></i> Bill <?= $billIsPdf ? 'PDF' : 'photo' ?></a><?php endif; ?>
-    <?php if ($canBill): ?>
-    <form method="post" enctype="multipart/form-data" class="d-inline" id="billAttachForm">
-      <?= csrf_field() ?><input type="hidden" name="action" value="attach_bill">
-      <input type="file" name="bill_file" id="billAttachFile" class="d-none" accept="image/*,application/pdf,.pdf"
-             data-doc data-bill-file data-autosubmit data-msg="billAttachMsg" data-max-bytes="<?= (int) bill_effective_max_bytes() ?>"<?= $billPhotoId ? ' data-confirm="Replace the bill kept with this purchase?"' : '' ?>>
-      <button type="button" class="btn btn-outline-primary" onclick="document.getElementById('billAttachFile').click()" title="Photo (JPG, PNG, WEBP) or PDF of the supplier's bill, up to <?= $billMaxMb ?> MB">
-        <i class="bi bi-<?= $billPhotoId ? 'arrow-repeat' : 'paperclip' ?>"></i> <?= $billPhotoId ? 'Replace bill' : 'Attach bill' ?></button>
-    </form>
-    <?php if ($billPhotoId): ?>
-    <form method="post" class="d-inline" onsubmit="return confirm('Remove the bill photo from this purchase? The file is deleted.')">
-      <?= csrf_field() ?><input type="hidden" name="action" value="remove_bill">
-      <button class="btn btn-outline-danger" title="Remove the bill photo"><i class="bi bi-x-lg"></i></button>
-    </form>
-    <?php endif; ?>
-    <?php endif; ?>
     <a href="<?= url('admin/purchases/receipt.php?id=' . $id) ?>" target="_blank" class="btn btn-outline-secondary" title="Bill slip to print or send to the supplier"><i class="bi bi-receipt"></i> Receipt</a>
     <?php if (can('purchases.return')): ?><a href="<?= url('admin/purchases/return.php?purchase_id=' . $id) ?>" class="btn btn-outline-danger"><i class="bi bi-arrow-return-left"></i> Return goods</a><?php endif; ?>
     <a href="<?= url('admin/suppliers/view.php?id=' . $p['supplier_id']) ?>" class="btn btn-light">Supplier Ledger →</a>
   </div>
 </div>
-<div id="billAttachMsg" class="bill-file-msg small mb-2 text-end"></div>
+<?php if ($billFiles || $canBill): ?>
+<div class="card mb-3 d-print-none"><div class="card-body py-3">
+  <div class="mb-2"><strong><i class="bi bi-paperclip"></i> Supplier's bill</strong> <span class="small text-muted"><?= $billFiles ? count($billFiles) . (count($billFiles) === 1 ? ' file' : ' files') : 'photos or PDFs kept with this purchase' ?></span></div>
+  <?php if ($billFiles): ?><div class="pf-thumbs mb-2">
+    <?php foreach ($billFiles as $i => $f): $pdf = (bool) bill_pdf_path($f['image_file']); $src = url('admin/purchases/bill_image.php?id=' . $f['id']); ?>
+    <div class="pf-thumb">
+      <a href="<?= e($src . ($pdf ? '&pdf=1' : '')) ?>" target="_blank" rel="noopener" title="Added <?= date('d-M-Y', strtotime($f['created_at'])) ?>"><?php if ($pdf): ?><span class="pf-pdf"><i class="bi bi-file-earmark-pdf"></i><small>Bill <?= $i + 1 ?></small></span><?php else: ?><img src="<?= e($src) ?>&thumb=1" alt="Supplier's bill" loading="lazy"><?php endif; ?></a>
+      <?php if ($canBill): ?><form method="post" class="pf-del" onsubmit="return confirm('Remove this file from the purchase? It is deleted.')"><?= csrf_field() ?><input type="hidden" name="action" value="remove_bill"><input type="hidden" name="file_id" value="<?= (int) $f['id'] ?>"><button class="btn btn-link btn-sm p-0 text-danger" title="Remove"><i class="bi bi-trash3"></i></button></form><?php endif; ?>
+    </div>
+    <?php endforeach; ?></div><?php endif; ?>
+  <?php if ($canBill && count($billFiles) < PURCHASE_BILLS_MAX): ?>
+  <form method="post" enctype="multipart/form-data" class="d-flex flex-wrap align-items-center gap-2"><?= csrf_field() ?><input type="hidden" name="action" value="attach_bill">
+    <?= purchase_bills_input_html(count($billFiles)) ?><button class="btn btn-sm btn-primary"><i class="bi bi-upload"></i> Save files</button></form>
+  <?php endif; ?>
+</div></div>
+<?php endif; ?>
 <?php
 $pc = all("SELECT c.*, i.name, i.gst_rate, i.price_includes_gst FROM item_price_changes c JOIN items i ON i.id = c.item_id
            WHERE c.source = 'purchase' AND c.ref_id = ? ORDER BY c.id", [$id]);
@@ -125,5 +119,4 @@ if ($pc): $unseen = count(array_filter($pc, fn($c) => !$c['seen_at'])); ?>
   <?php endif; ?>
   <?php if ($p['notes']): ?><p class="text-muted"><strong>Notes:</strong> <?= e($p['notes']) ?></p><?php endif; ?>
 </div></div>
-<?= doc_scan_script() ?><script src="<?= url('assets/js/bill-file.js') ?>"></script>
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>

@@ -466,6 +466,27 @@ test('app 1.69: a bill is shared with its photos and PDFs when asked', function 
     $x = app('bill_save', ['type' => 'non_gst', 'mode' => 'Cash', 'lines' => [['item_id' => $item, 'qty' => 1, 'rate' => 10, 'disc' => 0]]]); eq(app('bill_share', ['id' => $x['id']])['files'], [], 'nothing kept: nothing to ask');
 });
 
+test('a scanned code on a bill: the barcode or the maker\'s part number finds the one product', function () {
+    $a = insert('items', ['name' => 'OIL FILTER X', 'part_number' => 'OFX1', 'unit' => 'pcs', 'stock_qty' => 5, 'sale_price' => 50, 'gst_rate' => 18, 'barcode' => '8901234567894']);
+    $b = insert('items', ['name' => 'AIR FILTER Y', 'part_number' => 'AFY1', 'unit' => 'pcs', 'stock_qty' => 5, 'sale_price' => 70, 'gst_rate' => 18, 'mfr_part_no' => 'MK-77-201']);
+    $ids = fn(string $q) => array_column(app('bill_items', ['q' => $q])['rows'], 'id');
+    eq($ids('8901234567894'), [$a]); eq($ids('MK-77-201'), [$b]); eq($ids('0000000000'), []);
+});
+
+test('bills by bill date, purchases by purchase date; one-tap periods on every report page', function () use ($good, $item, $sup) {
+    $d = fn(int $n) => date('Y-m-d', strtotime("-$n days"));
+    $b = $good(app('bill_save', ['type' => 'non_gst', 'mode' => 'Cash', 'date' => $d(40), 'lines' => [['item_id' => $item, 'qty' => 1, 'rate' => 10, 'disc' => 0]]]))['id'];
+    q('UPDATE invoices SET invoice_date = ? WHERE id = ?', [$d(40), $b]);
+    $ids = fn(string $a, array $p) => array_column($good(app($a, $p))['rows'], 'id');
+    eq($ids('bills', ['from' => $d(40), 'to' => $d(40)]), [(int) $b]); eq(in_array((int) $b, $ids('bills', ['from' => $d(6), 'to' => $d(0)]), true), false); eq(in_array((int) $b, $ids('bills', []), true), true, 'all dates');
+    $p = $good(app('purchase_save', ['supplier_id' => $sup, 'bill_no' => 'DT-9', 'bill_date' => $d(41), 'mode' => 'Cash', 'paid' => 0, 'lines' => [['item_id' => $item, 'qty' => 1, 'rate' => 10, 'gst' => 18]]]))['id'];
+    eq($ids('purchases', ['from' => $d(41), 'to' => $d(41)]), [(int) $p]); eq($ids('purchases', ['from' => $d(41), 'to' => $d(0), 'q' => 'DT-9']), [(int) $p]); eq($ids('purchases', ['from' => $d(45), 'to' => $d(42)]), []);
+    [$f, $t] = date_preset('last_fy'); eq([substr($f, 4), substr($t, 4), (int) $t - (int) $f], ['-04-01', '-03-31', 1]); eq([substr(date_preset('quarter')[0], 8), date_preset('quarter')[1]], ['01', today()]);
+    foreach (['reports/sales', 'reports/purchases', 'reports/customers', 'reports/expenses', 'reports/daybook', 'reports/index', 'reports/pnl', 'reports/tile', 'stock/report'] as $pg) {
+        [$st, $h] = web("admin/$pg.php?from=$f&to=$t" . ($pg === 'stock/report' ? '&tab=spend' : '')); eq([$st, substr_count($h, 'Last financial year</a>'), str_contains($h, 'class="on" href="?from=' . $f), str_contains($h, 'Fatal')], [200, 1, true, false], $pg);
+    }
+});
+
 if (in_array('--keep', $argv, true)) { echo "http://127.0.0.1:$port/ token tok, customer $cust, supplier $sup, item $item\n"; for ($i = 0; $i < 600 && !is_file(sys_get_temp_dir() . '/vendhan_home_stop'); $i++) sleep(1); @unlink(sys_get_temp_dir() . '/vendhan_home_stop'); }
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

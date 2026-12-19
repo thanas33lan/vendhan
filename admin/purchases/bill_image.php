@@ -18,6 +18,10 @@ if (get('pdf') && !$pdf) {
     http_response_code(404);
     error_page(404, 'No PDF for this bill', 'This bill was saved as a photo, not as a PDF.', [['Go back', 'back', true], ['Purchases', url('admin/purchases/index.php')]]);
 }
+if (get('thumb') && !$pdf) {
+    require_once __DIR__ . '/../../includes/bill_files.php';
+    file_photo_or_pdf_out((string) file_get_contents($path), 'bill-' . (int) get('id'), true);
+}
 if ($pdf) $path = $pdf;
 header('Content-Type: ' . ($pdf ? 'application/pdf' : 'image/jpeg'));
 header('Content-Length: ' . filesize($path));

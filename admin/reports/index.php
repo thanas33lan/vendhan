@@ -64,6 +64,7 @@ $netProfit = $grossProfit - $expenses;
 <div class="card mb-3 d-print-none"><div class="card-body py-2"><form class="row g-2 align-items-end">
   <?= date_range_field($R) ?>
   <div class="col-auto"><button class="btn btn-primary">Go</button></div>
+  <div class="col-12"><?= date_range_chips($R) ?></div>
 </form></div></div>
 
 <p class="text-muted">Period: <strong><?= e($R['label']) ?></strong></p>

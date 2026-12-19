@@ -345,6 +345,7 @@ document.addEventListener('DOMContentLoaded', function () {
       'Last Month': [today.clone().subtract(1, 'month').startOf('month'), today.clone().subtract(1, 'month').endOf('month')],
       'Last 7 Days': [today.clone().subtract(6, 'days'), today.clone()],
       'Last 30 Days': [today.clone().subtract(29, 'days'), today.clone()],
+      'This Quarter': [today.clone().startOf('quarter'), today.clone()],
       'This Financial Year': [fyStart(today), today.clone()],
       'Last Financial Year': [fyStart(today).subtract(1, 'year'), fyStart(today).subtract(1, 'day')],
     };

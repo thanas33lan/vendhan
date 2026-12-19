@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.69.0';
+const APP_VERSION = '1.69.1';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -393,7 +393,7 @@ function frame(tab, { title, sub, back, action, home } = {}) {
   const head = back
     ? `<button class="icon-btn" onclick="appBack()" aria-label="Back">${ic('back')}</button><h1>${esc(title)}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</h1>`
     : `<a href="#/settings" class="logolink" aria-label="Settings · website">${logoHtml(s.shop)}</a><h1>${esc(title || s.shop.name)}<span class="sub">${esc(sub ?? s.user.name + ' · ' + edLabel(s.edition))}</span></h1>`;
-  // app 1.28: Home has the bell + ☰ menu (Filter by, Mic, Refresh, Calculator, Settings); every other screen has Calculator, and Search (app 1.64) when it is not the middle button of the menu (app 1.66); the mic only while voice control is on (VOICE_ON, website)
+  // app 1.28: every other screen has Calculator, and Search (app 1.64) when it is not the middle button of the menu (app 1.66); the mic only while voice control is on (VOICE_ON, website)
   const mic = voiceOk() && !isRoute() && tab !== 'settings' ? `<button class="icon-btn micbtn" onclick="voiceMode()" aria-label="Voice assistant">${ic('mic')}</button>` : '';
   const find = !isRoute() && tab !== 'settings' && !navFinds() ? `<button class="icon-btn" onclick="findOpen()" aria-label="Search">${ic('search')}</button>` : '';
   const calc = tab !== 'settings' ? `<button class="icon-btn" onclick="calcOpen()" aria-label="Calculator">${ic('calc')}</button>` : '';
@@ -404,7 +404,41 @@ function frame(tab, { title, sub, back, action, home } = {}) {
     : `${action || ''}${find}${mic}${calc}${back || tab === 'settings' ? '' : cashAlertHtml() + bellHtml()}`;
   app.innerHTML = `<header class="top">${head}${right}</header><main id="main"><div class="spin"></div></main>
     ${navHtml(tab, back)}`;
+  if (/^(#\/?(home)?)?$/.test(location.hash)) pullWire();
   return $('#main');
+}
+/** Home: pulling the page down from the top loads it again. */
+let pulling = false;   // loading after a pull
+function pullWire() {
+  const GO = 70;
+  let x0 = 0, y0 = null, dy = 0, el = null;
+  const drop = () => { if (el) el.remove(); el = null; y0 = null; dy = 0; };
+  const start = e => { y0 = null; if (!pulling && e.touches.length === 1 && window.scrollY <= 0) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; const at = e.target; at.addEventListener('touchend', () => { if (!at.isConnected) drop(); }, { once: true }); } };   // the page was drawn again under the finger
+  const move = e => {
+    if (y0 === null) return;
+    if (e.touches.length > 1) return drop();
+    const mx = e.touches[0].clientX - x0, my = e.touches[0].clientY - y0;
+    if (!el) {   // the first move decides: down = pull; sideways or up = the page's own scrolling
+      if (Math.abs(mx) < 8 && Math.abs(my) < 8) return;
+      if (my <= 0 || Math.abs(mx) > my || window.scrollY > 0) { y0 = null; return; }
+      el = document.createElement('div'); el.id = 'pull'; el.innerHTML = ic('refresh'); document.body.appendChild(el);
+    }
+    if (e.cancelable) e.preventDefault();
+    dy = Math.max(0, Math.min(110, my * .5));
+    el.style.transform = `translate(-50%, ${dy}px)`; el.style.opacity = Math.min(1, dy / 40);
+    el.classList.toggle('ok', dy >= GO); $('svg', el).style.rotate = dy * 3 + 'deg';
+  };
+  const end = async () => {
+    if (!el || dy < GO) return drop();
+    const box = el; el = null; y0 = null; dy = 0; pulling = true;
+    box.innerHTML = '<div class="spin sm"></div>'; box.style.transform = `translate(-50%, ${GO}px)`;
+    try { notesPoll(); await routes.home(); } finally { pulling = false; box.remove(); }
+  };
+  for (const t of [$('header.top'), $('#main')]) {
+    t.addEventListener('touchstart', start, { passive: true });
+    t.addEventListener('touchmove', move, { passive: false });
+    t.addEventListener('touchend', end); t.addEventListener('touchcancel', drop);
+  }
 }
 function frameHome(tab, head, action) {
   app.innerHTML = `<header class="top">${head}${action || ''}<a class="icon-btn" href="#/home" aria-label="Home">${ic('home')}</a></header><main id="main"><div class="spin"></div></main>${tab === 'posters' ? posterNav() : ''}`;
@@ -904,6 +938,8 @@ function tabCard(opts, val) {
   return `<div class="tabcard"><input type="hidden" name="tab" value="${esc(val)}"><div class="tabbar" data-chips="tab" role="tablist">`
     + opts.map(([v, l, i, n]) => `<button type="button" class="chip ${v === val ? 'on' : ''}" data-v="${esc(v)}" role="tab">${ic(i)}<span>${esc(l)}</span>${n ? `<em>${n}</em>` : ''}</button>`).join('') + '</div><div id="pane"></div></div>';
 }
+/** The chosen chip of a long row is scrolled into sight. */
+const chipsShow = el => el.querySelectorAll('.chips .chip.on').forEach(c => { c.parentElement.scrollLeft = c.offsetLeft - c.parentElement.offsetLeft - 60; });
 function wireChips(el, onChange) {
   el.querySelectorAll('[data-chips]').forEach(g => g.addEventListener('click', e => {
     const b = e.target.closest('.chip'); if (!b) return;
@@ -1309,15 +1345,12 @@ const DASH_CHARTS = [
   ['types', 'GST / cash bills'], ['items', 'Top products'], ['customers', 'Top customers'], ['dues', 'Pending dues'],
   ['purchases', 'Purchases'], ['suppliers', 'Top suppliers'], ['expenses', 'Expenses'], ['stock', 'Stock'],
 ];
-const DASH_PERIODS = [['today', 'Today'], ['yday', 'Yesterday'], ['week', 'This week'], ['7', '7 days'], ['month', 'This month'], ['last', 'Last month'], ['quarter', 'This quarter'], ['fy', 'This year'], ['custom', 'Custom']];
+const DASH_PERIODS = [['today', 'Today'], ['yday', 'Yesterday'], ['7', 'Last 7 days'], ['week', 'This week'], ['month', 'This month'], ['last', 'Last month'], ['quarter', 'This quarter'], ['fy', 'This financial year'], ['lfy', 'Last financial year'], ['custom', 'Choose dates']];
+/** The same periods on Expenses and the ledgers, with All. */
+const LIST_PERIODS = [...DASH_PERIODS.filter(p => p[0] !== 'custom' && p[0] !== 'week'), ['all', 'All']];
 let dashPeriod = { p: 'month', from: '', to: '' };   // this run of the app only: opens on "This month" every time
 function dashRange() {
-  const n = new Date(), t = ymd(n);
-  if (dashPeriod.p === 'today') return [t, t];
-  if (dashPeriod.p === 'yday') { const y = ymd(new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1)); return [y, y]; }
-  if (dashPeriod.p === 'week') return [ymd(new Date(n.getFullYear(), n.getMonth(), n.getDate() - (n.getDay() + 6) % 7)), t];   // from Monday
-  if (dashPeriod.p === 'quarter') return [ymd(new Date(n.getFullYear(), n.getMonth() - n.getMonth() % 3, 1)), t];
-  if (dashPeriod.p === '7') return [ymd(new Date(n.getFullYear(), n.getMonth(), n.getDate() - 6)), t];
+  const t = ymd(new Date());
   if (dashPeriod.p === 'custom' && dashPeriod.from) return [dashPeriod.from, dashPeriod.to || t];
   const [f, to] = periodRange(dashPeriod.p === 'custom' ? 'month' : dashPeriod.p);
   return [f, to || t];
@@ -1334,7 +1367,7 @@ const dashRerun = () => { const h = location.hash || ''; return h.startsWith('#/
 const repKeyRange = k => /^\d{4}-\d{2}-\d{2}$/.test(k) ? [k, k] : /^\d{4}-\d{2}$/.test(k) ? [k + '-01', ymd(new Date(+k.slice(0, 4), +k.slice(5, 7), 0))] : dashRange();
 routes.reports = async () => {
   const [from, to] = dashRange();
-  const plabel = dashPeriod.p === 'custom' || dashPeriod.p === '7' || dashPeriod.p === 'fy' ? `${dmy(from)} – ${dmy(to)}` : dashPeriod.p === 'today' ? 'Today' : dashPeriod.p === 'last' ? 'Last month' : 'This month';
+  const plabel = periodLabel(from, to);
   const main = frame('home', { back: true, title: 'Reports', sub: plabel });
   if (!repOk()) return showError(main, new Error('Reports in the app are switched off for your login. Ask the admin.'));
   let d;
@@ -1343,7 +1376,7 @@ routes.reports = async () => {
   const pts = arr => (R.labels || []).map((m, i) => ({ m, v: arr[i] || 0 }));
   const by = R.by === 'month' ? 'by month' : 'by day';
   const enc = encodeURIComponent;
-  let h = `<button class="period-line" id="pline">${ic('sliders', 'sm')} ${esc(plabel)} <span class="small muted">· change</span></button>`;
+  let h = periodChips(from, to);
   const card = (title, body, more = '') => `<div class="card"><h2>${title}${more}</h2>${body}</div>`;
   const taps = [];   // charts whose bars open the bills of that day / month
   const bar = (p, label, o, kind) => { const k = taps.length; taps.push(kind); return barChart(p, label, Object.assign({}, o, { tap: keys.length ? i => go(`#/rep/${kind}/${keys[i]}`) : null })).replace('<svg ', `<svg data-tap="${k}" `); };
@@ -1364,7 +1397,7 @@ routes.reports = async () => {
   if (R.expenses) h += card('Expenses by category', donut(R.expenses.cats, r => '#/rep/exp/' + enc(r.name)));
   if (d.stock) h += card(`Stock · ${d.stock.total} products`, stockBlock(d.stock), ' <a class="more" href="#/stock">Open</a>');
   main.innerHTML = h;
-  $('#pline').onclick = filterSheet;
+  periodWire(main);
 };
 routes.rep = async (kind, arg, arg2) => {
   const T = { item: 'Product', customer: 'Customer', supplier: 'Supplier', bills: 'Bills', pbills: 'Purchase bills', mode: 'Payments', type: 'Bills', exp: 'Expenses' };
@@ -1462,8 +1495,8 @@ routes.expenses = async (arg) => {
   const main = frame('home', { back: true, title: 'Expenses', sub: 'Shop spending', action: can('expenses.add') ? `<button class="icon-btn" id="eadd" aria-label="Add expense">${ic('plus')}</button>` : '' });
   let period = 'month';
   const SORTS = [['', 'Recent first'], ['new', 'Newest added'], ['amount', 'Highest amount'], ['az', 'Category A – Z'], ['old', 'Oldest first']];
-  main.innerHTML = `<div class="chips" style="margin-top:8px">${chipGroup('period', [['month', 'This month'], ['last', 'Last month'], ['fy', 'This year'], ['all', 'All']], period)}</div><div class="lhead"><div class="search">${ic('search')}<input id="q" type="search" placeholder="Category, paid to or note" data-nofocus="1"></div>${sortBtn('expenses', SORTS)}</div><div id="ex"><div class="spin"></div></div>`;
-  wireChips(main, (k, v) => { period = v; load(); });
+  main.innerHTML = `<div class="chips" style="margin-top:8px">${chipGroup('period', LIST_PERIODS, period)}</div><div class="lhead"><div class="search">${ic('search')}<input id="q" type="search" placeholder="Category, paid to or note" data-nofocus="1"></div>${sortBtn('expenses', SORTS)}</div><div id="ex"><div class="spin"></div></div>`;
+  wireChips(main, (k, v) => { period = v; load(); }); chipsShow(main);
   let last = null, find = '';
   sortWire(main, 'expenses', SORTS, () => last && draw(last));
   $('#q').oninput = debounce(e => { find = e.target.value.trim().toLowerCase(); if (last) draw(last); }, 200);
@@ -1831,6 +1864,28 @@ async function billFile(f, rights) {
   if (f.size > rights.pdf_max) throw new Error('That PDF is too big (up to ' + (rights.pdf_max / 1048576).toFixed(1) + ' MB)');
   try { return { data: await readPdf(f), name: f.name || 'file.pdf' }; } catch (e) { throw new Error('This file could not be read'); }
 }
+/** Every file chosen in inp (several at once, app 1.69.1), put on list through make(file) until it has max. */
+async function takeEach(inp, list, max, make) {
+  const files = [...inp.files]; inp.value = '';
+  for (const f of files) {
+    if (list.length >= max) { toast('At most ' + max + ' files'); break; }
+    try { list.push(await make(f)); } catch (e) { toast(e.message); }
+  }
+}
+/** Every file chosen in inp, sent one after the other to a saved record: make(file) → send(it) → the shop's answer. Returns the last answer, null = none saved. */
+async function sendEach(inp, room, make, send, done) {
+  const files = [...inp.files], lbl = inp.closest('label'); inp.value = ''; if (!files.length) return null;
+  let last = null, n = 0, bad = files.length > room ? 'Only ' + room + ' more can be added' : '';
+  lbl.classList.add('busy');
+  for (const f of files.slice(0, room)) {
+    toast(files.length > 1 ? 'Saving ' + (n + 1) + ' / ' + Math.min(files.length, room) + '…' : 'Saving…');
+    try { last = await send(await make(f)); n++; } catch (e) { bad = e.message; }
+  }
+  lbl.classList.remove('busy');
+  toast(bad ? (n ? n + ' saved · ' : '') + bad : n > 1 ? n + ' files saved' : done);
+  return last;
+}
+const payPhoto = async f => { try { return await shrinkPhoto(f, 1600, 0.82); } catch (e) { throw new Error('This photo could not be read'); } };
 /**
  * Photo tiles with a + tile until max (product photos). list: [{src, big, id}]; on: {add(dataUrl), del(tile), main(tile)} — async;
  * tap a photo: see it big, make it the main photo or remove it.
@@ -1873,10 +1928,13 @@ const mapUrl = (lat, lng) => 'https://www.google.com/maps/search/?api=1&query=' 
 function periodRange(p) {
   const n = new Date(), y = n.getFullYear(), m = n.getMonth();
   if (p === 'today') return [ymd(n), ymd(n)];   // app 1.45: today / yesterday / this week (Monday on)
-  if (p === 'yesterday') { const d = ymd(new Date(y, m, n.getDate() - 1)); return [d, d]; }
+  if (p === 'yesterday' || p === 'yday') { const d = ymd(new Date(y, m, n.getDate() - 1)); return [d, d]; }
   if (p === 'week') return [ymd(new Date(y, m, n.getDate() - (n.getDay() + 6) % 7)), ''];
   if (p === 'month') return [ymd(new Date(y, m, 1)), ''];
   if (p === 'last') return [ymd(new Date(y, m - 1, 1)), ymd(new Date(y, m, 0))];
+  if (p === '7') return [ymd(new Date(y, m, n.getDate() - 6)), ''];
+  if (p === 'quarter') return [ymd(new Date(y, m - m % 3, 1)), ''];
+  if (p === 'lfy') return [ymd(new Date((m >= 3 ? y : y - 1) - 1, 3, 1)), ymd(new Date(m >= 3 ? y : y - 1, 2, 31))];
   if (p === 'fy') return [ymd(new Date(m >= 3 ? y : y - 1, 3, 1)), ''];
   return ['', ''];
 }
@@ -1945,8 +2003,8 @@ routes.customer = async (id, tabArg) => {
       el.querySelectorAll('[data-bill]').forEach(b => b.onclick = () => go('#/billview/' + b.dataset.bill));
       return;
     }
-    el.innerHTML = `<div class="chips">${chipGroup('period', [['month', 'This month'], ['last', 'Last month'], ['fy', 'This year'], ['all', 'All']], period)}</div><div id="lg"><div class="spin"></div></div>`;
-    wireChips(el, (k, v) => { period = v; ledger(); });
+    el.innerHTML = `<div class="chips">${chipGroup('period', LIST_PERIODS, period)}</div><div id="lg"><div class="spin"></div></div>`;
+    wireChips(el, (k, v) => { period = v; ledger(); }); chipsShow(el);
     const ledger = async () => {
       const lg = $('#lg'), [from, to] = periodRange(period);
       try {
@@ -2178,18 +2236,25 @@ routes.purchases = async () => {
   if (!can('purchases.view') && !can('suppliers.view') && can('purchases.orders')) return routes.ordersheets();   // this login only orders
   const main = frame('purchases', { title: 'Purchases', sub: 'Suppliers' });
   const SORTS = [['recent', 'Recent first'], ['new', 'Newest added'], ['due', 'We owe most'], ['most', 'Most bought'], ['az', 'A – Z']];
-  let sort = sortGet('suppliers', SORTS), q = '';
+  let sort = sortGet('suppliers', SORTS), q = '', seq = 0;
+  const byDate = can('purchases.view') ? 'Purchase date' : '';   // app 1.69.1: dates chosen on the sort button = the purchase bills of those days
   const newBtns = (can('purchases.create') || can('suppliers.create')) ? `<div class="newbill">
       ${can('purchases.create') ? `<a class="nb gst" href="#/buy">${ic('truck')}<b>New purchase</b><span>Supplier bill · stock in</span></a>` : ''}
       ${can('suppliers.create') ? `<button class="nb cash" id="nsup" style="border:0;text-align:left">${ic('users')}<b>New supplier</b><span>Name, phone, GSTIN</span></button>` : ''}
       ${aiScan() ? `<button class="nb scan" id="scanb" style="border:0;text-align:left">${ic('spark')}<b>Scan bill</b><span>Photo / PDF · AI fills it in</span></button>` : ''}</div>` : '';
-  main.innerHTML = `${newBtns}${draftsCard([...(can('purchases.create') ? ['buy'] : []), ...(can('suppliers.pay') ? ['spay'] : []), ...(can('purchases.orders') ? ['osheet'] : [])])}${can('purchases.orders') ? `<a class="linkrow" href="#/ordersheets">${ic('bill')}Order sheets${ic('back', 'chev')}</a>` : ''}${can('purchases.returns_view') ? `<a class="linkrow" href="#/returns/purchase">${ic('undo')}Purchase returns${ic('back', 'chev')}</a>` : ''}<div class="lhead"><div class="search">${ic('search')}<input id="q" type="search" placeholder="Supplier name, phone or GSTIN"></div>${sortBtn('suppliers', SORTS)}</div><div id="res"><div class="spin"></div></div>`;
-  sortWire(main, 'suppliers', SORTS, v => { sort = v; load(); });
+  main.innerHTML = `${newBtns}${draftsCard([...(can('purchases.create') ? ['buy'] : []), ...(can('suppliers.pay') ? ['spay'] : []), ...(can('purchases.orders') ? ['osheet'] : [])])}${can('purchases.orders') ? `<a class="linkrow" href="#/ordersheets">${ic('bill')}Order sheets${ic('back', 'chev')}</a>` : ''}${can('purchases.returns_view') ? `<a class="linkrow" href="#/returns/purchase">${ic('undo')}Purchase returns${ic('back', 'chev')}</a>` : ''}<div class="lhead"><div class="search">${ic('search')}<input id="q" type="search" placeholder="Supplier name, phone or GSTIN"></div>${sortBtn('suppliers', SORTS, byDate)}</div><div id="res"><div class="spin"></div></div>`;
+  sortWire(main, 'suppliers', SORTS, () => { sort = sortGet('suppliers', SORTS); load(); }, byDate);
   draftsWire(main, () => routes.purchases());
   const load = async () => {
-    const res = $('#res');
+    const res = $('#res'), my = ++seq, [from, to] = byDate ? listRange('suppliers') : ['', ''];
     try {
-      const r = await api('suppliers', { q, sort });
+      if (from) {
+        const L = (await api('purchases', { q, sort, from, to })).rows; if (my !== seq || !res.isConnected) return;
+        res.innerHTML = listSum(L, 'purchases') + (L.length ? `<div class="list">${L.map(b => `<a class="row" href="#/purchase/${b.id}"><span class="av">${esc(initials(b.supplier))}</span>
+          <span class="grow"><div class="t" translate="no">${esc(b.supplier)}</div><div class="d">${b.no ? esc(b.no) + ' · ' : ''}${dago(b.date)}</div></span><span class="right"><div class="b num">${inr2(b.total)}</div></span></a>`).join('')}</div>` : `<div class="card empty">${q ? 'Nothing found' : 'No purchases on these dates'}</div>`);
+        return;
+      }
+      const r = await api('suppliers', { q, sort }); if (my !== seq || !res.isConnected) return;
       res.innerHTML = r.rows.length ? `<div class="list">${r.rows.map(s => `<a class="row" href="#/supplier/${s.id}"><span class="av">${esc(initials(s.name))}</span>
         <span class="grow"><div class="t">${esc(s.name)}</div><div class="d">${s.bills} bill${s.bills === 1 ? '' : 's'} · ${inr(s.purchased)}${s.last_bill ? '<br><span>last</span> ' + dago(s.last_bill) : ''}</div></span>
         <span class="right"><div class="b num ${s.balance > 0.5 ? 'due' : 'muted'}">${s.balance > 0.5 ? inr(s.balance) : '—'}</div><div class="d">${s.balance > 0.5 ? 'to pay' : 'settled'}</div>${dueDays(s)}</span></a>`).join('')}</div>`
@@ -2624,8 +2689,8 @@ routes.supplier = async (id, tabArg) => {
         <span class="b num">${inr2(p.total)}</span></a>`).join('')}</div>` : '<div class="card empty">No purchases yet</div>';
       return;
     }
-    el.innerHTML = `<div class="chips">${chipGroup('period', [['month', 'This month'], ['last', 'Last month'], ['fy', 'This year'], ['all', 'All']], period)}</div><div id="lg"><div class="spin"></div></div>`;
-    wireChips(el, (k, v) => { period = v; ledger(); });
+    el.innerHTML = `<div class="chips">${chipGroup('period', LIST_PERIODS, period)}</div><div id="lg"><div class="spin"></div></div>`;
+    wireChips(el, (k, v) => { period = v; ledger(); }); chipsShow(el);
     const ledger = async () => {
       const lg = $('#lg'), [from, to] = periodRange(period);
       lg.innerHTML = '<div class="spin"></div>';
@@ -3062,13 +3127,14 @@ function buyLines(rows) {
 }
 
 /**
- * "Supplier's bill" card of a purchase: view the bill kept with it (picture in a sheet, PDF in the phone's viewer),
- * take a photo with the camera, pick a photo / PDF from the phone, or remove it. b = API bill block {has, pdf, can, max_mb}.
+ * "Supplier's bill" card of a purchase: the photos and PDFs kept with it (a picture opens in a sheet, a PDF in the phone's viewer),
+ * add more (several at once) or remove one. b = API bill block {files: [{id, pdf, thumb}], max, can, max_mb}; an older shop
+ * website keeps one file ({has, pdf}): adding replaces it.
  */
-/** The supplier's bill: camera, gallery or PDF (one file). attr marks the inputs. */
-const buyFileBtns = attr => `<div class="btns three"><label class="btn light">${ic('camera')}Camera<input type="file" accept="image/*" capture="environment" hidden data-doc ${attr}></label>
-  <label class="btn light">${ic('image')}Gallery<input type="file" accept="image/*" hidden data-doc ${attr}></label>
-  <label class="btn light">${ic('file')}PDF<input type="file" accept="application/pdf,.pdf" hidden ${attr}></label></div>`;
+/** The supplier's bill: camera, gallery or PDF; many: several at once. attr marks the inputs. */
+const buyFileBtns = (attr, many) => `<div class="btns three"><label class="btn light">${ic('camera')}Camera<input type="file" accept="image/*" capture="environment" hidden data-doc ${attr}></label>
+  <label class="btn light">${ic('image')}Gallery<input type="file" accept="image/*" ${many ? 'multiple' : ''} hidden data-doc ${attr}></label>
+  <label class="btn light">${ic('file')}PDF<input type="file" accept="application/pdf,.pdf" ${many ? 'multiple' : ''} hidden ${attr}></label></div>`;
 /** A chosen bill → data URL; throws a message to show. maxMb = the website's upload limit. */
 async function buyFile(f, maxMb) {
   if (!isPdf(f)) { try { return await shrinkPhoto(f, 2400, 0.85); } catch (e) { throw new Error('This photo could not be read'); } }   // bills need small print readable
@@ -3077,44 +3143,30 @@ async function buyFile(f, maxMb) {
   try { return await readPdf(f); } catch (e) { throw new Error('This file could not be read'); }
 }
 function purchaseBillCard(el, pid, b, changed) {
-  if (!b.has && !b.can) { el.innerHTML = ''; return; }
-  el.innerHTML = `<div class="card"><h2>${ic(b.pdf ? 'file' : 'image')}Supplier's bill</h2>
-    ${b.has ? `<p class="small muted" style="margin:0 0 10px">A ${b.pdf ? 'PDF' : 'photo'} of the bill is kept with this purchase.</p>
-      <button class="btn light" id="pbview" style="margin-bottom:8px">${ic(b.pdf ? 'file' : 'image')}View bill${b.pdf ? ' PDF' : ''}</button>`
-    : `<p class="small muted" style="margin:0 0 10px">Keep a photo or PDF of the supplier's bill with this purchase.</p>`}
-    ${b.can ? `${buyFileBtns('data-pb')}
-      ${b.has ? `<button class="btn light" id="pbrm" style="margin-top:8px">${ic('trash')}Remove bill</button>` : ''}` : ''}</div>`;
-  const view = $('#pbview', el);
-  if (view) view.onclick = async () => {
-    busy(view, true, 'Opening…');
+  const max = b.max || 1, list = b.files || (b.has ? [{ id: 0, pdf: b.pdf }] : []);
+  if (!list.length && !b.can) { el.innerHTML = ''; return; }
+  const show = nb => { if (changed) changed(nb); purchaseBillCard(el, pid, nb, changed); };
+  el.innerHTML = `<div class="card"><h2>${ic('image')}Supplier's bill${list.length > 1 ? ' (' + list.length + ')' : ''}</h2>
+    ${list.length ? `<div class="bphotos">${list.map((f, i) => `<span class="bph">${f.thumb ? `<img src="${f.thumb}" alt="Supplier's bill" data-pbv="${i}">` : pdfTile(f.pdf ? 'PDF' : 'Photo', `data-pbv="${i}" role="button"`)}${b.can ? `<button type="button" data-pbd="${i}" aria-label="Remove">${ic('close')}</button>` : ''}</span>`).join('')}</div>`
+    : `<p class="small muted" style="margin:0 0 10px">Keep photos or PDFs of the supplier's bill with this purchase.</p>`}
+    ${b.can && (list.length < max || max === 1) ? buyFileBtns('data-pb', max > 1) : ''}</div>`;
+  el.querySelectorAll('[data-pbv]').forEach(x => x.onclick = async () => {
+    const f = list[+x.dataset.pbv];
     try {
-      if (b.pdf) { const r = await api('purchase_bill', { id: pid, pdf: 1 }); window.open(r.url, '_system'); }
-      else { const r = await api('purchase_bill', { id: pid }); sheet(`<h3>Supplier's bill</h3><img class="pic" src="${r.pic}" alt="Supplier's bill">`); }
+      const r = await api('purchase_bill', { id: pid, file_id: f.id, ...(f.pdf ? { pdf: 1 } : {}) });
+      if (r.url) window.open(r.url, '_system'); else sheet(`<h3>Supplier's bill</h3><img class="pic" src="${r.pic}" alt="Supplier's bill">`);
     } catch (e) { toast(e.message); }
-    finally { busy(view, false); }
-  };
-  el.querySelectorAll('[data-pb]').forEach(inp => inp.onchange = async () => {
-    const f = inp.files[0]; inp.value = '';
-    if (!f) return;
-    if (b.has && !await ask('Replace the bill kept with this purchase?')) return;
-    const lbl = inp.closest('label');
-    let file;
-    try { file = await buyFile(f, b.max_mb); } catch (e) { return toast(e.message); }
-    lbl.classList.add('busy'); toast('Saving the bill…');
-    try {
-      const r = await post('purchase_bill_save', { id: pid, file });
-      toast('Bill saved with the purchase');
-      if (changed) changed(r.bill);
-      purchaseBillCard(el, pid, r.bill, changed);
-    } catch (e) { toast(e.message); lbl.classList.remove('busy'); }
   });
-  const rm = $('#pbrm', el);
-  if (rm) rm.onclick = async () => {
-    if (!await ask('Remove the bill from this purchase? The file is deleted.')) return;
-    busy(rm, true, 'Removing…');
-    try { await post('purchase_bill_remove', { id: pid }); toast('Bill removed'); const nb = { ...b, has: false, pdf: false }; if (changed) changed(nb); purchaseBillCard(el, pid, nb, changed); }
-    catch (e) { toast(e.message); busy(rm, false); }
-  };
+  el.querySelectorAll('[data-pb]').forEach(inp => inp.onchange = async () => {
+    if (max === 1 && list.length && !await ask('Replace the bill kept with this purchase?')) { inp.value = ''; return; }
+    const r = await sendEach(inp, max === 1 ? 1 : max - list.length, f => buyFile(f, b.max_mb), file => post('purchase_bill_save', { id: pid, file, add: 1 }), 'Bill saved with the purchase');
+    if (r) show(r.bill);
+  });
+  el.querySelectorAll('[data-pbd]').forEach(x => x.onclick = async () => {
+    if (!await ask('Remove this file from the purchase? It is deleted.')) return;
+    try { const r = await post('purchase_bill_remove', { id: pid, file_id: list[+x.dataset.pbd].id }); toast('Removed'); show(r.bill || { ...b, has: false, pdf: false }); }
+    catch (e) { toast(e.message); }
+  });
 }
 
 // ---------- settings: company details, look, shops
@@ -3843,7 +3895,7 @@ routes.bill = async (kind, opt) => {
           <span class="num">${n2(l.rate)}</span>
           <span class="num b">${n2(lineAmt(l))}</span>
           <button class="rm" data-rm="${i}" aria-label="Remove">${ic('close')}</button></div>`).join('') || '<div class="empty">No items yet</div>'}
-        <button class="addrow" id="addp">${ic('plus')}Add product</button>
+        <div class="addrows"><button class="addrow" id="addp">${ic('plus')}Add product</button>${nativeHas('scanCode') ? `<button class="addrow" id="scanp">${ic('scan')}Scan barcode</button>` : ''}</div>
         ${B.lines.length ? '<p class="small muted" style="margin:6px 2px 0">Tap an item to change its rate or discount</p>' : ''}
       </div>
       ${B.pending.length ? `<div class="card pending"><h2>${ic('spark')}From the photo · pick ${B.pending.length} more</h2>
@@ -3878,7 +3930,8 @@ routes.bill = async (kind, opt) => {
       <div class="billbar">${E ? '' : `<button class="btn light" id="draft"${B.lines.length || B.pending.length ? '' : ' disabled'}>${ic('draft')}Save draft</button>`}
         <button class="btn" id="save"${B.lines.length ? '' : ' disabled'}>${ic(E ? 'check' : B.cust ? 'send' : 'check')}${E ? 'Save changes' : D ? 'Save' : B.cust ? 'Save &amp; Send' : 'Save bill'}</button></div>`;
     $('#cust').onclick = pickCustomer;
-    $('#addp').onclick = pickProduct;
+    $('#addp').onclick = () => pickProduct();
+    if ($('#scanp')) $('#scanp').onclick = () => pickProduct(true);   // the camera opens at once
     if ($('[data-mnx]', main)) $('[data-mnx]', main).onclick = async () => { if (await ask('Make this bill without the money? It stays in the list to be saved later.')) moneyOff(); };
     main.querySelectorAll('[data-pc]').forEach(b => b.onclick = () => { const [i, id] = b.dataset.pc.split(':').map(Number); pendingTake(i, id); });
     main.querySelectorAll('[data-ps]').forEach(b => b.onclick = () => pendingSearch(+b.dataset.ps));
@@ -3898,14 +3951,7 @@ routes.bill = async (kind, opt) => {
     if (D) for (const k of ['cname', 'cphone', 'valid', 'vehicle']) { const el = $('#' + k); if (el) el.oninput = () => { B[k] = el.value; keep(); if (k === 'cname') $('.bh-cust b').textContent = custLabel(); }; }
     const nt = $('#notes'); if (nt) nt.oninput = () => { B.notes = nt.value; keep(); };
     main.querySelectorAll('[data-phrm]').forEach(b => b.onclick = () => { photos.splice(+b.dataset.phrm, 1); draw(); });
-    main.querySelectorAll('[data-bph]').forEach(inp => inp.onchange = async () => {
-      const files = [...inp.files]; inp.value = '';
-      for (const f of files) {
-        if (photos.length >= PR.max) { toast('At most ' + PR.max + (PR.pdf_max ? ' files' : ' photos') + ' on a bill'); break; }
-        try { photos.push(await billFile(f, PR)); } catch (e) { toast(e.message); }
-      }
-      draw();
-    });
+    main.querySelectorAll('[data-bph]').forEach(inp => inp.onchange = async () => { await takeEach(inp, photos, PR.max, f => billFile(f, PR)); draw(); });
     if ($('#draft')) $('#draft').onclick = saveDraft;
     $('#save').onclick = save;
   };
@@ -3936,7 +3982,7 @@ routes.bill = async (kind, opt) => {
     return n.length ? `<small class="sn${n.length < need ? ' due' : ''}">${ic('barcode', 'sm')}S/N: ${esc(n.join(', '))}${n.length < need ? ` · ${need - n.length} more` : ''}</small>`
       : `<small class="sn due">${ic('barcode', 'sm')}Tap to add serial no.${need > 1 ? ' (' + need + ')' : ''}</small>`;
   };
-  function pickProduct() {
+  function pickProduct(scan) {
     const card = sheet(`<h3>Add product</h3><div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="pq" type="search" placeholder="Product, ${esc(codeWord())}, brand or barcode">${nativeHas('scanCode') ? `<button type="button" class="scanbtn" id="pscan" aria-label="Scan barcode">${ic('scan')}</button>` : ''}</div>
       <div id="pr"><div class="spin"></div></div><button class="btn" data-close style="margin-top:12px">Done</button>`);
     let added = 0, lastId = null, scanned = ''; const picked = new Set();
@@ -3998,13 +4044,14 @@ routes.bill = async (kind, opt) => {
     };
     $('#pq', card).oninput = debounce(e => load(e.target.value.trim()));
     if ($('#pscan', card)) $('#pscan', card).onclick = async () => {   // app 1.30: scan → one product found = added at once
-      const code = await scanCode(); if (!code) return;
+      const code = await scanCode(); if (!card.isConnected) return;
+      if (!code) { if ($('#pr > .spin', card)) load(''); return; }   // camera closed: the list to choose from
       scanned = code.trim(); $('#pq', card).value = scanned; await load(scanned);
       const found = $('#pr', card).querySelectorAll('[data-i]');
       // a unit already sold, or a number that only looks the same, is shown but not put on the bill by itself
       if (found.length === 1 && !found[0].querySelector('.snf.sim, .snf.gone')) found[0].click(); else if (!found.length) toast('No product for ' + scanned);
     };
-    load('');
+    if (scan && $('#pscan', card)) $('#pscan', card).click(); else load('');
   }
   function editLine(i) {
     const l = B.lines[i];
@@ -4667,7 +4714,7 @@ routes.buy = async (supArg, editId) => {
     action: !editId && aiScan() ? `<button class="icon-btn" id="scanhere" aria-label="Scan bill">${ic('spark')}</button>` : '' });
   if ($('#scanhere')) $('#scanhere').onclick = scanBill;
   if (!can('purchases.create')) return showError(main, new Error('Your login may not enter purchases. Ask the admin.'));
-  let bfile = null; const payPh = [];   // app 1.60: the supplier's bill and the payment's photos, sent with Save (never in the draft: too big)
+  const bfiles = [], payPh = [], bmax = ((S() && S().att) || {}).buy || 1;   // app 1.60: the supplier's bill (app 1.69.1: several photos / PDFs) and the payment's photos, sent with Save (never in the draft: too big)
   const P = { sup: null, billNo: '', date: ymd(new Date()), lines: [], paid: '', mode: 'Cash', bdisc: '', bdtype: 'pct' };   // app 1.47.2: bdisc = discount on the whole bill (% or ₹), before the taxable value
   if (editId) {
     let r;
@@ -4802,8 +4849,9 @@ routes.buy = async (supArg, editId) => {
         <div class="kv total"><span>Total</span><span>${inr2(t.total)}</span></div></div>
       <div class="card"><div class="field"><span>Paid to supplier now</span>${chipGroup('mode', [['Cash', 'Cash'], ['UPI', 'UPI'], ['Bank', 'Bank'], ['Cheque', 'Cheque']], P.mode)}</div>
         <label class="field" style="margin:0"><span>Amount paid now (empty = nothing, all goes to dues)</span><input id="paid" inputmode="decimal" placeholder="0" value="${esc(P.paid)}"></label><div data-payph style="margin-top:12px"></div></div>` : ''}
-      ${editId ? (P.bill ? '<div id="pbill"></div>' : '') : P.draft ? '' : `<div class="card"><h2>${ic('image')}Supplier's bill</h2><p class="small muted" style="margin:0 0 10px">Keep a photo or PDF of the supplier's bill with this purchase.</p>
-        ${bfile ? `<div class="bphotos"><span class="bph">${bfile.pdf ? pdfTile(bfile.name) : `<img src="${bfile.data}" alt="Supplier's bill">`}<button id="bfrm" aria-label="Remove">${ic('close')}</button></span></div>` : buyFileBtns('data-bf')}</div>`}
+      ${editId ? (P.bill ? '<div id="pbill"></div>' : '') : P.draft && bmax < 2 ? '' : `<div class="card"><h2>${ic('image')}Supplier's bill</h2><p class="small muted" style="margin:0 0 10px">${P.draft ? 'The scanned page is kept with the purchase. Add the other pages here.' : 'Keep photos or PDFs of the supplier\'s bill with this purchase.'}</p>
+        ${bfiles.length ? `<div class="bphotos">${bfiles.map((f, i) => `<span class="bph">${f.pdf ? pdfTile(f.name) : `<img src="${f.data}" alt="Supplier's bill">`}<button type="button" data-bfrm="${i}" aria-label="Remove">${ic('close')}</button></span>`).join('')}</div>` : ''}
+        ${bfiles.length + (P.draft ? 1 : 0) < bmax ? buyFileBtns('data-bf', bmax > 1) : ''}</div>`}
       ${P.lines.length ? `<button class="btn big" id="save">${ic('check')}${editId ? 'Save changes' : 'Save purchase'} · ${inr2(t.total)}</button>` : ''}`;
     if (!editId) $('#sup').onclick = pickSupplier;
     $('#addp').onclick = pickProduct;
@@ -4824,11 +4872,10 @@ routes.buy = async (supArg, editId) => {
     const pd = $('#paid'); if (pd) pd.oninput = () => { P.paid = pd.value; keep(); };
     payPhotos($('[data-payph]', main), payPh);   // app 1.60: payment receipt or G-Pay screenshot
     if (P.bill && $('#pbill')) purchaseBillCard($('#pbill'), editId, P.bill, b => { P.bill = b; });
-    main.querySelectorAll('[data-bf]').forEach(inp => inp.onchange = async () => {
-      const f = inp.files[0]; inp.value = ''; if (!f) return;
-      try { bfile = { data: await buyFile(f, 10), name: f.name || '', pdf: isPdf(f) }; draw(); } catch (e) { toast(e.message); }   // the website's own limit is checked when it is sent
+    main.querySelectorAll('[data-bf]').forEach(inp => inp.onchange = async () => {   // the website's own limit is checked when it is sent
+      await takeEach(inp, bfiles, bmax - (P.draft ? 1 : 0), async f => ({ data: await buyFile(f, 10), name: f.name || '', pdf: isPdf(f) })); draw();
     });
-    if ($('#bfrm')) $('#bfrm').onclick = () => { bfile = null; draw(); };
+    main.querySelectorAll('[data-bfrm]').forEach(b => b.onclick = () => { bfiles.splice(+b.dataset.bfrm, 1); draw(); });
     const sv = $('#save'); if (sv) sv.onclick = save;
     if (R) {
       const ns = $('#newsupscan'); if (ns) ns.onclick = () => supplierForm(x => { P.sup = { id: x.id, name: x.name }; toast('Supplier added'); draw(); }, R.new_supplier.name);
@@ -5077,16 +5124,16 @@ routes.buy = async (supArg, editId) => {
       closed = true; draftDel(draftId);
       let fileErr = '';
       if (r.warn) toast(r.warn);
-      if (bfile) {   // app 1.60: after the purchase is safe, so a bad file never loses it
+      for (const f of bfiles) {   // app 1.60: after the purchase is safe, so a bad file never loses it
         const max = ((r.bill && r.bill.max_mb) || 2) * 1048576;
-        if (bfile.data.length > max) fileErr = 'That file is too big for the website (up to ' + (max * 0.7 / 1048576).toFixed(1) + ' MB)';
-        else try { const s = await post('purchase_bill_save', { id: r.id, file: bfile.data }); r.bill = s.bill; } catch (e) { fileErr = e.message; }
+        if (f.data.length > max) fileErr = 'That file is too big for the website (up to ' + (max * 0.7 / 1048576).toFixed(1) + ' MB)';
+        else try { const s = await post('purchase_bill_save', { id: r.id, file: f.data, add: 1 }); r.bill = s.bill; } catch (e) { fileErr = e.message; }
       }
       main.innerHTML = `<div class="card saved">${ic('check', 'big')}<h2>Purchase saved</h2><div class="v">${inr2(r.total)}</div>
           <div class="sums"><div class="kv"><span>Supplier</span><span>${esc(P.sup.name)}</span></div>
             <div class="kv"><span>Paid now</span><span>${inr2(r.paid)}</span></div>
             <div class="kv b"><span>We owe ${esc(P.sup.name)} (all bills)</span><span class="${r.balance > 0.5 ? 'due' : ''}">${inr2(r.balance)}</span></div></div>
-          <p class="small muted" style="margin:10px 0 0">Stock is updated for ${P.lines.length} product${P.lines.length === 1 ? '' : 's'}.</p>${fileErr ? `<div class="err" style="text-align:left;margin-top:10px"><b>Supplier's bill not saved</b><br>${esc(fileErr)}</div>` : ''}</div>
+          <p class="small muted" style="margin:10px 0 0">Stock is updated for ${P.lines.length} product${P.lines.length === 1 ? '' : 's'}.</p>${fileErr ? `<div class="err" style="text-align:left;margin-top:10px"><b>${bfiles.length > 1 ? 'A file of the supplier\'s bill was not saved' : 'Supplier\'s bill not saved'}</b><br>${esc(fileErr)}</div>` : ''}</div>
         ${r.bill && r.bill.can ? '<div id="pbill"></div>' : ''}
         <div class="card qk">${roundRow([
           can('purchases.view') && { ic: 'file', t: 'Open the purchase', tone: 'blue', href: '#/purchase/' + r.id },
@@ -5165,13 +5212,10 @@ function payPhotos(el, list = []) {   // list: kept by the caller when its form 
   const draw = () => {
     el.innerHTML = `<div class="field"><span>Photo (optional)</span><div class="bphotos">${list.map((p, i) => `<span class="bph"><img src="${p}" alt="Payment photo"><button type="button" data-ppr="${i}" aria-label="Remove">${ic('close')}</button></span>`).join('')}
       ${list.length < max ? `<label class="bph bph-add">${ic('camera')}<small>Camera</small><input type="file" accept="image/*" capture="environment" hidden data-doc data-ppa></label>
-      <label class="bph bph-add">${ic('image')}<small>Gallery</small><input type="file" accept="image/*" hidden data-doc data-ppa></label>` : ''}</div>
+      <label class="bph bph-add">${ic('image')}<small>Gallery</small><input type="file" accept="image/*" multiple hidden data-doc data-ppa></label>` : ''}</div>
       <p class="small muted" style="margin:4px 0 0">Signed receipt, G-Pay or bank screenshot …</p></div>`;
     el.querySelectorAll('[data-ppr]').forEach(b => b.onclick = () => { list.splice(+b.dataset.ppr, 1); draw(); });
-    el.querySelectorAll('[data-ppa]').forEach(inp => inp.onchange = async () => {
-      const f = inp.files[0]; inp.value = ''; if (!f) return;
-      try { list.push(await shrinkPhoto(f, 1600, 0.82)); draw(); } catch (e) { toast('This photo could not be read'); }
-    });
+    el.querySelectorAll('[data-ppa]').forEach(inp => inp.onchange = async () => { await takeEach(inp, list, max, payPhoto); draw(); });
   };
   draw();
   return list;
@@ -5182,7 +5226,7 @@ function payPhotosCard(el, kind, payId, list, rights) {
   el.innerHTML = `<div style="margin-top:14px"><b>${ic('image', 'sm')} Payment photos${list.length ? ' (' + list.length + ')' : ''}</b><div class="bphotos" style="margin-top:8px">
     ${list.map(p => `<span class="bph"><img src="${p.thumb}" alt="Payment photo" data-ppv="${p.id}">${rights.del ? `<button type="button" data-ppd="${p.id}" aria-label="Remove">${ic('close')}</button>` : ''}</span>`).join('')}
     ${rights.add && list.length < rights.max ? `<label class="bph bph-add">${ic('camera')}<small>Camera</small><input type="file" accept="image/*" capture="environment" hidden data-doc data-ppn></label>
-      <label class="bph bph-add">${ic('image')}<small>Gallery</small><input type="file" accept="image/*" hidden data-doc data-ppn></label>` : ''}</div></div>`;
+      <label class="bph bph-add">${ic('image')}<small>Gallery</small><input type="file" accept="image/*" multiple hidden data-doc data-ppn></label>` : ''}</div></div>`;
   const again = r => payPhotosCard(el, kind, payId, r.photos, r.photo_rights);
   el.querySelectorAll('[data-ppv]').forEach(im => im.onclick = async () => {
     try {
@@ -5198,11 +5242,8 @@ function payPhotosCard(el, kind, payId, list, rights) {
     try { again(await post('payment_photo_del', { kind, id: payId, photo_id: b.dataset.ppd })); toast('Photo removed'); } catch (e) { toast(e.message); }
   });
   el.querySelectorAll('[data-ppn]').forEach(inp => inp.onchange = async () => {
-    const f = inp.files[0]; inp.value = ''; if (!f) return;
-    let photo; try { photo = await shrinkPhoto(f, 1600, 0.82); } catch (e) { return toast('This photo could not be read'); }
-    inp.closest('label').classList.add('busy'); toast('Saving the photo…');
-    try { again(await post('payment_photo_add', { kind, id: payId, photo })); toast('Photo saved with the payment'); }
-    catch (e) { toast(e.message); inp.closest('label').classList.remove('busy'); }
+    const r = await sendEach(inp, rights.max - list.length, payPhoto, photo => post('payment_photo_add', { kind, id: payId, photo }), 'Photo saved with the payment');
+    if (r) again(r);
   });
 }
 
@@ -5272,8 +5313,8 @@ function billPhotosCard(el, billId, list, rights) {
     ${list.length ? `<div class="bphotos">${list.map(p => `<span class="bph">${p.pdf ? pdfTile(p.name, `data-phv="${p.id}" role="button"`) : `<img src="${p.thumb}" alt="Bill photo" data-phv="${p.id}">`}${rights.del ? `<button data-phd="${p.id}" aria-label="Remove">${ic('close')}</button>` : ''}</span>`).join('')}</div>`
       : '<p class="small muted" style="margin:0 0 8px">e.g. the battery\'s warranty card.</p>'}
     ${rights.add && list.length < rights.max ? `<div class="btns"><label class="btn light">${ic('camera')}${rights.pdf_max ? 'Camera' : 'Take photo'}<input type="file" accept="image/*" capture="environment" hidden data-doc data-pha></label>
-      <label class="btn light">${ic('image')}${rights.pdf_max ? 'Gallery' : 'From gallery'}<input type="file" accept="image/*" hidden data-doc data-pha></label>
-      ${rights.pdf_max ? `<label class="btn light">${ic('file')}PDF<input type="file" accept="application/pdf,.pdf" hidden data-pha></label>` : ''}</div>` : ''}</div>`;
+      <label class="btn light">${ic('image')}${rights.pdf_max ? 'Gallery' : 'From gallery'}<input type="file" accept="image/*" multiple hidden data-doc data-pha></label>
+      ${rights.pdf_max ? `<label class="btn light">${ic('file')}PDF<input type="file" accept="application/pdf,.pdf" multiple hidden data-pha></label>` : ''}</div>` : ''}</div>`;
   el.querySelectorAll('[data-phv]').forEach(im => im.onclick = async () => {
     try { const r = await api('bill_photo', { photo_id: im.dataset.phv }); if (r.url) return window.open(r.url, '_system'); sheet(`<h3>Bill photo</h3><img class="pic" src="${r.photo}" alt="Bill photo">`); }
     catch (e) { toast(e.message); }
@@ -5284,13 +5325,8 @@ function billPhotosCard(el, billId, list, rights) {
     catch (e) { toast(e.message); }
   });
   el.querySelectorAll('[data-pha]').forEach(inp => inp.onchange = async () => {
-    const f = inp.files[0]; inp.value = '';
-    if (!f) return;
-    let x;
-    try { x = await billFile(f, rights); } catch (e) { return toast(e.message); }
-    inp.closest('label').classList.add('busy'); toast('Saving…');
-    try { const r = await post('bill_photo_add', { id: billId, photo: x.data || x, name: x.name || '' }); toast('Saved with the bill'); billPhotosCard(el, billId, r.photos, rights); }
-    catch (e) { toast(e.message); inp.closest('label').classList.remove('busy'); }
+    const r = await sendEach(inp, rights.max - list.length, f => billFile(f, rights), x => post('bill_photo_add', { id: billId, photo: x.data || x, name: x.name || '' }), 'Saved with the bill');
+    if (r) billPhotosCard(el, billId, r.photos, rights);
   });
 }
 
@@ -6878,10 +6914,13 @@ function maybeAskReview() {
   $('#rnow', card).onclick = async () => { await closeSheet(); reviewSheet(); };
 }
 
-// ---- Home: the period of the figures (☰ → Filter by)
+// ---- the period of the figures: Home (tap the period line) and Reports (one tap on a chip)
+const periodPick = p => { if (p === 'custom') return customPeriod(); dashPeriod = { p, from: '', to: '' }; dashRerun(); };
+const periodChips = (from, to) => `<div class="pchips">${chipGroup('dper', DASH_PERIODS, dashPeriod.p)}<p class="small muted">${from === to ? dmy(from) : dmy(from) + ' – ' + dmy(to)}</p></div>`;
+const periodWire = main => { const el = $('.pchips', main); if (!el) return; wireChips(el, (k, v) => periodPick(v)); chipsShow(el); };
 function filterSheet() {
   const was = dashPeriod, hint = p => { if (p === 'custom') return was.p === 'custom' && was.from ? dmy(was.from) + ' – ' + dmy(was.to) : 'Choose the dates'; dashPeriod = { p, from: '', to: '' }; const [f, t] = dashRange(); dashPeriod = was; return f === t ? dmy(f) : dmy(f) + ' – ' + dmy(t); };
-  radioSheet('Report duration', DASH_PERIODS.map(([k, l]) => [k, l, hint(k)]), dashPeriod.p, p => { if (p === 'custom') return customPeriod(); dashPeriod = { p, from: '', to: '' }; dashRerun(); });
+  radioSheet('Report duration', DASH_PERIODS.map(([k, l]) => [k, l, hint(k)]), dashPeriod.p, periodPick);
 }
 
 /** Called by the Android back button. true = handled here; false = leave the app. */

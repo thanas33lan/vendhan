@@ -964,6 +964,16 @@ test('attach, replace and remove a bill on a purchase', function () use ($supA, 
     eq((int) scalar("SELECT COUNT(*) FROM purchase_bill_drafts WHERE purchase_id = ? AND status = 'saved'", [$pid]), 1, 'one bill per purchase');
     ok(purchase_remove_bill($pid) && purchase_bill_file($pid) === null && !bill_image_path($b['image_file']), 'removed with its file');
     ok(!purchase_remove_bill($pid), 'nothing left to remove');
+    // several files (app 1.69.1): added one by one, each removed alone; an older app replaces and removes only the newest
+    $x = array_map(fn($f) => purchase_attach_bill($pid, $f, 1, false, true), [tmp_file(png_bytes(800, 600)), tmp_file(pdf_bill_bytes(1)), tmp_file(png_bytes(700, 500))]);
+    eq(array_column(purchase_bill_files($pid), 'id'), $x, 'all three kept');
+    ok(purchase_remove_bill($pid, $x[1]) && !purchase_remove_bill($pid, $x[1]) && !purchase_remove_bill(999999, $x[0]), 'only that one, only on its purchase');
+    $n = purchase_attach_bill($pid, tmp_file(png_bytes(640, 480)), 1, false);
+    eq(array_column(purchase_bill_files($pid), 'id'), [$x[0], $n], 'the newest replaced, the first stays');
+    for ($i = 2; $i < PURCHASE_BILLS_MAX; $i++) purchase_attach_bill($pid, tmp_file(png_bytes(640, 480)), 1, false, true);
+    throws(BillUploadError::class, fn() => purchase_attach_bill($pid, tmp_file(png_bytes(640, 480)), 1, false, true), 'At most');
+    while (purchase_remove_bill($pid));
+    eq(purchase_bill_files($pid), []);
 });
 test('a PDF this server cannot draw is still kept with the purchase (with a "PDF bill" card)', function () use ($supA, $itOil) {
     db()->beginTransaction();

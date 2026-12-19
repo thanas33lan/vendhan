@@ -50,6 +50,7 @@
 ^\s*(yes|yeah|yep|yup|ok|okay|sure|correct|right|make( it| the bill| bill)?|do it|go ahead|open( it)?|haan|ha|aama|aamaa|sari|seri|podu|ஆமா|ஆமாம்|சரி|போடு|ஓகே|ஓக்கே|எஸ்)
 A bill takes the goods out of stock. A purchase brings them in.
 A day-bill receipt keeps its walk-in customer
+A file of the supplier's bill was not saved
 A new code is on its way
 A photo of a hand-written bill or sum: every line and the total are checked — ✓ correct or ✗ wrong.
 A photo, kept as it is
@@ -60,7 +61,6 @@ A screenshot of your QR, cut to the square code. Bills print it with the amount 
 A serial number is found once it was entered on a purchase or a bill.
 A short rating helps other shops find us. It takes a minute.
 A supplier named "
-A {x1} of the bill is kept with this purchase.
 A/c *0007 Credited for Rs:3000.00 …
 A4 bill
 A4 page
@@ -137,6 +137,7 @@ All
 all cash not yet handed to the office
 All clear for today 🎉
 All correct
+All dates
 All lessons
 All marked as read
 All overdue
@@ -278,7 +279,6 @@ Bill not found.
 Bill number prefix
 Bill PDF
 Bill photo
-Bill removed
 Bill saved with the purchase
 Bill saved. The bank message is still in the list: choose Not for the shop.
 Bill slip
@@ -539,7 +539,6 @@ Create login
 Create new
 Credit
 Crop the photo
-Custom
 Customer
 Customer A – Z
 Customer balance
@@ -765,12 +764,13 @@ Figures
 File
 File not found.
 Files downloaded. Attach them in WhatsApp.
+files saved
 Fill from a photo
 Fill from a receipt
 Filled in · check it, then Save
 Filled in — please check the details, then save.
 Filling forms from a photo comes with the Enterprise edition.
-Filter by
+Filter and sort
 Find a customer
 Find a page
 Find a privilege…
@@ -793,6 +793,7 @@ Finished
 Finishes on
 First 100 shown · search to find more
 First 300 shown — search to find more
+First 500
 First EMI on
 First instalment
 First instalment on
@@ -976,8 +977,8 @@ Jul
 Jun
 KB
 Keep
-Keep a photo or PDF of the supplier's bill with this purchase.
 Keep it
+Keep photos or PDFs of the supplier's bill with this purchase.
 Kept in My designs
 Kindly pay the balance at the earliest.
 Label
@@ -989,10 +990,12 @@ Language of bills and messages to customers
 Languages
 Last
 Last 100
+Last 7 days
 Last added
 Last answers
 last bill
 Last bill
+Last financial year
 Last month
 last on
 Last purchase
@@ -1136,6 +1139,7 @@ Money received
 Money taken
 Month by month
 More
+more can be added
 More choices
 More designs come with the Enterprise edition, and the gold and colour ones with Premium.
 More options
@@ -1216,6 +1220,7 @@ No balance due
 No balance due. Thank you!
 No bill is kept with this purchase.
 No bill no.
+No bills on these dates
 No bills yet
 No categories yet.
 No collections in this period.
@@ -1261,6 +1266,7 @@ No products found
 No products yet
 No products yet. Search above, or record a voice order.
 No purchases in this period
+No purchases on these dates
 No purchases yet
 No QR on bills yet.
 No rank for this period.
@@ -1383,7 +1389,6 @@ old line
 Old price (crossed out)
 Oldest first
 On
-on a bill
 On account (no single bill)
 on bills · {x1} old dues
 On Home
@@ -1668,6 +1673,7 @@ PURCHASE BILL
 Purchase bill
 purchase bill
 Purchase bills
+Purchase date
 Purchase deleted · we owe
 Purchase not found.
 Purchase price
@@ -1727,7 +1733,6 @@ Recent first
 Redo
 Ref
 reference no.
-Refresh
 Refunded
 Register your business
 Registered with us? Your shop website is
@@ -1742,21 +1747,19 @@ Reminder texts sent to customers
 Reminders
 Reminders need the database update (migration V042). Ask your software provider.
 Remove
-Remove bill
 Remove from bill
 Remove from this list
 Remove serial number
-Remove the bill from this purchase? The file is deleted.
 Remove the photo?
 Remove this category?
 Remove this design?
 Remove this file from the bill?
+Remove this file from the purchase? It is deleted.
 Remove this photo?
 Remove this picture?
 Remove your photo?
 Remove −
 Removed
-Removing…
 Rent
 Rent, salary, tea…
 Rent, tea, transport…
@@ -1842,10 +1845,9 @@ Saved with the bill
 Saved · a reminder comes before every instalment
 Saved, but a file was not:
 Saved.
+Saving
 Saving bill…
-Saving the bill…
 Saving the files…
-Saving the photo…
 Saving the picture…
 Saving your photo…
 Saving…
@@ -2205,6 +2207,7 @@ The picture sent on WhatsApp for a bill or a payment. You can also change it whi
 the product or its label
 The receipt photo could not be read. Take it again.
 The saved bill opens. From there you can print it or share it on WhatsApp.
+The scanned page is kept with the purchase. Add the other pages here.
 The screens of Billora on this phone.
 The server did not answer properly (
 The shop did not answer properly (
@@ -2250,6 +2253,7 @@ This design comes with the Enterprise edition and above.
 This design comes with the Premium edition.
 This does not look like a bank message about money.
 This file could not be read
+This financial year
 This is how fast I will talk.
 This is not a valid licence key — check it for a typo. A key starts with VPRO-, VENT- or VPRM- (copy and paste it if you can).
 This is your own UPI money reaching the bank. Save the customers' payments, not this one.
@@ -2277,7 +2281,6 @@ This UPI ID does not look right. It should be like name@okaxis.
 This UPI ID is not saved for the shop.
 This visit is checked out.
 This week
-This year
 Tick
 Tick the charts you want to see. Saved on this phone.
 Tick the products and set how much to order.
@@ -2428,7 +2431,6 @@ Verified
 verified {x1} · awaiting
 Verify and create my company
 Version
-View bill
 Visit
 Visited
 Visiting card, shop board or flex banner · the AI fills name, phone, GSTIN, address

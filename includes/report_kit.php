@@ -28,6 +28,7 @@ function rk_filters(array $R, string $fields = '', string $reset = ''): void
   <?= $fields ?>
   <div class="col-auto"><button class="btn btn-primary"><i class="bi bi-funnel"></i> Apply</button>
     <?php if ($reset !== ''): ?><a class="btn btn-outline-secondary" href="<?= e($reset) ?>" title="Clear filters"><i class="bi bi-x-lg"></i></a><?php endif; ?></div>
+  <div class="col-12"><?= date_range_chips($R) ?></div>
 </form></div></div>
 <?php }
 

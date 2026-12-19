@@ -14,6 +14,15 @@ require_once __DIR__ . '/tile_reports.php';
 require_once __DIR__ . '/sales_docs.php';
 require_once __DIR__ . '/task_reminders.php';
 
+/** from / to of a list's date filter: both, in order; ['', ''] = all dates. */
+function mobile_list_dates(): array
+{
+    $f = clean_date(in('from')); $t = clean_date(in('to'));
+    if (!$f && !$t) return ['', ''];
+    $f = $f ?: $t; $t = $t ?: today();
+    return $f > $t ? [$t, $f] : [$f, $t];
+}
+
 /** Kinds this login may make with the Bill button, beside the bills themselves. */
 function mobile_doc_kinds(): array
 {
@@ -107,11 +116,23 @@ function mobile_home_action(string $a, array $U): void
         $q = trim((string) in('q')); $P = [];
         $w = 'account_only = 0 AND ' . party_bill_sql();
         if ($q !== '') { $w .= " AND (invoice_no LIKE ? OR customer_name LIKE ? OR customer_phone LIKE ?)"; $P = array_fill(0, 3, "%$q%"); }
+        [$from, $to] = mobile_list_dates();   // app 1.69.1: by bill date
+        if ($from) { $w .= ' AND invoice_date BETWEEN ? AND ?'; array_push($P, $from, $to); }
         $w .= ['unpaid' => in('show') === 'unpaid' ? ' AND ' . bill_status_sql('open') : '', 'gst' => " AND invoice_type = 'gst'", 'cash' => " AND invoice_type <> 'gst'"][in('show')] ?? '';
         $order = ['amount' => 'total DESC, id DESC', 'due' => in('sort') === 'due' ? bill_due_order_sql() : '', 'name' => 'customer_name, id DESC', 'old' => 'invoice_date, id', 'date' => 'invoice_date DESC, id DESC'][in('sort')] ?? 'id DESC';
         out(['ok' => true, 'rows' => array_map(fn($b) => ['id' => (int) $b['id'], 'no' => $b['invoice_no'], 'date' => $b['invoice_date'], 'type' => $b['invoice_type'],
                 'customer' => $b['customer_name'], 'total' => fnum($b['total']), 'paid' => fnum($b['total'] - $b['due']), 'due' => fnum($b['due']), 'status' => $b['status']],
-            bills_with_due(all("SELECT id, invoice_no, invoice_date, invoice_type, customer_id, customer_name, total, status FROM invoices WHERE $w ORDER BY $order LIMIT 100", $P)))]);
+            bills_with_due(all("SELECT id, invoice_no, invoice_date, invoice_type, customer_id, customer_name, total, status FROM invoices WHERE $w ORDER BY $order LIMIT " . ($from ? 500 : 100), $P)))]);
+
+    case 'purchases':   // app 1.69.1: the purchase bills of some dates (Purchases → sort button → Purchase date)
+        mobile_need('purchases.view');
+        [$from, $to] = mobile_list_dates();
+        $q = trim((string) in('q')); $P = [$from ?: '1000-01-01', $to ?: '9999-12-31'];
+        if ($q !== '') $P = [...$P, ...array_fill(0, 4, "%$q%")];
+        $order = ['due' => 'p.total DESC, p.id DESC', 'most' => 'p.total DESC, p.id DESC', 'az' => 's.name, p.bill_date DESC, p.id DESC', 'new' => 'p.id DESC'][in('sort')] ?? 'p.bill_date DESC, p.id DESC';
+        out(['ok' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'no' => (string) $r['bill_no'], 'date' => $r['bill_date'], 'supplier' => $r['supplier'], 'total' => fnum($r['total'])],
+            all("SELECT p.id, p.bill_no, p.bill_date, p.total, s.name supplier FROM purchases p JOIN suppliers s ON s.id = p.supplier_id
+                 WHERE " . party_purchase_sql('p.') . " AND p.bill_date BETWEEN ? AND ?" . ($q !== '' ? ' AND (s.name LIKE ? OR s.phone LIKE ? OR s.gstin LIKE ? OR p.bill_no LIKE ?)' : '') . " ORDER BY $order LIMIT 500", $P))]);
 
     case 'docs':
         mobile_need('quotes.view');

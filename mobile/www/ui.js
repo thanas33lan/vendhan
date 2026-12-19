@@ -33,10 +33,36 @@ const plusBtn = (id = 'plus') => `<button type="button" class="btn plusb" id="${
 
 /** One Sort button per list; the choice is remembered on this phone. key e.g. 'customers', opts [[value, label]], the first is the default. */
 const sortGet = (key, opts) => { const v = store.get('sort.' + key, ''); return opts.some(o => o[0] === v) ? v : opts[0][0]; };
-const sortBtn = (key, opts) => `<button type="button" class="sortb" data-sort="${key}">${ic('sortic', 'sm')}<span>${esc((opts.find(o => o[0] === sortGet(key, opts)) || opts[0])[1])}</span></button>`;
-function sortWire(root, key, opts, reload) {
+/** App 1.69.1: the dates chosen on a list's sort button, per list, until the app is closed: {p, from, to}. */
+const LIST_DATES = [['', 'All dates'], ['today', 'Today'], ['yday', 'Yesterday'], ['7', 'Last 7 days'], ['month', 'This month'], ['last', 'Last month'], ['custom', 'Choose dates']];
+const listDates = {};
+function listRange(key) {   // ['', ''] = all dates
+  const d = listDates[key], t = ymd(new Date()); if (!d || !d.p) return ['', ''];
+  if (d.p === 'custom') return [d.from, d.to];
+  const [f, to] = periodRange(d.p); return [f, to || t];
+}
+const listDateName = key => { const d = listDates[key]; if (!d || !d.p) return ''; if (d.p !== 'custom') return LIST_DATES.find(x => x[0] === d.p)[1]; return d.from === d.to ? dmy(d.from) : dmy(d.from) + ' – ' + dmy(d.to); };
+const sortText = (key, opts) => [listDateName(key), (opts.find(o => o[0] === sortGet(key, opts)) || opts[0])[1]].filter(Boolean).join(' · ');
+/** What a list of some dates adds up to. */
+const listSum = (L, word) => L.length ? `<p class="lsum"><span>${L.length >= 500 ? 'First 500' : L.length} ${L.length === 1 ? word.replace(/s$/, '') : word}</span><b class="num">${inr2(L.reduce((t, b) => t + b.total, 0))}</b></p>` : '';
+/** dates: the name of the list's date ("Bill date") — the same button then filters by it too. */
+const sortBtn = (key, opts, dates = '') => `<button type="button" class="sortb ${dates && listDateName(key) ? 'on' : ''}" data-sort="${key}">${ic('sortic', 'sm')}<span>${esc(dates ? sortText(key, opts) : (opts.find(o => o[0] === sortGet(key, opts)) || opts[0])[1])}</span></button>`;
+function sortWire(root, key, opts, reload, dates = '') {
   const b = $(`[data-sort="${key}"]`, root); if (!b) return;
-  b.onclick = () => radioSheet('Sort by', opts, sortGet(key, opts), v => { store.set('sort.' + key, v); $('span', b).textContent = opts.find(o => o[0] === v)[1]; reload(v); });
+  if (!dates) { b.onclick = () => radioSheet('Sort by', opts, sortGet(key, opts), v => { store.set('sort.' + key, v); $('span', b).textContent = opts.find(o => o[0] === v)[1]; reload(v); }); return; }
+  b.onclick = () => {
+    const d = listDates[key] || { p: '' }, t = ymd(new Date());
+    const card = sheet(`<h3>Filter and sort</h3><h4 class="sfh">${esc(dates)}</h4><div class="sfd">${chipGroup('ld', LIST_DATES, d.p)}</div>
+      <div class="dates" ${d.p === 'custom' ? '' : 'hidden'}><label class="field"><span>From</span><input type="date" name="f" max="${t}" value="${d.from || t}" data-nofocus="1"></label><label class="field"><span>To</span><input type="date" name="t" max="${t}" value="${d.to || t}" data-nofocus="1"></label></div>
+      <h4 class="sfh">Sort by</h4><div class="radios">${opts.map(([v, l]) => `<button type="button" class="rad ${v === sortGet(key, opts) ? 'on' : ''}" data-v="${esc(v)}"><span class="grow"><b>${esc(l)}</b></span><i></i></button>`).join('')}</div>
+      <button class="btn" data-close style="margin-top:12px">Done</button>`);
+    const box = $('.dates', card), [f, to] = box.querySelectorAll('input');
+    const use = () => { $('span', b).textContent = sortText(key, opts); b.classList.toggle('on', !!listDateName(key)); reload(); };   // the list changes at once, behind the sheet
+    const own = () => { if (!f.value || !to.value) return; listDates[key] = { p: 'custom', from: f.value < to.value ? f.value : to.value, to: f.value < to.value ? to.value : f.value }; use(); };
+    wireChips(card, (k, v) => { box.hidden = v !== 'custom'; if (v === 'custom') return own(); listDates[key] = { p: v }; use(); });
+    f.onchange = own; to.onchange = own;
+    card.querySelectorAll('.rad').forEach(x => x.onclick = () => { card.querySelectorAll('.rad').forEach(y => y.classList.toggle('on', y === x)); store.set('sort.' + key, x.dataset.v); use(); });
+  };
 }
 /** A list to choose one from, with round marks (like the report's period). */
 function radioSheet(title, opts, val, pick) {
@@ -423,7 +449,7 @@ function settleSheet(r, done) {
 }
 
 // ------------------------------------------------------------------ the report behind a tile: #/tile/<kind>
-const periodLabel = (from, to) => ({ today: 'Today', yday: 'Yesterday', week: 'This week', month: 'This month', last: 'Last month', quarter: 'This quarter', fy: 'This year' }[dashPeriod.p]) || `${dmy(from)} – ${dmy(to)}`;
+const periodLabel = (from, to) => dashPeriod.p === 'custom' ? (from === to ? dmy(from) : `${dmy(from)} – ${dmy(to)}`) : DASH_PERIODS.find(p => p[0] === dashPeriod.p)[1];
 const tFmt = (v, f) => v === null || v === undefined || v === '' ? '' : f === 'money' ? inr2(+v) : f === 'date' ? dmy(String(v)) : f === 'qty' ? qty(v) : f === 'pct' ? +v + '%' : f === 'int' ? (+v).toLocaleString('en-IN') : String(v);
 const TILE_GO = { bill: ['#/billview/', 'bills.view'], customer: ['#/customer/', 'customers.view'], purchase: ['#/purchase/', 'purchases.view'], item: ['#/item/', 'items.view'] };
 async function tileScreen(kind) {
@@ -441,7 +467,7 @@ async function tileScreen(kind) {
   const amtCol = R.cols[R.cols.length - 1], nameCol = R.cols[0], mid = R.cols.slice(1, -1);
   const line = r => mid.map(c => { const t = tFmt(r[c[0]], c[2]); return t === '' || t === '₹0' && c[2] === 'money' ? '' : c[2] === 'text' || c[2] === 'date' ? esc(t) : `${esc(c[1])} ${esc(t)}`; }).filter(Boolean).join(' · ');
   main.innerHTML = `<div class="chips kinds">${(R.kinds || []).map(k => `<a class="chip ${k === kind ? 'on' : ''}" href="#/tile/${k}">${ic(TILE_LOOK[k][0], 'sm')}${TILE_LOOK[k][2]}</a>`).join('')}</div>
-    ${R.dated ? `<button class="period-line" id="pline">${ic('cal', 'sm')} ${esc(label)} <span class="small muted">· ${dmy(R.from)} – ${dmy(R.to)}</span><span class="pchev">${ic('back', 'chev')}</span></button>` : ''}
+    ${R.dated ? periodChips(R.from, R.to) : ''}
     <div class="rhero ${tone}"><span class="rh-i">${ic(icon)}</span><div class="l">${esc(R.title)} · ${esc(label)}</div><div class="v">${up(R.total, money ? 'inr' : 'int')}</div><div class="s">${esc(R.sub)}</div>
       ${ch !== null ? `<div class="delta ${good}"><b>${ch >= 0 ? '▲' : '▼'} ${Math.abs(ch) >= 1000 ? '999+' : Math.abs(ch).toFixed(Math.abs(ch) < 10 ? 1 : 0)}%</b> <span>before: ${money ? inr(Math.round(R.prev.total)) : R.prev.total} · ${dmy(R.prev.from)} – ${dmy(R.prev.to)}</span></div>` : ''}</div>
     <div class="rcards">${R.cards.map(([l, v, f], i) => `<div class="rcard" style="--d:${i}"><small>${esc(l)}</small><b>${f === 'money' ? short(v) : esc(tFmt(v, f))}</b></div>`).join('')}</div>
@@ -464,7 +490,7 @@ async function tileScreen(kind) {
   draw();
   $('#q').oninput = debounce(e => { q = e.target.value.trim().toLowerCase(); show = 60; draw(); }, 200);
   sortWire(main, 'tile', TILE_SORTS, draw);
-  if ($('#pline')) $('#pline').onclick = filterSheet;
+  periodWire(main);
   const menu = () => tileDownload(kind, R, label);
   $('#tdl').onclick = menu; $('#tdl2').onclick = menu;
   const on = $('.kinds .on'); if (on) on.parentElement.scrollLeft = on.offsetLeft - 60;
@@ -710,22 +736,22 @@ async function billsScreen() {
       canCollect() && { ic: 'rupee', t: 'Collect', tone: 'green', href: '#/collect' },
     ])}
     ${draftsCard([...(can('bills.create') ? ['gst', 'non_gst'] : []), ...(S().docs || []), ...(can('payments.receive') ? ['cpay'] : [])])}
-    ${full ? `<div class="lhead"><div class="search">${ic('search')}<input id="q" type="search" placeholder="Bill no., customer or phone"></div>${sortBtn('bills', BILL_SORTS)}</div>
+    ${full ? `<div class="lhead"><div class="search">${ic('search')}<input id="q" type="search" placeholder="Bill no., customer or phone"></div>${sortBtn('bills', BILL_SORTS, 'Bill date')}</div>
       <div class="chips">${chipGroup('show', [['', 'All'], ['unpaid', 'Unpaid'], ...(gstOn() ? [['gst', 'GST'], ['cash', 'Cash']] : [])], '')}</div>` : '<h2 class="sec">Recent bills</h2>'}<div id="rb"><div class="spin"></div></div>`;
   draftsWire(main, () => routes.bills());
   if ($('#fbill')) $('#fbill').onclick = () => billChooser();
   const load = async () => {
-    const el = $('#rb'), my = ++seq;
+    const el = $('#rb'), my = ++seq, [from, to] = full ? listRange('bills') : ['', ''];
     try {
-      const L = full ? (await api('bills', { q, show, sort: sortGet('bills', BILL_SORTS) })).rows : can('bills.create') ? (await api('bill_start')).recent : [];
+      const L = full ? (await api('bills', { q, show, sort: sortGet('bills', BILL_SORTS), from, to })).rows.filter(b => !from || b.date >= from && b.date <= to) : can('bills.create') ? (await api('bill_start')).recent : [];
       if (my !== seq || !el.isConnected) return;
-      el.innerHTML = L.length ? `<div class="list">${L.map(b => { const due = b.paid === undefined ? 0 : Math.round((b.total - b.paid) * 100) / 100; return `<button class="row" data-bill="${b.id}"><span class="av">${esc(initials(b.customer))}</span>
+      el.innerHTML = (from ? listSum(L, 'bills') : '') + (L.length ? `<div class="list">${L.map(b => { const due = b.paid === undefined ? 0 : Math.round((b.total - b.paid) * 100) / 100; return `<button class="row" data-bill="${b.id}"><span class="av">${esc(initials(b.customer))}</span>
           <span class="grow"><div class="t">${esc(b.customer)}</div><div class="d">${esc(b.no)} · ${dago(b.date)} <span class="badge ${b.type === 'gst' ? 'ed' : ''}">${b.type === 'gst' ? 'GST' : 'Cash'}</span></div></span>
-          <span class="right"><div class="b num">${inr2(b.total)}</div><span class="badge ${b.status === 'paid' ? 'ok' : 'out'}">${b.status === 'paid' ? 'Paid' : due > 0.5 ? 'due ' + inr2(due) : b.status === 'partial' ? 'Part paid' : 'Unpaid'}</span></span></button>`; }).join('')}</div>${L.length >= 100 ? '<p class="small muted" style="text-align:center">First 100 shown · search to find more</p>' : ''}` : `<div class="card empty">${q || show ? 'Nothing found' : 'No bills yet'}</div>`;
+          <span class="right"><div class="b num">${inr2(b.total)}</div><span class="badge ${b.status === 'paid' ? 'ok' : 'out'}">${b.status === 'paid' ? 'Paid' : due > 0.5 ? 'due ' + inr2(due) : b.status === 'partial' ? 'Part paid' : 'Unpaid'}</span></span></button>`; }).join('')}</div>${!from && L.length >= 100 ? '<p class="small muted" style="text-align:center">First 100 shown · search to find more</p>' : ''}` : `<div class="card empty">${q || show ? 'Nothing found' : from ? 'No bills on these dates' : 'No bills yet'}</div>`);
       el.querySelectorAll('[data-bill]').forEach(b => b.onclick = () => go('#/billview/' + b.dataset.bill));
     } catch (e) { showError(el, e, load); }
   };
-  if (full) { $('#q').oninput = debounce(e => { q = e.target.value.trim(); load(); }); sortWire(main, 'bills', BILL_SORTS, load); wireChips(main, (k, v) => { show = v; load(); }); }
+  if (full) { $('#q').oninput = debounce(e => { q = e.target.value.trim(); load(); }); sortWire(main, 'bills', BILL_SORTS, load, 'Bill date'); wireChips(main, (k, v) => { show = v; load(); }); }
   load();
 }
 

@@ -109,11 +109,11 @@ function party_files_thumbs_html(array $files, bool $removable = false, string $
  * A photo picker for a form (enctype="multipart/form-data"): the button, small previews with ×, several photos one after the other.
  * Asks Normal or Document first (assets/js/doc_scan.js); photos are shrunk in the browser (assets/js/photo_box.js).
  */
-function photo_box_html(string $name, int $max, string $label, string $note, string $form = '', int $pdfMax = 0): string
+function photo_box_html(string $name, int $max, string $label, string $note, string $form = '', int $pdfMax = 0, int $side = 0): string
 {
     static $js = false;
     $h = '<div class="d-flex flex-wrap align-items-center gap-2" data-photo-box><label class="btn btn-sm btn-outline-primary mb-0"><i class="bi bi-camera"></i> <span>' . e($label) . '</span>'
-       . '<input type="file" name="' . e($name) . '" accept="image/*' . ($pdfMax > 0 ? ',application/pdf,.pdf' : '') . '" multiple class="d-none" data-doc data-max="' . $max . '"' . ($pdfMax > 0 ? ' data-pdf="' . $pdfMax . '"' : '') . ($form !== '' ? ' form="' . e($form) . '"' : '') . '></label>'
+       . '<input type="file" name="' . e($name) . '" accept="image/*' . ($pdfMax > 0 ? ',application/pdf,.pdf' : '') . '" multiple class="d-none" data-doc data-max="' . $max . '"' . ($side > 0 ? ' data-side="' . $side . '"' : '') . ($pdfMax > 0 ? ' data-pdf="' . $pdfMax . '"' : '') . ($form !== '' ? ' form="' . e($form) . '"' : '') . '></label>'
        . '<span class="small text-muted" data-pb-note>' . e($note) . '</span><span class="d-flex flex-wrap gap-2" data-pb-new></span></div>';
     if (!$js) { $js = true; $h .= doc_scan_script() . asset_script('assets/js/photo_box.js'); }
     return $h;

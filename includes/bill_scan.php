@@ -219,7 +219,15 @@ function bill_image_path(string $file): ?string
 
 /* ------------------------------------------------------------------ bill kept with a saved purchase */
 
-/** The bill photo / PDF kept with a purchase (row of purchase_bill_drafts, status 'saved'), or null. */
+const PURCHASE_BILLS_MAX = 10;   // photos and PDFs kept with one purchase
+
+/** Every photo / PDF of the supplier's bill kept with a purchase (rows of purchase_bill_drafts, status 'saved'), first added first. */
+function purchase_bill_files(int $purchaseId): array
+{
+    return all("SELECT id, image_file, created_at FROM purchase_bill_drafts WHERE purchase_id = ? AND status = 'saved' ORDER BY id", [$purchaseId]);
+}
+
+/** The newest of them, or null: what an app before 1.69.1 shows, replaces and removes. */
 function purchase_bill_file(int $purchaseId): ?array
 {
     return one("SELECT id, image_file FROM purchase_bill_drafts WHERE purchase_id = ? AND status = 'saved' ORDER BY id DESC LIMIT 1", [$purchaseId]) ?: null;
@@ -227,15 +235,17 @@ function purchase_bill_file(int $purchaseId): ?array
 
 /**
  * Keep an uploaded bill photo or PDF with a saved purchase (entered by hand, or before this option existed).
- * Same private storage and checks as the photo entry; a bill already kept with the purchase is replaced (its files deleted).
+ * Same private storage and checks as the photo entry. $add: one more page, up to PURCHASE_BILLS_MAX; without it the newest one
+ * is replaced (its files deleted).
  * Throws BillUploadError with a message for the user.
  */
-function purchase_attach_bill(int $purchaseId, ?array $upload, ?int $userId, bool $requireUploadedFile = true): int
+function purchase_attach_bill(int $purchaseId, ?array $upload, ?int $userId, bool $requireUploadedFile = true, bool $add = false): int
 {
     if (!one("SELECT id FROM purchases WHERE id = ?", [$purchaseId])) throw new BillUploadError('Purchase not found.');
+    if ($add && count(purchase_bill_files($purchaseId)) >= PURCHASE_BILLS_MAX) throw new BillUploadError('At most ' . PURCHASE_BILLS_MAX . ' files with one purchase.');
     $st = bill_store_upload($upload, $requireUploadedFile, true);   // a PDF is kept even where it can't be drawn
     try {
-        $old = all("SELECT id, image_file FROM purchase_bill_drafts WHERE purchase_id = ? AND status = 'saved'", [$purchaseId]);
+        $old = $add ? null : purchase_bill_file($purchaseId);
         $id = (int) insert('purchase_bill_drafts', [
             'image_file' => $st['file'], 'image_sha256' => $st['sha256'], 'status' => 'saved',
             'purchase_id' => $purchaseId, 'created_by' => $userId,
@@ -244,22 +254,32 @@ function purchase_attach_bill(int $purchaseId, ?array $upload, ?int $userId, boo
         bill_delete_files($st['file']);
         throw $e;
     }
-    foreach ($old as $o) {
-        update('purchase_bill_drafts', ['status' => 'discarded', 'purchase_id' => null], 'id = :id', ['id' => $o['id']]);
-        bill_delete_files($o['image_file']);
-    }
+    if ($old) purchase_remove_bill($purchaseId, (int) $old['id']);
     return $id;
 }
 
-/** Take the kept bill photo / PDF off a purchase and delete its files. False = it had none. */
-function purchase_remove_bill(int $purchaseId): bool
+/** Take one kept bill photo / PDF off a purchase ($fileId; 0 = the newest) and delete its files. False = it is not there. */
+function purchase_remove_bill(int $purchaseId, int $fileId = 0): bool
 {
-    $rows = all("SELECT id, image_file FROM purchase_bill_drafts WHERE purchase_id = ? AND status = 'saved'", [$purchaseId]);
-    foreach ($rows as $o) {
-        update('purchase_bill_drafts', ['status' => 'discarded', 'purchase_id' => null], 'id = :id', ['id' => $o['id']]);
-        bill_delete_files($o['image_file']);
-    }
-    return (bool) $rows;
+    $o = $fileId ? one("SELECT id, image_file FROM purchase_bill_drafts WHERE id = ? AND purchase_id = ? AND status = 'saved'", [$fileId, $purchaseId]) : purchase_bill_file($purchaseId);
+    if (!$o) return false;
+    update('purchase_bill_drafts', ['status' => 'discarded', 'purchase_id' => null], 'id = :id', ['id' => $o['id']]);
+    bill_delete_files($o['image_file']);
+    return true;
+}
+
+/** "Add photos / PDF" of a purchase form (multipart): several at once, sharp enough for small print. */
+function purchase_bills_input_html(int $have = 0): string
+{
+    require_once __DIR__ . '/party_files.php';
+    return photo_box_html('bill_files[]', PURCHASE_BILLS_MAX - $have, 'Add photos / PDF', 'Choose several at once — every page of the bill.', '', bill_effective_max_bytes(), 2000);
+}
+
+/** The files posted by it, kept with the purchase: [saved count, problems]. */
+function purchase_bills_upload(int $purchaseId, ?int $userId): array
+{
+    require_once __DIR__ . '/bill_files.php';
+    return upload_each('bill_files', fn($tmp) => purchase_attach_bill($purchaseId, ['tmp_name' => $tmp, 'error' => UPLOAD_ERR_OK], $userId, true, true));
 }
 
 /* ------------------------------------------------------------------ extraction */

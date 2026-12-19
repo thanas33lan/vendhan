@@ -4,11 +4,11 @@
  */
 (() => {
   const isPdf = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
-  const shrink = f => new Promise(res => {
+  const shrink = (f, side) => new Promise(res => {
     if (!/^image\//.test(f.type)) return res(null);
     const img = new Image(), u = URL.createObjectURL(f);
     img.onload = () => {
-      const k = Math.min(1, (/^scan/.test(f.name) ? 2000 : 1600) / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      const k = Math.min(1, Math.max(side, /^scan/.test(f.name) ? 2000 : 1600) / Math.max(img.width, img.height)), c = document.createElement('canvas');
       c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
       const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(u);
@@ -40,7 +40,7 @@
       btns.forEach(b => { b.disabled = true; }); note.textContent = 'Preparing the photo…';
       try {
         const big = files.filter(f => pdfMax && isPdf(f) && f.size > pdfMax);
-        const add = (await Promise.all(files.map(f => pdfMax && isPdf(f) ? (big.includes(f) ? null : f) : shrink(f)))).filter(Boolean), room = max - all.length;
+        const add = (await Promise.all(files.map(f => pdfMax && isPdf(f) ? (big.includes(f) ? null : f) : shrink(f, +inp.dataset.side || 0)))).filter(Boolean), room = max - all.length;
         all = all.concat(add.slice(0, Math.max(0, room))); keep();
         draw(big.length ? 'That PDF is too big (up to ' + Math.floor(pdfMax / 1048576) + ' MB)' : add.length > room ? 'At most ' + max + (pdfMax ? ' files' : ' photos') : add.length ? '' : pdfMax ? 'Only photos and PDFs can be added here' : 'Only photos can be added here');
       } finally { btns.forEach(b => { b.disabled = false; }); }

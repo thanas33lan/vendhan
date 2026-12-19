@@ -341,7 +341,8 @@ function mobile_payment_photos_save(string $kind, int $payId, int $uid): string
 /** app 1.68: what may be attached: how many files a reminder / an opening balance takes (0 = not on this site), the largest PDF. */
 function mobile_att_info(): array
 {
-    return ['task' => reminder_files_ready() ? REMINDER_FILES_MAX : 0, 'opening' => party_files_ready() ? PARTY_FILES_PER_PARTY : 0, 'pdf_max' => bill_file_pdf_max(true)];
+    return ['task' => reminder_files_ready() ? REMINDER_FILES_MAX : 0, 'opening' => party_files_ready() ? PARTY_FILES_PER_PARTY : 0, 'buy' => 10,   // buy: PURCHASE_BILLS_MAX
+        'pdf_max' => bill_file_pdf_max(true)];
 }
 /** The files of a reminder ('task') or a customer's opening balance ('opening'), with what this login may do. Fails when it may not see them. */
 function mobile_att_rights(string $of, int $id): array
@@ -399,7 +400,7 @@ function pdf_url(string $what, int $id, int $tid, string $from = '', string $to 
 {
     $exp = time() + MOBILE_PDF_MINUTES * 60;
     $receipt = $receipt && $what === 'bill';
-    $key = $what === 'stmt' ? "stmt:$id:$from:$to" : (in_array($what, ['pbill', 'bfile', 'tfile', 'ofile', 'note', 'po', 'por'], true) ? "$what:$id" : "bill:$id" . ($receipt ? ':receipt' : ''));
+    $key = $what === 'stmt' ? "stmt:$id:$from:$to" : (in_array($what, ['pbill', 'pbfile', 'bfile', 'tfile', 'ofile', 'note', 'po', 'por'], true) ? "$what:$id" : "bill:$id" . ($receipt ? ':receipt' : ''));
     $qs = ['a' => 'pdf', 'w' => $what, 'id' => $id, 'tid' => $tid, 'exp' => $exp] + ($what === 'stmt' ? ['from' => $from, 'to' => $to] : [])
         + ($receipt ? ['fmt' => 'receipt'] : []) + ($lang !== '' && isset(langs_menu()[$lang]) ? ['lang' => $lang] : []) + ['sig' => pdf_sig($key, $tid, $exp)];
     return self_base() . 'admin/api/mobile.php?' . http_build_query($qs);
@@ -412,8 +413,13 @@ function mobile_purchase_bill(int $pid): array
     try {
         require_once APP_ROOT . '/includes/bill_scan.php';
         $b = purchase_bill_file($pid);
+        $files = [];
+        foreach (purchase_bill_files($pid) as $f) if ($path = bill_image_path($f['image_file']))
+            $files[] = ['id' => (int) $f['id'], 'pdf' => $pdf = (bool) bill_pdf_path($f['image_file'])]
+                + ($pdf ? [] : ['thumb' => 'data:image/jpeg;base64,' . base64_encode(bill_file_jpeg_bytes((string) file_get_contents($path), true))]);
     } catch (PDOException $e) { return ['has' => false, 'can' => false]; }   // no bill-photo table on this copy
     return ['has' => (bool) ($b && bill_image_path($b['image_file'])), 'pdf' => (bool) ($b && bill_pdf_path($b['image_file'])), 'can' => $can,
+            'files' => $files, 'max' => PURCHASE_BILLS_MAX,   // app 1.69.1: several pages / PDFs; has and pdf = the newest, for older apps
             'max_mb' => round(bill_effective_max_bytes() / 1048576, 1)];
 }
 
@@ -641,7 +647,7 @@ try {
         $tid = (int) get('tid'); $exp = (int) get('exp'); $what = (string) get('w'); $id = (int) get('id');
         $from = clean_date(get('from')); $to = clean_date(get('to'));
         $fmt = get('fmt') === 'receipt' ? 'receipt' : '';
-        $key = $what === 'stmt' ? "stmt:$id:$from:$to" : (in_array($what, ['pbill', 'bfile', 'tfile', 'ofile', 'note', 'po', 'por'], true) ? "$what:$id" : "bill:$id" . ($fmt ? ':receipt' : ''));
+        $key = $what === 'stmt' ? "stmt:$id:$from:$to" : (in_array($what, ['pbill', 'pbfile', 'bfile', 'tfile', 'ofile', 'note', 'po', 'por'], true) ? "$what:$id" : "bill:$id" . ($fmt ? ':receipt' : ''));
         $rep = (string) get('r'); $view = (bool) get('view'); $rfmt = get('fmt') === 'xlsx' ? 'xlsx' : 'pdf';
         if (in_array($what, ['doc', 'rep'], true)) $key = mobile_home_file_key($what, $id, $rep, $from, $to, $rfmt, $view);   // app 1.56
         if ($exp < time() || !hash_equals(pdf_sig($key, $tid, $exp), (string) get('sig'))) { require_once APP_ROOT . '/includes/error_page.php'; $_SERVER['SCRIPT_NAME'] = 'pdf'; error_page(403, 'This link has expired', 'For safety, these links work for 10 minutes. Open the bill again from the app.', [], 'link'); }
@@ -684,12 +690,17 @@ try {
             party_guard_bill($inv);
             file_photo_or_pdf_out($f['data'], $inv['invoice_no'] . '-' . $f['id']);   // app 1.69: photos too, to send them with the bill
         }
-        if ($what === 'pbill') {   // the supplier's bill PDF kept with a purchase
+        if ($what === 'pbill' || $what === 'pbfile') {   // the supplier's bill PDF kept with a purchase (pbfile: one of several, by its own id)
             mobile_need('purchases.view');
+            $b = null;
+            if ($what === 'pbfile') {
+                $b = one("SELECT image_file, purchase_id FROM purchase_bill_drafts WHERE id = ? AND status = 'saved'", [$id]);
+                $id = (int) ($b['purchase_id'] ?? 0);
+            }
             $p = one("SELECT * FROM purchases WHERE id = ?", [$id]);
             party_guard_purchase($p ?: null);
             require_once APP_ROOT . '/includes/bill_scan.php';
-            $b = $p ? purchase_bill_file($id) : null;
+            $b = $p ? $b ?? purchase_bill_file($id) : null;
             $pdf = $b ? bill_pdf_path($b['image_file']) : null;
             if (!$pdf) { require_once APP_ROOT . '/includes/error_page.php'; $_SERVER['SCRIPT_NAME'] = 'pdf'; error_page(404, 'No PDF for this bill', 'This purchase has no PDF bill kept with it.', [], 'search'); }
             header('Content-Type: application/pdf');
@@ -1261,9 +1272,9 @@ try {
         $w = 'active = 1 AND ' . item_sql('id');   // V060: a login limited to its own products
         if ($ids = array_filter(array_map('intval', explode(',', (string) in('ids'))))) {   // re-price products already on the bill
             $w .= ' AND id IN (' . implode(',', $ids) . ')'; $term = '';
-        } elseif ($term !== '') array_push($P, "%$term%", "%$term%", "%$term%", $term);
+        } elseif ($term !== '') array_push($P, "%$term%", "%$term%", "%$term%", "%$term%", $term);
         // recently used products first (newest sale / purchase / adjustment), never used last; a search keeps names starting with it on top
-        $run = fn(string $or = '', array $op = []) => all("SELECT * FROM items WHERE $w" . ($term !== '' ? " AND (name LIKE ? OR part_number LIKE ? OR brand LIKE ? OR barcode = ?$or)" : '') . " ORDER BY " . ($term !== '' ? '(name LIKE ?) DESC, ' : '') . item_last_used_sql() . " DESC, id DESC LIMIT 60",
+        $run = fn(string $or = '', array $op = []) => all("SELECT * FROM items WHERE $w" . ($term !== '' ? " AND (name LIKE ? OR part_number LIKE ? OR mfr_part_no LIKE ? OR brand LIKE ? OR barcode = ?$or)" : '') . " ORDER BY " . ($term !== '' ? '(name LIKE ?) DESC, ' : '') . item_last_used_sql() . " DESC, id DESC LIMIT 60",
                     $term !== '' ? [...$P, ...$op, $term . '%'] : $P);
         [$rows, $units] = $term !== '' ? serials_search($term, $run) : [$run(), []];   // app 1.51: scan a battery's serial number
         out(['ok' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'part' => $r['part_number'], 'brand' => $r['brand'],
@@ -1654,16 +1665,17 @@ try {
         party_guard_purchase($p);
         require_once APP_ROOT . '/includes/bill_scan.php';
         if ($a === 'purchase_bill') {
-            $b = purchase_bill_file($pid);
+            $fid = (int) in('file_id');
+            $b = $fid ? one("SELECT image_file FROM purchase_bill_drafts WHERE id = ? AND purchase_id = ? AND status = 'saved'", [$fid, $pid]) : purchase_bill_file($pid);
             $path = $b ? bill_image_path($b['image_file']) : null;
             if (!$path) fail('No bill is kept with this purchase.', 404);
-            if (in('pdf') && bill_pdf_path($b['image_file'])) out(['ok' => true, 'url' => pdf_url('pbill', $pid, (int) $U['tid'])]);
+            if (in('pdf') && bill_pdf_path($b['image_file'])) out(['ok' => true, 'url' => $fid ? pdf_url('pbfile', $fid, (int) $U['tid']) : pdf_url('pbill', $pid, (int) $U['tid'])]);
             out(['ok' => true, 'pic' => 'data:image/jpeg;base64,' . base64_encode((string) file_get_contents($path)), 'pdf' => (bool) bill_pdf_path($b['image_file'])]);
         }
         if (!can('purchases.create') && !can('purchases.edit')) fail('You are not allowed to change the bill of a purchase.', 403);
         if ($a === 'purchase_bill_remove') {
-            purchase_remove_bill($pid);
-            out(['ok' => true, 'bill' => null]);
+            purchase_remove_bill($pid, (int) in('file_id'));
+            out(['ok' => true, 'bill' => in('file_id') ? mobile_purchase_bill($pid) : null]);
         }
         $file = (string) in('file');
         if (!preg_match('#^data:(image/(?:jpeg|png|webp)|application/pdf);base64,#', $file, $m)) fail('The bill did not arrive — try again.');
@@ -1672,7 +1684,7 @@ try {
         $tmp = tempnam(sys_get_temp_dir(), 'pbill');
         try {
             file_put_contents($tmp, $bin);
-            purchase_attach_bill($pid, ['tmp_name' => $tmp, 'error' => UPLOAD_ERR_OK], (int) $U['id'], false);
+            purchase_attach_bill($pid, ['tmp_name' => $tmp, 'error' => UPLOAD_ERR_OK], (int) $U['id'], false, (bool) in('add'));   // add: one more, app 1.69.1
         } catch (BillUploadError $e) { fail($e->getMessage()); }
         finally { @unlink($tmp); }
         out(['ok' => true, 'bill' => mobile_purchase_bill($pid)]);

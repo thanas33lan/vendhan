@@ -118,7 +118,7 @@ function menuOpen() {
   const row = (p, n) => `<a class="d-i ${p[0] === tab ? 'on' : ''}" style="--d:${n}" href="${p[4]}" data-t="${esc(p[1].toLowerCase())}">${ic(p[2])}<span>${p[1]}</span>${badge[p[0]] ? `<em>${badge[p[0]]}</em>` : p[0] === 'posters' ? '<em class="gold">Premium</em>' : ''}</a>`;
   const P = menuPages();
   // app 1.69: what the old ☰ of Home and the buttons on top had
-  const onHome = tab === 'home', quick = [['calc', 'calc', 'Calculator'], ['notes', 'bell', 'Notifications'], ['learn', 'help', 'How to use'], ...(onHome ? [['filter', 'sliders', 'Filter by'], ['refresh', 'refresh', 'Refresh']] : [])];
+  const quick = [['calc', 'calc', 'Calculator'], ['notes', 'bell', 'Notifications'], ['learn', 'help', 'How to use']];   // Home: the period is changed on the page itself, pulling down refreshes (pullWire)
   d.id = 'drawer'; d.className = 'm-' + st;
   d.innerHTML = `<div class="d-bg"></div><div class="d-in" role="dialog" aria-label="Menu"><a class="d-me" href="#/settings/profile">${logoHtml(s.shop)}<span class="grow">${esc(s.shop.name)}<small>${esc(s.user.name)} · ${st === 'ai' ? `<span class="gold">${esc(edLabel(s.edition))}</span>` : esc(edLabel(s.edition))}</small></span></a>
     <label class="d-s">${ic('search')}<input type="search" placeholder="Find a page" autocomplete="off" aria-label="Find a page"></label>
@@ -134,7 +134,7 @@ function menuOpen() {
   d.addEventListener('click', e => {
     const b = e.target.closest('[data-dq]'); if (!b) { if (e.target.closest('a')) menuClose(); return; }
     menuClose();
-    ({ calc: calcOpen, notes: () => go('#/notes'), learn: () => go('#/learn'), filter: filterSheet, refresh: () => routes.home() })[b.dataset.dq]();
+    ({ calc: calcOpen, notes: () => go('#/notes'), learn: () => go('#/learn') })[b.dataset.dq]();
   });
   let x0 = null; const box = $('.d-in', d);
   box.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });

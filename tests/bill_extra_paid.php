@@ -166,11 +166,15 @@ test('purchase: payment photo and the supplier\'s bill', function () use ($item)
     $n = fn() => (int) scalar("SELECT COUNT(*) FROM payment_files WHERE kind = 'supplier'");
     $r = app('purchase_save', $P + ['paid' => 40, 'photos' => [$ph]]); eq([$r['ok'], $r['warn'], $n()], [true, '', 1], json_encode($r));
     $r2 = app('purchase_bill_save', ['id' => $r['id'], 'file' => $ph]); eq([$r2['ok'], $r2['bill']['has']], [true, true], json_encode($r2));
+    $r2 = app('purchase_bill_save', ['id' => $r['id'], 'file' => $ph, 'add' => 1]); eq([count($r2['bill']['files']), str_starts_with($r2['bill']['files'][0]['thumb'], 'data:image/jpeg')], [2, true], 'app 1.69.1: two files');
+    $f = $r2['bill']['files'][0]['id']; eq(str_starts_with((string) app('purchase_bill', ['id' => $r['id'], 'file_id' => $f])['pic'], 'data:image/jpeg'), true);
+    eq(array_column(app('purchase_bill_remove', ['id' => $r['id'], 'file_id' => $f])['bill']['files'], 'id'), [$r2['bill']['files'][1]['id']]);
     eq(app('purchase_bill_remove', ['id' => $r['id']])['ok'], true);   // its file goes too
     $u = app('purchase_update', ['id' => $r['id'], 'mode' => 'UPI', 'paid' => 50, 'photos' => [$ph], 'lines' => $P['lines']]); eq([$u['ok'], $n()], [true, 2], json_encode($u));
     app('purchase_update', ['id' => $r['id'], 'mode' => 'UPI', 'paid' => 0, 'lines' => $P['lines']]); eq($n(), 0, 'the payment is gone, its photos too');
     $r = app('purchase_save', $P + ['paid' => 0, 'photos' => [$ph]]); eq([$r['ok'], $n()], [true, 0]);
-    $h = web('admin/purchases/edit.php'); eq([substr_count($h, 'data-pick="'), str_contains($h, 'pay_photos[]'), substr_count($h, 'doc_scan.js'), str_contains($h, 'Fatal')], [4, true, 1, false]);
+    $h = web('admin/purchases/edit.php'); eq([str_contains($h, 'name="bill_files[]"'), str_contains($h, 'pay_photos[]'), substr_count($h, 'doc_scan.js'), str_contains($h, 'Fatal')], [true, true, 1, false]);
+    $h = web('admin/purchases/view.php?id=' . $r['id']); eq([str_contains($h, 'name="bill_files[]"'), str_contains($h, 'Fatal'), str_contains($h, 'Warning')], [true, false, false]);
 });
 test('app: sharing a bill or a payment receipt gives no number (WhatsApp shows its contact list)', function () use ($ways, $item) {
     $c = insert('customers', ['name' => 'WITH PHONE', 'phone' => '9000000011', 'whatsapp' => '9000000011', 'state_code' => '33', 'opening_balance' => 500]);

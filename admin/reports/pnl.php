@@ -45,7 +45,7 @@ $line = function (string $label, float $v, string $cls = '', string $hint = '', 
   <button class="btn btn-outline-primary" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>
 </div>
 <div class="d-none d-print-block mb-2"><strong><?= e(company_name()) ?></strong> · Profit &amp; Loss · <?= e($R['label']) ?></div>
-<div class="card mb-3 d-print-none"><div class="card-body py-2"><form class="row g-2 align-items-end"><?= date_range_field($R) ?><div class="col-auto"><button class="btn btn-primary">Go</button></div></form></div></div>
+<div class="card mb-3 d-print-none"><div class="card-body py-2"><form class="row g-2 align-items-end"><?= date_range_field($R) ?><div class="col-auto"><button class="btn btn-primary">Go</button></div><div class="col-12"><?= date_range_chips($R) ?></div></form></div></div>
 
 <div class="row g-3 mb-3">
   <div class="col-6 col-md-3"><div class="card stat-card"><div class="card-body"><div class="stat-label">Net sales</div><div class="stat-value"><?= inr($netSales) ?></div><div class="small text-muted"><?= $salesN ?> bills</div></div></div></div>
