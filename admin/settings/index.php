@@ -188,6 +188,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         foreach (array_merge(['service_msg_oil', 'service_msg_battery', 'service_msg_tyre', 'service_msg_general', 'due_msg'], array_keys(lang_due_msg_keys())) as $k) {
             save_setting($k, trim(post($k)));
         }
+        require_once APP_ROOT . '/includes/wa_messages.php';
+        if (is_array($_POST['wm'] ?? null)) wa_msg_save($_POST['wm']);   // each message on / off, its parts, own line
         flash('Message templates saved.');
     } elseif ($act === 'cat_add' && trim(post('name')) !== '') {
         q("INSERT IGNORE INTO expense_categories (name) VALUES (?)", [trim(post('name'))]);
@@ -518,8 +520,30 @@ $roleId = array_column($roles, 'id', 'slug');
 <?php endif; ?>
 <?php if (isset($tabs['tm'])): ?>
   <div class="tab-pane fade<?= $first === 'tm' ? ' show active' : '' ?>" id="tm">
-    <form method="post" class="card" style="max-width:820px"><div class="card-body">
-      <?= csrf_field() ?><input type="hidden" name="action" value="messages">
+    <form method="post" style="max-width:1080px"><?= csrf_field() ?><input type="hidden" name="action" value="messages">
+      <?php require_once APP_ROOT . '/includes/wa_messages.php'; ?>
+      <p class="text-muted">Choose what is sent to customers on WhatsApp. Each message can be switched off, and each part of it can be left out.</p>
+      <div class="form-check form-switch mb-3"><input type="hidden" name="wm[zeros]" value="0"><input class="form-check-input" type="checkbox" role="switch" name="wm[zeros]" value="1" id="wm_zeros" <?= wa_zeros() ? 'checked' : '' ?>><label class="form-check-label" for="wm_zeros">Write .00 after amounts</label> <span class="text-muted small">Off: 2,500 · On: 2,500.00</span></div>
+      <div class="row g-3 mb-3">
+      <?php foreach (wa_msg_form() as $k): $n = 'wm[' . $k['key'] . ']'; ?>
+        <div class="col-lg-6"><div class="card h-100 mb-0"><div class="card-body">
+          <div class="d-flex justify-content-between align-items-start gap-2"><div><h6 class="mb-0"><?= e($k['title']) ?></h6><div class="small text-muted"><?= e($k['about']) ?></div></div>
+            <div class="form-check form-switch mb-0"><input type="hidden" name="<?= $n ?>[on]" value="0"><input class="form-check-input js-wm" type="checkbox" role="switch" name="<?= $n ?>[on]" value="1" id="wm_<?= $k['key'] ?>" <?= $k['on'] ? 'checked' : '' ?>>
+              <label class="form-check-label" for="wm_<?= $k['key'] ?>">Send a message</label></div></div>
+          <p class="small text-muted mt-2 mb-0 js-wmoff<?= $k['on'] ? ' d-none' : '' ?>">Off: the picture or PDF goes alone, without a text.</p>
+          <div class="js-wmbody<?= $k['on'] ? '' : ' d-none' ?>">
+            <div class="row row-cols-sm-2 g-1 mt-2"><?php foreach ($k['parts'] as $p): $pid = 'wm_' . $k['key'] . '_' . $p['key']; ?>
+              <div class="col"><div class="form-check mb-0"><input class="form-check-input" type="checkbox" name="<?= $n ?>[p][<?= $p['key'] ?>]" value="1" id="<?= $pid ?>" <?= $p['on'] ? 'checked' : '' ?>><label class="form-check-label" for="<?= $pid ?>"><?= e($p['label']) ?></label></div></div>
+            <?php endforeach; ?></div>
+            <label class="form-label small mt-2 mb-1" for="wmf_<?= $k['key'] ?>">Your own line at the end (optional)</label>
+            <textarea class="form-control form-control-sm" rows="2" maxlength="500" name="<?= $n ?>[foot]" id="wmf_<?= $k['key'] ?>" translate="no"><?= e($k['foot']) ?></textarea>
+            <details class="small mt-2"><summary class="text-primary">See an example</summary><pre class="border rounded p-2 mt-1 mb-0" style="white-space:pre-wrap;font-family:inherit" translate="no"><?= e($k['sample']) ?></pre></details>
+          </div>
+        </div></div></div>
+      <?php endforeach; ?>
+      </div>
+      <script>document.querySelectorAll('.js-wm').forEach(c => c.addEventListener('change', () => { const b = c.closest('.card-body'); b.querySelector('.js-wmbody').classList.toggle('d-none', !c.checked); b.querySelector('.js-wmoff').classList.toggle('d-none', c.checked); }));</script>
+      <div class="card"><div class="card-body"><h6>Reminder texts</h6>
       <p class="text-muted small">Placeholders: <code>{name}</code> <code>{vehicle}</code> <code>{due}</code> <code>{company}</code> <code>{phone}</code> <code>{amount}</code></p>
       <div<?= feature_on('vehicles') ? '' : ' class="d-none"' ?>><!-- service reminder texts: kept (and saved) even while the vehicles switch is off -->
       <div class="mb-3"><label class="form-label">Engine Oil reminder</label><textarea class="form-control" name="service_msg_oil" rows="2"><?= $s('service_msg_oil') ?></textarea></div>
@@ -533,7 +557,7 @@ $roleId = array_column($roles, 'id', 'slug');
         <div class="form-text">Sent when you pick this language. Empty = the text shown in grey.</div></div>
       <?php endforeach; ?>
       <button class="btn btn-primary">Save</button>
-    </div></form>
+    </div></div></form>
   </div>
 
   <?php endif; ?>

@@ -24,25 +24,8 @@ function due_message(string $name, float $amount, string $lang): string
     $tpl = $lang === 'en' ? (string) setting('due_msg', '')
         : ((string) setting('due_msg_' . str_replace('-', '_', $lang), '') ?: ($lang === 'ta' ? DUE_MSG_TA
             : lang_doc_tr($lang, 'Hello {name}, this is a reminder from {company}. Your pending amount is Rs.{amount}. Please pay at the earliest. Thank you!')));
-    return strtr($tpl, ['{name}' => $name, '{company}' => company_name(), '{amount}' => money(max(0, $amount)), '{phone}' => setting('company_phone', '')]);
-}
-
-/** WhatsApp text sent with a bill / receipt (website bill page). */
-function bill_message(array $inv, float $due, string $lang, ?array $upi = null): string
-{
-    $v = ['{name}' => $inv['customer_name'] ?: ($lang === 'ta' ? 'வாடிக்கையாளர்' : lang_doc_tr($lang, 'Customer')), '{company}' => company_name(), '{no}' => $inv['invoice_no'],
-          '{date}' => date('d-M-Y', strtotime($inv['invoice_date'])), '{total}' => money($inv['total']), '{due}' => money($due)];
-    if ($lang !== 'en' && $lang !== 'ta') {   // any other language (includes/lang_world.php)
-        $m = strtr(lang_doc_tr($lang, 'Hello {name}, thank you for your purchase at {company}. Bill {no} dated {date}, amount Rs.{total}. Balance due Rs.{due}.'), $v);
-        if ($upi && ($upi['upi'] ?? '') !== '') $m .= ' ' . lang_doc_tr($lang, 'Pay by UPI: {upi} ({payee}).', ['upi' => $upi['upi'], 'payee' => $upi['name']]);
-        return $m;
-    }
-    $m = $lang === 'ta'
-        ? strtr('வணக்கம் {name}, {company}-இல் பொருட்கள் வாங்கியதற்கு நன்றி. பில் {no}, தேதி {date}, தொகை ரூ.{total}. நிலுவை ரூ.{due}.', $v)
-        : strtr('Hello {name}, thank you for your purchase at {company}. Bill {no} dated {date}, amount Rs.{total}. Balance due Rs.{due}.', $v);
-    if ($upi && ($upi['upi'] ?? '') !== '') $m .= $lang === 'ta' ? ' UPI மூலம் செலுத்த: ' . $upi['upi'] . ' (' . $upi['name'] . ').'
-                                                                : ' Pay by UPI: ' . $upi['upi'] . ' (' . $upi['name'] . ').';
-    return $m;
+    require_once __DIR__ . '/wa_messages.php';   // Settings → WhatsApp messages → Due reminder: switched off = the chat opens without a text
+    return wa_msg_text('reminder', [['', strtr($tpl, ['{name}' => $name, '{company}' => company_name(), '{amount}' => wa_money(max(0, $amount)), '{phone}' => setting('company_phone', '')])], ['upi', wa_msg_upi()]]);
 }
 
 /** <script> for the page head: what the language chooser offers first and whether it asks. */

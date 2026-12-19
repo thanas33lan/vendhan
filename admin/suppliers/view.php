@@ -265,8 +265,8 @@ $editUrl = url('admin/suppliers/edit.php?id=' . $id); $canPay = can('suppliers.p
       <?= supplier_phones($s) !== '' ? 'Ph: ' . e(supplier_phones($s)) . '<br>' : '' ?>
       <?= $s['gstin'] ? 'GSTIN: ' . e($s['gstin']) . '<br>' : '' ?>
       Opening balance: <?= inr($s['opening_balance']) ?>
-      <?php $oldRecs = party_files('supplier', $id); if ($oldRecs): ?><div class="mt-2"><div class="text-muted mb-1"><i class="bi bi-images"></i> Old records · <?= count($oldRecs) ?> photo<?= count($oldRecs) > 1 ? 's' : '' ?></div><?= party_files_thumbs_html($oldRecs) ?></div>
-      <?php elseif ((float) $s['opening_balance'] != 0 && can('suppliers.edit')): ?><br><a href="<?= url('admin/suppliers/edit.php?id=' . $id) ?>"><i class="bi bi-camera"></i> Add photos of old records</a><?php endif; ?>
+      <?php $oldRecs = party_files('supplier', $id); if ($oldRecs): ?><div class="mt-2"><div class="text-muted mb-1"><i class="bi bi-images"></i> Old records · <?= count($oldRecs) ?> file<?= count($oldRecs) > 1 ? 's' : '' ?></div><?= party_files_thumbs_html($oldRecs) ?></div>
+      <?php elseif ((float) $s['opening_balance'] != 0 && can('suppliers.edit')): ?><br><a href="<?= url('admin/suppliers/edit.php?id=' . $id) ?>"><i class="bi bi-camera"></i> Add photo / PDF of old records</a><?php endif; ?>
       <?php $prods = (int) scalar("SELECT COUNT(*) FROM items WHERE supplier_id = ?", [$id]);
       if ($prods && can('reports.stock')): ?><br><a href="<?= url('admin/stock/report.php?tab=reorder&supplier_id=' . $id) ?>"><?= $prods ?> <?= strtolower(biz('items')) ?> from this supplier — reorder list</a><?php endif; ?>
     </div></div>

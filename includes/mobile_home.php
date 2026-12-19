@@ -94,6 +94,8 @@ function mobile_home_action(string $a, array $U): void
             $s = task_reminder_settle($id, ['amount' => num(in('amount')), 'mode' => in('mode'), 'paid_on' => clean_date(in('paid_on')), 'note' => in('note'), 'next_date' => clean_date(in('next_date')), 'seen' => in('seen')], (int) $U['id']);
         } catch (PDOException $e) { throw $e; } catch (RuntimeException $e) { fail($e->getMessage()); }
         $warn = mobile_payment_photos_save($s['kind'], $s['pay_id'], (int) $U['id']);
+        require_once APP_ROOT . '/includes/reminder_files.php';
+        reminder_files_to_payment($id, $s['kind'], $s['pay_id']);   // app 1.68: the cheque's photo goes with the payment
         $pk = $s['kind'] === 'customer' ? 'cpay' : 'spay';
         $slip = $s['kind'] === 'customer' ? customer_payment_slip($s['pay_id']) : supplier_slip($s['pay_id']);
         if ($slip && $s['kind'] === 'customer') $slip['wa'] = '';   // as in bill_share: the person picks the chat

@@ -221,12 +221,14 @@ function mobile_settings_action(string $a, array $U): void
         $langMsgs = function_exists('lang_due_msg_keys') ? lang_due_msg_keys() : ['due_msg_ta' => ['Payment due reminder — தமிழ்', DUE_MSG_TA]];
         if ($a === 'msg_templates_save') {
             foreach (array_merge(array_keys($keys), array_keys($langMsgs)) as $k) if (in($k, null) !== null) save_setting($k, mb_substr(trim((string) in($k)), 0, 2000));
+            if (is_array(in('wm', null))) wa_msg_save(in('wm'));   // app 1.68: each message on / off, its parts, own line
         }
         $list = [];
         foreach ($keys as $k => $label) $list[] = ['key' => $k, 'label' => $label, 'value' => (string) setting($k, ''), 'hint' => '',
                                                     'hidden' => in_array($k, $vehicleKeys, true) && !feature_on('vehicles')];
         foreach ($langMsgs as $k => [$label, $hint]) $list[] = ['key' => $k, 'label' => $label, 'value' => (string) setting($k, ''), 'hint' => $hint, 'hidden' => false];
-        out(['ok' => true, 'saved' => $a === 'msg_templates_save', 'placeholders' => ['{name}', '{vehicle}', '{due}', '{company}', '{phone}', '{amount}'], 'messages' => $list]);
+        out(['ok' => true, 'saved' => $a === 'msg_templates_save', 'placeholders' => ['{name}', '{vehicle}', '{due}', '{company}', '{phone}', '{amount}'], 'messages' => $list,
+             'kinds' => wa_msg_form(), 'wa_msg' => wa_msg_all()]);
 
     // ------------------------------------------------------------------ Expense categories
     case 'exp_cats':

@@ -1023,7 +1023,7 @@ test('statement slip: opening, entries with running balance, totals, closing for
     $s = account_slip('supplier', $sid, '', '');
     eq([$s['opening'], $s['up'], $s['down'], $s['closing'], $s['rows'][0]['text']], [1000.0, 1180.0, 2500.0, -320.0, 'Purchase'], 'supplier figures');
     eq(account_slip_balance($s, $s['closing']), ['Supplier owes us', 'adv', 320.0], 'supplier owes us');
-    ok(str_contains(account_slip_text($s, 'Shop'), 'Closing: Supplier owes us Rs. 320.00'), 'WhatsApp text');
+    ok(str_contains(account_slip_text($s, 'Shop'), 'Closing: Supplier owes us Rs. 320'), 'WhatsApp text');
     ok(account_slip('customer', 999999, '', '') === null, 'missing account');
 });
 

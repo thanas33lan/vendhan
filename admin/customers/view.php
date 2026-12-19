@@ -3,6 +3,7 @@ $PAGE_TITLE = 'Customer Ledger';
 $NAV = 'customers';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/customer_ledger.php';
+require_once __DIR__ . '/../../includes/wa_messages.php';   // what is in the due reminder message
 require_once __DIR__ . '/../../includes/party.php';   // also a supplier: one account
 require_once __DIR__ . '/../../includes/vehicles.php';
 require_once __DIR__ . '/../../includes/party_files.php';
@@ -401,8 +402,8 @@ $lastBill = $invoices ? max(array_column($invoices, 'invoice_date')) : null;
     <?php endif; ?>
     <?php $oldRecs = party_files('customer', $id); if ($oldRecs || (float) $c['opening_balance'] != 0): ?>
     <div class="card mb-3"><div class="card-header d-flex justify-content-between align-items-center"><span><i class="bi bi-images"></i> Old records</span>
-      <?php if (can('customers.edit')): ?><a class="small" href="<?= url('admin/customers/edit.php?id=' . $id) ?>"><?= $oldRecs ? 'Add / remove' : 'Add photos' ?></a><?php endif; ?></div>
-      <div class="card-body py-2"><div class="small text-muted mb-1">Opening balance <?= inr($c['opening_balance']) ?><?= $oldRecs ? ' · ' . count($oldRecs) . ' photo' . (count($oldRecs) > 1 ? 's' : '') : ' · no photos yet' ?></div>
+      <?php if (can('customers.edit')): ?><a class="small" href="<?= url('admin/customers/edit.php?id=' . $id) ?>"><?= $oldRecs ? 'Add / remove' : 'Add photos / PDF' ?></a><?php endif; ?></div>
+      <div class="card-body py-2"><div class="small text-muted mb-1">Opening balance <?= inr($c['opening_balance']) ?><?= $oldRecs ? ' · ' . count($oldRecs) . ' file' . (count($oldRecs) > 1 ? 's' : '') : ' · no photos yet' ?></div>
         <?= party_files_thumbs_html($oldRecs) ?></div></div>
     <?php endif; ?>
     <?php if (feature_on('vehicles') || $reminders): /* vehicles & service reminders switch (Settings → Features); old ones always show */ ?>
@@ -497,7 +498,7 @@ document.addEventListener('DOMContentLoaded', () => { if (/^#(goods|g\d+)$/.test
 </div>
 <script>
 const REM = <?= json_encode([
-    'tl' => $timeline, 'customer' => $c['name'], 'phone' => $c['whatsapp'] ?: $c['phone'],
+    'msg' => wa_msg('statement'), 'tl' => $timeline, 'customer' => $c['name'], 'phone' => $c['whatsapp'] ?: $c['phone'],
     'company' => company_name(), 'companyPhone' => setting('company_phone', ''), 'address' => trim(preg_replace('/\s+/', ' ', (string) setting('company_address', ''))),
     'upi' => trim((string) setting('upi_id', '')), 'logo' => company_logo_url(), 'today' => today(),
     'payqr' => customer_due_upi_qr((float) $bal, 'Dues ' . mb_substr($c['name'], 0, 30)),
@@ -562,16 +563,18 @@ function remImageTimeline(t) {
   return { ...t, from: ev[0].date, all: false, cut: true, opening: prev.due, events: ev, sales: sum('sale'), received: sum('received') };
 }
 
-function remMessage() {
-  const t = REM.tl, one = remOneDay(t);
-  const L = [rtv('Dear {name},', { name: REM.customer }), rtv('Account update from {shop} ({period}):', { shop: REM.company, period: remPeriod(t) }), '',
-             `${rt(t.all ? 'Opening balance' : 'Pending amount')}: ${remMoney(t.opening)}`];
-  if (t.sales) L.push(`${rt(one && t.to === REM.today ? "Today's sales" : t.all ? 'Total sales' : 'New sales')}: ${remMoney(t.sales)}`);
-  if (t.received) L.push(`${rt('Received')}: ${remMoney(t.received)}`);
-  L.push(t.balance > 0.5 ? `*${rt('Balance due')}: ${remMoney(t.balance)}*` : t.balance < -0.5 ? `${rt('Advance with us')}: ${remMoney(-t.balance)}` : rt('No balance due. Thank you!'));
-  if (t.balance > 0.5) { L.push('', rt('Kindly pay the balance at the earliest.')); if (REM.upi) L.push(`UPI: ${REM.upi}`); }
-  L.push('', `— ${REM.company}${REM.companyPhone ? ', ' + REM.companyPhone : ''}`);
-  return L.join('\n');
+function remMessage() {   // what is in it: Settings → WhatsApp messages → Statement
+  const t = REM.tl, one = remOneDay(t), M = REM.msg, L = [], add = (k, ...x) => { if (M.p[k] !== false) L.push(...x); };
+  if (!M.on) return '';
+  add('greet', rtv('Dear {name},', { name: REM.customer })); add('head', rtv('Account update from {shop} ({period}):', { shop: REM.company, period: remPeriod(t) }), '');
+  add('open', `${rt(t.all ? 'Opening balance' : 'Pending amount')}: ${remMoney(t.opening)}`);
+  if (t.sales) add('sales', `${rt(one && t.to === REM.today ? "Today's sales" : t.all ? 'Total sales' : 'New sales')}: ${remMoney(t.sales)}`);
+  if (t.received) add('recv', `${rt('Received')}: ${remMoney(t.received)}`);
+  add('bal', t.balance > 0.5 ? `*${rt('Balance due')}: ${remMoney(t.balance)}*` : t.balance < -0.5 ? `${rt('Advance with us')}: ${remMoney(-t.balance)}` : rt('No balance due. Thank you!'));
+  if (t.balance > 0.5) { add('ask', '', rt('Kindly pay the balance at the earliest.')); if (REM.upi) add('upi', `UPI: ${REM.upi}`); }
+  add('sign', '', `— ${REM.company}${REM.companyPhone ? ', ' + REM.companyPhone : ''}`);
+  if (M.foot) L.push(M.foot);
+  return L.join('\n').trim();
 }
 
 function remLoadImage(src) {

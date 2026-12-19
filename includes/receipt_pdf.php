@@ -133,12 +133,9 @@ function receipt_pdf_html_en(int $id, float $pageH = 0, bool $noGst = false): st
     }
     $paid = invoice_paid_total($id);
     $due  = max(0, round($inv['total'] - $paid, 2));
-    // the customer's whole balance (all bills, payments, returns) as of now; not for walk-in / day-bill sales
-    $balAll = null;
-    if ($inv['customer_id'] && empty($inv['day_bill_id'])) {
-        require_once APP_ROOT . '/includes/day_bill.php';
-        if ((int) $inv['customer_id'] !== direct_customer_id()) $balAll = round(customer_balance((int) $inv['customer_id']), 2);
-    }
+    // the customer's account around this bill; not for walk-in / day-bill sales
+    require_once APP_ROOT . '/includes/customer_ledger.php';
+    $acct = empty($inv['day_bill_id']) ? bill_account($inv) : null;
     require_once APP_ROOT . '/includes/upi.php';
     $pay  = invoice_upi_qr($inv);   // UPI QR for the balance due (null when paid / no UPI ID)
 
@@ -244,13 +241,16 @@ function receipt_pdf_html_en(int $id, float $pageH = 0, bool $noGst = false): st
   <table class="grand"><tr><td>TOTAL <span class="small" style="font-weight:normal">(<?= count($items) ?> item<?= count($items) === 1 ? '' : 's' ?>)</span></td><td class="r">Rs. <?= $m($inv['total']) ?></td></tr></table>
   <table>
     <tr><td>Payment</td><td class="r"><?= $due <= 0.009 ? e($inv['payment_mode'] ?: 'Cash') : ($paid > 0 ? 'Part paid' : 'Credit') ?></td></tr>
-    <tr><td>Total paid</td><td class="r"><?= $m($paid) ?></td></tr>
-    <tr><td class="b">This bill due</td><td class="r b"><?= $m($due) ?></td></tr>
-    <?php if ($balAll !== null && abs($balAll - $due) > 0.5): /* the customer's other bills and payments */ ?>
-      <tr><td><?= $balAll - $due < 0 ? 'Previous advance' : 'Previous balance' ?></td><td class="r"><?= $m(abs($balAll - $due)) ?></td></tr>
-    <?php endif; ?>
-    <?php if ($balAll !== null): ?>
-      <tr class="grand"><td><?= $balAll < -0.009 ? 'Advance with us' : 'Balance amount' ?> <span class="small" style="font-weight:normal">(all bills)</span></td><td class="r">Rs. <?= $m(abs($balAll)) ?></td></tr>
+    <?php if ($acct): /* old balance, today's bill, subtotal, − collection, balance */ $hasOld = abs($acct['old']) > 0.5; $hasGot = abs($acct['got']) > 0.004; ?>
+      <?php if ($hasOld): ?><tr><td><?= $acct['old'] < 0 ? 'Old advance' : 'Old balance' ?></td><td class="r"><?= ($acct['old'] < 0 ? '-' : '') . $m(abs($acct['old'])) ?></td></tr><?php endif; ?>
+      <tr><td><?= $inv['invoice_date'] === today() ? "Today's bill" : 'This bill' ?></td><td class="r"><?= $m($acct['bill']) ?></td></tr>
+      <?php if ($hasOld && $hasGot): ?><tr><td class="b">Subtotal</td><td class="r b"><?= ($acct['sub'] < 0 ? '-' : '') . $m(abs($acct['sub'])) ?></td></tr><?php endif; ?>
+      <?php if ($hasGot): ?><tr><td>Collection</td><td class="r"><?= ($acct['got'] < 0 ? '+' : '-') . $m(abs($acct['got'])) ?></td></tr><?php endif; ?>
+      <tr class="grand"><td><?= $acct['balance'] < -0.009 ? 'Advance with us' : 'Balance' ?></td><td class="r">Rs. <?= $m(abs($acct['balance'])) ?></td></tr>
+      <?php if (abs($acct['now'] - $acct['balance']) > 0.5): ?><tr><td><?= $acct['now'] < -0.009 ? 'Advance today' : 'Balance today (all bills)' ?></td><td class="r"><?= $m(abs($acct['now'])) ?></td></tr><?php endif; ?>
+    <?php else: ?>
+      <tr><td>Total paid</td><td class="r"><?= $m($paid) ?></td></tr>
+      <tr><td class="b">This bill due</td><td class="r b"><?= $m($due) ?></td></tr>
     <?php endif; ?>
   </table>
   <?php if ($pay): ?>

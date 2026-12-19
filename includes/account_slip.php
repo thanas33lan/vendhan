@@ -32,11 +32,13 @@ function account_slip(string $type, int $id, string $from, string $to): ?array
         $rows[] = ['date' => $r['date'], 'text' => $text, 'ref' => (string) ($r['ref'] ?? ''), 'up' => $up,
                    'amount' => round($up ? ($cust ? $r['debit'] : $r['credit']) : ($cust ? $r['credit'] : $r['debit']), 2), 'balance' => round((float) $r['balance'], 2)];
     }
+    require_once __DIR__ . '/statement_model.php';
     $wa = preg_replace('/\D+/', '', $phone);
     if (strlen($wa) === 10) $wa = '91' . $wa;
     return ['type' => $cust ? 'customer' : 'supplier', 'id' => $id, 'name' => $p['name'], 'phone' => $phone, 'wa' => strlen($wa) >= 11 ? $wa : '',
             'gstin' => (string) ($p['gstin'] ?? ''), 'from' => $from, 'to' => $to ?: today(),
-            'opening' => round((float) $L['opening'], 2), 'rows' => $rows,
+            'opening' => round((float) $L['opening'], 2), 'rows' => $rows, 'model' => statement_rows($L),   // app 1.68: the ledger look
+            'debit' => $L['debit'], 'credit' => $L['credit'],
             'up' => round($cust ? $L['debit'] : $L['credit'], 2), 'down' => round($cust ? $L['credit'] : $L['debit'], 2), 'closing' => round((float) $L['closing'], 2),
             'up_label' => $cust ? 'Bills' : 'Purchases', 'down_label' => $cust ? 'Received / returns' : 'Paid / returns'];
 }
@@ -52,13 +54,17 @@ function account_slip_balance(array $S, float $n): array
 /** WhatsApp text of the statement slip. */
 function account_slip_text(array $S, string $shop): string
 {
-    $rs = fn($n) => 'Rs. ' . money(abs($n));
+    require_once __DIR__ . '/wa_messages.php';
+    $rs = fn($n) => 'Rs. ' . wa_money(abs($n));
     $per = ($S['from'] ? date('d-M-Y', strtotime($S['from'])) : 'Start') . ' to ' . date('d-M-Y', strtotime($S['to']));
     [$ol, , $oa] = account_slip_balance($S, $S['opening']);
     [$cl, , $ca] = account_slip_balance($S, $S['closing']);
-    return implode("\n", ['Dear ' . $S['name'] . ',', $shop . ' — account statement', $per, 'Opening: ' . ($oa ? $ol . ' ' . $rs($oa) : 'nil'),
-        $S['up_label'] . ': ' . $rs($S['up']) . ' · ' . $S['down_label'] . ': ' . $rs($S['down']),
-        'Closing: ' . ($ca ? $cl . ' ' . $rs($ca) : 'account settled ✓'), 'Thank you!']);
+    $open = 'Opening: ' . ($oa ? $ol . ' ' . $rs($oa) : 'nil'); $close = 'Closing: ' . ($ca ? $cl . ' ' . $rs($ca) : 'account settled ✓');
+    $up = $S['up_label'] . ': ' . $rs($S['up']); $down = $S['down_label'] . ': ' . $rs($S['down']);
+    if ($S['type'] !== 'customer') return implode("\n", ['Dear ' . $S['name'] . ',', $shop . ' — account statement', $per, $open, $up . ' · ' . $down, $close, 'Thank you!']);
+    require_once __DIR__ . '/wa_messages.php';
+    return wa_msg_text('statement', [['greet', 'Dear ' . $S['name'] . ','], ['head', $shop . ' — account statement'], ['head', $per], ['open', $open], ['sales', $up], ['recv', $down], ['bal', $close],
+        ['upi', $S['closing'] > 0.5 ? wa_msg_upi() : null], ['sign', 'Thank you!']]);
 }
 
 /** The printable slip page (both admin/*\/statement_slip.php). */

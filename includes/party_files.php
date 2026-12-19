@@ -1,7 +1,7 @@
 <?php
 /**
- * Photos of old records behind an opening balance (old credit-book pages, old ledger …) for customers and suppliers.
- * Kept in table party_files (V026) as resized JPEG: private (served only to signed-in users by
+ * Photos and PDFs of old records behind an opening balance (old credit-book pages, old ledger …) for customers and suppliers.
+ * Kept in table party_files (V026), photos as resized JPEG, a PDF as it came (mime application/pdf): private (served only to signed-in users by
  * admin/party/file.php) and part of the daily database backup. The browser shrinks photos before upload
  * (party_files_input_html), the server checks and resizes them again here.
  */
@@ -24,7 +24,7 @@ function party_files_ready(): bool
 function party_files(string $type, int $id, string $kind = 'opening'): array
 {
     if (!party_files_ready()) return [];
-    return all("SELECT id, title, width, height, bytes, created_at FROM party_files WHERE party_type = ? AND party_id = ? AND kind = ? ORDER BY id",
+    return all("SELECT id, title, width, height, bytes, created_at, mime = 'application/pdf' AS pdf FROM party_files WHERE party_type = ? AND party_id = ? AND kind = ? ORDER BY id",
                [$type, $id, $kind]);
 }
 
@@ -60,35 +60,24 @@ function party_file_jpeg(string $tmp): array
     return ['data' => $data, 'width' => $w, 'height' => $h];
 }
 
+/** Saves one picture or PDF of old records for a party. Throws a readable message. */
+function party_file_add(string $type, int $id, string $tmp, string $title, ?int $userId, string $kind = 'opening'): int
+{
+    require_once __DIR__ . '/bill_files.php';   // file_photo_or_pdf()
+    if (!party_files_ready()) throw new RuntimeException('Photos of old records need a database update: run php tools/migrate.php.');
+    if ((int) scalar("SELECT COUNT(*) FROM party_files WHERE party_type = ? AND party_id = ? AND kind = ?", [$type, $id, $kind]) >= PARTY_FILES_PER_PARTY) throw new RuntimeException('At most ' . PARTY_FILES_PER_PARTY . ' files can be kept here.');
+    $f = file_photo_or_pdf($tmp);
+    return (int) insert('party_files', ['party_type' => $type, 'party_id' => $id, 'kind' => $kind, 'title' => mb_substr($title, 0, 150), 'mime' => $f['mime'],
+                                  'width' => $f['width'], 'height' => $f['height'], 'bytes' => strlen($f['data']), 'data' => $f['data'], 'created_by' => $userId]);
+}
+
 /**
- * Save the photos posted in $_FILES[$field] (multiple) for a party. Returns [saved count, error messages].
+ * Save the photos and PDFs posted in $_FILES[$field] (multiple) for a party. Returns [saved count, error messages].
  */
 function party_files_save_upload(string $type, int $id, string $field, int $userId, string $kind = 'opening'): array
 {
-    if (!party_files_ready() || empty($_FILES[$field]['name'])) return [0, []];
-    $f = $_FILES[$field];
-    $names = (array) $f['name']; $tmps = (array) $f['tmp_name']; $errs = (array) $f['error'];
-    $have = (int) scalar("SELECT COUNT(*) FROM party_files WHERE party_type = ? AND party_id = ? AND kind = ?", [$type, $id, $kind]);
-    $saved = 0; $problems = [];
-    foreach ($names as $i => $name) {
-        if (($errs[$i] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE || $name === '') continue;
-        $label = mb_substr(basename((string) $name), 0, 150);
-        if ($have + $saved >= PARTY_FILES_PER_PARTY) { $problems[] = 'At most ' . PARTY_FILES_PER_PARTY . ' photos — ' . $label . ' was not added.'; continue; }
-        if ($errs[$i] !== UPLOAD_ERR_OK) {
-            $problems[] = $label . ': ' . (in_array($errs[$i], [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) ? 'too big for the server' : 'upload failed');
-            continue;
-        }
-        try {
-            if (!is_uploaded_file($tmps[$i])) throw new RuntimeException('upload failed');
-            $j = party_file_jpeg($tmps[$i]);
-            insert('party_files', ['party_type' => $type, 'party_id' => $id, 'kind' => $kind, 'title' => $label, 'mime' => 'image/jpeg',
-                                   'width' => $j['width'], 'height' => $j['height'], 'bytes' => strlen($j['data']), 'data' => $j['data'], 'created_by' => $userId]);
-            $saved++;
-        } catch (Throwable $e) {
-            $problems[] = $label . ': ' . $e->getMessage();
-        }
-    }
-    return [$saved, $problems];
+    require_once __DIR__ . '/bill_files.php';
+    return party_files_ready() ? upload_each($field, fn($tmp, $name) => party_file_add($type, $id, $tmp, $name, $userId, $kind)) : [0, []];
 }
 
 /** Remove the ticked photos (ids) of this party. */
@@ -100,16 +89,16 @@ function party_files_delete(string $type, int $id, array $fileIds): int
              [$type, $id, ...$ids])->rowCount();
 }
 
-/** Thumbnails of a party's photos (click = full size in a new tab). $removable: tick boxes named remove_file[]. */
-function party_files_thumbs_html(array $files, bool $removable = false): string
+/** Thumbnails of photos and PDFs (click = full size in a new tab). $removable: tick boxes named remove_file[]. $page: what shows one (?id=). */
+function party_files_thumbs_html(array $files, bool $removable = false, string $page = 'admin/party/file.php'): string
 {
     if (!$files) return '';
     ob_start(); ?>
     <div class="pf-thumbs">
-      <?php foreach ($files as $f): $src = url('admin/party/file.php?id=' . $f['id']); ?>
+      <?php foreach ($files as $f): $src = url($page . '?id=' . $f['id']); ?>
         <div class="pf-thumb">
-          <a href="<?= e($src) ?>" target="_blank" title="<?= e(($f['title'] ?: 'Photo') . ' · added ' . date('d-M-Y', strtotime($f['created_at']))) ?>"><img src="<?= e($src) ?>&thumb=1" alt="" loading="lazy"></a>
-          <?php if ($removable): ?><label class="pf-del" title="Remove this photo when saving"><input type="checkbox" name="remove_file[]" value="<?= (int) $f['id'] ?>"> <i class="bi bi-trash3"></i></label><?php endif; ?>
+          <a href="<?= e($src) ?>" target="_blank" title="<?= e(($f['title'] ?: 'Photo') . ' · added ' . date('d-M-Y', strtotime($f['created_at']))) ?>"><?php if (!empty($f['pdf'])): ?><span class="pf-pdf"><i class="bi bi-file-earmark-pdf"></i><small translate="no"><?= e($f['title'] ?: 'PDF') ?></small></span><?php else: ?><img src="<?= e($src) ?>&thumb=1" alt="" loading="lazy"><?php endif; ?></a>
+          <?php if ($removable): ?><label class="pf-del" title="Remove this when saving"><input type="checkbox" name="remove_file[]" value="<?= (int) $f['id'] ?>"> <i class="bi bi-trash3"></i></label><?php endif; ?>
         </div>
       <?php endforeach; ?>
     </div>
@@ -145,10 +134,11 @@ function party_files_input_html(string $type, int $id): string
     if (!party_files_ready()) {
         return '<div class="small text-muted"><i class="bi bi-image"></i> Photos of old records need a database update: run <code>php tools/migrate.php</code>.</div>';
     }
+    require_once __DIR__ . '/bill_files.php';   // bill_file_pdf_max()
     $files = $id ? party_files($type, $id) : [];
     ob_start(); ?>
     <div class="pf-box">
-      <?= photo_box_html('opening_files[]', PARTY_FILES_PER_PARTY, 'Add photos of old records', 'Old credit book / ledger pages behind this opening balance — for reference.') ?>
+      <?= photo_box_html('opening_files[]', PARTY_FILES_PER_PARTY, 'Add photo / PDF of old records', 'Old credit book / ledger pages behind this opening balance — for reference.', '', bill_file_pdf_max()) ?>
       <?= party_files_thumbs_html($files, true) ?>
     </div>
     <?php return (string) ob_get_clean();

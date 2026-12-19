@@ -321,8 +321,9 @@ function taskSheet(r, done) {
   const sees = side && r.party && (side === 'c' ? can('customers.view') : can('suppliers.view') || can('purchases.view')), page = (side === 'c' ? '#/customer/' : '#/supplier/') + String(r.party_key || '').slice(2);   // app 1.59: the name opens the customer / supplier
   const card = sheet(`<div class="rm-h"><span class="mi ${r.days < 0 ? 'red' : 'orange'}">${ic(KIND_ICON[r.kind] || 'bell')}</span><div class="grow"><h3>${sees ? `<a class="rm-p" id="tl" href="${page}">${esc(r.party)}${ic('back', 'chev')}</a>` : esc(r.party || r.title || r.text)}</h3>
       <p class="small ${r.days < 0 ? 'due' : 'muted'}">${dmy(r.date)}${r.time ? ' ' + esc(r.time) : ''} · <span>${lateT(r)}</span>${r.repeat !== 'none' ? ' · every ' + r.repeat : ''}</p></div>${taskAmt(r) ? `<span class="rm-am"><b class="num">${inr2(taskAmt(r))}</b>${r.due - taskAmt(r) > 0.5 ? `<small class="muted">of ${inr2(r.due)} due</small>` : ''}</span>` : r.due === 0 ? '<small class="muted">Nothing is due</small>' : ''}</div>
-    ${r.party && r.title ? `<p class="small" style="margin:0 0 4px">${esc(r.title)}</p>` : ''}${r.cheque_no ? `<p class="small muted" style="margin:0 0 4px">Cheque ${esc(r.cheque_no)}${r.bank_name ? ' · ' + esc(r.bank_name) : ''}</p>` : ''}${r.note ? `<p class="small muted" style="margin:0 0 4px">${esc(r.note)}</p>` : ''}
+    ${r.party && r.title ? `<p class="small" style="margin:0 0 4px">${esc(r.title)}</p>` : ''}${r.cheque_no ? `<p class="small muted" style="margin:0 0 4px">Cheque ${esc(r.cheque_no)}${r.bank_name ? ' · ' + esc(r.bank_name) : ''}</p>` : ''}${r.note ? `<p class="small muted" style="margin:0 0 4px">${esc(r.note)}</p>` : ''}${r.files ? '<div data-att style="margin-top:10px"></div>' : ''}
     ${taskBar(r)}`);
+  if (r.files) attShow($('[data-att]', card), 'task', r.id);   // app 1.68: the cheque's photo
   taskBarWire(card, () => r, done, true);
   if ($('#tl', card)) $('#tl', card).onclick = async e => { e.preventDefault(); await closeSheet(); go(page); };
 }

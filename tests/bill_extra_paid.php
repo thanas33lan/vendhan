@@ -178,6 +178,48 @@ test('app: sharing a bill or a payment receipt gives no number (WhatsApp shows i
     foreach (['', 'receipt'] as $fmt) foreach (['en', 'ta'] as $l) { $r = app('bill_share', ['id' => $id, 'fmt' => $fmt, 'lang' => $l]); eq([$r['ok'], $r['phone'], $r['url'] !== '', $r['text'] !== ''], [true, '', true, true], json_encode($r)); eq(substr(file_get_contents(preg_replace('~^https?://[^/]+/~', "http://127.0.0.1:{$GLOBALS['port']}/", $r['url'])), 0, 4), '%PDF'); }
     $r = app('customer_slip', ['id' => scalar("SELECT id FROM customer_payments WHERE customer_id = ?", [$c])]); eq([$r['ok'], $r['slip']['wa'], $r['slip']['customer']], [true, '', 'WITH PHONE'], json_encode($r));
 });
+save_setting('langs_on', '["ta"]');
+test('WhatsApp: old balance + today\'s bill = subtotal, − collection = balance', function () use ($ways, $new, $item) {
+    $txt = fn($id, $l = 'en') => app('bill_share', ['id' => $id, 'fmt' => 'receipt', 'lang' => $l])['text'];
+    foreach (['bill', 'old'] as $for) {   // whichever the money was for, the message is the same
+        $c = $new(4000); $r = $ways['app']($c, 2000, 'UPI', $for); $t = $txt($r['id']);
+        eq([$r['acct']['old'], $r['acct']['sub'], $r['acct']['got'], $r['acct']['balance'], $r['acct']['now']], [4000, 5000, 2000, 3000, 3000], "acct $for");
+        eq(str_contains($t, "Old balance: Rs. 4,000\nToday's bill: Rs. 1,000\n--------------------\nSubtotal: Rs. 5,000\nCollection: - Rs. 2,000\n--------------------\n*Balance: Rs. 3,000*"), true, $t);
+        eq(str_contains($txt($r['id'], 'ta'), 'முந்தைய நிலுவை: Rs. 4,000'), true, 'ta');
+    }
+    $r2 = $ways['app']($c, 500); eq([$r2['acct']['old'], $r2['acct']['got'], $r2['acct']['balance']], [3000, 500, 3500], 'second bill the same day');
+    $t = $txt($r['id']); eq([str_contains($t, '*Balance: Rs. 3,000*'), str_contains($t, 'Balance today (all bills): Rs. 3,500')], [true, true], "the first one sent again: $t");
+    app('payment', ['customer_id' => $c, 'amount' => 100, 'invoice_id' => $r2['id']]); $a = app('bill', ['id' => $r2['id']])['bill']['acct']; eq([$a['old'], $a['got'], $a['balance'], $a['now']], [3000, 600, 3400, 3400], 'collected later on the bill');
+    $c = $new(0); $r = $ways['app']($c, 0, 'Credit'); $t = $txt($r['id']); eq([str_contains($t, 'Old'), str_contains($t, 'Subtotal'), str_contains($t, 'Collection'), str_contains($t, '*Balance: Rs. 1,000*')], [false, false, false, true], $t);
+    $c = $new(-300); $r = $ways['app']($c, 0, 'Credit'); $t = $txt($r['id']); eq([str_contains($t, 'Old advance: - Rs. 300'), str_contains($t, '*Balance: Rs. 700*')], [true, true], $t);
+    $ways['app'](null, 1000); $t = $txt($last = (int) scalar("SELECT MAX(id) FROM invoices")); eq([str_contains($t, 'Dear Customer'), str_contains($t, 'This bill due: Rs. 0'), str_contains($t, 'Old')], [true, true, false], $t);
+});
+test('WhatsApp messages: each one on / off, its parts, own line (app and website)', function () use ($ways, $new, $tok) {
+    $c = $new(4000); $id = $ways['app']($c, 2000)['id']; $txt = fn() => app('bill_share', ['id' => $id, 'fmt' => 'receipt', 'lang' => 'en'])['text'];
+    $f = app('msg_templates'); eq([array_column($f['kinds'], 'key'), min(array_column($f['kinds'], 'on'))], [['bill', 'collection', 'statement', 'reminder'], true], json_encode($f));
+    $all = fn(string $k) => array_fill_keys(array_column(array_column($f['kinds'], null, 'key')[$k]['parts'], 'key'), 1);
+    $r = app('msg_templates_save', ['wm' => ['bill' => ['on' => 1, 'p' => ['old' => 0, 'thanks' => 0] + $all('bill'), 'foot' => 'Open till 9 PM']]]);
+    $t = $txt(); eq([str_contains($t, 'Old balance'), str_contains($t, 'Thank you for'), str_contains($t, 'Bill total: Rs. 1,000'), str_ends_with($t, 'Open till 9 PM'), $r['wa_msg']['collection']['on']], [false, false, true, true, true], $t);
+    app('msg_templates_save', ['wm' => ['bill' => ['on' => 0, 'p' => $all('bill')]]]); $r = app('bill_share', ['id' => $id, 'lang' => 'en']); eq([$r['ok'], $r['text'], $r['url'] !== ''], [true, '', true], 'off: the file goes alone'); eq(app('me')['wa_msg']['bill']['on'], false, 'session');
+    app('msg_templates_save', ['wm' => ['zeros' => 1, 'bill' => ['on' => 1, 'p' => $all('bill')]]]); eq(str_contains($txt(), 'Old balance: Rs. 4,000.00'), true, '.00 switched on');
+    $h = web('admin/settings/index.php'); eq([substr_count($h, 'class="form-check-input js-wm"'), str_contains($h, 'Fatal')], [4, false], 'settings page');
+    web('admin/settings/index.php', ['_csrf' => $tok, 'action' => 'messages', 'due_msg' => 'Pay {amount}', 'wm' => ['bill' => ['on' => 1, 'p' => $all('bill'), 'foot' => ''], 'collection' => ['on' => 1, 'p' => ['greet' => 1]], 'reminder' => ['on' => 0]]]);
+    $m = app('me')['wa_msg']; eq([$m['bill']['on'], $m['collection']['p']['old'], $m['collection']['p']['greet'], $m['statement']['on'], $m['reminder']['on']], [true, false, true, true, false], 'website');
+    foreach (["admin/invoices/view.php?id=$id", "admin/customers/view.php?id=$c", 'admin/reminders/index.php'] as $u) eq(preg_match('/Fatal error|Warning: |Uncaught/', web($u)), 0, $u);
+    q("UPDATE customers SET phone = '9000000012' WHERE id = ?", [$c]); eq(app('due_text', ['id' => $c, 'lang' => 'en'])['text'], '', 'reminder off');
+});
+test('statement as a ledger: date and balance once a day, a payment split over bills is one line', function () use ($new, $uid) {
+    require_once __DIR__ . '/../includes/statement_model.php'; require_once __DIR__ . '/../includes/stock_ops.php'; $c = $new(0);
+    $b = fn($d, $n, $t, $p = 0) => insert('invoices', ['invoice_no' => $n, 'invoice_date' => $d, 'customer_id' => $c, 'customer_name' => 'X', 'total' => $t, 'paid_amount' => $p, 'payment_mode' => 'UPI']);
+    $i1 = $b('2026-12-01', 'T1', 100); $i2 = $b('2026-12-01', 'T2', 200, 50);
+    foreach ([[$i1, 100], [$i2, 60]] as [$i, $a]) insert('customer_payments', ['customer_id' => $c, 'invoice_id' => $i, 'amount' => $a, 'mode' => 'Cash', 'paid_on' => '2026-12-03', 'created_at' => '2026-12-03 10:00:00']);
+    insert('customer_payments', ['customer_id' => $c, 'amount' => -10, 'mode' => 'Cash', 'paid_on' => '2026-12-03', 'created_at' => '2026-12-03 11:00:00']);
+    $L = customer_ledger($c, '', ''); $R = statement_rows($L);
+    eq(array_column($R, 'date'), ['01-Dec-26', '', '', '03-Dec-26', ''], 'dates'); eq(array_column($R, 'balance'), [null, null, 250.0, null, 100.0], 'balances');
+    eq([$R[3]['text'], $R[3]['credit'], $R[4]['text'], $R[4]['debit']], ['Received (Cash) Ag. T1, T2', 160, 'Paid (Cash)', 10], 'texts'); eq([array_sum(array_column($R, 'debit')), array_sum(array_column($R, 'credit'))], [$L['debit'], $L['credit']], 'totals');
+    eq(substr(customer_statement_pdf_bytes($L), 0, 4), '%PDF'); $s = insert('suppliers', ['name' => 'S']); insert('purchases', ['supplier_id' => $s, 'bill_no' => 'P1', 'bill_date' => '2026-12-01', 'total' => 500]); $SL = supplier_ledger($s, '', '');
+    eq(statement_rows($SL)[0]['credit'], 500); eq(substr(supplier_statement_pdf_bytes($SL), 0, 4), '%PDF');
+});
 
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

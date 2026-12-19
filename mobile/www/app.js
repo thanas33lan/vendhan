@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.67.1';
+const APP_VERSION = '1.68.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -365,7 +365,7 @@ function normaliseBase(s) {
   return s + '/';
 }
 async function refreshMe() {   // privileges / edition / name may have changed on the web
-  try { const r = await api('me'); Object.assign(S(), { shop: r.shop, user: r.user, edition: r.edition, ui: r.ui || null, pay_photos: r.pay_photos || 0, upi: !!r.upi, perms: r.perms, route: r.route || null, themes: r.themes, send_lang: r.send_lang, biz: r.biz, ai: r.ai || {},
+  try { const r = await api('me'); Object.assign(S(), { shop: r.shop, user: r.user, edition: r.edition, ui: r.ui || null, pay_photos: r.pay_photos || 0, att: r.att || null, wa_msg: r.wa_msg || null, upi: !!r.upi, perms: r.perms, route: r.route || null, themes: r.themes, send_lang: r.send_lang, biz: r.biz, ai: r.ai || {},
     lock: r.lock || null, profile: r.profile || null, langs: r.langs || null, settings: r.settings || null, gst: r.gst !== false, docs: r.docs, tiles: r.tiles }); saveShops(); applyLook(); applyLockPolicy(); } catch (e) { /* offline: keep */ }
 }
 
@@ -495,6 +495,7 @@ const TA_PIC = {
   'No balance due': 'நிலுவை இல்லை', 'No balance due. Thank you!': 'நிலுவை எதுவும் இல்லை. நன்றி!',
   'Kindly pay the balance at the earliest.': 'மீதித் தொகையை விரைவில் செலுத்தவும்.', 'Thank you for your business!': 'உங்கள் வணிகத்திற்கு நன்றி!',
   'CGST': 'CGST', 'SGST': 'SGST', 'IGST': 'IGST', 'GST ': 'GST ',
+  "Today's bill": 'இன்றைய பில்', 'This bill': 'இந்த பில்', 'Subtotal': 'கூட்டுத்தொகை', 'Collection': 'வசூல்', 'Balance': 'நிலுவை', 'Balance today (all bills)': 'இன்றைய மொத்த நிலுவை', 'Advance today': 'இன்றைய முன்பணம்',
   'PAYMENT RECEIPT': 'பணம் பெற்ற ரசீது', 'From: ': 'பெயர்: ', 'Old balance': 'முந்தைய நிலுவை', 'Old advance': 'முந்தைய முன்பணம்',
   'AMOUNT RECEIVED': 'பெற்ற தொகை', 'AMOUNT REFUNDED': 'திருப்பிய தொகை', 'Paid by': 'செலுத்திய முறை', 'Against bill': 'பில்', 'Note': 'குறிப்பு',
   'Balance now': 'இப்போது நிலுவை', 'Advance now': 'இப்போது முன்பணம்', 'Account': 'கணக்கு', 'Settled ✓': 'முடிந்தது ✓', 'Thank you!': 'நன்றி!',
@@ -524,7 +525,9 @@ window.shareDone = (ok, msg) => { if (!ok) toast(msg || 'Could not share it'); }
 // ------------------------------------------------------------------ pictures for WhatsApp (receipt, statement) — drawn on the phone
 const PIC_FONT = 'Figtree, system-ui, -apple-system, Roboto, "Noto Sans", "Noto Sans Tamil", "Nirmala UI", sans-serif';
 const dlong = s => { const t = dmy(s); return t ? t.slice(0, -2) + s.slice(0, 4) : ''; };   // 02-Dec-2026
-const picMoney = (n, dp) => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: dp ?? 0, maximumFractionDigits: 2 });
+/** Digits after the dot in messages and pictures: none for whole rupees, unless the shop wants ".00" (Settings → WhatsApp messages). */
+const waDp = n => Number.isInteger(Math.round(Number(n || 0) * 100) / 100) && !((S() && S().wa_msg) || {}).zeros ? 0 : 2;
+const picMoney = (n, dp) => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: dp ? waDp(n) : 0, maximumFractionDigits: 2 });
 function loadImg(src) { return new Promise(res => { if (!src) return res(null); const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; }); }
 /** A tall scratch canvas + drawing helpers; done(y) crops it to the content and gives a PNG data URL. */
 function painter(W, maxH) {
@@ -559,6 +562,22 @@ function painter(W, maxH) {
 }
 const accentHex = () => (S() && S().themes !== false && accOk(look.accent) ? ACCENTS[look.accent] : null) || ACCENTS.blue;
 
+/**
+ * app 1.68: a customer's account around one bill (API acct), as rows {l: label, v: amount, c: due | ok, b: bold, rule: a line above}:
+ * old balance, today's bill, subtotal, − collection, balance; the balance today when something came after the bill.
+ */
+function acctRows(a, b) {
+  const R = [], old = Math.abs(a.old) > 0.5, got = Math.abs(a.got) > 0.004, m = n => picMoney(Math.abs(n), 2);
+  if (old) R.push({ l: a.old < 0 ? 'Old advance' : 'Old balance', v: (a.old < 0 ? '− ' : '') + m(a.old), c: a.old < 0 ? 'ok' : 'due' });
+  R.push({ l: b.date === ymd(new Date()) ? "Today's bill" : 'This bill', v: m(a.bill) });
+  if (old && got) R.push({ l: 'Subtotal', v: (a.sub < 0 ? '− ' : '') + m(a.sub), rule: true });
+  if (got) R.push({ l: 'Collection', v: (a.got < 0 ? '+ ' : '− ') + m(a.got), c: 'ok', mode: b.mode && b.mode !== 'Credit' ? (b.mode === 'Bank Transfer' ? 'Bank' : b.mode) : '' });
+  R.push({ l: a.balance < -0.5 ? 'Advance with us' : 'Balance', v: m(a.balance), c: a.balance > 0.5 ? 'due' : 'ok', b: true, rule: true });
+  if (Math.abs(a.now - a.balance) > 0.5) R.push({ l: a.now < -0.5 ? 'Advance today' : 'Balance today (all bills)', v: m(a.now), c: a.now > 0.5 ? 'due' : 'ok', b: true });
+  return R;
+}
+const acctHtml = (a, b) => acctRows(a, b).map(r => `<div class="kv ${r.b ? 'b' : ''}${r.rule ? ' akrule' : ''}"><span><span>${r.l}</span>${r.mode ? ' · ' + esc(r.mode) : ''}</span><span class="${r.c || ''}">${r.v}</span></div>`).join('');
+
 /** Receipt picture of a bill (data from API "bill" with shop=1): shop, items, totals, paid / pending / balance. */
 async function receiptPicture(r) {
   const b = r.bill, shop = r.shop || { name: S().shop.name }, gst = b.type === 'gst', W = 560, C = picSkin(), X = C.x;
@@ -592,11 +611,16 @@ async function receiptPicture(r) {
   y += 14; picBar(P, X, y, W - 2 * X, 56, C);
   font('700', 18); text(tr('TOTAL'), X + 18, y + 35, 'left', C.on); font('800', 26); text(picMoney(b.total, 2), W - X - 18, y + 37, 'right', C.on);
   y += 58;
-  kv(tr('Total paid') + (b.mode && b.mode !== 'Credit' && b.paid > 0 ? ' (' + (b.mode === 'Bank Transfer' ? 'Bank' : b.mode) + ')' : ''), picMoney(b.paid, 2), C.green);
-  kv(tr('This bill due'), picMoney(b.due, 2), b.due > 0.5 ? C.red : C.ink);
-  const prev = b.balance !== null && b.balance !== undefined ? b.balance - b.due : 0;   // the customer's other bills / payments
-  if (Math.abs(prev) > 0.5) kv(tr(prev < 0 ? 'Previous advance' : 'Previous balance'), picMoney(Math.abs(prev), 2), prev > 0 ? C.red : C.green);
-  if (b.balance !== null && b.balance !== undefined) kv(tr(b.balance < -0.5 ? 'Advance with us' : 'Balance amount (all bills)'), picMoney(Math.abs(b.balance), 2), b.balance > 0.5 ? C.red : C.green, true);
+  if (b.acct) {   // app 1.68: old balance, this bill, subtotal, − collection, balance
+    const col = { due: C.red, ok: C.green };
+    for (const r of acctRows(b.acct, b)) { if (r.rule) { y += 12; rule(X, W - X, y); } kv(tr(r.l) + (r.mode ? ' (' + tr(r.mode) + ')' : ''), r.v, col[r.c] || C.ink, r.b); }
+  } else {
+    kv(tr('Total paid') + (b.mode && b.mode !== 'Credit' && b.paid > 0 ? ' (' + (b.mode === 'Bank Transfer' ? 'Bank' : b.mode) + ')' : ''), picMoney(b.paid, 2), C.green);
+    kv(tr('This bill due'), picMoney(b.due, 2), b.due > 0.5 ? C.red : C.ink);
+    const prev = b.balance !== null && b.balance !== undefined ? b.balance - b.due : 0;   // an older shop website: the customer's other bills / payments
+    if (Math.abs(prev) > 0.5) kv(tr(prev < 0 ? 'Previous advance' : 'Previous balance'), picMoney(Math.abs(prev), 2), prev > 0 ? C.red : C.green);
+    if (b.balance !== null && b.balance !== undefined) kv(tr(b.balance < -0.5 ? 'Advance with us' : 'Balance amount (all bills)'), picMoney(Math.abs(b.balance), 2), b.balance > 0.5 ? C.red : C.green, true);
+  }
   y += 16; rule(X, W - X, y, C.dash, true);
   if (b.due > 0.5 && shop.upi) { y += 26; font('600', 14); text(tr('Pay by UPI: ') + shop.upi, W / 2, y, 'center', C.ink); }
   y += 28; font('600', 16); text(tr('Thank you! Visit again.'), W / 2, y, 'center', C.ink);
@@ -648,16 +672,24 @@ function stmtCut(t) {
 const stmtOneDay = t => t.from === t.to;
 const stmtUpTo = d => picLang === 'ta' ? dlong(d) + ' வரை' : trv('Up to {date}', { date: dlong(d) });
 const stmtPeriod = (t, today) => !t.from ? stmtUpTo(t.to) : stmtOneDay(t) ? (t.to === today ? tr('Today') : dlong(t.to)) : picLang === 'ta' ? `${dlong(t.from)} முதல் ${dlong(t.to)} வரை` : trv('{from} to {to}', { from: dlong(t.from), to: dlong(t.to) });
+/** app 1.68: one WhatsApp message's switches (session field wa_msg; an older shop website: everything on). */
+const waMsg = k => ((S() && S().wa_msg) || {})[k] || { on: true, p: {}, foot: '' };
+/** A message from [part, line] pairs; '' when it is switched off. */
+const waText = (k, lines) => { const M = waMsg(k); return !M.on ? '' : [...lines.filter(([p]) => !p || M.p[p] !== false).map(x => x[1]), ...(M.foot ? [M.foot] : [])].join('\n').trim(); };
 function stmtMessage(d) {
   const t = d.tl, one = stmtOneDay(t), shop = d.shop, m = n => picMoney(n), ta = picLang === 'ta';
-  const L = ta ? [`அன்புள்ள ${d.customer},`, `${shop.name} — கணக்கு விவரம் (${stmtPeriod(t, d.today)}):`, '', `${tr(t.all ? 'Opening balance' : 'Pending amount')}: ${m(t.opening)}`]
-               : [trv('Dear {name},', { name: d.customer }), trv('Account update from {shop} ({period}):', { shop: shop.name, period: stmtPeriod(t, d.today) }), '', `${tr(t.all ? 'Opening balance' : 'Pending amount')}: ${m(t.opening)}`];
-  if (t.sales) L.push(`${tr(one && t.to === d.today ? "Today's sales" : t.all ? 'Total sales' : 'New sales')}: ${m(t.sales)}`);
-  if (t.received) L.push(`${tr('Received')}: ${m(t.received)}`);
-  L.push(t.balance > 0.5 ? `*${tr('Balance due')}: ${m(t.balance)}*` : t.balance < -0.5 ? `${tr('Advance with us')}: ${m(-t.balance)}` : tr('No balance due. Thank you!'));
-  if (t.balance > 0.5) { L.push('', tr('Kindly pay the balance at the earliest.')); if (shop.upi) L.push(`UPI: ${shop.upi}`); }
-  L.push('', `— ${shop.name}${shop.phone ? ', ' + shop.phone : ''}`);
-  return L.join('\n');
+  const M = waMsg('statement'), L = [], add = (k, ...x) => { if (M.p[k] !== false) L.push(...x); };   // app 1.68: what is in it = Settings → WhatsApp messages
+  if (!M.on) return '';
+  add('greet', ta ? `அன்புள்ள ${d.customer},` : trv('Dear {name},', { name: d.customer }));
+  add('head', ta ? `${shop.name} — கணக்கு விவரம் (${stmtPeriod(t, d.today)}):` : trv('Account update from {shop} ({period}):', { shop: shop.name, period: stmtPeriod(t, d.today) }), '');
+  add('open', `${tr(t.all ? 'Opening balance' : 'Pending amount')}: ${m(t.opening)}`);
+  if (t.sales) add('sales', `${tr(one && t.to === d.today ? "Today's sales" : t.all ? 'Total sales' : 'New sales')}: ${m(t.sales)}`);
+  if (t.received) add('recv', `${tr('Received')}: ${m(t.received)}`);
+  add('bal', t.balance > 0.5 ? `*${tr('Balance due')}: ${m(t.balance)}*` : t.balance < -0.5 ? `${tr('Advance with us')}: ${m(-t.balance)}` : tr('No balance due. Thank you!'));
+  if (t.balance > 0.5) { add('ask', '', tr('Kindly pay the balance at the earliest.')); if (shop.upi) add('upi', `UPI: ${shop.upi}`); }
+  add('sign', '', `— ${shop.name}${shop.phone ? ', ' + shop.phone : ''}`);
+  if (M.foot) L.push(M.foot);
+  return L.join('\n').trim();
 }
 async function statementPicture(d) {
   const t = stmtCut(d.tl), shop = d.shop, W = 720, X = 28, m = n => picMoney(n);
@@ -799,14 +831,14 @@ $('#sheet').addEventListener('click', e => { if (e.target.closest('[data-close]'
 addEventListener('popstate', () => closeSheet(true));
 
 /** Wires a form in a sheet: collects named fields, posts, shows the error inside. */
-function sheetForm(card, action, done, extra) {
+function sheetForm(card, action, done, extra, files) {   // files: attBox() — sent one by one once the record is saved
   const form = $('form', card);
   form.onsubmit = async ev => {
     ev.preventDefault();
     const body = Object.fromEntries(new FormData(form).entries());
     Object.assign(body, extra ? extra(form) : {});
     const btn = $('button[type=submit]', form); busy(btn, true, 'Saving…');
-    try { const r = await post(action, body); if (form.draft) form.draft.saved(); await closeSheet(); done(r); }
+    try { const r = await post(action, body); if (form.draft) form.draft.saved(); if (files && files.changed()) { busy(btn, true, 'Saving the files…'); await files.save(r.id); } await closeSheet(); done(r); }
     catch (e) { if (form.draft && e.status) form.draft.refused(); $('.err', form)?.remove(); form.insertAdjacentHTML('afterbegin', `<div class="err">${esc(e.message)}</div>`); busy(btn, false); }
   };
 }
@@ -911,7 +943,7 @@ const routes = {};
 
 /** Signed in: keep the shop on this phone and open it. */
 function loginDone(base, r) {
-  const entry = { base, token: r.token, shop: r.shop, user: r.user, edition: r.edition, ui: r.ui || null, perms: r.perms, route: r.route || null, themes: r.themes, send_lang: r.send_lang, biz: r.biz, pay_photos: r.pay_photos || 0, ai: r.ai || {},
+  const entry = { base, token: r.token, shop: r.shop, user: r.user, edition: r.edition, ui: r.ui || null, perms: r.perms, route: r.route || null, themes: r.themes, send_lang: r.send_lang, biz: r.biz, pay_photos: r.pay_photos || 0, att: r.att || null, wa_msg: r.wa_msg || null, ai: r.ai || {},
                   lock: r.lock || null, profile: r.profile || null,   // app 1.32 (V058): app lock set on the website, profile + ID
                   langs: r.langs || null, settings: r.settings || null, gst: r.gst !== false, docs: r.docs, tiles: r.tiles };   // app 1.39: languages, Settings sections; 1.41: GST billing
   const i = shops.findIndex(s => s.base === base && s.user?.username === r.user.username);
@@ -1194,7 +1226,7 @@ routes.register = async () => {
         // the company is ready: sign in to it at once
         const base = normaliseBase(r.app_site);
         const lg = await call(base, 'login', { username: r.username, password: F.password, device: navigator.userAgent.slice(0, 100), captcha_token: r.captcha_token, captcha: r.captcha });
-        shops.push({ base, token: lg.token, shop: lg.shop, user: lg.user, edition: lg.edition, perms: lg.perms, themes: lg.themes, send_lang: lg.send_lang, biz: lg.biz, pay_photos: lg.pay_photos || 0, langs: lg.langs || null, settings: lg.settings || null });
+        shops.push({ base, token: lg.token, shop: lg.shop, user: lg.user, edition: lg.edition, perms: lg.perms, themes: lg.themes, send_lang: lg.send_lang, biz: lg.biz, pay_photos: lg.pay_photos || 0, att: lg.att || null, wa_msg: lg.wa_msg || null, langs: lg.langs || null, settings: lg.settings || null });
         cur = shops.length - 1; saveShops(); applyLook();
         setTimeout(pushRegister, 1500);
         toast(r.name + ' is ready · free trial started');
@@ -1341,7 +1373,7 @@ routes.reminders = async (arg) => {
   const sorts = [['', 'Earliest first'], ['new', 'Newest added'], ['amount', 'Highest amount'], ['az', 'A – Z']];
   const G = [['', 'All', rows], ['late', 'Overdue', rows.filter(r => r.days < 0)], ['today', 'Today', rows.filter(r => r.days === 0)], ['soon', 'Coming up', rows.filter(r => r.days > 0)]];
   const items = r => `<div class="rrow ${r.days < 0 ? 'late' : ''}"><button type="button" class="rr-m" data-t="${r.id}"><span class="mi sm ${r.days < 0 ? 'red' : r.kind === 'task' ? 'violet' : 'orange'}">${ic(KIND_ICON[r.kind] || 'bell')}</span><span class="grow"><b>${esc(r.text)}</b>
-      <small class="${r.days < 0 ? 'due' : ''}">${dmy(r.date)}${r.time ? ' ' + esc(r.time) : ''} · <span>${lateT(r)}</span>${r.repeat !== 'none' ? ' · every ' + r.repeat : ''}${r.note ? ' · ' + esc(r.note) : ''}</small></span></button>
+      <small class="${r.days < 0 ? 'due' : ''}">${dmy(r.date)}${r.time ? ' ' + esc(r.time) : ''} · <span>${lateT(r)}</span>${r.repeat !== 'none' ? ' · every ' + r.repeat : ''}${r.note ? ' · ' + esc(r.note) : ''}${r.files ? ` · ${ic('image', 'sm')} ${r.files}` : ''}</small></span></button>
       ${taskBar(r)}</div>`;
   let f = '', q = '', show = 30;
   let h = '';
@@ -1489,9 +1521,10 @@ async function taskForm(r, preset) {
     <label class="field"><span>Remind me</span><select name="remind_before">${before.map(([k, l]) => `<option value="${k}" ${+v.remind_before === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <div class="field"><span>Repeat</span>${chipGroup('repeat', [['none', 'Once'], ['day', 'Every day'], ['week', 'Every week'], ['month', 'Every month']], v.repeat)}</div>
     <label class="field"><span>Note (optional)</span><input name="note" maxlength="255" value="${esc(v.note || '')}"></label>
+    <div data-att></div>
     <p class="small muted" id="thint"></p>
     <button class="btn" type="submit">${ic('bell')}${r ? 'Save' : 'Add reminder'}</button></form>`);
-  const f = $('form', card);
+  const f = $('form', card), files = attBox($('[data-att]', card), 'task', r ? r.id : 0, r ? r.files : 0, 'Photo / PDF (optional)', 'The cheque, front and back, a bill …');
   const sync = () => {
     const k = f.kind.value, d = f.date.value;
     $('#tchq', card).style.display = k === 'cheque' ? '' : 'none';
@@ -1506,7 +1539,7 @@ async function taskForm(r, preset) {
     if (f.time && f.time.value && nativeHas('askNotify') && !window.BilloraNative.notifyAllowed()) window.BilloraNative.askNotify();
     if (preset && preset.back) go(preset.back); else routes.reminders();
     syncAlarms();
-  });
+  }, null, files);
 }
 
 /** Reminders with a time: the phone rings at that time (native alarm, per shop). Called on start, on Reminders and after a save. */
@@ -1616,8 +1649,10 @@ function customerForm(c, opt = {}) {
       <small class="muted" id="geonote">At the customer's shop tap <b>Use current location</b>, or type the latitude and longitude.</small></div>` : ''}
     <div class="field"><span>Opening balance (before this software)</span>${chipGroup('ob_kind', [['owe', 'They owe us'], ['adv', 'Advance (they paid us)']], c && c.opening_balance < 0 ? 'adv' : 'owe')}
       <input name="opening_balance" inputmode="decimal" value="${c && c.opening_balance ? esc(Math.abs(c.opening_balance)) : ''}" placeholder="0" style="margin-top:8px"></div>
+    <div data-att></div>
     <button class="btn" type="submit">Save</button></form>`);
   wireChips(card);
+  const files = attBox($('[data-att]', card), 'opening', c?.id || 0, c?.old_files || 0, 'Proof of the opening balance (photo / PDF)', 'Old credit book or ledger page. This is not the shop photo.');
   contactTools(card, 'customer', c?.id || 0);
   let photo = '', photoRemove = false;
   const img = $('#spimg', card), rm = $('#sprm', card);
@@ -1653,7 +1688,7 @@ function customerForm(c, opt = {}) {
       if (!c && opt.onSaved) { const f = $('form', card); return opt.onSaved({ id: r.id, name: f.elements.name.value.trim(), type: f.elements.type ? f.elements.type.value : 'retail' }); }
       c ? routes.customer(String(c.id)) : (location.hash = '#/customer/' + r.id);
     },
-    () => ({ ...(c ? { id: c.id } : {}), ...(photo ? { photo } : {}), ...(photoRemove ? { photo_remove: 1 } : {}) }));
+    () => ({ ...(c ? { id: c.id } : {}), ...(photo ? { photo } : {}), ...(photoRemove ? { photo_remove: 1 } : {}) }), files);
 }
 /**
  * "Fill from photo" on the New supplier / customer / product forms (app 1.22, Enterprise / Premium: S().ai.photo).
@@ -1815,12 +1850,14 @@ routes.customer = async (id, tabArg) => {
     ${c.photo || c.lat != null ? `<div class="card shopcard">${c.photo ? `<img src="${c.photo}" alt="Shop photo" id="shopimg">` : ''}
       <div class="grow"><b>${ic('pin', 'sm')}Shop</b>${c.lat != null ? `<a class="btn light" href="${mapUrl(c.lat, c.lng)}" target="_blank">${ic('pin')}Open in Maps</a>
         <small class="muted num">${c.lat}, ${c.lng}</small>` : '<small class="muted">No location yet</small>'}</div></div>` : ''}
+    ${c.old_files ? `<button type="button" class="card row" id="oldrec">${ic('image')}<span class="grow"><div class="t">Opening balance papers (${c.old_files})</div><div class="d">${inr2(Math.abs(c.opening_balance))} · photos and PDFs of old records</div></span>${ic('back', 'chev')}</button>` : ''}
     ${tabCard([...(can('bills.view') ? [['bills', 'Bills', 'bill', r.bills.length < 50 ? r.bills.length : 0]] : []), ['ledger', 'Ledger', 'wallet']], tab)}${isRoute() || (c.del && c.del.pending) ? delHtml(c.del, 'customer') : ''}`;
   countUps(main);
   delWire(main, 'customer', c.id, 'customer', () => routes.customer(id, tab), () => go('#/customers'));
   wireChips(main, (k, v) => { if (k === 'tab') { tab = v; pane(); } });
   if ($('#ed')) $('#ed').onclick = () => customerForm(c);
   if ($('#shopimg')) $('#shopimg').onclick = () => sheet(`<h3>${esc(c.name)} · shop</h3><img class="pic" src="${c.photo}" alt="Shop photo">`);
+  if ($('#oldrec')) $('#oldrec').onclick = () => attShow($('[data-att]', sheet(`<h3>Opening balance papers</h3><p class="small muted" style="margin:-8px 0 12px">${esc(c.name)} · ${inr2(Math.abs(c.opening_balance))}</p><div data-att></div>`)), 'opening', c.id);
   $('#stpic').onclick = () => statementSheet(c);
   if ($('#duer')) $('#duer').onclick = () => { const t = new Date(); t.setDate(t.getDate() + 1);
     taskForm(null, { kind: 'payment', party_key: 'c:' + c.id, title: 'Collect payment', amount: c.balance > 0.5 ? c.balance : null, date: ymd(t), time: '10:00', remind_before: 0, back: '#/customer/' + c.id }); };
@@ -2601,7 +2638,7 @@ function supplierPayForm(s, open, after) {
 async function slipSheet(sl) {
   let url;
   try { url = await paySlipPicture(sl); } catch (e) { return toast('Could not draw the receipt'); }
-  const r2 = n => 'Rs. ' + Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const r2 = n => 'Rs. ' + Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: waDp(n), maximumFractionDigits: 2 });
   const bal = n => n > 0.5 ? 'balance payable to you: ' + r2(n) : n < -0.5 ? 'balance you owe us: ' + r2(n) : 'account settled ✓';
   const text = [`Dear ${sl.supplier},`, `${sl.shop.name} — ${sl.in ? 'receipt' : 'payment receipt'} ${sl.no}`, dlong(sl.date) + (sl.time ? ' ' + sl.time : ''),
     sl.before !== undefined ? 'Old ' + bal(sl.before) : '',
@@ -2687,7 +2724,37 @@ function acctBal(type, n) {
   return n > 0 ? ['We owe (payable)', 'red', n] : ['Supplier owes us', 'green', -n];
 }
 /** One account as a receipt-size statement: opening, each entry (+ raises / − lowers the balance) with the running balance, totals, closing. */
+/** app 1.68: the statement as a ledger: Date, Voucher, Particulars, Debit, Credit, Balance Dr / Cr; a day's date and balance once. */
+async function ledgerPicture(sl) {
+  const shop = sl.shop || { name: S().shop.name }, W = 900, C = slipColors(), X = 28, cust = sl.type === 'customer';
+  const P = painter(W, 700 + sl.model.length * 64), { font, text, fit, wrap, rule } = P;
+  const m = n => Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const bal = n => m(Math.abs(n)) + (Math.abs(n) < 0.005 ? '' : (n > 0) === cust ? ' Dr' : ' Cr');
+  const cB = W - X, cC = cB - 150, cD = cC - 120, cT = X + 190, tw = cD - 110 - cT;
+  let y = await slipHead(P, shop, W, X, 'ACCOUNT STATEMENT', C);
+  y += 28; font('700', 18); text(fit(sl.name, W - 2 * X - 330), X, y, 'left', C.ink);
+  font('600', 15); text((sl.from ? dlong(sl.from) : 'Start') + ' to ' + dlong(sl.to), W - X, y, 'right', C.ink);
+  if (sl.phone || sl.gstin) { y += 21; font('400', 14); text([sl.phone && 'Ph: ' + sl.phone, sl.gstin && 'GSTIN: ' + sl.gstin].filter(Boolean).join('  ·  '), X, y, 'left', C.mute); }
+  y += 16; rule(X, W - X, y, C.ink); y += 23; font('700', 15);
+  [['Date', X], ['Voucher', X + 92], ['Particulars', cT]].forEach(([t, x]) => text(t, x, y, 'left', C.ink)); [['Debit', cD], ['Credit', cC], ['Balance', cB]].forEach(([t, x]) => text(t, x, y, 'right', C.ink));
+  y += 12; rule(X, W - X, y, C.ink); y += 4;
+  if (Math.abs(sl.opening) > 0.004 || sl.from) { y += 24; font('700', 15); text('Opening balance', cT, y, 'left', C.ink); text(bal(sl.opening), cB, y, 'right', C.ink); }
+  for (const r of sl.model) {
+    y += r.new ? 27 : 22;
+    font('600', 14); text(r.date, X, y, 'left', C.ink); font('400', 12.5); text(fit(r.voucher, 92), X + 92, y, 'left', C.mute);
+    font('600', 15); if (r.debit) text(m(r.debit), cD, y, 'right', C.ink); if (r.credit) text(m(r.credit), cC, y, 'right', C.green);
+    if (r.balance !== null) text(bal(r.balance), cB, y, 'right', C.ink);
+    font('400', 14.5); wrap(r.text, tw, 2).forEach((l, i) => { if (i) y += 19; text(l, cT, y, 'left', C.ink); });
+  }
+  if (!sl.model.length) { y += 30; font('400', 15); text('No entries in this period', W / 2, y, 'center', C.mute); }
+  y += 14; rule(X, W - X, y, C.ink); y += 27; font('700', 17); text('Total', cT, y, 'left', C.ink); text(m(sl.debit), cD, y, 'right', C.ink); text(m(sl.credit), cC, y, 'right', C.ink); text(bal(sl.closing), cB, y, 'right', sl.closing > 0.5 ? C.red : C.green);
+  y += 14; rule(X, W - X, y, C.ink);
+  if (cust && sl.closing > 0.5 && shop.upi) { y += 28; font('600', 15); text('Pay by UPI: ' + shop.upi, W / 2, y, 'center', C.ink); }
+  y += 26; font('400', 12); text('Generated ' + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', C.mute);
+  return picDone(P, y + 18, W, C);
+}
 async function accountSlipPicture(sl) {
+  if (sl.model) return ledgerPicture(sl);   // an older shop website sends rows only: the small slip
   const shop = sl.shop || { name: S().shop.name }, W = 560, C = slipColors(), X = C.x;
   const P = painter(W, 420 + sl.rows.length * 66 + 420), { font, text, fit, wrap, rrect, rule } = P;
   const col = k => k === 'red' ? C.red : k === 'green' ? C.green : C.ink;
@@ -2728,11 +2795,12 @@ async function accountSlipSheet(type, id, from, to, btn) {
   try { sl = (await api('account_slip', { type, id, from, to })).slip; url = await accountSlipPicture(sl); }
   catch (e) { return toast(e.message || 'Could not draw the statement'); }
   finally { busy(btn, false); }
-  const r2 = n => 'Rs. ' + Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const r2 = n => 'Rs. ' + Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: waDp(n), maximumFractionDigits: 2 });
   const [ol, , oa] = acctBal(sl.type, sl.opening), [cl, , ca] = acctBal(sl.type, sl.closing);
-  const text = [`Dear ${sl.name},`, `${sl.shop.name} — account statement`, (sl.from ? dlong(sl.from) : 'Start') + ' to ' + dlong(sl.to),
-    'Opening: ' + (oa ? ol + ' ' + r2(oa) : 'nil'), `${sl.up_label}: ${r2(sl.up)} · ${sl.down_label}: ${r2(sl.down)}`,
-    'Closing: ' + (ca ? cl + ' ' + r2(ca) : 'account settled ✓'), 'Thank you!'].join('\n');
+  const lines = [['greet', `Dear ${sl.name},`], ['head', `${sl.shop.name} — account statement`], ['head', (sl.from ? dlong(sl.from) : 'Start') + ' to ' + dlong(sl.to)],
+    ['open', 'Opening: ' + (oa ? ol + ' ' + r2(oa) : 'nil')], ['sales', `${sl.up_label}: ${r2(sl.up)}`], ['recv', `${sl.down_label}: ${r2(sl.down)}`],
+    ['bal', 'Closing: ' + (ca ? cl + ' ' + r2(ca) : 'account settled ✓')], ['sign', 'Thank you!']];
+  const text = sl.type === 'customer' ? waText('statement', lines) : lines.map(x => x[1]).join('\n');
   const card = sheet(`<h3>Statement slip</h3><img class="pic" src="${url}" alt="Statement of ${esc(sl.name)}">
     <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share statement</button></div>`);
   $('#si', card).onclick = () => sharePicture(url, (sl.name.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').toLowerCase() || sl.type) + '_statement_' + (sl.from || 'all') + '_to_' + sl.to + '.png', text, sl.wa);
@@ -2743,7 +2811,7 @@ async function purchaseSlipSheet(id, btn) {
   try { sl = (await api('purchase_slip', { id })).slip; url = await purchaseSlipPicture(sl); }
   catch (e) { return toast(e.message || 'Could not draw the bill'); }
   finally { busy(btn, false); }
-  const r2 = n => 'Rs. ' + Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const r2 = n => 'Rs. ' + Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: waDp(n), maximumFractionDigits: 2 });
   const text = [`Dear ${sl.supplier},`, `${sl.shop.name} — purchase bill ${sl.bill_no} dated ${dlong(sl.date)}`,
     `${sl.lines.length} item${sl.lines.length === 1 ? '' : 's'} · Total ${r2(sl.total)}`, 'Paid ' + r2(sl.paid) + (sl.returned > 0 ? ' · Returned ' + r2(sl.returned) : ''),
     sl.due > 0.5 ? 'Due on this bill: ' + r2(sl.due) : 'This bill is settled ✓', 'Thank you!'].join('\n');
@@ -2814,16 +2882,18 @@ function custSlipSheet(sl) { askLang(lang => custSlipIn(sl, lang)); }
 async function custSlipIn(sl, lang) {
   let url;
   try { await setPicLang(lang); url = await custSlipPicture(sl); } catch (e) { return toast('Could not draw the receipt'); } finally { picLang = 'en'; }
-  const r2 = n => 'Rs. ' + Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const r2 = n => 'Rs. ' + Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: waDp(n), maximumFractionDigits: 2 });
   const ta = lang === 'ta';
   const bal = n => n > 0.5 ? (ta ? 'நிலுவை: ' : 'balance due: ') + r2(n) : n < -0.5 ? (ta ? 'முன்பணம்: ' : 'advance with us: ') + r2(n) : (ta ? 'கணக்கு முடிந்தது ✓' : 'account settled ✓');
   const L = lang !== 'en' && !ta ? await getDict(lang) : null, T = (en, v) => fillV(trIn(L, en) ?? en, v);   // app 1.39: any other language
   const bal2 = n => n > 0.5 ? T('Balance due: {amount}', { amount: r2(n) }) : n < -0.5 ? T('Advance with us: {amount}', { amount: r2(n) }) : T('Account settled ✓');
-  const text = L ? [T('Dear {name},', { name: sl.customer }), T('{shop} — payment receipt {no}', { shop: sl.shop.name, no: sl.no }), dlong(sl.date) + ' ' + (sl.time || ''),
-      T('Before: {balance}', { balance: bal2(sl.before) }), T(sl.refund ? 'Refunded: {amount} ({mode})' : 'Received: {amount} ({mode})', { amount: r2(sl.amount), mode: T(sl.mode) }) + (sl.bill_no ? ' ' + T('against bill {no}', { no: sl.bill_no }) : ''),
-      T('Now: {balance}', { balance: bal2(sl.balance) }), T('Thank you!')].join('\n')
-    : ta ? `அன்புள்ள ${sl.customer},\n${sl.shop.name} — பணம் பெற்ற ரசீது ${sl.no}\n${dlong(sl.date)} ${sl.time || ''}\nமுந்தைய ${bal(sl.before)}\nபெற்றது: ${r2(sl.amount)} (${sl.mode})\nஇப்போது ${bal(sl.balance)}\nநன்றி!`
-    : `Dear ${sl.customer},\n${sl.shop.name} — payment receipt ${sl.no}\n${dlong(sl.date)} ${sl.time || ''}\nOld ${bal(sl.before)}\n${sl.refund ? 'Refunded' : 'Received'}: ${r2(sl.amount)} (${sl.mode})${sl.bill_no ? ' against ' + sl.bill_no : ''}\nNow ${bal(sl.balance)}\nThank you!`;
+  const no = waMsg('collection').p.no !== false ? sl.no : '', when = (dlong(sl.date) + ' ' + (sl.time || '')).trim();
+  const text = waText('collection', L ? [['greet', T('Dear {name},', { name: sl.customer })], ['', T('{shop} — payment receipt {no}', { shop: sl.shop.name, no }).trim()], ['date', when],
+      ['old', T('Before: {balance}', { balance: bal2(sl.before) })], ['', T(sl.refund ? 'Refunded: {amount} ({mode})' : 'Received: {amount} ({mode})', { amount: r2(sl.amount), mode: T(sl.mode) }) + (sl.bill_no ? ' ' + T('against bill {no}', { no: sl.bill_no }) : '')],
+      ['bal', T('Now: {balance}', { balance: bal2(sl.balance) })], ['thanks', T('Thank you!')]]
+    : ta ? [['greet', `அன்புள்ள ${sl.customer},`], ['', `${sl.shop.name} — பணம் பெற்ற ரசீது ${no}`.trim()], ['date', when], ['old', 'முந்தைய ' + bal(sl.before)], ['', `பெற்றது: ${r2(sl.amount)} (${sl.mode})`], ['bal', 'இப்போது ' + bal(sl.balance)], ['thanks', 'நன்றி!']]
+    : [['greet', `Dear ${sl.customer},`], ['', `${sl.shop.name} — payment receipt ${no}`.trim()], ['date', when], ['old', 'Old ' + bal(sl.before)],
+      ['', `${sl.refund ? 'Refunded' : 'Received'}: ${r2(sl.amount)} (${sl.mode})${sl.bill_no ? ' against ' + sl.bill_no : ''}`], ['bal', 'Now ' + bal(sl.balance)], ['thanks', 'Thank you!']]);
   const card = sheet(`<h3>${ta ? 'பணம் பெற்ற ரசீது' : 'Payment receipt'}</h3><img class="pic" src="${url}" alt="Receipt ${esc(sl.no)}">${waChipsHtml()}
     <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share receipt</button></div><div data-payph></div>${payEditHtml(sl.edit)}${delHtml(sl.del, 'payment')}`);
   waChipsWire(card, async () => { try { await setPicLang(lang); return url = await custSlipPicture(sl); } finally { picLang = 'en'; } });
@@ -3292,14 +3362,29 @@ async function companyFullPage(main) {
 async function msgPage(main, saved) {
   main.innerHTML = '<div class="card"><div class="spin"></div></div>';
   let r; try { r = saved || await api('msg_templates'); } catch (e) { return showError(main, e, () => msgPage(main)); }
-  main.innerHTML = `<form id="mtf" class="card"><h2>${ic('chat')}WhatsApp messages</h2>
+  main.innerHTML = `<form id="mtf">${r.kinds ? `<div class="card">${onOff('wmz', r.wa_msg && r.wa_msg.zeros, 'Write .00 after amounts', 'Off: 2,500 · On: 2,500.00')}</div>` : ''}${(r.kinds || []).map(k => `<div class="card wmk"><h2>${ic({ bill: 'bill', collection: 'rupee', statement: 'wallet', reminder: 'bell' }[k.key] || 'chat')}<span>${esc(k.title)}</span></h2>
+      <label class="row setrow"><span class="grow"><b>Send a message with it</b><small class="muted">${esc(k.about)}</small></span><input type="checkbox" data-wmon="${k.key}" ${k.on ? 'checked' : ''}></label>
+      <div data-wmb="${k.key}" ${k.on ? '' : 'hidden'}><div class="field" style="margin-top:8px"><span>What to write in it</span><div class="chips wmp">${k.parts.map(p => `<button type="button" class="chip ${p.on ? 'on' : ''}" data-wmp="${k.key}.${p.key}">${esc(p.label)}</button>`).join('')}</div></div>
+        <label class="field"><span>Your own line at the end (optional)</span><textarea rows="2" maxlength="500" data-wmf="${k.key}" data-nofocus="1" translate="no">${esc(k.foot)}</textarea></label>
+        ${k.sample ? `<details class="wms"><summary>See an example</summary><pre translate="no">${esc(k.sample)}</pre></details>` : ''}</div>
+      <p class="small muted" data-wmx="${k.key}" ${k.on ? 'hidden' : ''}>Off: the picture or PDF goes alone, without a text.</p></div>`).join('')}
+    <div class="card"><h2>${ic('chat')}Reminder texts</h2>
     <p class="small muted" style="margin:-4px 0 10px">You can use: ${r.placeholders.map(p => `<code>${esc(p)}</code>`).join(' ')}</p>
     ${r.messages.filter(m => !m.hidden).map(m => `<label class="field"><span>${esc(m.label)}</span><textarea name="${esc(m.key)}" rows="3" placeholder="${esc(m.hint)}" translate="no">${esc(m.value)}</textarea>
-      ${m.hint ? '<small class="muted">Empty = the text shown in grey.</small>' : ''}</label>`).join('')}
+      ${m.hint ? '<small class="muted">Empty = the text shown in grey.</small>' : ''}</label>`).join('')}</div>
     <button class="btn" type="submit">${ic('check')}Save</button></form>`;
+  main.querySelectorAll('[data-wmp]').forEach(b => b.onclick = () => b.classList.toggle('on'));
+  main.querySelectorAll('[data-wmon]').forEach(c => c.onchange = () => { $(`[data-wmb="${c.dataset.wmon}"]`, main).hidden = !c.checked; $(`[data-wmx="${c.dataset.wmon}"]`, main).hidden = c.checked; });
   $('#mtf').onsubmit = async e => {
     e.preventDefault(); const btn = $('button[type=submit]', e.target); busy(btn, true, 'Saving…');
-    try { const x = await post('msg_templates_save', Object.fromEntries(new FormData(e.target).entries())); toast('Messages saved'); msgPage(main, x); } catch (err) { toast(err.message); busy(btn, false); }
+    const wm = { zeros: $('#wmz', main) && $('#wmz', main).checked ? 1 : 0 };
+    (r.kinds || []).forEach(k => { wm[k.key] = { on: $(`[data-wmon="${k.key}"]`, main).checked ? 1 : 0, foot: $(`[data-wmf="${k.key}"]`, main).value, p: {} }; });
+    main.querySelectorAll('[data-wmp]').forEach(b => { const [k, p] = b.dataset.wmp.split('.'); wm[k].p[p] = b.classList.contains('on') ? 1 : 0; });
+    try {
+      const x = await post('msg_templates_save', { ...Object.fromEntries(new FormData(e.target).entries()), ...(r.kinds ? { wm } : {}) });
+      if (x.wa_msg) { S().wa_msg = x.wa_msg; saveShops(); }
+      toast('Messages saved'); msgPage(main, x);
+    } catch (err) { toast(err.message); busy(btn, false); }
   };
 }
 
@@ -3974,10 +4059,10 @@ routes.bill = async (kind, opt) => {
     const due = Math.max(0, r.total - r.paid);
     main.innerHTML = `<div class="card saved">${ic('check', 'big')}<h2>${r.receipt ? 'Receipt' : 'Bill'} ${esc(r.no)} ${r.edited ? 'updated' : 'saved'}</h2>
         <div class="v">${inr(r.total)}</div>${r.date ? `<p class="small muted" style="margin:2px 0 0">${dmy(r.date)}</p>` : ''}
-        <div class="sums"><div class="kv"><span>Total paid</span><span>${inr2(r.paid)}</span></div>
+        <div class="sums">${r.acct ? acctHtml(r.acct, { date: r.date, mode: r.mode || '' }) : `<div class="kv"><span>Total paid</span><span>${inr2(r.paid)}</span></div>
           <div class="kv"><span>This bill due</span><span class="${due > 0.5 ? 'due' : ''}">${inr2(due)}</span></div>
           ${r.balance !== null && r.balance !== undefined && Math.abs(r.balance - due) > 0.5 ? `<div class="kv"><span>${r.balance - due < 0 ? 'Previous advance' : 'Previous balance'}</span><span class="${r.balance - due > 0.5 ? 'due' : ''}">${inr2(Math.abs(r.balance - due))}</span></div>` : ''}
-          ${r.balance !== null && r.balance !== undefined ? `<div class="kv b"><span>${r.balance < -0.5 ? 'Advance with us' : 'Balance amount (all bills)'}</span><span class="${r.balance > 0.5 ? 'due' : ''}">${inr2(Math.abs(r.balance))}</span></div>` : ''}</div>
+          ${r.balance !== null && r.balance !== undefined ? `<div class="kv b"><span>${r.balance < -0.5 ? 'Advance with us' : 'Balance amount (all bills)'}</span><span class="${r.balance > 0.5 ? 'due' : ''}">${inr2(Math.abs(r.balance))}</span></div>` : ''}`}</div>
         ${r.notes.map(n => `<div class="${/taken to the old/.test(n) ? 'locked' : 'err'}" style="text-align:left">${esc(n)}</div>`).join('')}</div>
       ${can('bills.view') ? `<div class="mainbar"><button class="btn wa" data-a="share">${ic('share')}Share</button><button class="btn" data-a="print">${ic('print')}Print</button></div>` : ''}
       <div class="card qk">${roundRow([
@@ -4945,10 +5030,10 @@ routes.billview = async (id) => {
         ${b.igst ? `<div class="kv"><span>IGST</span><span>${inr2(b.igst)}</span></div>` : `<div class="kv"><span>CGST</span><span>${inr2(b.cgst)}</span></div><div class="kv"><span>SGST</span><span>${inr2(b.sgst)}</span></div>`}` : ''}
       ${Math.abs(b.round) > 0.004 ? `<div class="kv"><span>Round off</span><span>${(b.round > 0 ? '+' : '−') + inr2(Math.abs(b.round))}</span></div>` : ''}
       <div class="kv total"><span>Total</span><span>${inr2(b.total)}</span></div>
-      <div class="kv"><span>Total paid${b.mode && b.mode !== 'Credit' ? ' · ' + esc(b.mode === 'Bank Transfer' ? 'Bank' : b.mode) : ''}</span><span>${inr2(b.paid)}</span></div>
+      ${b.acct ? acctHtml(b.acct, b) + `<div class="kv"><span>This bill due</span><span class="${b.due > 0.5 ? 'due' : ''}">${inr2(b.due)}</span></div>` : `<div class="kv"><span>Total paid${b.mode && b.mode !== 'Credit' ? ' · ' + esc(b.mode === 'Bank Transfer' ? 'Bank' : b.mode) : ''}</span><span>${inr2(b.paid)}</span></div>
       <div class="kv"><span>This bill due</span><span class="${b.due > 0.5 ? 'due' : ''}">${inr2(b.due)}</span></div>
       ${b.balance !== null && b.balance !== undefined && Math.abs(b.balance - b.due) > 0.5 ? `<div class="kv"><span>${b.balance - b.due < 0 ? 'Previous advance' : 'Previous balance'}</span><span class="${b.balance - b.due > 0.5 ? 'due' : ''}">${inr2(Math.abs(b.balance - b.due))}</span></div>` : ''}
-      ${b.balance !== null ? `<div class="kv b"><span>${b.balance < -0.5 ? 'Advance with us' : 'Balance amount (all bills)'}</span><span class="${b.balance > 0.5 ? 'due' : ''}">${inr2(Math.abs(b.balance))}</span></div>` : ''}
+      ${b.balance !== null ? `<div class="kv b"><span>${b.balance < -0.5 ? 'Advance with us' : 'Balance amount (all bills)'}</span><span class="${b.balance > 0.5 ? 'due' : ''}">${inr2(Math.abs(b.balance))}</span></div>` : ''}`}
       ${r.payments.length ? `<h2 style="margin-top:12px">Payments after the bill</h2>${r.payments.map(p => `<div class="kv"><span>${dago(p.date)} · ${esc(p.mode)}${p.note ? ' · ' + esc(p.note) : ''}</span><span>${inr2(p.amount)}</span></div>`).join('')}` : ''}
       ${b.notes ? `<p class="small muted" style="margin:8px 0 0">${esc(b.notes)}</p>` : ''}</div>
     <div id="bphotos"></div>`;
@@ -5021,6 +5106,64 @@ function payPhotosCard(el, kind, payId, list, rights) {
     try { again(await post('payment_photo_add', { kind, id: payId, photo })); toast('Photo saved with the payment'); }
     catch (e) { toast(e.message); inp.closest('label').classList.remove('busy'); }
   });
+}
+
+// ---------- app 1.68: photos and PDFs with a reminder (of 'task': the cheque …) and behind a customer's opening balance (of 'opening')
+const attPics = `<label class="bph bph-add">${ic('camera')}<small>Camera</small><input type="file" accept="image/*" capture="environment" hidden data-doc data-ata></label>
+      <label class="bph bph-add">${ic('image')}<small>Gallery</small><input type="file" accept="image/*" hidden data-doc data-ata></label>
+      <label class="bph bph-add">${ic('file')}<small>PDF</small><input type="file" accept="application/pdf,.pdf" hidden data-ata></label>`;
+/** Opens a saved one: a photo over what is on the screen, a PDF in the phone's viewer. */
+async function attOpen(of, id, fileId) {
+  try {
+    const r = await api('att_view', { of, id, file_id: fileId });
+    if (r.url) return window.open(r.url, '_system');
+    const v = document.createElement('div'); v.className = 'pview';
+    v.innerHTML = `<img src="${r.photo}" alt="Photo"><div class="pv-btns"><button type="button" class="btn light" data-a="s">${ic('share')}Share</button><button type="button" class="btn" data-a="x">Close</button></div>`;
+    v.onclick = e => { const a = e.target.closest('[data-a]')?.dataset.a; if (a === 's') return sharePicture(r.photo, 'photo.jpg', ''); if (a === 'x' || e.target === v) v.remove(); };
+    document.body.appendChild(v);
+  } catch (e) { toast(e.message); }
+}
+/**
+ * Camera / Gallery / PDF on a form. have = how many the saved record has (loaded and shown). New ones are kept here and go to the
+ * server one by one after the record is saved (sheetForm's files); removed ones are removed then too.
+ */
+function attBox(el, of, id, have, title, hint) {
+  const info = (S() && S().att) || {}, max = info[of] || 0;
+  if (!el || !max) return null;
+  let saved = [], del = have ? false : true, wait = !!(id && have), fresh = [], drop = [];
+  const draw = () => {
+    el.innerHTML = `<div class="field"><span>${esc(title)}</span><div class="bphotos">${saved.map(x => `<span class="bph">${x.pdf ? pdfTile(x.name, `data-atv="${x.id}" role="button"`) : `<img src="${x.thumb}" alt="Photo" data-atv="${x.id}">`}${del ? `<button type="button" data-atd="${x.id}" aria-label="Remove">${ic('close')}</button>` : ''}</span>`).join('')}
+      ${fresh.map((x, i) => `<span class="bph">${x.data ? pdfTile(x.name) : `<img src="${x}" alt="Photo">`}<button type="button" data-atr="${i}" aria-label="Remove">${ic('close')}</button></span>`).join('')}
+      ${!wait && saved.length + fresh.length < max ? attPics : ''}</div>
+      <p class="small muted" style="margin:4px 0 0">${wait ? 'Loading…' : esc(hint)}</p></div>`;
+    el.querySelectorAll('[data-atv]').forEach(x => x.onclick = () => attOpen(of, id, x.dataset.atv));
+    el.querySelectorAll('[data-atd]').forEach(b => b.onclick = () => { drop.push(+b.dataset.atd); saved = saved.filter(x => x.id !== +b.dataset.atd); draw(); });
+    el.querySelectorAll('[data-atr]').forEach(b => b.onclick = () => { fresh.splice(+b.dataset.atr, 1); draw(); });
+    el.querySelectorAll('[data-ata]').forEach(inp => inp.onchange = async () => {
+      const f = inp.files[0]; inp.value = ''; if (!f) return;
+      try { fresh.push(await billFile(f, info)); draw(); } catch (e) { toast(e.message); }
+    });
+  };
+  draw();
+  if (wait) api('att_list', { of, id }).then(r => { saved = r.files; del = r.rights.del; }, e => toast(e.message)).then(() => { wait = false; draw(); });
+  return {
+    changed: () => fresh.length + drop.length > 0,
+    async save(newId) {
+      let bad = '';
+      for (const x of drop) try { await post('att_del', { of, id: newId, file_id: x }); } catch (e) { bad = e.message; }
+      for (const x of fresh) try { await post('att_add', { of, id: newId, file: x.data || x, name: x.name || '' }); } catch (e) { bad = e.message; }
+      if (bad) await tell('Saved, but a file was not: ' + bad);
+    },
+  };
+}
+/** The files of a saved record, to look at (reminder sheet, customer page). */
+async function attShow(el, of, id) {
+  el.innerHTML = '<p class="small muted">Loading…</p>';
+  try {
+    const r = await api('att_list', { of, id });
+    el.innerHTML = `<div class="bphotos">${r.files.map(x => `<span class="bph">${x.pdf ? pdfTile(x.name, `data-atv="${x.id}" role="button"`) : `<img src="${x.thumb}" alt="Photo" data-atv="${x.id}">`}</span>`).join('')}</div>`;
+    el.querySelectorAll('[data-atv]').forEach(x => x.onclick = () => attOpen(of, id, x.dataset.atv));
+  } catch (e) { el.innerHTML = `<p class="small due">${esc(e.message)}</p>`; }
 }
 
 /** Photos kept with a saved bill (battery warranty card …): view, add, remove. rights null = the server has no bill photos yet. */

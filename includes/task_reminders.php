@@ -177,6 +177,14 @@ function task_reminder_done(int $id): ?string
     return $next;
 }
 
+/** Deletes a reminder for good, with its photos and PDFs. */
+function task_reminder_delete(int $id): void
+{
+    require_once __DIR__ . '/reminder_files.php';
+    q("DELETE FROM task_reminders WHERE id = ?", [$id]);
+    reminder_files_drop();
+}
+
 /** The loan whose instalments this reminder is about (V059), or 0: its payment is made on Cash & Bank, not here. */
 function task_reminder_loan(int $id): int
 {

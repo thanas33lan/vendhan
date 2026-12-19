@@ -28,13 +28,13 @@ function customer_ledger(int $customerId, string $from, string $to): array
     }
 
     $rows = [];
-    foreach (all("SELECT id, invoice_no, invoice_date, total, paid_amount FROM invoices
+    foreach (all("SELECT id, invoice_no, invoice_date, total, paid_amount, payment_mode FROM invoices
                   WHERE customer_id = ? AND invoice_date BETWEEN ? AND ? ORDER BY invoice_date, id", [$customerId, $f, $t]) as $i) {
         $rows[] = ['date' => $i['invoice_date'], 'k' => 0, 'id' => (int) $i['id'], 'type' => 'bill', 'invoice_id' => (int) $i['id'],
                    'ref' => $i['invoice_no'], 'particulars' => 'Sales bill', 'debit' => (float) $i['total'], 'credit' => 0.0];
         if (abs((float) $i['paid_amount']) > 0.004) {
             $rows[] = ['date' => $i['invoice_date'], 'k' => 1, 'id' => (int) $i['id'], 'type' => 'paid_at_bill', 'invoice_id' => (int) $i['id'],
-                       'ref' => $i['invoice_no'], 'particulars' => 'Paid at billing', 'debit' => 0.0, 'credit' => (float) $i['paid_amount']];
+                       'ref' => $i['invoice_no'], 'particulars' => 'Paid at billing', 'debit' => 0.0, 'credit' => (float) $i['paid_amount'], 'mode' => $i['payment_mode'] === 'Credit' ? '' : (string) $i['payment_mode']];
         }
     }
     foreach (all("SELECT p.*, i.invoice_no FROM customer_payments p LEFT JOIN invoices i ON i.id = p.invoice_id
@@ -43,7 +43,7 @@ function customer_ledger(int $customerId, string $from, string $to): array
         if ($p['note'] && $p['note'] !== 'Against ' . $p['invoice_no']) $part .= ' – ' . $p['note'];
         $rows[] = ['date' => $p['paid_on'], 'k' => 2, 'id' => (int) $p['id'], 'type' => 'payment', 'invoice_id' => $p['invoice_id'] ? (int) $p['invoice_id'] : null,
                    'ref' => $p['invoice_no'] ?: '', 'particulars' => $part, 'debit' => 0.0, 'credit' => (float) $p['amount'],
-                   'mode' => $p['mode'], 'note' => $p['note']];
+                   'mode' => $p['mode'], 'note' => $p['note'], 'at' => $p['created_at']];
     }
     foreach (all("SELECT * FROM customer_goods WHERE customer_id = ? AND entry_date BETWEEN ? AND ? ORDER BY entry_date, id", [$customerId, $f, $t]) as $g) {
         $part = 'Goods received – ' . customer_goods_summary((int) $g['id']) . ($g['note'] ? ' (' . $g['note'] . ')' : '');
@@ -225,14 +225,6 @@ function customer_statement_pdf_bytes(array $L): string
   .lbl { font-size: 6.8pt; letter-spacing: .6pt; text-transform: uppercase; color: #6b7280; font-weight: bold; }
   .sum td { border: 0.75pt solid #cbd5e1; padding: 5pt 7pt; width: 25%; }
   .sum .v { font-size: 10pt; font-weight: bold; margin-top: 2pt; }
-  .led { margin-top: 10pt; }
-  .led thead { display: table-header-group; }
-  .led th { background: #1e3a8a; color: #fff; font-size: 7pt; padding: 5pt 4pt; text-align: left; }
-  .led th.r { text-align: right; }
-  .led td { padding: 4pt 4pt; border-bottom: 0.5pt solid #e5e7eb; font-size: 7.8pt; }
-  .led tr.alt td { background: #f8fafc; }
-  .led tr.ob td, .led tfoot td { background: #eef2fb; font-weight: bold; }
-  .led tfoot td { border-top: 1pt solid #1e3a8a; border-bottom: 1pt solid #1e3a8a; padding: 5pt 4pt; }
   .dr { color: #b91c1c; } .cr { color: #15803d; }
 </style></head>
 <body>
@@ -284,30 +276,7 @@ function customer_statement_pdf_bytes(array $L): string
     </tr>
   </table>
 
-  <table class="led">
-    <thead><tr>
-      <th style="width:52pt">Date</th><th>Particulars</th><th style="width:96pt">Bill No.</th>
-      <th class="r" style="width:62pt">Debit</th><th class="r" style="width:62pt">Credit</th><th class="r" style="width:76pt">Balance</th>
-    </tr></thead>
-    <tbody>
-      <tr class="ob"><td><?= $L['from'] ? $d($L['from']) : '' ?></td><td colspan="4">Opening Balance</td><td class="r"><?= drcr($L['opening']) ?></td></tr>
-      <?php foreach ($L['rows'] as $n => $r): ?>
-      <tr class="<?= $n % 2 ? 'alt' : '' ?>">
-        <td><?= $d($r['date']) ?></td>
-        <td><?= e($r['particulars']) ?></td>
-        <td><?= e($r['ref']) ?></td>
-        <td class="r"><?= $r['debit'] ? money($r['debit']) : '' ?></td>
-        <td class="r"><?= $r['credit'] ? money($r['credit']) : '' ?></td>
-        <td class="r"><?= drcr($r['balance']) ?></td>
-      </tr>
-      <?php endforeach; ?>
-      <?php if (!$L['rows']): ?><tr><td colspan="6" class="muted" style="text-align:center; padding:10pt">No transactions in this period</td></tr><?php endif; ?>
-    </tbody>
-    <tfoot><tr>
-      <td colspan="3">Total &nbsp;/&nbsp; Closing Balance</td>
-      <td class="r"><?= money($L['debit']) ?></td><td class="r"><?= money($L['credit']) ?></td><td class="r"><?= drcr($L['closing']) ?></td>
-    </tr></tfoot>
-  </table>
+  <?php require_once __DIR__ . '/statement_model.php'; echo statement_table_html($L, 'drcr', $bl); ?>
 
   <div style="margin-top:10pt; font-size:6.8pt; color:#6b7280"><?php if ($ta): ?>Dr = வாடிக்கையாளர் செலுத்த வேண்டியது &nbsp;·&nbsp; Cr = முன்பணம் / கூடுதலாகச் செலுத்தியது.
     இது கணினி மூலம் உருவாக்கப்பட்ட அறிக்கை.<?php else: ?>Dr = amount due from customer &nbsp;·&nbsp; Cr = advance / excess paid.
@@ -390,6 +359,33 @@ function bill_extra_paid(?int $customerId, float $given, float $billTotal, ?stri
 }
 
 /**
+ * The customer's account around one bill, as it is written on a bill book: ['old' => balance before it, 'bill' => its total, 'sub' => both,
+ * 'got' => money received with it (on the bill, for the old balance, and collected later against it), 'balance' => what is left,
+ * 'now' => the balance today with everything after it]. Null for a walk-in. + = they owe us, − = advance.
+ */
+function bill_account(array $inv): ?array
+{
+    require_once __DIR__ . '/day_bill.php';
+    $cid = (int) $inv['customer_id'];
+    if (!$cid || $cid === direct_customer_id()) return null;
+    $id = (int) $inv['id']; $d = $inv['invoice_date']; $no = $inv['invoice_no'];
+    $old = customer_ledger($cid, $d, $d)['opening'];
+    // the same day, before this bill: earlier bills, and money / goods / returns entered before it
+    $old += (float) scalar("SELECT COALESCE(SUM(total - paid_amount), 0) FROM invoices WHERE customer_id = ? AND invoice_date = ? AND id < ?", [$cid, $d, $id]);
+    $with = ['Extra paid with bill ' . $no, 'Old dues, paid with bill ' . $no];
+    if (substr((string) $inv['created_at'], 0, 10) === $d) {
+        $at = $inv['created_at'];
+        $old -= (float) scalar("SELECT COALESCE(SUM(amount), 0) FROM customer_payments WHERE customer_id = ? AND paid_on = ? AND created_at < ? AND COALESCE(invoice_id, 0) <> ? AND COALESCE(note, '') NOT IN (?, ?)", [$cid, $d, $at, $id, ...$with]);
+        $old -= (float) scalar("SELECT COALESCE(SUM(total), 0) FROM customer_goods WHERE customer_id = ? AND entry_date = ? AND created_at < ?", [$cid, $d, $at]);
+        if (credit_notes_ready()) $old -= (float) scalar("SELECT COALESCE(SUM(total), 0) FROM credit_notes WHERE customer_id = ? AND note_date = ? AND created_at < ? AND COALESCE(invoice_id, 0) <> ?", [$cid, $d, $at, $id]);
+    }
+    $got = invoice_paid_total($id) + (float) scalar("SELECT COALESCE(SUM(amount), 0) FROM customer_payments WHERE customer_id = ? AND invoice_id IS NULL AND note IN (?, ?)", [$cid, ...$with]);
+    $total = (float) $inv['total'];
+    return ['old' => round($old, 2), 'bill' => round($total, 2), 'sub' => round($old + $total, 2), 'got' => round($got, 2),
+            'balance' => round($old + $total - $got, 2), 'now' => round(customer_balance($cid), 2)];
+}
+
+/**
  * One customer payment for its receipt (app picture + website print): what they owed before it, what was received,
  * and what is left after it — the ledger's running balance at that payment. Null when not found.
  * Balance: + = still to pay us, − = advance with us.
@@ -412,25 +408,24 @@ function customer_payment_slip(int $payId): ?array
             'wa' => strlen($wa) >= 11 ? $wa : '', 'before' => round($after + $amt, 2), 'balance' => $after];
 }
 
-/** WhatsApp text of a payment receipt (English / Tamil). */
+/** WhatsApp text of a payment receipt; what is in it: Settings → WhatsApp messages → Collection. '' when switched off. */
 function customer_payment_slip_text(array $sl, string $shop, string $lang = 'en'): string
 {
-    $rs = fn($n) => 'Rs. ' . money(abs($n));
+    require_once __DIR__ . '/wa_messages.php';
+    $rs = fn($n) => 'Rs. ' . wa_money(abs($n));
+    $when = date('d-M-Y', strtotime($sl['date'])) . ($sl['time'] ? ' ' . $sl['time'] : '');
     $bal = fn($n, $ta) => $n > 0.5 ? ($ta ? 'நிலுவை: ' : 'Balance due: ') . $rs($n) : ($n < -0.5 ? ($ta ? 'எங்களிடம் முன்பணம்: ' : 'Advance with us: ') . $rs($n) : ($ta ? 'கணக்கு முடிந்தது ✓' : 'Account settled ✓'));
-    if ($lang === 'ta') return implode("\n", ['அன்புள்ள ' . $sl['customer'] . ',', $shop . ' — பணம் பெற்ற ரசீது ' . $sl['no'],
-        date('d-M-Y', strtotime($sl['date'])) . ($sl['time'] ? ' ' . $sl['time'] : ''),
-        'முந்தைய ' . $bal($sl['before'], true), 'பெற்றது: ' . $rs($sl['amount']) . ' (' . $sl['mode'] . ')', 'இப்போது ' . $bal($sl['balance'], true), 'நன்றி!']);
-    if ($lang !== 'en') {   // any other language: the same lines from the language's words (includes/lang_world.php)
+    if ($lang === 'ta') $L = ['அன்புள்ள ' . $sl['customer'] . ',', $shop . ' — பணம் பெற்ற ரசீது', ' ' . $sl['no'], $when,
+        'முந்தைய ' . $bal($sl['before'], true), 'பெற்றது: ' . $rs($sl['amount']) . ' (' . $sl['mode'] . ')', 'இப்போது ' . $bal($sl['balance'], true), 'நன்றி!'];
+    elseif ($lang !== 'en') {   // any other language: the same lines from the language's words (includes/lang_world.php)
         $T = fn($en, $v = []) => lang_doc_tr($lang, $en, $v);
         $b = fn($n) => $n > 0.5 ? $T('Balance due: {amount}', ['amount' => $rs($n)]) : ($n < -0.5 ? $T('Advance with us: {amount}', ['amount' => $rs($n)]) : $T('Account settled ✓'));
-        return implode("\n", [$T('Dear {name},', ['name' => $sl['customer']]), $T('{shop} — payment receipt {no}', ['shop' => $shop, 'no' => $sl['no']]),
-            date('d-M-Y', strtotime($sl['date'])) . ($sl['time'] ? ' ' . $sl['time'] : ''),
+        $L = [$T('Dear {name},', ['name' => $sl['customer']]), $T('{shop} — payment receipt {no}', ['shop' => $shop, 'no' => wa_msg('collection')['p']['no'] ? $sl['no'] : '']), '', $when,
             $T('Before: {balance}', ['balance' => $b($sl['before'])]),
             $T($sl['refund'] ? 'Refunded: {amount} ({mode})' : 'Received: {amount} ({mode})', ['amount' => $rs($sl['amount']), 'mode' => $T($sl['mode'])]) . ($sl['bill_no'] ? ' ' . $T('against bill {no}', ['no' => $sl['bill_no']]) : ''),
-            $T('Now: {balance}', ['balance' => $b($sl['balance'])]), $T('Thank you!')]);
-    }
-    return implode("\n", ['Dear ' . $sl['customer'] . ',', $shop . ' — payment receipt ' . $sl['no'],
-        date('d-M-Y', strtotime($sl['date'])) . ($sl['time'] ? ' ' . $sl['time'] : ''),
+            $T('Now: {balance}', ['balance' => $b($sl['balance'])]), $T('Thank you!')];
+    } else $L = ['Dear ' . $sl['customer'] . ',', $shop . ' — payment receipt', ' ' . $sl['no'], $when,
         'Old ' . lcfirst($bal($sl['before'], false)), ($sl['refund'] ? 'Refunded: ' : 'Received: ') . $rs($sl['amount']) . ' (' . $sl['mode'] . ')' . ($sl['bill_no'] ? ' against ' . $sl['bill_no'] : ''),
-        'Now ' . lcfirst($bal($sl['balance'], false)), 'Thank you!']);
+        'Now ' . lcfirst($bal($sl['balance'], false)), 'Thank you!'];
+    return wa_msg_text('collection', [['greet', $L[0]], ['', rtrim($L[1] . (wa_msg('collection')['p']['no'] ? $L[2] : ''))], ['date', $L[3]], ['old', $L[4]], ['', $L[5]], ['bal', $L[6]], ['thanks', $L[7]]]);
 }

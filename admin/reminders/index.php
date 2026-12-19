@@ -5,6 +5,7 @@ require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/task_reminders.php';
 require_once __DIR__ . '/../../includes/web_push.php';   // + daily_brief.php
 require_once __DIR__ . '/../../includes/send_lang.php';
+require_once __DIR__ . '/../../includes/reminder_files.php';   // photos and PDFs with a reminder
 require_once __DIR__ . '/../../includes/reminder_ui.php';   // tiles, charts, party pictures
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -26,6 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 need($cus ? 'payments.receive' : 'suppliers.pay');
                 $s = task_reminder_settle($id, ['amount' => num(post('amount')), 'mode' => post('mode'), 'paid_on' => post('paid_on'), 'note' => post('note'), 'next_date' => post('next_date'), 'seen' => post('seen')], (int) $U['id']);
                 payment_files_from_form($s['kind'], $s['pay_id'], (int) $U['id']);
+                reminder_files_to_payment($id, $s['kind'], $s['pay_id']);
                 flash(inr(num(post('amount'))) . ($cus ? ' received and added to the ledger.' : ' paid and added to the ledger.') . ($s['next'] ? ' Next reminder on ' . date('d-M-Y', strtotime($s['next'])) . '.' : ' Reminder closed.')
                     . ' <a class="fw-semibold" target="_blank" href="' . url('admin/' . ($cus ? 'customers' : 'suppliers') . '/receipt.php?id=' . $s['pay_id']) . '"><i class="bi bi-receipt"></i> Print / send the receipt</a>');
             }
@@ -35,11 +37,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     need('reminders.send');
     if (str_starts_with($act, 'task_')) {   // Cheques & to-dos tab
         try {
-            if ($act === 'task_save') { task_reminder_save($_POST, $id, (int) $U['id']); flash($id ? 'Reminder updated.' : 'Reminder added — it shows in the Today strip from ' . max(0, (int) post('remind_before')) . ' day(s) before the date.'); }
+            if ($act === 'task_save') { $rid = task_reminder_save($_POST, $id, (int) $U['id']); foreach (reminder_files_from_form($rid, (int) $U['id']) as $bad) flash('Reminder saved, but a file was not: ' . e($bad), 'warning'); flash($id ? 'Reminder updated.' : 'Reminder added — it shows in the Today strip from ' . max(0, (int) post('remind_before')) . ' day(s) before the date.'); }
             if ($act === 'task_done') { $next = task_reminder_done($id); flash($next ? 'Done — next reminder on ' . date('d-M-Y', strtotime($next)) . '.' : 'Marked done.'); }
             if ($act === 'task_cancel') q("UPDATE task_reminders SET status = 'cancelled' WHERE id = ?", [$id]);
             if ($act === 'task_reopen') q("UPDATE task_reminders SET status = 'open' WHERE id = ?", [$id]);
-            if ($act === 'task_delete') q("DELETE FROM task_reminders WHERE id = ?", [$id]);
+            if ($act === 'task_delete') task_reminder_delete($id);
         } catch (RuntimeException $e) { flash($e->getMessage(), 'danger'); }
         redirect($act === 'task_done' && post('back') === 'dash' ? 'admin/index.php' : 'admin/reminders/index.php?tab=todo');
     }
@@ -225,6 +227,8 @@ $horizon = (int) get('days', 14);
   $sups = all("SELECT id, name, phone FROM suppliers WHERE ((active = 1 AND " . party_sql('supplier', 'id') . ") OR id = ?) ORDER BY name", [(int) ($f['supplier_id'] ?? 0)]);
   $custs = all("SELECT id, name, phone FROM customers WHERE ((active = 1 AND " . party_sql('customer', 'id') . ") OR id = ?) ORDER BY name", [(int) ($f['customer_id'] ?? 0)]);
   $canEdit = can('reminders.send');
+  $nFiles = reminder_files_counts();
+  $filesOf = fn($r) => isset($nFiles[$r['id']]) ? party_files_thumbs_html(reminder_files((int) $r['id']), false, 'admin/reminders/file.php') : '';
   $kindIcon = ['cheque' => 'bi-card-heading', 'payment' => 'bi-currency-rupee', 'task' => 'bi-check2-square'];
   $brief = daily_brief(5);
   $cPics = party_shop_photo_ids('customer', array_merge(array_column($open, 'customer_id'), array_column($brief['collect']['top'] ?? [], 'id')));
@@ -255,7 +259,7 @@ $horizon = (int) get('days', 14);
 <div class="row g-3">
   <div class="col-lg-4 order-2">
   <?php if ($canEdit): ?>
-    <form method="post" class="card rm-card mb-3" id="taskForm"><div class="card-body">
+    <form method="post" class="card rm-card mb-3" id="taskForm" enctype="multipart/form-data"><div class="card-body">
       <?= csrf_field() ?><input type="hidden" name="action" value="task_save"><input type="hidden" name="id" value="<?= (int) ($edit['id'] ?? 0) ?>">
       <h6 class="mb-3"><?= $edit ? 'Change reminder' : 'New reminder' ?></h6>
       <div class="btn-group w-100 mb-3" role="group">
@@ -291,6 +295,7 @@ $horizon = (int) get('days', 14);
           <select class="form-select" name="repeat_every"><?php foreach (TASK_REPEATS as $k => $l): ?><option value="<?= $k ?>" <?= $f['repeat_every'] === $k ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select></div>
         <div class="col-12"><label class="form-label">Note <span class="text-muted small">(optional)</span></label>
           <input class="form-control" name="note" maxlength="255" value="<?= e($f['note'] ?? '') ?>"></div>
+        <?php if (reminder_files_ready()): ?><div class="col-12"><label class="form-label">Photo / PDF <span class="text-muted small">(optional)</span></label><?= reminder_files_input_html((int) ($edit['id'] ?? 0)) ?></div><?php endif; ?>
       </div>
       <div class="small text-muted mt-2" data-task-hint></div>
       <div class="d-flex gap-2 mt-3">
@@ -345,6 +350,7 @@ $horizon = (int) get('days', 14);
               <?php if ($r['repeat_every'] !== 'none'): ?><span class="rm-chip"><i class="bi bi-arrow-repeat"></i> <?= TASK_REPEATS[$r['repeat_every']] ?></span><?php endif; ?>
               <span class="rm-chip"><i class="bi bi-bell"></i> <?= (int) $r['remind_before'] ? rm_count((int) $r['remind_before'], 'day before', 'days before') : 'On the day' ?></span>
             </div>
+            <?= $filesOf($r) ?>
           </div>
           <?php if ($r['amount'] !== null && (float) $r['amount'] != 0): ?><div class="rm-amt"><?= inr($r['amount']) ?><?php if ($r['due'] !== null && $r['due'] - (float) $r['amount'] > 0.5): ?><div class="small text-muted fw-normal">of <?= inr($r['due']) ?> due</div><?php endif; ?></div><?php elseif ($r['due'] !== null): ?><div class="rm-amt"><?= $r['due'] > 0.5 ? inr($r['due']) : '<span class="small text-muted fw-normal">Nothing is due</span>' ?></div><?php endif; ?>
           <?php if ($canEdit || ua_task_can_pay($r)): ?><div class="rm-acts"><?= ua_task_button($r) ?>
@@ -377,7 +383,7 @@ $horizon = (int) get('days', 14);
       <div class="card mt-2"><div class="table-responsive"><table class="table table-sm align-middle mb-0"><tbody>
       <?php foreach ($closed as $r): ?><tr class="text-muted">
         <td class="text-nowrap"><?= date('d-M-Y', strtotime($r['due_date'])) ?></td>
-        <td><?= e(task_reminder_text($r)) ?></td>
+        <td><?= e(task_reminder_text($r)) ?><?= $filesOf($r) ?></td>
         <td><span class="badge bg-<?= $r['status'] === 'done' ? 'success' : 'secondary' ?>"><?= $r['status'] ?></span></td>
         <td class="text-end text-nowrap"><?php if ($canEdit): ?>
           <form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="action" value="task_reopen"><input type="hidden" name="id" value="<?= $r['id'] ?>"><button class="btn btn-sm btn-outline-secondary" title="Open again"><i class="bi bi-arrow-counterclockwise"></i></button></form>

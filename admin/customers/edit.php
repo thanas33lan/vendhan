@@ -66,7 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // photos of old records behind the opening balance
         $gone = party_files_delete('customer', $id, (array) post('remove_file', []));
         [$added, $bad] = party_files_save_upload('customer', $id, 'opening_files', (int) $U['id']);
-        if ($added || $gone) flash(($added ? $added . ' photo' . ($added > 1 ? 's' : '') . ' of old records added. ' : '') . ($gone ? $gone . ' removed.' : ''), 'info');
+        if ($added || $gone) flash(($added ? $added . ' file' . ($added > 1 ? 's' : '') . ' of old records added. ' : '') . ($gone ? $gone . ' removed.' : ''), 'info');
         foreach ($bad as $m) flash(e($m), 'warning');
         // the shop photo (one; a new one replaces the old)
         if (post('shop_photo_remove')) party_shop_photo_delete('customer', $id);
@@ -119,7 +119,7 @@ $v = fn($k, $d = '') => e($c[$k] ?? $d);
         <select class="form-select" name="ob_kind" style="max-width:52%" title="Old dues, or money they paid before">
           <option value="owe" <?= $ob >= 0 ? 'selected' : '' ?>>They owe us</option><option value="adv" <?= $ob < 0 ? 'selected' : '' ?>>Advance (they paid us)</option></select></div>
       <small class="text-muted">Before this software: dues they owe, or an advance they paid.</small></div>
-    <div class="col-md-9"><label class="form-label">Old records <span class="fw-normal text-muted">(photos behind the opening balance)</span></label>
+    <div class="col-md-9"><label class="form-label">Old records <span class="fw-normal text-muted">(photos / PDFs behind the opening balance)</span></label>
       <?= party_files_input_html('customer', (int) $id) ?></div>
   </div>
   <hr>

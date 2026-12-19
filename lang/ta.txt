@@ -3256,3 +3256,51 @@ Yes, mark it done	ஆம், முடிந்ததாகக் குறி
 Yes, save it	ஆம், சேமி
 System	சிஸ்டம்
 Premium	Premium
+Copy it in your SMS app and paste it here.	உங்கள் SMS செயலியில் நகலெடுத்து இங்கே ஒட்டவும்.
+File not found.	கோப்பு கிடைக்கவில்லை.
+Loading…	ஏற்றுகிறது…
+Old credit book or ledger page. This is not the shop photo.	பழைய கடன் புத்தகம் அல்லது லெட்ஜர் பக்கம். இது கடை புகைப்படம் அல்ல.
+Opening balance papers	தொடக்க இருப்பு ஆவணங்கள்
+Opening balance papers ({x1})	தொடக்க இருப்பு ஆவணங்கள் ({x1})
+Photo / PDF (optional)	புகைப்படம் / PDF (விருப்பம்)
+photos and PDFs of old records	பழைய பதிவுகளின் புகைப்படங்கள் மற்றும் PDF-கள்
+Proof of the opening balance (photo / PDF)	தொடக்க இருப்புக்கான ஆதாரம் (புகைப்படம் / PDF)
+Saved, but a file was not:	சேமிக்கப்பட்டது, ஆனால் ஒரு கோப்பு சேமிக்கப்படவில்லை:
+Saving the files…	கோப்புகளைச் சேமிக்கிறது…
+The cheque, front and back, a bill …	காசோலை (முன், பின்), பில் …
+Today's bill	இன்றைய பில்
+Balance today (all bills)	இன்றைய மொத்த நிலுவை (அனைத்து பில்கள்)
+Advance today	இன்றைய முன்பணம்
+Voucher No.	வவுச்சர் எண்
+Voucher	வவுச்சர்
+Old advance	முந்தைய முன்பணம்
+Collection	வசூல்
+Reminder texts	நினைவூட்டல் செய்திகள்
+See an example	உதாரணம் பார்க்க
+Send a message with it	இதனுடன் செய்தி அனுப்பு
+Send a message	செய்தி அனுப்பு
+What to write in it	அதில் என்ன எழுத வேண்டும்
+Your own line at the end (optional)	கடைசியில் உங்கள் சொந்த வரி (விருப்பம்)
+Off: the picture or PDF goes alone, without a text.	ஆஃப்: படம் அல்லது PDF மட்டும் செல்லும், செய்தி இல்லை.
+Choose what is sent to customers on WhatsApp. Each message can be switched off, and each part of it can be left out.	வாடிக்கையாளர்களுக்கு WhatsApp-இல் என்ன அனுப்ப வேண்டும் என்பதைத் தேர்வு செய்யவும். ஒவ்வொரு செய்தியையும் நிறுத்தலாம், அதன் ஒவ்வொரு பகுதியையும் நீக்கலாம்.
+Sent with a bill or receipt	பில் அல்லது ரசீதுடன் அனுப்பப்படும்
+Sent when money is received	பணம் பெறும்போது அனுப்பப்படும்
+Sent with the account statement	கணக்கு அறிக்கையுடன் அனுப்பப்படும்
+Sent from Reminders; its text is below	நினைவூட்டல்களில் இருந்து அனுப்பப்படும்; அதன் செய்தி கீழே உள்ளது
+Dear customer name	வாடிக்கையாளர் பெயர்
+Thank you for shopping	வாங்கியதற்கு நன்றி
+Bill number and date	பில் எண் மற்றும் தேதி
+Old balance and total balance	முந்தைய மற்றும் மொத்த நிலுவை
+Amount collected	வசூல் தொகை
+UPI ID to pay	செலுத்த UPI ID
+Receipt number	ரசீது எண்
+Date and time	தேதி மற்றும் நேரம்
+Balance now	இப்போது நிலுவை
+Thank you	நன்றி
+Shop name and dates	கடை பெயர் மற்றும் தேதிகள்
+Opening or pending amount	தொடக்க அல்லது நிலுவைத் தொகை
+Request to pay	செலுத்தக் கோரிக்கை
+Shop name and phone at the end	கடைசியில் கடை பெயர் மற்றும் போன்
+Due reminder	நிலுவை நினைவூட்டல்
+Write .00 after amounts	தொகைக்குப் பின் .00 எழுது
+Off: 2,500 · On: 2,500.00	ஆஃப்: 2,500 · ஆன்: 2,500.00

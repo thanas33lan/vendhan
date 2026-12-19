@@ -18,6 +18,7 @@ require_once __DIR__ . '/../../includes/credit_notes.php';
 require_once __DIR__ . '/../../includes/customer_ledger.php';
 require_once __DIR__ . '/../../includes/party_files.php';     // customer's shop photo + location
 require_once __DIR__ . '/../../includes/bill_files.php';      // photos on a bill (warranty card …)
+require_once __DIR__ . '/../../includes/reminder_files.php';  // photos and PDFs with a reminder (the cheque …)
 require_once __DIR__ . '/../../includes/payment_files.php';   // photos with a payment (signed receipt, G-Pay screenshot …)
 require_once __DIR__ . '/../../includes/serials.php';         // battery … serial numbers (items.has_serial)
 require_once __DIR__ . '/../../includes/daily_brief.php';
@@ -26,6 +27,7 @@ require_once __DIR__ . '/../../includes/mobile_settings.php';   // app 1.39: Set
 require_once __DIR__ . '/../../includes/mobile_home.php';    // app 1.56: tile reports, settling reminders, quotations, product page
 require_once __DIR__ . '/../../includes/mobile_orders.php';  // app 1.49: order sheets for suppliers (os_*, orders, order)
 require_once __DIR__ . '/../../includes/mobile_route.php';   // route collection phase 2: rc_* actions of a route user (V062)
+require_once __DIR__ . '/../../includes/wa_messages.php';   // the texts sent on WhatsApp, part by part
 require_once __DIR__ . '/../../includes/send_lang.php';   // English / தமிழ் for what is sent to customers   // customers_sql(), suppliers_sql(), the morning brief, own reminders
 
 header('Access-Control-Allow-Origin: *');   // token in a header, never a cookie: no other site can use a visitor's login
@@ -202,6 +204,8 @@ function session_info(array $u): array
         'ui'      => mobile_ui_info(),   // app 1.63: menu by edition, designs, posters
         'send_lang' => send_lang_info(can('settings.company')),
         'pay_photos' => payment_files_ready() ? PAYMENT_FILES_MAX : 0,   // app 1.54: photos with a payment (V068)
+        'wa_msg' => wa_msg_all(),     // app 1.68: what is in the WhatsApp messages the app writes itself
+        'att' => mobile_att_info(),   // app 1.68: photos and PDFs with a reminder (V071) and of an opening balance
         'upi' => mobile_upi_on(),   // app 1.62: a QR with the amount while receiving a payment
         'gst' => gst_on(),   // app 1.41: GST billing off (website Settings) = cash bills only, no HSN / GST rates
         'langs'   => lang_session_info(),   // app 1.39: the app's own screens in the shop's languages
@@ -334,6 +338,36 @@ function mobile_payment_photos_save(string $kind, int $payId, int $uid): string
     }
     return $bad ? 'Payment saved, but a photo was not: ' . $bad[0] : '';
 }
+/** app 1.68: what may be attached: how many files a reminder / an opening balance takes (0 = not on this site), the largest PDF. */
+function mobile_att_info(): array
+{
+    return ['task' => reminder_files_ready() ? REMINDER_FILES_MAX : 0, 'opening' => party_files_ready() ? PARTY_FILES_PER_PARTY : 0, 'pdf_max' => bill_file_pdf_max(true)];
+}
+/** The files of a reminder ('task') or a customer's opening balance ('opening'), with what this login may do. Fails when it may not see them. */
+function mobile_att_rights(string $of, int $id): array
+{
+    $info = mobile_att_info();
+    if ($of === 'task') {
+        mobile_need('reminders.view');
+        $r = $info['task'] ? one("SELECT * FROM task_reminders WHERE id = ?", [$id]) : null;
+        if (!$r || !task_reminder_visible($r)) fail('Reminder not found.', 404);
+        $edit = can('reminders.send');
+        return ['add' => $edit, 'del' => $edit, 'max' => $info['task'], 'pdf_max' => $info['pdf_max']];
+    }
+    $c = $info['opening'] ? one("SELECT id, created_at > NOW() - INTERVAL 15 MINUTE AS fresh FROM customers WHERE id = ?", [$id]) : null;
+    if (!$c) fail('Customer not found.', 404);
+    party_guard('customer', $id);
+    $add = can('customers.edit') || (can('customers.create') && $c['fresh']);   // the files of a customer just made come after it is saved
+    if (!$add) mobile_need('customers.view');
+    return ['add' => $add, 'del' => can('customers.edit'), 'max' => $info['opening'], 'pdf_max' => $info['pdf_max']];
+}
+function mobile_att_list(string $of, int $id): array
+{
+    $t = $of === 'task' ? 'reminder_files' : 'party_files';
+    return array_map(fn($f) => ['id' => (int) $f['id']] + ($f['pdf'] ? ['pdf' => true, 'name' => (string) $f['title']]
+        : ['thumb' => 'data:image/jpeg;base64,' . base64_encode(bill_file_jpeg_bytes((string) scalar("SELECT data FROM $t WHERE id = ?", [$f['id']]), true))]),
+        $of === 'task' ? reminder_files($id) : party_files('customer', $id));
+}
 function fqty($v): float { return round((float) $v, 3); }
 
 /** One supplier payment for the app's receipt picture: old balance, amount, balance now (supplier_payment_slip()) + the shop. */
@@ -365,7 +399,7 @@ function pdf_url(string $what, int $id, int $tid, string $from = '', string $to 
 {
     $exp = time() + MOBILE_PDF_MINUTES * 60;
     $receipt = $receipt && $what === 'bill';
-    $key = $what === 'stmt' ? "stmt:$id:$from:$to" : (in_array($what, ['pbill', 'bfile', 'note', 'po', 'por'], true) ? "$what:$id" : "bill:$id" . ($receipt ? ':receipt' : ''));
+    $key = $what === 'stmt' ? "stmt:$id:$from:$to" : (in_array($what, ['pbill', 'bfile', 'tfile', 'ofile', 'note', 'po', 'por'], true) ? "$what:$id" : "bill:$id" . ($receipt ? ':receipt' : ''));
     $qs = ['a' => 'pdf', 'w' => $what, 'id' => $id, 'tid' => $tid, 'exp' => $exp] + ($what === 'stmt' ? ['from' => $from, 'to' => $to] : [])
         + ($receipt ? ['fmt' => 'receipt'] : []) + ($lang !== '' && isset(langs_menu()[$lang]) ? ['lang' => $lang] : []) + ['sig' => pdf_sig($key, $tid, $exp)];
     return self_base() . 'admin/api/mobile.php?' . http_build_query($qs);
@@ -607,7 +641,7 @@ try {
         $tid = (int) get('tid'); $exp = (int) get('exp'); $what = (string) get('w'); $id = (int) get('id');
         $from = clean_date(get('from')); $to = clean_date(get('to'));
         $fmt = get('fmt') === 'receipt' ? 'receipt' : '';
-        $key = $what === 'stmt' ? "stmt:$id:$from:$to" : (in_array($what, ['pbill', 'bfile', 'note', 'po', 'por'], true) ? "$what:$id" : "bill:$id" . ($fmt ? ':receipt' : ''));
+        $key = $what === 'stmt' ? "stmt:$id:$from:$to" : (in_array($what, ['pbill', 'bfile', 'tfile', 'ofile', 'note', 'po', 'por'], true) ? "$what:$id" : "bill:$id" . ($fmt ? ':receipt' : ''));
         $rep = (string) get('r'); $view = (bool) get('view'); $rfmt = get('fmt') === 'xlsx' ? 'xlsx' : 'pdf';
         if (in_array($what, ['doc', 'rep'], true)) $key = mobile_home_file_key($what, $id, $rep, $from, $to, $rfmt, $view);   // app 1.56
         if ($exp < time() || !hash_equals(pdf_sig($key, $tid, $exp), (string) get('sig'))) { require_once APP_ROOT . '/includes/error_page.php'; $_SERVER['SCRIPT_NAME'] = 'pdf'; error_page(403, 'This link has expired', 'For safety, these links work for 10 minutes. Open the bill again from the app.', [], 'link'); }
@@ -634,6 +668,13 @@ try {
             header('Cache-Control: private, no-store');
             echo $bytes;
             exit;
+        }
+        if ($what === 'tfile' || $what === 'ofile') {   // app 1.68: a PDF with a reminder, or behind a customer's opening balance
+            $f = $what === 'tfile' ? (reminder_files_ready() ? one("SELECT reminder_id AS of_id, title, data FROM reminder_files WHERE id = ?", [$id]) : null)
+                : one("SELECT party_id AS of_id, title, data FROM party_files WHERE id = ? AND party_type = 'customer' AND kind = 'opening'", [$id]);
+            if (!$f) { require_once APP_ROOT . '/includes/error_page.php'; $_SERVER['SCRIPT_NAME'] = 'pdf'; error_page(404, 'File not found', 'It may have been removed.', [], 'search'); }
+            mobile_att_rights($what === 'tfile' ? 'task' : 'opening', (int) $f['of_id']);
+            file_photo_or_pdf_out($f['data'], pathinfo((string) $f['title'], PATHINFO_FILENAME));
         }
         if ($what === 'bfile') {   // app 1.58: a PDF kept with a sales bill
             mobile_need('bills.view');
@@ -706,32 +747,11 @@ try {
         $cid = (int) $inv['customer_id'];
         $walkin = !$cid || $cid === direct_customer_id();
         $bal = $walkin ? null : round(customer_balance($cid), 2);
-        $rs = fn($n) => 'Rs. ' . money($n);
         $lang = send_lang(in('lang'));
-        if ($lang === 'ta') {
-            $lines = [($walkin ? 'அன்புள்ள வாடிக்கையாளர்' : 'அன்புள்ள ' . $inv['customer_name']) . ',',
-                      company_name() . '-இல் வாங்கியதற்கு நன்றி.',
-                      ($receipt ? 'ரசீது' : 'பில்') . ' ' . $inv['invoice_no'] . ' · ' . date('d-M-Y', strtotime($inv['invoice_date'])),
-                      'பில் தொகை: ' . $rs($inv['total']),
-                      'செலுத்தியது: ' . $rs($paid),
-                      'இந்த பில் நிலுவை: ' . $rs($due)];
-            if ($bal !== null && abs($bal - $due) > 0.5) $lines[] = ($bal - $due < 0 ? 'முந்தைய முன்பணம்: ' : 'முந்தைய நிலுவை: ') . $rs(abs($bal - $due));
-            if ($bal !== null) $lines[] = ($bal < -0.009 ? 'எங்களிடம் முன்பணம்: ' : 'மொத்த நிலுவை (அனைத்து பில்கள்): ') . $rs(abs($bal));
-        } else {   // English, and every other language from its words (includes/lang_world.php)
-            $T = fn($en, $v = []) => lang_doc_tr($lang, $en, $v);
-            $lines = [$walkin ? $T('Dear Customer,') : $T('Dear {name},', ['name' => $inv['customer_name']]),
-                      $T('Thank you for shopping at {company}.', ['company' => company_name()]),
-                      $T($receipt ? 'Receipt {no} · {date}' : 'Bill {no} · {date}', ['no' => $inv['invoice_no'], 'date' => date('d-M-Y', strtotime($inv['invoice_date']))]),
-                      $T('Bill total: {amount}', ['amount' => $rs($inv['total'])]),
-                      $T('Total paid: {amount}', ['amount' => $rs($paid)]),
-                      $T('This bill due: {amount}', ['amount' => $rs($due)])];
-            if ($bal !== null && abs($bal - $due) > 0.5) $lines[] = $T($bal - $due < 0 ? 'Previous advance: {amount}' : 'Previous balance: {amount}', ['amount' => $rs(abs($bal - $due))]);
-            if ($bal !== null) $lines[] = $T($bal < -0.009 ? 'Advance with us: {amount}' : 'Balance amount (all bills): {amount}', ['amount' => $rs(abs($bal))]);
-        }
         out(['ok' => true, 'lang' => $lang, 'url' => pdf_url('bill', (int) $inv['id'], (int) $U['tid'], '', '', $receipt, $lang),
              'file' => preg_replace('/[^A-Za-z0-9_-]+/', '_', $inv['invoice_no']) . ($receipt ? '_receipt' : '') . '.pdf',
              'phone' => '',   // empty on purpose: with a number the app sends WhatsApp straight to that chat, which shares nothing when the number is not on WhatsApp
-             'text' => implode("\n", $lines),
+             'text' => bill_wa_text($inv, $lang, $receipt),   // what is in it: Settings → WhatsApp messages
              'total' => fnum($inv['total']), 'paid' => fnum($paid), 'due' => fnum($due), 'balance' => $bal]);
 
     case 'bill':   // one bill for the details screen: lines, totals, what is paid and pending, the customer's balance
@@ -754,7 +774,7 @@ try {
                 'cgst' => fnum($inv['cgst']), 'sgst' => fnum($inv['sgst']), 'igst' => fnum($inv['igst']), 'round' => fnum($inv['round_off']),
                 'total' => fnum($inv['total']), 'paid' => fnum($paid), 'due' => max(0, fnum((float) $inv['total'] - $paid)),
                 'mode' => $inv['payment_mode'], 'status' => $inv['status'], 'notes' => $inv['notes'],
-                'balance' => $walkin ? null : round(customer_balance($cid), 2)],
+                'balance' => $walkin ? null : round(customer_balance($cid), 2), 'acct' => bill_account($inv)],   // acct (app 1.68): old balance, bill, collection, balance
              'lines' => array_map(fn($l) => ['name' => $l['description'], 'part' => $l['part_number'], 'hsn' => $l['hsn_code'], 'qty' => fqty($l['qty']),
                 'unit' => $l['unit'], 'rate' => $incl ? with_gst($l['rate'], $l['gst_rate']) : fnum($l['rate']), 'disc' => fnum($l['discount']),
                 'gst' => fnum($l['gst_rate']), 'amount' => fnum($l['amount']), 'serials' => serials_parse($l['serials'] ?? null)], $lines),
@@ -765,6 +785,33 @@ try {
              'can_collect' => can('payments.receive'),
              'can_edit' => mobile_bill_edit_block($inv) === null,   // app 1.41: Edit bill (lines, payment, customer)
              'shop' => in('shop') ? share_shop() : null]);
+
+    case 'att_list':   // app 1.68: photos and PDFs with a reminder (of=task) or behind a customer's opening balance (of=opening)
+    case 'att_view':
+    case 'att_add':
+    case 'att_del':
+        $of = in('of') === 'task' ? 'task' : 'opening'; $id = (int) in('id'); $fid = (int) in('file_id');
+        $rights = mobile_att_rights($of, $id);
+        if ($a === 'att_view') {
+            $data = $of === 'task' ? scalar("SELECT data FROM reminder_files WHERE id = ? AND reminder_id = ?", [$fid, $id])
+                : scalar("SELECT data FROM party_files WHERE id = ? AND party_type = 'customer' AND party_id = ? AND kind = 'opening'", [$fid, $id]);
+            if (!$data) fail('File not found.', 404);
+            if (bill_file_is_pdf((string) $data)) out(['ok' => true, 'url' => pdf_url($of === 'task' ? 'tfile' : 'ofile', $fid, (int) $U['tid'])]);
+            out(['ok' => true, 'photo' => 'data:image/jpeg;base64,' . base64_encode((string) $data)]);
+        }
+        if ($a === 'att_add') {
+            if (!$rights['add']) mobile_need($of === 'task' ? 'reminders.send' : 'customers.edit');
+            try {
+                file_from_data_url((string) in('file'), (string) in('name'), fn($tmp, $name) => $of === 'task'
+                    ? reminder_file_add($id, $tmp, $name, (int) $U['id']) : party_file_add('customer', $id, $tmp, $name, (int) $U['id']));
+            } catch (PDOException $e) { throw $e; } catch (RuntimeException $e) { fail($e->getMessage()); }
+        }
+        if ($a === 'att_del') {
+            if (!$rights['del']) mobile_need($of === 'task' ? 'reminders.send' : 'customers.edit');
+            if ($of === 'task') reminder_file_delete($id, $fid);
+            elseif (one("SELECT id FROM party_files WHERE id = ? AND kind = 'opening'", [$fid])) party_files_delete('customer', $id, [$fid]);
+        }
+        out(['ok' => true, 'files' => mobile_att_list($of, $id), 'rights' => $rights]);
 
     case 'bill_photo':   // one photo on a bill, full size (data URI)
         mobile_need('bills.view');
@@ -991,7 +1038,7 @@ try {
             'opening_balance' => fnum($c['opening_balance']), 'balance' => fnum($c['balance']), 'bills' => (int) $c['bills'],
             'wa' => $c['whatsapp'] || $c['phone'] ? wa_link($c['whatsapp'] ?: $c['phone'], '') : null,
             'geo_ok' => customer_geo_ready(), 'lat' => isset($geo['latitude']) ? (float) $geo['latitude'] : null, 'lng' => isset($geo['longitude']) ? (float) $geo['longitude'] : null,
-            'photo' => mobile_shop_photo($id),
+            'photo' => mobile_shop_photo($id), 'old_files' => count(party_files('customer', $id)),   // app 1.68: photos / PDFs behind the opening balance
             'del' => mobile_del('customer', $id),
         ], 'bills' => $bills]);
 
@@ -1323,7 +1370,7 @@ try {
             try { bill_file_add_data((int) $invId, (string) (is_array($ph) ? $ph['data'] ?? '' : $ph), (int) $U['id'], is_array($ph) ? (string) ($ph['name'] ?? '') : ''); } catch (Throwable $e) { $phBad[] = $e->getMessage(); }
         }
         require_once APP_ROOT . '/includes/low_stock.php'; low_stock_check(true);   // app 1.30: products that just went low → the admins' phones
-        out(['ok' => true, 'id' => (int) $invId, 'no' => $invNo, 'date' => $billDate, 'total' => fnum($total), 'paid' => fnum($paid), 'receipt' => (bool) $dayBill, 'balance' => $bal,
+        out(['ok' => true, 'id' => (int) $invId, 'no' => $invNo, 'date' => $billDate, 'total' => fnum($total), 'paid' => fnum($paid), 'receipt' => (bool) $dayBill, 'balance' => $bal, 'acct' => bill_account(one("SELECT * FROM invoices WHERE id = ?", [(int) $invId])),
              'notes' => array_values(array_filter([
                  ...$extraMsg,
                  $late ? 'Late bill: reported in the ' . date('F Y', strtotime(gst_late_period() . '-01')) . ' GST return.' : null,
@@ -1435,7 +1482,7 @@ try {
         try { if ($dayBill && $dayBill['status'] === 'closed') save_day_bill_pdf((int) $dayBill['id']); elseif (!$dayBill) save_invoice_pdf($id); } catch (Throwable $e) { /* made on first open */ }
         $bal = !$walkin ? round(customer_balance($custId), 2) : null;
         $paidAll = invoice_paid_total($id);
-        out(['ok' => true, 'id' => $id, 'no' => $invNo, 'date' => $billDate, 'total' => fnum($total), 'paid' => fnum($paidAll), 'receipt' => (bool) $dayBill, 'balance' => $bal, 'edited' => true,
+        out(['ok' => true, 'id' => $id, 'no' => $invNo, 'date' => $billDate, 'total' => fnum($total), 'paid' => fnum($paidAll), 'receipt' => (bool) $dayBill, 'balance' => $bal, 'acct' => bill_account(one("SELECT * FROM invoices WHERE id = ?", [$id])), 'edited' => true,
              'notes' => array_values(array_filter([
                  $mode !== 'Credit' && num(in('paid')) > max(0, $total - $later) + 0.01 ? 'Only ' . inr($paid) . ' is kept as paid on this bill. Enter the extra ' . inr(num(in('paid')) - $paid) . ' with Receive payment.' : null,
                  $later > $total + 0.01 ? 'Already collected ' . inr($later) . ' against this bill — more than the new total.' : null,
@@ -2510,7 +2557,8 @@ try {
     case 'tasks':   // open reminders (cheques, payments, to-dos); with lists=1 also the suppliers / customers for the form
         mobile_need('reminders.view');
         if (!task_reminders_ready()) fail('Reminders need the database update (migration V042). Ask your software provider.');
-        $map = fn($r) => ['id' => (int) $r['id'], 'kind' => $r['kind'], 'title' => $r['title'], 'text' => task_reminder_text($r), 'loan' => task_reminder_loan((int) $r['id']),   // app 1.56: an instalment is paid on the loan
+        $nf = reminder_files_counts();   // app 1.68
+        $map = fn($r) => ['id' => (int) $r['id'], 'files' => $nf[(int) $r['id']] ?? 0, 'kind' => $r['kind'], 'title' => $r['title'], 'text' => task_reminder_text($r), 'loan' => task_reminder_loan((int) $r['id']),   // app 1.56: an instalment is paid on the loan
             'party' => $r['party'], 'phone' => task_reminder_call($r), 'party_key' => $r['supplier_id'] ? 's:' . $r['supplier_id'] : ($r['customer_id'] ? 'c:' . $r['customer_id'] : ''),
             'amount' => $r['amount'] === null ? null : fnum($r['amount']), 'due' => $r['due'] === null ? null : fnum($r['due']), 'cheque_no' => $r['cheque_no'], 'bank_name' => $r['bank_name'],
             'date' => $r['due_date'], 'time' => $r['due_time'], 'days' => $r['days'], 'when' => $r['when'], 'remind_before' => (int) $r['remind_before'],

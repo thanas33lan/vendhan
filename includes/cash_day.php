@@ -253,7 +253,7 @@ function loan_refresh(int $id): void
     $s = loan_status($l);
     if ($s['over']) {
         q("UPDATE loans SET active = 0 WHERE id = ?", [$id]);
-        if ($l['reminder_id']) q("DELETE FROM task_reminders WHERE id = ?", [(int) $l['reminder_id']]);
+        if ($l['reminder_id']) task_reminder_delete((int) $l['reminder_id']);
     } elseif ($l['reminder_id'] && $s['next_due']) {
         q("UPDATE task_reminders SET due_date = ?, amount = ?, status = 'open' WHERE id = ?", [$s['next_due'], $s['next_amount'], (int) $l['reminder_id']]);
     }
@@ -306,7 +306,7 @@ function loan_close(int $id, bool $remove): void
     if (!$remove && !loan_details_ready()) throw new RuntimeException('Needs the database update (V066).');
     db()->beginTransaction();
     try {
-        if ($l['reminder_id']) q("DELETE FROM task_reminders WHERE id = ?", [(int) $l['reminder_id']]);
+        if ($l['reminder_id']) task_reminder_delete((int) $l['reminder_id']);
         if ($remove) { q("DELETE FROM money_transfers WHERE loan_id = ?", [$id]); q("DELETE FROM loans WHERE id = ?", [$id]); }
         else q("UPDATE loans SET active = 0, settled = 1 WHERE id = ?", [$id]);
         db()->commit();

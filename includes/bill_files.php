@@ -28,6 +28,58 @@ function bill_file_pdf_bytes(string $tmp): ?string
     return (string) file_get_contents($tmp, false, null, $at);
 }
 
+/** A picture or PDF file, checked and ready to keep: ['data', 'width', 'height', 'mime']. Throws a readable message. */
+function file_photo_or_pdf(string $tmp): array
+{
+    if (is_file($tmp) && ($pdf = bill_file_pdf_bytes($tmp)) !== null) return ['data' => $pdf, 'width' => null, 'height' => null, 'mime' => 'application/pdf'];
+    if (is_file($tmp) && filesize($tmp) > 0 && !str_starts_with((string) (new finfo(FILEINFO_MIME_TYPE))->file($tmp), 'image/')) throw new RuntimeException('Only photos (JPG, PNG, WEBP) and PDFs can be added.');
+    return party_file_jpeg($tmp) + ['mime' => 'image/jpeg'];
+}
+
+/** A "data:image/…;base64,…" picture or "data:application/pdf;base64,…" from the app, as a file for $save(tmp, name). */
+function file_from_data_url(string $dataUrl, string $name, callable $save): int
+{
+    if (!preg_match('#^data:(?:image/(?:jpeg|png|webp)|application/pdf);base64,#', $dataUrl, $m)) throw new RuntimeException('The file did not arrive. Try again.');
+    $bin = base64_decode(substr($dataUrl, strlen($m[0])), true);
+    if ($bin === false || $bin === '') throw new RuntimeException('The file did not arrive. Try again.');
+    $tmp = tempnam(sys_get_temp_dir(), 'att');
+    try { file_put_contents($tmp, $bin); return $save($tmp, $name !== '' ? basename($name) : (str_contains($m[0], 'pdf') ? 'file.pdf' : 'photo.jpg')); }
+    finally { @unlink($tmp); }
+}
+
+/** Every file posted in $_FILES[$field] (multiple) through $save(tmp, name). Returns [saved count, problems]. */
+function upload_each(string $field, callable $save): array
+{
+    if (empty($_FILES[$field]['name'])) return [0, []];
+    $f = $_FILES[$field]; $saved = 0; $problems = [];
+    foreach ((array) $f['name'] as $i => $name) {
+        $err = ((array) $f['error'])[$i] ?? UPLOAD_ERR_NO_FILE; $tmp = ((array) $f['tmp_name'])[$i] ?? '';
+        if ($err === UPLOAD_ERR_NO_FILE || $name === '') continue;
+        $label = mb_substr(basename((string) $name), 0, 150);
+        try {
+            if ($err !== UPLOAD_ERR_OK) throw new RuntimeException(in_array($err, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) ? 'too big for the server' : 'upload failed');
+            if (!is_uploaded_file($tmp)) throw new RuntimeException('upload failed');
+            $save($tmp, $label);
+            $saved++;
+        } catch (Throwable $e) { $problems[] = $label . ': ' . $e->getMessage(); }
+    }
+    return [$saved, $problems];
+}
+
+/** Sends a kept photo (small with $thumb) or PDF to the browser / the phone's viewer. */
+function file_photo_or_pdf_out(string $data, string $name, bool $thumb = false): never
+{
+    $pdf = bill_file_is_pdf($data);
+    if (!$pdf) $data = bill_file_jpeg_bytes($data, $thumb);
+    header('Content-Type: ' . ($pdf ? 'application/pdf' : 'image/jpeg'));
+    header('Content-Length: ' . strlen($data));
+    header('Content-Disposition: inline; filename="' . (preg_replace('/[^A-Za-z0-9._-]+/', '_', $name) ?: 'file') . ($pdf ? '.pdf' : '.jpg') . '"');
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: private, ' . ($pdf ? 'no-store' : 'max-age=86400'));
+    echo $data;
+    exit;
+}
+
 function bill_files_ready(): bool
 {
     static $ok = null;

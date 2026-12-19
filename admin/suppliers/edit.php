@@ -32,7 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (post('party_users_sent') && can('settings.users')) party_set_users('supplier', (int) $id, (array) ($_POST['party_users'] ?? []));   // V047
         $gone = party_files_delete('supplier', $id, (array) post('remove_file', []));
         [$added, $bad] = party_files_save_upload('supplier', $id, 'opening_files', (int) $U['id']);
-        if ($added || $gone) flash(($added ? $added . ' photo' . ($added > 1 ? 's' : '') . ' of old records added. ' : '') . ($gone ? $gone . ' removed.' : ''), 'info');
+        if ($added || $gone) flash(($added ? $added . ' file' . ($added > 1 ? 's' : '') . ' of old records added. ' : '') . ($gone ? $gone . ' removed.' : ''), 'info');
         foreach ($bad as $m) flash(e($m), 'warning');
         redirect('admin/suppliers/view.php?id=' . $id);
     }
@@ -91,7 +91,7 @@ $askGst  = !$id && $_SERVER['REQUEST_METHOD'] !== 'POST';   // a new supplier st
     <?php endif; ?>
     <div class="col-md-4"><label class="form-label">Opening Balance (₹)</label><input class="form-control num" name="opening_balance" value="<?= $v('opening_balance', '0') ?>">
       <small class="text-muted">+ve = you owe them</small></div>
-    <div class="col-md-8"><label class="form-label">Old records <span class="fw-normal text-muted">(photos behind the opening balance)</span></label>
+    <div class="col-md-8"><label class="form-label">Old records <span class="fw-normal text-muted">(photos / PDFs behind the opening balance)</span></label>
       <?= party_files_input_html('supplier', (int) $id) ?></div>
   </div>
 <?php $psUsers = can('settings.users') ? party_scoped_users() : []; if ($psUsers): $psOn = array_flip($s ? party_users_of('supplier', (int) $s['id']) : []); ?>

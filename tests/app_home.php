@@ -382,7 +382,7 @@ test('app 1.65: Send reminder on WhatsApp — the shop\'s own due text to the cu
     save_setting('due_msg', 'Dear {name}, {company} reminds you: Rs.{amount} is due.');
     $c = insert('customers', ['name' => 'Kavin', 'phone' => '98765 11111', 'whatsapp' => '9000000002', 'opening_balance' => 450]);
     $r = $good(app('due_text', ['id' => $c, 'lang' => 'en']));
-    has_ok(str_starts_with($r['text'], 'Dear Kavin, ') && str_contains($r['text'], 'Rs.450.00 is due'), $r['text']);
+    has_ok(str_starts_with($r['text'], 'Dear Kavin, ') && str_contains($r['text'], 'Rs.450 is due'), $r['text']);
     has_ok(str_starts_with($r['wa'], 'https://wa.me/919000000002'), $r['wa']);
     $n = insert('customers', ['name' => 'No Phone', 'phone' => '', 'opening_balance' => 10]);
     has_ok(empty(app('due_text', ['id' => $n])['ok']), 'no phone number');

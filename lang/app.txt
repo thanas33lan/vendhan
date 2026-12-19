@@ -114,6 +114,7 @@ Address (optional)
 Advance
 Advance (they paid us)
 Advance now
+Advance today
 Advance with us
 advance with us:
 Advance with us: {amount}
@@ -235,6 +236,7 @@ Balance due: {amount}
 Balance now
 balance payable
 balance payable to you:
+Balance today (all bills)
 balance you owe us:
 Baloo
 Bank
@@ -501,6 +503,7 @@ Copied
 Copy
 Copy as new
 Copy as new product
+Copy it in your SMS app and paste it here.
 Corners
 Correct and send again
 Correct the number
@@ -573,7 +576,7 @@ Dear {name},
 Dear {x1},
 Dear {x1}, your pending balance with {x2} is {x3}. Kindly pay at the earliest. Thank you.
 Dear {x1},nPlease pay {x2} to {x3}.nScan this QR in Google Pay, PhonePe or any UPI app. The amount is filled in.nUPI ID: {x4}nThank you.
-Dear {x1},n{x2} — payment receipt {x3}n{x4} {x5}nOld {x6}n{x7}: {x8} ({x9}){x10}nNow {x11}nThank you!
+Debit
 Dec
 Declaration (Classic design)
 Default language (website, admin, new phones)
@@ -624,6 +627,7 @@ Download or share ▾
 Downloaded. Install it now or later — your shops and data stay as they are.
 Downloading in your browser.
 Downloading… {p}%
+Dr
 Draft deleted
 Drag to move · pinch or slide to zoom
 Drawings
@@ -749,6 +753,7 @@ Figtree, "Baloo Thambi 2", sans-serif
 Figtree, system-ui, -apple-system, Roboto, "Noto Sans", "Noto Sans Tamil", "Nirmala UI", sans-serif
 Figures
 File
+File not found.
 Fill from a photo
 Fill from a receipt
 Filled in · check it, then Save
@@ -788,7 +793,6 @@ Floating
 Fonts
 For
 For a supplier, say "supplier", the name, and "balance".
-For an older message, or one that did not come by itself: copy it in your SMS app and paste it here.
 For how many months
 For more than one product, join them with "and".
 For one line only: touch it on the poster, then choose its letters.
@@ -1025,6 +1029,7 @@ line(s) from the photo are not on the bill:
 line{x1} not matched to your products — pick each one, or add it as new:
 line{x1} on the paper bill {x2} not in the saved bill:
 Listening…
+Loading…
 Loan
 Loan / account no.
 Loan / account no. (optional)
@@ -1354,6 +1359,7 @@ Old advance
 Old balance
 Old balance on the bill (O/B)
 Old balance set to
+Old credit book or ledger page. This is not the shop photo.
 Old dues
 Old dues left
 old line
@@ -1418,6 +1424,8 @@ Opening
 Opening balance
 Opening balance (before this software)
 Opening balance (what we owe them from before)
+Opening balance papers
+Opening balance papers ({x1})
 Opening PDF…
 Opening share…
 Opening stock cannot be below zero.
@@ -1500,6 +1508,7 @@ Paper not found · drag the 4 corners onto it
 Part no.
 Part paid
 Part received
+Particulars
 Password
 Password changed.
 Password changed. Sign in with the new one.
@@ -1550,6 +1559,7 @@ Phone and address
 Photo
 Photo (optional)
 Photo / PDF
+Photo / PDF (optional)
 Photo / PDF · AI fills it in
 Photo not found.
 photo not kept:
@@ -1565,6 +1575,7 @@ Photo saved with the payment
 Photo, details, ID card
 Photos
 Photos and PDFs
+photos and PDFs of old records
 Photos are not kept with an unfinished bill · press back again to leave
 Photos need the database update (V056). Ask your software provider.
 Photos of the list
@@ -1631,6 +1642,7 @@ Proforma invoice
 Proforma invoices, challans
 Promised to pay on
 Proof
+Proof of the opening balance (photo / PDF)
 Purchase
 PURCHASE BILL
 Purchase bill
@@ -1705,6 +1717,7 @@ Reminder
 Reminder added
 Reminder cancelled
 Reminder not found.
+Reminder texts
 Reminder texts sent to customers
 Reminders
 Reminders need the database update (migration V042). Ask your software provider.
@@ -1807,9 +1820,11 @@ Saved on {x1} for {x2}. Nothing is entered twice — check it against the paper 
 Saved quotations and challans
 Saved with the bill
 Saved · a reminder comes before every instalment
+Saved, but a file was not:
 Saved.
 Saving bill…
 Saving the bill…
+Saving the files…
 Saving the photo…
 Saving the picture…
 Saving your photo…
@@ -1843,6 +1858,7 @@ Search {x1} contacts · name or number
 Search {x1}…
 Security given, agreed by …
 See all
+See an example
 see Home
 See how the shop is doing
 Seen by the admin — it can no longer be changed
@@ -1853,6 +1869,7 @@ Selling price
 Selling price (with GST)
 Send
 Send a message
+Send a message with it
 Send a new code
 Send a new OTP
 Send delete request
@@ -2000,6 +2017,7 @@ Style
 Style, show, hide, arrange
 Sub Total ({x1} item{x2})
 Subject to verification by the office.
+Subtotal
 sum total
 Supplier
 Supplier / customer (optional)
@@ -2121,6 +2139,7 @@ The bill date is in the future.
 The bill did not arrive — try again.
 the Bluetooth printer
 The camera could not start
+The cheque, front and back, a bill …
 The connection dropped while saving this. Check that it is not already saved before you save it again.
 The count looks after itself
 The customer pays
@@ -2264,6 +2283,7 @@ To-do
 To:
 Today
 Today at this shop:
+Today's bill
 Today's plan
 Today's plan · End Day
 Today's plan · Start Day
@@ -2395,6 +2415,7 @@ Voice / Photo
 Voice assistant
 Voice order
 Voice orders
+Voucher
 VPRO-… / VENT-… / VPRM-…
 waiting for review on the website. Nothing has changed yet.
 Waiting for your answer
@@ -2431,6 +2452,7 @@ What is running low
 What is this money for?
 What is this photo?
 What is where on Home
+What to write in it
 What was it for?
 What was it? (required)
 What {x1} sees
@@ -2480,6 +2502,7 @@ Words saved
 Words sent with it
 Worked out
 Working…
+Write .00 after amounts
 Write down expenses
 Wrong item
 Wrong PIN —
@@ -2529,6 +2552,7 @@ Your login may not see quotations. Ask the admin.
 Your login may not use the mobile app. Ask the admin.
 Your name
 Your offer here
+Your own line at the end (optional)
 Your password (the one you chose for {x1})
 Your photo shows on the lock screen, Home and your reviews. A new one replaces the old.
 Your poster is ready
@@ -2559,6 +2583,7 @@ Zoom
 — leave it if a purchase will bring them in.
 — none —
 — None —
+— payment receipt
 — purchase bill {x1} dated
 — the English exactly as it shows on the screen. Yours win over the AI's words.
 — the paper bill is more

@@ -24,7 +24,7 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/customer_ledger.php';
 require_once __DIR__ . '/../includes/stock_ops.php';
-require_once __DIR__ . '/../includes/send_lang.php';
+require_once __DIR__ . '/../includes/wa_messages.php';
 require_once __DIR__ . '/../includes/invoice_pdf.php';
 
 $pass = 0; $fail = 0;
@@ -110,12 +110,12 @@ test('customer messages in Hindi: due reminder, bill message, payment receipt', 
     $m = due_message('Ravi', 1500, 'hi');
     ok(str_contains($m, 'Ravi') && str_contains($m, '1,500'), $m);
     save_setting('due_msg_hi', 'नमस्ते {name}, बकाया {amount}');
-    eq(due_message('Ravi', 1500, 'hi'), 'नमस्ते Ravi, बकाया 1,500.00');
-    $inv = ['customer_name' => '', 'invoice_no' => 'VEN/1', 'invoice_date' => '2026-12-08', 'total' => 500];
-    ok(str_contains(bill_message($inv, 100, 'hi'), 'VEN/1'), 'placeholders filled');
+    eq(due_message('Ravi', 1500, 'hi'), 'नमस्ते Ravi, बकाया 1,500');
+    $inv = one("SELECT * FROM invoices WHERE id = ?", [insert('invoices', ['invoice_no' => 'VEN/1', 'invoice_date' => '2026-12-08', 'customer_name' => '', 'total' => 500])]);
+    ok(str_contains(bill_wa_text($inv, 'hi'), 'VEN/1') && str_contains(bill_wa_text($inv, 'ta'), 'VEN/1'), 'placeholders filled');
     $sl = ['customer' => 'Ravi', 'no' => 'R-1', 'date' => '2026-12-08', 'time' => '', 'before' => 600, 'amount' => 500, 'mode' => 'Cash', 'refund' => false, 'bill_no' => '', 'balance' => 100];
     $t = customer_payment_slip_text($sl, 'Shop', 'hi');
-    ok(str_contains($t, 'प्रिय Ravi,') && str_contains($t, 'प्राप्त: Rs. 500.00 (नकद)') && str_contains($t, 'धन्यवाद!'), $t);
+    ok(str_contains($t, 'प्रिय Ravi,') && str_contains($t, 'प्राप्त: Rs. 500 (नकद)') && str_contains($t, 'धन्यवाद!'), $t);
     ok(str_contains(customer_payment_slip_text($sl, 'Shop', 'en'), 'Dear Ravi,'), 'English as before');
 });
 

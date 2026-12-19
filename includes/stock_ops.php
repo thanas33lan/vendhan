@@ -362,7 +362,7 @@ function supplier_ledger(int $supplierId, string $from, string $to): array
         $part = ($amt < 0 ? 'Received from supplier' : 'Payment made') . ($p['mode'] ? ' (' . $p['mode'] . ')' : '')
               . ($p['bill_no'] ? ' – against bill ' . $p['bill_no'] : '') . ($p['note'] && $p['note'] !== 'Paid with purchase entry' ? ' – ' . $p['note'] : '');
         $rows[] = ['date' => $p['paid_on'], 'k' => 1, 'id' => (int) $p['id'], 'type' => 'payment', 'ref' => $p['bill_no'] ?: '',
-                   'particulars' => $part, 'debit' => $amt > 0 ? $amt : 0.0, 'credit' => $amt < 0 ? -$amt : 0.0, 'mode' => $p['mode']];
+                   'particulars' => $part, 'debit' => $amt > 0 ? $amt : 0.0, 'credit' => $amt < 0 ? -$amt : 0.0, 'mode' => $p['mode'], 'note' => $p['note'], 'at' => $p['created_at']];
     }
     foreach (all("SELECT r.*, p.bill_no FROM purchase_returns r LEFT JOIN purchases p ON p.id = r.purchase_id
                   WHERE r.supplier_id = ? AND r.return_date BETWEEN ? AND ?", $P) as $r) {
@@ -504,12 +504,6 @@ function supplier_statement_pdf_bytes(array $L): string
   .box { border: 0.75pt solid #cbd5e1; padding: 6pt 8pt; }
   .lbl { font-size: 6.8pt; letter-spacing: .6pt; text-transform: uppercase; color: #6b7280; font-weight: bold; }
   .sum td { border: 0.75pt solid #cbd5e1; padding: 5pt 7pt; width: 20%; } .sum .v { font-size: 9.5pt; font-weight: bold; margin-top: 2pt; }
-  .led { margin-top: 10pt; } .led thead { display: table-header-group; }
-  .led th { background: #14532d; color: #fff; font-size: 7pt; padding: 5pt 4pt; text-align: left; } .led th.r { text-align: right; }
-  .led td { padding: 4pt 4pt; border-bottom: 0.5pt solid #e5e7eb; font-size: 7.8pt; }
-  .led tr.alt td { background: #f7faf8; }
-  .led tr.ob td, .led tfoot td { background: #ecf6ef; font-weight: bold; }
-  .led tfoot td { border-top: 1pt solid #14532d; border-bottom: 1pt solid #14532d; padding: 5pt 4pt; }
   .dr { color: #15803d; } .cr { color: #b91c1c; }
 </style></head>
 <body>
@@ -548,19 +542,7 @@ function supplier_statement_pdf_bytes(array $L): string
     <td><div class="lbl">Returns + goods taken</div><div class="v"><?= money($sum('return') + $sum('goods')) ?></div></td>
     <td><div class="lbl">Closing</div><div class="v"><?= crdr($L['closing']) ?></div></td>
   </tr></table>
-  <table class="led">
-    <thead><tr><th style="width:52pt">Date</th><th>Particulars</th><th style="width:80pt">Ref.</th>
-      <th class="r" style="width:60pt">Debit</th><th class="r" style="width:60pt">Credit</th><th class="r" style="width:74pt">Balance</th></tr></thead>
-    <tbody>
-      <tr class="ob"><td><?= $L['from'] ? $d($L['from']) : '' ?></td><td colspan="4">Opening Balance</td><td class="r"><?= crdr($L['opening']) ?></td></tr>
-      <?php foreach ($L['rows'] as $n => $r): ?>
-      <tr class="<?= $n % 2 ? 'alt' : '' ?>"><td><?= $d($r['date']) ?></td><td><?= e($r['particulars']) ?></td><td><?= e($r['ref']) ?></td>
-        <td class="r"><?= $r['debit'] ? money($r['debit']) : '' ?></td><td class="r"><?= $r['credit'] ? money($r['credit']) : '' ?></td><td class="r"><?= crdr($r['balance']) ?></td></tr>
-      <?php endforeach; ?>
-      <?php if (!$L['rows']): ?><tr><td colspan="6" class="muted" style="text-align:center; padding:10pt">No transactions in this period</td></tr><?php endif; ?>
-    </tbody>
-    <tfoot><tr><td colspan="3">Total &nbsp;/&nbsp; Closing Balance</td><td class="r"><?= money($L['debit']) ?></td><td class="r"><?= money($L['credit']) ?></td><td class="r"><?= crdr($L['closing']) ?></td></tr></tfoot>
-  </table>
+  <?php require_once __DIR__ . '/statement_model.php'; echo statement_table_html($L, 'crdr'); ?>
   <div style="margin-top:10pt; font-size:6.8pt; color:#6b7280">Cr = amount payable to the supplier · Dr = advance / receivable from the supplier.
     Debit = payments, goods returned, goods taken by the supplier · Credit = purchases, money received from the supplier. Computer generated statement.</div>
 </body></html>

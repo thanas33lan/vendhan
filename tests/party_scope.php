@@ -106,7 +106,7 @@ test('payment receipt: old balance, received, balance now (running balance at th
     eq([$a['before'], $a['amount'], $a['balance']], [600, 250, 350]);
     eq([$b['before'], $b['amount'], $b['balance']], [350, 400, -50]);   // 50 advance after the second payment
     eq($a['time'], '09:15 AM');
-    ok(str_contains(customer_payment_slip_text($b, 'Shop', 'en'), 'Now advance with us: Rs. 50.00'));
+    ok(str_contains(customer_payment_slip_text($b, 'Shop', 'en'), 'Now advance with us: Rs. 50'));
 });
 
 test('a wrong reminder time is refused', function () {
