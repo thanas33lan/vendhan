@@ -35,7 +35,7 @@ Needs Node 18+, JDK 17 and the Android SDK (`~/Android/Sdk`).
 cd mobile
 npm install
 npx cap sync android
-cd android && ./gradlew assembleDebug        # -> android/app/build/outputs/apk/debug/app-debug.apk
+cd android && ./gradlew clean assembleRelease   # -> android/app/build/outputs/apk/release/app-release.apk (never hand out a debug build)
 ```
 
 **Download — one place only:** `https://codewemedia.com/downloads/billora` always hands out the newest app. To release:
