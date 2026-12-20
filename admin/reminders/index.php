@@ -41,7 +41,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($act === 'task_save') { $rid = task_reminder_save($_POST, $id, (int) $U['id']); foreach (reminder_files_from_form($rid, (int) $U['id']) as $bad) flash('Reminder saved, but a file was not: ' . e($bad), 'warning'); flash($id ? 'Reminder updated.' : 'Reminder added — it shows in the Today strip from ' . max(0, (int) post('remind_before')) . ' day(s) before the date.'); }
             if ($act === 'task_done') { $next = task_reminder_done($id); flash($next ? 'Done — next reminder on ' . date('d-M-Y', strtotime($next)) . '.' : 'Marked done.'); }
             if ($act === 'task_cancel') q("UPDATE task_reminders SET status = 'cancelled' WHERE id = ?", [$id]);
-            if ($act === 'task_reopen') q("UPDATE task_reminders SET status = 'open' WHERE id = ?", [$id]);
+            if ($act === 'task_reopen' && ($o = one("SELECT * FROM task_reminders WHERE id = ?", [$id])) && task_reminder_collects($o) && customer_balance((int) $o['customer_id']) <= 0.5)
+                flash('This customer owes nothing now, so the reminder stays closed.', 'warning');
+            elseif ($act === 'task_reopen') q("UPDATE task_reminders SET status = 'open' WHERE id = ?", [$id]);
             if ($act === 'task_delete') task_reminder_delete($id);
         } catch (RuntimeException $e) { flash($e->getMessage(), 'danger'); }
         redirect($act === 'task_done' && post('back') === 'dash' ? 'admin/index.php' : 'admin/reminders/index.php?tab=todo');
@@ -249,10 +251,10 @@ $horizon = (int) get('days', 14);
   }
 ?>
 <?= rm_tiles([
-    [$late ? 'bi-exclamation-circle' : 'bi-check2-circle', $late ? 'bad' : 'good', 'Overdue', count($late), $late ? $note($late) : 'Nothing late'],
-    ['bi-calendar-event', 'warn', 'Due today', count($now), $note($now)],
-    ['bi-calendar-week', 'brand', 'Next 7 days', count($next7), $note($next7)],
-    ['bi-card-heading', 'info', 'Open cheques', count($chq), $note($chq)],
+    [$late ? 'bi-exclamation-circle' : 'bi-check2-circle', $late ? 'bad' : 'good', 'Overdue', count($late), $late ? $note($late) : 'Nothing late', 'when:late'],
+    ['bi-calendar-event', 'warn', 'Due today', count($now), $note($now), 'when:today'],
+    ['bi-calendar-week', 'brand', 'Next 7 days', count($next7), $note($next7), 'when:week'],
+    ['bi-card-heading', 'info', 'Open cheques', count($chq), $note($chq), 'type:cheque'],
 ]) ?>
 <div class="row g-3">
   <div class="col-lg-4 order-2">
@@ -328,11 +330,23 @@ $horizon = (int) get('days', 14);
   <div class="col-lg-8 order-1">
     <?php if ($canEdit): ?><a class="btn btn-primary w-100 mb-3 d-lg-none" href="#taskForm"><i class="bi bi-plus-lg"></i> <?= $edit ? 'Change reminder' : 'New reminder' ?></a><?php endif; ?>
     <div class="mb-3"><?= rm_card('Next 14 days', 'Reminders on each day — a repeating one is counted on its next date', rm_columns($cols)) ?></div>
+    <?php if (count($open) > 1):   // filter by date and by type together; the tiles above press the same buttons
+      $whenOf = fn($r) => $r['days'] < 0 ? 'late' : ($r['days'] === 0 ? 'today' : ($r['days'] <= 7 ? 'week' : 'later'));
+      $bars = ['when' => ['Filter by date', ['late' => 'Overdue', 'today' => 'Today', 'week' => 'Next 7 days', 'later' => 'Later'], array_count_values(array_map($whenOf, $open))],
+               'type' => ['Filter by type', TASK_TYPES, array_count_values(array_map('task_reminder_type', $open))]]; ?>
+    <div data-rm-filter>
+      <?php foreach ($bars as $bar => [$aria, $names, $n]): ?><div class="rm-filter" role="group" aria-label="<?= $aria ?>">
+        <button type="button" class="btn btn-sm btn-primary" data-f="<?= $bar ?>:" aria-pressed="true"><?= $bar === 'when' ? 'All' : 'All types' ?></button>
+        <?php foreach ($names as $k => $l): ?><button type="button" class="btn btn-sm btn-outline-secondary" data-f="<?= $bar . ':' . $k ?>" aria-pressed="false"><?= $l ?> (<?= $n[$k] ?? 0 ?>)</button>
+        <?php endforeach; ?></div><?php endforeach; ?>
+      <div class="small text-muted mb-2" data-rm-sum role="status" hidden></div>
+    </div>
+    <?php endif; ?>
     <div class="card rm-list mb-3">
       <?php foreach ([['Showing in Today', $showing], ['Coming up', $later]] as [$label, $set]): if (!$set) continue; ?>
-        <div class="rm-group"><span><?= $label ?></span><span class="badge"><?= count($set) ?></span></div>
+        <div data-rm-set><div class="rm-group"><span><?= $label ?></span><span class="badge"><?= count($set) ?></span></div>
         <?php foreach ($set as $r): $cls = $r['days'] < 0 ? 'late' : ($r['days'] === 0 ? 'now' : ''); $ts = strtotime($r['due_date']); ?>
-        <div class="rm-row">
+        <div class="rm-row" data-type="<?= task_reminder_type($r) ?>" data-days="<?= $r['days'] ?>" data-amt="<?= (float) $r['amount'] ?>">
           <div class="rm-day <?= $cls ?>" title="<?= date('d-M-Y', $ts) ?>"><b><?= date('d', $ts) ?></b><span><?= date(date('Y', $ts) === date('Y') ? 'M' : "M 'y", $ts) ?></span></div>
           <?= $r['party'] !== '' ? party_avatar($r['party'], $r['supplier_id'] ? ($sPics[$r['supplier_id']] ?? null) : ($cPics[$r['customer_id']] ?? null))
                                  : '<span class="rm-av plain"><i class="bi ' . $kindIcon[$r['kind']] . '"></i></span>' ?>
@@ -357,7 +371,7 @@ $horizon = (int) get('days', 14);
             <form method="post" class="d-inline" onsubmit="return confirm('Cancel this reminder?')"><?= csrf_field() ?><input type="hidden" name="action" value="task_cancel"><input type="hidden" name="id" value="<?= $r['id'] ?>"><button class="btn btn-sm btn-icon btn-outline-secondary" title="Cancel"><i class="bi bi-x-lg"></i></button></form>
           <?php endif; ?></div><?php endif; ?>
         </div>
-        <?php endforeach; ?>
+        <?php endforeach; ?></div>
       <?php endforeach; ?>
       <?= ua_task_sheet() ?>
       <?php if (!$open) echo rm_empty('bi-bell', $canEdit ? 'No reminders yet — add a cheque, a payment or any to-do with the New reminder form.' : 'No reminders yet.'); ?>
@@ -393,6 +407,34 @@ $horizon = (int) get('days', 14);
   </div>
 </div>
 <script>
+(box => {   // date + type filter; kept while this tab is open (after Done the same list shows again)
+  if (!box) return;
+  const KEY = 'rmFilter', btns = [...box.querySelectorAll('[data-f]')], sum = box.querySelector('[data-rm-sum]'), on = { when: '', type: '' };
+  const fits = { '': () => true, late: d => d < 0, today: d => d === 0, week: d => d >= 1 && d <= 7, later: d => d > 7 };
+  const show = () => {
+    let n = 0, amt = 0;
+    btns.forEach(b => { const [k, v] = b.dataset.f.split(':'), y = on[k] === v; b.classList.toggle('btn-primary', y); b.classList.toggle('btn-outline-secondary', !y); b.setAttribute('aria-pressed', y); });
+    document.querySelectorAll('[data-rm-set]').forEach(g => {
+      let c = 0;
+      g.querySelectorAll('.rm-row').forEach(r => {
+        const y = fits[on.when](+r.dataset.days) && (!on.type || r.dataset.type === on.type);
+        r.style.display = y ? '' : 'none'; if (y) { c++; amt += +r.dataset.amt; }
+      });
+      g.style.display = c ? '' : 'none'; g.querySelector('.rm-group .badge').textContent = c; n += c;
+    });
+    sum.hidden = !on.when && !on.type;
+    sum.textContent = n ? n + (n === 1 ? ' reminder' : ' reminders') + (amt > 0 ? ' · ₹' + amt.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : '') : 'No reminders here.';
+    try { sessionStorage.setItem(KEY, on.when + ':' + on.type); } catch (e) {}
+  };
+  const set = f => { const [k, v] = f.split(':'); on[k] = v; show(); };
+  btns.forEach(b => b.onclick = () => set(b.dataset.f));
+  document.querySelectorAll('[data-rm-pick]').forEach(t => t.onclick = () => { on.when = on.type = ''; set(t.dataset.rmPick); box.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+  let was = ''; try { was = sessionStorage.getItem(KEY) || ''; } catch (e) {}
+  const [w, y] = was.split(':');
+  if (btns.some(b => b.dataset.f === 'when:' + w)) on.when = w;
+  if (btns.some(b => b.dataset.f === 'type:' + y)) on.type = y;
+  if (on.when || on.type) show();
+})(document.querySelector('[data-rm-filter]'));
 /* Done / Change date: the sheet is printed below */
 (async card => {   // morning notification in this browser (admin/push-sw.js, admin/api/push.php)
   const st = card && card.querySelector('[data-push-state]'); if (!st) return;

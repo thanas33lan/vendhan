@@ -32,13 +32,16 @@ function party_avatar(string $name, ?int $fileId = null, string $class = ''): st
     return '<span class="rm-av ' . e($class) . '" style="--h:' . (crc32(mb_strtolower(trim($name))) % 360) . '" translate="no" aria-hidden="true">' . e(name_letters($name)) . $img . '</span>';
 }
 
-/** Number tiles. Each: [icon, tone (brand|bad|warn|good|info), label, value, note]. */
+/** Number tiles. Each: [icon, tone (brand|bad|warn|good|info), label, value, note, filter]; filter ("when:late", optional) makes it a button. */
 function rm_tiles(array $tiles): string
 {
     $h = '<div class="rm-tiles">';
-    foreach ($tiles as [$icon, $tone, $label, $value, $note])
-        $h .= '<div class="card rm-tile rm-' . $tone . '"><span class="rm-ic"><i class="bi ' . $icon . '"></i></span><div class="rm-tile-t"><div class="rm-lb">' . e($label) . '</div>'
-            . '<div class="rm-val">' . e((string) $value) . '</div>' . ($note !== '' ? '<div class="rm-note">' . e((string) $note) . '</div>' : '') . '</div></div>';
+    foreach ($tiles as $t) {
+        [$icon, $tone, $label, $value, $note] = $t;
+        $el = isset($t[5]) ? 'button' : 'div';
+        $h .= '<' . $el . (isset($t[5]) ? ' type="button" data-rm-pick="' . e($t[5]) . '"' : '') . ' class="card rm-tile rm-' . $tone . '"><span class="rm-ic"><i class="bi ' . $icon . '"></i></span><div class="rm-tile-t"><div class="rm-lb">' . e($label) . '</div>'
+            . '<div class="rm-val">' . e((string) $value) . '</div>' . ($note !== '' ? '<div class="rm-note">' . e((string) $note) . '</div>' : '') . '</div></' . $el . '>';
+    }
     return $h . '</div>';
 }
 

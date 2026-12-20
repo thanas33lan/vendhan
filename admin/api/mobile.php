@@ -2603,7 +2603,7 @@ try {
         mobile_need('reminders.view');
         if (!task_reminders_ready()) fail('Reminders need the database update (migration V042). Ask your software provider.');
         $nf = reminder_files_counts();   // app 1.68
-        $map = fn($r) => ['id' => (int) $r['id'], 'files' => $nf[(int) $r['id']] ?? 0, 'kind' => $r['kind'], 'title' => $r['title'], 'text' => task_reminder_text($r), 'loan' => task_reminder_loan((int) $r['id']),   // app 1.56: an instalment is paid on the loan
+        $map = fn($r) => ['id' => (int) $r['id'], 'files' => $nf[(int) $r['id']] ?? 0, 'kind' => $r['kind'], 'type' => task_reminder_type($r), 'title' => $r['title'], 'text' => task_reminder_text($r), 'loan' => task_reminder_loan((int) $r['id']),   // app 1.56: an instalment is paid on the loan
             'party' => $r['party'], 'phone' => task_reminder_call($r), 'party_key' => $r['supplier_id'] ? 's:' . $r['supplier_id'] : ($r['customer_id'] ? 'c:' . $r['customer_id'] : ''),
             'amount' => $r['amount'] === null ? null : fnum($r['amount']), 'due' => $r['due'] === null ? null : fnum($r['due']), 'cheque_no' => $r['cheque_no'], 'bank_name' => $r['bank_name'],
             'date' => $r['due_date'], 'time' => $r['due_time'], 'days' => $r['days'], 'when' => $r['when'], 'remind_before' => (int) $r['remind_before'],

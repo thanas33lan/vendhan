@@ -513,6 +513,9 @@ html.dark[data-accent="gold"] .rm-tabs a.active { color:#1b1503 !important; }
 .rm-tiles { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:14px; margin-bottom:16px; }
 .rm .rm-tile { display:flex; flex-direction:row; gap:13px; align-items:center; padding:16px; margin:0; min-width:0; }
 .rm-tile { --t:var(--rm-fill); }
+button.rm-tile { width:100%; text-align:start; color:inherit; font:inherit; cursor:pointer; }
+button.rm-tile:hover, button.rm-tile:focus-visible { border-color:var(--t); }
+.rm-filter { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
 .rm-bad { --t:var(--rm-bad); } .rm-warn { --t:var(--rm-warn); } .rm-good { --t:var(--rm-good); } .rm-info { --t:var(--rm-info); }
 .rm-ic { flex:none; width:44px; height:44px; border-radius:12px; display:grid; place-items:center; font-size:1.2rem; color:var(--t); background:color-mix(in srgb, var(--t) 13%, transparent); }
 .rm-tile-t { min-width:0; }

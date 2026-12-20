@@ -409,6 +409,18 @@ test('website: a limited login', function () use ($login, $rem, $cust) {
     $w = json_decode(web("admin/customers/pay_qr.php?id=$cust&amount=850", null, 'field')[1], true); has_ok(empty($w['ok']), 'no QR for another customer');
 });
 
+test('reminders page: filters by date and by type', function () use ($rem, $cust, $sup) {
+    $c = (int) insert('customers', ['name' => 'Filter Motors', 'opening_balance' => 900]);
+    $ids = ['collect' => $rem(['customer_id' => $c, 'amount' => 900, 'due_date' => date('Y-m-d', strtotime('-2 days'))]), 'cheque' => $rem(['kind' => 'cheque', 'supplier_id' => $sup, 'amount' => 5000, 'title' => 'Cheque given', 'due_date' => date('Y-m-d', strtotime('+5 days'))]),
+            'pay' => $rem(['supplier_id' => $sup, 'amount' => 70, 'title' => 'Pay']), 'todo' => $rem(['kind' => 'task', 'title' => 'Order oil', 'due_date' => date('Y-m-d', strtotime('+20 days'))])];
+    [$st, $h] = web('admin/reminders/index.php?tab=todo'); eq($st, 200);
+    foreach (['when:late', 'when:today', 'when:week', 'when:later', 'type:collect', 'type:pay', 'type:cheque', 'type:todo'] as $f) has_ok(str_contains($h, 'data-f="' . $f . '"'), $f);
+    foreach (['when:late', 'when:today', 'when:week', 'type:cheque'] as $f) has_ok(str_contains($h, 'data-rm-pick="' . $f . '"'), "tile $f");
+    foreach (['collect" data-days="-2" data-amt="900', 'cheque" data-days="5" data-amt="5000', 'todo" data-days="20"'] as $x) has_ok(str_contains($h, 'data-type="' . $x), $x);
+    $t = array_column(app('tasks')['rows'], 'type', 'id'); foreach ($ids as $k => $i) eq($t[$i], $k);
+    q("DELETE FROM task_reminders WHERE id IN (" . implode(',', $ids) . ")"); q("DELETE FROM customers WHERE id = ?", [$c]);
+});
+
 test('app 1.69: money on account settles the oldest bills, so a customer who owes nothing has no unpaid bill', function () use ($good, $item, $direct) {
     $c = (int) insert('customers', ['name' => 'On Account Motors', 'opening_balance' => 0]);
     $bill = fn(int $cid, string $d, float $t, float $paid = 0, string $no = '') => (int) insert('invoices', ['invoice_no' => $no ?: 'OA-' . $cid . '-' . $d, 'invoice_type' => 'non_gst', 'customer_id' => $cid, 'customer_name' => 'x', 'invoice_date' => $d,

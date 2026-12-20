@@ -43,7 +43,45 @@ function task_reminders_open(bool $dueOnly = false, int $limit = 500): array
                  FROM task_reminders t LEFT JOIN suppliers s ON s.id = t.supplier_id LEFT JOIN customers c ON c.id = t.customer_id
                  WHERE t.status = 'open'" . (party_scoped() ? " AND (" . party_sql('customer', 't.customer_id') . " OR " . party_sql('supplier', 't.supplier_id') . " OR t.created_by = " . (int) current_user()['id'] . ")" : '') . ($dueOnly ? " AND DATE_SUB(t.due_date, INTERVAL t.remind_before DAY) <= ?" : '') . "
                  ORDER BY t.due_date, t.id LIMIT " . (int) $limit, $dueOnly ? [today()] : []);
-    return array_map('task_reminder_decorate', $rows);
+    $rows = array_map('task_reminder_decorate', $rows);
+    return array_values(array_filter($rows, fn($r) => !task_reminder_close_collected($r)));
+}
+
+/** Is this reminder about money a customer owes? Also a to-do called "Collect payment" with an amount. */
+function task_reminder_collects(array $r): bool
+{
+    return $r['customer_id'] && ($r['kind'] === 'payment' || ($r['kind'] === 'task' && $r['amount'] !== null && strcasecmp(trim((string) $r['title']), 'Collect payment') === 0));
+}
+
+const TASK_TYPES = ['collect' => 'To collect', 'pay' => 'To pay', 'cheque' => 'Cheques', 'todo' => 'To-dos'];   // the type filter of the lists
+
+/** Which of TASK_TYPES a reminder is. */
+function task_reminder_type(array $r): string
+{
+    if (task_reminder_collects($r)) return 'collect';
+    return ['cheque' => 'cheque', 'payment' => 'pay'][$r['kind']] ?? 'todo';
+}
+
+/** What the customer owed when the reminder was made: today's balance without the bills and payments entered since. */
+function task_reminder_owed_then(array $r): float
+{
+    $at = [(int) $r['customer_id'], $r['created_at']];
+    return customer_balance($at[0]) - (float) scalar("SELECT COALESCE(SUM(total - paid_amount), 0) FROM invoices WHERE customer_id = ? AND created_at > ?", $at)
+        + (float) scalar("SELECT COALESCE(SUM(amount), 0) FROM customer_payments WHERE customer_id = ? AND created_at > ?", $at);
+}
+
+/**
+ * All collected, wherever the money was entered (bill, customer page, route, bank message): the reminder closes by itself, a
+ * repeating one too. While anything is due it stays. One made before there was anything to collect waits for the bill.
+ * $r = a decorated open reminder ('due' set). True = closed now.
+ */
+function task_reminder_close_collected(array $r): bool
+{
+    if ($r['due'] === null || $r['due'] > 0.5) return false;
+    if (task_reminder_owed_then($r) <= 0.5
+        && !scalar("SELECT 1 FROM customer_payments WHERE customer_id = ? AND amount > 0 AND created_at >= ? LIMIT 1", [(int) $r['customer_id'], $r['created_at']])) return false;
+    q("UPDATE task_reminders SET status = 'done', last_done_on = ? WHERE id = ? AND status = 'open'", [today(), (int) $r['id']]);
+    return true;
 }
 
 /** Has task_reminders.whole_due (migration V070)? */
@@ -62,17 +100,14 @@ function task_reminder_whole_ready(): bool
  */
 function task_reminder_due(array $r): ?array
 {
-    if ($r['kind'] !== 'payment' || !$r['customer_id'] || $r['status'] !== 'open') return null;
+    if (!task_reminder_collects($r) || $r['status'] !== 'open') return null;
     $cid = (int) $r['customer_id'];
     $due = max(0.0, customer_balance($cid));
     if ($r['amount'] === null) return ['due' => $due, 'amount' => null, 'whole' => false];
     $amt = (float) $r['amount'];
     $whole = $r['whole_due'] ?? null;
     if ($whole === null) {   // made before V070: was it the whole balance then? Today's balance without what was entered since
-        $at = [$cid, $r['created_at']];
-        $then = customer_balance($cid) - (float) scalar("SELECT COALESCE(SUM(total - paid_amount), 0) FROM invoices WHERE customer_id = ? AND created_at > ?", $at)
-            + (float) scalar("SELECT COALESCE(SUM(amount), 0) FROM customer_payments WHERE customer_id = ? AND created_at > ?", $at);
-        $whole = abs($then - $amt) < 0.01;
+        $whole = abs(task_reminder_owed_then($r) - $amt) < 0.01;
     }
     return ['due' => $due, 'amount' => $whole ? $due : min($amt, $due), 'whole' => (bool) $whole];
 }

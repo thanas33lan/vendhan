@@ -1458,15 +1458,18 @@ routes.reminders = async (arg) => {
   const rows = t && t.rows ? t.rows : [], again = () => routes.reminders();
   if (t && t.rows) syncAlarms(rows);
   const sorts = [['', 'Earliest first'], ['new', 'Newest added'], ['amount', 'Highest amount'], ['az', 'A – Z']];
-  const G = [['', 'All', rows], ['late', 'Overdue', rows.filter(r => r.days < 0)], ['today', 'Today', rows.filter(r => r.days === 0)], ['soon', 'Coming up', rows.filter(r => r.days > 0)]];
+  const G = [['', 'All', rows], ['late', 'Overdue', rows.filter(r => r.days < 0)], ['today', 'Today', rows.filter(r => r.days === 0)], ['week', 'Next 7 days', rows.filter(r => r.days > 0 && r.days <= 7)], ['later', 'Later', rows.filter(r => r.days > 7)]];
   const items = r => `<div class="rrow ${r.days < 0 ? 'late' : ''}"><button type="button" class="rr-m" data-t="${r.id}"><span class="mi sm ${r.days < 0 ? 'red' : r.kind === 'task' ? 'violet' : 'orange'}">${ic(KIND_ICON[r.kind] || 'bell')}</span><span class="grow"><b>${esc(r.text)}</b>
       <small class="${r.days < 0 ? 'due' : ''}">${dmy(r.date)}${r.time ? ' ' + esc(r.time) : ''} · <span>${lateT(r)}</span>${r.repeat !== 'none' ? ' · every ' + r.repeat : ''}${r.note ? ' · ' + esc(r.note) : ''}${r.files ? ` · ${ic('image', 'sm')} ${r.files}` : ''}</small></span></button>
       ${taskBar(r)}</div>`;
-  let f = '', q = '', show = 30;
+  const typeOf = r => r.type || ({ cheque: 'cheque', payment: 'pay' }[r.kind] || 'todo');   // the type filter, beside the dates
+  const TY = [['collect', 'To collect'], ['pay', 'To pay'], ['cheque', 'Cheques'], ['todo', 'To-dos']].map(x => [...x, rows.filter(r => typeOf(r) === x[0]).length]).filter(x => x[2]);
+  let f = '', ty = '', q = '', show = 30;
   let h = '';
   if (t && t.error) h += `<div class="err">${esc(t.error)}</div>`;
   if (t && t.rows) h += `<div class="lhead"><div class="search">${ic('search')}<input id="q" type="search" placeholder="Search reminders"></div>${sortBtn('reminders', sorts)}</div>
-      <div class="chips" id="rf">${G.filter(g => !g[0] || g[2].length).map(g => `<button class="chip ${g[0] === f ? 'on' : ''}" data-f="${g[0]}">${g[1]} · ${g[2].length}</button>`).join('')}</div><div id="rl"></div>`;
+      <div class="chips" id="rf">${G.filter(g => !g[0] || g[2].length).map(g => `<button class="chip ${g[0] === f ? 'on' : ''}" data-f="${g[0]}">${g[1]} · ${g[2].length}</button>`).join('')}</div>
+      ${TY.length > 1 ? `<div class="chips" id="rty">${[['', 'All types', 0], ...TY].map(x => `<button class="chip ${x[0] === ty ? 'on' : ''}" data-ty="${x[0]}">${x[1]}${x[2] ? ' · ' + x[2] : ''}</button>`).join('')}</div>` : ''}<div id="rl"></div>`;
   if (b.collect) h += `<div class="card"><h2>${ic('users')}To collect · ${inr(b.collect.total)} <a class="more" href="${canCollect() ? '#/collect' : '#/customers/due'}">All ${b.collect.count}</a></h2>
     ${b.collect.top.length ? `<div class="list flat">${b.collect.top.map(c => `<a class="row" href="#/customer/${c.id}"><span class="grow"><div class="t">${esc(c.name)}</div></span><span class="due b">${inr(c.amount)}</span></a>${dueBtns(c, 'c')}`).join('')}</div>` : '<div class="small muted">No pending dues 🎉</div>'}</div>`;
   if (b.pay) h += `<div class="card"><h2>${ic('truck')}To pay · ${inr(b.pay.total)}</h2><div class="small muted" style="margin:-4px 0 6px">Suppliers with purchases older than ${b.pay.days} days not yet paid</div>
@@ -1476,16 +1479,17 @@ routes.reminders = async (arg) => {
   dueWire(main, again);
   if (!$('#rl')) return;
   const draw = () => {
-    const so = sortGet('reminders', sorts), L = G.find(g => g[0] === f)[2].filter(r => !q || (r.text + ' ' + (r.note || '')).toLowerCase().includes(q));
+    const so = sortGet('reminders', sorts), L = G.find(g => g[0] === f)[2].filter(r => (!ty || typeOf(r) === ty) && (!q || (r.text + ' ' + (r.note || '')).toLowerCase().includes(q)));
     if (so === 'new') L.sort((a, c) => c.id - a.id); else if (so === 'amount') L.sort((a, c) => (c.amount || 0) - (a.amount || 0)); else if (so === 'az') L.sort((a, c) => a.text.localeCompare(c.text)); else L.sort((a, c) => a.days - c.days || a.id - c.id);
     const el = $('#rl');
-    el.innerHTML = L.length ? L.slice(0, show).map(items).join('') + (L.length > show ? `<button class="btn light" id="rmore">Show more · ${L.length - show} left</button>` : '') : `<div class="card empty">${q ? 'Nothing found' : 'Nothing due 🎉'}</div>`;
+    el.innerHTML = L.length ? L.slice(0, show).map(items).join('') + (L.length > show ? `<button class="btn light" id="rmore">Show more · ${L.length - show} left</button>` : '') : `<div class="card empty">${q || ty ? 'Nothing found' : 'Nothing due 🎉'}</div>`;
     const by = id => rows.find(x => x.id === +id);
     if ($('#rmore')) $('#rmore').onclick = () => { show += 50; draw(); };
     el.querySelectorAll('[data-t]').forEach(x => x.onclick = () => taskSheet(by(x.dataset.t), again));
     taskBarWire(el, id => by(id), again);
   };
   main.querySelectorAll('[data-f]').forEach(c => c.onclick = () => { f = c.dataset.f; show = 30; main.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('on', x === c)); draw(); });
+  main.querySelectorAll('[data-ty]').forEach(c => c.onclick = () => { ty = c.dataset.ty; show = 30; main.querySelectorAll('[data-ty]').forEach(x => x.classList.toggle('on', x === c)); draw(); });
   $('#q').oninput = debounce(e => { q = e.target.value.trim().toLowerCase(); draw(); }, 200);
   sortWire(main, 'reminders', sorts, draw);
   draw();

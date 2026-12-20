@@ -125,6 +125,26 @@ test("a customer's payment reminder for everything they owe follows the balance;
     insert('customer_payments', ['customer_id' => $c, 'amount' => 1990, 'mode' => 'Cash', 'paid_on' => today()]);
     eq($amt($fix)['amount'], 10, 'never more than is owed'); eq($amt($id)['amount'], 10);
 });
+test('all collected: the reminder closes by itself, a repeating one too; while something is due it stays', function () use ($d, $sid) {
+    $c = insert('customers', ['name' => 'Daily Motors', 'opening_balance' => 1000]);
+    $mk = fn(array $x) => task_reminder_save($x + ['kind' => 'payment', 'party' => "c:$c", 'amount' => '1000', 'due_date' => $d(0)], 0, 1);
+    $ids = [$mk(['repeat_every' => 'day']), $mk(['repeat_every' => 'week', 'amount' => '200']), $mk([]), $mk(['kind' => 'task', 'title' => 'Collect payment', 'repeat_every' => 'day'])];
+    $keep = [$mk(['kind' => 'task', 'title' => 'Visit the shop', 'amount' => '']), $mk(['kind' => 'cheque'])];
+    $open = fn() => array_column(task_reminders_open(), 'amount', 'id');
+    $pay = fn(float $a) => insert('customer_payments', ['customer_id' => $c, 'amount' => $a, 'mode' => 'Cash', 'paid_on' => today()]);
+    $pay(700); $o = $open();
+    eq(array_map(fn($i) => (float) $o[$i], $ids), [300.0, 200.0, 300.0, 300.0], 'part paid: all stay, for the rest');
+    $pay(300); $o = $open();
+    foreach ($ids as $i) { ok(!isset($o[$i]), "closed $i"); eq(scalar("SELECT status FROM task_reminders WHERE id = ?", [$i]), 'done'); }
+    foreach ($keep as $i) ok(array_key_exists($i, $o), 'a to-do and a cheque stay');
+    $n = insert('customers', ['name' => 'New Motors']);   // reminder made before the bill
+    $id = task_reminder_save(['kind' => 'payment', 'party' => "c:$n", 'amount' => '500', 'due_date' => $d(0), 'repeat_every' => 'day'], 0, 1);
+    ok(array_key_exists($id, $open()), 'nothing owed yet: waits');
+    insert('customer_payments', ['customer_id' => $n, 'amount' => 50, 'mode' => 'Cash', 'paid_on' => today()]);
+    ok(!array_key_exists($id, $open()), 'paid: closed');
+    $s = task_reminder_save(['kind' => 'payment', 'party' => "s:$sid", 'title' => 'Pay', 'due_date' => $d(0), 'repeat_every' => 'day'], 0, 1);
+    q("UPDATE suppliers SET opening_balance = opening_balance - ? WHERE id = ?", [supplier_balance($sid), $sid]); ok(array_key_exists($s, $open()), 'supplier reminders are not changed');
+});
 $root->exec('DROP DATABASE IF EXISTS vendhan_test_tasks');
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);
