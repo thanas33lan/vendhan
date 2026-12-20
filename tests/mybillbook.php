@@ -162,6 +162,24 @@ test('cheques: pending is not in the bank, cleared is, bounced reverses the cust
     eq(customer_balance($reg), $due, 'reversal removed');
 });
 
+test('cheques use the account with "Cheque" ticked, unless the cheque names another', function () use ($sup) {
+    $main = (int) scalar("SELECT id FROM bank_accounts WHERE is_default = 1");
+    $cca = insert('bank_accounts', ['name' => 'CCA', 'modes' => 'Cheque', 'opening_balance' => 1000, 'opening_date' => '2026-11-01', 'active' => 1]);
+    $close = fn(int $a) => book_rows($a, '2026-11-01', '2026-11-30')['closing'];
+    $was = $close($main);
+    $pid = insert('supplier_payments', ['supplier_id' => $sup, 'amount' => 300, 'mode' => 'Cheque', 'paid_on' => '2026-11-20']);
+    cheque_set_status('supplier_payment', $pid, 'cleared', ['date' => '2026-11-21'], 1);
+    eq([$close($main), $close($cca)], [$was, 700.0], 'out of the CCA');
+    cheque_set_status('supplier_payment', $pid, 'cleared', ['date' => '2026-11-21', 'bank_account_id' => $main], 1);
+    eq([$close($main), $close($cca)], [$was - 300, 1000.0], 'the account on the cheque wins');
+    cheque_set_status('supplier_payment', $pid, 'cleared', ['date' => '2026-11-21'], 1);
+    update('bank_accounts', ['active' => 0], 'id = :id', ['id' => $cca]);
+    eq($close($main), $was - 300, 'closed CCA: the default bank');
+    q("DELETE FROM cheques WHERE source = 'supplier_payment' AND source_id = ?", [$pid]);
+    q("DELETE FROM supplier_payments WHERE id = ?", [$pid]);
+    q("DELETE FROM bank_accounts WHERE id = ?", [$cca]);
+});
+
 test('purchase order: partial then full receipt', function () use ($sup, $i1, $i2) {
     $po = save_purchase_order(['supplier_id' => $sup, 'lines' => [['item_id' => $i1, 'qty' => 10, 'rate' => 200, 'gst' => 18], ['item_id' => $i2, 'qty' => 4, 'rate' => 50, 'gst' => 28]]], 1);
     eq((float) scalar("SELECT total FROM purchase_orders WHERE id = ?", [$po]), 2616.0);

@@ -66,6 +66,14 @@ function book_mode_account(?string $mode, ?array $accounts = null)
     return $default ?? -1;
 }
 
+/** Bank account cheques go through when the cheque itself names none: the account with "Cheque" ticked, else the default bank. */
+function book_cheque_account(?array $accounts = null): int
+{
+    $accounts ??= book_accounts();
+    foreach ($accounts as $id => $a) if ($id > 0 && $a['active'] && in_array('Cheque', $a['modes'], true)) return $id;
+    return (int) book_mode_account('Bank Transfer', $accounts);
+}
+
 /** Status rows of cheques: ['invoice:12' => row, …]. */
 function cheque_rows(): array
 {
@@ -181,7 +189,7 @@ function book_rows(int $acc, string $from, string $to): array
             if ($e['acc'] === $acc && ($e['in'] > 0 || $e['out'] > 0)) $out[] = $e;
         }
         // cheques that cleared in this period into this account
-        $def = book_mode_account('Bank Transfer', $A);
+        $def = book_cheque_account($A);
         foreach ($cheques as $src => $c) {
             if ($c['status'] !== 'cleared' || !$c['status_date'] || $c['status_date'] < $f || $c['status_date'] > $t) continue;
             if ((int) ($c['bank_account_id'] ?: $def) !== $acc) continue;
