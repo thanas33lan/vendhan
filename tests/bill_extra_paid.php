@@ -188,13 +188,13 @@ test('WhatsApp: old balance + today\'s bill = subtotal, − collection = balance
     foreach (['bill', 'old'] as $for) {   // whichever the money was for, the message is the same
         $c = $new(4000); $r = $ways['app']($c, 2000, 'UPI', $for); $t = $txt($r['id']);
         eq([$r['acct']['old'], $r['acct']['sub'], $r['acct']['got'], $r['acct']['balance'], $r['acct']['now']], [4000, 5000, 2000, 3000, 3000], "acct $for");
-        eq(str_contains(preg_replace('/ \(RC-[^)]*\)/', '', $t, 1), "Old balance: Rs. 4,000\nToday's bill: Rs. 1,000\n--------------------\nSubtotal: Rs. 5,000\nCollection: - Rs. 2,000\n--------------------\n*Balance: Rs. 3,000*"), true, $t);
+        eq(str_contains(preg_replace('/ \(RC-[^)]*\)/', '', $t, 1), "Old balance: Rs. 4,000\nToday's bill: Rs. 1,000\n--------------------\nSubtotal: Rs. 5,000\nPaid: - Rs. 2,000\n--------------------\n*Balance: Rs. 3,000*"), true, $t);
         eq(str_contains($txt($r['id'], 'ta'), 'முந்தைய நிலுவை: Rs. 4,000'), true, 'ta');
     }
     $r2 = $ways['app']($c, 500); eq([$r2['acct']['old'], $r2['acct']['got'], $r2['acct']['balance']], [3000, 500, 3500], 'second bill the same day');
     $t = $txt($r['id']); eq([str_contains($t, "\nBalance: Rs. 3,000\n"), str_contains($t, '*Balance today (all bills): Rs. 3,500*')], [true, true], "the first one sent again: $t");
     app('payment', ['customer_id' => $c, 'amount' => 100, 'invoice_id' => $r2['id']]); $a = app('bill', ['id' => $r2['id']])['bill']['acct']; eq([$a['old'], $a['got'], $a['balance'], $a['now']], [3000, 600, 3400, 3400], 'collected later on the bill');
-    $c = $new(0); $r = $ways['app']($c, 0, 'Credit'); $t = $txt($r['id']); eq([str_contains($t, 'Old'), str_contains($t, 'Subtotal'), str_contains($t, 'Collection'), str_contains($t, '*Balance: Rs. 1,000*')], [false, false, false, true], $t);
+    $c = $new(0); $r = $ways['app']($c, 0, 'Credit'); $t = $txt($r['id']); eq([str_contains($t, 'Old'), str_contains($t, 'Subtotal'), str_contains($t, 'Paid:'), str_contains($t, '*Balance: Rs. 1,000*')], [false, false, false, true], $t);
     $c = $new(-300); $r = $ways['app']($c, 0, 'Credit'); $t = $txt($r['id']); eq([str_contains($t, 'Old advance: - Rs. 300'), str_contains($t, '*Balance: Rs. 700*')], [true, true], $t);
     $ways['app'](null, 1000); $t = $txt($last = (int) scalar("SELECT MAX(id) FROM invoices")); eq([str_contains($t, 'Dear Customer'), str_contains($t, 'This bill due: Rs. 0'), str_contains($t, 'Old')], [true, true, false], $t);
 });
@@ -212,19 +212,47 @@ test('one message for bill and payment: opening balance, both numbers', function
     }
     $c = insert('customers', ['name' => 'CREDIT', 'opening_balance' => 10]); $r = $ways['app']($c, 0, 'Credit'); eq($r['acct']['rc'], '');
 });
+require_once __DIR__ . '/../includes/wa_messages.php';
 test('WhatsApp messages: each one on / off, its parts, own line (app and website)', function () use ($ways, $new, $tok) {
     $c = $new(4000); $id = $ways['app']($c, 2000)['id']; $txt = fn() => app('bill_share', ['id' => $id, 'fmt' => 'receipt', 'lang' => 'en'])['text'];
-    $f = app('msg_templates'); eq([array_column($f['kinds'], 'key'), min(array_column($f['kinds'], 'on'))], [['bill', 'collection', 'statement', 'reminder'], true], json_encode($f));
+    save_setting('due_msg', 'Hello {name}, please pay Rs.{amount}. {company}'); $f = app('msg_templates'); eq([array_column($f['kinds'], 'key'), min(array_column($f['kinds'], 'on'))], [array_values(array_filter(array_keys(WA_MSGS), fn($k) => !wa_msg_hidden($k))), true], json_encode($f)); eq(array_keys(array_filter(array_column($f['kinds'], 'sample', 'key'), fn($x) => strlen($x) < 20)), [], 'every message has an example');
     $all = fn(string $k) => array_fill_keys(array_column(array_column($f['kinds'], null, 'key')[$k]['parts'], 'key'), 1);
     $r = app('msg_templates_save', ['wm' => ['bill' => ['on' => 1, 'p' => ['old' => 0, 'thanks' => 0] + $all('bill'), 'foot' => 'Open till 9 PM']]]);
     $t = $txt(); eq([str_contains($t, 'Old balance'), str_contains($t, 'Thank you for'), str_contains($t, 'Bill total: Rs. 1,000'), str_ends_with($t, 'Open till 9 PM'), $r['wa_msg']['collection']['on']], [false, false, true, true, true], $t);
     app('msg_templates_save', ['wm' => ['bill' => ['on' => 0, 'p' => $all('bill')]]]); $r = app('bill_share', ['id' => $id, 'lang' => 'en']); eq([$r['ok'], $r['text'], $r['url'] !== ''], [true, '', true], 'off: the file goes alone'); eq(app('me')['wa_msg']['bill']['on'], false, 'session');
     app('msg_templates_save', ['wm' => ['zeros' => 1, 'bill' => ['on' => 1, 'p' => $all('bill')]]]); eq(str_contains($txt(), 'Old balance: Rs. 4,000.00'), true, '.00 switched on');
-    $h = web('admin/settings/index.php'); eq([substr_count($h, 'class="form-check-input js-wm"'), str_contains($h, 'Fatal')], [4, false], 'settings page');
+    $h = web('admin/settings/index.php'); eq([substr_count($h, 'class="form-check-input js-wm"'), str_contains($h, 'Fatal')], [count($f['kinds']), false], 'settings page'); if (getenv('KEEP_HTML')) file_put_contents(getenv('KEEP_HTML'), $h);
     web('admin/settings/index.php', ['_csrf' => $tok, 'action' => 'messages', 'due_msg' => 'Pay {amount}', 'wm' => ['bill' => ['on' => 1, 'p' => $all('bill'), 'foot' => ''], 'collection' => ['on' => 1, 'p' => ['greet' => 1]], 'reminder' => ['on' => 0]]]);
     $m = app('me')['wa_msg']; eq([$m['bill']['on'], $m['collection']['p']['old'], $m['collection']['p']['greet'], $m['statement']['on'], $m['reminder']['on']], [true, false, true, true, false], 'website');
     foreach (["admin/invoices/view.php?id=$id", "admin/customers/view.php?id=$c", 'admin/reminders/index.php'] as $u) eq(preg_match('/Fatal error|Warning: |Uncaught/', web($u)), 0, $u);
     q("UPDATE customers SET phone = '9000000012' WHERE id = ?", [$c]); eq(app('due_text', ['id' => $c, 'lang' => 'en'])['text'], '', 'reminder off');
+});
+test('product photos: download on the website and in the app', function () use ($tmp) {
+    require_once __DIR__ . '/../includes/item_photos.php';
+    $i = insert('items', ['part_number' => 'PH1', 'name' => 'PHOTO ITEM', 'stock_qty' => 1]); $none = insert('items', ['part_number' => 'PH2', 'name' => 'NO PHOTO', 'stock_qty' => 1]);
+    $f = tempnam(sys_get_temp_dir(), 'xph'); $im = imagecreatetruecolor(60, 40); imagepng($im, $f);
+    $up = function () use ($i, $f, $tmp) { eq(item_photo_add($i, $f), null); foreach (item_photos($i) as $x) { @mkdir(dirname("$tmp/site/{$x['file']}"), 0700, true); copy(APP_ROOT . '/' . $x['file'], "$tmp/site/{$x['file']}"); } };   // the test site is a copy
+    $up(); $one = web("admin/items/photos.php?id=$i"); $up(); unlink($f);
+    eq([getimagesizefromstring($one)['mime'] ?? '', substr(web("admin/items/photos.php?id=$i"), 0, 2), substr(web('admin/items/photos.php'), 0, 2)], ['image/jpeg', 'PK', 'PK']);
+    $r = app('item_photo_get', ['id' => $i]); eq([count($r['photos']), $r['photos'][1]['name'], str_starts_with($r['photos'][0]['data'], 'data:image/jpeg;base64,/9j/')], [2, 'PHOTO ITEM (2).jpg', true]);
+    $p = item_photos($i)[1]; eq(count(app('item_photo_get', ['id' => $i, 'photo_id' => $p['id']])['photos']), 1); eq(!empty(app('item_photo_get', ['id' => $none])['ok']), false);
+    foreach (["admin/items/view.php?id=$i", 'admin/items/index.php'] as $u) { $h = web($u); eq([str_contains($h, 'admin/items/photos'), preg_match('/Fatal error|Warning: |Uncaught/', $h)], [true, 0], $u); }
+    item_photos_drop($i);
+});
+test('WhatsApp messages to suppliers, quotation, credit note, QR: parts and on / off', function () {
+    require_once __DIR__ . '/../includes/stock_ops.php';
+    $sl = ['supplier' => 'S', 'no' => 'SP-1', 'date' => today(), 'time' => '', 'amount' => 20, 'in' => false, 'mode' => 'Cash', 'bill_no' => '', 'before' => 50, 'balance' => 30];
+    $pay = fn() => supplier_payment_slip_text($sl, 'Shop'); $was = setting('wa_msgs', '');
+    $set = function (string $k, int $on, array $off = []) { $p = array_fill_keys(array_keys(WA_MSGS[$k][2]), 1); foreach ($off as $o) $p[$o] = 0; wa_msg_save([$k => ['on' => $on, 'p' => $p, 'foot' => '']]); };
+    eq(substr_count($pay(), "\n"), 6, $pay());
+    $set('supplier', 1, ['old', 'no']); eq([str_contains($pay(), 'Old '), str_contains($pay(), 'SP-1'), str_contains($pay(), 'Now ')], [false, false, true], $pay());
+    $set('supplier', 0); eq([$pay(), supplier_payment_slip_text($sl, 'Shop', 'ta')], ['', ''], 'off');
+    $q = fn() => quote_wa_text('Ravi', 'quotation', 'Q1', '01-Dec-2026', 100, '08-Dec-2026');
+    eq($q(), 'Hello Ravi, please find our quotation Q1 dated 01-Dec-2026 for Rs.100.00 from ' . company_name() . '. Valid till 08-Dec-2026.');
+    $set('quote', 1, ['greet', 'total', 'valid']); eq($q(), 'Please find our quotation Q1 dated 01-Dec-2026 from ' . company_name() . '.');
+    $cn = ['customer_name' => 'Ravi', 'note_no' => 'C1', 'note_date' => '2026-12-01', 'total' => 5, 'refund_mode' => null];
+    eq(credit_wa_text($cn), 'Hello Ravi, credit note C1 dated 01-Dec-2026 for Rs.5.00 from ' . company_name() . ' has been taken off your account.');
+    $set('qr', 0); eq(app('me')['wa_msg']['qr']['on'], false, 'the app knows'); save_setting('wa_msgs', $was);
 });
 test('statement as a ledger: date and balance once a day, a payment split over bills is one line', function () use ($new, $uid) {
     require_once __DIR__ . '/../includes/statement_model.php'; require_once __DIR__ . '/../includes/stock_ops.php'; $c = $new(0);

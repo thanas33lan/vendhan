@@ -429,20 +429,34 @@ function supplier_payment_slip_text(array $sl, string $shop, string $lang = 'en'
     $bal = fn($n) => $n > 0.5 ? ($ta ? 'நாங்கள் தர வேண்டியது: ' : 'balance payable to you: ') . $rs($n)
         : ($n < -0.5 ? ($ta ? 'நீங்கள் தர வேண்டியது: ' : 'balance you owe us: ') . $rs($n) : ($ta ? 'கணக்கு முடிந்தது ✓' : 'account settled ✓'));
     $when = date('d-M-Y', strtotime($sl['date'])) . ($sl['time'] ? ' ' . $sl['time'] : '');
-    if ($ta) return implode("\n", ['அன்புள்ள ' . $sl['supplier'] . ',', $shop . ' — ' . ($sl['in'] ? 'பணம் பெற்ற ரசீது ' : 'பணம் செலுத்திய ரசீது ') . $sl['no'], $when,
+    // what is in it: Settings → WhatsApp messages → Supplier payment
+    require_once __DIR__ . '/wa_messages.php';
+    $no = wa_msg('supplier')['p']['no'] ? $sl['no'] : '';
+    $out = fn(array $l) => wa_msg_text('supplier', [['greet', $l[0]], ['', rtrim($l[1])], ['date', $when], ['old', $l[2]], ['', $l[3]], ['bal', $l[4]], ['thanks', $l[5]]]);
+    if ($ta) return $out(['அன்புள்ள ' . $sl['supplier'] . ',', $shop . ' — ' . ($sl['in'] ? 'பணம் பெற்ற ரசீது ' : 'பணம் செலுத்திய ரசீது ') . $no,
         'முந்தைய ' . $bal($sl['before']), ($sl['in'] ? 'பெற்றது: ' : 'செலுத்தியது: ') . $rs($sl['amount']) . ' (' . $sl['mode'] . ')' . ($sl['bill_no'] ? ' — பில் ' . $sl['bill_no'] : ''),
         'இப்போது ' . $bal($sl['balance']), 'நன்றி!']);
     if ($lang !== 'en') {   // any other language: the same lines from the language's words (includes/lang_world.php)
         $T = fn($en, $v = []) => lang_doc_tr($lang, $en, $v);
         $b = fn($n) => $n > 0.5 ? $T('Balance payable to you: {amount}', ['amount' => $rs($n)]) : ($n < -0.5 ? $T('Balance you owe us: {amount}', ['amount' => $rs($n)]) : $T('Account settled ✓'));
-        return implode("\n", [$T('Dear {name},', ['name' => $sl['supplier']]), $T($sl['in'] ? '{shop} — receipt {no}' : '{shop} — payment receipt {no}', ['shop' => $shop, 'no' => $sl['no']]), $when,
+        return $out([$T('Dear {name},', ['name' => $sl['supplier']]), $T($sl['in'] ? '{shop} — receipt {no}' : '{shop} — payment receipt {no}', ['shop' => $shop, 'no' => $no]),
             $T('Before: {balance}', ['balance' => $b($sl['before'])]),
             $T($sl['in'] ? 'Received: {amount} ({mode})' : 'Paid: {amount} ({mode})', ['amount' => $rs($sl['amount']), 'mode' => $T($sl['mode'])]) . ($sl['bill_no'] ? ' ' . $T('against bill {no}', ['no' => $sl['bill_no']]) : ''),
             $T('Now: {balance}', ['balance' => $b($sl['balance'])]), $T('Thank you!')]);
     }
-    return implode("\n", ['Dear ' . $sl['supplier'] . ',', $shop . ' — ' . ($sl['in'] ? 'receipt ' : 'payment receipt ') . $sl['no'], $when,
+    return $out(['Dear ' . $sl['supplier'] . ',', $shop . ' — ' . ($sl['in'] ? 'receipt ' : 'payment receipt ') . $no,
         'Old ' . $bal($sl['before']), ($sl['in'] ? 'Received: ' : 'Paid: ') . $rs($sl['amount']) . ' (' . $sl['mode'] . ')' . ($sl['bill_no'] ? ' against bill ' . $sl['bill_no'] : ''),
         'Now ' . $bal($sl['balance']), 'Thank you!']);
+}
+
+/** WhatsApp text of a purchase bill slip (purchase_slip()). */
+function purchase_wa_text(array $sl, string $shop): string
+{
+    require_once __DIR__ . '/wa_messages.php';
+    $rs = fn($n) => 'Rs. ' . money(abs((float) $n)); $n = count($sl['lines']);
+    return wa_msg_text('purchase', [['greet', 'Dear ' . $sl['supplier'] . ','], ['', $shop . ' — purchase bill ' . $sl['bill_no'] . ' dated ' . date('d-M-Y', strtotime($sl['date']))],
+        ['total', $n . ' item' . ($n === 1 ? '' : 's') . ' · Total ' . $rs($sl['total'])], ['paid', 'Paid ' . $rs($sl['paid']) . ($sl['returned'] > 0 ? ' · Returned ' . $rs($sl['returned']) : '')],
+        ['bal', $sl['due'] > 0.5 ? 'Due on this bill: ' . $rs($sl['due']) : 'This bill is settled ✓'], ['thanks', 'Thank you!']]);
 }
 
 /**

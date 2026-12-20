@@ -412,10 +412,7 @@ $lastBill = $invoices ? max(array_column($invoices, 'invoice_date')) : null;
       <div class="table-responsive"><table class="table table-sm mb-0">
         <tbody>
         <?php foreach ($reminders as $r):
-          $msg = strtr(setting('service_msg_' . $r['service_type'], setting('service_msg_general', '')), [
-            '{name}' => $c['name'], '{vehicle}' => $r['vehicle_no'] ?: $c['vehicle_no'], '{due}' => date('d-M-Y', strtotime($r['due_date'])),
-            '{company}' => company_name(), '{phone}' => setting('company_phone', ''),
-          ]);
+          $msg = service_message($r, $c['name'], (string) ($r['vehicle_no'] ?: $c['vehicle_no']));
         ?>
           <tr>
             <td><span class="badge bg-secondary"><?= ucfirst($r['service_type']) ?></span> <?= e($r['vehicle_no']) ?>

@@ -728,7 +728,7 @@ try {
     licence_json_block();
 
     // V060: a login limited to its own products opens only those
-    if (in_array($a, ['item_prices', 'item_get', 'poster_item', 'item_photo_add', 'item_photo_del', 'item_photo_main', 'item_update', 'item_barcode', 'stock_adjust', 'low_level', 'serials', 'item_serials', 'item_serial_del', 'item_serial_edit', 'item_serials_add', 'item_view'], true)
+    if (in_array($a, ['item_prices', 'item_get', 'poster_item', 'item_photo_get', 'item_photo_add', 'item_photo_del', 'item_photo_main', 'item_update', 'item_barcode', 'stock_adjust', 'low_level', 'serials', 'item_serials', 'item_serial_del', 'item_serial_edit', 'item_serials_add', 'item_view'], true)
         || ($a === 'report' && in('kind') === 'item')) item_guard((int) (in('item_id', null) ?? in('id')));
 
     switch ($a) {
@@ -2333,6 +2333,20 @@ try {
         }
         out(['ok' => true, 'item' => ['id' => (int) $it['id'], 'name' => $it['name'], 'brand' => (string) ($it['brand'] ?? ''), 'unit' => (string) ($it['unit'] ?? ''),
              'price' => round(with_gst($it['sale_price'], (float) $it['gst_rate']), 2), 'mrp' => round((float) ($it['mrp'] ?? 0))], 'photos' => $pics, 'shop' => share_shop()]);
+
+    case 'item_photo_get':   // app 1.69.2: a product's photos (photo_id: only that one) as JPG, for the phone's gallery
+        mobile_need('items.view');
+        require_once APP_ROOT . '/includes/item_photos.php';
+        $it = one("SELECT id, name FROM items WHERE id = ?", [(int) in('id')]);
+        if (!$it) fail('Product not found.', 404);
+        $pics = []; $only = (int) in('photo_id');
+        foreach (item_photos(mobile_item_photo_owner((int) $it['id'])) as $n => $p) {
+            if ($only && (int) $p['id'] !== $only) continue;
+            $jpg = item_photo_jpg((string) $p['file']);
+            if ($jpg !== null) $pics[] = ['name' => item_photo_name((string) $it['name'], $n + 1) . '.jpg', 'data' => 'data:image/jpeg;base64,' . base64_encode($jpg)];
+        }
+        if (!$pics) fail('This product has no photos.');
+        out(['ok' => true, 'photos' => $pics]);
 
     case 'item_photo_add':   // app 1.24+: a photo (data URL) on a saved product — Edit product → +
     case 'item_photo_del':

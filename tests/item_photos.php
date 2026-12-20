@@ -72,6 +72,13 @@ test('not a picture is refused', function () use ($a) {
     global $tmps; $t = $tmps[] = tempnam(sys_get_temp_dir(), 'ipt'); file_put_contents($t, 'hello');
     ok(item_photo_add($a, $t) !== null);
 });
+test('download: JPG with white behind, ZIP with one name per photo', function () use ($a) {
+    $p = item_photos($a); $j = item_photo_jpg($p[0]['file']); eq(getimagesizefromstring($j)['mime'], 'image/jpeg');
+    eq(item_photo_jpg('assets/../config/config.php'), null); eq(item_photo_name('A/B: "C"', 2), 'A-B- -C (2)');
+    $z = item_photos_zip(array_map(fn($x) => $x + ['name' => 'BATTERY 35AH'], $p)); $zip = new ZipArchive(); $zip->open($z);
+    eq([$zip->numFiles, $zip->getNameIndex(0), $zip->getNameIndex(1)], [2, 'BATTERY 35AH.jpg', 'BATTERY 35AH (2).jpg']); eq(getimagesizefromstring($zip->getFromIndex(1))['mime'], 'image/jpeg');
+    $zip->close(); unlink($z); eq(item_photos_zip([]), null);
+});
 test('limit per product', function () use ($a) {
     while (count(item_photos($a)) < ITEM_PHOTOS_MAX) eq(item_photo_add($a, pic(50, 50)), null);
     ok(str_contains((string) item_photo_add($a, pic(50, 50)), 'at most'));

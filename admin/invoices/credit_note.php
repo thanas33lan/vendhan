@@ -7,6 +7,7 @@
 $PAGE_TITLE = 'Sales Return';
 $NAV = 'creditnotes';
 require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/wa_messages.php';   // credit_wa_text()
 require_once __DIR__ . '/../../includes/credit_notes.php';
 
 if (!credit_notes_ready()) {
@@ -66,7 +67,7 @@ if ($id = (int) get('id')) {
   <h4 class="mb-0">Credit Note <?= e($cn['note_no']) ?></h4>
   <div class="d-flex gap-2">
     <button class="btn btn-outline-primary" onclick="window.print()"><i class="bi bi-printer"></i> Print credit note</button>
-    <?php if ($cn['customer_phone']): ?><a class="btn btn-outline-success" target="_blank" rel="noopener" href="<?= e(wa_link($cn['customer_phone'], 'Hello ' . $cn['customer_name'] . ', credit note ' . $cn['note_no'] . ' dated ' . date('d-M-Y', strtotime($cn['note_date'])) . ' for Rs.' . money($cn['total']) . ' from ' . company_name() . ($cn['refund_mode'] !== null ? ' (refunded by ' . $cn['refund_mode'] . ').' : ' has been taken off your account.'))) ?>"><i class="bi bi-whatsapp"></i> WhatsApp</a><?php endif; ?>
+    <?php if ($cn['customer_phone']): ?><a class="btn btn-outline-success" target="_blank" rel="noopener" href="<?= e(wa_link($cn['customer_phone'], credit_wa_text($cn))) ?>"><i class="bi bi-whatsapp"></i> WhatsApp</a><?php endif; ?>
     <?php if ($cn['customer_id']): ?><a class="btn btn-light" href="<?= url('admin/customers/view.php?id=' . $cn['customer_id']) ?>">Customer statement →</a><?php endif; ?>
     <?php if (can('creditnotes.delete')): ?>
     <form method="post" onsubmit="return confirm('Delete this credit note? <?= $cn['restock'] ? 'The goods go out of stock again and ' : '' ?>the amount goes back on the customer\'s due.')">

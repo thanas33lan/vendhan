@@ -5,6 +5,7 @@ require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/task_reminders.php';
 require_once __DIR__ . '/../../includes/web_push.php';   // + daily_brief.php
 require_once __DIR__ . '/../../includes/send_lang.php';
+require_once __DIR__ . '/../../includes/wa_messages.php';   // service_message()
 require_once __DIR__ . '/../../includes/reminder_files.php';   // photos and PDFs with a reminder
 require_once __DIR__ . '/../../includes/reminder_ui.php';   // tiles, charts, party pictures
 
@@ -116,10 +117,7 @@ $horizon = (int) get('days', 14);
       <div class="rm-group"><span><?= $label ?></span><span class="badge"><?= count($set) ?></span></div>
       <?php foreach ($set as $r):
         $ph = $r['whatsapp'] ?: $r['phone'];
-        $msg = strtr(setting('service_msg_' . $r['service_type'], setting('service_msg_general', '')), [
-          '{name}' => $r['cname'], '{vehicle}' => $r['vehicle_no'], '{due}' => date('d-M-Y', strtotime($r['due_date'])),
-          '{company}' => company_name(), '{phone}' => setting('company_phone', ''),
-        ]);
+        $msg = service_message($r, $r['cname'], (string) $r['vehicle_no']);
         $cls = $r['due_date'] < today() ? 'late' : ($r['due_date'] === today() ? 'now' : '');
       ?>
       <div class="rm-row">

@@ -249,7 +249,7 @@ function receipt_pdf_html_en(int $id, float $pageH = 0, bool $noGst = false): st
       <?php if ($hasOld): ?><tr><td><?= $acct['old'] < 0 ? 'Old advance' : 'Old balance' ?></td><td class="r"><?= ($acct['old'] < 0 ? '-' : '') . $m(abs($acct['old'])) ?></td></tr><?php endif; ?>
       <tr><td><?= $inv['invoice_date'] === today() ? "Today's bill" : 'This bill' ?></td><td class="r"><?= $m($acct['bill']) ?></td></tr>
       <?php if ($hasOld && $hasGot): ?><tr><td class="b">Subtotal</td><td class="r b"><?= ($acct['sub'] < 0 ? '-' : '') . $m(abs($acct['sub'])) ?></td></tr><?php endif; ?>
-      <?php if ($hasGot): ?><tr><td>Collection<?= $acct['rc'] !== '' ? ' <span class="small">' . e($acct['rc']) . '</span>' : '' ?></td><td class="r"><?= ($acct['got'] < 0 ? '+' : '-') . $m(abs($acct['got'])) ?></td></tr><?php endif; ?>
+      <?php if ($hasGot): ?><tr><td>Paid<?= $acct['rc'] !== '' ? ' <span class="small">' . e($acct['rc']) . '</span>' : '' ?></td><td class="r"><?= ($acct['got'] < 0 ? '+' : '-') . $m(abs($acct['got'])) ?></td></tr><?php endif; ?>
       <?php $later = abs($acct['now'] - $acct['balance']) > 0.5; /* the last balance stands in a border */ ?>
       <tr class="<?= $later ? 'b' : 'balbox' ?>"><td><?= $acct['balance'] < -0.009 ? 'Advance with us' : 'Balance' ?></td><td class="r">Rs. <?= $m(abs($acct['balance'])) ?></td></tr>
       <?php if ($later): ?><tr class="balbox"><td><?= $acct['now'] < -0.009 ? 'Advance today' : 'Balance today <span class="small">(all bills)</span>' ?></td><td class="r">Rs. <?= $m(abs($acct['now'])) ?></td></tr><?php endif; ?>

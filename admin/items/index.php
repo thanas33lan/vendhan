@@ -38,6 +38,7 @@ $PICS = item_main_photos($items);   // main photo of each product (thumbnail bef
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h4 class="mb-0"><?= $G ? 'Products &amp; Stock' : 'Stock / Items' ?> <?php if ($seeCost): ?><span class="text-muted fs-6" data-live="sum">· stock value <?= inr($stockValue) ?></span><?php endif; ?></h4>
   <div>
+    <?php if ($PICS): ?><a href="<?= url('admin/items/photos.php') ?>" class="btn btn-outline-secondary" title="Photos of all active products in one ZIP file"><i class="bi bi-images"></i> Download photos</a><?php endif; ?>
     <?php if (can('items.import')): ?><a href="<?= url('admin/items/import.php') ?>" class="btn btn-outline-secondary"><i class="bi bi-upload"></i> Import CSV</a><?php endif; ?>
     <?php if (can('items.create')): ?><a href="<?= url('admin/items/edit.php') ?>" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New <?= biz('item') ?></a><?php endif; ?>
   </div>

@@ -166,7 +166,7 @@ function mobile_home_action(string $a, array $U): void
         $exp = time() + MOBILE_PDF_MINUTES * 60; $tid = (int) $U['tid'];
         $ph = preg_replace('/\D+/', '', $d['phone']);
         out(['ok' => true, 'file' => preg_replace('/[^A-Za-z0-9-]+/', '-', $d['no']) . '.pdf', 'phone' => strlen($ph) === 10 ? '91' . $ph : $ph,
-             'text' => 'Hello ' . $d['customer'] . ', please find our ' . strtolower($d['label']) . ' ' . $d['no'] . ' dated ' . date('d-M-Y', strtotime($d['date'])) . ' for Rs. ' . money($d['total']) . ' from ' . company_name() . '.',
+             'text' => quote_wa_text((string) $d['customer'], strtolower($d['label']), $d['no'], date('d-M-Y', strtotime($d['date'])), (float) $d['total']),
              'url' => self_base() . 'admin/api/mobile.php?' . http_build_query(['a' => 'pdf', 'w' => 'doc', 'id' => $d['id'], 'tid' => $tid, 'exp' => $exp, 'sig' => pdf_sig('doc:' . $d['id'], $tid, $exp)])]);
 
     case 'doc_convert':

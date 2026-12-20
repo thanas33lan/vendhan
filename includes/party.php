@@ -356,23 +356,23 @@ function party_whatsapp_phone(array $L): string
 /** Message sent with the account statement PDF on WhatsApp (editable before sending). */
 function party_whatsapp_text(array $L): string
 {
+    require_once __DIR__ . '/wa_messages.php';   // what is in it: Settings → WhatsApp messages → Supplier account
     $T = party_ledger_totals($L);
     $d = fn($x) => date('d-M-Y', strtotime($x));
     $rs = fn($n) => 'Rs.' . money(abs($n));
     $period = $L['from'] ? $d($L['from']) . ' to ' . $d($L['to'] ?: today()) : 'up to ' . $d($L['to'] ?: today());
     $net = $L['closing'];
-    $lines = ['Dear ' . $L['customer']['name'] . ',', 'Account statement from ' . company_name() . ' (' . $period . '):', ''];
-    if (abs($L['opening']) > 0.005) $lines[] = 'Opening balance: ' . $rs($L['opening']) . ($L['opening'] > 0 ? ' (payable by you)' : ' (payable to you)');
-    if ($T['sales'] + $T['goods_given'] > 0.005) $lines[] = 'Our sales & goods to you: ' . $rs($T['sales'] + $T['goods_given']);
-    if ($T['purchases'] + $T['goods_got'] > 0.005) $lines[] = 'Our purchases & goods from you: ' . $rs($T['purchases'] + $T['goods_got']);
-    if ($T['received'] > 0.005) $lines[] = 'Received from you: ' . $rs($T['received']);
-    if ($T['paid'] > 0.005) $lines[] = 'Paid to you: ' . $rs($T['paid']);
-    if ($T['setoff'] > 0.005) $lines[] = 'Set off (sales against purchases): ' . $rs($T['setoff']);
-    $lines[] = abs($net) < 0.5 ? '*Account settled — no balance.*'
-             : ($net > 0 ? '*Balance payable by you: ' . $rs($net) . '*' : '*Balance payable to you: ' . $rs($net) . '*');
-    if ($net > 0.5 && ($upi = trim((string) setting('upi_id', ''))) !== '') $lines[] = 'UPI: ' . $upi;
-    $lines[] = '';
-    $lines[] = 'The full statement PDF is attached.';
-    $lines[] = '— ' . company_name() . (($ph = trim((string) setting('company_phone', ''))) !== '' ? ', ' . $ph : '');
-    return implode("\n", $lines);
+    $lines = [['greet', 'Dear ' . $L['customer']['name'] . ','], ['head', 'Account statement from ' . company_name() . ' (' . $period . "):\n"]];
+    if (abs($L['opening']) > 0.005) $lines[] = ['open', 'Opening balance: ' . $rs($L['opening']) . ($L['opening'] > 0 ? ' (payable by you)' : ' (payable to you)')];
+    if ($T['sales'] + $T['goods_given'] > 0.005) $lines[] = ['moves', 'Our sales & goods to you: ' . $rs($T['sales'] + $T['goods_given'])];
+    if ($T['purchases'] + $T['goods_got'] > 0.005) $lines[] = ['moves', 'Our purchases & goods from you: ' . $rs($T['purchases'] + $T['goods_got'])];
+    if ($T['received'] > 0.005) $lines[] = ['moves', 'Received from you: ' . $rs($T['received'])];
+    if ($T['paid'] > 0.005) $lines[] = ['moves', 'Paid to you: ' . $rs($T['paid'])];
+    if ($T['setoff'] > 0.005) $lines[] = ['moves', 'Set off (sales against purchases): ' . $rs($T['setoff'])];
+    $lines[] = ['bal', abs($net) < 0.5 ? '*Account settled — no balance.*'
+             : ($net > 0 ? '*Balance payable by you: ' . $rs($net) . '*' : '*Balance payable to you: ' . $rs($net) . '*')];
+    if ($net > 0.5 && ($upi = trim((string) setting('upi_id', ''))) !== '') $lines[] = ['upi', 'UPI: ' . $upi];
+    $lines[] = ['', "\n" . 'The full statement PDF is attached.'];
+    $lines[] = ['sign', '— ' . company_name() . (($ph = trim((string) setting('company_phone', ''))) !== '' ? ', ' . $ph : '')];
+    return wa_msg_text('account', $lines);
 }

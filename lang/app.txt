@@ -583,7 +583,6 @@ Dealer price
 Dear {name},
 Dear {x1},
 Dear {x1}, your pending balance with {x2} is {x3}. Kindly pay at the earliest. Thank you.
-Dear {x1},nPlease pay {x2} to {x3}.nScan this QR in Google Pay, PhonePe or any UPI app. The amount is filled in.nUPI ID: {x4}nThank you.
 Debit
 Dec
 Declaration (Classic design)
@@ -632,6 +631,7 @@ Done, no payment
 Done?
 Download
 Download or share ▾
+Download photos
 Downloaded. Install it now or later — your shops and data stay as they are.
 Downloading in your browser.
 Downloading… {p}%
@@ -1616,6 +1616,7 @@ Plain
 Planned
 Play
 Playfair Display
+Please pay {x1} to {x2}.
 Please sign in again.
 Please update the Billora app to sign in (version 1.8 or newer):
 POST
@@ -1862,6 +1863,7 @@ Scan barcode
 Scan bill
 Scan document
 Scan supplier's bill
+Scan this QR in Google Pay, PhonePe or any UPI app. The amount is filled in.
 Scan to pay by UPI
 Scan, take a photo, or type
 Scanner:
@@ -1892,7 +1894,7 @@ Selling price
 Selling price (with GST)
 Send
 Send a message
-Send a message with it
+Send a message with the QR
 Send a new code
 Send a new OTP
 Send delete request
@@ -1947,6 +1949,7 @@ Share picture
 Share receipt
 Share statement
 Share the bill
+Share with text
 Share your location while on duty
 Shop
 shop board / visiting card
@@ -2137,6 +2140,7 @@ Thank you!
 Thank you! Visit again
 Thank you! Visit again.
 Thank you! 🙏
+Thank you.
 that day
 That day has not come yet.
 That file is not a picture.
@@ -2271,6 +2275,7 @@ This phone, the shop, customers
 This photo could not be read
 This photo could not be read. Try another one.
 This product has no barcode from the maker.
+This product has no photos.
 This quarter
 This reminder has no customer or supplier.
 This reminder is already closed.
@@ -2400,6 +2405,7 @@ UPI / G-Pay
 UPI back
 UPI from
 UPI ID
+UPI ID:
 UPI money received
 UPI QR
 UPI QR code

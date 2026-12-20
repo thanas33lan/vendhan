@@ -538,7 +538,7 @@ const TA_PIC = {
   'No balance due': 'நிலுவை இல்லை', 'No balance due. Thank you!': 'நிலுவை எதுவும் இல்லை. நன்றி!',
   'Kindly pay the balance at the earliest.': 'மீதித் தொகையை விரைவில் செலுத்தவும்.', 'Thank you for your business!': 'உங்கள் வணிகத்திற்கு நன்றி!',
   'CGST': 'CGST', 'SGST': 'SGST', 'IGST': 'IGST', 'GST ': 'GST ',
-  "Today's bill": 'இன்றைய பில்', 'This bill': 'இந்த பில்', 'Subtotal': 'கூட்டுத்தொகை', 'Collection': 'வசூல்', 'Balance': 'நிலுவை', 'Balance today (all bills)': 'இன்றைய மொத்த நிலுவை', 'Advance today': 'இன்றைய முன்பணம்',
+  "Today's bill": 'இன்றைய பில்', 'This bill': 'இந்த பில்', 'Subtotal': 'கூட்டுத்தொகை', 'Paid': 'செலுத்தியது', 'Balance': 'நிலுவை', 'Balance today (all bills)': 'இன்றைய மொத்த நிலுவை', 'Advance today': 'இன்றைய முன்பணம்',
   'Payment receipt': 'பணம் பெற்ற ரசீது', 'Cash': 'ரொக்கம்', 'Bank': 'வங்கி', 'Cheque': 'காசோலை', 'PAYMENT RECEIPT': 'பணம் பெற்ற ரசீது', 'From: ': 'பெயர்: ', 'Old balance': 'முந்தைய நிலுவை', 'Old advance': 'முந்தைய முன்பணம்',
   'AMOUNT RECEIVED': 'பெற்ற தொகை', 'AMOUNT REFUNDED': 'திருப்பிய தொகை', 'Paid by': 'செலுத்திய முறை', 'Against bill': 'பில்', 'Note': 'குறிப்பு',
   'Balance now': 'இப்போது நிலுவை', 'Advance now': 'இப்போது முன்பணம்', 'Account': 'கணக்கு', 'Settled ✓': 'முடிந்தது ✓', 'Thank you!': 'நன்றி!',
@@ -639,7 +639,7 @@ function acctRows(a, b) {
   if (old) R.push({ l: a.old < 0 ? 'Old advance' : 'Old balance', v: (a.old < 0 ? '− ' : '') + m(a.old), c: a.old < 0 ? 'ok' : 'due' });
   R.push({ l: b.date === ymd(new Date()) ? "Today's bill" : 'This bill', v: m(a.bill) });
   if (old && got) R.push({ l: 'Subtotal', v: (a.sub < 0 ? '− ' : '') + m(a.sub), rule: true });
-  if (got) R.push({ l: 'Collection', v: (a.got < 0 ? '+ ' : '− ') + m(a.got), c: 'ok', mode: b.mode && b.mode !== 'Credit' ? (b.mode === 'Bank Transfer' ? 'Bank' : b.mode) : '', rc: a.rc || '' });
+  if (got) R.push({ l: 'Paid', v: (a.got < 0 ? '+ ' : '− ') + m(a.got), c: 'ok', mode: b.mode && b.mode !== 'Credit' ? (b.mode === 'Bank Transfer' ? 'Bank' : b.mode) : '', rc: a.rc || '' });
   R.push({ l: a.balance < -0.5 ? 'Advance with us' : 'Balance', v: m(a.balance), c: a.balance > 0.5 ? 'due' : 'ok', b: true, rule: true });
   if (Math.abs(a.now - a.balance) > 0.5) R.push({ l: a.now < -0.5 ? 'Advance today' : 'Balance today (all bills)', v: m(a.now), c: a.now > 0.5 ? 'due' : 'ok', b: true });
   R[R.length - 1].box = true;   // app 1.69: what is owed in the end stands in a border
@@ -1886,8 +1886,14 @@ async function sendEach(inp, room, make, send, done) {
   return last;
 }
 const payPhoto = async f => { try { return await shrinkPhoto(f, 1600, 0.82); } catch (e) { throw new Error('This photo could not be read'); } };
+/** Product photos into the phone's gallery: one (photoId) or all of the product. */
+async function itemPhotoSave(id, photoId, btn) {
+  if (btn) busy(btn, true);
+  try { for (const p of (await api('item_photo_get', { id, photo_id: photoId || 0 })).photos) savePicture(p.data, p.name); } catch (e) { toast(e.message); }
+  if (btn) busy(btn, false);
+}
 /**
- * Photo tiles with a + tile until max (product photos). list: [{src, big, id}]; on: {add(dataUrl), del(tile), main(tile)} — async;
+ * Photo tiles with a + tile until max (product photos). list: [{src, big, id}]; on: {add(dataUrl), del(tile), main(tile), save(tile) optional} — async;
  * tap a photo: see it big, make it the main photo or remove it.
  */
 function photoTiles(el, list, max, on) {
@@ -1903,11 +1909,13 @@ function photoTiles(el, list, max, on) {
     const v = document.createElement('div'); v.className = 'pview';
     v.innerHTML = `<img src="${esc(t.big || t.src)}" alt="Photo"><div class="pv-btns">
       ${i > 0 ? `<button class="btn light" data-a="main">${ic('check')}Main photo</button>` : ''}
+      ${on.save && t.id ? `<button class="btn light" data-a="save">${ic('download')}Download</button>` : ''}
       <button class="btn light" data-a="del" style="color:var(--bad)">${ic('trash')}Remove</button><button class="btn" data-a="x">Close</button></div>`;
     v.onclick = async e => {
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (!a && e.target.tagName === 'IMG') return;
       v.remove();
+      if (a === 'save') return run(on.save, t);
       if (a === 'main') run(on.main, t);
       if (a === 'del' && await ask('Remove this photo?')) run(on.del, t);
     };
@@ -2075,7 +2083,7 @@ async function sendPayQr(u, name, wa, keep = false) {
   font(400, 17); text(fit(u.vpa, W - 60), W / 2, 612, 'center', '#374151');
   text('Google Pay · PhonePe · Paytm · BHIM', W / 2, 644, 'center', '#6b7280');
   if (keep) return savePicture(done(672), 'pay-' + Math.round(u.amount) + '.png');
-  sharePicture(done(672), 'pay-' + Math.round(u.amount) + '.png', `Dear ${name},\nPlease pay ${inr2(u.amount)} to ${shop}.\nScan this QR in Google Pay, PhonePe or any UPI app. The amount is filled in.\nUPI ID: ${u.vpa}\nThank you.`, waDigits(wa));
+  sharePicture(done(672), 'pay-' + Math.round(u.amount) + '.png', !store.get('qrText', true) ? '' : waText('qr', [['greet', `Dear ${name},`], ['amount', `Please pay ${inr2(u.amount)} to ${shop}.`], ['how', 'Scan this QR in Google Pay, PhonePe or any UPI app. The amount is filled in.'], ['upi', `UPI ID: ${u.vpa}`], ['thanks', 'Thank you.']]), waDigits(wa));
 }
 
 // ---------- stock
@@ -2614,7 +2622,8 @@ async function productForm(onSaved, name = '', editId = 0, cloneId = 0) {
     const draw = list => photoTiles(tiles, list.map(p => ({ src: p.thumb, big: p.url, id: p.id })), m.photo_max, {
       add: async photo => { const r = await post('item_photo_add', { id: editId, photo }); toast('Photo saved'); draw(r.photos); },
       del: async t => { const r = await post('item_photo_del', { id: editId, photo_id: t.id }); toast('Photo removed'); draw(r.photos); },
-      main: async t => { const r = await post('item_photo_main', { id: editId, photo_id: t.id }); toast('Main photo changed'); draw(r.photos); } });
+      main: async t => { const r = await post('item_photo_main', { id: editId, photo_id: t.id }); toast('Main photo changed'); draw(r.photos); },
+      save: t => itemPhotoSave(editId, t.id) });
     draw(it.photos || []);
   }
   if (editId) sheetForm(card, 'item_update', r => { toast('Saved · ' + r.part + (r.renamed ? ' · name changed on ' + r.renamed + ' old line' + (r.renamed > 1 ? 's' : '') : '') + (r.sn_warn ? ' · S/N ' + r.sn_warn : '')); onSaved(r); });
@@ -2761,9 +2770,9 @@ async function slipSheet(sl) {
   try { url = await paySlipPicture(sl); } catch (e) { return toast('Could not draw the receipt'); }
   const r2 = n => 'Rs. ' + Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: waDp(n), maximumFractionDigits: 2 });
   const bal = n => n > 0.5 ? 'balance payable to you: ' + r2(n) : n < -0.5 ? 'balance you owe us: ' + r2(n) : 'account settled ✓';
-  const text = [`Dear ${sl.supplier},`, `${sl.shop.name} — ${sl.in ? 'receipt' : 'payment receipt'} ${sl.no}`, dlong(sl.date) + (sl.time ? ' ' + sl.time : ''),
-    sl.before !== undefined ? 'Old ' + bal(sl.before) : '',
-    `${sl.in ? 'Received' : 'Paid'}: ${r2(sl.amount)} (${sl.mode || 'Cash'})${sl.bill_no ? ' against bill ' + sl.bill_no : ''}`, 'Now ' + bal(sl.balance), 'Thank you!'].filter(Boolean).join('\n');
+  const text = waText('supplier', [['greet', `Dear ${sl.supplier},`], ['', `${sl.shop.name} — ${sl.in ? 'receipt' : 'payment receipt'} ${waMsg('supplier').p.no !== false ? sl.no : ''}`.trim()], ['date', dlong(sl.date) + (sl.time ? ' ' + sl.time : '')],
+    ['old', sl.before !== undefined ? 'Old ' + bal(sl.before) : ''],
+    ['', `${sl.in ? 'Received' : 'Paid'}: ${r2(sl.amount)} (${sl.mode || 'Cash'})${sl.bill_no ? ' against bill ' + sl.bill_no : ''}`], ['bal', 'Now ' + bal(sl.balance)], ['thanks', 'Thank you!']].filter(x => x[1]));
   const card = sheet(`<h3>Payment receipt</h3><img class="pic" src="${url}" alt="Payment receipt ${esc(sl.no)}">
     <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share receipt</button>${saveBtn()}</div><div data-payph></div>${payEditHtml(sl.edit)}${delHtml(sl.del, 'payment')}`);
   payPhotosCard($('[data-payph]', card), 'supplier', sl.id, sl.photos || [], sl.photo_rights);
@@ -2922,7 +2931,7 @@ async function accountSlipSheet(type, id, from, to, btn) {
   const lines = [['greet', `Dear ${sl.name},`], ['head', `${sl.shop.name} — account statement`], ['head', (sl.from ? dlong(sl.from) : 'Start') + ' to ' + dlong(sl.to)],
     ['open', 'Opening: ' + (oa ? ol + ' ' + r2(oa) : 'nil')], ['sales', `${sl.up_label}: ${r2(sl.up)}`], ['recv', `${sl.down_label}: ${r2(sl.down)}`],
     ['bal', 'Closing: ' + (ca ? cl + ' ' + r2(ca) : 'account settled ✓')], ['sign', 'Thank you!']];
-  const text = sl.type === 'customer' ? waText('statement', lines) : lines.map(x => x[1]).join('\n');
+  const text = sl.type === 'customer' ? waText('statement', lines) : waText('account', lines.map(([k, t]) => [k === 'sales' || k === 'recv' ? 'moves' : k, t]));
   const card = sheet(`<h3>Statement slip</h3><img class="pic" src="${url}" alt="Statement of ${esc(sl.name)}">
     <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share statement</button>${saveBtn()}</div>`);
   const file = (sl.name.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').toLowerCase() || sl.type) + '_statement_' + (sl.from || 'all') + '_to_' + sl.to + '.png';
@@ -2936,9 +2945,9 @@ async function purchaseSlipSheet(id, btn) {
   catch (e) { return toast(e.message || 'Could not draw the bill'); }
   finally { busy(btn, false); }
   const r2 = n => 'Rs. ' + Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: waDp(n), maximumFractionDigits: 2 });
-  const text = [`Dear ${sl.supplier},`, `${sl.shop.name} — purchase bill ${sl.bill_no} dated ${dlong(sl.date)}`,
-    `${sl.lines.length} item${sl.lines.length === 1 ? '' : 's'} · Total ${r2(sl.total)}`, 'Paid ' + r2(sl.paid) + (sl.returned > 0 ? ' · Returned ' + r2(sl.returned) : ''),
-    sl.due > 0.5 ? 'Due on this bill: ' + r2(sl.due) : 'This bill is settled ✓', 'Thank you!'].join('\n');
+  const text = waText('purchase', [['greet', `Dear ${sl.supplier},`], ['', `${sl.shop.name} — purchase bill ${sl.bill_no} dated ${dlong(sl.date)}`],
+    ['total', `${sl.lines.length} item${sl.lines.length === 1 ? '' : 's'} · Total ${r2(sl.total)}`], ['paid', 'Paid ' + r2(sl.paid) + (sl.returned > 0 ? ' · Returned ' + r2(sl.returned) : '')],
+    ['bal', sl.due > 0.5 ? 'Due on this bill: ' + r2(sl.due) : 'This bill is settled ✓'], ['thanks', 'Thank you!']]);
   const card = sheet(`<h3>Purchase bill</h3><img class="pic" src="${url}" alt="Purchase bill ${esc(sl.bill_no)}">
     <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share bill</button>${saveBtn()}</div>`);
   const file = 'purchase-' + String(sl.bill_no).replace(/[^\w-]+/g, '-') + '.png';
@@ -3477,17 +3486,25 @@ async function companyFullPage(main) {
 async function msgPage(main, saved) {
   main.innerHTML = '<div class="card"><div class="spin"></div></div>';
   let r; try { r = saved || await api('msg_templates'); } catch (e) { return showError(main, e, () => msgPage(main)); }
-  main.innerHTML = `<form id="mtf">${r.kinds ? `<div class="card">${onOff('wmz', r.wa_msg && r.wa_msg.zeros, 'Write .00 after amounts', 'Off: 2,500 · On: 2,500.00')}</div>` : ''}${(r.kinds || []).map(k => `<div class="card wmk"><h2>${ic({ bill: 'bill', collection: 'rupee', statement: 'wallet', reminder: 'bell' }[k.key] || 'chat')}<span>${esc(k.title)}</span></h2>
-      <label class="row setrow"><span class="grow"><b>Send a message with it</b><small class="muted">${esc(k.about)}</small></span><input type="checkbox" data-wmon="${k.key}" ${k.on ? 'checked' : ''}></label>
-      <div data-wmb="${k.key}" ${k.on ? '' : 'hidden'}><div class="field" style="margin-top:8px"><span>What to write in it</span><div class="chips wmp">${k.parts.map(p => `<button type="button" class="chip ${p.on ? 'on' : ''}" data-wmp="${k.key}.${p.key}">${esc(p.label)}</button>`).join('')}</div></div>
+  // one tab per message; its texts (reminders) are in their own tab. An older shop website has no 'service' tab: those texts stay with the reminder
+  const K = r.kinds || [], has = k => K.some(x => x.key === k), serv = m => m.key.startsWith('service_msg');
+  const texts = L => L.length ? `<p class="small muted" style="margin:8px 0 10px">You can use: ${r.placeholders.map(p => `<code>${esc(p)}</code>`).join(' ')}</p>${L.map(m => `<label class="field"><span>${esc(m.label)}</span><textarea name="${esc(m.key)}" rows="3" placeholder="${esc(m.hint)}" translate="no">${esc(m.value)}</textarea>
+      ${m.hint ? '<small class="muted">Empty = the text shown in grey.</small>' : ''}</label>`).join('')}` : '';
+  const M = r.messages.filter(m => !m.hidden), textsOf = k => k === 'service' ? texts(M.filter(serv)) : k === 'reminder' ? texts(M.filter(m => !serv(m) || !has('service'))) : '';
+  let tab = has(msgPage.tab) ? msgPage.tab : K.length ? K[0].key : '';
+  const IC = { bill: 'bill', collection: 'rupee', statement: 'wallet', reminder: 'bell', qr: 'qr', supplier: 'rupee', purchase: 'truck', account: 'wallet' };
+  main.innerHTML = `<form id="mtf">${K.length ? `<div class="card">${onOff('wmz', r.wa_msg && r.wa_msg.zeros, 'Write .00 after amounts', 'Off: 2,500 · On: 2,500.00')}</div>
+    <div class="chips" style="margin-bottom:12px">${K.map(k => `<button type="button" class="chip ${k.key === tab ? 'on' : ''}" data-wmt="${k.key}">${esc(k.title)}</button>`).join('')}</div>` : `<div class="card"><h2>${ic('chat')}Reminder texts</h2>${texts(M)}</div>`}${K.map(k => `<div class="card wmk" data-wmc="${k.key}" ${k.key === tab ? '' : 'hidden'}><h2>${ic(IC[k.key] || 'chat')}<span>${esc(k.title)}</span></h2>
+      <label class="row setrow"><span class="grow"><b>Share with text</b><small class="muted">${esc(k.about)}</small></span><input type="checkbox" data-wmon="${k.key}" ${k.on ? 'checked' : ''}></label>
+      <div data-wmb="${k.key}" ${k.on ? '' : 'hidden'}>${k.parts.length ? `<div class="field" style="margin-top:8px"><span>What to write in it</span><div class="chips wmp">${k.parts.map(p => `<button type="button" class="chip ${p.on ? 'on' : ''}" data-wmp="${k.key}.${p.key}">${esc(p.label)}</button>`).join('')}</div></div>` : ''}${textsOf(k.key)}
         <label class="field"><span>Your own line at the end (optional)</span><textarea rows="2" maxlength="500" data-wmf="${k.key}" data-nofocus="1" translate="no">${esc(k.foot)}</textarea></label>
         ${k.sample ? `<details class="wms"><summary>See an example</summary><pre translate="no">${esc(k.sample)}</pre></details>` : ''}</div>
       <p class="small muted" data-wmx="${k.key}" ${k.on ? 'hidden' : ''}>Off: the picture or PDF goes alone, without a text.</p></div>`).join('')}
-    <div class="card"><h2>${ic('chat')}Reminder texts</h2>
-    <p class="small muted" style="margin:-4px 0 10px">You can use: ${r.placeholders.map(p => `<code>${esc(p)}</code>`).join(' ')}</p>
-    ${r.messages.filter(m => !m.hidden).map(m => `<label class="field"><span>${esc(m.label)}</span><textarea name="${esc(m.key)}" rows="3" placeholder="${esc(m.hint)}" translate="no">${esc(m.value)}</textarea>
-      ${m.hint ? '<small class="muted">Empty = the text shown in grey.</small>' : ''}</label>`).join('')}</div>
     <button class="btn" type="submit">${ic('check')}Save</button></form>`;
+  main.querySelectorAll('[data-wmt]').forEach(b => b.onclick = () => {
+    msgPage.tab = b.dataset.wmt;   // still open after Save
+    main.querySelectorAll('[data-wmt]').forEach(x => x.classList.toggle('on', x === b)); main.querySelectorAll('[data-wmc]').forEach(x => { x.hidden = x.dataset.wmc !== b.dataset.wmt; });
+  });
   main.querySelectorAll('[data-wmp]').forEach(b => b.onclick = () => b.classList.toggle('on'));
   main.querySelectorAll('[data-wmon]').forEach(c => c.onchange = () => { $(`[data-wmb="${c.dataset.wmon}"]`, main).hidden = !c.checked; $(`[data-wmx="${c.dataset.wmon}"]`, main).hidden = c.checked; });
   $('#mtf').onsubmit = async e => {

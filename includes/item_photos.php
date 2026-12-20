@@ -118,6 +118,44 @@ function item_photo_add_data(int $itemId, string $dataUrl): ?string
     finally { @unlink($tmp); }
 }
 
+/** A photo as JPG (opens everywhere, white behind a cut-out product); null when the file is missing or not readable. */
+function item_photo_jpg(string $rel): ?string
+{
+    if (item_photo_url($rel) === '') return null;
+    $src = @imagecreatefromstring((string) file_get_contents(APP_ROOT . '/' . $rel));
+    if (!$src) return null;
+    $w = imagesx($src); $h = imagesy($src); $dst = imagecreatetruecolor($w, $h);
+    imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255)); imagealphablending($dst, true);
+    imagecopy($dst, $src, 0, 0, 0, 0, $w, $h);
+    ob_start(); imagejpeg($dst, null, 92); return (string) ob_get_clean();
+}
+
+/** File name of a product's photo number $n, without the ending: "BATTERY 35AH", "BATTERY 35AH (2)". */
+function item_photo_name(string $product, int $n = 1): string
+{
+    $s = trim(mb_substr(trim(preg_replace('/[\\\\\/:*?"<>|\x00-\x1f]+/u', '-', $product)), 0, 90), ' .-') ?: 'product';
+    return $s . ($n > 1 ? " ($n)" : '');
+}
+
+/** ZIP file (its temporary path; the caller deletes it) with the photos as JPG. $photos: [{file, name (product)}]. Null when there are none. */
+function item_photos_zip(array $photos): ?string
+{
+    $zip = tempnam(sys_get_temp_dir(), 'iphz'); $tmp = []; $used = [];
+    $z = new ZipArchive();
+    if ($z->open($zip, ZipArchive::OVERWRITE) !== true) { @unlink($zip); throw new RuntimeException('Cannot make the ZIP file.'); }
+    foreach ($photos as $p) {
+        $jpg = item_photo_jpg((string) $p['file']); if ($jpg === null) continue;
+        for ($n = 1; isset($used[mb_strtolower($name = item_photo_name((string) $p['name'], $n))]); $n++);
+        $used[mb_strtolower($name)] = true;
+        file_put_contents($tmp[] = $t = tempnam(sys_get_temp_dir(), 'iphj'), $jpg);   // on disk: many photos do not fill the memory
+        $z->addFile($t, $name . '.jpg'); $z->setCompressionName($name . '.jpg', ZipArchive::CM_STORE);
+    }
+    $ok = $tmp ? $z->close() : null;
+    foreach ($tmp as $t) @unlink($t);
+    if (!$ok) { @unlink($zip); if ($ok === null) return null; throw new RuntimeException('Cannot make the ZIP file.'); }
+    return $zip;
+}
+
 /** Removes a photo of this product; its file goes too unless another product uses the same file. */
 function item_photo_delete(int $itemId, int $photoId): void
 {
@@ -151,6 +189,7 @@ function item_photo_to_front(int $itemId, int $photoId): void
 function item_photos_handle_post(int $itemId, string $back): void
 {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !post('photo_action') || !$itemId || !item_photos_ready()) return;
+    need('items.edit');   // the product page also opens for logins that may only look
     $a = (string) post('photo_action');
     if ($a === 'add') {
         $f = $_FILES['photos'] ?? null;
@@ -183,7 +222,7 @@ function item_photos_card_html(int $itemId): string
     ob_start(); ?>
 <div class="card mt-3">
   <div class="card-header py-2 d-flex justify-content-between align-items-center">
-    <h6 class="mb-0"><i class="bi bi-images"></i> Photos</h6><small class="text-muted"><?= count($photos) ?> of <?= ITEM_PHOTOS_MAX ?><?= count($photos) > 1 ? ' · the first is the main photo' : '' ?></small></div>
+    <h6 class="mb-0"><i class="bi bi-images"></i> Photos</h6><small class="text-muted"><?= count($photos) ?> of <?= ITEM_PHOTOS_MAX ?><?= count($photos) > 1 ? ' · the first is the main photo' : '' ?><?php if (count($photos) > 1): ?> · <a href="<?= url('admin/items/photos.php?id=' . $itemId) ?>"><i class="bi bi-download"></i> Download all</a><?php endif; ?></small></div>
   <div class="card-body">
     <div class="iphotos">
       <?php foreach ($photos as $n => $p): $src = item_photo_url((string) $p['file']); ?>
@@ -191,6 +230,7 @@ function item_photos_card_html(int $itemId): string
         <a href="<?= e($src) ?>" target="_blank"><img src="<?= e(item_thumb_url((string) $p['file'])) ?>" alt="" loading="lazy"></a>
         <?php if ($n === 0 && count($photos) > 1): ?><span class="iph-main">Main</span><?php endif; ?>
         <div class="iph-btns">
+          <a class="btn btn-sm btn-light" href="<?= url('admin/items/photos.php?id=' . $itemId . '&photo=' . (int) $p['id']) ?>" title="Download"><i class="bi bi-download"></i></a>
           <?php if ($n > 0): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="photo_action" value="main"><input type="hidden" name="photo_id" value="<?= (int) $p['id'] ?>">
             <button class="btn btn-sm btn-light" title="Make main photo"><i class="bi bi-star"></i></button></form><?php endif; ?>
           <form method="post" onsubmit="return confirm('Remove this photo?')"><?= csrf_field() ?><input type="hidden" name="photo_action" value="del"><input type="hidden" name="photo_id" value="<?= (int) $p['id'] ?>">

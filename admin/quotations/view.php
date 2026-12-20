@@ -53,10 +53,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $wa = $qn['customer_phone'];
-$shareMsg = strtr("Hello {name}, please find our " . strtolower($KL) . " {no} dated {date} for Rs.{total} from {company}." . ($KIND === 'quote' ? " Valid till {valid}." : ''), [
-    '{name}' => $qn['customer_name'], '{no}' => $qn['quote_no'], '{date}' => date('d-M-Y', strtotime($qn['quote_date'])),
-    '{total}' => money($qn['total']), '{company}' => company_name(), '{valid}' => $qn['valid_until'] ? date('d-M-Y', strtotime($qn['valid_until'])) : '-',
-]);
+require_once __DIR__ . '/../../includes/wa_messages.php';   // what is in it: Settings → WhatsApp messages → Quotation
+$shareMsg = quote_wa_text((string) $qn['customer_name'], strtolower($KL), $qn['quote_no'], date('d-M-Y', strtotime($qn['quote_date'])), (float) $qn['total'],
+    $KIND === 'quote' && $qn['valid_until'] ? date('d-M-Y', strtotime($qn['valid_until'])) : '');
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3 d-print-none">
   <h4 class="mb-0"><?= e($qn['quote_no']) ?> <span class="badge bg-secondary"><?= e(sales_doc_status($KIND, $qn['status'])) ?></span></h4>

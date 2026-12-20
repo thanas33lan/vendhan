@@ -2834,6 +2834,8 @@ Paid at billing is now {n}.	பில் போடும்போது பெ�
 Bill {no} can take only {n}. Enter the rest with Receive payment.	பில் {no}-க்கு {n} மட்டுமே பதிய முடியும். மீதியைப் பணம் பெறு மூலம் பதியுங்கள்.
 Pay by QR	QR மூலம் செலுத்து
 Send this QR	இந்த QR-ஐ அனுப்பு
+Send a message with the QR	QR-உடன் செய்தியும் அனுப்பு
+Off: only the QR picture is sent.	ஆஃப்: QR படம் மட்டும் அனுப்பப்படும்.
 Enter the amount to show the QR	QR காட்ட தொகையை உள்ளிடுங்கள்
 Enter the amount first.	முதலில் தொகையை உள்ளிடுங்கள்.
 Add your UPI ID or payment QR in Settings first.	முதலில் அமைப்புகளில் உங்கள் UPI ID அல்லது பணம் பெறும் QR-ஐச் சேருங்கள்.
@@ -3349,3 +3351,21 @@ Files downloaded. Attach them in WhatsApp.	கோப்புகள் பதி
 This bill has 1 photo or PDF. Send it too?	இந்த பில்லில் 1 படம் அல்லது PDF உள்ளது. அதையும் அனுப்பவா?
 This bill has {n} photos or PDFs. Send them too?	இந்த பில்லில் {n} படங்கள் அல்லது PDF உள்ளன. அவற்றையும் அனுப்பவா?
 {a} came, the bill is {b}. Choose the customer and the rest is kept in their account. For a walk-in, make the amount paid {c}.	{a} வந்தது, பில் தொகை {b}. வாடிக்கையாளரைத் தேர்ந்தெடுத்தால் மீதி அவர் கணக்கில் வைக்கப்படும். நேரடி வாடிக்கையாளர் என்றால் செலுத்திய தொகையை {c} ஆக மாற்றவும்.
+Share with text	உரையுடன் பகிர்
+Example, as saved	எடுத்துக்காட்டு (சேமித்தபடி)
+Without text	உரை இல்லாமல்
+Choose what is sent on WhatsApp. Open a message, tick Share with text, and choose what to write in it.	WhatsApp-ல் என்ன அனுப்ப வேண்டும் என்பதைத் தேர்ந்தெடுங்கள். ஒரு செய்தியைத் திறந்து, "உரையுடன் பகிர்" என்பதை டிக் செய்து, அதில் என்ன எழுத வேண்டும் என்பதைத் தேர்ந்தெடுங்கள்.
+Payment QR	பணம் செலுத்தும் QR
+Supplier payment	சப்ளையர் கட்டணம்
+Purchase bill	கொள்முதல் பில்
+Supplier account	சப்ளையர் கணக்கு
+Service reminder	சர்வீஸ் நினைவூட்டல்
+Amount to pay	செலுத்த வேண்டிய தொகை
+How to scan and pay	ஸ்கேன் செய்து செலுத்தும் முறை
+Dear supplier name	அன்புள்ள சப்ளையர் பெயர்
+Number of items and total	பொருட்களின் எண்ணிக்கையும் மொத்தமும்
+Paid and returned	செலுத்தியதும் திருப்பியதும்
+Download photos	படங்களைப் பதிவிறக்கு
+Download all	அனைத்தையும் பதிவிறக்கு
+There are no photos to download.	பதிவிறக்க படங்கள் இல்லை.
+This product has no photos.	இந்தப் பொருளுக்குப் படங்கள் இல்லை.

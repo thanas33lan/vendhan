@@ -22,10 +22,7 @@ $logo = function_exists('company_logo_url') ? company_logo_url() : '';
 $m = fn($n) => '₹' . money(abs((float) $n));
 $q = fn($n) => rtrim(rtrim(number_format((float) $n, 3, '.', ''), '0'), '.');
 $rs = fn($n) => 'Rs. ' . money(abs((float) $n));
-$waText = implode("\n", array_filter(['Dear ' . $sl['supplier'] . ',', $shop . ' — purchase bill ' . $sl['bill_no'] . ' dated ' . date('d-M-Y', strtotime($sl['date'])),
-    count($sl['lines']) . ' item' . (count($sl['lines']) === 1 ? '' : 's') . ' · Total ' . $rs($sl['total']),
-    'Paid ' . $rs($sl['paid']) . ($sl['returned'] > 0 ? ' · Returned ' . $rs($sl['returned']) : ''),
-    $sl['due'] > 0.5 ? 'Due on this bill: ' . $rs($sl['due']) : 'This bill is settled ✓', 'Thank you!']));
+$waText = purchase_wa_text($sl, $shop);
 ?><!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Purchase <?= e($sl['bill_no']) ?> · <?= e($sl['supplier']) ?></title>

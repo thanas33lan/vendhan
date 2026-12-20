@@ -61,8 +61,7 @@ function account_slip_text(array $S, string $shop): string
     [$cl, , $ca] = account_slip_balance($S, $S['closing']);
     $open = 'Opening: ' . ($oa ? $ol . ' ' . $rs($oa) : 'nil'); $close = 'Closing: ' . ($ca ? $cl . ' ' . $rs($ca) : 'account settled ✓');
     $up = $S['up_label'] . ': ' . $rs($S['up']); $down = $S['down_label'] . ': ' . $rs($S['down']);
-    if ($S['type'] !== 'customer') return implode("\n", ['Dear ' . $S['name'] . ',', $shop . ' — account statement', $per, $open, $up . ' · ' . $down, $close, 'Thank you!']);
-    require_once __DIR__ . '/wa_messages.php';
+    if ($S['type'] !== 'customer') return wa_msg_text('account', [['greet', 'Dear ' . $S['name'] . ','], ['head', $shop . ' — account statement'], ['head', $per], ['open', $open], ['moves', $up . ' · ' . $down], ['bal', $close], ['sign', 'Thank you!']]);
     return wa_msg_text('statement', [['greet', 'Dear ' . $S['name'] . ','], ['head', $shop . ' — account statement'], ['head', $per], ['open', $open], ['sales', $up], ['recv', $down], ['bal', $close],
         ['upi', $S['closing'] > 0.5 ? wa_msg_upi() : null], ['sign', 'Thank you!']]);
 }

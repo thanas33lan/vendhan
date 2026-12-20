@@ -46,9 +46,11 @@ function qrSendWire(box, u, ask, name, phone, changed) {
   const draw = (ids, val, canAdd) => {
     box.innerHTML = `<div class="qrsend"><b>Which UPI ID gets the money?</b><div class="radios">${ids.map((v, i) => `<button type="button" class="rad ${v === val ? 'on' : ''}" data-v="${esc(v)}"><span class="grow"><b>${esc(v)}</b>${i ? '' : '<small>Main UPI ID of the shop</small>'}</span><i></i></button>`).join('')}</div>
       ${canAdd ? `<div class="qradd"><input data-new inputmode="email" autocapitalize="off" autocomplete="off" placeholder="Another UPI ID, like shop@okbizaxis" data-nofocus="1"><button type="button" class="btn light" data-add>Add</button></div>` : ''}
+      <label class="swrow" ${waMsg('qr').on ? '' : 'hidden'}><span class="grow"><b>Send a message with the QR</b><small>Off: only the QR picture is sent.</small></span><input type="checkbox" class="swt" data-qrtext ${store.get('qrText', true) ? 'checked' : ''}></label>
       <div class="btns"><button type="button" class="btn light" data-no>Cancel</button><button type="button" class="btn" data-ok>${ic('share')}Send</button>${saveBtn()}</div></div>`;
     box.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { val = b.dataset.v; box.querySelectorAll('.rad').forEach(x => x.classList.toggle('on', x === b)); });
     $('[data-no]', box).onclick = first;
+    $('[data-qrtext]', box).onchange = e => store.set('qrText', e.target.checked);   // remembered on this phone
     if (canAdd) {
       $('[data-new]', box).onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('[data-add]', box).click(); } };
       $('[data-add]', box).onclick = async e => {

@@ -249,10 +249,11 @@ rkChart("chSpendCat", "Spend by category", { chart: { type: "donut", height: 300
   <?php if ($canPo): ?><a class="btn btn-primary mb-3 d-print-none" href="<?= url('admin/purchases/reorder.php' . ($sid ? '?supplier_id=' . $sid : '')) ?>"><i class="bi bi-file-earmark-text"></i> Prepare order sheets</a><?php endif; ?>
   <h6 class="text-danger"><i class="bi bi-exclamation-triangle"></i> At or below reorder level — order now (<?= count($need) ?>)</h6>
   <?php foreach ($groups as $gs => $list): $s = $sup[$gs] ?? null;
-      $msg = "Order from " . company_name() . ":\n" . implode("\n", array_map(fn($r) => '• ' . $r['name'] . ' — ' . qty_fmt($r['suggest']) . ' ' . $r['unit'], $list)); ?>
+      require_once APP_ROOT . '/includes/wa_messages.php';   // Settings → WhatsApp messages → Purchase order
+      $msg = wa_msg_text('order', [['', "Order from " . company_name() . ":\n" . implode("\n", array_map(fn($r) => '• ' . $r['name'] . ' — ' . qty_fmt($r['suggest']) . ' ' . $r['unit'], $list))]]); ?>
     <div class="d-flex flex-wrap align-items-center gap-2 mt-3 mb-1">
       <strong><?= $s ? e($s['name']) : 'Supplier not set' ?></strong>
-      <?php if ($s && $s['phone']): ?><a class="btn btn-sm btn-success d-print-none" target="_blank" rel="noopener" href="<?= e(wa_link($s['phone'], $msg)) ?>"><i class="bi bi-whatsapp"></i> Send order on WhatsApp</a><?php endif; ?>
+      <?php if ($s && $s['phone'] && $msg !== ''): ?><a class="btn btn-sm btn-success d-print-none" target="_blank" rel="noopener" href="<?= e(wa_link($s['phone'], $msg)) ?>"><i class="bi bi-whatsapp"></i> Send order on WhatsApp</a><?php endif; ?>
       <?php if ($s && $canPo): ?><a class="btn btn-sm btn-primary d-print-none" href="<?= url('admin/purchases/reorder.php?supplier_id=' . $s['id']) ?>"><i class="bi bi-file-earmark-text"></i> Prepare order sheet</a><?php endif; ?>
       <?php if ($s): ?><a class="btn btn-sm btn-outline-primary d-print-none" href="<?= url('admin/purchases/edit.php?supplier_id=' . $s['id']) ?>"><i class="bi bi-truck"></i> Enter purchase</a><?php endif; ?>
     </div>

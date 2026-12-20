@@ -578,10 +578,11 @@ function rv_ack(array $U, int $id): array
     if (strlen($phone) === 10) $phone = '91' . $phone;
     $when = date('d-M-Y h:i a', strtotime($c['collected_at']));
     $how = RV_MODES[$c['mode']] . ($c['ref_no'] ? ' (Ref ' . $c['ref_no'] . ')' : '') . ($c['cheque_no'] ? ' (Cheque ' . $c['cheque_no'] . ', ' . $c['cheque_bank'] . ')' : '');
-    $text = implode("\n", ['Dear ' . ($cust['name'] ?? 'Customer') . ',',
-        'Received Rs. ' . money((float) $c['amount']) . ' by ' . $how . ' on ' . $when . ', subject to verification.',
-        'Collected by ' . $U['name'] . ' for ' . company_name() . '.',
-        'The official receipt follows once the office verifies it. Thank you!']);
+    require_once __DIR__ . '/wa_messages.php';   // what is in it: Settings → WhatsApp messages → Route collection
+    $text = wa_msg_text('route', [['greet', 'Dear ' . ($cust['name'] ?? 'Customer') . ','],
+        ['', 'Received Rs. ' . money((float) $c['amount']) . ' by ' . $how . ' on ' . $when . ', subject to verification.'],
+        ['by', 'Collected by ' . $U['name'] . ' for ' . company_name() . '.'],
+        ['later', 'The official receipt follows once the office verifies it. Thank you!']]);
     return ['text' => $text, 'phone' => strlen($phone) >= 11 ? $phone : '', 'customer' => (string) ($cust['name'] ?? ''), 'amount' => round((float) $c['amount'], 2),
             'mode' => RV_MODES[$c['mode']], 'ref' => $c['ref_no'] ?: $c['cheque_no'], 'when' => $when, 'by' => $U['name'], 'shop' => company_name(),
             'no' => 'RC-' . $c['id']];

@@ -2,6 +2,7 @@
 $PAGE_TITLE = 'Dashboard';
 $NAV = 'dashboard';
 require_once dirname(__DIR__) . '/includes/header.php';
+require_once dirname(__DIR__) . '/includes/wa_messages.php';   // service_message()
 
 $today = today();
 $R = date_range('7d');                      // dashboard period (picker at the top): the last 7 days unless chosen
@@ -387,10 +388,7 @@ if ($canRem) {
       <?php foreach ($dueReminders as $r):
         $cust = one("SELECT name, whatsapp, phone FROM customers WHERE id = ?", [$r['customer_id']]);
         $ph = $cust['whatsapp'] ?: $cust['phone'];
-        $msg = strtr(setting('service_msg_' . $r['service_type'], setting('service_msg_general', '')), [
-          '{name}' => $cust['name'], '{vehicle}' => $r['vehicle_no'], '{due}' => date('d-M-Y', strtotime($r['due_date'])),
-          '{company}' => company_name(), '{phone}' => setting('company_phone', ''),
-        ]);
+        $msg = service_message($r, $cust['name'], (string) $r['vehicle_no']);
       ?>
         <tr>
           <td><?= e($cust['name']) ?></td>

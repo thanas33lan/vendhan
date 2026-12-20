@@ -398,6 +398,13 @@ test('website: a limited login', function () use ($login, $rem, $cust) {
     web('admin/reminders/index.php?tab=todo', ['action' => 'task_settle', 'id' => $id, 'amount' => '50', 'mode' => 'Cash'], 'field'); web('admin/reminders/index.php?tab=todo', ['action' => 'task_move', 'id' => $id, 'date' => date('Y-m-d', strtotime('+3 days'))], 'field');
     eq([customer_balance($cust), scalar("SELECT status FROM task_reminders WHERE id = ?", [$id])], [$was, 'open'], 'another customer');
     eq(web('admin/reports/tile.php?kind=sales', null, 'field')[0], 403, 'shop-wide report'); eq(web('admin/reports/tile.php?kind=sales&dl=pdf', null, 'field')[0], 403, 'its file');
+    // a login that may look at products but not edit them cannot remove a photo
+    $pi = insert('items', ['part_number' => 'PHX', 'name' => 'PHOTO GUARD']); $ph = insert('item_images', ['item_id' => $pi, 'file' => 'x.webp', 'sort' => 0]);
+    $role = (int) scalar("SELECT id FROM roles WHERE slug = 'staff'");
+    foreach (['items.view' => 1, 'items.edit' => 0] as $p => $on) q("INSERT INTO role_permissions (role_id, perm, allowed) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE allowed = VALUES(allowed)", [$role, $p, $on]);
+    $gone = fn() => !scalar("SELECT 1 FROM item_images WHERE id = ?", [$ph]); $del = ['photo_action' => 'del', 'photo_id' => $ph];
+    has_ok(str_contains(web("admin/items/view.php?id=$pi", null, 'field')[1], 'PHOTO GUARD'), 'may look'); web("admin/items/view.php?id=$pi", $del, 'field'); eq($gone(), false, 'photo kept');
+    web("admin/items/view.php?id=$pi", $del); eq($gone(), true, 'the owner may remove it'); q("DELETE FROM items WHERE id = ?", [$pi]);
     [, $h] = web('admin/customers/collect.php', null, 'field'); eq([str_contains($h, 'Mine'), str_contains($h, 'Ravi Motors')], [true, false], 'only its customers to collect from');
     $w = json_decode(web("admin/customers/pay_qr.php?id=$cust&amount=850", null, 'field')[1], true); has_ok(empty($w['ok']), 'no QR for another customer');
 });

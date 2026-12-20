@@ -87,12 +87,13 @@ function po_receive(int $id, int $purchaseId): void
 function po_whatsapp_text(int $id): string
 {
     $po = one("SELECT o.*, s.name FROM purchase_orders o JOIN suppliers s ON s.id = o.supplier_id WHERE o.id = ?", [$id]);
-    $t = "Purchase order {$po['po_no']} from " . company_name() . "\nDate: " . date('d-M-Y', strtotime($po['po_date']))
-       . ($po['expected_date'] ? "\nPlease send by: " . date('d-M-Y', strtotime($po['expected_date'])) : '') . "\n";
+    require_once __DIR__ . '/wa_messages.php';   // what is in it: Settings → WhatsApp messages → Purchase order
+    $items = '';
     foreach (all("SELECT * FROM purchase_order_items WHERE order_id = ? ORDER BY id", [$id]) as $n => $l)
-        $t .= "\n" . ($n + 1) . '. ' . $l['description'] . ($l['part_number'] ? ' (' . $l['part_number'] . ')' : '') . ' — ' . qty_fmt($l['qty']);
-    if ($po['notes']) $t .= "\n\nNote: " . $po['notes'];
-    return $t . "\n\nThank you.";
+        $items .= "\n" . ($n + 1) . '. ' . $l['description'] . ($l['part_number'] ? ' (' . $l['part_number'] . ')' : '') . ' — ' . qty_fmt($l['qty']);
+    return wa_msg_text('order', [['', "Purchase order {$po['po_no']} from " . company_name()], ['date', 'Date: ' . date('d-M-Y', strtotime($po['po_date']))
+        . ($po['expected_date'] ? "\nPlease send by: " . date('d-M-Y', strtotime($po['expected_date'])) : '')], ['', $items],
+        ['note', $po['notes'] ? "\nNote: " . $po['notes'] : null], ['thanks', "\nThank you."]]);
 }
 
 
@@ -269,5 +270,6 @@ function order_sheet_save(int $sid, int $orderId, array $lines, int $userId): in
 /** The message that goes with the order sheet PDF. */
 function po_send_text(array $po, int $products): string
 {
-    return 'Order ' . $po['po_no'] . ' from ' . company_name() . ' (' . $products . ' products). Please see the order sheet attached.';
+    require_once __DIR__ . '/wa_messages.php';
+    return wa_msg_text('order', [['', 'Order ' . $po['po_no'] . ' from ' . company_name() . ' (' . $products . ' products). Please see the order sheet attached.']]);
 }

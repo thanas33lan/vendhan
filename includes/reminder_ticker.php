@@ -5,6 +5,7 @@
  * plus a WhatsApp click-to-send link.
  */
 require_once __DIR__ . '/task_reminders.php';
+require_once __DIR__ . '/wa_messages.php';   // service_message()
 
 function reminder_ticker_items(int $limit = 25): array
 {
@@ -13,10 +14,7 @@ function reminder_ticker_items(int $limit = 25): array
                  WHERE sr.status = 'pending' AND sr.due_date <= ? ORDER BY sr.due_date, sr.id LIMIT " . (int) $limit, [today()]);
     foreach ($rows as &$r) {
         $r['ph'] = $r['whatsapp'] ?: $r['phone'];
-        $r['msg'] = strtr(setting('service_msg_' . $r['service_type'], setting('service_msg_general', '')), [
-            '{name}' => $r['cname'], '{vehicle}' => $r['vehicle_no'], '{due}' => date('d-M-Y', strtotime($r['due_date'])),
-            '{company}' => company_name(), '{phone}' => setting('company_phone', ''),
-        ]);
+        $r['msg'] = service_message($r, $r['cname'], (string) $r['vehicle_no']);
         $r['overdue'] = $r['due_date'] < today();
     }
     return $rows;

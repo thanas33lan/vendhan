@@ -94,6 +94,7 @@ $price = fn($k) => (float) $it[$k] > 0 ? inr(with_gst($it[$k], $it['gst_rate']))
     ]],
     ['Product', [
         $edit && item_photos_ready() ? ['bi-images', 'Photos', 'rose', '', 'data-ua-open="#photoSheet"'] : null,
+        item_photos((int) ($it['group_id'] ?: $id)) ? ['bi-download', 'Download photos', 'green', url('admin/items/photos.php?id=' . $id)] : null,
         $edit ? ['bi-pencil', 'Edit details', 'blue', $editUrl] : null,
         ['bi-upc', 'Barcode label', 'teal', url('admin/items/label.php?id=' . $id)],
         can('items.create') ? ['bi-copy', 'Copy as new', 'violet', url('admin/items/edit.php?clone=' . $id)] : null,

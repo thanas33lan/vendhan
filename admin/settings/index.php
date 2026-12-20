@@ -186,7 +186,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($act === 'messages') {
         require_once APP_ROOT . '/includes/send_lang.php';
         foreach (array_merge(['service_msg_oil', 'service_msg_battery', 'service_msg_tyre', 'service_msg_general', 'due_msg'], array_keys(lang_due_msg_keys())) as $k) {
-            save_setting($k, trim(post($k)));
+            if (isset($_POST[$k])) save_setting($k, trim(post($k)));   // service texts are not on the page while vehicles are off
         }
         require_once APP_ROOT . '/includes/wa_messages.php';
         if (is_array($_POST['wm'] ?? null)) wa_msg_save($_POST['wm']);   // each message on / off, its parts, own line
@@ -522,42 +522,57 @@ $roleId = array_column($roles, 'id', 'slug');
   <div class="tab-pane fade<?= $first === 'tm' ? ' show active' : '' ?>" id="tm">
     <form method="post" style="max-width:1080px"><?= csrf_field() ?><input type="hidden" name="action" value="messages">
       <?php require_once APP_ROOT . '/includes/wa_messages.php'; ?>
-      <p class="text-muted">Choose what is sent to customers on WhatsApp. Each message can be switched off, and each part of it can be left out.</p>
+      <p class="text-muted">Choose what is sent on WhatsApp. Open a message, tick Share with text, and choose what to write in it.</p>
       <div class="form-check form-switch mb-3"><input type="hidden" name="wm[zeros]" value="0"><input class="form-check-input" type="checkbox" role="switch" name="wm[zeros]" value="1" id="wm_zeros" <?= wa_zeros() ? 'checked' : '' ?>><label class="form-check-label" for="wm_zeros">Write .00 after amounts</label> <span class="text-muted small">Off: 2,500 · On: 2,500.00</span></div>
-      <div class="row g-3 mb-3">
-      <?php foreach (wa_msg_form() as $k): $n = 'wm[' . $k['key'] . ']'; ?>
-        <div class="col-lg-6"><div class="card h-100 mb-0"><div class="card-body">
-          <div class="d-flex justify-content-between align-items-start gap-2"><div><h6 class="mb-0"><?= e($k['title']) ?></h6><div class="small text-muted"><?= e($k['about']) ?></div></div>
-            <div class="form-check form-switch mb-0"><input type="hidden" name="<?= $n ?>[on]" value="0"><input class="form-check-input js-wm" type="checkbox" role="switch" name="<?= $n ?>[on]" value="1" id="wm_<?= $k['key'] ?>" <?= $k['on'] ? 'checked' : '' ?>>
-              <label class="form-check-label" for="wm_<?= $k['key'] ?>">Send a message</label></div></div>
+      <?php require_once APP_ROOT . '/includes/send_lang.php'; $wmForm = wa_msg_form(); ?>
+      <ul class="nav nav-pills flex-wrap gap-1 mb-3" id="wmTabs" role="tablist"><?php foreach ($wmForm as $i => $k): ?>
+        <li class="nav-item" role="presentation"><button type="button" class="nav-link py-1 px-3<?= $i ? '' : ' active' ?>" role="tab" data-bs-toggle="pill" data-bs-target="#wmp_<?= $k['key'] ?>"><?= e($k['title']) ?><i class="bi bi-slash-circle ms-1 small js-wmno<?= $k['on'] ? ' d-none' : '' ?>" title="Without text"></i></button></li>
+      <?php endforeach; ?></ul>
+      <div class="tab-content">
+      <?php foreach ($wmForm as $i => $k): $n = 'wm[' . $k['key'] . ']'; ?>
+        <div class="tab-pane<?= $i ? '' : ' show active' ?>" id="wmp_<?= $k['key'] ?>" role="tabpanel"><div class="card mb-3"><div class="card-body">
+          <h6 class="mb-0"><?= e($k['title']) ?></h6><div class="small text-muted mb-2"><?= e($k['about']) ?></div>
+          <div class="form-check"><input type="hidden" name="<?= $n ?>[on]" value="0"><input class="form-check-input js-wm" type="checkbox" name="<?= $n ?>[on]" value="1" id="wm_<?= $k['key'] ?>" <?= $k['on'] ? 'checked' : '' ?>>
+            <label class="form-check-label fw-semibold" for="wm_<?= $k['key'] ?>">Share with text</label></div>
           <p class="small text-muted mt-2 mb-0 js-wmoff<?= $k['on'] ? ' d-none' : '' ?>">Off: the picture or PDF goes alone, without a text.</p>
-          <div class="js-wmbody<?= $k['on'] ? '' : ' d-none' ?>">
-            <div class="row row-cols-sm-2 g-1 mt-2"><?php foreach ($k['parts'] as $p): $pid = 'wm_' . $k['key'] . '_' . $p['key']; ?>
+          <div class="js-wmbody<?= $k['on'] ? '' : ' d-none' ?>"><div class="row g-3 mt-0">
+            <div class="col-lg-7">
+            <?php if ($k['parts']): ?><div class="small fw-semibold mb-1">What to write in it</div>
+            <div class="row row-cols-sm-2 g-1 mb-3"><?php foreach ($k['parts'] as $p): $pid = 'wm_' . $k['key'] . '_' . $p['key']; ?>
               <div class="col"><div class="form-check mb-0"><input class="form-check-input" type="checkbox" name="<?= $n ?>[p][<?= $p['key'] ?>]" value="1" id="<?= $pid ?>" <?= $p['on'] ? 'checked' : '' ?>><label class="form-check-label" for="<?= $pid ?>"><?= e($p['label']) ?></label></div></div>
-            <?php endforeach; ?></div>
-            <label class="form-label small mt-2 mb-1" for="wmf_<?= $k['key'] ?>">Your own line at the end (optional)</label>
+            <?php endforeach; ?></div><?php endif; ?>
+            <?php if ($k['key'] === 'reminder' || $k['key'] === 'service'): ?>
+              <p class="text-muted small mb-2">Placeholders: <code>{name}</code> <?php if ($k['key'] === 'service'): ?><code>{vehicle}</code> <code>{due}</code> <?php else: ?><code>{amount}</code> <?php endif; ?><code>{company}</code> <code>{phone}</code></p>
+            <?php endif; ?>
+            <?php if ($k['key'] === 'service') foreach (['oil' => 'Engine Oil reminder', 'battery' => 'Battery reminder', 'tyre' => 'Tyre reminder', 'general' => 'General service reminder'] as $sk => $sl): ?>
+              <div class="mb-3"><label class="form-label"><?= $sl ?></label><textarea class="form-control" name="service_msg_<?= $sk ?>" rows="2"><?= $s('service_msg_' . $sk) ?></textarea></div>
+            <?php endforeach; ?>
+            <?php if ($k['key'] === 'reminder'): ?>
+              <div class="mb-3"><label class="form-label">Payment due reminder</label><textarea class="form-control" name="due_msg" rows="2"><?= $s('due_msg') ?></textarea></div>
+              <?php foreach (lang_due_msg_keys() as $dk => [$dl, $dph]): ?>
+              <div class="mb-3"><label class="form-label" translate="no"><?= e($dl) ?></label><textarea class="form-control" name="<?= e($dk) ?>" rows="2" translate="no" placeholder="<?= e($dph) ?>"><?= $s($dk) ?></textarea>
+                <div class="form-text">Sent when you pick this language. Empty = the text shown in grey.</div></div>
+              <?php endforeach; ?>
+            <?php endif; ?>
+            <label class="form-label small mb-1" for="wmf_<?= $k['key'] ?>">Your own line at the end (optional)</label>
             <textarea class="form-control form-control-sm" rows="2" maxlength="500" name="<?= $n ?>[foot]" id="wmf_<?= $k['key'] ?>" translate="no"><?= e($k['foot']) ?></textarea>
-            <details class="small mt-2"><summary class="text-primary">See an example</summary><pre class="border rounded p-2 mt-1 mb-0" style="white-space:pre-wrap;font-family:inherit" translate="no"><?= e($k['sample']) ?></pre></details>
-          </div>
+            </div>
+            <div class="col-lg-5"><div class="small fw-semibold mb-1">Example, as saved</div><pre class="border rounded p-2 mb-0 small" style="white-space:pre-wrap;font-family:inherit" translate="no"><?= e($k['sample']) ?></pre></div>
+          </div></div>
         </div></div></div>
       <?php endforeach; ?>
       </div>
-      <script>document.querySelectorAll('.js-wm').forEach(c => c.addEventListener('change', () => { const b = c.closest('.card-body'); b.querySelector('.js-wmbody').classList.toggle('d-none', !c.checked); b.querySelector('.js-wmoff').classList.toggle('d-none', c.checked); }));</script>
-      <div class="card"><div class="card-body"><h6>Reminder texts</h6>
-      <p class="text-muted small">Placeholders: <code>{name}</code> <code>{vehicle}</code> <code>{due}</code> <code>{company}</code> <code>{phone}</code> <code>{amount}</code></p>
-      <div<?= feature_on('vehicles') ? '' : ' class="d-none"' ?>><!-- service reminder texts: kept (and saved) even while the vehicles switch is off -->
-      <div class="mb-3"><label class="form-label">Engine Oil reminder</label><textarea class="form-control" name="service_msg_oil" rows="2"><?= $s('service_msg_oil') ?></textarea></div>
-      <div class="mb-3"><label class="form-label">Battery reminder</label><textarea class="form-control" name="service_msg_battery" rows="2"><?= $s('service_msg_battery') ?></textarea></div>
-      <div class="mb-3"><label class="form-label">Tyre reminder</label><textarea class="form-control" name="service_msg_tyre" rows="2"><?= $s('service_msg_tyre') ?></textarea></div>
-      <div class="mb-3"><label class="form-label">General service reminder</label><textarea class="form-control" name="service_msg_general" rows="2"><?= $s('service_msg_general') ?></textarea></div>
-      </div>
-      <div class="mb-3"><label class="form-label">Payment due reminder</label><textarea class="form-control" name="due_msg" rows="2"><?= $s('due_msg') ?></textarea></div>
-      <?php require_once APP_ROOT . '/includes/send_lang.php'; foreach (lang_due_msg_keys() as $dk => [$dl, $dph]): ?>
-      <div class="mb-3"><label class="form-label" translate="no"><?= e($dl) ?></label><textarea class="form-control" name="<?= e($dk) ?>" rows="2" translate="no" placeholder="<?= e($dph) ?>"><?= $s($dk) ?></textarea>
-        <div class="form-text">Sent when you pick this language. Empty = the text shown in grey.</div></div>
-      <?php endforeach; ?>
       <button class="btn btn-primary">Save</button>
-    </div></div></form>
+      <script>
+      document.querySelectorAll('.js-wm').forEach(c => c.addEventListener('change', () => {
+        const b = c.closest('.card-body'), t = document.querySelector('#wmTabs [data-bs-target="#' + c.closest('.tab-pane').id + '"]');
+        b.querySelector('.js-wmbody').classList.toggle('d-none', !c.checked); b.querySelector('.js-wmoff').classList.toggle('d-none', c.checked); t.querySelector('.js-wmno').classList.toggle('d-none', c.checked);
+      }));
+      // after Save: the same message is open again
+      document.querySelectorAll('#wmTabs button').forEach(b => b.addEventListener('shown.bs.tab', () => sessionStorage.setItem('wmTab', b.dataset.bsTarget)));
+      window.addEventListener('load', () => { const b = document.querySelector('#wmTabs [data-bs-target="' + (sessionStorage.getItem('wmTab') || '#') + '"]'); if (b) bootstrap.Tab.getOrCreateInstance(b).show(); });
+      </script>
+    </form>
   </div>
 
   <?php endif; ?>

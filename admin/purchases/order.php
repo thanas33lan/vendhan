@@ -53,8 +53,8 @@ if ($po && !get('edit')) {
         <?php if (can('items.cost')): ?><li><a class="dropdown-item" target="_blank" href="<?= e($pdfUrl . '&rates=1') ?>"><i class="bi bi-currency-rupee"></i> PDF with rates</a></li><?php endif; ?>
         <li><button type="button" class="dropdown-item" onclick="window.print()"><i class="bi bi-printer"></i> Print this page</button></li></ul></div>
     <div class="btn-group"><button type="button" class="btn btn-success" id="poSend"><i class="bi bi-whatsapp"></i> Send PDF to supplier</button>
-      <button type="button" class="btn btn-success dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" aria-label="More"></button>
-      <ul class="dropdown-menu dropdown-menu-end"><li><a class="dropdown-item" target="_blank" rel="noopener" href="<?= e($wa ? wa_link($wa, po_whatsapp_text($id)) : 'https://wa.me/?text=' . rawurlencode(po_whatsapp_text($id))) ?>">Send as a text message</a></li></ul></div>
+      <?php if (($poText = po_whatsapp_text($id)) !== ''): /* switched off in Settings → WhatsApp messages: only the PDF */ ?><button type="button" class="btn btn-success dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" aria-label="More"></button>
+      <ul class="dropdown-menu dropdown-menu-end"><li><a class="dropdown-item" target="_blank" rel="noopener" href="<?= e($wa ? wa_link($wa, $poText) : 'https://wa.me/?text=' . rawurlencode($poText)) ?>">Send as a text message</a></li></ul><?php endif; ?></div>
     <?php if ($po['status'] === 'open'): ?><a class="btn btn-outline-primary" href="?id=<?= $id ?>&edit=1"><i class="bi bi-pencil"></i> Edit</a><?php endif; ?>
     <?php if ($open): ?><form method="post" onsubmit="return confirm('Cancel this order?')"><?= csrf_field() ?><input type="hidden" name="action" value="cancel"><button class="btn btn-outline-danger"><i class="bi bi-x-circle"></i> Cancel</button></form><?php endif; ?>
     <?php if ($po['status'] === 'cancelled'): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="reopen"><button class="btn btn-outline-secondary">Reopen</button></form><?php endif; ?>

@@ -627,7 +627,7 @@ async function itemScreen(id) {
     ${it.del_asked ? delHtml({ pending: {}, direct: false }, 'product') : ''}`;
   countUps(main);
   if (it.del_asked) delWire(main, 'item', it.id, 'product', again);
-  if ($('#iphoto')) $('#iphoto').onclick = () => sheet(`<h3>${esc(it.name)}</h3><img class="pic" src="${esc(it.photo)}" alt="Photo">`);
+  if ($('#iphoto')) $('#iphoto').onclick = () => { const c = sheet(`<h3>${esc(it.name)}</h3><img class="pic" src="${esc(it.photo)}" alt="Photo"><button type="button" class="btn light" id="ipsave" style="margin-top:12px">${ic('download')}Download photos</button>`); $('#ipsave', c).onclick = e => itemPhotoSave(it.id, 0, e.currentTarget); };
   if (it.serial) {
     let all = r.serials.length <= 24;
     const draw = q => {
@@ -717,7 +717,8 @@ async function itemPhotosSheet(it, done) {
   const tiles = $('#ptiles', card), draw = list => photoTiles(tiles, list.map(p => ({ src: p.thumb, big: p.url, id: p.id })), r.photo_max || 0, {
     add: async photo => { const x = await post('item_photo_add', { id: it.id, photo }); toast('Photo saved'); draw(x.photos); },
     del: async t => { const x = await post('item_photo_del', { id: it.id, photo_id: t.id }); toast('Photo removed'); draw(x.photos); },
-    main: async t => { const x = await post('item_photo_main', { id: it.id, photo_id: t.id }); toast('Main photo changed'); draw(x.photos); } });
+    main: async t => { const x = await post('item_photo_main', { id: it.id, photo_id: t.id }); toast('Main photo changed'); draw(x.photos); },
+    save: t => itemPhotoSave(it.id, t.id) });
   draw(r.item.photos || []);
   $('#pdone', card).onclick = async () => { await closeSheet(); done(); };
 }

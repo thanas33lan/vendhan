@@ -136,9 +136,14 @@ function menuOpen() {
     menuClose();
     ({ calc: calcOpen, notes: () => go('#/notes'), learn: () => go('#/learn') })[b.dataset.dq]();
   });
-  let x0 = null; const box = $('.d-in', d);
-  box.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
-  box.addEventListener('touchend', e => { if (x0 !== null && e.changedTouches[0].clientX - x0 > 60) menuClose(); x0 = null; }, { passive: true });
+  // a swipe to the right closes it; scrolling the pages up or down with a slanting finger does not
+  let at = null; const box = $('.d-in', d);
+  box.addEventListener('touchstart', e => { at = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
+  box.addEventListener('touchcancel', () => { at = null; }, { passive: true });
+  box.addEventListener('touchend', e => {
+    const t = e.changedTouches[0], x = at ? t.clientX - at[0] : 0, y = at ? Math.abs(t.clientY - at[1]) : 0; at = null;
+    if (x > 60 && x > y * 2) menuClose();
+  }, { passive: true });
 }
 function menuClose() {
   const d = $('#drawer'); if (!d || d.classList.contains('out')) return;
