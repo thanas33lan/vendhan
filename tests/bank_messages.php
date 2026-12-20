@@ -91,8 +91,11 @@ test('loan due: offered when an instalment of this amount is due; needs a bank a
     $l = loan_save(['lender' => 'Kumar Finance', 'principal' => 10000, 'repay_total' => 10000, 'emi_amount' => 1000, 'emi_every' => 'week', 'first_emi' => $d(0), 'taken_on' => $d(-7)], $uid);
     $m = $msg('out', 1000, 'KUMAR', '300000000001'); $L = bank_message_look($m);
     eq([$L['found'][0]['src'], $L['found'][0]['label']], ["loan:$l", 'loan due']);
-    refused(fn() => $save($m, "loan:$l"), 'Add your bank account'); eq(bank_message_look($m)['done'], false, 'still waiting');
+    $l2 = loan_save(['lender' => 'Upi Finance', 'principal' => 2000, 'repay_total' => 2000, 'emi_amount' => 500, 'emi_every' => 'week', 'first_emi' => $d(0), 'taken_on' => $d(-7), 'into_acc' => -1], $uid); $cash = cash_book(today())['closing'];
+    $save($msg('out', 500, 'UPIFIN', '300000000077'), "loan:$l2"); eq(scalar("SELECT from_acc FROM money_transfers WHERE loan_id = ? AND to_acc IS NULL", [$l2]), -1, 'no bank account yet: Bank / UPI'); eq(cash_book(today())['closing'], $cash, 'cash is not touched');
     $GLOBALS['bank'] = insert('bank_accounts', ['name' => 'Union Bank', 'account_no' => '123450007', 'opening_balance' => 0, 'opening_date' => $d(-30), 'modes' => 'UPI,Bank Transfer,Cheque', 'is_default' => 1]);
+    $bk = array_filter(money_events($d(-30), today(), false), fn($e) => $e['kind'] === 'transfer' && str_contains($e['ref'], 'Upi Finance')); eq(array_unique(array_map(fn($e) => (int) ($e['from_acc'] ?? $e['to_acc']), array_values($bk))), [(int) $GLOBALS['bank']], 'the bank added later has that loan');
+    refused(fn() => loan_pay($l2, -1, 500, $uid), 'Choose cash or a bank');
     eq($save($m, "loan:$l")['what'], 'paid');
     eq(one("SELECT from_acc, amount FROM money_transfers WHERE loan_id = ? AND to_acc IS NULL", [$l]), ['from_acc' => $GLOBALS['bank'], 'amount' => '1000.00']);
     $s = loan_status(one("SELECT * FROM loans WHERE id = ?", [$l])); eq($s['left'], 9000); eq(bank_message_look($msg('out', 500, 'KUMAR', '300000000002'))['last']['type'], 'loan');

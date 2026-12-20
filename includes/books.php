@@ -136,6 +136,8 @@ function money_events(string $from, string $to, bool $docs = true): array
                 'link' => 'admin/purchases/return.php?id=' . $r['id'], 'party' => $r['name'], 'doc' => -(float) $r['total'], 'src' => 'purchase_return:' . $r['id']]);
     }
     if (books_ready()) foreach (all("SELECT * FROM money_transfers WHERE entry_date BETWEEN ? AND ?", [$from, $to]) as $t) {
+        // a loan entered as "Bank / UPI" (-1) before a bank account was added: with the other UPI money, in the bank that takes it
+        foreach (['from_acc', 'to_acc'] as $k) if ((int) $t[$k] === -1 && !isset($A[-1])) $t[$k] = book_mode_account('UPI', $A);
         $ev[] = $row(['date' => $t['entry_date'], 'at' => $t['created_at'], 'kind' => 'transfer', 'label' => book_transfer_label($t, $A),
             'ref' => (string) $t['note'], 'link' => 'admin/books/index.php?tab=entries', 'in' => $t['from_acc'] === null ? (float) $t['amount'] : 0.0,
             'out' => $t['to_acc'] === null ? (float) $t['amount'] : 0.0, 'mode' => 'Transfer', 'acc' => null, 'src' => 'transfer:' . $t['id'],

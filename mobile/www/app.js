@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.69.1';
+const APP_VERSION = '1.69.2';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -5477,7 +5477,7 @@ routes.cash = async (dayArg) => {
         <label class="field"><span>No. of EMIs</span><input name="emis" inputmode="numeric" placeholder="e.g. 12"></label></div>
       <div class="field"><span>EMI is paid</span>${chipGroup('emi_every', LOAN_EVERY, 'month')}</div>
       <label class="field"><span>First EMI on</span><input name="first_emi" type="date" required></label>
-      <div class="field"><span>Money came into</span>${chipGroup('into_acc', [['0', 'Cash'], ...D.banks.map(x => [String(x.id), x.name])], '0')}</div>
+      <div class="field"><span>Money came into</span>${chipGroup('into_acc', [['0', 'Cash'], ...D.banks.map(x => [String(x.id), x.name]), ...(D.banks.length ? [] : [['-1', 'Bank / UPI']])], '0')}</div>
       <input type="hidden" name="taken_on" value="${pre.taken_on || D.today}">
       <label class="field"><span>Note (optional)</span><input name="note"></label>
       <p class="small muted">The amount is booked in, and a reminder comes before every EMI.</p>
@@ -5498,7 +5498,7 @@ routes.cash = async (dayArg) => {
       <label class="field"><span>Amount ₹</span><input name="amount" inputmode="decimal" data-calc value="${l.next_amount || l.emi}" required></label>
       ${l.behind > l.next_amount ? `<button type="button" class="chip" id="payall" style="margin:-6px 0 12px">All overdue · ${inr2(l.behind)}</button>` : ''}
       ${l.kind === 'supplier' ? `<p class="small muted" style="margin:-4px 0 12px">Saved as a payment to ${esc(l.lender)}: what you owe them goes down by this amount.</p>` : ''}
-      <div class="field"><span>Paid from</span>${chipGroup('acc', [['0', 'Cash'], ...D.banks.map(x => [String(x.id), x.name]), ...(l.kind === 'supplier' && !D.banks.length ? [['-1', 'Bank / UPI']] : [])], String(l.into_acc || 0))}</div>
+      <div class="field"><span>Paid from</span>${chipGroup('acc', [['0', 'Cash'], ...D.banks.map(x => [String(x.id), x.name]), ...(D.banks.length ? [] : [['-1', 'Bank / UPI']])], String(l.into_acc || 0))}</div>
       <label class="field"><span>Date</span><input name="on" type="date" value="${D.today}" max="${D.today}"></label>
       ${D.loan2 ? '<label class="field"><span>Note (optional)</span><input name="note" placeholder="UPI ref., receipt no. …"></label>' : ''}
       <button class="btn" type="submit">Save payment</button></form>`);
@@ -5527,7 +5527,7 @@ routes.cash = async (dayArg) => {
         <label class="field"><span>or no. of instalments</span><input name="emis" inputmode="numeric" placeholder="e.g. 52"></label></div>
       <div class="grid2"><label class="field"><span>Each instalment ₹</span><input name="emi_amount" inputmode="decimal" data-calc></label>
         <label class="field"><span>First instalment on</span><input name="first_emi" type="date" required value="${plus(7)}"></label></div>
-      <div class="field" id="linto"><span>Money came into</span>${chipGroup('into_acc', [['0', 'Cash'], ...D.banks.map(x => [String(x.id), x.name])], String(pre.into_acc || 0))}</div>
+      <div class="field" id="linto"><span>Money came into</span>${chipGroup('into_acc', [['0', 'Cash'], ...D.banks.map(x => [String(x.id), x.name]), ...(D.banks.length ? [] : [['-1', 'Bank / UPI']])], String(pre.into_acc || 0))}</div>
       <label class="field"><span>Note (optional)</span><input name="note" value="${esc(pre.note || '')}" placeholder="Security given, agreed by …"></label>
       <div class="card loansum" id="lsum" hidden></div>
       <button class="btn" type="submit">Save</button></form>`);

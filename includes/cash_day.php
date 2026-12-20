@@ -145,6 +145,12 @@ function loan_due_count(string $first, string $every, string $day): int
     return $n + (loan_due_date($first, $every, $n + 1) <= $day ? 1 : 0);
 }
 
+/** May loan money go through this account: cash, a bank, or (no bank account added yet) the books' own "Bank / UPI" (-1)? */
+function loan_account_ok(int $acc): bool
+{
+    return $acc === 0 || ($acc === -1 ? isset(book_accounts()[-1]) : (bool) one("SELECT id FROM bank_accounts WHERE id = ? AND active = 1", [$acc]));
+}
+
 /** Records a loan (money taken, or a supplier's bills to pay in instalments) with its repeating reminder. Returns the loan id. */
 function loan_save(array $d, int $uid): int
 {
@@ -172,7 +178,7 @@ function loan_save(array $d, int $uid): int
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $first) || !strtotime($first)) throw new RuntimeException('Choose the date of the first EMI.');
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $taken) || $taken > today()) throw new RuntimeException('The date the loan was taken does not look right.');
     if ($first < $taken) throw new RuntimeException('The first instalment cannot be before the day the loan was taken.');
-    if ($acc !== 0 && !one("SELECT id FROM bank_accounts WHERE id = ? AND active = 1", [$acc])) throw new RuntimeException('Choose where the money came: cash or a bank.');
+    if (!loan_account_ok($acc)) throw new RuntimeException('Choose where the money came: cash or a bank.');
     if ($total > 0) {
         if ($total < $amt) throw new RuntimeException('The total to give back is less than the amount taken.');
         if ($emi <= 0 && $emis > 0) $emi = ceil($total / $emis);           // whole rupees; the last one is smaller
@@ -288,7 +294,7 @@ function loan_pay(int $id, int $acc, float $amount, int $uid, string $on = '', s
             $pid = (int) insert('supplier_payments', ['supplier_id' => $l['supplier_id'], 'purchase_id' => null, 'amount' => round($amount, 2), 'mode' => loan_supplier_mode($acc),
                                          'paid_on' => $on, 'note' => $text, 'created_by' => $uid, 'loan_id' => $id]);
         } else {
-            if ($acc !== 0 && !one("SELECT id FROM bank_accounts WHERE id = ? AND active = 1", [$acc])) throw new RuntimeException('Choose cash or a bank.');
+            if (!loan_account_ok($acc)) throw new RuntimeException('Choose cash or a bank.');
             $pid = (int) insert('money_transfers', ['entry_date' => $on, 'from_acc' => $acc, 'to_acc' => null, 'amount' => round($amount, 2), 'note' => $text, 'created_by' => $uid, 'loan_id' => $id]);
         }
         loan_refresh($id);

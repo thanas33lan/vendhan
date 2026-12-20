@@ -165,10 +165,7 @@ function bank_message_save(array $m, string $src, string $date, string $category
     } elseif ($how !== 'ignore') throw new RuntimeException('Choose whose money it was.');
     if ($type && !can(bank_message_need($type))) throw new RuntimeException('Not allowed for your login: ' . perm_label(bank_message_need($type)) . '. Ask the admin.');
     $acc = bank_message_account($m);
-    if ($how === 'loan' && !$acc) {
-        if (($l = one("SELECT * FROM loans WHERE id = ?", [$id])) && ($l['kind'] ?? 'money') === 'supplier') $acc = -1;   // a supplier's payment needs no bank account
-        else throw new RuntimeException('Add your bank account first: on the website, Cash & Bank, Accounts.');
-    }
+    if ($how === 'loan' && !$acc) $acc = -1;   // no bank account added yet: "Bank / UPI"
     q("DELETE FROM bank_messages WHERE ukey = ?", [$m['ukey']]);   // an older answer whose entry was deleted since
     try {   // first the message: two phones answering it at the same time make one entry
         $row = (int) insert('bank_messages', ['ukey' => $m['ukey'], 'kind' => $m['kind'], 'amount' => $m['amount'], 'who' => $m['who'] ?: null, 'who_key' => $m['who_key'] ?: null, 'ref_no' => $m['ref'] ?: null,

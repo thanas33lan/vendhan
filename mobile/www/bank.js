@@ -101,7 +101,7 @@ async function bankSheet(m, q) {   // q = {keys, i}: several were chosen, this i
       await closeSheet(); return moneyBill({ amount: m.amount, from: m.who || '', mode: m.upi ? 'UPI' : 'Bank Transfer', bank: msg, k: m.k }, cid);
     }
     const val = sel && sel.type === t ? sel.id : null;
-    if (t === 'newloan') { if (!a.bank) return toast('Add your bank account first: on the website, Cash & Bank, Accounts.'); return set(t, 0, ''); }
+    if (t === 'newloan') return set(t, 0, '');
     if (t === 'loan') return bankMore.loans.length ? pickBox({ title: uiT('Which loan?'), value: val, items: bankMore.loans.map(l => ({ v: l.id, t: l.name, d: [l.due && uiT('due') + ' ' + dmy(l.due), l.left !== null && uiT('left') + ' ' + inr2(l.left)].filter(Boolean).join(' · '), r: l.amount ? inr2(l.amount) : '' })), onPick: (v, x) => set(t, v, x.t) }) : toast('No loan is open. Add it in Cash & Bank.');
     if (t === 'expense') return pickBox({ title: uiT('Which expense?'), value: sel && sel.type === t ? sel.name : null, search: true, items: [...new Set([...bankMore.categories, 'Tea / snacks', 'Transport', 'Salary', 'Rent', 'Electricity', 'Fuel', 'Repairs', 'Stationery'])].map(c => ({ v: c, t: c })), onPick: v => set(t, 0, v) });
     const api_ = t === 'customer' ? 'customers' : 'suppliers';
@@ -111,7 +111,7 @@ async function bankSheet(m, q) {   // q = {keys, i}: several were chosen, this i
   if ($('[data-later]', card)) $('[data-later]', card).onclick = async () => { await closeSheet(); if (more) bankNext(q); };
   ok.onclick = async () => {
     if (!sel) return;
-    if (sel.type === 'newloan') { bankLoan = { m, acc: a.bank, on: $('[name=on]', card).value }; await closeSheet(); return location.hash === '#/cash' ? routes.cash() : go('#/cash'); }
+    if (sel.type === 'newloan') { bankLoan = { m, acc: a.bank || -1, on: $('[name=on]', card).value }; await closeSheet(); return location.hash === '#/cash' ? routes.cash() : go('#/cash'); }
     busy(ok, true, 'Saving…');
     try { const r = await save(sel.src || (sel.type === 'expense' ? 'expense' : sel.type + ':' + sel.id), sel.type === 'expense' ? { category: sel.name } : {}); await after(uiT(chq ? 'Cheque done' : 'Saved') + ' · ' + r.party); }
     catch (e) { busy(ok, false); toast(e.message); }
