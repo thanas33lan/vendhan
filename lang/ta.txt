@@ -185,6 +185,7 @@ Day Bills	நாள் பில்கள்
 Day bill	நாள் பில்
 Quotations	விலைப்புள்ளிகள்
 Stock	இருப்பு
+Stocks	இருப்பு
 Products	பொருட்கள்
 Parts & Stock	உதிரிபாகங்கள் & இருப்பு
 Free & Wastage	இலவசம் & வீணானவை
@@ -3393,3 +3394,6 @@ Copy one or more messages, come back here and tap Paste.	ஒன்று அல�
 Paste copied messages	நகலெடுத்த செய்திகளை ஒட்டு
 Type or paste it yourself	நீங்களே தட்டச்சு செய்யவும் அல்லது ஒட்டவும்
 Nothing is copied yet. Copy the message in your SMS app first.	இன்னும் எதுவும் நகலெடுக்கவில்லை. முதலில் SMS செயலியில் செய்தியை நகலெடுக்கவும்.
+All types	எல்லா வகைகளும்
+Cheques	காசோலைகள்
+To-dos	செய்ய வேண்டியவை

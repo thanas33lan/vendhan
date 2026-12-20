@@ -236,7 +236,7 @@ html.dark:not(.navy, .gtheme) #drawer .d-in { background: #17181b !important; bo
 html.dark:not(.navy, .gtheme) nav.tabs.m-side { background: rgba(32, 34, 38, .94) !important; } html.dark:not(.navy, .gtheme) .lock { background: var(--bg); }
 html.dark:not(.navy, .gtheme) :is(.av, .micbtn, .bellbtn, .linkrow > svg:first-child, .chip.on svg, .search + svg), html.dark:not(.navy, .gtheme) main a:not(.btn, .gb, .w, .tile, .chip, [class*="row"]) { color: var(--t-blue); } html.dark:not(.navy, .gtheme) .tabbar .chip.on { color: #fff; }
 
-/* ---------- app 1.69: Home, Customer · Search · Stock, Purchase, Menu (six in the bar); prices and days of a due in every search; the customer's name on a bill is a link */
+/* ---------- app 1.69: prices and days of a due in every search; the customer's name on a bill is a link */
 nav.tabs:is(.m-bar, .m-float) { padding-left: 4px; padding-right: 4px; } nav.tabs:is(.m-bar, .m-float) > * { font-size: 11.5px; } nav.tabs:is(.m-bar, .m-float) > .mid { flex: 0 0 62px; }
 @media (max-width: 350px) { nav.tabs:is(.m-bar, .m-float) > * { font-size: 10.5px; } nav.tabs:is(.m-bar, .m-float) > .mid { flex-basis: 56px; } }
 .row .d.prl { display: flex; flex-wrap: wrap; gap: 0 10px; white-space: normal; overflow: visible; line-height: 1.5; } .prl > span { white-space: nowrap; } .prl b { color: var(--text); font-weight: 600; }
@@ -267,6 +267,3 @@ header.top #hmenu { position: relative; }
 .szr { display: grid; grid-template-columns: 1fr 46px 1fr; gap: 8px; align-items: end; } .szr .field { margin-bottom: 0; min-width: 0; } .szl { height: 48px; border: 0; border-radius: 12px; background: var(--chip); color: var(--muted); display: grid; place-items: center; } .szl.on { background: var(--brand); color: #fff; }
 .szp { display: flex; align-items: center; gap: 14px; min-height: 84px; margin: 12px 2px; } .szp .box { width: 84px; height: 84px; flex: none; display: grid; place-items: center; } .szp i { display: block; background: var(--brand-soft); border: 2px solid var(--brand); border-radius: 4px; box-sizing: border-box; } .szp b { display: block; font-size: 17px; } .szp small { color: var(--muted); font-size: 13px; }
 .bktick { display: grid; place-items: center; width: 38px; min-height: 48px; flex: none; margin-left: -8px; } .bkall { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 14px; color: var(--muted); } .bktick input, .bkall input { width: 20px; height: 20px; accent-color: var(--brand); margin: 0; } .bkn { margin: 0 0 2px; font-size: 13px; font-weight: 600; color: var(--muted); }
-/* app 1.69.2: three on the left, two on the right of Search: both sides equally wide */
-nav.tabs.six:is(.m-bar, .m-float) > * { flex: 2 1 0; font-size: 11px; } nav.tabs.six:is(.m-bar, .m-float) > .mid ~ * { flex: 3 1 0; }  nav.tabs.six:is(.m-bar, .m-float) > :nth-child(1) { flex-grow: 1.6; } nav.tabs.six:is(.m-bar, .m-float) > :nth-child(2) { flex-grow: 2.6; } nav.tabs.six:is(.m-bar, .m-float) > :nth-child(3) { flex-grow: 1.8; } nav.tabs.six:is(.m-bar, .m-float) > .mid { flex: 0 0 58px; }
-@media (max-width: 350px) { nav.tabs.six:is(.m-bar, .m-float) > * { font-size: 10px; } }

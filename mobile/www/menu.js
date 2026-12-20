@@ -22,10 +22,10 @@ function menuStyle() {
 /** Every page: [key, label, icon, colour, address, may this login open it]. Home and Settings always stay. */
 const MENU_PAGES = [
   ['home', 'Home', 'home', 'blue', '#/home', () => true],
+  ['bills', 'Billing', 'bill', 'blue', '#/bills', () => can('bills.create') || can('bills.view')],
   ['customers', 'Customers', 'users', 'violet', '#/customers', () => can('customers.view')],
   ['stock', 'Stock', 'box', 'teal', '#/stock', () => can('items.view')],
   ['purchases', 'Purchases', 'truck', 'orange', '#/purchases', () => can('purchases.view') || can('suppliers.view') || can('purchases.orders')],
-  ['bills', 'Billing', 'bill', 'blue', '#/bills', () => can('bills.create') || can('bills.view')],
   ['reminders', 'Reminders', 'bell', 'orange', '#/reminders', () => can('reminders.view')],
   ['cash', 'Cash & Bank', 'bank', 'green', '#/cash', () => can('books.view')],
   ['expenses', 'Expenses', 'expense', 'rose', '#/expenses', () => can('expenses.view')],
@@ -71,7 +71,7 @@ const navIc = (n, on) => on && NAV_SOLID[n] ? `<svg class="i" viewBox="0 0 24 24
 /** Is Search the middle button of the menu? Then no page has a second one on top. */
 const navFinds = () => ['ai', 'bar'].includes(menuStyle()) && !isRoute();
 
-const NAV_SHORT = { customers: 'Customer', purchases: 'Purchase' };   // six in the bar: short words
+const NAV_SHORT = { stock: 'Stocks', purchases: 'Purchase' };   // the word in the bar, when not the page's name
 /** The menu at the bottom of every page (app.js frame()). Premium AI and Simple bar: attached to the edge, Search in the middle. */
 function navHtml(tab, back) {
   const st = menuStyle(), on = k => k === tab ? 'on' : '', pn = pageNew(tab, back), flat = st !== 'float';
@@ -83,12 +83,12 @@ function navHtml(tab, back) {
     const h = tab !== 'home' ? `<a href="#/home">${ic('home')}<span>Home</span></a>` : '';
     return `<nav class="tabs m-side" ${h || w ? '' : 'hidden'}>${h}${w}</nav>`;
   }
-  // app 1.69 (asked by the owner): Home, Customer · Search · Stock, Purchase — Home stays, then the first three pages of the person's order; the ☰ with all pages is on top.
-  // App 1.69.2 (asked by the owner): Billing too, when it is not one of the three; Search stays in the middle (.six, fresh.css)
-  const P = menuPages().filter(p => p[0] !== 'settings' && p[0] !== 'home'), dock = P.slice(0, 3), bill = P.slice(3).filter(p => p[0] === 'bills'), link = p => `<a href="${p[4]}" class="${on(p[0])}">${navIc(p[2], flat && on(p[0]))}<span>${NAV_SHORT[p[0]] || p[1]}</span></a>`, home = link(MENU_PAGES[0]);
+  // App 1.69.4 (asked by the owner): Home, Billing · Search · Customers, Stocks. Purchases is in the ☰ on top, with all pages.
+  // A person who arranged the pages (Settings → Menu) gets the first three of their own order; so does a login without one of these.
+  const P = menuPages().filter(p => p[0] !== 'settings' && p[0] !== 'home'), dock = P.slice(0, 3), link = p => `<a href="${p[4]}" class="${on(p[0])}">${navIc(p[2], flat && on(p[0]))}<span>${NAV_SHORT[p[0]] || p[1]}</span></a>`, home = link(MENU_PAGES[0]);
   const mid = pn && !flat ? `<button type="button" class="mid" data-pnew="${tab}" aria-label="${pn[1]}"><i>${ic('plus')}</i></button>`
     : `<button type="button" class="mid" ${flat ? 'data-find aria-label="Search"' : 'data-quick aria-label="New"'}><i>${ic(flat ? 'search' : 'plus')}</i></button>`;
-  return `<nav class="tabs ${flat ? 'm-bar' : 'm-float'}${bill.length ? ' six' : ''}">${home}${[...dock.slice(0, 1), ...bill].map(link).join('')}${mid}${dock.slice(1).map(link).join('')}</nav>`;
+  return `<nav class="tabs ${flat ? 'm-bar' : 'm-float'}">${home}${dock.slice(0, 1).map(link).join('')}${mid}${dock.slice(1).map(link).join('')}</nav>`;
 }
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('nav.tabs button'); if (!b) return;
