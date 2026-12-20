@@ -49,6 +49,26 @@ final class BankText {
         return s.matches("(?i)[A-Z]{2}-[A-Z0-9]{3,11}(?:-[STG])?(?:\\s*\\(.*)?") || s.matches("(?i).*\\bbank\\b.*");
     }
 
+    /** A line with an amount that is not the balance and not a notice's "Rs.2.00 lakh". */
+    private static boolean money(String t) {
+        Matcher m = MONEY.matcher(t);
+        while (m.find()) if (m.group(2) == null && !BAL.matcher(t.substring(0, m.start())).find()) return true;
+        return false;
+    }
+    /** App 1.69.2: several messages copied or shared together, one under the other: each has one amount, so a new one starts with the next amount (or after an empty line). */
+    static java.util.List<String> split(String text) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (text == null) return out;
+        StringBuilder cur = new StringBuilder(); boolean has = false;
+        for (String line : text.replace("\r", "").split("\n")) {
+            boolean m = money(line), gap = line.trim().isEmpty();
+            if (has && (m || gap)) { out.add(cur.toString().trim()); cur.setLength(0); has = false; }
+            if (!gap) { cur.append(line).append('\n'); has |= m; }
+        }
+        if (has) out.add(cur.toString().trim());
+        return out;
+    }
+
     static BankText read(String text) {
         if (text == null) return null;
         String t = text.replace('\u00a0', ' ').replace('\u202f', ' ').replace('\u2009', ' ').trim();

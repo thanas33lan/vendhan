@@ -21,6 +21,12 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- app 1.69.2: Share in the SMS app: a bank's message goes to More, Bank messages (no SMS permission) -->
+            <intent-filter android:label="@string/share_bank">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
             <!-- app 1.30: long-press the icon — GST bill, cash bill, scan a supplier's bill, stock -->
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
 
@@ -48,6 +54,14 @@
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
+        </receiver>
+
+        <!-- app 1.69.2: home-screen widget — calculator -->
+        <receiver android:name=".CalcWidget" android:exported="false" android:label="Billora calculator">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_calc_info" />
         </receiver>
 
         <!-- reminders with a time (due dates …): ring at that time; set again after a restart or an app update -->

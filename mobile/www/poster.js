@@ -187,6 +187,44 @@ function trimCut(cv, g, D) {
   g.putImageData(D, 0, 0); if (x1 <= x0 || y1 <= y0) return cv; const o = document.createElement('canvas'); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1; o.getContext('2d').drawImage(cv, -x0, -y0); o.cut = true; return o;
 }
 
+/**
+ * App 1.69.2: the size calculator — not the sum calculator of the other pages. Width and height are linked by a shape (1:1, 16:9 …
+ * or the shape of the two numbers typed): typing one works out the other. Not linked: each is typed by itself.
+ * t = 'f' (feet) | 'c' (pixels); w, h = the size now (0 = empty); use(key) gets 'f6x3' / 'c1200x800'.
+ */
+const POSTER_SHAPES = ['1:1', '4:5', '3:4', '2:3', '9:16', '5:4', '4:3', '3:2', '16:9', '2:1', '3:1'];
+const sizeNum = (t, v) => t === 'f' ? Math.round(v * 100) / 100 : Math.round(v);
+/** The other side: from = 'w' | 'h' (the side typed), v = its number, r = width ÷ height. */
+const sizeOther = (t, from, v, r) => sizeNum(t, from === 'w' ? v / r : v * r);
+const shapeRatio = s => { const [a, b] = s.split(':'); return a / b; };
+function posterSizeCalc(t, w, h, use, note) {
+  const flex = t === 'f', [min, max] = flex ? [1, 40] : [200, 4800];
+  let r = !flex || (w && h) ? (w && h ? w / h : 1) : 0, last = 'w';   // r = 0: not linked
+  const num = el => { const v = parseFloat(el.value.replace(',', '.')); return v > 0 ? v : 0; };
+  const card = sheet(`<div class="szc"><h3>${flex ? 'Flex banner' : 'Own size'}</h3>${flex ? `<h4>Ready sizes</h4><div class="chips">${FLEX_SIZES.map(([a, b]) => `<button type="button" class="chip" data-p="${a}x${b}">${a} × ${b}</button>`).join('')}</div>` : ''}
+    <h4>Shape (width : height)</h4><div class="chips">${POSTER_SHAPES.map(x => `<button type="button" class="chip" data-r="${x}" translate="no">${x}</button>`).join('')}</div>
+    <form><div class="szr">${flex ? '<label class="field"><span>Width (feet)</span>' : '<label class="field"><span>Width (pixels)</span>'}<input name="w" inputmode="decimal" autocomplete="off" data-nofocus="1" value="${w || ''}"></label><button type="button" class="szl" aria-label="Link width and height">${ic('link')}</button>${flex ? '<label class="field"><span>Height (feet)</span>' : '<label class="field"><span>Height (pixels)</span>'}<input name="h" inputmode="decimal" autocomplete="off" value="${h || ''}"></label></div>
+    <div class="szp"><span class="box"><i></i></span><span><b translate="no"></b><small></small></span></div>${note ? `<p class="small muted">${note}</p>` : ''}<button class="btn">${ic('check')}Use this size</button></form></div>`);
+  const f = $('form', card), W = f.elements.w, H = f.elements.h, link = $('.szl', card);
+  const bad = (a, b) => !(a >= min && a <= max && b >= min && b <= max) ? 'range' : a / b > 6 || b / a > 6 ? 'long' : '';
+  const why = (a, b) => bad(a, b) === 'range' ? `Enter a width and height from ${min} to ${max}` : 'One side may be at most 6 times the other';
+  const show = () => {
+    const a = num(W), b = num(H), near = r && POSTER_SHAPES.find(x => Math.abs(shapeRatio(x) / r - 1) < .002), k = 80 / Math.max(a, b, 1), i = $('.szp i', card);
+    card.querySelectorAll('[data-r]').forEach(c => c.classList.toggle('on', c.dataset.r === near));
+    link.classList.toggle('on', !!r); link.setAttribute('aria-pressed', !!r);
+    i.hidden = !(a && b); i.style.cssText = `width:${Math.max(4, a * k)}px;height:${Math.max(4, b * k)}px`;
+    $('.szp b', card).textContent = a && b ? `${a} × ${b}` : '';
+    $('.szp small', card).textContent = uiT(a && b && bad(a, b) ? why(a, b) : r ? 'Type one side, the other is worked out' : 'Not linked, type both sides');
+  };
+  const fill = () => { const src = last === 'w' ? W : H, to = last === 'w' ? H : W, v = num(src); if (r) to.value = v ? sizeOther(t, last, v, r) : ''; show(); };
+  W.oninput = () => { last = 'w'; fill(); }; H.oninput = () => { last = 'h'; fill(); };
+  link.onclick = () => { const a = num(W), b = num(H); r = r ? 0 : a && b ? a / b : 1; if (r) { if (!num(last === 'w' ? W : H)) last = last === 'w' ? 'h' : 'w'; fill(); } else show(); };
+  card.querySelectorAll('[data-r]').forEach(c => c.onclick = () => { r = shapeRatio(c.dataset.r); if (!num(last === 'w' ? W : H)) last = last === 'w' ? 'h' : 'w'; fill(); });
+  const ok = async (a, b) => { if (bad(a, b)) return toast(uiT(why(a, b))); await closeSheet(); use(`${t}${a}x${b}`); };
+  card.querySelectorAll('[data-p]').forEach(b => b.onclick = () => ok(...b.dataset.p.split('x').map(Number)));
+  f.onsubmit = e => { e.preventDefault(); ok(sizeNum(t, num(W)), sizeNum(t, num(H))); };
+  show();
+}
 // ------------------------------------------------------------------ screens: where → product → make it
 const posterLocked = main => { main.innerHTML = `<div class="card empty">${ic('lock')}<p>Posters for WhatsApp status, Instagram, Facebook and flex banners come with the Premium edition.</p></div>`; };
 async function postersScreen(id) {
@@ -203,15 +241,9 @@ async function postersScreen(id) {
   main.querySelectorAll('[data-z]').forEach(b => b.onclick = () => next(b.dataset.z));
   main.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { const m = posterMine().find(x => x.id === +b.dataset.m); if (!m) return; posterOpen = m; posterNow = null; go(`#/poster/${m.item}/${m.size}`); });
   main.querySelectorAll('[data-x]').forEach(b => b.onclick = async () => { if (!await ask(uiT('Remove this design?'))) return; store.set(posterMineKey(), posterMine().filter(x => x.id !== +b.dataset.x)); postersScreen('mine'); });
-  const askSize = (title, unit, presets, min, max, key) => {
-    const card = sheet(`<h3>${title}</h3>${presets.length ? `<div class="chips" style="flex-wrap:wrap;margin-bottom:14px">${presets.map(([a, b]) => `<button type="button" class="chip" data-p="${a}x${b}">${a} × ${b}</button>`).join('')}</div>` : ''}<form><div class="grid2"><label class="field"><span>Width (${unit})</span><input name="w" inputmode="decimal" required data-nofocus="1"></label><label class="field"><span>Height (${unit})</span><input name="h" inputmode="decimal" required></label></div><button class="btn">${ic('check')}Next</button></form>`);
-    const ok = async (a, b) => { if (!(a >= min && a <= max && b >= min && b <= max) || a / b > 6 || b / a > 6) return toast(`Enter a width and height from ${min} to ${max}`); await closeSheet(); next(`${key}${a}x${b}`); };
-    card.querySelectorAll('[data-p]').forEach(b => b.onclick = () => ok(...b.dataset.p.split('x').map(Number)));
-    $('form', card).onsubmit = e => { e.preventDefault(); const f = e.target.elements; ok(+f.w.value, +f.h.value); };
-  };
   if (mineOnly) return;
-  $('[data-flex]', main).onclick = () => askSize('Flex banner', 'feet', FLEX_SIZES, 1, 40, 'f');
-  $('[data-own]', main).onclick = () => askSize('Own size', 'pixels', [], 200, 4800, 'c');
+  $('[data-flex]', main).onclick = () => posterSizeCalc('f', 0, 0, next);
+  $('[data-own]', main).onclick = () => posterSizeCalc('c', 1080, 1080, next);
 }
 async function posterPick(size) {
   const main = frame('posters', { back: true, home: true, title: 'Choose the product', sub: posterSize(size).name }); if (!uiInfo().posters) return posterLocked(main);
@@ -230,7 +262,11 @@ const POSTER_INKS = ['#ffffff', '#101828', '#ffd23f', '#e5233d', '#f26a0f', '#1a
 /** A picture small enough to keep with an own design (keeps a see-through background). */
 const posterSmall = (i, max) => { const k = Math.min(1, max / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); return c.toDataURL('image/webp', .8); };
 async function posterScreen(id, size) {
-  const z = posterSize(size), main = frame('posters', { back: true, home: true, title: z.name, sub: z.sub }); if (!uiInfo().posters) return posterLocked(main);
+  const z = posterSize(size), main = frame('posters', { back: true, home: true, title: z.name, sub: z.sub, action: uiInfo().posters ? `<button type="button" class="icon-btn" id="psize" aria-label="Size calculator">${ic('size')}</button>` : '' }); if (!uiInfo().posters) return posterLocked(main);
+  $('#psize').onclick = () => {   // another size for the same poster; Back does not stop at the old size
+    const m = /^f([\d.]+)x([\d.]+)$/.exec(z.key), moved = posterNow && Object.values(posterNow.mv || {}).some(x => x && Object.keys(x).length);
+    posterSizeCalc(m ? 'f' : 'c', m ? +m[1] : z.w, m ? +m[2] : z.h, k => { if (k !== z.key && !(k === `c${z.w}x${z.h}` && !m)) { stack.pop(); location.replace(`#/poster/${id}/${k}`); } }, moved ? 'What you moved or turned on the poster goes back to its place in the new size.' : '');
+  };
   $('nav.tabs').remove(); main.style.paddingBottom = '24px';   // the whole screen is for the poster; Back is on top
   const keep = store.get('poster', {}), open = posterOpen; posterOpen = null;
   let p = !open && posterNow && posterNow.id === +id ? { ...posterNow, size, mv: posterNow.size === size ? posterNow.mv : {} } : null;

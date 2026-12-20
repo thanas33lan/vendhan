@@ -120,6 +120,12 @@ public class MainActivity extends BridgeActivity {
     private boolean installAllowed() { return Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls(); }
 
     private void keepOpen(Intent it) {
+        if (it != null && Intent.ACTION_SEND.equals(it.getAction())) {   // app 1.69.2: a bank's SMS shared to Billora → More, Bank messages
+            CharSequence t = it.getCharSequenceExtra(Intent.EXTRA_TEXT); it.setAction(Intent.ACTION_MAIN);
+            if (t == null || (it.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+            try { pendingOpen = new JSONObject().put("open", "#/settings/bank").put("shared", PayNotify.bankAdd(this, t.toString()).length()).toString(); } catch (Exception ignored) { }
+            return;
+        }
         if (it == null || it.getStringExtra("open") == null) return;
         try { pendingOpen = new JSONObject().put("open", it.getStringExtra("open")).put("base", it.getStringExtra("base")).toString(); }
         catch (Exception ignored) { }
@@ -201,6 +207,20 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public String bankRead(String text) {
             try { JSONObject o = PayNotify.bankPut(MainActivity.this, text, System.currentTimeMillis(), true); return o == null ? "" : o.toString(); } catch (Exception e) { return ""; }
+        }
+        /** App 1.69.2: one or many messages in one text → the rows of those about money ("[]" = none). */
+        @JavascriptInterface
+        public String bankAdd(String text) { return PayNotify.bankAdd(MainActivity.this, text).toString(); }
+        /** The text the person copied; read only when they tap Paste. */
+        @JavascriptInterface
+        public String clipText() {
+            try {
+                android.content.ClipData d = ((android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).getPrimaryClip();
+                if (d == null) return "";
+                StringBuilder s = new StringBuilder();
+                for (int i = 0; i < d.getItemCount(); i++) { CharSequence t = d.getItemAt(i).coerceToText(MainActivity.this); if (t != null) s.append(t).append("\n\n"); }
+                return s.toString().trim();
+            } catch (Exception e) { return ""; }
         }
         /** what = access: Android's Notification access list · app: Billora's App info ("Allow restricted settings"). */
         @JavascriptInterface
@@ -353,6 +373,12 @@ public class MainActivity extends BridgeActivity {
         /** App 1.30: the home-screen widget's figures {shop, sales, bills, collected, dues, at} and the shop it asks {base, token}. */
         @JavascriptInterface
         public void setWidget(String data, String cfg) { BilloraWidget.save(MainActivity.this, data, cfg); }
+
+        /** App 1.69.2: the calculator widget — can the app offer it, and put it on the home screen (Android asks first). */
+        @JavascriptInterface
+        public boolean calcPinOk() { return CalcWidget.canPin(MainActivity.this); }
+        @JavascriptInterface
+        public void calcPin() { runOnUiThread(() -> CalcWidget.pin(MainActivity.this)); }
 
         /** App 1.30: the evening closing summary — {on, hour, minute, shops:[{base, token, name}]} (EveningBrief). */
         @JavascriptInterface

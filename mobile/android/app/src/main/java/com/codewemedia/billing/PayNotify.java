@@ -92,6 +92,15 @@ public class PayNotify extends NotificationListenerService {
         prefs(c).edit().putString("bank", n.toString()).commit();
         return o;
     }
+    /** App 1.69.2: messages the person shared to Billora or pasted, one or many. Returns the rows of those about money: they wait in bankList() like the others. */
+    static JSONArray bankAdd(Context c, String text) {
+        JSONArray out = new JSONArray(); java.util.Set<String> seen = new java.util.HashSet<>(); int n = 0;
+        for (String t : BankText.split(text != null && text.length() > 60000 ? text.substring(0, 60000) : text)) {
+            if (++n > 50) break;
+            try { JSONObject o = bankPut(c, t, System.currentTimeMillis(), true); if (o != null && seen.add(o.optString("k"))) out.put(o); } catch (Exception ignored) { }
+        }
+        return out;
+    }
     /** The SMS app's notification: every message in it that a bank sent. */
     private void takeSms(StatusBarNotification s) throws Exception {
         Notification n = s.getNotification();

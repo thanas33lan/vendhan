@@ -3369,3 +3369,27 @@ Download photos	படங்களைப் பதிவிறக்கு
 Download all	அனைத்தையும் பதிவிறக்கு
 There are no photos to download.	பதிவிறக்க படங்கள் இல்லை.
 This product has no photos.	இந்தப் பொருளுக்குப் படங்கள் இல்லை.
+Put the calculator on the home screen	கால்குலேட்டரை முகப்புத் திரையில் வை
+See all bills	எல்லா பில்களையும் பார்
+All the other pages, notifications and these lessons are here.	மற்ற எல்லா பக்கங்களும், அறிவிப்புகளும், இந்தப் பாடங்களும் இங்கே உள்ளன.
+Size calculator	அளவு கால்குலேட்டர்
+Ready sizes	தயார் அளவுகள்
+Shape (width : height)	வடிவம் (அகலம் : உயரம்)
+Link width and height	அகலத்தையும் உயரத்தையும் இணை
+Use this size	இந்த அளவைப் பயன்படுத்து
+Type one side, the other is worked out	ஒரு பக்கத்தை இடுங்கள், மற்றது தானாகக் கணக்கிடப்படும்
+Not linked, type both sides	இணைக்கவில்லை: இரண்டு பக்கங்களையும் இடுங்கள்
+One side may be at most 6 times the other	ஒரு பக்கம் மற்றதைவிட அதிகபட்சம் 6 மடங்கு இருக்கலாம்
+What you moved or turned on the poster goes back to its place in the new size.	போஸ்டரில் நீங்கள் நகர்த்தியவை, திருப்பியவை புதிய அளவில் பழைய இடத்துக்குத் திரும்பும்.
+Cheque no.	காசோலை எண்
+Skip	தவிர்
+Save the selected ({n})	தேர்ந்தெடுத்தவற்றைச் சேமி ({n})
+Select messages	செய்திகளைத் தேர்ந்தெடு
+{n} messages read	{n} செய்திகள் படிக்கப்பட்டன
+Bring messages from your SMS app	உங்கள் SMS செயலியிலிருந்து செய்திகளைக் கொண்டு வாருங்கள்
+In your SMS app, hold your finger on the bank's message, tap Share and choose Billora.	SMS செயலியில் வங்கியின் செய்தியை அழுத்திப் பிடித்து, பகிர் என்பதைத் தொட்டு Billora-வைத் தேர்ந்தெடுக்கவும்.
+Or copy	அல்லது நகலெடுக்கவும்
+Copy one or more messages, come back here and tap Paste.	ஒன்று அல்லது பல செய்திகளை நகலெடுத்து, இங்கே வந்து ஒட்டு என்பதைத் தொடவும்.
+Paste copied messages	நகலெடுத்த செய்திகளை ஒட்டு
+Type or paste it yourself	நீங்களே தட்டச்சு செய்யவும் அல்லது ஒட்டவும்
+Nothing is copied yet. Copy the message in your SMS app first.	இன்னும் எதுவும் நகலெடுக்கவில்லை. முதலில் SMS செயலியில் செய்தியை நகலெடுக்கவும்.

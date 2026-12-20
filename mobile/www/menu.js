@@ -83,11 +83,12 @@ function navHtml(tab, back) {
     const h = tab !== 'home' ? `<a href="#/home">${ic('home')}<span>Home</span></a>` : '';
     return `<nav class="tabs m-side" ${h || w ? '' : 'hidden'}>${h}${w}</nav>`;
   }
-  // app 1.69 (asked by the owner): Home, Customer · Search · Stock, Purchase — Home stays, then the first three pages of the person's order; the ☰ with all pages is on top
-  const P = menuPages().filter(p => p[0] !== 'settings' && p[0] !== 'home'), dock = P.slice(0, 3), link = p => `<a href="${p[4]}" class="${on(p[0])}">${navIc(p[2], flat && on(p[0]))}<span>${NAV_SHORT[p[0]] || p[1]}</span></a>`, home = link(MENU_PAGES[0]);
+  // app 1.69 (asked by the owner): Home, Customer · Search · Stock, Purchase — Home stays, then the first three pages of the person's order; the ☰ with all pages is on top.
+  // App 1.69.2 (asked by the owner): Billing too, when it is not one of the three; Search stays in the middle (.six, fresh.css)
+  const P = menuPages().filter(p => p[0] !== 'settings' && p[0] !== 'home'), dock = P.slice(0, 3), bill = P.slice(3).filter(p => p[0] === 'bills'), link = p => `<a href="${p[4]}" class="${on(p[0])}">${navIc(p[2], flat && on(p[0]))}<span>${NAV_SHORT[p[0]] || p[1]}</span></a>`, home = link(MENU_PAGES[0]);
   const mid = pn && !flat ? `<button type="button" class="mid" data-pnew="${tab}" aria-label="${pn[1]}"><i>${ic('plus')}</i></button>`
     : `<button type="button" class="mid" ${flat ? 'data-find aria-label="Search"' : 'data-quick aria-label="New"'}><i>${ic(flat ? 'search' : 'plus')}</i></button>`;
-  return `<nav class="tabs ${flat ? 'm-bar' : 'm-float'}">${home}${dock.slice(0, 1).map(link).join('')}${mid}${dock.slice(1).map(link).join('')}</nav>`;
+  return `<nav class="tabs ${flat ? 'm-bar' : 'm-float'}${bill.length ? ' six' : ''}">${home}${[...dock.slice(0, 1), ...bill].map(link).join('')}${mid}${dock.slice(1).map(link).join('')}</nav>`;
 }
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('nav.tabs button'); if (!b) return;
@@ -105,7 +106,6 @@ function quickNew() {
     can('purchases.create') && { ic: 'truck', t: 'Purchase', tone: 'orange', run: () => go('#/buy') },
     can('expenses.add') && { ic: 'expense', t: 'Expense', tone: 'rose', run: () => go('#/expenses') },
     can('reminders.send') && { ic: 'bell', t: 'Reminder', tone: 'orange', run: () => go('#/reminders/new') },
-    { ic: 'calc', t: 'Calculator', tone: 'teal', run: () => calcOpen() },
     uiInfo().posters && { ic: 'image', t: 'Poster', tone: 'rose', run: () => go('#/posters') },
   ]]]);
 }
@@ -118,7 +118,7 @@ function menuOpen() {
   const row = (p, n) => `<a class="d-i ${p[0] === tab ? 'on' : ''}" style="--d:${n}" href="${p[4]}" data-t="${esc(p[1].toLowerCase())}">${ic(p[2])}<span>${p[1]}</span>${badge[p[0]] ? `<em>${badge[p[0]]}</em>` : p[0] === 'posters' ? '<em class="gold">Premium</em>' : ''}</a>`;
   const P = menuPages();
   // app 1.69: what the old ☰ of Home and the buttons on top had
-  const quick = [['calc', 'calc', 'Calculator'], ['notes', 'bell', 'Notifications'], ['learn', 'help', 'How to use']];   // Home: the period is changed on the page itself, pulling down refreshes (pullWire)
+  const quick = [['notes', 'bell', 'Notifications'], ['learn', 'help', 'How to use']];   // Home: the period is changed on the page itself, pulling down refreshes (pullWire)
   d.id = 'drawer'; d.className = 'm-' + st;
   d.innerHTML = `<div class="d-bg"></div><div class="d-in" role="dialog" aria-label="Menu"><a class="d-me" href="#/settings/profile">${logoHtml(s.shop)}<span class="grow">${esc(s.shop.name)}<small>${esc(s.user.name)} · ${st === 'ai' ? `<span class="gold">${esc(edLabel(s.edition))}</span>` : esc(edLabel(s.edition))}</small></span></a>
     <label class="d-s">${ic('search')}<input type="search" placeholder="Find a page" autocomplete="off" aria-label="Find a page"></label>
@@ -134,7 +134,7 @@ function menuOpen() {
   d.addEventListener('click', e => {
     const b = e.target.closest('[data-dq]'); if (!b) { if (e.target.closest('a')) menuClose(); return; }
     menuClose();
-    ({ calc: calcOpen, notes: () => go('#/notes'), learn: () => go('#/learn') })[b.dataset.dq]();
+    ({ notes: () => go('#/notes'), learn: () => go('#/learn') })[b.dataset.dq]();
   });
   // a swipe to the right closes it; scrolling the pages up or down with a slanting finger does not
   let at = null; const box = $('.d-in', d);

@@ -9,6 +9,7 @@ public class T { static int bad = 0, n = 0;
   static void is(String t, String want) { n++; BankText b = BankText.read(t); String got = b == null ? "null" : b.kind + "|" + b.amount + "|" + b.who + "|" + b.ref + "|" + b.acc + "|" + (b.at < 0 ? "" : new java.text.SimpleDateFormat(b.timed ? "dd-MM-yyyy HH:mm" : "dd-MM-yyyy").format(new java.util.Date(b.at))); if (!got.equals(want)) { bad++; System.out.println("FAIL " + t + "\n  want " + want + "\n  got  " + got); } }
   static void no(String t) { is(t, "null"); }
   static void from(boolean w, String s) { n++; if (BankText.bankSender(s) != w) { bad++; System.out.println("FAIL sender " + s); } }
+  static void many(String t, String want) { n++; StringBuilder g = new StringBuilder(); for (String p : BankText.split(t)) { BankText b = BankText.read(p); g.append(' ').append(b == null ? "null" : b.amount + "/" + b.ref); } if (!g.toString().trim().equals(want)) { bad++; System.out.println("FAIL many " + g); } }
   public static void main(String[] x) {
     // Union Bank of India, as they really came (Dec 2026, names changed)
     is("Union Bank of India A/c*0006 Dr Rs1800.00 on 16-12-26 11:08 by MB 635054923000 Fv.NEW T, Bal Rs508.03 Not U?Call 18002333/SMS BLOCK 0006 to 8879600000", "out|1800.0|NEW T|635054923000|0006|16-12-2026 11:08");
@@ -24,6 +25,10 @@ public class T { static int bad = 0, n = 0;
     is("Your a/c XX9999 is debited for Rs.4,000.00 towards Cheque No 123456 on 17-12-2026. Avl Bal Rs.900.00 - Indian Bank", "cheque|4000.0||123456|9999|17-12-2026");
     no("123456 is your OTP for Rs.500.00 at A/c XX1234. Union Bank"); no("Cheque No. 72010000 for Rs. 5000.00 in your A/c XX0007 returned due to insufficient funds - Union Bank of India");
     no("Rs.500 will be debited from your A/c XX1234 on 20-12-26"); no("Your A/c XX1234: payment of Rs.500 failed"); no("Get a pre-approved loan of Rs.5,00,000 on your A/c XX1234"); no("Your order of Rs.500 is paid"); no("Hello"); no(null); no("EMI of Rs.2000 is due on A/c XX1234");
+    // several copied together
+    String u1 = "A/c *0007 Credited for Rs:80.00 on 20-12-2026 10:56:51 by Mob Bk ref no 279300193000 Avl Bal Rs:5210.56.Never Share OTP/PIN/CVV-Union Bank of India", hd = "Sent Rs.500.00\nFrom HDFC Bank A/C *1234\nTo RAVI KUMAR\nOn 16/12/26\nRef 635012345678\nNot You? Call 18002586161", otp = "123456 is your OTP for Rs.500.00 at A/c XX1234. Union Bank";
+    many(u1, "80.0/279300193000"); many(hd, "500.0/635012345678"); many(u1 + "\n" + hd + "\n" + otp + "\n" + u1.replace("80.00", "90.00"), "80.0/279300193000 500.0/635012345678 null 90.0/279300193000");
+    many(hd + "\r\n\r\nDear Customer,\r\n" + u1 + "\n\nSee you tomorrow", "500.0/635012345678 80.0/279300193000"); many("hello\nthere", ""); many("", "");
     from(true, "VA-UNIONB-S"); from(true, "JX-UNIONB-S"); from(true, "AD-HDFCBK"); from(true, "Union Bank of India"); from(false, "+91 98765 43210"); from(false, "9876543210"); from(false, "Ravi"); from(false, "VM-UNIONB-P"); from(false, null); from(false, "Bank 9876543210");
     System.out.println((n - bad) + " passed, " + bad + " failed"); System.exit(bad > 0 ? 1 : 0); } }
 J

@@ -143,7 +143,7 @@ All marked as read
 All overdue
 all paid
 All stops are done.
-All the other pages, the calculator, notifications and these lessons are here.
+All the other pages, notifications and these lessons are here.
 Allow "Nearby devices" for Billora
 Allow "Nearby devices" for Billora to use the printer
 Allow location
@@ -330,6 +330,7 @@ Bought from
 Bought from us
 Box
 Brand
+Bring messages from your SMS app
 Buys most
 by cash
 By category
@@ -512,6 +513,7 @@ Copy
 Copy as new
 Copy as new product
 Copy it in your SMS app and paste it here.
+Copy one or more messages, come back here and tap Paste.
 Corners
 Correct and send again
 Correct the number
@@ -872,7 +874,8 @@ Has serial numbers (battery, inverter …) — asked when billing
 Has serial numbers? (battery, inverter … — asked on every purchase and bill)
 Hear again
 Heart
-Height ({x1})
+Height (feet)
+Height (pixels)
 Hello {x1}, greetings from {x2}.
 Hello {x1}, this is a gentle reminder from {x2}. Your pending balance is {x3}. Kindly clear it at your convenience. Thank you!
 Hidden · old records keep it
@@ -932,6 +935,7 @@ In the list choose WhatsApp, then My status.
 In the morning
 In the saved bill but not read on this one:
 In use
+In your SMS app, hold your finger on the bank's message, tap Share and choose Billora.
 in {x1} days
 input, label, [data-rm]
 Instagram post
@@ -1043,6 +1047,7 @@ line(s) from the bill are not matched to a product and will be left out. Save an
 line(s) from the photo are not on the bill:
 line{x1} not matched to your products — pick each one, or add it as new:
 line{x1} on the paper bill {x2} not in the saved bill:
+Link width and height
 Listening…
 Loading…
 Loan
@@ -1319,6 +1324,7 @@ Not found
 Not found.
 Not in stock yet? Add it here
 Not in the list — add it{x1} and use it here
+Not linked, type both sides
 Not needed
 Not now
 not planned
@@ -1344,6 +1350,7 @@ Nothing here
 Nothing here for your login.
 Nothing here yet
 Nothing in this period
+Nothing is copied yet. Copy the message in your SMS app first.
 Nothing is due
 Nothing is waiting.
 Nothing more to pay · close it
@@ -1401,6 +1408,7 @@ On the PIN screen tap Forgot PIN, then sign in with your password and choose a n
 Once
 One more screen.
 One per line:
+One side may be at most 6 times the other
 One step is left: find Billora in the list, switch it on and tap Allow.
 One time only:
 Online
@@ -1460,6 +1468,7 @@ Opening…
 Optimized route
 Optional
 Optional. Billing then asks which number is sold.
+Or copy
 or enter your PIN
 Or let the AI type
 or no. of instalments
@@ -1537,6 +1546,7 @@ Password
 Password changed.
 Password changed. Sign in with the new one.
 Paste a bank message
+Paste copied messages
 Pay
 Pay by QR
 Pay by UPI:
@@ -1685,6 +1695,7 @@ Purchase updated
 Purchases
 Purchases {x1} · Paid / returned
 Purchases · last 6 months
+Put the calculator on the home screen
 Qty
 Quantity
 Quantity becomes
@@ -1715,6 +1726,7 @@ Reading the bill…
 Reading the list…
 Reading the photo…
 Reading the receipt…
+Ready sizes
 Reason
 Reason (optional)
 Receipt
@@ -1733,6 +1745,7 @@ Recent bills
 Recent first
 Redo
 Ref
+Ref.
 reference no.
 Refunded
 Register your business
@@ -1882,11 +1895,14 @@ Search {x1} contacts · name or number
 Search {x1}…
 Security given, agreed by …
 See all
+See all bills
 See an example
 see Home
 See how the shop is doing
 Seen by the admin — it can no longer be changed
+Select
 Select all
+Select messages
 Select none
 Selfie with the customer · front camera
 Selling
@@ -1939,6 +1955,7 @@ SGST
 SHA-256
 Shall I make the bill? Say yes or no.
 Shall we practise once more with different products and customers? Say yes or no.
+Shape (width : height)
 Share
 Share acknowledgement
 Share bill
@@ -1987,6 +2004,7 @@ Signing out…
 Simple
 Simple bar
 Size
+Size calculator
 Size in feet
 Skip
 Small line
@@ -2363,6 +2381,8 @@ Type it in
 Type its name, code or brand. With the scan button you can read the barcode.
 Type more letters to see the rest
 Type more of the name to find others
+Type one side, the other is worked out
+Type or paste it yourself
 Type the amount paid, or remove the payment photo
 Type the category name.
 Type the letters in the picture
@@ -2424,6 +2444,7 @@ use strict
 Use the phone that gets the bank's SMS. The SMS stays on this phone. When you save, the amount, the name and the reference number go to your shop.
 Use the right phone
 Use this design
+Use this size
 Username
 Username (to sign in)
 Username or email
@@ -2487,6 +2508,7 @@ What is where on Home
 What to write in it
 What was it for?
 What was it? (required)
+What you moved or turned on the poster goes back to its place in the new size.
 What {x1} sees
 What's new
 WhatsApp
@@ -2520,7 +2542,8 @@ Whole photo
 Whose payment is it?
 Why did the visit take long?
 Why was nothing collected?
-Width ({x1})
+Width (feet)
+Width (pixels)
 Width × height
 With attachments
 with GST
@@ -2600,6 +2623,7 @@ Your words
 Your words (optional)
 Zoom
 {from} to {to}
+{n} messages read
 {shop} — payment receipt {no}
 {x1} advance left
 {x1} goes to the customer's dues

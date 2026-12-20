@@ -131,16 +131,18 @@ function billKinds() {
   ].filter(Boolean);
 }
 function billChooser(cust) {
-  const K = billKinds(), last = store.get('billLast', '');
+  const K = billKinds(), last = store.get('billLast', ''), all = !cust && !/^#\/bills/.test(location.hash);   // all: the Billing page, not only in the ☰ menu (app 1.69.2)
   const start = k => { store.set('billLast', k); billFor = cust || null; go('#/bill/' + k); };
   if (!K.length) return toast('Your login may not make bills. Ask the admin.');
   if (K.length === 1 && !photoBillOk()) return start(K[0][0]);
   const card = sheet(`<h3>${cust ? 'New for ' + esc(cust.name) : 'What do you want to make?'}</h3><div class="bk">${K.map(([k, i, tone, t, s], n) => `<button type="button" class="bkb" style="--d:${n}" data-k="${k}">
       <span class="mi ${tone}">${ic(i)}</span><span class="grow"><b>${t}</b><small>${s}</small></span>${k === last ? '<em>Last used</em>' : ''}</button>`).join('')}
-    ${photoBillOk() && !cust ? `<button type="button" class="bkb" style="--d:${K.length}" data-photo><span class="mi violet">${ic('spark')}</span><span class="grow"><b>Bill from a photo</b><small>The AI reads the list</small></span></button>` : ''}</div>
+    ${photoBillOk() && !cust ? `<button type="button" class="bkb" style="--d:${K.length}" data-photo><span class="mi violet">${ic('spark')}</span><span class="grow"><b>Bill from a photo</b><small>The AI reads the list</small></span></button>` : ''}
+    ${all ? `<button type="button" class="bkb" style="--d:${K.length + 1}" data-bills><span class="mi orange">${ic('rows')}</span><span class="grow"><b>Billing</b><small>See all bills</small></span></button>` : ''}</div>
     ${!cust && can('quotes.view') && srv56() ? `<button type="button" class="linkrow" data-docs>${ic('file')}<span class="grow">Saved quotations and challans</span>${ic('back', 'chev')}</button>` : ''}`);
   card.querySelectorAll('[data-k]').forEach(b => b.onclick = async () => { await closeSheet(); start(b.dataset.k); });
   if ($('[data-photo]', card)) $('[data-photo]', card).onclick = async () => { await closeSheet(); go('#/bill/' + (gstOn() ? 'gst' : 'cash') + '/photo'); };
+  if ($('[data-bills]', card)) $('[data-bills]', card).onclick = async () => { await closeSheet(); go('#/bills'); };
   if ($('[data-docs]', card)) $('[data-docs]', card).onclick = async () => { await closeSheet(); go('#/docs'); };
 }
 

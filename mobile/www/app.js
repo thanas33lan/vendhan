@@ -218,6 +218,7 @@ const ICONS = {
   x: '<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>', image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.8"/><path d="M21 15l-5-5L5 21"/>',
   bell: '<path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  rows: '<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>', size: '<path d="M9 3H3v6M3 3l7 7M15 21h6v-6M21 21l-7-7"/>', link: '<path d="M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7"/>',
   calc: '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 6h8v4H8zM8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/>',
   star: '<path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/>',
   share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>',
@@ -393,14 +394,14 @@ function frame(tab, { title, sub, back, action, home } = {}) {
   const head = back
     ? `<button class="icon-btn" onclick="appBack()" aria-label="Back">${ic('back')}</button><h1>${esc(title)}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</h1>`
     : `<a href="#/settings" class="logolink" aria-label="Settings · website">${logoHtml(s.shop)}</a><h1>${esc(title || s.shop.name)}<span class="sub">${esc(sub ?? s.user.name + ' · ' + edLabel(s.edition))}</span></h1>`;
-  // app 1.28: every other screen has Calculator, and Search (app 1.64) when it is not the middle button of the menu (app 1.66); the mic only while voice control is on (VOICE_ON, website)
+  // Calculator is on top of every screen (app 1.69.2: also in Settings; not on the poster pages, they have their own size calculator). Search (app 1.64) when it is not the middle button of the menu (app 1.66); the mic only while voice control is on (VOICE_ON, website)
   const mic = voiceOk() && !isRoute() && tab !== 'settings' ? `<button class="icon-btn micbtn" onclick="voiceMode()" aria-label="Voice assistant">${ic('mic')}</button>` : '';
   const find = !isRoute() && tab !== 'settings' && !navFinds() ? `<button class="icon-btn" onclick="findOpen()" aria-label="Search">${ic('search')}</button>` : '';
-  const calc = tab !== 'settings' ? `<button class="icon-btn" onclick="calcOpen()" aria-label="Calculator">${ic('calc')}</button>` : '';
+  const calc = `<button class="icon-btn" onclick="calcOpen()" aria-label="Calculator">${ic('calc')}</button>`;
   if (home) return frameHome(tab, head, action);   // app 1.65: the poster pages — Home on top, their own menu below
-  // app 1.69: one ☰ on every page (the same side menu); Calculator, Notifications and How to use are in it. A collection login has no side menu
+  // app 1.69: one ☰ on every page (the same side menu); Notifications and How to use are in it. A collection login has no side menu
   const right = !isRoute()
-    ? `${action || ''}${find}${mic}${back || tab === 'settings' ? '' : cashAlertHtml()}<button class="icon-btn" id="hmenu" onclick="menuOpen()" aria-label="Menu">${ic('menu')}${menuBadge()}</button>`
+    ? `${action || ''}${find}${mic}${calc}${back || tab === 'settings' ? '' : cashAlertHtml()}<button class="icon-btn" id="hmenu" onclick="menuOpen()" aria-label="Menu">${ic('menu')}${menuBadge()}</button>`
     : `${action || ''}${find}${mic}${calc}${back || tab === 'settings' ? '' : cashAlertHtml() + bellHtml()}`;
   app.innerHTML = `<header class="top">${head}${right}</header><main id="main"><div class="spin"></div></main>
     ${navHtml(tab, back)}`;
@@ -1642,6 +1643,7 @@ async function syncAlarms(rows) {
 /** Tapped morning notification: that shop's Reminders. */
 window.openFromNotice = o => {
   if (!o) return;
+  if ('shared' in o) bankShared = o.shared;   // app 1.69.2: a message shared from the SMS app (bank.js)
   const i = shops.findIndex(x => x.base === o.base && x.token);
   if (i >= 0 && i !== cur) { cur = i; saveShops(); applyLook(); }
   go(o.open || '#/reminders');
@@ -6757,7 +6759,9 @@ function calcOpen() {
     ${aiOn ? `<div class="btns" style="margin-top:10px"><label class="btn light">${ic('camera')}Check a photo<input type="file" accept="image/*" capture="environment" hidden data-cp></label>
       <label class="btn light">${ic('image')}From gallery<input type="file" accept="image/*" hidden data-cp></label></div>
       <p class="small muted" style="margin:6px 0 0">A photo of a hand-written bill or sum: every line and the total are checked — ✓ correct or ✗ wrong.</p>` : ''}
-    <div id="chist" class="calc-hist"></div>`, c => c.classList.add('calc-sheet'));
+    <div id="chist" class="calc-hist"></div>
+    ${nativeHas('calcPin') && window.BilloraNative.calcPinOk() ? `<button type="button" class="btn light" id="cpin" style="margin-top:10px">${ic('plus')}Put the calculator on the home screen</button>` : ''}`, c => c.classList.add('calc-sheet'));
+  if ($('#cpin', card)) $('#cpin', card).onclick = () => window.BilloraNative.calcPin();   // app 1.69.2: CalcWidget.java
   const show = () => {
     const v = calcState.expr ? calcEval(calcState.expr) : 0;
     $('#cx', card).textContent = calcState.expr || ' ';
@@ -7318,7 +7322,7 @@ bankRoutes();   // app 1.67: bank messages
 addEventListener('hashchange', route);
 applyLook();
 // opened by tapping the morning notification: that shop's Reminders
-try { const o = nativeHas('takeOpen') ? window.BilloraNative.takeOpen() : ''; if (o) { const j = JSON.parse(o), i = shops.findIndex(x => x.base === j.base && x.token); if (i >= 0) { cur = i; store.set('cur', cur); } location.hash = j.open || '#/reminders'; } } catch (e) { /* normal start */ }
+try { const o = nativeHas('takeOpen') ? window.BilloraNative.takeOpen() : ''; if (o) { const j = JSON.parse(o), i = shops.findIndex(x => x.base === j.base && x.token); if ('shared' in j) bankShared = j.shared; if (i >= 0) { cur = i; store.set('cur', cur); } location.hash = j.open || '#/reminders'; } } catch (e) { /* normal start */ }
 if (regPending() && !/^#\/register/.test(location.hash)) location.hash = '#/register';   // a registration waits for its code
 if (lockGet() && shops.some(x => x.token)) lockShow('unlock');   // app 1.29: fingerprint / PIN first
 route();

@@ -195,6 +195,8 @@ function bank_message_save(array $m, string $src, string $date, string $category
             $pay = (int) insert($to, ['category' => $category, 'amount' => $m['amount'], 'spent_on' => $on, 'paid_to' => $m['who'] ?: null, 'mode' => $m['upi'] ? 'UPI' : 'Bank Transfer', 'note' => mb_substr($note, 0, 300), 'created_by' => $userId ?: null]);
             q("INSERT IGNORE INTO expense_categories (name) VALUES (?)", [$category]);
         }
+        if ($what === 'linked' && $m['ref'] !== '' && $m['kind'] !== 'cheque' && !str_contains((string) (one("SELECT note FROM $to WHERE id = ?", [$pay])['note'] ?? ''), $m['ref']))   // typed in by hand earlier: now with the bank's reference number too
+            q("UPDATE $to SET note = LEFT(CONCAT_WS(' · ', NULLIF(note, ''), ?), 255) WHERE id = ?", ['Ref ' . $m['ref'], $pay]);
         if ($pay) { update('bank_messages', ['source' => $to, 'source_id' => $pay], 'id = :id', ['id' => $row]); if ($what !== 'linked') $what = 'paid'; }
     } catch (Throwable $e) { if (!$pay) q("DELETE FROM bank_messages WHERE id = ?", [$row]); throw $e; }
     if ($m['kind'] === 'cheque' && $type === 'supplier') {

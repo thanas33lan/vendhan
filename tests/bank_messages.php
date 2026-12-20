@@ -78,6 +78,7 @@ test('money out: supplier chosen once, picked by itself next time; a hand-typed 
     $h = insert('supplier_payments', ['supplier_id' => $B, 'amount' => 950, 'mode' => 'UPI', 'paid_on' => today()]);
     eq(bank_message_look($m2)['found'][0]['src'], "supplier_payments:$h"); eq($save($m2, "supplier_payments:$h")['what'], 'linked');
     eq(scalar("SELECT COUNT(*) FROM supplier_payments WHERE amount = 950"), 1);
+    eq(scalar("SELECT note FROM supplier_payments WHERE id = ?", [$h]), 'Ref 635054923001', 'the typed payment gets the reference number');
     eq(bank_message_look($msg('out', 950, 'NEW T', '635054923002'))['found'], [], 'a linked one is not offered again');
 });
 test('money out: expense with its category, remembered', function () use ($msg, $save) {
