@@ -155,7 +155,7 @@ $tabs = ['overview' => ['Balances', 'bi-speedometer2'], 'day' => ['Day closing',
   $grpRows = function (array $g) use ($two) {
       $h = '<tr class="table-light"><td colspan="2" class="fw-semibold">' . e($g['title']) . '</td>' . str_replace('<td class="num">', '<td class="num fw-semibold">', $two($g['cash'], $g['bank'])) . '</tr>';
       foreach ($g['rows'] as $r) $h .= '<tr><td class="ps-4">' . e($r['party'] ?: $r['label']) . ($r['party'] ? '<div class="small text-muted">' . e($r['label']) . '</div>' : '') . '</td><td class="small">'
-          . ($r['link'] ? '<a href="' . e(url($r['link'])) . '">' . e(mb_substr($r['ref'] ?: 'open', 0, 40)) . '</a>' : e(mb_substr($r['ref'], 0, 40))) . '</td>' . ($r['acc'] === 0 ? $two($r['amount'], 0) : $two(0, $r['amount'])) . '</tr>';
+          . ($r['link'] ? '<a href="' . e(url($r['link'])) . '">' . e(mb_substr($r['ref'] ?: 'open', 0, 40)) . '</a>' : e(mb_substr($r['ref'], 0, 40))) . '</td>' . (isset($r['cash'], $r['bank']) ? $two($r['cash'], $r['bank']) : ($r['acc'] === 0 ? $two($r['amount'], 0) : $two(0, $r['amount']))) . '</tr>';
       return $h;
   }; ?>
 <?php $others = array_values(array_filter($pend, fn($d) => $d !== $day)); if ($others): ?>

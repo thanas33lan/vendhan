@@ -129,7 +129,7 @@ test('day closing summary: bills by cash / bank / credit, suppliers, loans, expe
     $S = cash_day_summary($d); $g = array_column($S['groups'], null, 'key');
     eq([$S['bills_total']['count'], $S['bills_total']['total'], $S['bills_total']['cash'], $S['bills_total']['bank'], $S['bills_total']['credit']], [3, 1700.0, 800.0, 400.0, 500.0], 'bills');
     eq([$g['sales']['cash'], $g['sales']['bank'], $g['collected']['cash'], $g['suppliers']['bank'], $g['loans']['bank'], $g['expenses']['cash']], [800.0, 400.0, 250.0, 700.0, 100.0, 40.0]);
-    eq([$g['moved']['cash'], $g['moved']['bank']], [-500.0, 500.0], 'moved');
+    eq([$g['moved']['cash'], $g['moved']['bank'], count($g['moved']['rows']), $g['moved']['rows'][0]['cash'], $g['moved']['rows'][0]['bank']], [-500.0, 500.0, 1, -500.0, 500.0], 'moved: one line');
     eq([$S['in']['cash'], $S['in']['bank'], $S['out']['cash'], $S['out']['bank']], [1050.0, 400.0, 40.0, 800.0], 'totals');
     eq($S['closing']['cash'], round($S['opening']['cash'] + 1050 - 40 - 500, 2), 'cash closing');
     eq($S['closing']['bank'], round($S['opening']['bank'] + 400 - 800 + 500, 2), 'bank closing');

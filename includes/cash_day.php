@@ -148,13 +148,23 @@ function cash_day_summary(string $day): array
                             'acc' => $acc, 'acc_name' => $A[$acc]['name'] ?? '', 'amount' => round($amt, 2), 'at' => (string) ($r['at'] ?? '')];
         $G[$g][$acc === 0 ? 'cash' : 'bank'] = round(($G[$g][$acc === 0 ? 'cash' : 'bank'] ?? 0) + $amt, 2);
     };
-    $accounts = [];
+    $accounts = []; $seen = [];
     foreach ($A as $id => $a) {
         $B = book_rows($id, $day, $day);
         $accounts[] = ['id' => $id, 'name' => $a['name'], 'opening' => $B['opening'], 'in' => $B['in'], 'out' => $B['out'], 'closing' => $B['closing']];
         foreach ($B['rows'] as $r) {
             $in = (float) $r['in']; $out = (float) $r['out'];
-            if ($r['kind'] === 'transfer' && $r['from_acc'] !== null && $r['to_acc'] !== null) { $add('moved', $r, $id, $in - $out); continue; }
+            if ($r['kind'] === 'transfer' && $r['from_acc'] !== null && $r['to_acc'] !== null) {   // one line per move: out of one account, into the other
+                $k = $id === 0 ? 'cash' : 'bank';
+                $G['moved'][$k] = round(($G['moved'][$k] ?? 0) + $in - $out, 2);
+                if (!isset($seen[$r['src']])) {
+                    $seen[$r['src']] = count($G['moved']['rows'] ?? []);
+                    $G['moved']['rows'][] = ['label' => (string) $r['label'], 'party' => (string) ($r['ref'] ?? '') ?: (string) $r['label'], 'ref' => '', 'link' => (string) ($r['link'] ?? ''),
+                                             'acc' => $id, 'acc_name' => $A[$id]['name'] ?? '', 'amount' => round($in - $out, 2), 'cash' => 0.0, 'bank' => 0.0, 'at' => (string) ($r['at'] ?? '')];
+                }
+                $G['moved']['rows'][$seen[$r['src']]][$k] = round($G['moved']['rows'][$seen[$r['src']]][$k] + $in - $out, 2);
+                continue;
+            }
             $loan = !empty($r['loan_id']);
             $g = match (true) {
                 $r['kind'] === 'sale' && $in > 0 => 'sales',
