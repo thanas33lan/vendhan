@@ -115,6 +115,45 @@ test('time spent: first tick 30 s, a tick within 2 min adds the gap (max 60), no
     q("INSERT INTO app_usage (user_id, day, seconds, last_at) VALUES (1, CURDATE(), 30, NOW()) ON DUPLICATE KEY UPDATE seconds = seconds + IF(TIMESTAMPDIFF(SECOND, last_at, NOW()) BETWEEN 0 AND 120, LEAST(TIMESTAMPDIFF(SECOND, last_at, NOW()), 60), 0), last_at = NOW()");
     ok(in_array((int) scalar("SELECT seconds FROM app_usage WHERE user_id = 1"), [75, 76], true), 'gap added');
 });
+test('day closing summary: bills by cash / bank / credit, suppliers, loans, expenses, closing per account', function () use ($bank) {
+    $d = date('Y-m-d', strtotime('-5 days'));
+    $c = insert('customers', ['name' => 'SUMMARY CUST']); $s = insert('suppliers', ['name' => 'SUMMARY SUP']);
+    insert('invoices', ['invoice_no' => 'S-1', 'invoice_type' => 'non_gst', 'customer_id' => $c, 'customer_name' => 'SUMMARY CUST', 'invoice_date' => $d, 'total' => 800, 'paid_amount' => 800, 'payment_mode' => 'Cash', 'status' => 'paid', 'created_by' => 1]);
+    insert('invoices', ['invoice_no' => 'S-2', 'invoice_type' => 'non_gst', 'customer_id' => $c, 'customer_name' => 'SUMMARY CUST', 'invoice_date' => $d, 'total' => 600, 'paid_amount' => 400, 'payment_mode' => 'UPI', 'status' => 'partial', 'created_by' => 1]);
+    insert('invoices', ['invoice_no' => 'S-3', 'invoice_type' => 'non_gst', 'customer_id' => $c, 'customer_name' => 'SUMMARY CUST', 'invoice_date' => $d, 'total' => 300, 'paid_amount' => 0, 'payment_mode' => 'Credit', 'status' => 'unpaid', 'created_by' => 1]);
+    insert('customer_payments', ['customer_id' => $c, 'amount' => 250, 'mode' => 'Cash', 'paid_on' => $d, 'created_by' => 1]);
+    insert('supplier_payments', ['supplier_id' => $s, 'amount' => 700, 'mode' => 'UPI', 'paid_on' => $d, 'created_by' => 1]);
+    insert('expenses', ['category' => 'Tea', 'amount' => 40, 'spent_on' => $d, 'mode' => 'Cash', 'created_by' => 1]);
+    insert('money_transfers', ['entry_date' => $d, 'from_acc' => 0, 'to_acc' => $bank, 'amount' => 500, 'note' => 'deposit', 'created_by' => 1]);
+    insert('money_transfers', ['entry_date' => $d, 'from_acc' => $bank, 'to_acc' => null, 'amount' => 100, 'note' => 'EMI', 'created_by' => 1, 'loan_id' => 999]);
+    $S = cash_day_summary($d); $g = array_column($S['groups'], null, 'key');
+    eq([$S['bills_total']['count'], $S['bills_total']['total'], $S['bills_total']['cash'], $S['bills_total']['bank'], $S['bills_total']['credit']], [3, 1700.0, 800.0, 400.0, 500.0], 'bills');
+    eq([$g['sales']['cash'], $g['sales']['bank'], $g['collected']['cash'], $g['suppliers']['bank'], $g['loans']['bank'], $g['expenses']['cash']], [800.0, 400.0, 250.0, 700.0, 100.0, 40.0]);
+    eq([$g['moved']['cash'], $g['moved']['bank']], [-500.0, 500.0], 'moved');
+    eq([$S['in']['cash'], $S['in']['bank'], $S['out']['cash'], $S['out']['bank']], [1050.0, 400.0, 40.0, 800.0], 'totals');
+    eq($S['closing']['cash'], round($S['opening']['cash'] + 1050 - 40 - 500, 2), 'cash closing');
+    eq($S['closing']['bank'], round($S['opening']['bank'] + 400 - 800 + 500, 2), 'bank closing');
+    eq($S['closing']['cash'], cash_book($d)['closing'], 'same as the cash book');
+});
+test('closing: yesterday waits to be confirmed; older days and days without money close by themselves at the books\' figure', function () use ($y) {
+    q("DELETE FROM cash_days"); save_setting('cash_auto_on', '');
+    $d2 = date('Y-m-d', strtotime('-2 days')); $d5 = date('Y-m-d', strtotime('-5 days'));
+    insert('cash_days', ['day' => $d5, 'opening' => 0, 'opened_at' => date('Y-m-d H:i:s'), 'opened_by' => 1]);   // the shop used it 5 days ago
+    eq(cash_pending(), [$y], 'yesterday had money: asked');
+    $r = cash_day_row($d2); ok($r && $r['closed_at'] && !$r['closed_by'], 'day before yesterday closed by itself');
+    eq((float) $r['closing'], cash_book($d2)['closing'], 'at the books\' figure');
+    eq((int) scalar("SELECT COUNT(*) FROM cash_days WHERE closed_at IS NOT NULL AND day < ?", [$y]), 4, 'every day from -5 to -2');
+    ok(cash_day_state($y)['auto_on'] === today(), 'yesterday closes by itself at the end of today');
+    cash_count($y, 'close', cash_book($y)['closing'], 1);
+    eq(cash_pending(), (int) date('G') >= 20 && cash_day_busy(today()) ? [today()] : [], 'confirmed: nothing asked');
+    $st = cash_day_state($y); ok($st['closed'] && !$st['closed']['auto'], 'confirmed by a person');
+    ok(cash_day_state(today())['prev'] && !cash_day_state(today())['prev']['auto'], 'today opens with yesterday\'s confirmed closing');
+    // a quiet yesterday is not asked
+    q("DELETE FROM cash_days WHERE day = ?", [$y]); q("DELETE FROM money_transfers WHERE entry_date = ?", [$y]);
+    ok(!cash_day_busy($y), 'nothing moved'); save_setting('cash_auto_on', '');
+    eq(cash_pending(), (int) date('G') >= 20 && cash_day_busy(today()) ? [today()] : []);
+    ok(cash_day_row($y)['closed_at'], 'closed by itself');
+});
 test('HSN: motorcycle part → 8714, oil grade → 2710, a code prefix lists codes, own products first', function () {
     eq(hsn_search('CLUTCH CABLE SPLENDOR', 3)[0]['code'], '87141090');
     eq(hsn_search('SERVO 20W40 1L', 3)[0]['code'], '27101980');

@@ -103,6 +103,7 @@ require_once __DIR__ . '/godowns.php';
 if (!godowns_ready()) unset($links['godowns']);   // until migration V039
 require_once __DIR__ . '/delete_requests.php';
 $DELREQ_WAIT = delreq_can_review() ? delreq_pending_count() : 0;   // deletes asked from the app, waiting for review (V045)
+try { $CASH_ALERT = cash_alert(); $CASH_PEND = $CASH_ALERT ? cash_pending() : []; } catch (Throwable $e) { $CASH_ALERT = null; $CASH_PEND = []; }   // 2026-12-21: the day's closing waits to be confirmed
 
 // Keyboard shortcuts: "G then <key>" opens a menu page, "N then <key>" starts something new.
 // Shown as badges in the side menu and listed in the Ctrl+K page finder (assets/js/shortcuts.js).
@@ -424,6 +425,12 @@ document.addEventListener('DOMContentLoaded', () => {
         </button>
         <div class="collapse navbar-collapse" id="navbarTop">
           <ul class="mb-2 navbar-nav ms-auto align-items-center navbar-list mb-lg-0">
+            <?php if ($CASH_ALERT): ?>
+            <li class="nav-item me-2">
+              <a class="btn btn-sm btn-warning d-flex align-items-center gap-1" href="<?= url('admin/books/index.php?tab=day&day=' . e($CASH_PEND[0] ?? today())) ?>" title="Count the cash and confirm the closing">
+                <i class="bi bi-cash-coin"></i><span><?= e($CASH_ALERT) ?></span></a>
+            </li>
+            <?php endif; ?>
             <?php if ($DELREQ_WAIT): ?>
             <li class="nav-item me-2">
               <a class="btn btn-sm btn-danger rounded-pill d-flex align-items-center gap-1 delreq-alert" href="<?= url('admin/deletions/index.php') ?>" title="Deletes asked from the app — review and confirm">

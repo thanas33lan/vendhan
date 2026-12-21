@@ -68,8 +68,8 @@ function qrSendWire(box, u, ask, name, phone, changed) {
 }
 
 // ---------- money received, read from the UPI app's message
-const payinOn = () => nativeHas('payList') && window.BilloraNative.payAllowed() && can('payments.receive');
-const payinList = () => { if (!nativeHas('payList')) return []; try { return JSON.parse(window.BilloraNative.payList()); } catch (e) { return []; } };
+const payinOn = () => MSG_READING && nativeHas('payList') && window.BilloraNative.payAllowed() && can('payments.receive');
+const payinList = () => { if (!MSG_READING || !nativeHas('payList')) return []; try { return JSON.parse(window.BilloraNative.payList()); } catch (e) { return []; } };
 const payinMatch = m => payWaitAll().filter(w => w.base === S().base && Math.abs(w.amount - m.amount) < 0.005);
 let payinTold = '';   // the newest one already shown by itself
 

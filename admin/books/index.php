@@ -1,7 +1,7 @@
 <?php
 // Cash & Bank: balances of cash in hand and every bank account, a running book per account, money entries
 // (deposit, withdraw, owner's money, charges), the cheque register and the bank accounts themselves.
-//   ?tab=overview | book (&acc=) | entries | cheques (&status=) | accounts
+//   ?tab=overview | day (&day=, the day's closing) | book (&acc=) | entries | cheques (&status=) | accounts
 $PAGE_TITLE = 'Cash & Bank';
 $NAV = 'books';
 require_once __DIR__ . '/../../includes/header.php';
@@ -12,7 +12,7 @@ if (!books_ready()) {
     require_once __DIR__ . '/../../includes/footer.php';
     exit;
 }
-$tab = in_array(get('tab'), ['overview', 'book', 'entries', 'cheques', 'accounts'], true) ? get('tab') : 'overview';
+$tab = in_array(get('tab'), ['overview', 'day', 'book', 'entries', 'cheques', 'accounts'], true) ? get('tab') : 'overview';
 $MODES = ['UPI', 'Card', 'Bank Transfer', 'Cheque'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -55,6 +55,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('Entry deleted.', 'warning');
             redirect('admin/books/index.php?tab=entries');
         }
+        if ($act === 'day_close' || $act === 'day_adjust') {   // 2026-12-21: confirm the day's closing; a difference is explained first (each reason booked)
+            if (!cash_ready()) throw new RuntimeException('Needs the database update (V059).');
+            $day = $date('day'); if ($day > today()) $day = today();
+            $counted = round(num(post('counted')), 2);
+            $back = 'admin/books/index.php?tab=day&day=' . $day;
+            if ($act === 'day_adjust') {
+                $l = cash_adjust($day, post('dir') === 'in' ? 'in' : 'out', (string) post('kind'), round(num(post('amount')), 2),
+                                 ['note' => post('note'), 'category' => post('category'), 'paid_to' => post('paid_to'), 'bank_id' => post('bank_id')], (int) $U['id']);
+                flash('Saved: ' . e($l) . '.');
+            }
+            if (abs($counted - cash_book($day)['closing']) <= 1) {
+                cash_count($day, 'close', $counted, (int) $U['id'], trim((string) post('cnote')));
+                flash('Closing of ' . date('d-M-Y', strtotime($day)) . ' confirmed — cash ' . inr($counted) . '.');
+                redirect($back);
+            }
+            redirect($back . '&counted=' . $counted);
+        }
         if ($act === 'cheque') {
             cheque_set_status(post('source'), (int) post('source_id'), post('status'), [
                 'cheque_no' => post('cheque_no'), 'cheque_date' => post('cheque_date'), 'bank_name' => post('bank_name'),
@@ -63,14 +80,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash(['pending' => 'Cheque details saved.', 'cleared' => 'Cheque marked cleared — it is now in the bank book.', 'bounced' => 'Cheque marked bounced — the payment is reversed on the party\'s account.'][post('status')] ?? 'Saved.');
             redirect('admin/books/index.php?tab=cheques');
         }
-    } catch (Throwable $e) { flash(e($e->getMessage()), 'danger'); redirect('admin/books/index.php?tab=' . $tab); }
+    } catch (Throwable $e) {
+        flash(e($e->getMessage()), 'danger');
+        if ($act === 'day_close' || $act === 'day_adjust') redirect('admin/books/index.php?tab=day&day=' . $date('day') . '&counted=' . round(num(post('counted')), 2));
+        redirect('admin/books/index.php?tab=' . $tab);
+    }
 }
 
 $A = book_accounts(true);
 $active = array_filter($A, fn($a) => $a['active']);
 $bal = book_balances();
 $pending = cheque_register('pending');
-$tabs = ['overview' => ['Balances', 'bi-speedometer2'], 'book' => ['Books', 'bi-journal-text'], 'entries' => ['Money entries', 'bi-arrow-left-right'],
+$tabs = ['overview' => ['Balances', 'bi-speedometer2'], 'day' => ['Day closing', 'bi-calendar-check'], 'book' => ['Books', 'bi-journal-text'], 'entries' => ['Money entries', 'bi-arrow-left-right'],
          'cheques' => ['Cheques', 'bi-card-heading'], 'accounts' => ['Accounts', 'bi-bank2']];
 ?>
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
@@ -100,6 +121,105 @@ $tabs = ['overview' => ['Balances', 'bi-speedometer2'], 'book' => ['Books', 'bi-
   Opening <?= inr($today['opening']) ?> · in <span class="text-success"><?= inr($today['in']) ?></span> · out <span class="text-danger"><?= inr($today['out']) ?></span> · closing <strong><?= inr($today['closing']) ?></strong>
   · <a href="?tab=book&acc=0">open the cash book →</a> · <a href="<?= url('admin/reports/daybook.php') ?>">day book →</a>
 </div></div>
+
+<?php elseif ($tab === 'day'):
+  $day = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) get('day')) && strtotime(get('day')) ? get('day') : today();
+  if ($day > today()) $day = today();
+  if (!cash_ready()): ?><div class="alert alert-warning">The day's closing needs the database update (V059).</div><?php else:
+  $S = cash_day_summary($day); $st = cash_day_state($day); $bk = cash_book($day); $bt = $S['bills_total'];
+  $prevDay = date('Y-m-d', strtotime($day . ' -1 day')); $nextDay = date('Y-m-d', strtotime($day . ' +1 day'));
+  $pend = cash_pending();
+  $counted = get('counted') !== null && get('counted') !== '' ? round(num(get('counted')), 2) : null;
+  $diff = $counted !== null ? round($counted - $bk['closing'], 2) : 0.0;
+  $two = fn($c, $b) => '<td class="num">' . ($c ? money($c) : '—') . '</td><td class="num">' . ($b ? money($b) : '—') . '</td>';
+  $byDir = fn($d) => array_values(array_filter($S['groups'], fn($g) => $g['dir'] === $d));
+  $grpRows = function (array $g) use ($two) {
+      $h = '<tr class="table-light"><td colspan="2" class="fw-semibold">' . e($g['title']) . '</td>' . str_replace('<td class="num">', '<td class="num fw-semibold">', $two($g['cash'], $g['bank'])) . '</tr>';
+      foreach ($g['rows'] as $r) $h .= '<tr><td class="ps-4">' . e($r['party'] ?: $r['label']) . ($r['party'] ? '<div class="small text-muted">' . e($r['label']) . '</div>' : '') . '</td><td class="small">'
+          . ($r['link'] ? '<a href="' . e(url($r['link'])) . '">' . e(mb_substr($r['ref'] ?: 'open', 0, 40)) . '</a>' : e(mb_substr($r['ref'], 0, 40))) . '</td>' . ($r['acc'] === 0 ? $two($r['amount'], 0) : $two(0, $r['amount'])) . '</tr>';
+      return $h;
+  }; ?>
+<?php $others = array_values(array_filter($pend, fn($d) => $d !== $day)); if ($others): ?>
+<div class="alert alert-warning py-2 small"><i class="bi bi-exclamation-triangle"></i> Closing waits to be confirmed: <?php foreach ($others as $d): ?><a class="fw-semibold" href="?tab=day&day=<?= $d ?>"><?= date('d-M-Y', strtotime($d)) ?></a> <?php endforeach; ?>— not confirmed by the end of the next day, a day closes by itself at the books' figure.</div>
+<?php endif; ?>
+<div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
+  <a class="btn btn-sm btn-outline-secondary" href="?tab=day&day=<?= $prevDay ?>"><i class="bi bi-chevron-left"></i> <?= date('d-M', strtotime($prevDay)) ?></a>
+  <form class="d-flex gap-2"><input type="hidden" name="tab" value="day"><input type="date" class="form-control form-control-sm" name="day" value="<?= $day ?>" max="<?= today() ?>" onchange="this.form.submit()"></form>
+  <?php if ($day < today()): ?><a class="btn btn-sm btn-outline-secondary" href="?tab=day&day=<?= $nextDay ?>"><?= date('d-M', strtotime($nextDay)) ?> <i class="bi bi-chevron-right"></i></a><?php endif; ?>
+  <span class="small text-muted ms-2">Opening = closing of <?= date('d-M-Y', strtotime($prevDay)) ?><?= $st['prev'] ? ($st['prev']['auto'] ? ' (closed by itself)' : ' — confirmed' . ($st['prev']['by'] ? ' by ' . e($st['prev']['by']) : '')) : '' ?></span>
+  <a class="btn btn-sm btn-outline-secondary ms-auto" href="javascript:print()"><i class="bi bi-printer"></i> Print</a>
+</div>
+<div class="row g-3">
+<div class="col-xl-8">
+  <div class="card mb-3"><div class="table-responsive"><table class="table table-sm mb-0">
+    <thead><tr><th>Account</th><th class="num">Opening</th><th class="num">In</th><th class="num">Out</th><th class="num">Closing</th></tr></thead>
+    <tbody><?php foreach ($S['accounts'] as $a): ?><tr><td><i class="bi <?= $a['id'] === 0 ? 'bi-cash-coin' : 'bi-bank' ?>"></i> <a href="?tab=book&acc=<?= $a['id'] ?>&from=<?= $day ?>&to=<?= $day ?>"><?= e($a['name']) ?></a></td>
+      <td class="num"><?= money($a['opening']) ?></td><td class="num text-success"><?= money($a['in']) ?></td><td class="num text-danger"><?= money($a['out']) ?></td><td class="num fw-bold"><?= money($a['closing']) ?></td></tr><?php endforeach; ?></tbody>
+    <tfoot><tr class="fw-bold"><td>Total</td><td class="num"><?= money($S['opening']['cash'] + $S['opening']['bank']) ?></td><td class="num"><?= money(array_sum(array_column($S['accounts'], 'in'))) ?></td><td class="num"><?= money(array_sum(array_column($S['accounts'], 'out'))) ?></td><td class="num"><?= money($S['closing']['cash'] + $S['closing']['bank']) ?></td></tr></tfoot>
+  </table></div></div>
+
+  <div class="card mb-3"><div class="card-header fw-semibold d-flex flex-wrap gap-3"><span><i class="bi bi-receipt"></i> Sales · <?= $bt['count'] ?> bill<?= $bt['count'] === 1 ? '' : 's' ?> · <?= inr($bt['total']) ?></span>
+    <span class="small fw-normal ms-auto">Cash <b><?= inr($bt['cash']) ?></b> · Bank / UPI <b><?= inr($bt['bank']) ?></b><?= $bt['cheque'] ? ' · Cheque <b>' . inr($bt['cheque']) . '</b>' : '' ?> · Credit <b class="text-danger"><?= inr($bt['credit']) ?></b></span></div>
+    <div class="table-responsive"><table class="table table-sm mb-0">
+    <thead><tr><th>Bill</th><th>Customer</th><th>Time</th><th>Paid by</th><th class="num">Paid</th><th class="num">Credit</th><th class="num">Total</th></tr></thead>
+    <tbody><?php foreach ($S['bills'] as $x): ?><tr><td><a href="<?= e(url($x['link'])) ?>"><?= e($x['no']) ?></a></td><td><?= e($x['party']) ?></td><td class="small"><?= e($x['at']) ?></td>
+      <td class="small"><?= $x['how'] ? e($x['mode']) : '—' ?></td><td class="num"><?= $x['paid'] ? money($x['paid']) : '' ?></td><td class="num text-danger"><?= $x['credit'] > 0 ? money($x['credit']) : '' ?></td><td class="num"><?= money($x['total']) ?></td></tr><?php endforeach; ?>
+    <?php if (!$S['bills']): ?><tr><td colspan="7" class="text-center text-muted py-3">No bills this day.</td></tr><?php endif; ?></tbody></table></div></div>
+
+  <div class="card"><div class="table-responsive"><table class="table table-sm mb-0">
+    <thead><tr><th>Particulars</th><th>Ref.</th><th class="num">Cash</th><th class="num">Bank</th></tr></thead>
+    <tbody>
+      <tr><td colspan="4" class="fw-bold text-success text-uppercase small pt-2">Money in</td></tr>
+      <?php foreach ($byDir('in') as $g) echo $grpRows($g); if (!$byDir('in')): ?><tr><td colspan="4" class="text-muted small">Nothing came in.</td></tr><?php endif; ?>
+      <tr class="fw-bold border-top"><td colspan="2">Sub total in</td><?= $two($S['in']['cash'], $S['in']['bank']) ?></tr>
+      <tr><td colspan="4" class="fw-bold text-danger text-uppercase small pt-3">Money out</td></tr>
+      <?php foreach ($byDir('out') as $g) echo $grpRows($g); if (!$byDir('out')): ?><tr><td colspan="4" class="text-muted small">Nothing went out.</td></tr><?php endif; ?>
+      <tr class="fw-bold border-top"><td colspan="2">Sub total out</td><?= $two($S['out']['cash'], $S['out']['bank']) ?></tr>
+      <?php foreach ($byDir('move') as $g) echo $grpRows($g); ?>
+    </tbody>
+    <tfoot><tr class="fw-bold fs-6"><td colspan="2">Opening</td><?= $two($S['opening']['cash'], $S['opening']['bank']) ?></tr>
+      <tr class="fw-bold fs-5 table-primary"><td colspan="2">Closing balance</td><?= $two($S['closing']['cash'], $S['closing']['bank']) ?></tr></tfoot>
+  </table></div></div>
+</div>
+<div class="col-xl-4">
+  <?php if ($st['closed'] && !$st['closed']['auto'] && $counted === null): ?>
+  <div class="card border-success"><div class="card-body"><h6 class="text-success mb-1"><i class="bi bi-check-circle-fill"></i> Closing confirmed</h6>
+    <div class="small">Cash <?= inr($st['closed']['amount']) ?> · <?= e($st['closed']['by']) ?> · <?= date('d-M H:i', strtotime($st['closed']['at'])) ?></div>
+    <?php if (abs($st['closed']['amount'] - $bk['closing']) > 1): ?><div class="small text-warning-emphasis mt-1">The books now say <?= inr($bk['closing']) ?> (an entry changed later). Count again below.</div><?php endif; ?></div></div>
+  <?php endif; ?>
+  <?php if (can('books.manage') && (!$st['closed'] || $st['closed']['auto'] || $counted !== null || abs($st['closed']['amount'] - $bk['closing']) > 1)): ?>
+  <form method="post" class="card border-primary mb-3"><div class="card-body">
+    <?= csrf_field() ?><input type="hidden" name="action" value="day_close"><input type="hidden" name="day" value="<?= $day ?>">
+    <?php if ($st['closed'] && $st['closed']['auto']): ?><div class="small text-muted mb-2"><i class="bi bi-lock"></i> Closed by itself at the books' figure (cash <?= inr($st['closed']['amount']) ?>). You can still count and confirm it.</div><?php endif; ?>
+    <h6><i class="bi bi-lock"></i> Confirm the closing</h6>
+    <div class="small text-muted mb-2">Count the cash in the drawer. The books say <b><?= inr($bk['closing']) ?></b>.
+      <?php $bks = array_filter($S['accounts'], fn($a) => $a['id'] !== 0); if ($bks): ?>Check the bank in your bank app: <?= implode(', ', array_map(fn($a) => e($a['name']) . ' <b>' . inr($a['closing']) . '</b>', $bks)) ?>.<?php endif; ?></div>
+    <div class="input-group"><span class="input-group-text">₹</span><input class="form-control num" name="counted" inputmode="decimal" required placeholder="Cash counted" value="<?= $counted !== null ? e((string) $counted) : '' ?>"><button class="btn btn-primary">Confirm</button></div>
+    <input class="form-control form-control-sm mt-2" name="cnote" maxlength="255" placeholder="Note (optional)">
+    <?php if ($st['auto_on']): ?><div class="small text-muted mt-2">Not confirmed by the end of <?= date('d-M-Y', strtotime($st['auto_on'])) ?>, this day closes by itself at the books' figure, and that is the next day's opening.</div><?php endif; ?>
+  </div></form>
+  <?php if ($counted !== null && abs($diff) > 1): $dir = $diff < 0 ? 'out' : 'in'; $bankList = array_filter($S['accounts'], fn($a) => $a['id'] > 0); ?>
+  <form method="post" class="card border-warning"><div class="card-body">
+    <?= csrf_field() ?><input type="hidden" name="action" value="day_adjust"><input type="hidden" name="day" value="<?= $day ?>"><input type="hidden" name="counted" value="<?= e((string) $counted) ?>"><input type="hidden" name="dir" value="<?= $dir ?>">
+    <h6 class="text-warning-emphasis"><?= $dir === 'out' ? 'Cash is less' : 'Cash is more' ?> by <?= inr(abs($diff)) ?></h6>
+    <div class="small text-muted mb-2">Counted <?= inr($counted) ?> · the books say <?= inr($bk['closing']) ?>. <?= $dir === 'out' ? 'Where did it go?' : 'Where did it come from?' ?> Add each reason with its amount.
+      A supplier or customer payment, or a loan: enter it on <?= $dir === 'out' ? '<a href="' . e(url('admin/suppliers/index.php')) . '">Suppliers</a>' : '<a href="' . e(url('admin/customers/index.php')) . '">Customers</a>' ?> (mode Cash, date <?= date('d-M', strtotime($day)) ?>), then confirm again.</div>
+    <label class="form-label small mb-1">Reason</label>
+    <select class="form-select form-select-sm mb-2" name="kind" onchange="this.form.querySelectorAll('[data-k]').forEach(x=>x.hidden=!x.dataset.k.split(' ').includes(this.value))">
+      <?php foreach ($dir === 'out' ? ['expense' => 'Expense', 'bank' => 'Deposited in the bank', 'owner' => 'Owner took cash', 'other' => 'Other'] : ['sale' => 'Sale not billed', 'owner' => 'Owner\'s money in', 'bank' => 'Withdrawn from the bank', 'other' => 'Other'] as $k => $l): ?><option value="<?= $k ?>"><?= $l ?></option><?php endforeach; ?></select>
+    <div class="row g-2">
+      <div class="col-6"><label class="form-label small mb-1">Amount ₹</label><input class="form-control form-control-sm num" name="amount" value="<?= e((string) abs($diff)) ?>" required></div>
+      <?php if ($dir === 'out'): ?><div class="col-6" data-k="expense"><label class="form-label small mb-1">Category</label><input class="form-control form-control-sm" name="category" list="xcats" placeholder="Rent, tea…">
+        <datalist id="xcats"><?php foreach (all("SELECT name FROM expense_categories ORDER BY name") as $c): ?><option value="<?= e($c['name']) ?>"><?php endforeach; ?></datalist></div><?php endif; ?>
+      <div class="col-6" data-k="bank" hidden><label class="form-label small mb-1">Bank account</label><select class="form-select form-select-sm" name="bank_id"><?php foreach ($bankList as $a): ?><option value="<?= $a['id'] ?>"><?= e($a['name']) ?></option><?php endforeach; ?></select></div>
+      <div class="col-12"><label class="form-label small mb-1">Note</label><input class="form-control form-control-sm" name="note" maxlength="200" placeholder="Required for Other"></div>
+    </div>
+    <button class="btn btn-sm btn-warning mt-2"><i class="bi bi-check-lg"></i> Save reason</button>
+  </div></form>
+  <?php endif; endif; ?>
+</div>
+</div>
+<?php endif; ?>
 
 <?php elseif ($tab === 'book'):
   $acc = (int) get('acc', 0);

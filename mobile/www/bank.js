@@ -5,7 +5,10 @@
  * (includes/bank_messages.php), so the next message with the same name has it picked already. Nothing is saved without a tap.
  */
 const bankCan = () => can('payments.receive') || can('suppliers.pay');
-const bankHas = () => nativeHas('bankList') && bankCan();
+/** 2026-12-21: reading bank / UPI messages is switched OFF until the Play Store approves it — nothing shows in More, nothing is read.
+ *  To bring it back: set this to true (and the SEND intent-filter in AndroidManifest.xml). */
+const MSG_READING = false;
+const bankHas = () => MSG_READING && nativeHas('bankList') && bankCan();
 const bankList = () => { if (!bankHas()) return []; try { return JSON.parse(window.BilloraNative.bankList()).filter(m => can(m.kind === 'in' ? 'payments.receive' : 'suppliers.pay')); } catch (e) { return []; } };
 let bankShared = null;   // how many messages were shared from the SMS app just now; null = none
 const bankOff = new Set();   // messages without a tick on the list

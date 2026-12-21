@@ -21,12 +21,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- app 1.69.2: Share in the SMS app: a bank's message goes to More, Bank messages (no SMS permission) -->
+            <!-- app 1.69.2: Share in the SMS app: a bank's message goes to More, Bank messages (no SMS permission).
+                 Switched off 2026-12-21 until the Play Store approves message reading (MSG_READING in www/bank.js).
             <intent-filter android:label="@string/share_bank">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
-            </intent-filter>
+            </intent-filter> -->
             <!-- app 1.30: long-press the icon — GST bill, cash bill, scan a supplier's bill, stock -->
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
 

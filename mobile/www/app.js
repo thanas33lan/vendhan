@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.69.4';
+const APP_VERSION = '1.70.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -3235,7 +3235,7 @@ function settingsHub() {
     ])}
     ${group('Shop', [sec('company', 'shop', 'blue'), setTab('company') && sec('designs', 'file', 'violet'), setTab('messages') ? sec('messages', 'chat', 'green') : '', setTab('categories') ? sec('categories', 'expense', 'rose') : '',
       setTab('users') ? sec('users', 'users', 'violet') : '', setTab('licence') ? sec('licence', 'lock', 'orange') : '', sec('shops', 'globe', 'green')])}
-    ${group('Printing & languages', [sec('printer', 'print', 'gray'), sec('language', 'globe', 'teal'), can('payments.receive') && nativeHas('payList') ? sec('payin', 'qr', 'green') : '', bankHas() ? sec('bank', 'bank', 'blue') : '', sec('alerts', 'bell', 'orange')])}
+    ${group('Printing & languages', [sec('printer', 'print', 'gray'), sec('language', 'globe', 'teal'), MSG_READING && can('payments.receive') && nativeHas('payList') ? sec('payin', 'qr', 'green') : '', bankHas() ? sec('bank', 'bank', 'blue') : '', sec('alerts', 'bell', 'orange')])}
     ${group('', [isRoute() ? '' : row('#/learn', 'help', 'blue', 'How to use', 'Lessons for beginners, on the real screens'), sec('app', 'star', 'violet'), row('#', 'file', 'gray', 'Privacy & terms', 'How Billora keeps your data', ' id="mterms"'),
       `<button class="mrow" id="mout"><span class="mi red">${ic('logout')}</span><span class="grow"><b>Sign out</b><small>${esc(s.shop.name)}</small></span></button>`])}
     <p class="small muted" style="text-align:center;margin:14px 0 4px">Billora ${APP_VERSION}</p>`;
@@ -3253,6 +3253,7 @@ routes.settings = async (sec) => {   // app 1.31: More = a short menu; each row 
   if (!sec || !SET_SECS[sec]) return settingsHub();
   setSec = sec;
   // app 1.39: the website's Settings sections, each its own page (Company & invoice in full for those allowed to change it)
+  if (!MSG_READING && (sec === 'bank' || sec === 'payin')) return go('#/settings');   // switched off until the Play Store (bank.js)
   if (SET_PAGES[sec] || (sec === 'company' && setTab('company'))) {
     const pm = frame('settings', { back: true, title: SET_SECS[sec][0], sub: SET_SECS[sec][1] });
     return (sec === 'company' ? companyFullPage : SET_PAGES[sec])(pm);
@@ -5379,16 +5380,38 @@ routes.cash = async (dayArg) => {
   const draw = () => {
     const b = D.book, M = D.can_manage;
     const pend = D.pending.filter(d => d !== D.day);
-    main.innerHTML = `${pend.length ? `<a class="card cashwarn" href="#/cash/${pend[0]}">${ic('alert')}<span class="grow"><b>Close the cash of ${pend.map(dmy).join(', ')}</b><small>Count and confirm — until then the alert stays at the top</small></span>${ic('back', 'chev')}</a>` : ''}
-      <div class="card cashhero"><div class="l">Cash in hand ${isToday() ? 'now' : 'at day end'}</div><div class="v">${inr2(b.closing)}</div>
-        <div class="cgrid"><div><span>Opening</span><b>${inr2(b.opening)}</b></div><div><span>In</span><b class="ok">+ ${inr2(b.in)}</b></div><div><span>Out</span><b class="due">− ${inr2(b.out)}</b></div></div></div>
-      ${M ? (!D.opened && !D.closed && isToday() ? `<div class="card cstep"><h2>${ic('cash')}Open the day</h2><p class="small muted">Count the cash in the drawer now. The books say <b>${inr2(b.closing)}</b>${b.in || b.out ? ` (last closing ${inr2(b.opening)} + today's moves)` : ' (last closing)'}.</p>
-            <form id="cform"><div class="row2"><input name="c" inputmode="decimal" data-calc placeholder="Cash counted ₹" required><button class="btn">Open day</button></div></form></div>`
-        : !D.closed ? `<div class="card cstep">${D.opened ? `<p class="small muted" style="margin:0 0 6px">${ic('check', 'sm')} Opened with ${inr2(D.opened.amount)} at ${esc(D.opened.at.slice(11, 16))}</p>` : ''}<h2>${ic('lock')}Close the day</h2>
-            <p class="small muted">Count the cash at closing. The books say <b>${inr2(b.closing)}</b>.</p>
-            <form id="cform"><div class="row2"><input name="c" inputmode="decimal" data-calc placeholder="Cash counted ₹" required><button class="btn">Close day</button></div></form></div>`
-        : `<div class="card cdone">${ic('check')}<span class="grow"><b>Day closed with ${inr2(D.closed.amount)}</b><small>at ${esc(D.closed.at.slice(11, 16))}${D.opened ? ' · opened with ' + inr2(D.opened.amount) : ''}</small></span></div>`) : ''}
-      ${D.banks.length ? `<div class="card"><h2>${ic('bank')}Bank</h2>${D.banks.map(x => `<div class="kv"><span>${esc(x.name)}</span><b class="num">${inr2(x.balance)}</b></div>`).join('')}</div>` : ''}
+    const Q = D.summary, st = D.state || {}, A = Q ? Q.accounts : [], cashA = A.find(x => x.id === 0), banksA = A.filter(x => x.id !== 0);
+    const step = n => { const t = new Date(D.day + 'T00:00'); t.setDate(t.getDate() + n); return ymd(t); };
+    const two = (c, k) => `<span class="dcol">${c ? inr2(c) : '—'}</span><span class="dcol">${k ? inr2(k) : '—'}</span>`;
+    const grp = g => `<details class="card dgrp" ${g.rows.length <= 6 ? 'open' : ''}><summary><b>${esc(g.title)}</b><span class="grow"></span>${two(g.cash, g.bank)}</summary>
+        ${g.rows.map(r => `<div class="drow"><span class="grow">${esc(r.party || r.label)}<small>${esc(r.party ? r.label : '')}${r.ref ? ' · ' + esc(r.ref.slice(0, 40)) : ''}</small></span>${r.acc === 0 ? `<b class="dcol">${inr2(r.amount)}</b><span class="dcol"></span>` : `<span class="dcol"></span><b class="dcol">${inr2(r.amount)}${banksA.length > 1 ? `<small>${esc(r.acc_name)}</small>` : ''}</b>`}</div>`).join('')}</details>`;
+    const G = k => (Q ? Q.groups : []).filter(g => g.dir === k), bt = Q && Q.bills_total;
+    const prevTxt = st.prev ? `closing of ${dmy(step(-1))} ${st.prev.auto ? '(closed by itself)' : '✓ confirmed' + (st.prev.by ? ' by ' + esc(st.prev.by) : '')}` : `the books on ${dmy(step(-1))}`;
+    main.innerHTML = `${pend.length ? `<a class="card cashwarn" href="#/cash/${pend[0]}">${ic('alert')}<span class="grow"><b>Confirm the closing of ${pend.map(dmy).join(', ')}</b><small>Not confirmed by the end of the next day, it closes by itself at the books' figure</small></span>${ic('back', 'chev')}</a>` : ''}
+      <div class="dnav"><a class="btn light sm" href="#/cash/${step(-1)}">‹ ${dmy(step(-1))}</a><b>${isToday() ? 'Today' : dlong(D.day)}</b>${isToday() ? '<span></span>' : `<a class="btn light sm" href="${step(1) >= D.today ? '#/cash' : '#/cash/' + step(1)}">${step(1) >= D.today ? 'Today' : dmy(step(1))} ›</a>`}</div>
+      ${Q ? `<div class="card cashhero"><div class="l">Closing balance ${isToday() ? 'now' : 'of the day'}</div><div class="v">${inr2(Q.closing.cash + Q.closing.bank)}</div>
+        <div class="cgrid"><div><span>Cash</span><b>${inr2(Q.closing.cash)}</b></div><div><span>Bank</span><b>${inr2(Q.closing.bank)}</b></div><div><span>Opening</span><b>${inr2(Q.opening.cash + Q.opening.bank)}</b></div></div>
+        <div class="small" style="opacity:.85;margin-top:8px">Opening = ${prevTxt}</div></div>
+      <div class="card"><h2>${ic('bank')}Opening → closing</h2><div class="drow dhead"><span class="grow"></span><span class="dcol">Opening</span><span class="dcol">In − Out</span><span class="dcol">Closing</span></div>
+        ${A.map(x => `<div class="drow"><span class="grow"><b>${esc(x.name)}</b></span><span class="dcol">${inr2(x.opening)}</span><span class="dcol ${x.in - x.out < 0 ? 'due' : 'ok'}">${x.in - x.out < 0 ? '− ' : '+ '}${inr2(Math.abs(x.in - x.out))}</span><span class="dcol"><b>${inr2(x.closing)}</b></span></div>`).join('')}</div>
+      <div class="card"><h2>${ic('bill')}Sales · ${bt.count} bill${bt.count === 1 ? '' : 's'} · ${inr2(bt.total)}</h2>
+        <div class="dchips"><span>Cash <b>${inr2(bt.cash)}</b></span><span>Bank / UPI <b>${inr2(bt.bank)}</b></span>${bt.cheque ? `<span>Cheque <b>${inr2(bt.cheque)}</b></span>` : ''}<span class="due">Credit <b>${inr2(bt.credit)}</b></span></div>
+        ${Q.bills.length ? `<details ${Q.bills.length <= 8 ? 'open' : ''}><summary class="small muted">The bills</summary>${Q.bills.map(x => `<a class="drow" href="#/billview/${x.id}"><span class="grow">${esc(x.no)} · ${esc(x.party)}<small>${esc(x.at)}${x.how ? ' · ' + esc(x.mode) + ' ' + inr2(x.paid) : ''}${x.credit > 0 ? ' · credit ' + inr2(x.credit) : ''}</small></span><b class="num">${inr2(x.total)}</b></a>`).join('')}</details>` : '<p class="small muted" style="margin:0">No bills.</p>'}</div>
+      <div class="dsec"><span>Money in</span><span class="grow"></span><span class="dcol">Cash</span><span class="dcol">Bank</span></div>
+      ${G('in').map(grp).join('') || '<p class="small muted">Nothing came in.</p>'}
+      <div class="card dsub"><b class="grow">Sub total in</b>${two(Q.in.cash, Q.in.bank)}</div>
+      <div class="dsec"><span>Money out</span><span class="grow"></span><span class="dcol">Cash</span><span class="dcol">Bank</span></div>
+      ${G('out').filter(g => g.key !== 'expenses').map(grp).join('') || '<p class="small muted">Nothing paid to suppliers or loans.</p>'}
+      ${G('out').filter(g => g.key === 'expenses').map(grp).join('')}
+      <div class="card dsub"><b class="grow">Sub total out</b>${two(Q.out.cash, Q.out.bank)}</div>
+      ${G('move').map(grp).join('')}
+      <div class="card dsub dclose"><b class="grow">Closing balance</b>${two(Q.closing.cash, Q.closing.bank)}</div>` : ''}
+      ${M ? (D.state && D.state.closed && !D.state.closed.auto
+          ? `<div class="card cdone">${ic('check')}<span class="grow"><b>Closing confirmed · cash ${inr2(D.state.closed.amount)}</b><small>${D.state.closed.by ? esc(D.state.closed.by) + ' · ' : ''}${esc(dmy(D.state.closed.at.slice(0, 10)))} ${esc(D.state.closed.at.slice(11, 16))}</small></span></div>`
+          : `<div class="card cstep">${D.state && D.state.closed ? `<p class="small muted" style="margin:0 0 6px">${ic('lock', 'sm')} Closed by itself at the books' figure (cash ${inr2(D.state.closed.amount)}). You can still count and confirm it.</p>` : ''}<h2>${ic('lock')}Confirm the closing</h2>
+            <p class="small muted">Count the cash in the drawer. The books say <b>${inr2(b.closing)}</b>.${banksA.length ? ' Check the bank in your bank app: ' + banksA.map(x => esc(x.name) + ' <b>' + inr2(x.closing) + '</b>').join(', ') + '.' : ''}</p>
+            <form id="cform"><div class="row2"><input name="c" inputmode="decimal" data-calc placeholder="Cash counted ₹" required><button class="btn">Confirm</button></div></form>
+            ${D.state && D.state.auto_on ? `<p class="small muted" style="margin:8px 0 0">Not confirmed by the end of ${dmy(D.state.auto_on)}, this day closes by itself at the books' figure, and that is the next day's opening.</p>` : ''}</div>`) : ''}
       <div class="card"><h2>Loans &amp; instalments</h2>${(() => {
           const on = D.loans.filter(l => l.active !== false), off = D.loans.filter(l => l.active === false), left = on.reduce((t, l) => t + (l.left || 0), 0), late = on.reduce((t, l) => t + (l.behind || 0), 0);
           return `${on.length > 1 ? `<div class="kv"><span>Still to pay in all</span><b class="num">${inr2(left)}</b></div>${late > 0 ? `<div class="kv"><span>Overdue</span><b class="num due">${inr2(late)}</b></div>` : ''}` : ''}
@@ -5399,9 +5422,9 @@ routes.cash = async (dayArg) => {
             || '<p class="small muted" style="margin:0">No loans. Money taken comes into cash or the bank, and every instalment is reminded on time.</p>'}
           ${off.length ? `<details class="small" style="margin-top:8px"><summary class="muted">Finished · ${off.length}</summary>${off.map(l => `<div class="kv"><button class="loant" data-loan="${l.id}"><b>${esc(l.lender)}</b><small>${inr(l.principal)} · ${dmy(l.taken_on)}</small></button><span class="num">${l.settled ? 'closed' : 'paid'} ${inr(l.paid)}</span></div>`).join('')}</details>` : ''}`; })()}
         ${M ? `<button class="btn light" id="loanadd" style="margin-top:8px">${ic('plus')}${D.loan2 ? 'Add loan / instalments' : 'Take a loan'}</button>` : ''}</div>
-      <div class="card"><h2>Cash moves ${isToday() ? 'today' : 'that day'}</h2>${D.moves.length ? D.moves.map(m => `<div class="kv"><span>${esc(m.label)}${m.party ? `<small>${esc(m.party)}</small>` : ''}</span><b class="num ${m.amount < 0 ? 'due' : 'ok'}">${m.amount < 0 ? '− ' : '+ '}${inr2(Math.abs(m.amount))}</b></div>`).join('') : '<p class="small muted" style="margin:0">Nothing yet.</p>'}</div>`;
+`;
     const f = $('#cform');
-    if (f) f.onsubmit = e => { e.preventDefault(); const c = parseFloat(f.c.value); if (!(c >= 0)) return toast('Enter the cash counted'); count(D.opened || !isToday() ? 'close' : 'open', c); };
+    if (f) f.onsubmit = e => { e.preventDefault(); const c = parseFloat(f.c.value); if (!(c >= 0)) return toast('Enter the cash counted'); count('close', c); };
     main.querySelectorAll('[data-emi]').forEach(x => x.onclick = () => payEmi(D.loans.find(l => l.id === +x.dataset.emi)));
     main.querySelectorAll('[data-loan]').forEach(x => x.onclick = () => loanSheet(D.loans.find(l => l.id === +x.dataset.loan)));
     if (openLoan) { const l = D.loans.find(x => x.id === openLoan); openLoan = 0; if (l) setTimeout(() => loanSheet(l)); }   // app 1.56: from the loan's reminder
@@ -5413,7 +5436,7 @@ routes.cash = async (dayArg) => {
     try { D = await api('cash_day', { day: D.day }); } catch (e) { return toast(e.message); }
     const expected = D.book.closing, diff = Math.round((counted - expected) * 100) / 100;
     if (Math.abs(diff) <= 1) {
-      try { const r = await post('cash_count', { day: D.day, what, counted }); toast(what === 'open' ? 'Day opened' : 'Day closed ✓'); setCashAlert(null); notesPoll(); D.pending = r.pending; return load(); }
+      try { const r = await post('cash_count', { day: D.day, what, counted }); toast(what === 'open' ? 'Day opened' : 'Closing confirmed ✓'); setCashAlert(null); notesPoll(); D.pending = r.pending; return load(); }
       catch (e) { return toast(e.message); }
     }
     explain(what, counted, diff);

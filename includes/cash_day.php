@@ -43,24 +43,154 @@ function cash_day_row(string $day): ?array
     return one("SELECT * FROM cash_days WHERE day = ?", [$day]) ?: null;
 }
 
-/** Days opened but not closed before today (and today after 8 pm). [] before the shop first opens a day. */
+/*
+ * 2026-12-21 — the day's closing, as the shop asked:
+ *  - the opening of a day is the closing of the day before (cash and every bank): nothing to count in the morning;
+ *  - at the end of the day the summary (bills by cash / bank / credit, money paid out to suppliers and loans, expenses) and the closing;
+ *    the person counts the cash and confirms the closing;
+ *  - not confirmed that day: the next day asks for it; not confirmed by the end of the next day either, the day closes by itself at the
+ *    books' figure ("closed by itself", closed_by NULL). A day without any money in or out closes by itself, nothing to ask.
+ * No migration: an automatic close is a cash_days row with closed_at and no closed_by.
+ */
+
+/** Did any money move on $day (bills paid, payments, expenses, money entries)? Cheap: used by the alert every poll. */
+function cash_day_busy(string $day): bool
+{
+    return (bool) scalar("SELECT EXISTS(SELECT 1 FROM invoices WHERE invoice_date = :d AND account_only = 0 AND paid_amount <> 0)
+        OR EXISTS(SELECT 1 FROM customer_payments WHERE paid_on = :d2 AND account_only = 0)
+        OR EXISTS(SELECT 1 FROM supplier_payments WHERE paid_on = :d3)
+        OR EXISTS(SELECT 1 FROM expenses WHERE spent_on = :d4)
+        OR EXISTS(SELECT 1 FROM money_transfers WHERE entry_date = :d5)", ['d' => $day, 'd2' => $day, 'd3' => $day, 'd4' => $day, 'd5' => $day]);
+}
+
+/** Closes $day at the books' figure, by itself (not counted). A day already closed is left alone. */
+function cash_close_auto(string $day): void
+{
+    $row = cash_day_row($day);
+    if ($row && $row['closed_at']) return;
+    $b = cash_book($day);
+    $set = ['closing' => $b['closing'], 'closing_expected' => $b['closing'], 'closed_by' => null, 'closed_at' => date('Y-m-d H:i:s'), 'note' => 'Closed by itself'];
+    if (!$row || !$row['opened_at']) $set += ['opening' => $b['opening'], 'opening_expected' => $b['opening'], 'opened_by' => null, 'opened_at' => date('Y-m-d H:i:s')];
+    if ($row) update('cash_days', $set, 'day = :d', ['d' => $day]); else insert('cash_days', ['day' => $day] + $set);
+}
+
+/**
+ * Once a day: every day before yesterday that is not closed closes by itself (from the first day the shop used it, at most 60 days back),
+ * and yesterday too when no money moved. Returns how many it closed.
+ */
+function cash_autoclose(bool $force = false): int
+{
+    if (!cash_ready()) return 0;
+    if (!$force && setting('cash_auto_on', '') === today()) return 0;
+    save_setting('cash_auto_on', today());
+    $y = date('Y-m-d', strtotime(today() . ' -1 day'));
+    $last = date('Y-m-d', strtotime(today() . ' -2 days'));
+    $first = (string) (scalar("SELECT MIN(day) FROM cash_days") ?: $last);
+    $first = max($first, date('Y-m-d', strtotime(today() . ' -60 days')));
+    $closed = array_flip(array_column(all("SELECT day FROM cash_days WHERE closed_at IS NOT NULL AND day >= ?", [$first]), 'day'));
+    $n = 0;
+    for ($d = $first; $d <= $last; $d = date('Y-m-d', strtotime($d . ' +1 day'))) if (!isset($closed[$d])) { cash_close_auto($d); $n++; }
+    if (!isset($closed[$y]) && !cash_day_busy($y) && !(($r = cash_day_row($y)) && $r['closed_at'])) { cash_close_auto($y); $n++; }
+    return $n;
+}
+
+/** Days whose closing waits to be confirmed: yesterday (money moved, not closed) and today from 8 pm. Older days have closed by themselves. */
 function cash_pending(): array
 {
     if (!cash_ready()) return [];
-    $days = array_column(all("SELECT day FROM cash_days WHERE closed_at IS NULL AND opened_at IS NOT NULL AND day < CURDATE() ORDER BY day LIMIT 10"), 'day');
-    if ((int) date('G') >= 20 && ($t = cash_day_row(today())) && $t['opened_at'] && !$t['closed_at']) $days[] = today();
+    try { cash_autoclose(); } catch (Throwable $e) { /* never stops a page */ }
+    $days = [];
+    $y = date('Y-m-d', strtotime(today() . ' -1 day'));
+    foreach (array_column(all("SELECT day FROM cash_days WHERE closed_at IS NULL AND day < ? ORDER BY day LIMIT 10", [$y]), 'day') as $d) $days[] = $d;   // older ones not closed yet (the once-a-day run comes tomorrow)
+    if (!(($r = cash_day_row($y)) && $r['closed_at']) && cash_day_busy($y)) $days[] = $y;
+    if ((int) date('G') >= 20 && !(($t = cash_day_row(today())) && $t['closed_at']) && cash_day_busy(today())) $days[] = today();
     return $days;
 }
 
-/** One line for the app's header alert, or null. */
+/** One line for the header alert, or null. */
 function cash_alert(): ?string
 {
     if (!cash_ready() || !can('books.manage')) return null;
     $p = cash_pending();
-    if ($p) return count($p) === 1 ? ($p[0] === today() ? 'Close today\'s cash' : 'Close the cash of ' . date('d-M', strtotime($p[0]))) : 'Close the cash of ' . count($p) . ' days';
-    $t = cash_day_row(today());
-    if ((!$t || !$t['opened_at']) && all("SELECT day FROM cash_days LIMIT 1")) return 'Open today\'s cash';   // once the shop has started using it
-    return null;
+    if (!$p) return null;
+    return count($p) === 1 ? ($p[0] === today() ? 'Confirm today\'s closing' : 'Confirm the closing of ' . date('d-M', strtotime($p[0]))) : 'Confirm the closing of ' . count($p) . ' days';
+}
+
+/** How a day stands: closed (confirmed by whom / by itself), its opening from the day before. */
+function cash_day_state(string $day): array
+{
+    $row = cash_day_row($day);
+    $prev = cash_day_row(date('Y-m-d', strtotime($day . ' -1 day')));
+    $who = fn($id) => $id ? (string) scalar("SELECT name FROM users WHERE id = ?", [(int) $id]) : '';
+    $y = date('Y-m-d', strtotime(today() . ' -1 day'));
+    return [
+        'closed' => $row && $row['closed_at'] ? ['amount' => (float) $row['closing'], 'at' => $row['closed_at'], 'auto' => !$row['closed_by'], 'by' => $who($row['closed_by'])] : null,
+        'prev' => $prev && $prev['closed_at'] ? ['amount' => (float) $prev['closing'], 'auto' => !$prev['closed_by'], 'by' => $who($prev['closed_by'])] : null,
+        // closes by itself at the end of the next day
+        'auto_on' => $day >= $y && !($row && $row['closed_at']) ? date('Y-m-d', strtotime($day . ' +1 day')) : null,
+    ];
+}
+
+/**
+ * The day's summary for the closing, per account (cash in hand and each bank):
+ *   bills    every bill of the day: paid by cash / bank / cheque, or left on credit
+ *   groups   money in: sales paid, old dues collected, other money in (loan taken, owner, withdrawn …);
+ *            money out: suppliers paid, loan instalments, refunds, other; expenses; moved between cash and bank
+ *   accounts opening, in, out, closing of each account; totals cash / bank.
+ */
+function cash_day_summary(string $day): array
+{
+    $A = book_accounts();
+    $G = [];
+    $add = function (string $g, array $r, int $acc, float $amt) use (&$G, $A) {
+        $tr = $r['kind'] === 'transfer' && (string) ($r['ref'] ?? '') !== '';   // a money entry: its note says what it was (EMI 3 of 52 · lender, deposit …)
+        $G[$g]['rows'][] = ['label' => (string) $r['label'], 'party' => $tr ? (string) $r['ref'] : (string) ($r['party'] ?? ''), 'ref' => $tr ? '' : (string) ($r['ref'] ?? ''), 'link' => (string) ($r['link'] ?? ''),
+                            'acc' => $acc, 'acc_name' => $A[$acc]['name'] ?? '', 'amount' => round($amt, 2), 'at' => (string) ($r['at'] ?? '')];
+        $G[$g][$acc === 0 ? 'cash' : 'bank'] = round(($G[$g][$acc === 0 ? 'cash' : 'bank'] ?? 0) + $amt, 2);
+    };
+    $accounts = [];
+    foreach ($A as $id => $a) {
+        $B = book_rows($id, $day, $day);
+        $accounts[] = ['id' => $id, 'name' => $a['name'], 'opening' => $B['opening'], 'in' => $B['in'], 'out' => $B['out'], 'closing' => $B['closing']];
+        foreach ($B['rows'] as $r) {
+            $in = (float) $r['in']; $out = (float) $r['out'];
+            if ($r['kind'] === 'transfer' && $r['from_acc'] !== null && $r['to_acc'] !== null) { $add('moved', $r, $id, $in - $out); continue; }
+            $loan = !empty($r['loan_id']);
+            $g = match (true) {
+                $r['kind'] === 'sale' && $in > 0 => 'sales',
+                $r['kind'] === 'receipt' || ($r['kind'] === 'cheque' && $in > 0) => 'collected',
+                $r['kind'] === 'payment' || ($r['kind'] === 'cheque' && $out > 0) => 'suppliers',
+                $r['kind'] === 'expense' => 'expenses',
+                $r['kind'] === 'transfer' && $loan && $out > 0 => 'loans',
+                in_array($r['kind'], ['paid_customer', 'sale_return', 'sale'], true) => 'refunds',
+                default => $in > 0 ? 'other_in' : 'other_out',
+            };
+            $add($g, $r, $id, $in > 0 ? $in : $out);
+        }
+    }
+    $T = ['sales' => 'Sales (bills paid)', 'collected' => 'Old dues collected', 'other_in' => 'Other money in', 'suppliers' => 'Paid to suppliers', 'loans' => 'Loan instalments (EMI)',
+          'refunds' => 'Refunds to customers', 'other_out' => 'Other money out', 'expenses' => 'Expenses', 'moved' => 'Moved between cash and bank'];
+    $dir = ['sales' => 'in', 'collected' => 'in', 'other_in' => 'in', 'suppliers' => 'out', 'loans' => 'out', 'refunds' => 'out', 'other_out' => 'out', 'expenses' => 'out', 'moved' => 'move'];
+    $groups = [];
+    foreach ($T as $k => $title) if (!empty($G[$k]['rows'])) $groups[] = ['key' => $k, 'title' => $title, 'dir' => $dir[$k], 'rows' => $G[$k]['rows'],
+        'cash' => $G[$k]['cash'] ?? 0.0, 'bank' => $G[$k]['bank'] ?? 0.0, 'total' => round(($G[$k]['cash'] ?? 0) + ($G[$k]['bank'] ?? 0), 2)];
+    $sum = fn(string $d, string $w) => round(array_sum(array_map(fn($g) => $g['dir'] === $d ? $g[$w] : 0, $groups)), 2);
+    $bills = []; $bt = ['count' => 0, 'total' => 0.0, 'cash' => 0.0, 'bank' => 0.0, 'cheque' => 0.0, 'credit' => 0.0];
+    foreach (all("SELECT id, invoice_no, customer_name, total, paid_amount, payment_mode, day_bill_id, created_at FROM invoices WHERE account_only = 0 AND invoice_date = ? ORDER BY created_at, id", [$day]) as $i) {
+        $paid = (float) $i['paid_amount']; $acc = abs($paid) > 0.004 ? book_mode_account($i['payment_mode'], $A) : null;
+        $how = $acc === null ? '' : ($acc === 'cheque' ? 'cheque' : ($acc === 0 ? 'cash' : 'bank'));
+        $credit = max(0, round((float) $i['total'] - max(0, $paid), 2));
+        $bills[] = ['id' => (int) $i['id'], 'no' => $i['invoice_no'], 'party' => (string) ($i['customer_name'] ?: 'Walk-in'), 'total' => (float) $i['total'], 'paid' => $paid,
+                    'how' => $how, 'mode' => (string) $i['payment_mode'], 'credit' => $credit, 'link' => 'admin/invoices/view.php?id=' . $i['id'], 'at' => substr((string) $i['created_at'], 11, 5)];
+        $bt['count']++; $bt['total'] += (float) $i['total']; $bt['credit'] += $credit; if ($how !== '') $bt[$how] += $paid;
+    }
+    $bt = array_map(fn($v) => is_float($v) ? round($v, 2) : $v, $bt);
+    $cash = array_values(array_filter($accounts, fn($a) => $a['id'] === 0))[0];
+    $banks = array_values(array_filter($accounts, fn($a) => $a['id'] !== 0));
+    $bk = fn(string $k) => round(array_sum(array_column($banks, $k)), 2);
+    return ['day' => $day, 'accounts' => $accounts, 'bills' => $bills, 'bills_total' => $bt, 'groups' => $groups,
+            'in' => ['cash' => $sum('in', 'cash'), 'bank' => $sum('in', 'bank')], 'out' => ['cash' => $sum('out', 'cash'), 'bank' => $sum('out', 'bank')],
+            'opening' => ['cash' => $cash['opening'], 'bank' => $bk('opening')], 'closing' => ['cash' => $cash['closing'], 'bank' => $bk('closing')]];
 }
 
 /**

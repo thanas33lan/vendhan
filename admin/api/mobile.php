@@ -2081,6 +2081,7 @@ try {
              'closed' => $row && $row['closed_at'] ? ['amount' => (float) $row['closing'], 'at' => $row['closed_at']] : null,
              'pending' => cash_pending(), 'banks' => $banks, 'loans' => loans_list(true), 'loan2' => loan_details_ready(),   // app 1.48: loans in detail (V066)
              'can_manage' => can('books.manage'),
+             'summary' => cash_day_summary($day), 'state' => cash_day_state($day),   // 2026-12-21: the day's closing (app 1.70)
              'categories' => array_column(all("SELECT name FROM expense_categories ORDER BY name"), 'name')]);
 
     case 'cash_adjust':   // one explanation of a difference between the count and the books (booked on that day)

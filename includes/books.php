@@ -148,7 +148,7 @@ function money_events(string $from, string $to, bool $docs = true): array
         foreach (['from_acc', 'to_acc'] as $k) if ((int) $t[$k] === -1 && !isset($A[-1])) $t[$k] = book_mode_account('UPI', $A);
         $ev[] = $row(['date' => $t['entry_date'], 'at' => $t['created_at'], 'kind' => 'transfer', 'label' => book_transfer_label($t, $A),
             'ref' => (string) $t['note'], 'link' => 'admin/books/index.php?tab=entries', 'in' => $t['from_acc'] === null ? (float) $t['amount'] : 0.0,
-            'out' => $t['to_acc'] === null ? (float) $t['amount'] : 0.0, 'mode' => 'Transfer', 'acc' => null, 'src' => 'transfer:' . $t['id'],
+            'out' => $t['to_acc'] === null ? (float) $t['amount'] : 0.0, 'mode' => 'Transfer', 'acc' => null, 'src' => 'transfer:' . $t['id'], 'loan_id' => (int) ($t['loan_id'] ?? 0),
             'from_acc' => $t['from_acc'] === null ? null : (int) $t['from_acc'], 'to_acc' => $t['to_acc'] === null ? null : (int) $t['to_acc'], 'amount' => (float) $t['amount']]);
     }
     usort($ev, fn($a, $b) => [$a['date'], (string) $a['at']] <=> [$b['date'], (string) $b['at']]);
