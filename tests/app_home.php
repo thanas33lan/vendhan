@@ -194,6 +194,19 @@ test('sorting and the bills list', function () use ($good) {
     $t = array_column($good(app('bills', ['sort' => 'amount']))['rows'], 'total'); $u = $t; rsort($u); eq($t, $u, 'amount');
     foreach ($good(app('bills', ['show' => 'unpaid']))['rows'] as $b) eq($b['status'] !== 'paid', true); eq(count($good(app('bills', ['q' => 'no such']))['rows']), 0);
 });
+test('Collect: customers of the latest bills and payments first, then the highest due', function () use ($good) {
+    $c = fn($n, $ob) => insert('customers', ['name' => $n, 'opening_balance' => $ob, 'created_at' => '2025-01-01 10:00:00']);
+    $big = $c('Rc Big', 900000); $billed = $c('Rc Billed', 10); $paid = $c('Rc Paid', 500); $import = $c('Rc Import', 20);
+    $inv = fn($cid, $no, $at, $x = []) => insert('invoices', $x + ['invoice_no' => $no, 'customer_id' => $cid, 'invoice_date' => date('Y-m-d'), 'total' => 5, 'created_at' => date('Y-m-d H:i:s', time() + $at)]);
+    $B = $inv($billed, 'RC-1', 60); $P = insert('customer_payments', ['customer_id' => $paid, 'amount' => 500, 'paid_on' => date('Y-m-d'), 'created_at' => date('Y-m-d H:i:s', time() + 120)]);
+    $D = $inv(direct_id(), 'RC-2', 180); $I = $inv($import, 'RC-3', 240, ['account_only' => 1]);
+    $ids = fn($p) => array_column($good(app('customers', $p))['rows'], 'id');
+    $due = $ids(['sort' => 'due']); eq(array_slice($due, 0, 2), [$paid, $billed], 'latest first, a settled one too'); eq(count($due), count(array_unique($due)), 'nobody twice');
+    eq(array_search($big, $due) < array_search($import, $due), true, 'then the highest due');
+    $r = $ids(['sort' => 'recent']); eq(array_search($paid, $r) < array_search($billed, $r), true, 'recent: the last entered on top');
+    eq($ids(['sort' => 'due', 'q' => 'Rc '])[0], $big, 'a search stays highest due');
+    q("DELETE FROM invoices WHERE id IN ($B, $D, $I)"); q("DELETE FROM customer_payments WHERE id = $P"); q("DELETE FROM customers WHERE id IN ($big, $billed, $paid, $import)");
+});
 test('product page: its serial numbers in stock', function () use ($good) {
     $i = insert('items', ['name' => 'BATTERY', 'part_number' => 'BT1', 'stock_qty' => 2, 'has_serial' => 1, 'sale_price' => 100, 'gst_rate' => 28]);
     foreach (['A1', 'A2'] as $s) insert('item_serials', ['item_id' => $i, 'serial' => $s]); insert('item_serials', ['item_id' => $i, 'serial' => 'OLD', 'status' => 'sold']);

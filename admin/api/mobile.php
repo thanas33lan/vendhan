@@ -1029,7 +1029,11 @@ try {
     case 'customers':
         mobile_need('customers.view');
         $term = trim((string) in('q'));
-        $sort = ['due' => 'balance DESC, last_activity DESC', 'new' => 'id DESC', 'az' => 'name, id'][in('sort')] ?? 'last_activity DESC, id DESC';   // recent: latest bill / payment first ('name' of older apps too)
+        // Home → Collect asks for 'due': without a search, the customers of the latest bills / payments come first, then the highest due
+        $ids = $term === '' && !in_array(in('sort'), ['new', 'az'], true) ? implode(',', customers_recent_ids()) : '';
+        $latest = $ids !== '' ? "FIELD(id, $ids) = 0, FIELD(id, $ids), " : '';
+        $sort = ['due' => $latest . 'balance DESC, last_activity DESC', 'new' => 'id DESC', 'az' => 'name, id'][in('sort')]
+            ?? 'last_activity DESC, ' . $latest . 'id DESC';   // recent: latest bill / payment first, the last one entered on top of its day ('name' of older apps too)
         if ($term === '') {
             $rows = all("SELECT * FROM (" . customers_sql() . " WHERE c.active = 1) x ORDER BY $sort LIMIT 300");
         } else {

@@ -26,6 +26,21 @@ function customers_sql(): string
     " . credit_notes_join_sql();
 }
 
+/**
+ * The customers of the latest bills and payments (by the time they were entered), newest first: ids for the top of the app's Collect list.
+ * Without DIRECT CUSTOMERS (every walk-in bill is theirs) and imported credit-book entries.
+ */
+function customers_recent_ids(int $n = 15): array
+{
+    require_once __DIR__ . '/day_bill.php';
+    return array_map('intval', array_column(all("SELECT x.customer_id, MAX(x.at) at
+        FROM (SELECT customer_id, created_at at FROM invoices WHERE account_only = 0
+              UNION ALL SELECT customer_id, created_at FROM customer_payments WHERE account_only = 0) x
+        JOIN customers c ON c.id = x.customer_id AND c.active = 1
+        WHERE c.id <> ? AND " . party_sql('customer', 'c.id') . "
+        GROUP BY x.customer_id ORDER BY at DESC, x.customer_id DESC LIMIT " . max(1, $n), [direct_customer_id()]), 'customer_id'));
+}
+
 /** Suppliers with what we owe (same maths as supplier_balance()) and what we bought. */
 function suppliers_sql(): string
 {
