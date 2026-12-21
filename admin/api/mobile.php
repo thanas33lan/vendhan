@@ -212,6 +212,7 @@ function session_info(array $u): array
         'perms'   => $perms,
         'docs'    => mobile_doc_kinds(),   // app 1.56: what the Bill button offers beside bills
         'tiles'   => tile_report_kinds(),  // app 1.56: reports behind the Home tiles
+        'collections' => true,             // the Collect page: what was collected, then Collect from customer
         'route'   => mobile_route_info($u),   // app 1.45: a route collection login gets its own home (Today · Customers · Collections · Me)
         'settings' => mobile_settings_tabs(),   // app 1.39: which Settings sections this login may open
         // app 1.32 (V058): the app lock as set on the website (Settings → Users), and the login's profile + ID card
@@ -1221,6 +1222,13 @@ try {
         if (upi_pay_id() === '') save_setting('upi_id', $vpa);
         elseif (!in_array(strtolower($vpa), array_map('strtolower', upi_ids()), true)) upi_ids_save(setting('upi_ids', '') . "\n" . $vpa);
         out(['ok' => true, 'ids' => upi_ids()]);
+
+    case 'collections':   // Home → Collect: what was collected in a period (includes/collections.php)
+        require_once APP_ROOT . '/includes/collections.php';
+        if (!collections_allowed()) mobile_need('payments.receive');
+        $from = clean_date(in('from')) ?: today(); $to = clean_date(in('to')) ?: $from;
+        $mode = in_array(in('mode'), ['Cash', 'UPI', 'Card', 'Bank', 'Cheque'], true) ? in('mode') : '';
+        out(['ok' => true] + collections_list($from, $to, $mode));
 
     case 'customer_slip':   // the receipt of an earlier payment (from the customer's ledger)
         mobile_need('customers.view');

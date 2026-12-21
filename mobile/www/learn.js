@@ -28,11 +28,13 @@ function lessons() {
     ] },
     { k: 'collect', ic: 'rupee', tone: 'green', t: 'Collect money', d: 'When a customer pays an old balance', ok: canCollect(), steps: [
       { at: '#/home', sel: '.front .collect', t: 'Start here', d: 'Tap Collect on Home.' },
-      { at: '#/collect', sel: '.lhead', t: 'Find the customer', d: 'Type the name or phone number. The highest due is first.' },
-      { at: '#/collect', sel: '#res .row', opt: 1, t: 'Tap the customer', d: 'The amount on the right is what the customer owes you.' },
-      { at: '#/collect', tap: '#res .row', sel: '#sheet [name=amount]', opt: 1, t: 'Amount', d: 'The full balance is filled in. If less is paid, type what you received.' },
-      { at: '#/collect', tap: '#res .row', sel: '#sheet [data-chips="mode"]', opt: 1, t: 'How it was paid', d: 'Choose Cash, UPI, Card, Bank or Cheque.' },
-      { at: '#/collect', tap: '#res .row', sel: '#sheet button[type=submit]', opt: 1, t: 'Save payment', d: 'The balance goes down and a receipt is ready to share.' },
+      { at: '#/collect', sel: '#chero', opt: 1, t: 'What came in', d: 'The money collected today. Change the day above it, tap Cash or UPI to see only those.' },
+      { at: '#/collect', sel: '.cgo', opt: 1, t: 'Collect from customer', d: 'Tap this when a customer pays. New customer makes a new account first.' },
+      { at: '#/collect/new', sel: '.lhead', t: 'Find the customer', d: 'Type the name or phone number. The highest due is first.' },
+      { at: '#/collect/new', sel: '#res .row', opt: 1, t: 'Tap the customer', d: 'The amount on the right is what the customer owes you.' },
+      { at: '#/collect/new', tap: '#res .row', sel: '#sheet [name=amount]', opt: 1, t: 'Amount', d: 'The full balance is filled in. If less is paid, type what you received.' },
+      { at: '#/collect/new', tap: '#res .row', sel: '#sheet [data-chips="mode"]', opt: 1, t: 'How it was paid', d: 'Choose Cash, UPI, Card, Bank or Cheque.' },
+      { at: '#/collect/new', tap: '#res .row', sel: '#sheet button[type=submit]', opt: 1, t: 'Save payment', d: 'The balance goes down and a receipt is ready to share.' },
     ] },
     { k: 'remind', ic: 'bell', tone: 'orange', t: 'Reminders', d: 'Never forget a cheque or a payment', ok: can('reminders.view'), steps: [
       can('reminders.send') && { at: '#/reminders', sel: '#tadd', t: 'New reminder', d: 'Tap + to add a cheque, a payment or a to-do.' },

@@ -8,8 +8,7 @@
 % OFF
 (at least 4 characters):
 (automatically)
-(last closing {x1} + today's moves)
-(last closing)
+(closed by itself)
 (less)
 (needed)
 (only to replace it)
@@ -71,6 +70,7 @@ Abc
 Abc 123
 AbortError
 Account
+Account name
 ACCOUNT SETTLED
 account settled ✓
 Account settled ✓
@@ -89,6 +89,7 @@ Add another payment
 Add another product
 Add at least one product with its quantity.
 Add at least one product.
+Add bank account
 Add customer
 Add each line of the bill with its quantity and price.
 Add expense
@@ -160,6 +161,7 @@ also paid
 Always off for route collection
 Always on for this role
 Always shown
+AM
 Amount
 Amount (₹)
 Amount paid
@@ -203,6 +205,7 @@ ArrowDown
 ArrowUp
 As listed
 As of today
+As on
 Ask every time I send
 Ask someone to pay ₹1 with your QR. Billora should ask you to save it.
 Ask the admin — making a barcode needs "Edit products".
@@ -212,7 +215,6 @@ Ask to delete
 Ask to delete this
 Ask to delete this {x1}?
 asks every time
-at day end
 At most
 At the customer's shop tap
 attachments go with it
@@ -221,6 +223,8 @@ Aurora
 Authorised signature
 Automatic bill reading is not set up on this shop's website.
 Awaiting
+awaiting verification
+Awaiting verification
 Awaiting verification by the office — not in the account yet.
 awaiting verify
 Back
@@ -249,6 +253,7 @@ Baloo
 Bank
 Bank / UPI
 Bank account
+Bank account added
 Bank details (on the bill)
 Bank message
 Bank messages
@@ -324,6 +329,7 @@ Blood group
 Bluetooth
 Bluetooth 58 / 80 mm
 Blur
+Book it and confirm
 Born
 Bottom left corner
 Bottom right corner
@@ -363,9 +369,9 @@ Cash bill has no GST. GST invoice is the tax invoice.
 Cash bills
 Cash counted ₹
 Cash in hand
+Cash in hand (counted) ₹
 Cash is less
 Cash is more
-Cash moves
 Category
 Category A – Z
 Category added
@@ -472,12 +478,14 @@ Classic
 Clean
 Clear
 Close
-Close day
-Close the cash of
-Close the day
 Close this loan? {x1}Its payments stay in the books and the reminders stop.
 Close this reminder without entering a payment?
+Closed by itself at the books' figure (cash {x1}). You can still count and confirm it.
+Closing
 Closing balance
+Closing confirmed · cash
+Closing confirmed ✓
+closing of
 Closing:
 Code
 Codes starting
@@ -485,12 +493,14 @@ CodeWeMedia
 Collect
 Collect by UPI
 Collect from
+Collect from customer
 Collect money
 Collect payment
 Collect ₹
 Collect:
 Collected
 Collected by
+Collected by you
 Collected in this visit
 Collected later
 Collected later: {x1} — stays as it is.
@@ -506,7 +516,10 @@ Company / shop name
 Company code — your shop website
 Company details
 Company details saved
+Confirm the closing
+Confirm the closing of
 Confirm this order
+confirmed in the app
 Contacts permission was refused — allow it in the phone settings: Apps → Billora → Permissions.
 Content-Type
 Copied
@@ -532,9 +545,7 @@ Could not read the bill
 Could not read the photo
 Could not share it
 Could not share the files
-Count and confirm — until then the alert stays at the top
-Count the cash at closing. The books say
-Count the cash in the drawer now. The books say
+Count the cash in the drawer. The books say
 Counted {x1} · the books say {x2}. {x3} Add each reason with its amount.
 Country code (phone)
 Cr
@@ -573,8 +584,6 @@ Dates
 Dates…
 Day bill receipt
 Day by day
-Day closed with
-Day closed ✓
 Day ended
 Day opened
 Day started
@@ -651,6 +660,7 @@ Due on this bill
 Due on this bill:
 Due reminder
 e.g. Given to the manager
+e.g. SBI current account
 e.g. the battery's warranty card — saved with the bill.
 e.g. the battery's warranty card.
 each after the discount, with GST
@@ -770,6 +780,7 @@ Files downloaded. Attach them in WhatsApp.
 files saved
 Fill from a photo
 Fill from a receipt
+Filled from the purchase:
 Filled in · check it, then Save
 Filled in — please check the details, then save.
 Filling forms from a photo comes with the Enterprise edition.
@@ -808,6 +819,8 @@ Floating
 Fonts
 For
 For a supplier, say "supplier", the name, and "balance".
+For bill
+For each bank, type the balance your bank app shows.
 For how many months
 For more than one product, join them with "and".
 For one line only: touch it on the poster, then choose its letters.
@@ -825,6 +838,7 @@ From (bank, finance or person)
 From a photo
 From choosing the product to sending the bill
 From gallery
+from route staff · not in the total yet
 From the photo · pick {x1} more
 from the shop's languages?
 from this list? No payment is saved.
@@ -938,6 +952,7 @@ In the saved bill but not read on this one:
 In use
 In your SMS app, hold your finger on the bank's message, tap Share and choose Billora.
 in {x1} days
+In − Out
 input, label, [data-rm]
 Instagram post
 Instagram story
@@ -1013,6 +1028,7 @@ Last time you said this is not for the shop.
 Last used
 Late bill
 Later
+Latest {x1} shown. Choose a shorter period to see the rest.
 Latitude
 Lay the bill flat, in good light, the whole page in the picture.
 Learn on the real screens
@@ -1024,6 +1040,7 @@ Ledger
 Left out
 left · release to stop
 Less
+less than
 Lesson
 Lesson finished
 Lesson stopped. Start it again from How to use
@@ -1066,6 +1083,7 @@ Loan payment entered
 Loan saved · EMI reminder set
 Loan taken
 loan taken
+Location
 Location permission was refused (allow it in the phone settings)
 Location saved
 Location set · accuracy about
@@ -1139,7 +1157,9 @@ Mode
 Modern
 Money back by
 Money came into
+Money in
 Money in, money out, cheques
+Money out
 Money paid
 Money received
 Money taken
@@ -1149,6 +1169,7 @@ more can be added
 More choices
 More designs come with the Enterprise edition, and the gold and colour ones with Premium.
 More options
+more than
 more than the bill
 more than the bill: kept in the account
 More…
@@ -1184,6 +1205,7 @@ Never forget a cheque or a payment
 New
 NEW
 New arrival
+New bank account
 New bill
 New business? Register free
 New cash bill
@@ -1221,6 +1243,7 @@ NFC
 NFKD
 Night blue
 Night glow
+nnIf a payment or cheque is missing, enter it first. Otherwise the difference is booked as a bank entry.
 No
 No amount yet
 No balance due
@@ -1229,6 +1252,7 @@ No bill is kept with this purchase.
 No bill no.
 No bills on these dates
 No bills yet
+No bills.
 No categories yet.
 No collections in this period.
 No connection to the shop. Check the internet and the shop address.
@@ -1314,6 +1338,8 @@ Not a customer payment
 Not a payment to save?
 Not allowed for your login. Ask the admin.
 Not allowed — ask the owner
+Not confirmed by the end of the next day, it closes by itself at the books' figure
+Not confirmed by the end of {x1}, this day closes by itself at the books' figure, and that is the next day's opening.
 Not enough stops with a saved location to order
 Not entered yet — similar to S/N
 Not finished on
@@ -1341,7 +1367,9 @@ Note
 Note (needed for Other)
 Note (optional)
 Note on the bill (optional)
+Nothing came in.
 Nothing changes now. The admin reviews it on the website: deletes it, or hides it when it is already used on bills or payments, or keeps it.
+Nothing collected in this period
 Nothing collected or ordered here yet.
 Nothing collected this way in this period.
 Nothing could be read
@@ -1358,10 +1386,10 @@ Nothing is waiting.
 Nothing more to pay · close it
 Nothing overdue 🎉
 Nothing paid now · {x1} goes to the customer's dues.
+Nothing paid to suppliers or loans.
 Nothing to pay
 Nothing to reorder
 Nothing was heard.
-Nothing yet.
 Notifications
 Notifications are blocked for Billora — allow them in the phone's settings.
 Notifications are blocked for Billora.
@@ -1374,6 +1402,7 @@ Number
 Number or customer
 Oct
 Of it
+of the day
 Of the design
 Of this, paid on account (no bill chosen)
 of {x1} due
@@ -1430,7 +1459,6 @@ Open bill
 open bills
 Open customer
 open customers
-Open day
 open expenses
 Open in Maps
 Open it
@@ -1447,23 +1475,24 @@ Open supplier
 Open the bill
 Open the bill and choose Edit. If you do not see Edit, ask the admin of your shop.
 Open the customer, tap Receive payment, choose UPI. The QR has the amount in it.
-Open the day
 Open the licence page on the website
 Open the PDF to print
 Open the purchase
 Open visit
-opened with
-Opened with {x1} at
 Opening
 Opening balance
 Opening balance (before this software)
 Opening balance (what we owe them from before)
 Opening balance papers
 Opening balance papers ({x1})
+Opening balance ₹
+Opening balances
+Opening balances saved
 Opening PDF…
 Opening share…
 Opening stock cannot be below zero.
 Opening the bill.
+Opening → closing
 Opening.
 Opening:
 Opening…
@@ -1631,6 +1660,7 @@ Playfair Display
 Please pay {x1} to {x2}.
 Please sign in again.
 Please update the Billora app to sign in (version 1.8 or newer):
+PM
 POST
 Poster
 posterMine:
@@ -1689,6 +1719,7 @@ Purchase bills
 Purchase date
 Purchase deleted · we owe
 Purchase not found.
+purchase price
 Purchase price
 Purchase price (with GST)
 Purchase returns
@@ -1817,6 +1848,7 @@ Sales returns need the database update (V035).
 Sales trend
 Sales vs collected
 Sales · last 6 months
+Sales · {x1} bill{x2}
 sales − cost of goods
 Sales, dues and expenses
 Sales, money collected, dues and stock at a glance.
@@ -1838,6 +1870,7 @@ Save it, then choose it as your picture on Facebook.
 Save loan
 Save location here
 Save money received
+Save opening balances
 Save payment
 Save prices
 Save product
@@ -2065,6 +2098,8 @@ stop{x1} · {x2} visited
 Style
 Style, show, hide, arrange
 Sub Total ({x1} item{x2})
+Sub total in
+Sub total out
 Subject to verification by the office.
 Subtotal
 sum total
@@ -2141,6 +2176,7 @@ Tap the customer who paid this
 Tap the name to see the bills, the payments and the balance. You can call or send a message from there.
 Tap the stars first
 Tap this when a customer gives you money for old bills.
+Tap this when a customer pays. New customer makes a new account first.
 Tap this when you sell something.
 Tap to add serial no.
 Tap to change
@@ -2162,7 +2198,6 @@ Thank you! Visit again
 Thank you! Visit again.
 Thank you! 🙏
 Thank you.
-that day
 That day has not come yet.
 That file is not a picture.
 That file is too big for the website (up to
@@ -2183,12 +2218,16 @@ the app sends where you are every few minutes to the office, and shows a notific
 The app tells you every morning what is due. Change the time in More, Notifications.
 The background has many colours, so it stays in the photo.
 The balance goes down and a receipt is ready to share.
+The balance your bank shows at the start of that day. Minus for an overdrawn CC account.
+The bank differs from the booksn
 The bar at the bottom
 The bill could not be read
 The bill date is in the future.
 The bill did not arrive — try again.
 The bill is fully paid
+The bills
 the Bluetooth printer
+the books on
 The camera could not start
 The cheque, front and back, a bill …
 The connection dropped while saving this. Check that it is not already saved before you save it again.
@@ -2216,6 +2255,7 @@ The logo could not be saved on the server (assets/uploads not writable).
 The maker's barcode
 The menu goes away when you read down and comes back on the way up.
 The microphone could not start
+The money collected today. Change the day above it, tap Cash or UPI to see only those.
 The money stays in the list to be saved later
 The office confirms it when they count it.
 The official receipt follows after it is verified.
@@ -2358,9 +2398,11 @@ Top right corner
 Top suppliers
 Total
 Total Amount
+Total collected
 Total due
 Total on the bill
 Total on the paper bill
+Total opening
 Total paid
 Total sales
 Total to give back
@@ -2500,6 +2542,7 @@ Welcome to the voice assistant. Before you start, a two minute practice with you
 Welcome,
 Well done!
 What
+What came in
 What do you like? What should we make better?
 What do you want to make?
 What each role may do, on the website and in the app
@@ -2550,6 +2593,8 @@ Width (feet)
 Width (pixels)
 Width × height
 With attachments
+With bill
+With bills
 with GST
 With interest
 with the bill
@@ -2605,6 +2650,7 @@ Your login may not edit purchases. Ask the admin.
 Your login may not enter purchases. Ask the admin.
 Your login may not make bills. Ask the admin.
 Your login may not make this. Ask the admin.
+Your login may not open bills.
 Your login may not open this report.
 Your login may not open this report. Ask the admin.
 Your login may not receive payments. Ask the admin.
@@ -2654,5 +2700,6 @@ Zoom
 — you will be checked out.
 “2 Amaron 35Ah for Ravi, UPI” · “Ravi balance” · “today's sales” · “open stock”
 ₹ off
+✓ confirmed
 ✓ ready
 ✓ Visited

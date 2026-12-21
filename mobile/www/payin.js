@@ -132,7 +132,7 @@ async function payinSheet(m) {
       if (w.bill) { if (location.hash === '#/billview/' + w.bill) route(); else go('#/billview/' + w.bill); } else if (r.slip) { go('#/customer/' + w.cid + '/ledger'); setTimeout(() => custSlipSheet(r.slip), 700); }
     } catch (err) { busy(btn, false); toast(err.message); }
   };
-  $('[data-other]', card).onclick = async () => { await closeSheet(); payinFor = m; go('#/collect'); };
+  $('[data-other]', card).onclick = async () => { await closeSheet(); payinFor = m; go('#/collect/new'); };
   if ($('[data-mkbill]', card)) $('[data-mkbill]', card).onclick = async () => { const w = W[i]; await closeSheet(); moneyBill(payinMoney(m), w && !w.bill ? w.cid : 0); };
   $('[data-skip]', card).onclick = async () => { if (await payinSkip(m)) await closeSheet(); };
 }

@@ -28,6 +28,7 @@ $to = $D['to'] ?: today();
 if (isset($_GET['dl'])) tile_send(tile_report($kind, $from, $to, TILE_ROWS_MAX), get('dl') === 'xlsx' ? 'xlsx' : 'pdf', (bool) get('view'));
 
 $R = tile_report($kind, $from, $to, 1000);
+if ($kind === 'collected') array_splice($R['cols'], 1, 0, array_splice($R['cols'], -1));   // the amount beside the customer, in sight on a narrow screen (the app needs it last)
 $qs = fn(array $x = []) => url('admin/reports/tile.php?' . http_build_query($x + ['kind' => $kind] + ($R['dated'] ? ['from' => $D['from'], 'to' => $D['to']] : [])));
 $val = fn($v, $f) => ($f === 'money' ? '₹' : '') . tile_fmt($v, $f);
 $link = fn($go) => !$go ? '' : match ($go[0]) {

@@ -223,8 +223,75 @@ async function homeScreen() {
   });
 }
 
-// ------------------------------------------------------------------ Collect: choose the customer → payment → receipt
-async function collectScreen() {
+// ------------------------------------------------------------------ Collect: what was collected (#/collect), then Collect from customer (#/collect/new)
+const MODE_LOOK = { Cash: ['cash', 'green'], UPI: ['qr', 'violet'], Card: ['idcard', 'blue'], Bank: ['bank', 'teal'], Cheque: ['file', 'orange'] };
+const modeLook = m => MODE_LOOK[m] || ['wallet', 'gray'];
+const clock = t => { const [h, m] = t.split(':'); return (h % 12 || 12) + ':' + m + (h < 12 ? ' AM' : ' PM'); };
+let collectSlip = null;   // the receipt of the payment just saved, shown on the Collect page
+const collectScreen = a => a === 'new' || !S().collections || payinFor ? collectPick() : collectPage();   // an older shop website: straight to the customers
+
+async function collectPage() {
+  const main = frame('home', { back: true, title: 'Collect', sub: 'Money received' });
+  if (!canCollect()) return showError(main, new Error('Your login may not receive payments. Ask the admin.'));
+  let from = '', to = '', mode = '', wait = false, seq = 0;
+  main.innerHTML = `${periodBar('collect', 'today', (f, t) => { from = f; to = t; mode = ''; wait = false; load(); })}<div id="chero"><div class="skel" style="height:148px"></div></div>
+    <div class="cacts"><a class="gb collect cgo" href="#/collect/new"><span class="gb-i">${ic('rupee')}</span><span>Collect from customer</span></a>
+      ${can('customers.create') ? `<button type="button" class="cnew" id="cnew">${ic('plus')}<span>New customer</span></button>` : ''}</div><div id="cbody"></div>`;
+  if ($('#cnew')) $('#cnew').onclick = () => collectNew('');
+  if (collectSlip) { const sl = collectSlip; collectSlip = null; setTimeout(() => custSlipSheet(sl), 350); }
+  const load = async () => {
+    const my = ++seq, hero = $('#chero'), body = $('#cbody');
+    let r;
+    try { r = await api('collections', { from, to, mode }); } catch (e) { if (my === seq && body.isConnected) { hero.innerHTML = ''; showError(body, e, load); } return; }
+    if (my !== seq || !body.isConnected) return;
+    const W = r.awaiting && r.awaiting.count ? r.awaiting : null, diff = Math.round(r.total - r.prev.total), one = from === to;
+    const prevT = r.prev.from === r.prev.to ? dmy(r.prev.from) : dmy(r.prev.from) + ' – ' + dmy(r.prev.to);
+    hero.innerHTML = `<div class="tile hero chero"><div class="l">${r.own ? 'Collected by you' : 'Total collected'}</div><div class="v">${up(r.total)}</div>
+        <div class="s">${r.count} collection${r.count === 1 ? '' : 's'}${r.prev.total > 0 && diff ? ` · <b>${diff > 0 ? '▲' : '▼'} ${inr(Math.abs(diff))}</b> <span>${diff > 0 ? 'more than' : 'less than'}</span> ${prevT}` : ''}</div>
+        <div class="cgrid2"><div><span>Old balance</span><b>${inr2(r.old_dues)}</b></div><div><span>With bills</span><b>${inr2(r.on_bills)}</b></div></div></div>`;
+    countUps(hero);
+    const rows = wait && W ? W.rows : r.rows, days = {};
+    rows.forEach(x => (days[x.date] ||= []).push(x));
+    const all = wait || (mode ? (r.modes.find(m => m.name === mode) || { n: 0 }).n : r.count) <= rows.length;
+    const line = x => {
+      const [icon, tone] = modeLook(x.mode), what = x.src === 'bill' ? 'With bill ' + esc(x.bill_no) : x.bill_no ? 'For bill ' + esc(x.bill_no) : 'Old balance';
+      return `<div class="crow"><button type="button" class="cr" data-r="${rows.indexOf(x)}"><span class="mi sm ${tone}">${ic(icon)}</span>
+          <span class="grow"><b>${esc(x.customer)}</b><small>${esc(x.mode)}${x.time ? ' · ' + clock(x.time) : ''} · <span>${what}</span></small></span>
+          <span class="right"><b class="num ${x.status === 'awaiting' || x.status === 'needs_correction' ? 'cw' : 'adv'}">${inr2(x.amount)}</b>${x.status === 'needs_correction' ? '<small class="due">Needs correction</small>' : x.status === 'awaiting' ? '<small class="cw">Awaiting</small>' : x.status === 'verified' ? '<small class="adv">Verified</small>' : ''}</span></button>
+        ${r.route && (x.by || x.place) ? `<div class="cwho">${x.by ? `<span>${ic('users', 'sm')}${esc(x.by)}</span>` : ''}${x.place ? `<a target="_blank" rel="noopener" href="${mapUrl(x.place.lat, x.place.lng)}">${ic('pin', 'sm')}Location</a>` : ''}</div>` : ''}</div>`;
+    };
+    body.innerHTML = `${r.modes.length ? `<div class="card cmodes"><div class="seg">${r.modes.map(m => `<i style="flex:${Math.max(m.v, r.total / 60)};background:var(--t-${modeLook(m.name)[1]}, var(--muted))"></i>`).join('')}</div>
+        <div class="cmg ${r.modes.length % 2 ? '' : 'two'}">${r.modes.map(m => `<button type="button" class="cm ${mode === m.name && !wait ? 'on' : ''}" data-m="${esc(m.name)}" aria-pressed="${mode === m.name && !wait}"><span class="k"><i style="background:var(--t-${modeLook(m.name)[1]}, var(--muted))"></i>${esc(m.name)}</span><b>${inr2(m.v)}</b><small>${m.n} time${m.n === 1 ? '' : 's'}</small></button>`).join('')}</div></div>` : ''}
+      ${W ? `<button type="button" class="card cwait ${wait ? 'on' : ''}" id="cwait" aria-pressed="${wait}">${ic('alert')}<span class="grow"><b>${inr2(W.total)} awaiting verification</b><small>${W.count} from route staff · not in the total yet</small></span><em>${wait ? 'Show all' : 'Show'}</em></button>` : ''}
+      ${rows.length ? `<div class="chead"><h2>${wait ? 'Awaiting verification' : mode ? esc(mode) + ' collections' : 'Collections'}</h2>${mode && !wait ? '<button type="button" class="btn light sm" id="callm">Show all</button>' : ''}</div>
+        ${Object.entries(days).map(([d, L]) => `${one ? '' : `<div class="cday"><span>${dlong(d)}</span>${all ? `<b>${inr2(L.reduce((t, x) => t + x.amount, 0))}</b>` : ''}</div>`}<div class="card clist">${L.map(line).join('')}</div>`).join('')}
+        ${all ? '' : `<p class="small muted" style="text-align:center">Latest ${rows.length} shown. Choose a shorter period to see the rest.</p>`}`
+        : `<div class="card empty">${ic('wallet')}<p>Nothing collected in this period</p></div>`}`;
+    body.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mode = mode === b.dataset.m && !wait ? '' : b.dataset.m; wait = false; load(); });
+    if ($('#callm')) $('#callm').onclick = () => { mode = ''; load(); };
+    if ($('#cwait')) $('#cwait').onclick = () => { wait = !wait; mode = ''; load(); };
+    body.querySelectorAll('[data-r]').forEach(b => b.onclick = async () => {
+      const x = rows[+b.dataset.r];
+      if (x.src === 'bill') return can('bills.view') ? go('#/billview/' + x.bill_id) : toast('Your login may not open bills.');
+      if (x.src === 'route') return go('#/customer/' + x.customer_id);
+      b.classList.add('busy');
+      try { custSlipSheet((await api('customer_slip', { id: x.id })).slip); } catch (e) { toast(e.message); } finally { b.classList.remove('busy'); }
+    });
+  };
+}
+/** A payment was saved from the Collect screens: back on the Collect page at today, with the receipt. */
+function collectDone(p) {
+  collectSlip = p.slip || null; sessionStorage.removeItem('pb:collect');
+  stack = ['#/home']; go('#/collect');
+}
+/** A new customer account (with its old balance), then the money received at once. */
+function collectNew(name, money, after = collectDone) {
+  customerForm(null, { name, onSaved: async c => {
+    try { const x = await api('customer', { id: c.id }); paymentForm(x.customer, x.bills, after, money); } catch (e) { toast(e.message); }
+  } });
+}
+
+async function collectPick() {
   const main = frame('home', { back: true, title: 'Collect money', sub: 'Choose the customer' });
   if (!canCollect()) return showError(main, new Error('Your login may not receive payments. Ask the admin.'));
   const opts = [['due', 'Highest due'], ['recent', 'Recent first'], ['az', 'A – Z']];
@@ -233,6 +300,7 @@ async function collectScreen() {
   main.innerHTML = `<div class="lhead"><div class="search">${ic('search')}<input id="q" type="search" placeholder="Name, phone${featOn('vehicles') ? ' or vehicle' : ''}"></div>${sortBtn('collect', opts)}</div><div id="res"><div class="spin"></div></div>`;
   if (money) main.insertAdjacentHTML('afterbegin', `<div class="card paymoney">${ic('rupee')}<span class="grow"><b>${inr2(money.amount)}${money.from ? ' · ' + esc(money.from) : ''}</b><small>Tap the customer who paid this</small></span>${can('bills.create') ? `<button type="button" class="btn light sm" data-mkbill style="width:auto;flex:none">${ic('bill', 'sm')}Make a bill</button>` : ''}</div>`);
   if (money && $('[data-mkbill]')) $('[data-mkbill]').onclick = () => moneyBill(payinMoney(money.m));
+  const saved = async p => { if (S().collections) return collectDone(p); money = null; $('.paymoney')?.remove(); await load(); if (p.slip) custSlipSheet(p.slip); };
   const load = async () => {
     const res = $('#res'), my = ++seq;
     try {
@@ -244,9 +312,10 @@ async function collectScreen() {
           <span class="grow"><div class="t">${esc(c.name)}</div><div class="d">${[esc(c.phone || ''), c.last_bill ? '<span>last bill</span> ' + dago(c.last_bill) : ''].filter(Boolean).join('<br>')}</div></span>
           <span class="right"><div class="b num ${c.balance > 0.5 ? 'due' : c.balance < -0.5 ? 'adv' : 'muted'}">${Math.abs(c.balance) > 0.5 ? inr(Math.abs(c.balance)) : '—'}</div>${dueDays(c)}
           <span class="badge ok">Collect</span></span></button>`).join('')}</div>` : '<div class="card empty">No customers found</div>');
+      if (can('customers.create') && (q ? mkNewWanted(rows, q) : !rows.length)) { res.insertAdjacentHTML('beforeend', mkNewRow('customer', q)); $('[data-mknew]', res).onclick = () => collectNew(q, money, saved); }
       res.querySelectorAll('[data-i]').forEach(b => b.onclick = async () => {
         const c = rows[+b.dataset.i]; b.classList.add('busy');
-        try { const x = await api('customer', { id: c.id }); paymentForm(x.customer, x.bills, async p => { money = null; $('.paymoney')?.remove(); await load(); if (p.slip) custSlipSheet(p.slip); }, money); }
+        try { const x = await api('customer', { id: c.id }); paymentForm(x.customer, x.bills, saved, money); }
         catch (e) { toast(e.message); } finally { b.classList.remove('busy'); }
       });
     } catch (e) { showError(res, e, load); }

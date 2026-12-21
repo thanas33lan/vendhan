@@ -259,7 +259,7 @@ function sparkSvg(chart) {
 function findLocal() {
   const A = [
     canBillAny() && ['New', 'New bill', 'bill', 'blue', () => billChooser(), 'invoice sale cash gst'],
-    canCollect() && ['New', 'Collect payment', 'rupee', 'green', '#/collect', 'receive money due'],
+    canCollect() && ['New', 'Collect payment', 'rupee', 'green', '#/collect/new', 'receive money due'],
     can('customers.create') && ['New', 'New customer', 'users', 'violet', () => customerForm(null), 'add party'],
     can('suppliers.create') && ['New', 'New supplier', 'truck', 'orange', () => supplierForm(s => s && s.id && go('#/supplier/' + s.id)), 'add party'],
     can('purchases.create') && ['New', 'New purchase', 'truck', 'orange', '#/buy', 'supplier bill stock in'],

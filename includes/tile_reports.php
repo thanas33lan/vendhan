@@ -139,9 +139,9 @@ function tile_report(string $kind, string $from, string $to, int $max = 500): ar
         $R['split_title'] = 'Payment modes';
         $R['split'] = $split("SELECT m name, SUM(v) v FROM ($moneyIn) x GROUP BY m ORDER BY v DESC", $P2);
         $R['cards'] = [['Receipts', $R['count'], 'int'], ...array_map(fn($x) => [$x['name'], $x['v'], 'money'], array_slice($R['split'], 0, 2))];
-        $R['cols'] = [['name', 'Customer', 'text'], ['date', 'Date', 'date'], ['mode', 'Paid by', 'text'], ['ref', 'Bill / note', 'text'], ['v', 'Amount', 'money']];
+        $R['cols'] = [['name', 'Customer', 'text'], ['date', 'Date', 'date'], ['time', 'Time', 'text'], ['mode', 'Paid by', 'text'], ['ref', 'Bill / note', 'text'], ['v', 'Amount', 'money']];
         foreach (all("SELECT * FROM ($moneyIn) x ORDER BY d DESC, at DESC LIMIT $max", $P2) as $r)
-            $R['rows'][] = ['name' => $r['who'] ?: 'Walk-in', 'date' => $r['d'], 'mode' => $r['m'], 'ref' => (string) $r['ref'], 'v' => $n2($r['v']),
+            $R['rows'][] = ['name' => $r['who'] ?: 'Walk-in', 'date' => $r['d'], 'time' => substr((string) $r['at'], 0, 10) === $r['d'] ? date('g:i A', strtotime($r['at'])) : '', 'mode' => $r['m'], 'ref' => (string) $r['ref'], 'v' => $n2($r['v']),
                             'go' => $r['bill'] ? ['bill', (int) $r['bill']] : ($r['cust'] ? ['customer', (int) $r['cust']] : null)];
         break;
     case 'profit':

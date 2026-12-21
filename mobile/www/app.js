@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.70.2';
+const APP_VERSION = '1.71.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -375,7 +375,7 @@ function normaliseBase(s) {
 }
 async function refreshMe() {   // privileges / edition / name may have changed on the web
   try { const r = await api('me'); Object.assign(S(), { shop: r.shop, user: r.user, edition: r.edition, ui: r.ui || null, pay_photos: r.pay_photos || 0, att: r.att || null, wa_msg: r.wa_msg || null, upi: !!r.upi, perms: r.perms, route: r.route || null, themes: r.themes, send_lang: r.send_lang, biz: r.biz, ai: r.ai || {},
-    lock: r.lock || null, profile: r.profile || null, langs: r.langs || null, settings: r.settings || null, gst: r.gst !== false, docs: r.docs, tiles: r.tiles }); saveShops(); applyLook(); applyLockPolicy(); } catch (e) { /* offline: keep */ }
+    lock: r.lock || null, profile: r.profile || null, langs: r.langs || null, settings: r.settings || null, gst: r.gst !== false, docs: r.docs, tiles: r.tiles, collections: !!r.collections }); saveShops(); applyLook(); applyLockPolicy(); } catch (e) { /* offline: keep */ }
 }
 
 // ------------------------------------------------------------------ page frame
@@ -1035,7 +1035,7 @@ const routes = {};
 function loginDone(base, r) {
   const entry = { base, token: r.token, shop: r.shop, user: r.user, edition: r.edition, ui: r.ui || null, perms: r.perms, route: r.route || null, themes: r.themes, send_lang: r.send_lang, biz: r.biz, pay_photos: r.pay_photos || 0, att: r.att || null, wa_msg: r.wa_msg || null, ai: r.ai || {},
                   lock: r.lock || null, profile: r.profile || null,   // app 1.32 (V058): app lock set on the website, profile + ID
-                  langs: r.langs || null, settings: r.settings || null, gst: r.gst !== false, docs: r.docs, tiles: r.tiles };   // app 1.39: languages, Settings sections; 1.41: GST billing
+                  langs: r.langs || null, settings: r.settings || null, gst: r.gst !== false, docs: r.docs, tiles: r.tiles, collections: !!r.collections };   // app 1.39: languages, Settings sections; 1.41: GST billing
   const i = shops.findIndex(s => s.base === base && s.user?.username === r.user.username);
   if (i >= 0) { shops[i] = entry; cur = i; } else { shops.push(entry); cur = shops.length - 1; }
   saveShops(); applyLook();
@@ -1470,7 +1470,7 @@ routes.reminders = async (arg) => {
   if (t && t.rows) h += `<div class="lhead"><div class="search">${ic('search')}<input id="q" type="search" placeholder="Search reminders"></div>${sortBtn('reminders', sorts)}</div>
       <div class="chips" id="rf">${G.filter(g => !g[0] || g[2].length).map(g => `<button class="chip ${g[0] === f ? 'on' : ''}" data-f="${g[0]}">${g[1]} · ${g[2].length}</button>`).join('')}</div>
       ${TY.length > 1 ? `<div class="chips" id="rty">${[['', 'All types', 0], ...TY].map(x => `<button class="chip ${x[0] === ty ? 'on' : ''}" data-ty="${x[0]}">${x[1]}${x[2] ? ' · ' + x[2] : ''}</button>`).join('')}</div>` : ''}<div id="rl"></div>`;
-  if (b.collect) h += `<div class="card"><h2>${ic('users')}To collect · ${inr(b.collect.total)} <a class="more" href="${canCollect() ? '#/collect' : '#/customers/due'}">All ${b.collect.count}</a></h2>
+  if (b.collect) h += `<div class="card"><h2>${ic('users')}To collect · ${inr(b.collect.total)} <a class="more" href="${canCollect() ? '#/collect/new' : '#/customers/due'}">All ${b.collect.count}</a></h2>
     ${b.collect.top.length ? `<div class="list flat">${b.collect.top.map(c => `<a class="row" href="#/customer/${c.id}"><span class="grow"><div class="t">${esc(c.name)}</div></span><span class="due b">${inr(c.amount)}</span></a>${dueBtns(c, 'c')}`).join('')}</div>` : '<div class="small muted">No pending dues 🎉</div>'}</div>`;
   if (b.pay) h += `<div class="card"><h2>${ic('truck')}To pay · ${inr(b.pay.total)}</h2><div class="small muted" style="margin:-4px 0 6px">Suppliers with purchases older than ${b.pay.days} days not yet paid</div>
     ${b.pay.top.length ? `<div class="list flat">${b.pay.top.map(x => `<a class="row" href="#/supplier/${x.id}"><span class="grow"><div class="t">${esc(x.name)}</div>${x.oldest ? `<div class="d"><span>since</span> ${dago(x.oldest)}</div>` : ''}${x.balance - x.amount > 0.5 ? `<div class="d">Total due ${inr2(x.balance)}</div>` : ''}</span><span class="due b">${inr(x.amount)}</span></a>${dueBtns(x, 's')}`).join('')}</div>` : '<div class="small muted">Nothing overdue 🎉</div>'}</div>`;
@@ -1695,7 +1695,7 @@ routes.customers = async (arg) => {
   const fromPhoto = can('customers.create') && photoFillOn();   // app 1.34: like Bill from a photo — straight to the camera
   main.innerHTML = `${fromPhoto ? `<button class="card fromphoto" id="cphoto">${ic('spark')}<span class="grow"><b>Customer from a photo</b><small>Visiting card, shop board or flex banner · the AI fills name, phone, GSTIN, address</small></span>${ic('camera', 'cam')}</button>` : ''}
     <div class="lhead"><div class="search">${ic('search')}<input id="q" type="search" placeholder="Name, phone${featOn('vehicles') ? ' or vehicle' : ''}"></div>${arg === 'due' ? '' : sortBtn('customers', SORTS)}</div>
-    ${canCollect() ? `<a class="linkrow" href="#/collect">${ic('rupee')}Collect money${ic('back', 'chev')}</a>` : ''}<div id="res"><div class="spin"></div></div>
+    ${canCollect() ? `<a class="linkrow" href="#/collect/new">${ic('rupee')}Collect money${ic('back', 'chev')}</a>` : ''}<div id="res"><div class="spin"></div></div>
     ${can('customers.create') ? `<button class="fab" id="add" aria-label="Add customer">${ic('plus')}</button>` : ''}`;
   sortWire(main, 'customers', SORTS, v => { sort = v; load(); });
   const load = async () => {
@@ -5398,7 +5398,8 @@ routes.cash = async (dayArg) => {
         <div class="cgrid"><div><span>Cash</span><b>${inr2(Q.closing.cash)}</b></div><div><span>Bank</span><b>${inr2(Q.closing.bank)}</b></div><div><span>Opening</span><b>${inr2(Q.opening.cash + Q.opening.bank)}</b></div></div>
         <div class="small" style="opacity:.85;margin-top:8px">Opening = ${prevTxt}</div></div>
       <div class="card"><h2>${ic('bank')}Opening → closing${M && D.openings ? `<button class="btn light sm" id="openedit" style="margin-left:auto">${ic('edit')}Opening balances</button>` : ''}</h2><div class="drow dhead"><span class="grow"></span><span class="dcol">Opening</span><span class="dcol">In − Out</span><span class="dcol">Closing</span></div>
-        ${A.map(x => `<div class="drow"><span class="grow"><b>${esc(x.name)}</b></span><span class="dcol">${inr2(x.opening)}</span><span class="dcol ${x.in - x.out < 0 ? 'due' : 'ok'}">${x.in - x.out < 0 ? '− ' : '+ '}${inr2(Math.abs(x.in - x.out))}</span><span class="dcol"><b>${inr2(x.closing)}</b></span></div>`).join('')}</div>
+        ${A.map(x => `<div class="drow"><span class="grow"><b>${esc(x.name)}</b></span><span class="dcol">${inr2(x.opening)}</span><span class="dcol ${x.in - x.out < 0 ? 'due' : 'ok'}">${x.in - x.out < 0 ? '− ' : '+ '}${inr2(Math.abs(x.in - x.out))}</span><span class="dcol"><b>${inr2(x.closing)}</b></span></div>`).join('')}
+        ${M && D.openings ? `<button type="button" class="btn light" id="bkadd" style="margin-top:12px">${ic('plus')}Add bank account</button>` : ''}</div>
       <div class="card"><h2>${ic('bill')}Sales · ${bt.count} bill${bt.count === 1 ? '' : 's'} · ${inr2(bt.total)}</h2>
         <div class="dchips"><span>Cash <b>${inr2(bt.cash)}</b></span><span>Bank / UPI <b>${inr2(bt.bank)}</b></span>${bt.cheque ? `<span>Cheque <b>${inr2(bt.cheque)}</b></span>` : ''}<span class="due">Credit <b>${inr2(bt.credit)}</b></span></div>
         ${Q.bills.length ? `<details ${Q.bills.length <= 8 ? 'open' : ''}><summary class="small muted">The bills</summary>${Q.bills.map(x => `<a class="drow" href="#/billview/${x.id}"><span class="grow">${esc(x.no)} · ${esc(x.party)}<small>${esc(x.at)}${x.how ? ' · ' + esc(x.mode) + ' ' + inr2(x.paid) : ''}${x.credit > 0 ? ' · credit ' + inr2(x.credit) : ''}</small></span><b class="num">${inr2(x.total)}</b></a>`).join('')}</details>` : '<p class="small muted" style="margin:0">No bills.</p>'}</div>
@@ -5434,6 +5435,7 @@ routes.cash = async (dayArg) => {
     if (f) f.onsubmit = e => { e.preventDefault(); const c = parseFloat(f.c.value); if (!(c >= 0)) return toast('Enter the cash counted');
       cBanks = {}; f.querySelectorAll('[data-bank]').forEach(i => { if (i.value.trim() !== '') cBanks[i.dataset.bank] = parseFloat(i.value) || 0; }); count('close', c); };
     const oe = $('#openedit'); if (oe) oe.onclick = openingsForm;
+    const ba = $('#bkadd'); if (ba) ba.onclick = bankForm;
     main.querySelectorAll('[data-emi]').forEach(x => x.onclick = () => payEmi(D.loans.find(l => l.id === +x.dataset.emi)));
     main.querySelectorAll('[data-loan]').forEach(x => x.onclick = () => loanSheet(D.loans.find(l => l.id === +x.dataset.loan)));
     if (openLoan) { const l = D.loans.find(x => x.id === openLoan); openLoan = 0; if (l) setTimeout(() => loanSheet(l)); }   // app 1.56: from the loan's reminder
@@ -5441,6 +5443,16 @@ routes.cash = async (dayArg) => {
     const la = $('#loanadd'); if (la) la.onclick = () => loanForm();
   };
   let cBanks = {};   // each bank's balance typed at the closing
+  /** A new bank account: name, its balance on a day. */
+  function bankForm() {
+    const card = sheet(`<h3>New bank account</h3><form>
+      <label class="field"><span>Account name</span><input name="name" required maxlength="100" placeholder="e.g. SBI current account"></label>
+      <label class="field"><span>Opening balance ₹</span><input name="opening" inputmode="decimal" data-calc placeholder="0"></label>
+      <label class="field"><span>As on</span><input name="date" type="date" value="${D.today}" max="${D.today}" required data-nofocus="1"></label>
+      <p class="small muted">The balance your bank shows at the start of that day. Minus for an overdrawn CC account.</p>
+      <button class="btn" type="submit">Add bank account</button></form>`);
+    sheetForm(card, 'bank_add', () => { toast('Bank account added'); load(); });
+  }
   /** app 1.70.1: the opening balance of cash, current account, CC account … as on one date. */
   function openingsForm() {
     const O = D.openings || [], on = (O[0] && O[0].date) || D.today;
@@ -5449,14 +5461,7 @@ routes.cash = async (dayArg) => {
       ${O.map(o => `<label class="field"><span>${esc(o.name)} ₹</span><input data-open="${o.id}" inputmode="decimal" data-calc value="${o.amount}"></label>`).join('')}
       <div class="kv total"><span>Total opening</span><b id="osum">${inr2(O.reduce((t, o) => t + o.amount, 0))}</b></div>
       <p class="small muted">Cash, current and CC account as they were at the start of that day. The books of each account start again from it; a cheque dated before it is already in the opening.</p>
-      <button class="btn" type="submit">Save opening balances</button>
-      <button class="btn light" type="button" id="bkadd" style="margin-top:8px">${ic('plus')}Add bank account</button></form>`);
-    $('#bkadd', card).onclick = async () => {
-      const name = await askText('Bank account name', { value: '' }); if (!name || !name.trim()) return;
-      const op = await askText('Opening balance ₹ of ' + name.trim(), { value: '0' }); if (op === null) return;
-      try { await post('bank_add', { name: name.trim(), opening: parseFloat(op) || 0, date: $('form', card).date.value }); await closeSheet(); toast('Bank account added'); await load(); openingsForm(); }
-      catch (err) { toast(err.message); }
-    };
+      <button class="btn" type="submit">Save opening balances</button></form>`);
     const f = $('form', card), amounts = () => { const a = {}; f.querySelectorAll('[data-open]').forEach(i => a[i.dataset.open] = parseFloat(i.value) || 0); return a; };
     f.addEventListener('input', () => { $('#osum', card).textContent = inr2(Object.values(amounts()).reduce((t, v) => t + v, 0)); });
     f.onsubmit = async e => {

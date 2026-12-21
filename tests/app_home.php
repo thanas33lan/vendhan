@@ -519,6 +519,48 @@ test('bills by bill date, purchases by purchase date; one-tap periods on every r
     }
 });
 
+test('Collect page: the money of a day by mode, with bills and old balance apart, the same total as Home', function () use ($good, $item, $uid) {
+    $d = date('Y-m-d', strtotime('-70 days')); $p = date('Y-m-d', strtotime('-71 days'));   // days no other test uses
+    $c = insert('customers', ['name' => 'Kumar Garage', 'opening_balance' => 5000]);
+    $b = $good(app('bill_save', ['type' => 'non_gst', 'mode' => 'UPI', 'customer_id' => $c, 'date' => $d, 'lines' => [['item_id' => $item, 'qty' => 2, 'rate' => 100, 'disc' => 0]]]))['id'];
+    q('UPDATE invoices SET invoice_date = ? WHERE id = ?', [$d, $b]);
+    foreach ([[300, 'Cash', $d], [150, 'UPI', $d], [100, 'Cash', $p]] as [$v, $m, $on]) $good(app('payment', ['customer_id' => $c, 'amount' => $v, 'mode' => $m, 'paid_on' => $on]));
+    insert('customer_payments', ['customer_id' => $c, 'amount' => 999, 'mode' => 'Cash', 'paid_on' => $d, 'account_only' => 1]);   // an imported credit book is not a collection
+    insert('customer_payments', ['customer_id' => $c, 'amount' => -50, 'mode' => 'Cash', 'paid_on' => $d]);                        // a refund neither
+    $r = $good(app('collections', ['from' => $d, 'to' => $d]));
+    eq([$r['total'], $r['count'], $r['on_bills'], $r['old_dues'], $r['prev']['from'], $r['prev']['total'], $r['route'], $r['awaiting']], [650, 3, 200, 450, $p, 100, false, null]);
+    eq(array_column($r['modes'], 'v', 'name'), ['UPI' => 350, 'Cash' => 300]);
+    eq(array_slice(array_column($good(app('tile_report', ['kind' => 'collected', 'from' => $d, 'to' => $d]))['cols'], 0), -1), ['v'], 'the app takes the last column as the amount');
+    eq($r['total'], $good(app('tile_report', ['kind' => 'collected', 'from' => $d, 'to' => $d]))['total'], 'the same as the report behind the Home figure');
+    has_ok(!isset($r['rows'][0]['by']) && !isset($r['rows'][0]['place']), 'a normal shop: not who, not where');
+    $t = array_column($r['rows'], 'time', 'src'); has_ok(preg_match('/^\d\d:\d\d$/', (string) $t['pay']) === 1, 'with the time'); eq($t['bill'], null, 'a bill entered on another day: no time');
+    $u = $good(app('collections', ['from' => $d, 'to' => $d, 'mode' => 'UPI'])); eq([count($u['rows']), $u['total']], [2, 650], 'one mode: only the list changes');
+    eq($good(app('me'))['collections'], true);
+    [$st, $h] = web("admin/reports/tile.php?kind=collected&from=$d&to=$d"); eq([$st, str_contains($h, 'Kumar Garage'), str_contains($h, '<th>Time</th>')], [200, true, true], 'website');
+});
+test('Collect page: a login without the reports sees only the money it took', function () use ($good, $uid) {
+    $d = date('Y-m-d', strtotime('-72 days')); $c = insert('customers', ['name' => 'Mani']);
+    $role = insert('roles', ['slug' => 'counter', 'name' => 'Counter']);
+    foreach (['dashboard.view', 'bills.view'] as $x) insert('role_permissions', ['role_id' => $role, 'perm' => $x, 'allowed' => 0]);
+    $u = insert('users', ['name' => 'Counter', 'username' => 'counter', 'password_hash' => 'x', 'role' => 'counter']);
+    insert('mobile_tokens', ['user_id' => $u, 'token_hash' => hash('sha256', 'ctok')]);
+    foreach ([[$uid, 700], [$u, 40]] as [$by, $v]) insert('customer_payments', ['customer_id' => $c, 'amount' => $v, 'mode' => 'Cash', 'paid_on' => $d, 'created_by' => $by]);
+    $r = app('collections', ['from' => $d, 'to' => $d], 'ctok'); $good($r);
+    eq([$r['own'], $r['total'], count($r['rows'])], [true, 40, 1]);
+});
+
+test('website: purchases by supplier, status and search; goods sent back count as settled', function () use ($item) {
+    $d = date('Y-m-d', strtotime('-75 days')); $s1 = insert('suppliers', ['name' => 'Filter One']); $s2 = insert('suppliers', ['name' => 'Filter Two']);
+    $mk = function (int $s, string $no, float $paid) use ($d, $item) { $id = insert('purchases', ['supplier_id' => $s, 'bill_no' => $no, 'bill_date' => $d, 'subtotal' => 100, 'gst_amount' => 18, 'total' => 118, 'paid_amount' => $paid]);
+        insert('purchase_items', ['purchase_id' => $id, 'item_id' => $item, 'description' => $no === 'PF-3' ? 'CHAIN KIT' : 'BRAKE PAD', 'qty' => 1, 'rate' => 100, 'gst_rate' => 18, 'amount' => 100]); return $id; };
+    $mk($s1, 'PF-1', 118); $mk($s1, 'PF-2', 50); $mk($s2, 'PF-3', 0); $r4 = $mk($s2, 'PF-4', 0);
+    insert('purchase_returns', ['purchase_id' => $r4, 'supplier_id' => $s2, 'return_no' => 'PRF-4', 'return_date' => $d, 'total' => 118]);
+    $see = function (string $x) use ($d): array { [$st, $h] = web("admin/purchases/index.php?from=$d&to=$d&$x"); eq([$st, str_contains($h, 'Fatal')], [200, false], $x); preg_match_all('/fw-semibold">(PF-\d)</', $h, $m); sort($m[1]); return $m[1]; };
+    eq($see(''), ['PF-1', 'PF-2', 'PF-3', 'PF-4']); eq($see('status=paid'), ['PF-1', 'PF-4'], 'paid'); eq($see('status=partial'), ['PF-2'], 'partial'); eq($see('status=unpaid'), ['PF-3'], 'unpaid');
+    eq($see("supplier=$s1"), ['PF-1', 'PF-2'], 'supplier'); eq($see('q=chain'), ['PF-3'], 'a product on the bill'); eq($see('q=PF-2'), ['PF-2']); eq($see('q=filter+two&status=unpaid'), ['PF-3'], 'together'); eq($see('q=zzz'), []);
+    foreach (['new', 'old', 'amount', 'due', 'name'] as $o) eq(count($see("sort=$o")), 4, $o);
+});
+
 if (in_array('--keep', $argv, true)) { echo "http://127.0.0.1:$port/ token tok, customer $cust, supplier $sup, item $item\n"; for ($i = 0; $i < 600 && !is_file(sys_get_temp_dir() . '/vendhan_home_stop'); $i++) sleep(1); @unlink(sys_get_temp_dir() . '/vendhan_home_stop'); }
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

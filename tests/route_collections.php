@@ -20,6 +20,7 @@ register_shutdown_function(fn() => $root->exec('DROP DATABASE IF EXISTS vendhan_
 
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/collections.php';
 require_once __DIR__ . '/../includes/route_visits.php';
 require_once __DIR__ . '/../includes/customer_ledger.php';
 require_once __DIR__ . '/../includes/books.php';
@@ -168,6 +169,23 @@ test('the shared receive: website / app payments go through customer_payment_rec
     $pid = customer_payment_receive($cA, 100, 'UPI', today(), null, 'x', $owner, '10:30:00');
     eq(customer_balance($cA), $before - 100);
     eq(one("SELECT created_at FROM customer_payments WHERE id = ?", [$pid])['created_at'], today() . ' 10:30:00');
+});
+
+test('Collect page of a route shop: who, when and where; money not verified yet stays out of the total', function () use ($col, $ravi, $owner, $cA) {
+    login_as($owner);
+    $was = collections_list(today(), today());
+    $visit = insert('visits', ['client_uuid' => 'v-place', 'user_id' => $ravi, 'customer_id' => $cA, 'in_at' => today() . ' 09:00:00', 'in_lat' => 8.9101, 'in_lng' => 77.4202, 'out_at' => today() . ' 09:20:00']);
+    $id = insert('route_collections', ['client_uuid' => 'c-place', 'user_id' => $ravi, 'customer_id' => $cA, 'visit_id' => $visit, 'mode' => 'cash', 'amount' => 120, 'collected_at' => today() . ' 09:10:00']);
+    $w = collections_list(today(), today());
+    eq([$w['route'], $w['total'], $w['awaiting']['total'] - $was['awaiting']['total'], $w['awaiting']['count'] - $was['awaiting']['count']], [true, $was['total'], 120.0, 1], 'awaiting: apart');
+    $x = array_values(array_filter($w['awaiting']['rows'], fn($r) => $r['id'] === $id))[0];
+    eq([$x['by'], $x['time'], $x['place'], $x['status']], ['Ravi', '09:10', ['lat' => 8.9101, 'lng' => 77.4202], 'awaiting']);
+    $pid = rc_verify($id, $owner);
+    $v = collections_list(today(), today());
+    eq([$v['total'] - $was['total'], $v['awaiting']['count']], [120.0, $was['awaiting']['count']], 'verified: in the total, once');
+    $x = array_values(array_filter($v['rows'], fn($r) => $r['src'] === 'pay' && $r['id'] === $pid))[0];
+    eq([$x['by'], $x['time'], $x['place'], $x['status']], ['Ravi', '09:10', ['lat' => 8.9101, 'lng' => 77.4202], 'verified']);
+    eq($v['total'], tile_report('collected', today(), today())['total'], 'the same as Home');
 });
 
 echo "\n$pass passed, $fail failed (test database dropped)\n";

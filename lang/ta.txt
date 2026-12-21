@@ -3397,3 +3397,39 @@ Nothing is copied yet. Copy the message in your SMS app first.	இன்னு�
 All types	எல்லா வகைகளும்
 Cheques	காசோலைகள்
 To-dos	செய்ய வேண்டியவை
+
+# Collect page (app): what was collected, by payment mode
+Collect from customer	வாடிக்கையாளரிடம் வசூலிக்கவும்
+Total collected	மொத்த வசூல்
+Collected by you	நீங்கள் வசூலித்தது
+more than	அதிகம்,
+less than	குறைவு,
+With bills	பில்லுடன்
+With bill {no}	பில் {no} உடன்
+For bill {no}	பில் {no}-க்கு
+Collections	வசூல்கள்
+Awaiting verification	சரிபார்ப்புக்குக் காத்திருக்கிறது
+{a} awaiting verification	{a} சரிபார்ப்புக்குக் காத்திருக்கிறது
+{n} from route staff · not in the total yet	வழி ஊழியர்களிடமிருந்து {n} · இன்னும் மொத்தத்தில் சேரவில்லை
+Awaiting	காத்திருக்கிறது
+Needs correction	திருத்தம் தேவை
+Verified	சரிபார்க்கப்பட்டது
+Location	இடம்
+Show all	அனைத்தையும் காட்டு
+Nothing collected in this period	இந்தக் காலத்தில் வசூல் எதுவும் இல்லை
+Your login may not open bills.	உங்கள் கணக்கில் பில்களைத் திறக்க அனுமதி இல்லை.
+New bank account	புதிய வங்கிக் கணக்கு
+Account name	கணக்கின் பெயர்
+Opening balance ₹	ஆரம்ப இருப்பு ₹
+As on	தேதி நிலவரப்படி
+The balance your bank shows at the start of that day. Minus for an overdrawn CC account.	அந்த நாளின் தொடக்கத்தில் வங்கி காட்டும் இருப்பு. CC கணக்கில் கடன் இருந்தால் மைனஸ் போடவும்.
+Add bank account	வங்கிக் கணக்கு சேர்க்கவும்
+Bank account added	வங்கிக் கணக்கு சேர்க்கப்பட்டது
+What came in	வந்த பணம்
+The money collected today. Change the day above it, tap Cash or UPI to see only those.	இன்று வசூலித்த பணம். மேலே நாளை மாற்றலாம். Cash அல்லது UPI-ஐ அழுத்தினால் அவை மட்டும் தெரியும்.
+Tap this when a customer pays. New customer makes a new account first.	வாடிக்கையாளர் பணம் தரும்போது இதை அழுத்தவும். புதிய வாடிக்கையாளர் என்றால் முதலில் புதிய கணக்கு உருவாகும்.
+Cash collections	ரொக்க வசூல்
+UPI collections	UPI வசூல்
+Card collections	கார்டு வசூல்
+Bank collections	வங்கி வசூல்
+Cheque collections	காசோலை வசூல்
