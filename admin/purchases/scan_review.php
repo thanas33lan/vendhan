@@ -506,7 +506,7 @@ if ($flagged) $questions[] = $flagged . ' line(s) have unclear values (highlight
 })();
 </script>
 <?php require_once __DIR__ . '/../../includes/invoice_pdf.php'; ?>
-<script src="<?= url('assets/js/supplier-card.js') ?>"></script>
+<script src="<?= url('assets/js/supplier-card.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/supplier-card.js') ?>"></script>
 <script>
 (() => {
   const API = <?= json_encode(url('admin/api/supplier_card.php')) ?>, GST = <?= json_encode(url('admin/api/gstin.php')) ?>, TOKEN = <?= json_encode(csrf_token()) ?>;

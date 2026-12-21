@@ -59,7 +59,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!cash_ready()) throw new RuntimeException('Needs the database update (V059).');
             $day = $date('day'); if ($day > today()) $day = today();
             $counted = round(num(post('counted')), 2);
-            $back = 'admin/books/index.php?tab=day&day=' . $day;
+            $banks = [];
+            foreach ((array) ($_POST['bank'] ?? []) as $bid => $v) if (trim((string) $v) !== '') $banks[(int) $bid] = round(num($v), 2);
+            $back = 'admin/books/index.php?tab=day&day=' . $day . ($banks ? '&' . http_build_query(['bank' => $banks]) : '');
+            if ($act === 'day_close' && cash_bank_diffs($day, $banks)) {
+                if (!post('fix_banks')) redirect($back . '&counted=' . $counted . '&bankask=1');
+                $n = cash_bank_match($day, $banks, (int) $U['id'], trim((string) post('bnote')));
+                flash($n . ' bank difference' . ($n === 1 ? '' : 's') . ' booked.');
+            }
             if ($act === 'day_adjust') {
                 $l = cash_adjust($day, post('dir') === 'in' ? 'in' : 'out', (string) post('kind'), round(num(post('amount')), 2),
                                  ['note' => post('note'), 'category' => post('category'), 'paid_to' => post('paid_to'), 'bank_id' => post('bank_id')], (int) $U['id']);
@@ -71,6 +78,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 redirect($back);
             }
             redirect($back . '&counted=' . $counted);
+        }
+        if ($act === 'bank_add') {   // a new bank account from the Day closing tab
+            if (!cash_ready()) throw new RuntimeException('Needs the database update (V059).');
+            cash_bank_add((string) post('name'), num(post('opening')), $date('open_date'), (bool) post('cheques'));
+            flash('Bank account added: ' . e(trim((string) post('name'))) . '.');
+            redirect('admin/books/index.php?tab=day');
+        }
+        if ($act === 'openings') {   // the opening balance of cash and every bank account, as on one date
+            if (!cash_ready()) throw new RuntimeException('Needs the database update (V059).');
+            $t = cash_set_openings($date('open_date'), array_map(fn($v) => num($v), (array) ($_POST['open'] ?? [])));
+            flash('Opening balances saved as on ' . date('d-M-Y', strtotime($date('open_date'))) . ' — total ' . inr($t) . '.');
+            redirect('admin/books/index.php?tab=day&day=' . $date('open_date'));
         }
         if ($act === 'cheque') {
             cheque_set_status(post('source'), (int) post('source_id'), post('status'), [
@@ -193,14 +212,26 @@ $tabs = ['overview' => ['Balances', 'bi-speedometer2'], 'day' => ['Day closing',
     <?php if ($st['closed'] && $st['closed']['auto']): ?><div class="small text-muted mb-2"><i class="bi bi-lock"></i> Closed by itself at the books' figure (cash <?= inr($st['closed']['amount']) ?>). You can still count and confirm it.</div><?php endif; ?>
     <h6><i class="bi bi-lock"></i> Confirm the closing</h6>
     <div class="small text-muted mb-2">Count the cash in the drawer. The books say <b><?= inr($bk['closing']) ?></b>.
-      <?php $bks = array_filter($S['accounts'], fn($a) => $a['id'] !== 0); if ($bks): ?>Check the bank in your bank app: <?= implode(', ', array_map(fn($a) => e($a['name']) . ' <b>' . inr($a['closing']) . '</b>', $bks)) ?>.<?php endif; ?></div>
-    <div class="input-group"><span class="input-group-text">₹</span><input class="form-control num" name="counted" inputmode="decimal" required placeholder="Cash counted" value="<?= $counted !== null ? e((string) $counted) : '' ?>"><button class="btn btn-primary">Confirm</button></div>
-    <input class="form-control form-control-sm mt-2" name="cnote" maxlength="255" placeholder="Note (optional)">
+      <?php $bks = array_filter($S['accounts'], fn($a) => $a['id'] > 0); if ($bks): ?>For each bank, type the balance your bank app shows.<?php endif; ?></div>
+    <label class="form-label small mb-1">Cash in hand (counted)</label>
+    <div class="input-group mb-2"><span class="input-group-text">₹</span><input class="form-control num" name="counted" inputmode="decimal" required placeholder="Cash counted" value="<?= $counted !== null ? e((string) $counted) : '' ?>"></div>
+    <?php foreach ($bks as $a): $tv = $_GET['bank'][$a['id']] ?? null; ?>
+    <label class="form-label small mb-1"><?= e($a['name']) ?> <span class="text-muted">(books <?= inr($a['closing']) ?>)</span></label>
+    <div class="input-group mb-2"><span class="input-group-text">₹</span><input class="form-control num" name="bank[<?= $a['id'] ?>]" inputmode="decimal" value="<?= e($tv !== null ? (string) $tv : (string) $a['closing']) ?>" title="The balance your bank app shows"></div>
+    <?php endforeach; ?>
+    <?php $bd = get('bankask') ? cash_bank_diffs($day, array_map('floatval', (array) ($_GET['bank'] ?? []))) : []; if ($bd): ?>
+    <div class="alert alert-warning small py-2 mb-2"><b>The bank differs from the books</b>
+      <?php foreach ($bd as $d): ?><div><?= e($d['name']) ?>: books <?= inr($d['books']) ?>, you typed <?= inr($d['typed']) ?> → <b><?= ($d['diff'] > 0 ? '+' : '−') . inr(abs($d['diff'])) ?></b></div><?php endforeach; ?>
+      <div class="mt-1">If a payment or cheque is missing, enter it first. Otherwise the difference is booked as a bank entry (charges, interest, money not entered).</div>
+      <input type="hidden" name="fix_banks" value="1"><input class="form-control form-control-sm mt-1" name="bnote" maxlength="150" placeholder="What was it? (optional)"></div>
+    <?php endif; ?>
+    <input class="form-control form-control-sm mb-2" name="cnote" maxlength="255" placeholder="Note (optional)">
+    <button class="btn btn-primary w-100"><?= $bd ? 'Book the difference and confirm' : 'Confirm' ?></button>
     <?php if ($st['auto_on']): ?><div class="small text-muted mt-2">Not confirmed by the end of <?= date('d-M-Y', strtotime($st['auto_on'])) ?>, this day closes by itself at the books' figure, and that is the next day's opening.</div><?php endif; ?>
   </div></form>
   <?php if ($counted !== null && abs($diff) > 1): $dir = $diff < 0 ? 'out' : 'in'; $bankList = array_filter($S['accounts'], fn($a) => $a['id'] > 0); ?>
   <form method="post" class="card border-warning"><div class="card-body">
-    <?= csrf_field() ?><input type="hidden" name="action" value="day_adjust"><input type="hidden" name="day" value="<?= $day ?>"><input type="hidden" name="counted" value="<?= e((string) $counted) ?>"><input type="hidden" name="dir" value="<?= $dir ?>">
+    <?= csrf_field() ?><input type="hidden" name="action" value="day_adjust"><input type="hidden" name="day" value="<?= $day ?>"><input type="hidden" name="counted" value="<?= e((string) $counted) ?>"><input type="hidden" name="dir" value="<?= $dir ?>"><?php foreach ((array) ($_GET['bank'] ?? []) as $bid => $v): ?><input type="hidden" name="bank[<?= (int) $bid ?>]" value="<?= e((string) $v) ?>"><?php endforeach; ?>
     <h6 class="text-warning-emphasis"><?= $dir === 'out' ? 'Cash is less' : 'Cash is more' ?> by <?= inr(abs($diff)) ?></h6>
     <div class="small text-muted mb-2">Counted <?= inr($counted) ?> · the books say <?= inr($bk['closing']) ?>. <?= $dir === 'out' ? 'Where did it go?' : 'Where did it come from?' ?> Add each reason with its amount.
       A supplier or customer payment, or a loan: enter it on <?= $dir === 'out' ? '<a href="' . e(url('admin/suppliers/index.php')) . '">Suppliers</a>' : '<a href="' . e(url('admin/customers/index.php')) . '">Customers</a>' ?> (mode Cash, date <?= date('d-M', strtotime($day)) ?>), then confirm again.</div>
@@ -217,6 +248,29 @@ $tabs = ['overview' => ['Balances', 'bi-speedometer2'], 'day' => ['Day closing',
     <button class="btn btn-sm btn-warning mt-2"><i class="bi bi-check-lg"></i> Save reason</button>
   </div></form>
   <?php endif; endif; ?>
+  <?php if (can('books.manage')): $AA = book_accounts(); $od = $AA[0]['date'] ?: today(); ?>
+  <details class="card mt-3" <?= $AA[0]['date'] === '' ? 'open' : '' ?>><summary class="card-header fw-semibold" style="cursor:pointer"><i class="bi bi-pencil"></i> Opening balances
+    <span class="small fw-normal text-muted">· <?= inr(array_sum(array_map(fn($a) => $a['opening'], $AA))) ?> as on <?= $AA[0]['date'] ? date('d-M-Y', strtotime($AA[0]['date'])) : '—' ?></span></summary>
+    <form method="post" class="card-body"><?= csrf_field() ?><input type="hidden" name="action" value="openings">
+      <label class="form-label small mb-1">As on</label><input type="date" class="form-control form-control-sm mb-2" name="open_date" value="<?= e($od) ?>" max="<?= today() ?>" required>
+      <?php foreach ($AA as $id => $a): if ($id < 0) continue; ?>
+      <label class="form-label small mb-1"><?= e($a['name']) ?><?= $id > 0 && $a['date'] && $a['date'] !== $AA[0]['date'] ? ' <span class="text-muted">(now from ' . date('d-M-Y', strtotime($a['date'])) . ')</span>' : '' ?></label>
+      <div class="input-group input-group-sm mb-2"><span class="input-group-text">₹</span><input class="form-control num" name="open[<?= $id ?>]" inputmode="decimal" value="<?= e((string) $a['opening']) ?>" oninput="dayOpenSum(this.form)"></div>
+      <?php endforeach; ?>
+      <div class="d-flex justify-content-between small fw-semibold border-top pt-2 mb-2"><span>Total opening</span><span id="openSum"><?= inr(array_sum(array_map(fn($a) => $a['opening'], array_filter($AA, fn($a) => $a['id'] >= 0)))) ?></span></div>
+      <div class="small text-muted mb-2">Cash, current and CC account as they were at the start of that day. The books of each account start again from it; a cheque dated before it is already in the opening.<?= isset($AA[-1]) ? ' Add your bank accounts under <a href="?tab=accounts">Accounts</a> first.' : '' ?></div>
+      <button class="btn btn-sm btn-primary" onclick="return confirm('Save these opening balances? The books start again from that date.')"><i class="bi bi-check-lg"></i> Save opening balances</button>
+    </form>
+    <form method="post" class="card-body border-top pt-3"><?= csrf_field() ?><input type="hidden" name="action" value="bank_add"><input type="hidden" name="open_date" value="<?= e($od) ?>">
+      <div class="small fw-semibold mb-2"><i class="bi bi-plus-lg"></i> Add a bank account</div>
+      <input class="form-control form-control-sm mb-2" name="name" required maxlength="100" placeholder="Name, e.g. SBI savings / Indian Bank OD">
+      <div class="input-group input-group-sm mb-2"><span class="input-group-text">Opening ₹</span><input class="form-control num" name="opening" inputmode="decimal" value="0"></div>
+      <label class="form-check small mb-2"><input type="checkbox" class="form-check-input" name="cheques" value="1"> Cheques we give go from this account</label>
+      <div class="small text-muted mb-2">Opening as on <?= date('d-M-Y', strtotime($od)) ?>. Account no., IFSC and which payment modes land here: <a href="?tab=accounts">Accounts</a>.</div>
+      <button class="btn btn-sm btn-outline-primary"><i class="bi bi-plus-lg"></i> Add bank account</button>
+    </form></details>
+  <script>function dayOpenSum(f){let t=0;f.querySelectorAll('[name^=open\\[]').forEach(i=>t+=parseFloat(i.value)||0);document.getElementById('openSum').textContent='₹'+t.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});}</script>
+  <?php endif; ?>
 </div>
 </div>
 <?php endif; ?>
@@ -299,7 +353,8 @@ $tabs = ['overview' => ['Balances', 'bi-speedometer2'], 'day' => ['Day closing',
     <td class="small"><?= e($c['label']) ?><?= $c['ref'] ? ' · ' . e($c['ref']) : '' ?></td>
     <td class="num <?= $c['amount'] < 0 ? 'text-danger' : 'text-success' ?>"><?= money(abs($c['amount'])) ?> <small><?= $c['amount'] < 0 ? 'out' : 'in' ?></small></td>
     <td class="small"><?= e(trim(($ch['cheque_no'] ?? '') . ' ' . ($ch['bank_name'] ?? ''))) ?: '—' ?><?= !empty($ch['cheque_date']) ? '<br>dated ' . date('d-M-Y', strtotime($ch['cheque_date'])) : '' ?></td>
-    <td><span class="badge bg-<?= ['pending' => 'warning text-dark', 'cleared' => 'success', 'bounced' => 'danger'][$c['status']] ?>"><?= $c['status'] ?></span><?= !empty($ch['status_date']) ? '<div class="small text-muted">' . date('d-M', strtotime($ch['status_date'])) . '</div>' : '' ?></td>
+    <td><span class="badge bg-<?= ['pending' => 'warning text-dark', 'cleared' => 'success', 'bounced' => 'danger'][$c['status']] ?>"><?= $c['status'] ?></span><?= !empty($ch['status_date']) ? '<div class="small text-muted">' . date('d-M', strtotime($ch['status_date'])) . '</div>' : '' ?>
+      <?php $cacc = (int) (($ch['bank_account_id'] ?? 0) ?: book_cheque_account($A)); if ($ch && isset($A[$cacc]) && cheque_in_opening($ch, $c, $A[$cacc]['date'] ?: '2000-01-01')): ?><div class="small text-muted" title="Dated before the opening balance of <?= e($A[$cacc]['name']) ?> (<?= date('d-M-Y', strtotime($A[$cacc]['date'])) ?>): already in that balance, not counted again">in the opening</div><?php endif; ?></td>
     <?php if (can('books.manage')): ?><td><form method="post" class="d-flex flex-wrap gap-1">
       <?= csrf_field() ?><input type="hidden" name="action" value="cheque"><input type="hidden" name="source" value="<?= e($c['source']) ?>"><input type="hidden" name="source_id" value="<?= (int) $c['source_id'] ?>">
       <input class="form-control form-control-sm" style="width:90px" name="cheque_no" placeholder="Cheque no." value="<?= e($ch['cheque_no'] ?? '') ?>">

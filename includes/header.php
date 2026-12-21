@@ -427,8 +427,8 @@ document.addEventListener('DOMContentLoaded', () => {
           <ul class="mb-2 navbar-nav ms-auto align-items-center navbar-list mb-lg-0">
             <?php if ($CASH_ALERT): ?>
             <li class="nav-item me-2">
-              <a class="btn btn-sm btn-warning d-flex align-items-center gap-1" href="<?= url('admin/books/index.php?tab=day&day=' . e($CASH_PEND[0] ?? today())) ?>" title="Count the cash and confirm the closing">
-                <i class="bi bi-cash-coin"></i><span><?= e($CASH_ALERT) ?></span></a>
+              <a class="cash-close-alert" href="<?= url('admin/books/index.php?tab=day&day=' . e($CASH_PEND[0] ?? today())) ?>" title="<?= e($CASH_ALERT) ?> — count the cash and confirm">
+                <i class="bi bi-lock"></i><span><?= count($CASH_PEND) === 1 ? 'Close ' . ($CASH_PEND[0] === today() ? 'today' : date('d M', strtotime($CASH_PEND[0]))) : 'Close ' . count($CASH_PEND) . ' days' ?></span></a>
             </li>
             <?php endif; ?>
             <?php if ($DELREQ_WAIT): ?>

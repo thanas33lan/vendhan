@@ -1877,6 +1877,7 @@ try {
             if (trim((string) $l['name']) === '' && trim((string) $l['pn']) === '') continue;
             $it = $l['match'] !== '' ? one("SELECT * FROM items WHERE id = ? AND active = 1", [(int) $l['match']]) : null;
             $lines[] = ['item_id' => $it ? (int) $it['id'] : null, 'name' => $it ? $it['name'] : (string) $l['name'], 'bill_name' => trim($l['pn'] . ' ' . $l['name']), 'memo' => !empty($l['memo']), 'serials' => (string) ($l['serials'] ?? ''),
+                        'hsn' => (string) ($l['hsn'] ?? ''), 'part' => (string) ($l['pn'] ?? ''),   // app 1.70.1: a new product starts with the bill's HSN and part no.
                         'serial' => !empty($it['has_serial']) || trim((string) ($l['serials'] ?? '')) !== '',
                         'qty' => fqty($l['qty'] ?: 1), 'rate' => fnum($l['rate'] ?? 0), 'gst' => fnum($l['gst'] ?? ($it['gst_rate'] ?? 18)),
                         'warn' => array_values(array_filter(array_map('strval', (array) ($l['flags'] ?? []))))];
@@ -2082,6 +2083,7 @@ try {
              'pending' => cash_pending(), 'banks' => $banks, 'loans' => loans_list(true), 'loan2' => loan_details_ready(),   // app 1.48: loans in detail (V066)
              'can_manage' => can('books.manage'),
              'summary' => cash_day_summary($day), 'state' => cash_day_state($day),   // 2026-12-21: the day's closing (app 1.70)
+             'openings' => array_values(array_map(fn($a) => ['id' => $a['id'], 'name' => $a['name'], 'amount' => (float) $a['opening'], 'date' => $a['date']], array_filter(book_accounts(), fn($a) => $a['id'] >= 0))),   // app 1.70.1
              'categories' => array_column(all("SELECT name FROM expense_categories ORDER BY name"), 'name')]);
 
     case 'cash_adjust':   // one explanation of a difference between the count and the books (booked on that day)
@@ -2100,9 +2102,30 @@ try {
         require_once APP_ROOT . '/includes/cash_day.php';
         if (!cash_ready()) fail('Needs the database update (V059).');
         $day = clean_date(in('day')) ?: today();
-        try { $r = cash_count($day, in('what') === 'close' ? 'close' : 'open', round(num(in('counted')), 2), (int) $U['id'], trim((string) in('note'))); }
-        catch (RuntimeException $e) { fail($e->getMessage()); }
+        $banks = [];   // app 1.70.1: each bank's balance as the bank app shows it
+        foreach ((array) (in('banks') ?: []) as $bid => $v) if ($v !== '' && $v !== null) $banks[(int) $bid] = round(num($v), 2);
+        try {
+            if ($banks && ($bd = cash_bank_diffs($day, $banks))) {
+                if (!in('fix_banks')) out(['ok' => true, 'bank_diffs' => $bd]);   // nothing saved: the app asks first
+                cash_bank_match($day, $banks, (int) $U['id'], (string) in('bank_note'));
+            }
+            $r = cash_count($day, in('what') === 'close' ? 'close' : 'open', round(num(in('counted')), 2), (int) $U['id'], trim((string) in('note')));
+        } catch (RuntimeException $e) { fail($e->getMessage()); }
         out(['ok' => true, 'day' => $r, 'pending' => cash_pending()]);
+
+    case 'bank_add':   // app 1.70.1: a new bank account with its opening balance
+        mobile_need('books.manage');
+        require_once APP_ROOT . '/includes/cash_day.php';
+        if (!cash_ready()) fail('Needs the database update (V059).');
+        try { $id = cash_bank_add((string) in('name'), num(in('opening')), (string) in('date'), (bool) in('cheques')); } catch (RuntimeException $e) { fail($e->getMessage()); }
+        out(['ok' => true, 'id' => $id]);
+
+    case 'cash_openings':   // app 1.70.1: the opening balance of cash and every bank account, as on one date
+        mobile_need('books.manage');
+        require_once APP_ROOT . '/includes/cash_day.php';
+        if (!cash_ready()) fail('Needs the database update (V059).');
+        try { $t = cash_set_openings((string) in('date'), array_map(fn($v) => num($v), (array) (in('amounts') ?: []))); } catch (RuntimeException $e) { fail($e->getMessage()); }
+        out(['ok' => true, 'total' => $t]);
 
     case 'loan_save':
         mobile_need('books.manage');

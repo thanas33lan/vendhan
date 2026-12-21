@@ -598,3 +598,11 @@ html.dark .rm-tip { background:#2b3553; }
   .rm-x { font-size:.6rem; } .rm-x span { font-size:.56rem; white-space:nowrap; } .rm-plot { height:120px; }
   .rm .rm-table { font-size:.88rem; } .rm-table .rm-av { --s:32px; } .rm-who { gap:8px; } .rm-nophone { white-space:normal; display:inline-block; max-width:52px; }
 }
+
+/* 2026-12-21: top bar — the day's closing waits (one line, flat, like the other top-bar items) */
+.cash-close-alert { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; height: 32px; padding: 0 10px; border-radius: 6px;
+  border: 1px solid #f59e0b; color: #b45309; background: rgba(245, 158, 11, .08); font-size: 13px; font-weight: 600; line-height: 1; text-decoration: none; }
+.cash-close-alert:hover { background: rgba(245, 158, 11, .16); color: #92400e; }
+.cash-close-alert i { font-size: 14px; }
+html.dark .cash-close-alert { color: #fbbf24; }
+html.dark .cash-close-alert:hover { color: #fde68a; }

@@ -244,6 +244,65 @@ function cash_count(string $day, string $what, float $counted, int $uid, string 
     return cash_day_row($day);
 }
 
+/**
+ * Sets the opening balance of cash in hand and of each bank account as on $date (the books of each account start that day).
+ * $amounts: [account id => amount]; 0 = cash in hand. Returns the total opening.
+ */
+function cash_set_openings(string $date, array $amounts): float
+{
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || !strtotime($date) || $date > today()) throw new RuntimeException('Choose the date of the opening balances (today or before).');
+    $A = book_accounts();
+    $total = 0.0;
+    db()->beginTransaction();
+    try {
+        foreach ($amounts as $id => $amt) {
+            $id = (int) $id; $amt = round((float) $amt, 2);
+            if ($id === 0) { save_setting('cash_opening_balance', (string) $amt); save_setting('cash_opening_date', $date); }
+            elseif ($id > 0 && isset($A[$id])) q("UPDATE bank_accounts SET opening_balance = ?, opening_date = ? WHERE id = ?", [$amt, $date, $id]);
+            else continue;
+            $total += $amt;
+        }
+        db()->commit();
+    } catch (Throwable $e) { db()->rollBack(); throw $e; }
+    return round($total, 2);
+}
+
+/** Adds a bank account (current, CC / OD, savings …) with its opening balance as on $date. The first one becomes the default. Returns its id. */
+function cash_bank_add(string $name, float $opening, string $date, bool $cheques = false): int
+{
+    $name = mb_substr(trim($name), 0, 100);
+    if ($name === '') throw new RuntimeException('Type the bank account name, e.g. "SBI current account".');
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || $date > today()) $date = today();
+    if (one("SELECT id FROM bank_accounts WHERE name = ? AND active = 1", [$name])) throw new RuntimeException('There is already a bank account with that name.');
+    $first = !scalar("SELECT 1 FROM bank_accounts WHERE active = 1");
+    return (int) insert('bank_accounts', ['name' => $name, 'opening_balance' => round($opening, 2), 'opening_date' => $date, 'active' => 1, 'is_default' => $first ? 1 : 0,
+                                          'modes' => $first ? 'UPI,Card,Bank Transfer' . ($cheques ? ',Cheque' : '') : ($cheques ? 'Cheque' : null)]);
+}
+
+/** Each bank's figure typed at the closing against the books: [[id, name, books, typed, diff]] of the ones that differ by more than ₹1. */
+function cash_bank_diffs(string $day, array $typed): array
+{
+    $o = [];
+    foreach (book_accounts() as $id => $a) {
+        if ($id <= 0 || !array_key_exists($id, $typed) || $typed[$id] === '' || $typed[$id] === null) continue;
+        $books = book_rows($id, $day, $day)['closing']; $t = round((float) $typed[$id], 2);
+        if (abs($t - $books) > 1) $o[] = ['id' => $id, 'name' => $a['name'], 'books' => $books, 'typed' => $t, 'diff' => round($t - $books, 2)];
+    }
+    return $o;
+}
+
+/** Books each bank difference as a money entry on $day (bank charges, interest, money not entered …), so the bank agrees with the books. */
+function cash_bank_match(string $day, array $typed, int $uid, string $note = ''): int
+{
+    $n = 0;
+    foreach (cash_bank_diffs($day, $typed) as $d) {
+        insert('money_transfers', ['entry_date' => $day, 'from_acc' => $d['diff'] < 0 ? $d['id'] : null, 'to_acc' => $d['diff'] < 0 ? null : $d['id'], 'amount' => abs($d['diff']),
+            'note' => mb_substr('Bank balance matched at the closing' . (trim($note) !== '' ? ': ' . trim($note) : ''), 0, 255), 'created_by' => $uid, 'cash_day' => $day]);
+        $n++;
+    }
+    return $n;
+}
+
 /* ---------------------------------------------------------------- loans */
 
 const LOAN_EVERY = ['day' => 'Every day', 'week' => 'Every week', 'month' => 'Every month'];

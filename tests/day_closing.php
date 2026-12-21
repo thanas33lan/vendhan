@@ -113,6 +113,35 @@ test('website: other tabs still fine; today shows the opening as yesterday\'s co
     foreach (['overview', 'book', 'entries', 'cheques', 'accounts'] as $tb) eq(web('admin/books/index.php?tab=' . $tb)[0], 200, $tb);
     eq(web('admin/index.php')[0], 200, 'dashboard');
 });
+test('website: bank amount differs → asked first, then booked; opening balances of cash and every bank', function () use ($bank) {
+    $t = today(); $books = book_rows($bank, $t, $t)['closing']; $cash = cash_book($t)['closing'];
+    [$c, $h] = web('admin/books/index.php?tab=day', ['action' => 'day_close', 'day' => $t, 'counted' => $cash, "bank[$bank]" => $books - 40]);
+    eq([$c, str_contains($h, 'The bank differs from the books'), (bool) (cash_day_row($t)['closed_by'] ?? 0)], [200, true, false], 'asked');
+    [$c, $h] = web('admin/books/index.php?tab=day', ['action' => 'day_close', 'day' => $t, 'counted' => $cash, "bank[$bank]" => $books - 40, 'fix_banks' => 1]);
+    eq([book_rows($bank, $t, $t)['closing'], (bool) cash_day_row($t)['closed_by']], [$books - 40, true], 'booked + confirmed');
+    $o = date('Y-m-d', strtotime('-1 day'));
+    [$c, $h] = web('admin/books/index.php?tab=day', ['action' => 'openings', 'open_date' => $o, 'open[0]' => 2000, "open[$bank]" => 1400]);
+    eq([$c, str_contains($h, 'Opening balances saved'), (float) scalar("SELECT opening_balance FROM bank_accounts WHERE id = ?", [$bank]), scalar("SELECT v FROM settings WHERE k = 'cash_opening_date'")], [200, true, 1400.0, $o]);
+});
+test('app: openings and a bank difference through the API', function () use ($good, $bank) {
+    $t = today();
+    eq($good(app('cash_openings', ['date' => $t, 'amounts' => ['0' => 500, (string) $bank => 300]]))['total'], 800, 'openings');
+    $D = $good(app('cash_day')); eq(array_column($D['openings'], 'amount'), [500, 300]);
+    $cash = $D['book']['closing']; $bk = book_rows($bank, $t, $t)['closing'];
+    $r = $good(app('cash_count', ['day' => $t, 'what' => 'close', 'counted' => $cash, 'banks' => [(string) $bank => $bk + 25]])); eq(count($r['bank_diffs'] ?? []), 1, 'asked');
+    $good(app('cash_count', ['day' => $t, 'what' => 'close', 'counted' => $cash, 'banks' => [(string) $bank => $bk + 25], 'fix_banks' => 1]));
+    eq(book_rows($bank, $t, $t)['closing'], $bk + 25, 'booked');
+});
+test('add a bank account: website (Day closing) and app; a name used twice is refused', function () use ($good) {
+    [$c, $h] = web('admin/books/index.php?tab=day', ['action' => 'bank_add', 'name' => 'Indian Bank OD', 'opening' => '-2500', 'open_date' => today(), 'cheques' => 1]);
+    $b = one("SELECT * FROM bank_accounts WHERE name = 'Indian Bank OD'");
+    eq([$c, str_contains($h, 'Bank account added'), (float) $b['opening_balance'], $b['modes'], (int) $b['is_default']], [200, true, -2500.0, 'Cheque', 0]);
+    eq(str_contains($h, 'Indian Bank OD'), true, 'in the opening list');
+    $id = $good(app('bank_add', ['name' => 'SBI savings', 'opening' => 700, 'date' => today()]))['id'];
+    eq(in_array('SBI savings', array_column($good(app('cash_day'))['openings'], 'name'), true), true, 'app sees it'); ok_id($id);
+    eq(app('bank_add', ['name' => 'SBI savings'])['ok'] ?? null, false, 'twice');
+});
+function ok_id($id): void { if (!$id) throw new Exception('no id'); }
 if (in_array('--keep', $argv, true)) { echo "kept on $port\n"; while (!file_exists('/tmp/vendhan_day_stop')) sleep(1); @unlink('/tmp/vendhan_day_stop'); }
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

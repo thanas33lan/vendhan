@@ -175,7 +175,7 @@ function book_rows(int $acc, string $from, string $to): array
     $a = $A[$acc];
     $start = $a['date'] !== '' ? $a['date'] : '2000-01-01';
     $lines = [];
-    $collect = function (string $f, string $t) use ($acc, $A) {
+    $collect = function (string $f, string $t) use ($acc, $A, $start) {
         if ($f > $t) return [];
         $out = [];
         $cheques = cheque_rows();
@@ -195,6 +195,7 @@ function book_rows(int $acc, string $from, string $to): array
             if ((int) ($c['bank_account_id'] ?: $def) !== $acc) continue;
             $p = cheque_payment($c['source'], (int) $c['source_id']);
             if (!$p) continue;
+            if (cheque_in_opening($c, $p, $start)) continue;   // written before the account's opening: already in its opening balance
             $out[] = ['date' => $c['status_date'], 'at' => $c['updated_at'], 'kind' => 'cheque', 'label' => 'Cheque cleared · ' . $p['label'],
                       'ref' => trim(($c['cheque_no'] ? 'No. ' . $c['cheque_no'] : '') . ' ' . $p['ref']), 'link' => $p['link'], 'party' => $p['party'],
                       'doc' => 0.0, 'in' => $p['amount'] > 0 ? $p['amount'] : 0.0, 'out' => $p['amount'] < 0 ? -$p['amount'] : 0.0, 'mode' => 'Cheque', 'acc' => $acc, 'src' => $src];
@@ -211,6 +212,12 @@ function book_rows(int $acc, string $from, string $to): array
     }
     return ['account' => $a, 'from' => $from, 'to' => $to, 'opening' => round($opening, 2), 'rows' => $lines,
             'in' => round($in, 2), 'out' => round($out, 2), 'closing' => round($bal, 2), 'starts' => $start];
+}
+
+/** A cheque given / received before the account's opening date (by the cheque's own date, else the payment's) is already in the opening balance. */
+function cheque_in_opening(array $c, array $p, string $start): bool
+{
+    return $start > '2000-01-01' && ((string) ($c['cheque_date'] ?: $p['date'])) < $start;
 }
 
 /**

@@ -154,6 +154,23 @@ test('closing: yesterday waits to be confirmed; older days and days without mone
     eq(cash_pending(), (int) date('G') >= 20 && cash_day_busy(today()) ? [today()] : []);
     ok(cash_day_row($y)['closed_at'], 'closed by itself');
 });
+test('cheques dated before an account\'s opening are in the opening; set openings; bank differences booked only when asked', function () {
+    $o = date('Y-m-d', strtotime('-3 days'));
+    q("UPDATE bank_accounts SET is_default = 1");   // the SBI account stays the one for UPI / transfers
+    $cca = insert('bank_accounts', ['name' => 'CCA', 'opening_balance' => 2210, 'opening_date' => $o, 'modes' => 'Cheque']);
+    $sp = insert('suppliers', ['name' => 'CHEQUE SUP']);
+    $old = insert('supplier_payments', ['supplier_id' => $sp, 'amount' => 5000, 'mode' => 'Cheque', 'paid_on' => date('Y-m-d', strtotime('-9 days')), 'created_by' => 1]);
+    $new = insert('supplier_payments', ['supplier_id' => $sp, 'amount' => 5000, 'mode' => 'Cheque', 'paid_on' => $o, 'created_by' => 1]);
+    foreach ([$old, $new] as $id) insert('cheques', ['source' => 'supplier_payment', 'source_id' => $id, 'status' => 'cleared', 'status_date' => $o, 'bank_account_id' => $cca]);
+    eq(book_rows($cca, today(), today())['closing'], -2790.0, 'only the cheque of the opening day counts');
+    eq(cash_set_openings($o, [0 => 2000, $cca => 7210]), 9210.0, 'total');
+    eq([(float) setting('cash_opening_balance'), setting('cash_opening_date'), book_rows($cca, today(), today())['closing']], [2000.0, $o, 2210.0]);
+    throws(fn() => cash_set_openings(date('Y-m-d', strtotime('+1 day')), [0 => 1]), 'today or before');
+    $t = today();
+    eq(cash_bank_diffs($t, [$cca => 2210]), [], 'agrees');
+    $d = cash_bank_diffs($t, [$cca => 2110]); eq([count($d), $d[0]['diff']], [1, -100.0]);
+    eq(cash_bank_match($t, [$cca => 2110], 1, 'charges'), 1); eq(book_rows($cca, $t, $t)['closing'], 2110.0, 'matched');
+});
 test('HSN: motorcycle part → 8714, oil grade → 2710, a code prefix lists codes, own products first', function () {
     eq(hsn_search('CLUTCH CABLE SPLENDOR', 3)[0]['code'], '87141090');
     eq(hsn_search('SERVO 20W40 1L', 3)[0]['code'], '27101980');

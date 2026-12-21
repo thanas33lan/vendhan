@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.70.0';
+const APP_VERSION = '1.70.1';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -2556,6 +2556,8 @@ function contactTools(card, kind, selfId) {
  *  Edit product (editId): the same fields without opening stock (stock changes go through "Change stock"), plus rack. */
 /** New / Edit product. cloneId: "Copy as new product" — the form starts filled from that product (not its code, barcode or stock). */
 async function productForm(onSaved, name = '', editId = 0, cloneId = 0) {
+  const pre = name && typeof name === 'object' ? name : null;   // app 1.70.1: from a purchase line — name, HSN, GST, purchase price (with GST), part no.
+  if (pre) name = pre.name || '';
   const card = sheet(`<h3>${editId ? 'Edit product' : cloneId ? 'Copy as new product' : 'New product'}</h3><div id="pf"><div class="spin"></div></div>`);
   let m, it = null, src = null;
   try {
@@ -2563,14 +2565,16 @@ async function productForm(onSaved, name = '', editId = 0, cloneId = 0) {
       cloneId ? api('item_get', { id: cloneId, clone: 1 }).then(r => r.item) : null]);
   } catch (e) { return showError($('#pf', card), e); }
   const v = it || (src ? { ...src, low: src.low || '', purchase: src.purchase ?? '' } : null)
-    || { name, brand: '', category: '', unit: m.units[0] || 'Nos', gst: m.gst, sale: '', purchase: '', mrp: '', low: '', hsn: '', rack: '', serial: false };
+    || { name, brand: '', category: '', unit: m.units[0] || 'Nos', gst: pre && pre.gst !== undefined && pre.gst !== null ? +pre.gst : m.gst, sale: pre && pre.sale > 0 ? pre.sale : '',
+         purchase: pre && pre.purchase > 0 ? Math.round(pre.purchase * 100) / 100 : '', mrp: pre && pre.mrp > 0 ? pre.mrp : '', low: '', hsn: pre && pre.hsn ? String(pre.hsn).replace(/\s+/g, '') : '', rack: '', serial: !!(pre && pre.serial) };
   const units = m.units.includes(v.unit) || !v.unit ? m.units : [...m.units, v.unit];
   const rates = m.rates.map(Number).includes(+v.gst) ? m.rates : [...m.rates, +v.gst];
   const dl = (id, list) => `<datalist id="${id}">${list.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`;
   const val = x => x === null || x === undefined || x === 0 && editId === 0 ? '' : esc(String(x));
   if (!editId && !cloneId) $('#pf', card).insertAdjacentHTML('beforebegin', photoFillHtml('product'));
   $('#pf', card).innerHTML = `<form>
-    ${!editId ? '<input type="hidden" name="mfr_part_no"><input type="hidden" name="barcode">' : ''}
+    ${!editId ? `<input type="hidden" name="mfr_part_no" value="${esc(pre && pre.part || '')}"><input type="hidden" name="barcode">` : ''}
+    ${pre && (pre.hsn || pre.purchase > 0) ? '<p class="small muted" style="margin:-6px 0 10px">Filled from the purchase: ' + [pre.hsn ? 'HSN' : '', pre.purchase > 0 ? 'purchase price' : '', 'GST'].filter(Boolean).join(', ') + '. Type the selling price.</p>' : ''}
     ${it ? `<input type="hidden" name="id" value="${it.id}"><p class="small muted" style="margin:-8px 0 10px">${esc(W('code'))} ${esc(it.part || '—')} · in stock ${qty(it.qty)} ${esc(it.unit || '')}</p>` : ''}
     ${src ? `<input type="hidden" name="clone_of" value="${src.id}"><p class="small muted" style="margin:-8px 0 10px">Copied from ${esc(src.part || '')} · ${esc(src.name)}. Change the name — it gets its own ${esc(W('code'))}; stock starts at what you type below.</p>` : ''}
     <label class="field"><span>Product name</span><input name="name" required value="${esc(v.name)}"></label>
@@ -4954,9 +4958,10 @@ routes.buy = async (supArg, editId) => {
   }
   function pickFor(i) {
     const u = P.todo[i];
-    findProduct(u.bill_name || u.name, async it => { await closeSheet(); takeTodo(i, it); }, u.name);
+    findProduct(u.bill_name || u.name, async it => { await closeSheet(); takeTodo(i, it); }, u.name,
+      { name: u.name || u.bill_name, hsn: u.hsn || '', gst: u.gst, purchase: u.rate > 0 ? wGst(u.rate, u.gst) : 0, part: u.part || '', serial: !!u.serials });
   }
-  function findProduct(written, onPick, start) {
+  function findProduct(written, onPick, start, pre) {
     const card = sheet(`<h3>Which product is this?</h3><p class="small muted" style="margin:0 0 8px">On the bill: <b>${esc(written)}</b></p>
       <div class="search" style="box-shadow:none;border:1px solid var(--line)">${ic('search')}<input id="fq" type="search" value="${esc(String(start || written).split(/\s+/).slice(0, 2).join(' '))}"></div><div id="fr"><div class="spin"></div></div>`);
     const load = async q => {
@@ -4968,7 +4973,7 @@ routes.buy = async (supArg, editId) => {
         el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => onPick(r.rows[+b.dataset.k]));
         if (can('items.create') && mkNewWanted(r.rows, q)) {   // app 1.47.1: a new product with the bill's name, used for this line
           el.insertAdjacentHTML('beforeend', mkNewRow('product', written));
-          $('[data-mknew]', el).onclick = async () => { await closeSheet(); productForm(it => onPick({ id: it.id, name: it.name, part: it.part, rate: it.rate, gst: it.gst, serial: !!it.serial }), written); };
+          $('[data-mknew]', el).onclick = async () => { await closeSheet(); productForm(it => onPick({ id: it.id, name: it.name, part: it.part, rate: it.rate, gst: it.gst, serial: !!it.serial }), pre || written); };
         }
       } catch (e) { showError(el, e, () => load(q)); }
     };
@@ -5392,7 +5397,7 @@ routes.cash = async (dayArg) => {
       ${Q ? `<div class="card cashhero"><div class="l">Closing balance ${isToday() ? 'now' : 'of the day'}</div><div class="v">${inr2(Q.closing.cash + Q.closing.bank)}</div>
         <div class="cgrid"><div><span>Cash</span><b>${inr2(Q.closing.cash)}</b></div><div><span>Bank</span><b>${inr2(Q.closing.bank)}</b></div><div><span>Opening</span><b>${inr2(Q.opening.cash + Q.opening.bank)}</b></div></div>
         <div class="small" style="opacity:.85;margin-top:8px">Opening = ${prevTxt}</div></div>
-      <div class="card"><h2>${ic('bank')}Opening → closing</h2><div class="drow dhead"><span class="grow"></span><span class="dcol">Opening</span><span class="dcol">In − Out</span><span class="dcol">Closing</span></div>
+      <div class="card"><h2>${ic('bank')}Opening → closing${M && D.openings ? `<button class="btn light sm" id="openedit" style="margin-left:auto">${ic('edit')}Opening balances</button>` : ''}</h2><div class="drow dhead"><span class="grow"></span><span class="dcol">Opening</span><span class="dcol">In − Out</span><span class="dcol">Closing</span></div>
         ${A.map(x => `<div class="drow"><span class="grow"><b>${esc(x.name)}</b></span><span class="dcol">${inr2(x.opening)}</span><span class="dcol ${x.in - x.out < 0 ? 'due' : 'ok'}">${x.in - x.out < 0 ? '− ' : '+ '}${inr2(Math.abs(x.in - x.out))}</span><span class="dcol"><b>${inr2(x.closing)}</b></span></div>`).join('')}</div>
       <div class="card"><h2>${ic('bill')}Sales · ${bt.count} bill${bt.count === 1 ? '' : 's'} · ${inr2(bt.total)}</h2>
         <div class="dchips"><span>Cash <b>${inr2(bt.cash)}</b></span><span>Bank / UPI <b>${inr2(bt.bank)}</b></span>${bt.cheque ? `<span>Cheque <b>${inr2(bt.cheque)}</b></span>` : ''}<span class="due">Credit <b>${inr2(bt.credit)}</b></span></div>
@@ -5409,8 +5414,10 @@ routes.cash = async (dayArg) => {
       ${M ? (D.state && D.state.closed && !D.state.closed.auto
           ? `<div class="card cdone">${ic('check')}<span class="grow"><b>Closing confirmed · cash ${inr2(D.state.closed.amount)}</b><small>${D.state.closed.by ? esc(D.state.closed.by) + ' · ' : ''}${esc(dmy(D.state.closed.at.slice(0, 10)))} ${esc(D.state.closed.at.slice(11, 16))}</small></span></div>`
           : `<div class="card cstep">${D.state && D.state.closed ? `<p class="small muted" style="margin:0 0 6px">${ic('lock', 'sm')} Closed by itself at the books' figure (cash ${inr2(D.state.closed.amount)}). You can still count and confirm it.</p>` : ''}<h2>${ic('lock')}Confirm the closing</h2>
-            <p class="small muted">Count the cash in the drawer. The books say <b>${inr2(b.closing)}</b>.${banksA.length ? ' Check the bank in your bank app: ' + banksA.map(x => esc(x.name) + ' <b>' + inr2(x.closing) + '</b>').join(', ') + '.' : ''}</p>
-            <form id="cform"><div class="row2"><input name="c" inputmode="decimal" data-calc placeholder="Cash counted ₹" required><button class="btn">Confirm</button></div></form>
+            <p class="small muted">Count the cash in the drawer. The books say <b>${inr2(b.closing)}</b>.${banksA.filter(x => x.id > 0).length ? ' For each bank, type the balance your bank app shows.' : ''}</p>
+            <form id="cform"><label class="field"><span>Cash in hand (counted) ₹</span><input name="c" inputmode="decimal" data-calc placeholder="Cash counted ₹" required></label>
+              ${banksA.filter(x => x.id > 0).map(x => `<label class="field"><span>${esc(x.name)} ₹ <small class="muted">books ${inr2(x.closing)}</small></span><input data-bank="${x.id}" inputmode="decimal" data-calc value="${x.closing}"></label>`).join('')}
+              <button class="btn" style="width:100%">Confirm the closing</button></form>
             ${D.state && D.state.auto_on ? `<p class="small muted" style="margin:8px 0 0">Not confirmed by the end of ${dmy(D.state.auto_on)}, this day closes by itself at the books' figure, and that is the next day's opening.</p>` : ''}</div>`) : ''}
       <div class="card"><h2>Loans &amp; instalments</h2>${(() => {
           const on = D.loans.filter(l => l.active !== false), off = D.loans.filter(l => l.active === false), left = on.reduce((t, l) => t + (l.left || 0), 0), late = on.reduce((t, l) => t + (l.behind || 0), 0);
@@ -5424,20 +5431,54 @@ routes.cash = async (dayArg) => {
         ${M ? `<button class="btn light" id="loanadd" style="margin-top:8px">${ic('plus')}${D.loan2 ? 'Add loan / instalments' : 'Take a loan'}</button>` : ''}</div>
 `;
     const f = $('#cform');
-    if (f) f.onsubmit = e => { e.preventDefault(); const c = parseFloat(f.c.value); if (!(c >= 0)) return toast('Enter the cash counted'); count('close', c); };
+    if (f) f.onsubmit = e => { e.preventDefault(); const c = parseFloat(f.c.value); if (!(c >= 0)) return toast('Enter the cash counted');
+      cBanks = {}; f.querySelectorAll('[data-bank]').forEach(i => { if (i.value.trim() !== '') cBanks[i.dataset.bank] = parseFloat(i.value) || 0; }); count('close', c); };
+    const oe = $('#openedit'); if (oe) oe.onclick = openingsForm;
     main.querySelectorAll('[data-emi]').forEach(x => x.onclick = () => payEmi(D.loans.find(l => l.id === +x.dataset.emi)));
     main.querySelectorAll('[data-loan]').forEach(x => x.onclick = () => loanSheet(D.loans.find(l => l.id === +x.dataset.loan)));
     if (openLoan) { const l = D.loans.find(x => x.id === openLoan); openLoan = 0; if (l) setTimeout(() => loanSheet(l)); }   // app 1.56: from the loan's reminder
     if (bankLoan) { const b = bankLoan; bankLoan = null; if (M) setTimeout(() => loanForm({ principal: b.m.amount, taken_on: b.on, into_acc: b.acc, lender: b.m.who, note: b.m.ref ? 'Ref ' + b.m.ref : '' }, async r => { await bankLoanDone(b, r.id); load(); })); }   // app 1.67: money in that was a loan
     const la = $('#loanadd'); if (la) la.onclick = () => loanForm();
   };
+  let cBanks = {};   // each bank's balance typed at the closing
+  /** app 1.70.1: the opening balance of cash, current account, CC account … as on one date. */
+  function openingsForm() {
+    const O = D.openings || [], on = (O[0] && O[0].date) || D.today;
+    const card = sheet(`<h3>Opening balances</h3><form>
+      <label class="field"><span>As on</span><input name="date" type="date" value="${esc(on)}" max="${D.today}" required></label>
+      ${O.map(o => `<label class="field"><span>${esc(o.name)} ₹</span><input data-open="${o.id}" inputmode="decimal" data-calc value="${o.amount}"></label>`).join('')}
+      <div class="kv total"><span>Total opening</span><b id="osum">${inr2(O.reduce((t, o) => t + o.amount, 0))}</b></div>
+      <p class="small muted">Cash, current and CC account as they were at the start of that day. The books of each account start again from it; a cheque dated before it is already in the opening.</p>
+      <button class="btn" type="submit">Save opening balances</button>
+      <button class="btn light" type="button" id="bkadd" style="margin-top:8px">${ic('plus')}Add bank account</button></form>`);
+    $('#bkadd', card).onclick = async () => {
+      const name = await askText('Bank account name', { value: '' }); if (!name || !name.trim()) return;
+      const op = await askText('Opening balance ₹ of ' + name.trim(), { value: '0' }); if (op === null) return;
+      try { await post('bank_add', { name: name.trim(), opening: parseFloat(op) || 0, date: $('form', card).date.value }); await closeSheet(); toast('Bank account added'); await load(); openingsForm(); }
+      catch (err) { toast(err.message); }
+    };
+    const f = $('form', card), amounts = () => { const a = {}; f.querySelectorAll('[data-open]').forEach(i => a[i.dataset.open] = parseFloat(i.value) || 0); return a; };
+    f.addEventListener('input', () => { $('#osum', card).textContent = inr2(Object.values(amounts()).reduce((t, v) => t + v, 0)); });
+    f.onsubmit = async e => {
+      e.preventDefault(); const btn = $('button[type=submit]', f); busy(btn, true, 'Saving…');
+      try { const r = await post('cash_openings', { date: f.date.value, amounts: amounts() }); await closeSheet(); toast('Opening balances saved · ' + inr2(r.total)); load(); }
+      catch (err) { busy(btn, false); toast(err.message); }
+    };
+  }
   /** The count against the books: equal → saved; different → explain the difference (each reason is booked), then saved. */
   async function count(what, counted) {
     try { D = await api('cash_day', { day: D.day }); } catch (e) { return toast(e.message); }
     const expected = D.book.closing, diff = Math.round((counted - expected) * 100) / 100;
     if (Math.abs(diff) <= 1) {
-      try { const r = await post('cash_count', { day: D.day, what, counted }); toast(what === 'open' ? 'Day opened' : 'Closing confirmed ✓'); setCashAlert(null); notesPoll(); D.pending = r.pending; return load(); }
-      catch (e) { return toast(e.message); }
+      try {
+        let r = await post('cash_count', { day: D.day, what, counted, banks: cBanks });
+        if (r.bank_diffs) {   // a bank differs from the books: book the difference (charges, interest, money not entered) only when the person says so
+          const ok = await ask('The bank differs from the books\n' + r.bank_diffs.map(d => `${d.name}: books ${inr2(d.books)}, you typed ${inr2(d.typed)} → ${d.diff > 0 ? '+' : '−'}${inr2(Math.abs(d.diff))}`).join('\n')
+            + '\n\nIf a payment or cheque is missing, enter it first. Otherwise the difference is booked as a bank entry.', { ok: 'Book it and confirm' });
+          if (!ok) return;
+          r = await post('cash_count', { day: D.day, what, counted, banks: cBanks, fix_banks: 1, bank_note: 'confirmed in the app' });
+        } toast(what === 'open' ? 'Day opened' : 'Closing confirmed ✓'); setCashAlert(null); notesPoll(); D.pending = r.pending; return load();
+      } catch (e) { return toast(e.message); }
     }
     explain(what, counted, diff);
   }
