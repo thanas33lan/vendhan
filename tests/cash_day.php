@@ -162,7 +162,9 @@ test('cheques dated before an account\'s opening are in the opening; set opening
     $old = insert('supplier_payments', ['supplier_id' => $sp, 'amount' => 5000, 'mode' => 'Cheque', 'paid_on' => date('Y-m-d', strtotime('-9 days')), 'created_by' => 1]);
     $new = insert('supplier_payments', ['supplier_id' => $sp, 'amount' => 5000, 'mode' => 'Cheque', 'paid_on' => $o, 'created_by' => 1]);
     foreach ([$old, $new] as $id) insert('cheques', ['source' => 'supplier_payment', 'source_id' => $id, 'status' => 'cleared', 'status_date' => $o, 'bank_account_id' => $cca]);
-    eq(book_rows($cca, today(), today())['closing'], -2790.0, 'only the cheque of the opening day counts');
+    eq(book_rows($cca, today(), today())['closing'], 2210.0, 'both in the opening: one dated before it, one cleared on the opening day');
+    q("UPDATE cheques SET status_date = ? WHERE source_id = ?", [date('Y-m-d', strtotime($o . ' +1 day')), $new]);
+    eq(book_rows($cca, today(), today())['closing'], -2790.0, 'cleared the day after the opening: counted');
     eq(cash_set_openings($o, [0 => 2000, $cca => 7210]), 9210.0, 'total');
     eq([(float) setting('cash_opening_balance'), setting('cash_opening_date'), book_rows($cca, today(), today())['closing']], [2000.0, $o, 2210.0]);
     throws(fn() => cash_set_openings(date('Y-m-d', strtotime('+1 day')), [0 => 1]), 'today or before');

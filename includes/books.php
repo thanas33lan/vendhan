@@ -214,10 +214,15 @@ function book_rows(int $acc, string $from, string $to): array
             'in' => round($in, 2), 'out' => round($out, 2), 'closing' => round($bal, 2), 'starts' => $start];
 }
 
-/** A cheque given / received before the account's opening date (by the cheque's own date, else the payment's) is already in the opening balance. */
+/**
+ * Already in the account's opening balance: a cheque given / received before the opening date (by the cheque's own date, else the payment's),
+ * or one marked cleared on or before the opening date — the opening is the balance the bank showed that day, with that day's cheques in it.
+ * A cheque that cleared after the opening was typed: set its cleared date to the next day (Cheques tab).
+ */
 function cheque_in_opening(array $c, array $p, string $start): bool
 {
-    return $start > '2000-01-01' && ((string) ($c['cheque_date'] ?: $p['date'])) < $start;
+    if ($start <= '2000-01-01') return false;
+    return ((string) ($c['cheque_date'] ?: $p['date'])) < $start || (($c['status'] ?? '') === 'cleared' && (string) ($c['status_date'] ?? '') !== '' && $c['status_date'] <= $start);
 }
 
 /**
