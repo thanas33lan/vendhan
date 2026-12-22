@@ -302,6 +302,32 @@
     c.querySelector('[data-lno]').onclick = () => { ls.set('hide', 1); c.remove(); note(T('You find the lessons under your name at the top: How to use.')); };
   }
 
+  /** Dashboard, a new login (made in the last 30 days), once in each browser: asks straight away whether to learn. */
+  function ask() {
+    const L = lessons(); if (!C.fresh || !L.length || !window.bootstrap || ls.get('asked', 0) || done().length) return false;
+    ls.set('asked', 1);
+    const first = L[0], hasVid = VIDS.includes(first.k);
+    const m = document.createElement('div');
+    m.className = 'modal fade'; m.tabIndex = -1; m.setAttribute('aria-labelledby', 'learnAskT');
+    m.innerHTML = `<div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-body p-4 text-center">
+      <span class="learn-ic violet mb-3" style="width:56px;height:56px;font-size:1.6rem"><i class="bi bi-mortarboard"></i></span>
+      <h5 id="learnAskT" class="mb-2">${esc(T('Welcome'))}${C.name ? ', ' + esc(C.name) : ''}!</h5>
+      <p class="text-muted mb-4">${esc(T('Shall we show you around? A short lesson points at each button on the real pages. Nothing is saved while you learn.'))}</p>
+      <div class="d-grid gap-2">
+        <button type="button" class="btn btn-primary" data-a="go"><i class="bi bi-play-fill"></i> ${esc(T('Start the first lesson'))}</button>
+        ${hasVid ? `<button type="button" class="btn btn-outline-secondary" data-a="vid"><i class="bi bi-camera-video"></i> ${esc(T('Watch the video (Tamil)'))}</button>` : ''}
+        <a class="btn btn-light" href="${esc(C.page)}">${esc(T('See all lessons'))}</a>
+        <button type="button" class="btn btn-link text-muted" data-bs-dismiss="modal">${esc(T('Not now'))}</button>
+      </div></div></div></div>`;
+    document.body.appendChild(m);
+    let then = null;
+    m.querySelector('[data-a="go"]').onclick = () => { then = () => open(first.k, 0); bootstrap.Modal.getInstance(m).hide(); };
+    if (hasVid) m.querySelector('[data-a="vid"]').onclick = () => { then = () => video(first); bootstrap.Modal.getInstance(m).hide(); };
+    m.addEventListener('hidden.bs.modal', () => { m.remove(); if (then) then(); else card(); });
+    bootstrap.Modal.getOrCreateInstance(m).show();
+    return true;
+  }
+
   function boot() {
     const root = document.getElementById('learnPage');
     if (root) page(root);
@@ -311,7 +337,7 @@
       if (s && (!s.at || here(s.at))) { open(run.k, run.i, run.dir); return; }
       ss.set(null);   // the person went somewhere else: the lesson stops
     }
-    if (document.body.dataset.nav === 'dashboard') card();
+    if (document.body.dataset.nav === 'dashboard' && !ask()) card();
   }
   window.Learn = { open, lessons };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

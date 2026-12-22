@@ -11,6 +11,8 @@ function learn_cfg(array $links, array $U): array
     $has = fn(string $k) => isset($links[$k]);
     return [
         'uid'  => (int) $U['id'],
+        'name' => (string) ($U['name'] ?? ''),
+        'fresh' => !empty($U['created_at']) && strtotime((string) $U['created_at']) > time() - 30 * 86400,   // a login made in the last 30 days: asked on the Dashboard
         'page' => url('admin/learn.php'),
         'videos' => 'https://codewemedia.com/downloads/videos/web/',   // <lesson>.mp4, made with tools/videos (Tamil voice)
         'ok'   => [
