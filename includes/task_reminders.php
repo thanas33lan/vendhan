@@ -55,9 +55,26 @@ function task_reminder_collects(array $r): bool
 
 const TASK_TYPES = ['collect' => 'To collect', 'pay' => 'To pay', 'cheque' => 'Cheques', 'todo' => 'To-dos'];   // the type filter of the lists
 
+/**
+ * A cheque reminder: kind Cheque, or a Payment / To-do whose title says "cheque" (e.g. "Cheque given" saved as Payment,
+ * the number in the note). Goes under the Cheques filter and its Done picks Cheque with that number.
+ */
+function task_reminder_is_cheque(array $r): bool
+{
+    return $r['kind'] === 'cheque' || stripos((string) $r['title'], 'cheque') !== false;
+}
+
+/** The cheque number: the one typed in Cheque no., else a number in the note of such a reminder ("72010049", "No. 123456"). */
+function task_reminder_cheque_no(array $r): string
+{
+    if ((string) ($r['cheque_no'] ?? '') !== '') return (string) $r['cheque_no'];
+    return task_reminder_is_cheque($r) && preg_match('/(?<![\d.,])(\d{6,12})(?![\d.,])/', (string) ($r['note'] ?? ''), $m) ? $m[1] : '';
+}
+
 /** Which of TASK_TYPES a reminder is. */
 function task_reminder_type(array $r): string
 {
+    if (task_reminder_is_cheque($r)) return 'cheque';
     if (task_reminder_collects($r)) return 'collect';
     return ['cheque' => 'cheque', 'payment' => 'pay'][$r['kind']] ?? 'todo';
 }
@@ -269,7 +286,7 @@ function task_reminder_settle(int $id, array $d, int $userId): array
         if ($due) $r['amount'] = $due['amount'];
         if (!$cus && !$sup) throw new RuntimeException('This reminder has no customer or supplier.');
         $note = trim((string) ($d['note'] ?? ''));
-        if ($note === '' && $mode === 'Cheque' && $r['cheque_no']) $note = 'Cheque ' . $r['cheque_no'] . ($r['bank_name'] ? ' · ' . $r['bank_name'] : '');
+        if ($note === '' && $mode === 'Cheque' && ($no = task_reminder_cheque_no($r)) !== '') $note = 'Cheque ' . $no . ($r['bank_name'] ? ' · ' . $r['bank_name'] : '');
         if ($cus) {
             $payId = customer_payment_receive($cus, $amt, $mode, $on, null, $note, $userId);
             $bal = round(customer_balance($cus), 2);

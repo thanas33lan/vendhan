@@ -139,7 +139,7 @@ function ua_task_button(array $t, string $class = 'btn btn-sm btn-success'): str
     if (!$edit && !$pay) return '';
     if ($loan) { $pay = false; if (!$edit) return ''; }   // its instalment is paid on the loan (app: Cash & Bank)
     $d = ['id' => (int) $t['id'], 'date' => $t['due_date'], 'dateText' => date('d-M-Y', strtotime($t['due_date'])), 'title' => (string) $t['title'], 'party' => (string) $t['party'],
-          'sup' => (bool) $t['supplier_id'], 'link' => $t['party'] !== '' && !empty($t['link']) && ($t['supplier_id'] ? can('suppliers.view') : can('customers.view')) ? url($t['link']) : '', 'amount' => $t['amount'] === null ? '' : (string) round((float) $t['amount'], 2), 'cheque' => $t['kind'] === 'cheque',
+          'sup' => (bool) $t['supplier_id'], 'link' => $t['party'] !== '' && !empty($t['link']) && ($t['supplier_id'] ? can('suppliers.view') : can('customers.view')) ? url($t['link']) : '', 'amount' => $t['amount'] === null ? '' : (string) round((float) $t['amount'], 2), 'cheque' => task_reminder_is_cheque($t), 'chequeNo' => task_reminder_cheque_no($t),
           'repeat' => $t['repeat_every'] !== 'none', 'pay' => $pay, 'edit' => $edit, 'loan' => (bool) $loan];
     return '<button type="button" class="' . $class . '" data-ua-task="' . e(json_encode($d, JSON_UNESCAPED_UNICODE)) . '"><i class="bi bi-check2"></i> Done</button>';
 }

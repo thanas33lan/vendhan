@@ -32,6 +32,7 @@
     $$('form', m).forEach(f => { f.reset(); f.id.value = d.id; f.seen.value = d.date; $$('.ua-go', f).forEach(b => { b.disabled = false; }); });
     const f = $('[data-form=pay]', m), rest = $('[data-rest]', m);
     f.amount.value = d.amount; if (d.cheque) f.querySelector('[value=Cheque]').checked = true;
+    if (d.cheque && d.chequeNo) f.note.value = 'Cheque ' + d.chequeNo;   // the number goes with the payment
     f.amount.oninput = () => {
       const left = +d.amount - +f.amount.value.replace(/,/g, ''), on = d.amount && f.amount.value && left > 0.5;
       rest.hidden = !on; if (on) set('rest', money(left) + ' left'); else f.next_date.value = '';

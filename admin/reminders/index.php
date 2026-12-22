@@ -237,7 +237,7 @@ $horizon = (int) get('days', 14);
   $sum = fn(array $set) => array_sum(array_map(fn($r) => (float) $r['amount'], $set));
   $note = fn(array $set) => $sum($set) > 0 ? inr($sum($set)) : '';
   $late = $pick(fn($r) => $r['days'] < 0); $now = $pick(fn($r) => $r['days'] === 0); $next7 = $pick(fn($r) => $r['days'] >= 1 && $r['days'] <= 7);
-  $chq = $pick(fn($r) => $r['kind'] === 'cheque');
+  $chq = $pick(fn($r) => task_reminder_is_cheque($r));
   $tip = function (string $head, array $set): array {
       $t = [$head, $set ? rm_count(count($set), 'reminder', 'reminders') : 'No reminders'];
       foreach (array_slice($set, 0, 4) as $r) $t[] = mb_strimwidth(task_reminder_text($r), 0, 60, '…');

@@ -485,7 +485,7 @@ function settleSheet(r, done) {
     <div class="btns">${can('reminders.send') ? `<button type="button" class="btn light" id="sm">${ic('cal')}Change due date</button>` : ''}${can('reminders.send') ? `<button type="button" class="btn light" id="sn">Done without payment</button>` : ''}</div>`);
   const f = $('form', card), rest = $('.rest', card), photos = payPhotos($('[data-payph]', card));
   let next = null;   // null = not chosen yet
-  modesWire(card, r.kind === 'cheque' ? 'Cheque' : store.get('payMode', 'Cash'));
+  modesWire(card, r.kind === 'cheque' || r.type === 'cheque' ? 'Cheque' : store.get('payMode', 'Cash'));
   const left = () => once && r.amount ? Math.round((r.amount - (parseFloat(f.amount.value) || 0)) * 100) / 100 : 0;
   const draw = () => {
     const a = parseFloat(f.amount.value) || 0, l = a > 0 ? left() : 0;

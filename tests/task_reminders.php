@@ -145,6 +145,18 @@ test('all collected: the reminder closes by itself, a repeating one too; while s
     $s = task_reminder_save(['kind' => 'payment', 'party' => "s:$sid", 'title' => 'Pay', 'due_date' => $d(0), 'repeat_every' => 'day'], 0, 1);
     q("UPDATE suppliers SET opening_balance = opening_balance - ? WHERE id = ?", [supplier_balance($sid), $sid]); ok(array_key_exists($s, $open()), 'supplier reminders are not changed');
 });
+
+test('"Cheque given" saved as Payment: Cheques filter, number from the note', function () use ($sid) {
+    $id = task_reminder_save(['kind' => 'payment', 'party' => "s:$sid", 'title' => 'Cheque given', 'amount' => '5000', 'note' => '72010049', 'due_date' => today()], 0, 1);
+    $r = one("SELECT * FROM task_reminders WHERE id = ?", [$id]);
+    ok(task_reminder_type($r) === 'cheque', 'type ' . task_reminder_type($r));
+    ok(task_reminder_cheque_no($r) === '72010049', 'no. ' . task_reminder_cheque_no($r));
+    ok(task_reminder_cheque_no(['note' => 'paid 5,000.00 on 22/12'] + $r) === '', 'amounts and dates are no cheque number');
+    ok(task_reminder_type(['title' => 'Pay', 'kind' => 'payment', 'customer_id' => null] + $r) === 'pay', 'other payments stay To pay');
+    $s = task_reminder_settle($id, ['amount' => 5000, 'mode' => 'Cheque'], 1);
+    $p = one("SELECT mode, note FROM supplier_payments WHERE id = ?", [$s['pay_id']]);
+    ok($p['mode'] === 'Cheque' && $p['note'] === 'Cheque 72010049', json_encode($p));
+});
 $root->exec('DROP DATABASE IF EXISTS vendhan_test_tasks');
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);
