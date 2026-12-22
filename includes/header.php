@@ -136,6 +136,7 @@ $finder = [];
 foreach ($links as $k => [$href, $label, $icon]) {
     $finder[] = ['group' => 'Pages', 'label' => $label, 'href' => url($href), 'icon' => $icon, 'keys' => isset($NAV_KEYS[$k]) ? 'G ' . $NAV_KEYS[$k] : ''];
 }
+$finder[] = ['group' => 'Pages', 'label' => 'How to use', 'href' => url('admin/learn.php'), 'icon' => 'bi-mortarboard', 'keys' => '', 'kw' => 'help lessons learn training tour guide'];
 if (can('settings.view')) $finder[] = ['group' => 'Pages', 'label' => 'Settings', 'href' => url('admin/settings/index.php'), 'icon' => 'bi-sliders', 'keys' => 'G A'];
 if (can('settings.view')) $finder[] = ['group' => 'Pages', 'label' => 'AI usage', 'href' => url('admin/settings/ai_usage.php'), 'icon' => 'bi-stars', 'keys' => '', 'kw' => 'ai cost tokens bill reading usage'];
 foreach ([
@@ -268,6 +269,10 @@ document.addEventListener('DOMContentLoaded', () => {
 <?= lang_head() ?>
 <script src="<?= url('assets/js/ui.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/ui.js') ?>" defer></script>
 <script src="<?= url('assets/js/lines.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/lines.js') ?>"></script>
+<?php require_once APP_ROOT . '/includes/learn.php'; /* How to use: lessons on the real pages */ ?>
+<link href="<?= url('assets/css/learn.css') . '?v=' . filemtime(APP_ROOT . '/assets/css/learn.css') ?>" rel="stylesheet">
+<script>window.LEARN = <?= json_encode(learn_cfg($links, $U), JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
+<script src="<?= url('assets/js/learn.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/learn.js') ?>" defer></script>
 </head>
 <?php $pageIcon = $NAV === 'settings' ? 'bi-gear' : ($NAV === 'licence' ? 'bi-key' : ($links[$NAV][2] ?? '')); ?>
 <body data-nav="<?= e($NAV) ?>" data-page-icon="<?= e($pageIcon) ?>" data-biz="<?= business_type() ?>">
@@ -552,6 +557,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 </li>
                 <li><hr class="dropdown-divider mt-0"></li>
                 <li><a class="dropdown-item" href="<?= url('admin/profile.php') ?>"><i class="bi bi-person-circle me-2"></i>My profile &amp; photo</a></li>
+                <li><a class="dropdown-item" href="<?= url('admin/learn.php') ?>"><i class="bi bi-mortarboard me-2"></i>How to use</a></li>
                 <li><a class="dropdown-item" href="<?= url('') ?>" target="_blank" rel="noopener"><i class="bi bi-globe2 me-2"></i>View website</a></li>
                 <?php if (can('settings.view')): ?>
                 <li><a class="dropdown-item" href="<?= url('admin/settings/index.php') ?>"><i class="bi bi-sliders me-2"></i>Settings</a></li>

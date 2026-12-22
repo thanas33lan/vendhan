@@ -1,0 +1,33 @@
+/* How to use (assets/js/learn.js): the lesson over the real page, the lessons page, the Dashboard card */
+/* the dimmed page around the button is a shadow: !important so that the Classic look (no shadows anywhere) keeps it */
+html .learn-tour .lt-hole { box-shadow: 0 0 0 9999px rgba(15, 23, 42, .55) !important; }
+html .learn-tour .lt-box { box-shadow: 0 12px 32px rgba(15, 23, 42, .22) !important; }
+.learn-tour { position: fixed; inset: 0; z-index: 2000; cursor: default; }
+.learn-tour.plain { background: rgba(15, 23, 42, .55); }
+.learn-tour .lt-hole { position: fixed; border-radius: 8px; outline: 2px solid var(--bs-primary, #3a57e8); outline-offset: 2px;
+  transition: top .2s ease, left .2s ease, width .2s ease, height .2s ease; pointer-events: none; }
+.learn-tour .lt-box { position: fixed; width: min(360px, calc(100vw - 32px)); background: var(--bs-body-bg, #fff); color: var(--bs-body-color, #232d42);
+  border: 1px solid var(--bs-border-color, #e3e6ee); border-radius: 10px; padding: 16px 16px 12px; outline: none; }
+.learn-tour.wait .lt-box, .learn-tour.wait .lt-hole { opacity: 0; }
+.learn-tour .lt-x { position: absolute; top: 12px; right: 12px; font-size: .75rem; }
+.learn-tour .lt-k { margin: 0 24px 2px 0; text-transform: uppercase; letter-spacing: .04em; font-size: .7rem; }
+.learn-tour .lt-t { display: block; font-size: 1rem; margin-bottom: 4px; color: var(--bs-heading-color, #1b2a3d); }
+.learn-tour .lt-d { margin: 0 0 12px; font-size: .9rem; line-height: 1.45; color: var(--bs-emphasis-color, #1b2a3d); opacity: .85; }
+.learn-tour .lt-f { display: flex; align-items: center; gap: 8px; }
+.learn-tour .lt-n { margin-right: auto; }
+.learn-ic { width: 40px; height: 40px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; flex: none; font-size: 1.15rem; }
+.learn-ic.blue   { background: rgba(58, 87, 232, .1);  color: #3a57e8; }
+.learn-ic.green  { background: rgba(26, 160, 83, .1);  color: #1aa053; }
+.learn-ic.violet { background: rgba(124, 77, 255, .1); color: #7c4dff; }
+.learn-ic.teal   { background: rgba(8, 145, 178, .1);  color: #0891b2; }
+.learn-ic.orange { background: rgba(234, 108, 0, .1);  color: #ea6c00; }
+.learn-ic.red    { background: rgba(192, 50, 33, .1);  color: #c03221; }
+.learn-ic.gray   { background: rgba(100, 116, 139, .12); color: #64748b; }
+.learn-list .list-group-item { padding-top: 12px; padding-bottom: 12px; }
+.learn-qa details { border-bottom: 1px solid var(--bs-border-color, #e3e6ee); padding: 8px 0; }
+.learn-qa details:last-child { border-bottom: 0; }
+.learn-qa summary { cursor: pointer; font-weight: 500; }
+.learn-qa summary + p { padding-top: 6px; }
+.learn-card { border-left: 3px solid #7c4dff; }
+@media (prefers-reduced-motion: reduce) { .learn-tour .lt-hole { transition: none; } }
+@media print { .learn-tour, .learn-card { display: none !important; } }
