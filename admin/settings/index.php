@@ -292,8 +292,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         elseif ($why = password_problem((string) post('password'), (string) $pu['username'])) flash(e($why), 'danger');
         else {
             q("UPDATE users SET password_hash = ? WHERE id = ?", [password_hash(post('password'), PASSWORD_DEFAULT), (int) $pu['id']]);
-            user_sign_out_everywhere((int) $pu['id']);   // the old password must not stay signed in on a phone or another browser
-            flash('Password reset. ' . e($pu['username']) . ' is signed out on every phone and browser and signs in with the new password.');
+            user_sign_out_browsers((int) $pu['id']);   // browsers with the old password are signed out; the app on phones stays signed in
+            flash('Password reset. ' . e($pu['username']) . ' is signed out of the website on every browser and signs in there with the new password. The app on phones stays signed in.');
         }
     }
     // back to the same tab
@@ -804,6 +804,7 @@ $roleId = array_column($roles, 'id', 'slug');
                 <ul class="dropdown-menu dropdown-menu-end">
                   <li><button type="button" class="dropdown-item" data-user-open="edit"><i class="bi bi-pencil me-2"></i>Edit</button></li>
                   <li><button type="button" class="dropdown-item" data-user-open="pw"><i class="bi bi-key me-2"></i>Reset password</button></li>
+                  <li><a class="dropdown-item" href="<?= e(url('admin/settings/signins.php?id=' . (int) $u['id'])) ?>"><i class="bi bi-shield-check me-2"></i>Where signed in</a></li>
                   <?php if ($lk): ?><li><button type="button" class="dropdown-item" data-user-open="lock"><i class="bi bi-<?= $lk['required'] ? 'lock' : 'unlock' ?> me-2"></i>App lock</button></li><?php endif; ?>
                   <?php if ($PS && $u['role'] !== 'admin'): ?><li><button type="button" class="dropdown-item" data-scope-user="<?= $u['id'] ?>"><i class="bi bi-people me-2"></i>Customers, suppliers &amp; products</button></li><?php endif; ?>
                   <?php if (edition_has('privileges') && isset($roleId[$u['role']])): ?><li><a class="dropdown-item" href="<?= url('admin/settings/roles.php?role=' . $roleId[$u['role']]) ?>"><i class="bi bi-shield-lock me-2"></i>What this role may do</a></li><?php endif; ?>

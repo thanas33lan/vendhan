@@ -44,6 +44,8 @@ function current_user(bool $reset = false): ?array
         $seen = (int) ($_SESSION['seen'] ?? 0);
         if ($seen && $seen < time() - SESSION_IDLE_HOURS * 3600) { unset($_SESSION['uid']); return null; }
         if ($seen < time() - 60) $_SESSION['seen'] = time();   // a session from before this change starts counting now
+        require_once __DIR__ . '/signins.php';
+        if (!web_session_touch((int) $_SESSION['uid'])) { unset($_SESSION['uid']); return null; }   // signed out from "Where you are signed in"
     }
     if ($u === null) {
         $u = one("SELECT * FROM users WHERE id = ? AND active = 1", [$_SESSION['uid']]);
@@ -237,6 +239,9 @@ function login_attempt(string $username, string $password): bool
         $_SESSION['db'] = session_db_key();
         $_SESSION['at'] = time();
         $_SESSION['seen'] = time();
+        unset($_SESSION['wsid'], $_SESSION['wseen']);
+        require_once __DIR__ . '/signins.php';
+        web_session_touch((int) $u['id'], true);   // listed under "Where you are signed in" (includes/signins.php)
         try { q("DELETE FROM mobile_login_fails WHERE ip = ?", [login_fail_keys($username)[1]]); } catch (PDOException $e) { }
         return true;
     }
@@ -246,6 +251,7 @@ function login_attempt(string $username, string $password): bool
 
 function logout(): void
 {
+    if (!empty($_SESSION['uid']) && !empty($_SESSION['wsid'])) { require_once __DIR__ . '/signins.php'; web_session_forget((int) $_SESSION['uid'], (string) $_SESSION['wsid']); }
     $_SESSION = [];
     session_destroy();
 }

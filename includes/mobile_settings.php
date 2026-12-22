@@ -375,8 +375,8 @@ function mobile_settings_action(string $a, array $U): void
         if (!$pu) fail('Login not found.', 404);
         if ($why = password_problem((string) in('password'), (string) $pu['username'])) fail($why);
         q("UPDATE users SET password_hash = ? WHERE id = ?", [password_hash((string) in('password'), PASSWORD_DEFAULT), (int) $pu['id']]);
-        user_sign_out_everywhere((int) $pu['id'], (int) ($U['tid'] ?? 0));   // old password: signed out on every other phone and browser
-        out(['message' => 'Password changed. ' . $pu['username'] . ' is signed out on every other phone and browser.'] + mobile_users_list($U));
+        user_sign_out_browsers((int) $pu['id']);   // website browsers with the old password are signed out; the app on phones stays signed in
+        out(['message' => 'Password changed. ' . $pu['username'] . ' signs in to the website with the new password; the app on phones stays signed in.'] + mobile_users_list($U));
 
     case 'user_lock':   // app lock of a login: required, fingerprint allowed; reset=1 asks their phones for the password and a new PIN
         mobile_need('settings.users');

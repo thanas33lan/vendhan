@@ -21,14 +21,12 @@ function password_problem(string $pw, string $username = ''): ?string
 }
 
 /**
- * Sign a login out everywhere: every phone (app tokens) and every browser session (signed in before now).
- * Used when an admin sets a new password or when the person asks for "Sign out everywhere".
- * $keepTokenId: the phone doing it (the app) stays signed in.
+ * After an admin sets a new password: the login is signed out of every browser (signed in before now).
+ * The app on phones stays signed in (the shop asked, 2026-12-22): phones are listed in "Where signed in" (includes/signins.php).
  */
-function user_sign_out_everywhere(int $uid, int $keepTokenId = 0): void
+function user_sign_out_browsers(int $uid): void
 {
-    save_setting('pw_reset_at_' . $uid, (string) time());   // current_user() drops sessions that signed in before this
-    try { q("DELETE FROM mobile_tokens WHERE user_id = ? AND id <> ?", [$uid, $keepTokenId]); } catch (PDOException $e) { /* a copy without the app tables */ }
+    save_setting('pw_reset_at_' . $uid, (string) time());   // current_user() drops browser sessions that signed in before this
     if (session_status() === PHP_SESSION_ACTIVE && (int) ($_SESSION['uid'] ?? 0) === $uid && !defined('MOBILE_API')) {
         $_SESSION['at'] = time() + 1;   // the person doing it stays signed in on this browser
     }

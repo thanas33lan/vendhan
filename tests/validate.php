@@ -114,14 +114,12 @@ test('wrong passwords: blocked after the limit, a good sign-in clears it', funct
     q("DELETE FROM mobile_login_fails");
     ok(@login_attempt('ravi', 'Shop@2026')); eq(login_blocked('ravi'), 0);
 });
-test('sign out everywhere: phones deleted (but the one keeping), old sessions dropped', function () {
+test('password reset by the admin: browsers signed out, phones stay signed in', function () {
     $uid = (int) scalar("SELECT id FROM users WHERE username = 'ravi'");
-    $t1 = insert('mobile_tokens', ['user_id' => $uid, 'token_hash' => str_repeat('a', 64)]);
+    insert('mobile_tokens', ['user_id' => $uid, 'token_hash' => str_repeat('a', 64)]);
     insert('mobile_tokens', ['user_id' => $uid, 'token_hash' => str_repeat('b', 64)]);
-    $_SESSION = ['uid' => $uid, 'db' => session_db_key(), 'at' => time() - 100, 'seen' => time()];
-    current_user(true);
-    user_sign_out_everywhere($uid, $t1);
-    eq((int) scalar("SELECT COUNT(*) FROM mobile_tokens WHERE user_id = ?", [$uid]), 1, 'only the kept phone');
+    user_sign_out_browsers($uid);
+    eq((int) scalar("SELECT COUNT(*) FROM mobile_tokens WHERE user_id = ?", [$uid]), 2, 'the app stays signed in');
     $_SESSION = ['uid' => $uid, 'db' => session_db_key(), 'at' => time() - 100, 'seen' => time()];
     current_user(true); eq(current_user(), null, 'a browser signed in before the reset is signed out');
 });

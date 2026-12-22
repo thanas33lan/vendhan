@@ -78,8 +78,10 @@ require_once APP_ROOT . '/includes/owner_messages.php';
 require_once APP_ROOT . '/includes/start_page.php';
 
 $ready = users_photo_ready();
+require_once APP_ROOT . '/includes/signins.php';   // where I am signed in
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $act = post('action');
+    if (signins_handle_post((int) $U['id'], true)) redirect('admin/profile.php#signins');
     if ($act === 'profile') {
         try { profile_save((int) $U['id'], $_POST); flash('Profile saved.'); }
         catch (RuntimeException $e) { flash($e->getMessage(), 'danger'); }
@@ -147,6 +149,13 @@ $pr = profile_ready();
   </div></div>
 </div>
 <?php endif; ?>
+<div class="col-md-12 col-lg-9" id="signins">
+  <div class="card"><div class="card-body p-4">
+    <h5 class="mb-1"><i class="bi bi-shield-check"></i> Where you are signed in</h5>
+    <p class="small text-muted mb-3">If you see a browser you do not know, sign it out and get a new password (Forgot password on the sign-in page, or ask your admin).</p>
+    <?= signins_html((int) $U['id'], true) ?>
+  </div></div>
+</div>
 <?php if (count(langs_menu()) > 1): /* the language of the screens — moved here from the top bar */ ?>
 <div class="col-md-12 col-lg-9">
   <div class="card"><div class="card-body p-4 d-flex flex-wrap align-items-center gap-3">
