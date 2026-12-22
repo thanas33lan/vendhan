@@ -202,14 +202,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $em = users_email_ready() ? login_email_norm((string) post('email')) : '';
         if ($lim = edition_limit_msg('users')) { flash($lim, 'danger'); redirect('admin/settings/index.php#tu'); }   // edition's number of logins
         if ($why = login_email_problem($em)) { flash(e($why), 'danger'); redirect('admin/settings/index.php#tu'); }
-        if (strlen($un) >= 3 && strlen(post('password')) >= 4 && !one("SELECT id FROM users WHERE username = ?", [$un])) {
+        $why = match (true) {
+            !preg_match('/^[A-Za-z0-9._@-]{3,50}$/', $un) => 'Username: 3 to 50 letters or numbers (. _ - @ allowed), no spaces.',
+            (bool) one("SELECT id FROM users WHERE username = ?", [$un]) => 'Username "' . $un . '" is already taken — choose another.',
+            mb_strlen(trim(post('name'))) > 100 => 'Name is too long — 100 characters at most.',
+            default => password_problem((string) post('password'), $un),
+        };
+        if ($why === null) {
             $role = scalar("SELECT slug FROM roles WHERE slug = ?", [post('role')]) ?: 'staff';
             $newId = insert('users', ['name' => trim(post('name')) ?: $un, 'username' => $un,
                 'password_hash' => password_hash(post('password'), PASSWORD_DEFAULT), 'role' => $role] + ($em !== '' ? ['email' => $em] : []));
             route_user_assigned($newId);   // V061: a route role sees only its routes' customers
             if ($em !== '') login_dir_sync($em);
             flash('User created.');
-        } else flash('Invalid or duplicate username / short password.', 'danger');
+        } else flash(e($why), 'danger');
     } elseif ($act === 'user_edit') {   // Action → Edit: name, username, email and role in one go (nothing is saved when one of them is wrong)
         $id = (int) post('id');
         $old = one("SELECT * FROM users WHERE id = ?", [$id]);
@@ -281,10 +287,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($act === 'user_lock_reset') { applock_reset($id); flash('PIN reset — that login\'s phones ask for the password and a new PIN next time.'); }
         else { applock_save($id, (bool) post('required'), (bool) post('bio')); flash('App lock saved.'); }
     } elseif ($act === 'user_pw') {
-        if (strlen(post('password')) >= 4) {
-            q("UPDATE users SET password_hash = ? WHERE id = ?", [password_hash(post('password'), PASSWORD_DEFAULT), (int) post('id')]);
-            flash('Password reset.');
-        } else flash('Password too short.', 'danger');
+        $pu = one("SELECT id, username FROM users WHERE id = ?", [(int) post('id')]);
+        if (!$pu) flash('That login was not found.', 'danger');
+        elseif ($why = password_problem((string) post('password'), (string) $pu['username'])) flash(e($why), 'danger');
+        else {
+            q("UPDATE users SET password_hash = ? WHERE id = ?", [password_hash(post('password'), PASSWORD_DEFAULT), (int) $pu['id']]);
+            user_sign_out_everywhere((int) $pu['id']);   // the old password must not stay signed in on a phone or another browser
+            flash('Password reset. ' . e($pu['username']) . ' is signed out on every phone and browser and signs in with the new password.');
+        }
     }
     // back to the same tab
     redirect('admin/settings/index.php#' . match (true) { str_starts_with((string) $act, 'user_') => 'tu', str_starts_with((string) $act, 'cat_') => 'tcat', $act === 'messages' => 'tm', default => 'tc' });
@@ -745,10 +755,10 @@ $roleId = array_column($roles, 'id', 'slug');
     <div class="row g-3">
       <div class="col-md-5"><div class="card"><div class="card-header">Add User</div><div class="card-body">
         <form method="post" class="row g-2"><?= csrf_field() ?><input type="hidden" name="action" value="user_add">
-          <div class="col-12"><label class="form-label">Full Name</label><input class="form-control" name="name"></div>
-          <div class="col-12"><label class="form-label">Username</label><input class="form-control" name="username" required></div>
+          <div class="col-12"><label class="form-label">Full Name</label><input class="form-control" name="name" maxlength="100"></div>
+          <div class="col-12"><label class="form-label">Username</label><input class="form-control" name="username" required minlength="3" maxlength="50" pattern="[A-Za-z0-9._@\-]{3,50}" title="3 to 50 letters or numbers (. _ - @ allowed), no spaces" autocomplete="off"></div>
           <?php if (users_email_ready()): ?><div class="col-12"><label class="form-label">Email <small class="text-muted">(optional — sign in with it, also in the app)</small></label><input class="form-control" type="email" name="email" autocomplete="off"></div><?php endif; ?>
-          <div class="col-7"><label class="form-label">Password</label><input class="form-control" name="password" required></div>
+          <div class="col-7"><label class="form-label">Password</label><input class="form-control" name="password" required minlength="<?= PW_MIN ?>" maxlength="200" autocomplete="new-password"><div class="form-text">At least <?= PW_MIN ?> characters.</div></div>
           <div class="col-5"><label class="form-label">Role</label><select class="form-select" name="role">
             <?php foreach ($roles as $ro): ?><option value="<?= e($ro['slug']) ?>" <?= $ro['slug'] === 'staff' ? 'selected' : '' ?>><?= e($ro['name']) ?></option><?php endforeach; ?></select></div>
           <div class="col-12"><button class="btn btn-primary w-100">Create</button></div>
@@ -826,7 +836,7 @@ $roleId = array_column($roles, 'id', 'slug');
   <div class="modal-footer py-2"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary"><i class="bi bi-check2"></i> Save</button></div></form></div></div>
 <div class="modal fade" id="userPw" tabindex="-1" aria-labelledby="userPwT"><div class="modal-dialog modal-sm"><form method="post" class="modal-content"><?= csrf_field() ?><input type="hidden" name="action" value="user_pw"><input type="hidden" name="id">
   <div class="modal-header py-2"><h6 class="modal-title" id="userPwT"><i class="bi bi-key"></i> <span data-user-name translate="no"></span></h6><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
-  <div class="modal-body"><label class="form-label" for="upPw">New password</label><input class="form-control" id="upPw" name="password" minlength="4" autocomplete="new-password" required></div>
+  <div class="modal-body"><label class="form-label" for="upPw">New password</label><input class="form-control" id="upPw" name="password" minlength="<?= PW_MIN ?>" autocomplete="new-password" required></div>
   <div class="modal-footer py-2"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary">Set password</button></div></form></div></div>
 <?php if (profile_ready()): ?>
 <div class="modal fade" id="userLock" tabindex="-1" aria-labelledby="userLockT"><div class="modal-dialog"><div class="modal-content">

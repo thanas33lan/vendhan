@@ -14,7 +14,10 @@ if (current_user()) redirect(home_path());
 
 $error = ''; $capErr = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!captcha_check((string) post('captcha_token'), (string) post('captcha'))) {
+    if ($wait = login_blocked(trim((string) post('username')))) {
+        http_response_code(429);
+        $error = 'Too many wrong passwords. For your safety, wait ' . $wait . ' minutes and try again — or use Forgot password.';
+    } elseif (!captcha_check((string) post('captcha_token'), (string) post('captcha'))) {
         $capErr = 'The letters did not match. Type the new picture.';
         $error = 'Type the letters in the picture.';
     } elseif (login_attempt(trim(post('username')), post('password'))) {

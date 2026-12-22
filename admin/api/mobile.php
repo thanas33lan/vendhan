@@ -1139,9 +1139,12 @@ try {
         if ($id && !$old) fail('Customer not found.', 404);
         $name = trim((string) in('name'));
         if ($name === '') fail('Enter the customer\'s name.');
+        if (mb_strlen($name) > 150) fail('Name is too long — 150 characters at most.');
         $type = in('type') === 'dealer' ? 'dealer' : 'retail';
-        $gstin = strtoupper(preg_replace('/\s+/', '', (string) in('gstin'))) ?: null;
-        $phone = trim((string) in('phone')) ?: null;
+        // same checks as the website's customer form (includes/validate.php); not sent = not checked (kept below)
+        [$gstin, $why] = v_gstin((string) in('gstin')); if ($why && in('gstin', null) !== null) fail($why);
+        [$phone, $why] = v_phone((string) in('phone')); if ($why && in('phone', null) !== null) fail($why);
+        if (mb_strlen(trim((string) in('address'))) > 400) fail('Address is too long — 400 characters at most.');
         // only the fields the app shows; everything else (vehicles, legal name, day bill …) stays as the web set it
         $data = ['name' => $name, 'customer_type' => $type, 'phone' => $phone, 'gstin' => $gstin,
                  'address' => trim((string) in('address')) ?: null,
@@ -1156,7 +1159,7 @@ try {
         }
         $phone = $data['phone']; $gstin = $data['gstin']; $type = $data['customer_type'];
         if ($gstin && strlen($gstin) >= 2 && ctype_digit(substr($gstin, 0, 2))) $data['state_code'] = substr($gstin, 0, 2);
-        if (!$old || !$old['whatsapp'] || $old['whatsapp'] === $old['phone']) $data['whatsapp'] = $phone;
+        if (!$old || !$old['whatsapp'] || $old['whatsapp'] === $old['phone']) $data['whatsapp'] = $phone && preg_match('/^[6-9]\d{9}$/', $phone) ? $phone : null;   // a landline gets no WhatsApp
         if ($type === 'dealer' && !($old['legal_name'] ?? null)) $data['legal_name'] = $name;   // dealer needs a legal name: the web form can change it
         if ($gstin && ($old['day_bill'] ?? 0)) $data['day_bill'] = 0;                           // a GSTIN customer gets their own bills
         if ($id) {
@@ -1786,19 +1789,23 @@ try {
         if ($id) { party_guard('supplier', $id); if (!scalar("SELECT id FROM suppliers WHERE id = ?", [$id])) fail('Supplier not found.', 404); }
         $name = trim(preg_replace('/\s+/', ' ', (string) in('name')));
         if ($name === '') fail('Enter the supplier\'s name.');
-        $gstin = strtoupper(preg_replace('/\s+/', '', (string) in('gstin'))) ?: null;
+        if (mb_strlen($name) > 150) fail('Name is too long — 150 characters at most.');
+        [$gstin, $why] = v_gstin((string) in('gstin')); if ($why) fail($why);          // includes/validate.php
+        [$sPhone, $why] = v_phone((string) in('phone')); if ($why) fail($why);
+        if (mb_strlen(trim((string) in('address'))) > 400) fail('Address is too long — 400 characters at most.');
+        [$sOb, $why] = v_amount(in('opening_balance'), 'Opening balance', -100000000, 100000000); if ($why) fail($why);
         $own = norm_key_gstin((string) setting('company_gstin', ''));
         if ($gstin && $own !== '' && norm_key_gstin($gstin) === $own) fail('That GSTIN is your own shop\'s. Enter the supplier\'s GSTIN or leave it empty.');
         if ($same = one("SELECT id, name FROM suppliers WHERE UPPER(TRIM(name)) = UPPER(?) AND id <> ? LIMIT 1", [$name, $id])) fail('A supplier named "' . $same['name'] . '" is already there.');
         if ($id) {   // the opening balance is changed from the ledger (supplier_ob), not here
             q("UPDATE suppliers SET name = ?, phone = ?, gstin = ?, state_code = COALESCE(?, state_code), address = ? WHERE id = ?",
-              [mb_substr($name, 0, 150), mb_substr(trim((string) in('phone')), 0, 30) ?: null, $gstin,
+              [mb_substr($name, 0, 150), $sPhone, $gstin,
                $gstin && ctype_digit(substr($gstin, 0, 2)) ? substr($gstin, 0, 2) : null, trim((string) in('address')) ?: null, $id]);
             out(['ok' => true, 'id' => $id, 'name' => $name]);
         }
-        $sid = insert('suppliers', ['name' => mb_substr($name, 0, 150), 'phone' => mb_substr(trim((string) in('phone')), 0, 30) ?: null, 'gstin' => $gstin,
+        $sid = insert('suppliers', ['name' => mb_substr($name, 0, 150), 'phone' => $sPhone, 'gstin' => $gstin,
             'state_code' => $gstin && ctype_digit(substr($gstin, 0, 2)) ? substr($gstin, 0, 2) : null,
-            'address' => trim((string) in('address')) ?: null, 'opening_balance' => num(in('opening_balance')), 'active' => 1]);
+            'address' => trim((string) in('address')) ?: null, 'opening_balance' => (float) $sOb, 'active' => 1]);
         party_map_new('supplier', (int) $sid);
         out(['ok' => true, 'id' => (int) $sid, 'name' => $name]);
 
@@ -2407,10 +2414,15 @@ try {
         if ($name === '') fail('Enter the product name.');
         if (one("SELECT id FROM items WHERE active = 1 AND id <> ? AND UPPER(TRIM(name)) = UPPER(?) LIMIT 1", [$id, $name])) fail('Another product already has this name.');
         $g = num(in('gst'));
-        if (!in_array($g, [0, 0.25, 3, 5, 12, 18, 28])) fail('Choose the GST rate.');
+        if (!gst_rate_ok($g)) fail('Choose the GST rate.');
+        if (mb_strlen($name) > 180) fail('The product name is too long — 180 characters at most.');
         $sale = num(in('sale'));
         if ($sale < 0) fail('Enter the selling price.');
-        $data = ['name' => mb_substr($name, 0, 200), 'brand' => mb_substr(trim((string) in('brand')), 0, 100) ?: null,
+        foreach (['sale' => 'Selling price', 'mrp' => 'MRP', 'purchase' => 'Purchase price', 'dealer' => 'Dealer price', 'low' => 'Low-stock level'] as $k => $label) {
+            if (in($k, null) !== null && ($why = v_amount(in($k), $label, 0, 100000000)[1])) fail($why);   // includes/validate.php
+        }
+        if (num(in('opening')) < 0) fail('Opening stock cannot be below 0.');
+        $data = ['name' => $name, 'brand' => mb_substr(trim((string) in('brand')), 0, 100) ?: null,
                  'category' => mb_substr(trim((string) in('category')), 0, 100) ?: null, 'unit' => mb_substr(trim((string) in('unit')), 0, 20) ?: 'Nos',
                  'hsn_code' => mb_substr(trim((string) in('hsn')), 0, 20) ?: null, 'gst_rate' => $g,
                  'sale_price' => without_gst($sale, $g), 'mrp' => max(0, num(in('mrp'))), 'reorder_level' => max(0, num(in('low'))),
@@ -2510,8 +2522,9 @@ try {
         $cat = mb_substr(trim((string) in('category')), 0, 80);
         if ($cat === '') fail('Choose or type a category.');
         if ($amt <= 0) fail('Enter the amount.');
+        if ($amt > 10000000) fail('The amount is too large — check it (₹1 crore at most).');
         $on = clean_date(in('spent_on')) ?: today();
-        if ($on > today()) fail('The date is in the future.');
+        if ($why = v_date($on, 'The date', false, 2)[1]) fail($why);
         $mode = in_array(in('mode'), ['Cash', 'UPI', 'Bank Transfer', 'Card'], true) ? in('mode') : 'Cash';
         $row = ['category' => $cat, 'amount' => $amt, 'spent_on' => $on, 'paid_to' => mb_substr(trim((string) in('paid_to')), 0, 150) ?: null,
             'mode' => $mode, 'note' => mb_substr(trim((string) in('note')), 0, 300) ?: null, 'created_by' => $U['id']];

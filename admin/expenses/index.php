@@ -6,15 +6,21 @@ require_once __DIR__ . '/../../includes/header.php';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (post('action') === 'add') {
         need('expenses.add');
-        $amt = num(post('amount'));
-        if ($amt > 0 && post('category')) {
+        $V = new Checks;   // includes/validate.php
+        $cat  = $V->take(v_text(post('category'), 'Category', 80, true), 'category');
+        $amt  = (float) $V->take(v_amount(post('amount'), 'Amount', 0, 10000000), 'amount');
+        if ($V->ok() && $amt <= 0) $V->add('amount', 'Enter the amount (more than 0).');
+        $on   = $V->take(v_date(post('spent_on'), 'Date', false, 2), 'spent_on') ?: today();
+        $paid = $V->take(v_text(post('paid_to'), 'Paid to', 150), 'paid_to');
+        $note = $V->take(v_text(post('note'), 'Note', 300), 'note');
+        $mode = in_array(post('mode'), ['Cash', 'UPI', 'Bank Transfer', 'Card'], true) ? post('mode') : 'Cash';
+        if ($V->ok()) {
             insert('expenses', [
-                'category' => trim(post('category')), 'amount' => $amt, 'spent_on' => post('spent_on') ?: today(),
-                'paid_to' => trim(post('paid_to')) ?: null, 'mode' => post('mode') ?: 'Cash',
-                'note' => trim(post('note')) ?: null, 'created_by' => $U['id'],
+                'category' => $cat, 'amount' => round($amt, 2), 'spent_on' => $on,
+                'paid_to' => $paid, 'mode' => $mode, 'note' => $note, 'created_by' => $U['id'],
             ]);
             flash('Expense added.');
-        } else flash('Enter category and amount.', 'danger');
+        } else $V->flash();
     } elseif (post('action') === 'delete') {
         need('expenses.delete');
         q("DELETE FROM expenses WHERE id = ?" . (party_scoped() ? ' AND created_by = ' . (int) $U['id'] : ''), [(int) post('id')]);
@@ -42,12 +48,12 @@ arsort($byCat);
       <form method="post" class="row g-2">
         <?= csrf_field() ?><input type="hidden" name="action" value="add">
         <div class="col-7"><label class="form-label">Category</label>
-          <input class="form-control" name="category" list="catlist" required></div>
-        <div class="col-5"><label class="form-label">Amount ₹</label><input class="form-control num" name="amount" required></div>
-        <div class="col-6"><label class="form-label">Date</label><input type="date" class="form-control" name="spent_on" value="<?= today() ?>"></div>
+          <input class="form-control" name="category" list="catlist" required maxlength="80"></div>
+        <div class="col-5"><label class="form-label">Amount ₹</label><input class="form-control num" name="amount" required inputmode="decimal" pattern="[0-9,]*\.?[0-9]{0,2}" title="Amount in rupees, e.g. 1250.50"></div>
+        <div class="col-6"><label class="form-label">Date</label><input type="date" class="form-control" name="spent_on" value="<?= today() ?>" max="<?= today() ?>" min="<?= date('Y-m-d', strtotime('-2 years')) ?>"></div>
         <div class="col-6"><label class="form-label">Mode</label><select class="form-select" name="mode"><option>Cash</option><option>UPI</option><option>Bank Transfer</option><option>Card</option></select></div>
-        <div class="col-12"><label class="form-label">Paid To</label><input class="form-control" name="paid_to"></div>
-        <div class="col-12"><label class="form-label">Note</label><input class="form-control" name="note"></div>
+        <div class="col-12"><label class="form-label">Paid To</label><input class="form-control" name="paid_to" maxlength="150"></div>
+        <div class="col-12"><label class="form-label">Note</label><input class="form-control" name="note" maxlength="300"></div>
         <div class="col-12"><button class="btn btn-primary w-100">Add</button></div>
       </form>
     </div></div>

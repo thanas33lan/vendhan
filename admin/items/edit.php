@@ -53,6 +53,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$seeCost) $data['purchase_price'] = $id ? (float) scalar("SELECT purchase_price FROM items WHERE id = ?", [$id]) : 0;
     $errors = [];
     if ($data['name'] === '') $errors[] = 'Name is required.';
+    // the boxes as typed (includes/validate.php): no minus prices, a real GST rate, nothing longer than its column
+    $V = new Checks;
+    foreach (['name' => ['Name', 180], 'mfr_part_no' => ['Maker\'s part no.', 80], 'brand' => ['Brand', 100], 'category' => ['Category', 100],
+              'hsn_code' => ['HSN code', 20], 'unit' => ['Unit', 20], 'rack_location' => ['Rack', 60]] as $k => [$label, $max]) {
+        $V->take(v_text(post($k), $label, $max), $k);
+    }
+    if (trim((string) post('hsn_code')) !== '' && !preg_match('/^\d{4}(\d{2})?(\d{2})?$/', preg_replace('/\s+/', '', (string) post('hsn_code')))) $V->add('hsn_code', 'HSN code: 4, 6 or 8 digits.');
+    $V->take(v_gst_rate(post('gst_rate')), 'gst_rate');
+    foreach (['purchase_price' => 'Purchase price', 'sale_price' => 'Selling price', 'dealer_price' => 'Dealer price', 'mrp' => 'MRP', 'reorder_level' => 'Reorder level'] as $k => $label) {
+        if (isset($_POST[$k])) $V->take(v_amount(post($k), $label, 0, 100000000), $k);
+    }
+    // selling above the MRP is not allowed in India: saved, but said plainly (a wrong MRP is the usual reason)
+    $sellGst = $data['price_includes_gst'] ? num(post('sale_price')) : with_gst($data['sale_price'], $data['gst_rate']);
+    $mrpWarn = $data['mrp'] > 0 && $sellGst > $data['mrp'] + 0.5
+        ? 'Check the prices: the selling price with GST (' . money($sellGst) . ') is more than the MRP (' . money($data['mrp']) . ').' : null;
+    if (!$id && num(post('opening_qty')) < 0) $V->add('opening_qty', 'Opening stock cannot be below 0.');
+    foreach ($V->errors as $er) $errors[] = e($er);
+    $GLOBALS['FORM_ERRORS'] = $V->errors;   // the wrong boxes turn red (includes/footer.php)
 
     // Supplier: an existing one (id), or "new:<name>" typed in the box — reuses a supplier of that name, else adds it
     $sup = trim((string) post('supplier_id'));
@@ -97,6 +115,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('Item created · ' . biz('code') . ' ' . $pn);
             foreach (item_photos_save_new($newId) as $er) flash('Photo not saved — ' . e($er), 'warning');
         }
+        if ($mrpWarn) flash($mrpWarn, 'warning');
         redirect('admin/items/index.php?q=' . urlencode($pn));
     }
     foreach ($errors as $er) flash($er, 'danger');
@@ -109,7 +128,7 @@ foreach (all("SELECT DISTINCT unit FROM items WHERE unit <> '' ORDER BY unit") a
     if (!in_array($u['unit'], $units, true)) $units[] = $u['unit'];
 }
 if (($item['unit'] ?? '') !== '' && !in_array($item['unit'], $units, true)) $units[] = $item['unit'];
-$gstRates = [0, 5, 12, 18, 28];
+$gstRates = [0, 3, 5, 12, 18, 28, 40];   // 40: GST 2.0 (Sept 2025) luxury / sin goods
 
 // Supplier box: the product's supplier; for a product without one, the supplier of its last purchase is suggested
 $supId = (int) ($item['supplier_id'] ?? 0);
@@ -139,13 +158,13 @@ $suppliers = all("SELECT id, name, phone FROM suppliers WHERE ((active = 1 AND "
         data-no="<?= $id ? (int) scalar('SELECT item_no FROM items WHERE id = ?', [$id]) : (int) scalar('SELECT COALESCE(MAX(item_no), 0) + 1 FROM items') ?>" placeholder="VEN + brand + category + no.">
       <small class="text-muted"><?= $id ? 'VEN + 3 letters brand + 3 letters category + item no.' : 'Next free number — confirmed when you save.' ?></small></div>
     <div class="col-md-2"><label class="form-label"><?= e(biz('mfr_code')) ?></label>
-      <input class="form-control" name="mfr_part_no" value="<?= $v('mfr_part_no') ?>" placeholder="optional"></div>
+      <input class="form-control" name="mfr_part_no" value="<?= $v('mfr_part_no') ?>" placeholder="optional" maxlength="80"></div>
     <div class="col-md-3"><label class="form-label required">Item Name</label>
-      <input class="form-control" name="name" value="<?= $v('name') ?>" required <?= $id ? '' : 'autofocus' ?>></div>
+      <input class="form-control" name="name" value="<?= $v('name') ?>" required maxlength="180" <?= $id ? '' : 'autofocus' ?>></div>
     <div class="col-md-2"><label class="form-label">Brand</label>
-      <input class="form-control" name="brand" value="<?= $v('brand') ?>" list="brands"></div>
+      <input class="form-control" name="brand" value="<?= $v('brand') ?>" list="brands" maxlength="100"></div>
     <div class="col-md-2"><label class="form-label">Category</label>
-      <input class="form-control" name="category" value="<?= $v('category') ?>" list="cats"></div>
+      <input class="form-control" name="category" value="<?= $v('category') ?>" list="cats" maxlength="100"></div>
 
     <div class="col-md-4"><label class="form-label">Supplier</label>
       <select class="form-select js-search" name="supplier_id" id="supplierSel" data-placeholder="Type supplier name…"<?= can('suppliers.create') ? ' data-create="supplier"' : '' ?>>
@@ -156,7 +175,7 @@ $suppliers = all("SELECT id, name, phone FROM suppliers WHERE ((active = 1 AND "
       </select>
       <small class="text-muted"><?= $supFromPurchase ? 'From the last purchase of this product — saved when you save.' : (can('suppliers.create') ? 'Pick an existing supplier, or type a new name to add it.' : 'Pick an existing supplier.') ?></small></div>
     <div class="col-md-2"><label class="form-label">HSN Code</label>
-      <input class="form-control" name="hsn_code" value="<?= $v('hsn_code') ?>"></div>
+      <input class="form-control" name="hsn_code" value="<?= $v('hsn_code') ?>" inputmode="numeric" maxlength="8" pattern="\d{4}(\d{2})?(\d{2})?" title="4, 6 or 8 digits"></div>
     <div class="col-md-2"><label class="form-label">Unit</label>
       <select class="form-select" name="unit">
         <?php foreach ($units as $u): ?><option <?= ($item['unit'] ?? 'Nos') === $u ? 'selected' : '' ?>><?= $u ?></option><?php endforeach; ?>
@@ -166,9 +185,9 @@ $suppliers = all("SELECT id, name, phone FROM suppliers WHERE ((active = 1 AND "
         <?php foreach ($gstRates as $g): ?><option <?= (float) ($item['gst_rate'] ?? 18) === (float) $g ? 'selected' : '' ?>><?= $g ?></option><?php endforeach; ?>
       </select></div>
     <div class="col-md-2"><label class="form-label">Rack / Location</label>
-      <input class="form-control" name="rack_location" value="<?= $v('rack_location') ?>"></div>
+      <input class="form-control" name="rack_location" value="<?= $v('rack_location') ?>" maxlength="60"></div>
     <div class="col-md-2"><label class="form-label">Reorder Level</label>
-      <input class="form-control num" name="reorder_level" value="<?= $v('reorder_level', '0') ?>"></div>
+      <input class="form-control num" name="reorder_level" value="<?= $v('reorder_level', '0') ?>" inputmode="decimal"></div>
 
     <?php
       $pIncl = $item ? (int) ($item['price_includes_gst'] ?? 0) === 1 : true;   // a new product starts with prices including GST
@@ -198,7 +217,7 @@ $suppliers = all("SELECT id, name, phone FROM suppliers WHERE ((active = 1 AND "
       <input class="form-control num" data-calc name="mrp" value="<?= $v('mrp', '0') ?>"></div>
     <?php if (!$id): ?>
     <div class="col-md-3"><label class="form-label">Opening Stock Qty</label>
-      <input class="form-control num" name="opening_qty" value="0"></div>
+      <input class="form-control num" name="opening_qty" value="0" inputmode="decimal"></div>
     <?= item_photos_new_html() ?>
     <?php else: ?>
     <div class="col-md-3"><label class="form-label">Current Stock</label>

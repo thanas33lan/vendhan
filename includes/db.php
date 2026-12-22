@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../config/config.php';
+if (PHP_SAPI !== 'cli' && !headers_sent()) header_remove('X-Powered-By');   // do not tell the world the PHP version
 
 function db(): PDO
 {

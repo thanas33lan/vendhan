@@ -77,14 +77,20 @@ function supplier_quick_save(array $in, int $id = 0): array
     if (supplier_phone2_ready()) $data['phone2'] = mb_substr(trim((string) ($in['phone2'] ?? '')), 0, 20) ?: null;
     if (supplier_legal_ready()) $data['legal_name'] = mb_substr(trim((string) ($in['legal_name'] ?? '')), 0, 200) ?: null;
     if ($data['name'] === '') return [0, 'Enter the trade name.'];
+    foreach (['phone' => 'Phone', 'phone2' => 'Second phone'] as $k => $label) {   // same checks as the supplier form (includes/validate.php)
+        if (!array_key_exists($k, $data)) continue;
+        [$data[$k], $why] = v_phone($data[$k], $label);
+        if ($why) return [0, $why];
+    }
     if ($data['gstin']) {
-        if (strlen($data['gstin']) !== 15 || !ctype_digit(substr($data['gstin'], 0, 2))) return [0, 'A GSTIN has 15 characters and starts with the 2-digit state code.'];
+        if ($why = v_gstin($data['gstin'])[1]) return [0, $why];
+        if ($data['state_code'] && ($why = v_state($data['state_code'], $data['gstin'])[1])) return [0, $why];
         $own = norm_key_gstin((string) setting('company_gstin', ''));
         if ($own !== '' && $data['gstin'] === $own) return [0, 'GSTIN ' . $data['gstin'] . ' is your own shop\'s GSTIN, not the supplier\'s.'];
         $dup = one("SELECT id, name FROM suppliers WHERE REPLACE(UPPER(gstin), ' ', '') = ? AND id <> ? AND active = 1 LIMIT 1", [$data['gstin'], $id]);
         if ($dup) return [0, 'GSTIN ' . $data['gstin'] . ' is already saved as ' . $dup['name'] . ' — choose that supplier.'];
         if (!$data['state_code']) $data['state_code'] = substr($data['gstin'], 0, 2);
-    }
+    } elseif ($data['state_code'] && ($why = v_state($data['state_code'])[1])) return [0, $why];
     if ($id) {
         update('suppliers', $data, 'id = :id', ['id' => $id]);
         return [$id, null];

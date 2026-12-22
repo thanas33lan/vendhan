@@ -6,7 +6,9 @@ if (session_status() === PHP_SESSION_NONE && PHP_SAPI !== 'cli' && !defined('MOB
     // One cookie per copy of the app: two copies on the same server (e.g. a test copy next to the shop's) must never
     // share a login. The cookie is limited to this copy's folder and named after it.
     session_name('VBS' . substr(md5(APP_ROOT . TENANT), 0, 10));   // each company of a multi-company copy: its own cookie
-    session_set_cookie_params(['path' => BASE_URL, 'httponly' => true, 'samesite' => 'Lax']);
+    $https = ($_SERVER['HTTPS'] ?? '') === 'on' || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https' || (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443;
+    session_set_cookie_params(['path' => BASE_URL, 'httponly' => true, 'samesite' => 'Lax', 'secure' => $https]);   // https: the cookie never goes over plain http
+    ini_set('session.use_strict_mode', '1');   // a session id the server did not make is never accepted
     session_start();
 }
 
@@ -14,6 +16,8 @@ if (session_status() === PHP_SESSION_NONE && PHP_SAPI !== 'cli' && !defined('MOB
 require_once __DIR__ . '/licence.php';
 licence_guard();
 require_once __DIR__ . '/route_collection.php';   // V061: route line collection roles (role_denied() below)
+
+const SESSION_IDLE_HOURS = 8;   // website: signed out after this many hours without opening a page
 
 /** Which database a login belongs to: a session made on one database is not valid after switching to another. */
 function session_db_key(): string
@@ -35,6 +39,11 @@ function current_user(bool $reset = false): ?array
     if (!defined('MOBILE_API') && (int) ($_SESSION['at'] ?? 0) < (int) setting('pw_reset_at_' . (int) $_SESSION['uid'], 0)) {   // the password was reset by OTP after this sign-in
         unset($_SESSION['uid']);
         return null;
+    }
+    if (!defined('MOBILE_API')) {   // signed out after a long time without use (a shop computer left open)
+        $seen = (int) ($_SESSION['seen'] ?? 0);
+        if ($seen && $seen < time() - SESSION_IDLE_HOURS * 3600) { unset($_SESSION['uid']); return null; }
+        if ($seen < time() - 60) $_SESSION['seen'] = time();   // a session from before this change starts counting now
     }
     if ($u === null) {
         $u = one("SELECT * FROM users WHERE id = ? AND active = 1", [$_SESSION['uid']]);
@@ -191,6 +200,33 @@ function no_access_html(string $perm): string
          . '</div></div>';
 }
 
+const WEB_FAILS_USER = 10;     // wrong passwords for one username …
+const WEB_FAILS_IP = 30;       // … or from one address …
+const WEB_FAILS_MINUTES = 15;  // … in this many minutes: then sign-in waits
+
+/** Keys counted in mobile_login_fails (its "ip" column): the address, and "u:" + a hash of the username. */
+function login_fail_keys(string $username): array
+{
+    return [substr((string) ($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45), 'u:' . substr(sha1(strtolower(trim($username))), 0, 40)];
+}
+
+/** Minutes to wait when there were too many wrong passwords lately, else 0. */
+function login_blocked(string $username): int
+{
+    try {
+        q("DELETE FROM mobile_login_fails WHERE at < NOW() - INTERVAL 1 DAY");
+        [$ip, $uk] = login_fail_keys($username);
+        $n = fn(string $k) => (int) scalar("SELECT COUNT(*) FROM mobile_login_fails WHERE ip = ? AND at > NOW() - INTERVAL " . WEB_FAILS_MINUTES . " MINUTE", [$k]);
+        return ($n($uk) >= WEB_FAILS_USER || ($ip !== '' && $n($ip) >= WEB_FAILS_IP)) ? WEB_FAILS_MINUTES : 0;
+    } catch (PDOException $e) { return 0; }   // a copy without the table (before V040): the captcha still slows guessing
+}
+
+function login_fail_note(string $username): void
+{
+    try { foreach (login_fail_keys($username) as $k) if ($k !== '') insert('mobile_login_fails', ['ip' => $k]); } catch (PDOException $e) { }
+    usleep(400000);
+}
+
 function login_attempt(string $username, string $password): bool
 {
     require_once __DIR__ . '/login_directory.php';
@@ -200,8 +236,11 @@ function login_attempt(string $username, string $password): bool
         $_SESSION['uid'] = $u['id'];
         $_SESSION['db'] = session_db_key();
         $_SESSION['at'] = time();
+        $_SESSION['seen'] = time();
+        try { q("DELETE FROM mobile_login_fails WHERE ip = ?", [login_fail_keys($username)[1]]); } catch (PDOException $e) { }
         return true;
     }
+    login_fail_note($username);
     return false;
 }
 

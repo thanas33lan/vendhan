@@ -140,7 +140,7 @@ echo pub_header([], '<a class="btn line small" href="' . url('signin.php') . '">
     <fieldset><legend>Your login</legend>
     <div class="two">
       <label class="f"><span>Username</span><input class="<?= $bad('username') ?>" name="username" value="<?= $v('username') ?>" autocapitalize="none" autocomplete="username" required><?= $err('username') ?: '<small class="hint">A short name without spaces.</small>' ?></label>
-      <label class="f"><span>Password</span><span class="pw"><input class="<?= $bad('password') ?>" type="password" name="password" minlength="6" autocomplete="new-password" required><?= PUB_EYE ?></span><?= $err('password') ?: '<small class="hint">At least 6 characters.</small>' ?></label>
+      <label class="f"><span>Password</span><span class="pw"><input class="<?= $bad('password') ?>" type="password" name="password" minlength="<?= PW_MIN ?>" autocomplete="new-password" required><?= PUB_EYE ?></span><?= $err('password') ?: '<small class="hint">At least 6 characters.</small>' ?></label>
     </div>
     <?= captcha_html($errors['captcha'] ?? '') ?></fieldset>
     <input type="hidden" name="agree" value="0">

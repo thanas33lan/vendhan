@@ -14,29 +14,38 @@ if ($id && !$c) { flash('Customer not found', 'danger'); redirect('admin/custome
 $vehicles = $id ? customer_vehicles($id) : [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $vehicles = vehicles_from_post((array) post('vehicle_no', []), (array) post('vehicle_model', []));
+    $V = new Checks;   // includes/validate.php: one message per wrong box, shown together
+    $gst = $V->take(v_gstin(post('gstin')), 'gstin');
     $data = [
-        'name'          => trim(post('name')),
-        'legal_name'    => trim(post('legal_name')) ?: null,
+        'name'          => (string) $V->take(v_text(post('name'), 'Name', 150, true), 'name'),
+        'legal_name'    => $V->take(v_text(post('legal_name'), 'Legal name', 200), 'legal_name'),
         'customer_type' => post('customer_type') === 'dealer' ? 'dealer' : 'retail',
         'day_bill'      => post('day_bill') ? 1 : 0,
-        'phone'         => trim(post('phone')) ?: null,
-        'whatsapp'      => trim(post('whatsapp')) ?: (trim(post('phone')) ?: null),
-        'gstin'         => trim(post('gstin')) ?: null,
-        'state_code'    => trim(post('state_code')) ?: null,
-        'address'       => trim(post('address')) ?: null,
+        'phone'         => $V->take(v_phone(post('phone')), 'phone'),
+        'whatsapp'      => $V->take(v_phone(post('whatsapp'), 'WhatsApp', true), 'whatsapp'),
+        'gstin'         => $gst,
+        'state_code'    => $V->take(v_state(post('state_code'), isset($V->errors['gstin']) ? null : $gst), 'state_code'),
+        'address'       => $V->take(v_text(post('address'), 'Address', 400), 'address'),
         'vehicle_no'    => $vehicles[0]['vehicle_no'] ?? null,   // the first vehicle; all of them go to customer_vehicles
         'vehicle_model' => $vehicles[0]['model'] ?? null,
         // typed as a positive amount + "they owe us" / "advance (they paid us)"; an advance is kept as a minus balance
         'opening_balance' => post('ob_kind') === 'adv' ? -abs(num(post('opening_balance'))) : (post('ob_kind') === 'owe' ? abs(num(post('opening_balance'))) : num(post('opening_balance'))),
         'active'        => 1,
     ];
+    // no WhatsApp typed: the phone, when it is a mobile number (a landline cannot get WhatsApp)
+    if ($data['whatsapp'] === null && $data['phone'] !== null && preg_match('/^[6-9]\d{9}$/', (string) $data['phone'])) $data['whatsapp'] = $data['phone'];
+    $V->take(v_amount(abs(num(post('opening_balance'))), 'Opening balance', 0, 100000000), 'opening_balance');
+    foreach ($vehicles as $i => $vh) {
+        if (mb_strlen((string) $vh['vehicle_no']) > 20) $V->add('vehicle_no[]', 'Vehicle number ' . ($i + 1) . ' is too long — 20 characters at most.');
+        if (mb_strlen((string) ($vh['model'] ?? '')) > 80) $V->add('vehicle_model[]', 'Vehicle model ' . ($i + 1) . ' is too long — 80 characters at most.');
+    }
     $geoErr = null;
     if (customer_geo_ready()) {   // shop location (V044)
         try { [$data['latitude'], $data['longitude']] = geo_clean(post('latitude'), post('longitude')); }
         catch (RuntimeException $ex) { $geoErr = $ex->getMessage(); $data['latitude'] = post('latitude'); $data['longitude'] = post('longitude'); }
     }
-    if ($data['name'] === '') {
-        flash('Name is required.', 'danger');
+    if (!$V->ok()) {
+        $V->flash();   // one red alert listing every problem; the boxes turn red (includes/footer.php)
     } elseif ($data['customer_type'] === 'dealer' && $data['legal_name'] === null) {
         flash('Legal name is required for a dealer (the name registered with GST).', 'danger');
     } elseif ($data['day_bill'] && $data['gstin'] !== null) {
@@ -99,19 +108,19 @@ $v = fn($k, $d = '') => e($c[$k] ?? $d);
       <div class="form-check mt-2"><input type="checkbox" class="form-check-input" name="day_bill" id="dayBill" value="1" <?= !empty($c['day_bill']) ? 'checked' : '' ?>>
         <label class="form-check-label" for="dayBill">Bill under DIRECT CUSTOMERS day bill <span class="text-muted">(receipts 26A, 26B … merged into the day's one GST bill; dues &amp; payments still tracked on this customer)</span></label>
         <div class="form-text">Only for customers without a GSTIN.</div></div></div>
-    <div class="col-md-6"><label class="form-label required" id="nameLbl">Name</label><input class="form-control" name="name" value="<?= $v('name') ?>" required autofocus></div>
+    <div class="col-md-6"><label class="form-label required" id="nameLbl">Name</label><input class="form-control" name="name" value="<?= $v('name') ?>" required maxlength="150" autofocus></div>
     <div class="col-md-6" id="legalWrap"><label class="form-label" id="legalLbl">Legal Name <span class="fw-normal text-muted">(as per GST)</span></label>
       <input class="form-control" name="legal_name" id="legalName" value="<?= $v('legal_name') ?>" maxlength="200" placeholder="Registered legal name of the business">
       <div class="form-text">Printed on the GST bill under the trade name. Required for <?= e(strtolower(biz('dealers'))) ?>.</div></div>
-    <div class="col-md-3"><label class="form-label">Phone</label><input class="form-control" name="phone" value="<?= $v('phone') ?>"></div>
-    <div class="col-md-3"><label class="form-label">WhatsApp</label><input class="form-control" name="whatsapp" value="<?= $v('whatsapp') ?>" placeholder="if different"></div>
-    <div class="col-md-4"><label class="form-label">GSTIN</label><input class="form-control" name="gstin" value="<?= $v('gstin') ?>"></div>
-    <div class="col-md-2"><label class="form-label">State Code</label><input class="form-control" name="state_code" value="<?= $v('state_code') ?>" placeholder="33"></div>
+    <div class="col-md-3"><label class="form-label">Phone</label><input class="form-control" name="phone" value="<?= $v('phone') ?>" type="tel" inputmode="tel" maxlength="20" pattern="[0-9+\-\s().]{10,20}" title="10-digit mobile, or landline with STD code" placeholder="98765 43210"></div>
+    <div class="col-md-3"><label class="form-label">WhatsApp</label><input class="form-control" name="whatsapp" value="<?= $v('whatsapp') ?>" type="tel" inputmode="tel" maxlength="20" pattern="[0-9+\-\s().]{10,20}" title="10-digit mobile number" placeholder="if different"></div>
+    <div class="col-md-4"><label class="form-label">GSTIN</label><input class="form-control text-uppercase" name="gstin" id="cGstin" value="<?= $v('gstin') ?>" maxlength="15" autocomplete="off" placeholder="33ABCDE1234F1Z5"></div>
+    <div class="col-md-2"><label class="form-label">State Code</label><input class="form-control" name="state_code" id="cState" value="<?= $v('state_code') ?>" inputmode="numeric" maxlength="2" pattern="\d{1,2}" title="2-digit GST state code" placeholder="33"></div>
     <?php if (feature_on('vehicles')): ?>
     <div class="col-12"><label class="form-label">Vehicles <span class="fw-normal text-muted">(a school or transport customer can have many — press + to add)</span></label>
       <?= vehicles_input_html($vehicles) ?></div>
     <?php else: foreach ($vehicles as $vh): ?><input type="hidden" name="vehicle_no[]" value="<?= e($vh['vehicle_no']) ?>"><input type="hidden" name="vehicle_model[]" value="<?= e($vh['model']) ?>"><?php endforeach; endif; ?>
-    <div class="col-12"><label class="form-label">Address</label><textarea class="form-control" name="address" rows="2"><?= $v('address') ?></textarea></div>
+    <div class="col-12"><label class="form-label">Address</label><textarea class="form-control" name="address" rows="2" maxlength="400"><?= $v('address') ?></textarea></div>
     <?= customer_shop_fields_html((int) $id, $c ?? []) ?>
     <?php $ob = isset($_POST['opening_balance']) ? (post('ob_kind') === 'adv' ? -abs(num(post('opening_balance'))) : abs(num(post('opening_balance')))) : (float) ($c['opening_balance'] ?? 0);   // typed values stay after an error ?>
     <div class="col-md-3"><label class="form-label">Opening Balance (₹)</label>

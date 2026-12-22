@@ -41,11 +41,25 @@ if ($edit) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $lines = [];
+    $lines = []; $lineErr = [];
     foreach ((array) post('desc', []) as $i => $desc) {
         $desc = trim($desc);
         $qty  = num(post('qty')[$i] ?? 0);
-        if ($desc === '' || $qty <= 0) continue;
+        if ($desc === '') continue;   // an empty row
+        // a filled row that cannot be billed: say which and why (it used to be dropped without a word)
+        $n = 'Line ' . (count($lines) + count($lineErr) + 1) . ' (' . e(mb_strimwidth($desc, 0, 40, '…')) . ')';
+        $rateIn = num(post('rate')[$i] ?? 0); $discIn = num(post('disc')[$i] ?? 0); $gstIn = num(post('gst')[$i] ?? 0);
+        $why = match (true) {
+            $qty <= 0 => 'the quantity must be more than 0 — or delete the line',
+            $qty > 1000000 => 'the quantity is too large',
+            $rateIn < 0 => 'the rate cannot be below 0',
+            $rateIn > 100000000 => 'the rate is too large',
+            $discIn < 0 => 'the discount cannot be below 0',
+            !gst_rate_ok($gstIn) => 'GST ' . e((string) $gstIn) . ' % is not a GST rate',
+            mb_strlen($desc) > 255 => 'the description is too long (255 characters at most)',
+            default => null,
+        };
+        if ($why) { $lineErr[] = "$n: $why."; continue; }
         $lines[] = [
             'item_id' => (int) (post('item_id')[$i] ?? 0) ?: null,
             'pn'   => trim(post('pn')[$i] ?? ''),
@@ -60,8 +74,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'serials' => (string) (post('serials')[$i] ?? ''),   // battery … serial numbers (includes/serials.php)
         ];
     }
-    $errors = [];
-    if (!$lines) $errors[] = 'Add at least one line item.';
+    $errors = $lineErr;
+    if (!$lines && !$lineErr) $errors[] = 'Add at least one line item.';
 
     if ($edit) {
         $custId = $edit['customer_id'] ? (int) $edit['customer_id'] : null;
@@ -74,10 +88,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $custId = (int) post('customer_id') ?: null;
         $custName = trim(post('customer_name'));
         $custPhone = trim(post('customer_phone'));
-        if (!$custId && $custName !== '' && post('save_customer')) {
+        // the customer typed on the bill: same checks as the customer form (includes/validate.php)
+        [$cp, $why] = v_phone($custPhone, 'Customer phone');
+        if ($why) $errors[] = e($why); elseif ($cp) $custPhone = $cp;
+        [$cg, $why] = v_gstin(post('customer_gstin'));
+        if ($why && !$custId && post('save_customer')) $errors[] = e('Customer ' . $why);
+        if (mb_strlen($custName) > 150) $errors[] = 'Customer name is too long — 150 characters at most.';
+        if (!$custId && $custName !== '' && post('save_customer') && !$errors) {
             $custId = insert('customers', [
-                'name' => $custName, 'phone' => $custPhone ?: null, 'whatsapp' => $custPhone ?: null,
-                'gstin' => trim(post('customer_gstin')) ?: null, 'vehicle_no' => strtoupper(trim(post('vehicle_no'))) ?: null,
+                'name' => $custName, 'phone' => $custPhone ?: null, 'whatsapp' => $custPhone && preg_match('/^[6-9]\d{9}$/', $custPhone) ? $custPhone : null,
+                'gstin' => $cg, 'state_code' => $cg ? substr($cg, 0, 2) : null, 'vehicle_no' => strtoupper(trim(post('vehicle_no'))) ?: null,
                 'customer_type' => post('new_dealer') ? 'dealer' : 'retail',
                 'legal_name' => trim(post('customer_legal_name')) ?: null,
             ]);

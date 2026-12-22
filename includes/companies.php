@@ -135,16 +135,17 @@ function signup_start(array $in): array
         try { if ($other = login_dir_taken_here($f['email'], '')) $err['email'] = 'This email already signs in to ' . $other . '. Use another email, or sign in there.'; }
         catch (Throwable $e) { /* directory trouble: don't stop the sign-up */ }
     }
-    if (!preg_match('/^\+?\d{10,13}$/', $f['phone'])) $err['phone'] = 'Enter a 10-digit mobile number.';
+    [$ph, $why] = v_phone($f['phone'], 'Mobile', true);
+    if ($why) $err['phone'] = 'Enter a 10-digit mobile number.'; else $f['phone'] = $ph;
     if ($f['code'] === '') $f['code'] = company_code_suggest($f['company_name']);
     if ($p = company_code_problem($f['code'], $f['email'])) $err['code'] = $p;
     if (!preg_match('/^[A-Za-z0-9._-]{3,30}$/', $f['username'])) $err['username'] = '3–30 letters or numbers, no spaces.';
-    if (strlen($f['password']) < 6) $err['password'] = 'Use at least 6 characters.';
+    if ($why = password_problem((string) $f['password'], (string) $f['username'])) $err['password'] = $why;
     $f['business_type'] = 'general';   // one software for every business (older apps may still send spares / grocery)
     require_once __DIR__ . '/invoice_pdf.php';   // GST_STATES
     if (!isset(GST_STATES[$f['state_code']])) $err['state_code'] = 'Choose your state.';
     if ($f['gstin'] !== '') {
-        if (!preg_match('/^\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/', $f['gstin'])) $err['gstin'] = 'GSTIN has 15 characters, like 33ABCDE1234F1Z5.';
+        if (!gstin_valid($f['gstin'])) $err['gstin'] = 'This GSTIN is not valid — it has 15 characters, like 33ABCDE1234F1Z5. Check each one.';
         elseif (substr($f['gstin'], 0, 2) !== $f['state_code']) $err['gstin'] = 'This GSTIN belongs to state code ' . substr($f['gstin'], 0, 2) . ' — check the state.';
     }
     // Terms & Conditions: the website and app 1.28+ send "agree" (older apps cannot show the tick, so they are not asked)

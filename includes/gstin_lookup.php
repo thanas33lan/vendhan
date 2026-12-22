@@ -12,20 +12,7 @@ function gstin_lookup_ready(): bool
     return CASHFREE_CLIENT_ID !== '' && CASHFREE_CLIENT_SECRET !== '';
 }
 
-/** Does $g look like a real GSTIN: 15 characters, valid state code, PAN pattern and the check character right? */
-function gstin_valid(string $g): bool
-{
-    $g = strtoupper(trim($g));
-    if (!preg_match('/^(\d{2})[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/', $g, $m)) return false;
-    if ((int) $m[1] < 1 || (int) $m[1] > 99) return false;
-    $chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-    $sum = 0;
-    for ($i = 0; $i < 14; $i++) {
-        $p = strpos($chars, $g[$i]) * ($i % 2 ? 2 : 1);
-        $sum += intdiv($p, 36) + $p % 36;
-    }
-    return $g[14] === $chars[(36 - $sum % 36) % 36];
-}
+// gstin_valid() is in includes/validate.php (loaded with functions.php)
 
 /**
  * Look up a GSTIN. Returns ['ok' => true, 'legal_name', 'trade_name', 'address', 'state_code', 'state', 'status',

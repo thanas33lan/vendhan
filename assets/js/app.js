@@ -675,3 +675,37 @@ function gstPrice(inp, gst, o = {}) {
   show();
   return show;
 }
+
+/* One look for wrong boxes on every form: when the browser stops a save (required, too short, wrong pattern …),
+   the box turns red with the reason under it, like a save the server refused (form_errors_js() in includes/validate.php).
+   The red goes away as soon as the box is changed. GSTIN boxes are typed in capitals. */
+(() => {
+  const tip = el => {
+    const v = el.validity;
+    if (v.valueMissing) return 'Please fill this in.';
+    if (v.tooShort) return 'At least ' + el.minLength + ' characters (you typed ' + el.value.length + ').';
+    if (v.tooLong) return 'At most ' + el.maxLength + ' characters.';
+    if (v.rangeUnderflow) return 'At least ' + el.min + '.';
+    if (v.rangeOverflow) return 'At most ' + el.max + '.';
+    if (v.typeMismatch && el.type === 'email') return 'Enter a full email address, like name@example.com.';
+    if (v.patternMismatch) return el.title || 'Check the format.';
+    return el.validationMessage;
+  };
+  document.addEventListener('invalid', e => {
+    const el = e.target; if (!(el instanceof HTMLElement) || !el.matches('input, select, textarea') || el.type === 'hidden') return;
+    el.classList.add('is-invalid');
+    const anchor = el.closest('.input-group') || el;
+    let f = anchor.nextElementSibling;
+    if (!f || !f.classList.contains('js-invalid')) { f = document.createElement('div'); f.className = 'invalid-feedback d-block js-invalid'; anchor.insertAdjacentElement('afterend', f); }
+    f.textContent = tip(el);
+  }, true);
+  const clear = e => {
+    const el = e.target; if (!el.classList || !el.classList.contains('is-invalid')) return;
+    el.classList.remove('is-invalid');
+    const anchor = el.closest('.input-group') || el, f = anchor.nextElementSibling;
+    if (f && f.classList.contains('js-invalid')) f.remove();
+  };
+  document.addEventListener('input', clear, true);
+  document.addEventListener('change', clear, true);
+  document.addEventListener('input', e => { const el = e.target; if (el.name && /(^|_)gstin$/.test(el.name)) { const p = el.selectionStart; el.value = el.value.toUpperCase(); try { el.setSelectionRange(p, p); } catch (x) {} } }, true);
+})();

@@ -3,6 +3,7 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/business.php';
 require_once __DIR__ . '/lang.php';
 require_once __DIR__ . '/serials.php';   // serial numbers of units (battery …): bills, purchases, PDFs
+require_once __DIR__ . '/validate.php';  // field checks (phone, GSTIN, amounts, dates, passwords) shared by web and app
 
 function e($s): string
 {
@@ -44,6 +45,18 @@ function redirect(string $path): void
 {
     header('Location: ' . (str_starts_with($path, 'http') ? $path : url($path)));
     exit;
+}
+
+/** The alerts at the top of a page (messages are made by the code: trusted HTML, user text inside is escaped with e()). */
+function flash_html(array $list): string
+{
+    $out = '';
+    foreach ($list as $f) {
+        $type = in_array($f['type'], ['success', 'danger', 'warning', 'info', 'primary', 'secondary', 'light', 'dark'], true) ? $f['type'] : 'info';
+        $out .= '<div class="alert alert-' . $type . ' alert-dismissible fade show d-print-none" role="' . ($type === 'danger' || $type === 'warning' ? 'alert' : 'status') . '">'
+              . $f['msg'] . '<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button></div>';
+    }
+    return $out;
 }
 
 function flash(string $msg = null, string $type = 'success')

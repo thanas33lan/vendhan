@@ -11,21 +11,22 @@ $s  = $id ? one("SELECT * FROM suppliers WHERE id = ?", [$id]) : null;
 if ($id && !$s) { flash('Supplier not found', 'danger'); redirect('admin/suppliers/index.php'); }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $V = new Checks;   // includes/validate.php
+    $gst = $V->take(v_gstin(post('gstin')), 'gstin');
     $data = [
-        'name'    => trim(post('name')),
-        'phone'   => trim(post('phone')) ?: null,
-        'gstin'   => norm_key_gstin((string) post('gstin')) ?: null,
-        'state_code' => trim(post('state_code')) ?: null,
-        'address' => trim(post('address')) ?: null,
-        'opening_balance' => num(post('opening_balance')),
+        'name'    => (string) $V->take(v_text(post('name'), 'Trade name', 150, true), 'name'),
+        'phone'   => $V->take(v_phone(post('phone')), 'phone'),
+        'gstin'   => $gst,
+        'state_code' => $V->take(v_state(post('state_code'), isset($V->errors['gstin']) ? null : $gst), 'state_code'),
+        'address' => $V->take(v_text(post('address'), 'Address', 400), 'address'),
+        'opening_balance' => $V->take(v_amount(post('opening_balance'), 'Opening balance', -100000000, 100000000), 'opening_balance'),
         'active'  => 1,
     ];
-    if (supplier_phone2_ready()) $data['phone2'] = trim(post('phone2')) ?: null;
-    if (supplier_legal_ready()) $data['legal_name'] = mb_substr(trim(post('legal_name')), 0, 200) ?: null;   // V065
-    if ($data['gstin'] && !$data['state_code'] && ctype_digit(substr($data['gstin'], 0, 2))) $data['state_code'] = substr($data['gstin'], 0, 2);
+    if (supplier_phone2_ready()) $data['phone2'] = $V->take(v_phone(post('phone2'), 'Second phone'), 'phone2');
+    if (supplier_legal_ready()) $data['legal_name'] = $V->take(v_text(post('legal_name'), 'Legal name', 200), 'legal_name');   // V065
     $own = norm_key_gstin((string) setting('company_gstin', ''));
-    if ($data['name'] === '') flash('Name is required.', 'danger');
-    elseif ($data['gstin'] && $own !== '' && norm_key_gstin($data['gstin']) === $own) flash('GSTIN ' . e($data['gstin']) . ' is your own shop\'s GSTIN, not the supplier\'s. Enter the supplier\'s GSTIN or leave it empty.', 'danger');
+    if ($gst && $own !== '' && $gst === $own) $V->add('gstin', 'GSTIN ' . $gst . ' is your own shop\'s GSTIN, not the supplier\'s. Enter the supplier\'s GSTIN or leave it empty.');
+    if (!$V->ok()) $V->flash();
     else {
         if ($id) { update('suppliers', $data, 'id = :id', ['id' => $id]); flash('Supplier updated.'); }
         else { $id = insert('suppliers', $data); party_map_new('supplier', $id); flash('Supplier added.'); }
@@ -72,10 +73,10 @@ $askGst  = !$id && $_SERVER['REQUEST_METHOD'] !== 'POST';   // a new supplier st
   <div id="gstFound" class="d-none"></div>
   <div class="row g-3">
     <div class="col-md-6"><label class="form-label" for="sGstin">GSTIN</label>
-      <div class="input-group"><input class="form-control" name="gstin" id="sGstin" value="<?= $v('gstin') ?>" maxlength="20" autocomplete="off">
+      <div class="input-group"><input class="form-control" name="gstin" id="sGstin" value="<?= $v('gstin') ?>" maxlength="20" autocomplete="off" placeholder="33ABCDE1234F1Z5">
         <button class="btn btn-outline-primary d-none" type="button" id="sGstGo"><i class="bi bi-search"></i> Search GST</button></div>
       <div id="sGstMsg" class="small mt-1"></div></div>
-    <div class="col-md-2"><label class="form-label" for="sState">State Code</label><input class="form-control" name="state_code" id="sState" value="<?= $v('state_code') ?>" maxlength="2"></div>
+    <div class="col-md-2"><label class="form-label" for="sState">State Code</label><input class="form-control" name="state_code" id="sState" value="<?= $v('state_code') ?>" maxlength="2" inputmode="numeric" pattern="\d{1,2}" title="2-digit GST state code"></div>
     <div class="col-md-4 d-flex align-items-end"><div class="small text-muted" id="sStateName"></div></div>
     <div class="col-12 d-none" id="sGstCmp"></div>
     <div class="col-md-6"><label class="form-label required" for="sName">Trade Name</label><input class="form-control" name="name" id="sName" value="<?= $v('name') ?>" maxlength="150" required <?= $askGst ? '' : 'autofocus' ?>>
@@ -85,11 +86,11 @@ $askGst  = !$id && $_SERVER['REQUEST_METHOD'] !== 'POST';   // a new supplier st
       <div class="form-text">As per the GST registration.</div></div>
     <?php endif; ?>
     <div class="col-12"><label class="form-label" for="sAddr">Address</label><textarea class="form-control" name="address" id="sAddr" rows="2" maxlength="400"><?= $v('address') ?></textarea></div>
-    <div class="col-md-4"><label class="form-label">Phone</label><input class="form-control" name="phone" value="<?= $v('phone') ?>" maxlength="20"></div>
+    <div class="col-md-4"><label class="form-label">Phone</label><input class="form-control" name="phone" value="<?= $v('phone') ?>" maxlength="20" type="tel" inputmode="tel" pattern="[0-9+\-\s().]{10,20}" title="10-digit mobile, or landline with STD code"></div>
     <?php if (supplier_phone2_ready()): ?>
-    <div class="col-md-4"><label class="form-label">Second Phone</label><input class="form-control" name="phone2" value="<?= $v('phone2') ?>" maxlength="20"></div>
+    <div class="col-md-4"><label class="form-label">Second Phone</label><input class="form-control" name="phone2" value="<?= $v('phone2') ?>" maxlength="20" type="tel" inputmode="tel" pattern="[0-9+\-\s().]{10,20}" title="10-digit mobile, or landline with STD code"></div>
     <?php endif; ?>
-    <div class="col-md-4"><label class="form-label">Opening Balance (₹)</label><input class="form-control num" name="opening_balance" value="<?= $v('opening_balance', '0') ?>">
+    <div class="col-md-4"><label class="form-label">Opening Balance (₹)</label><input class="form-control num" name="opening_balance" value="<?= $v('opening_balance', '0') ?>" inputmode="decimal">
       <small class="text-muted">+ve = you owe them</small></div>
     <div class="col-md-8"><label class="form-label">Old records <span class="fw-normal text-muted">(photos / PDFs behind the opening balance)</span></label>
       <?= party_files_input_html('supplier', (int) $id) ?></div>

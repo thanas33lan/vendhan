@@ -7,6 +7,7 @@ bills/*
 !bills/.htaccess
 assets/uploads/*
 !assets/uploads/.gitkeep
+!assets/uploads/.htaccess
 *.sql.gz
 *.bak
 *.xlsx

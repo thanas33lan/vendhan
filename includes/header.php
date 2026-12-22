@@ -603,12 +603,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <?php endforeach; ?>
       </ol>
     </nav>
-    <?php foreach (flash() as $f): ?>
-      <div class="alert alert-<?= e($f['type']) ?> alert-dismissible fade show d-print-none" role="alert">
-        <?= $f['msg'] /* trusted */ ?>
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-      </div>
-    <?php endforeach; ?>
+    <div id="flashBox"><?= flash_html(flash()) ?></div>
 <?php
 define('LAYOUT_OPEN', true);   // need() can now show its "No access" card inside the layout
 if ($DENY_PERM) { http_response_code(403); echo no_access_html($DENY_PERM); require __DIR__ . '/footer.php'; exit; }

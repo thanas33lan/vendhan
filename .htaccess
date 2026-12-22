@@ -7,9 +7,29 @@ ErrorDocument 403 /404.php
 <FilesMatch "\.(sql|md)$">
   Require all denied
 </FilesMatch>
+# files that tell an attacker what software runs here (library versions, server setup), never needed by a browser
+<FilesMatch "^(composer\.(json|lock)|package(-lock)?\.json|vendhan\.conf|\.user\.ini|\.env.*|.*\.(conf|lock|sh|log|bak|ini|dist))$">
+  Require all denied
+</FilesMatch>
+
+# Security headers on every answer (pages, files, PDFs)
+<IfModule mod_headers.c>
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "camera=(self), microphone=(), geolocation=(self), payment=()"
+  # https only for a year (browsers ignore it on plain http, e.g. a local copy)
+  Header always set Strict-Transport-Security "max-age=31536000"
+  Header always unset X-Powered-By
+  Header unset X-Powered-By
+</IfModule>
 
 <IfModule mod_rewrite.c>
   RewriteEngine On
+  # the app's source (mobile/) and the PHP libraries (vendor/) are never opened from a browser
+  # (assets/vendor/ is the page's own scripts and styles: allowed)
+  RewriteCond %{REQUEST_URI} !/assets/
+  RewriteRule ^([a-z0-9]{3,20}/)?(vendor|mobile|node_modules)(/|$) - [F,L]
   # robots.txt and sitemap.xml are made per site (robots.php, sitemap.php)
   RewriteRule ^robots\.txt$ robots.php [L]
   RewriteRule ^sitemap\.xml$ sitemap.php [L]

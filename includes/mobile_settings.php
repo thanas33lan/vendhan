@@ -339,7 +339,8 @@ function mobile_settings_action(string $a, array $U): void
             if ($lim = edition_limit_msg('users')) fail(strip_tags($lim));
             $un = trim((string) in('username'));
             if (strlen($un) < 3) fail('The username needs at least 3 letters.');
-            if (strlen((string) in('password')) < 4) fail('The password needs at least 4 characters.');
+            if (!preg_match('/^[A-Za-z0-9._@-]{3,50}$/', $un)) fail('Username: 3 to 50 letters or numbers (. _ - @ allowed), no spaces.');
+            if ($why = password_problem((string) in('password'), $un)) fail($why);
             if (one("SELECT id FROM users WHERE username = ?", [$un])) fail('That username is taken — choose another.');
             $id = insert('users', ['name' => $name ?: $un, 'username' => $un, 'password_hash' => password_hash((string) in('password'), PASSWORD_DEFAULT),
                                    'role' => $role ?: 'staff'] + ($em !== '' ? ['email' => $em] : []));
@@ -370,10 +371,12 @@ function mobile_settings_action(string $a, array $U): void
 
     case 'user_pw':
         mobile_need('settings.users');
-        if (strlen((string) in('password')) < 4) fail('The password needs at least 4 characters.');
-        if (!one("SELECT id FROM users WHERE id = ?", [(int) in('id')])) fail('Login not found.', 404);
-        q("UPDATE users SET password_hash = ? WHERE id = ?", [password_hash((string) in('password'), PASSWORD_DEFAULT), (int) in('id')]);
-        out(['message' => 'Password changed.'] + mobile_users_list($U));
+        $pu = one("SELECT id, username FROM users WHERE id = ?", [(int) in('id')]);
+        if (!$pu) fail('Login not found.', 404);
+        if ($why = password_problem((string) in('password'), (string) $pu['username'])) fail($why);
+        q("UPDATE users SET password_hash = ? WHERE id = ?", [password_hash((string) in('password'), PASSWORD_DEFAULT), (int) $pu['id']]);
+        user_sign_out_everywhere((int) $pu['id'], (int) ($U['tid'] ?? 0));   // old password: signed out on every other phone and browser
+        out(['message' => 'Password changed. ' . $pu['username'] . ' is signed out on every other phone and browser.'] + mobile_users_list($U));
 
     case 'user_lock':   // app lock of a login: required, fingerprint allowed; reset=1 asks their phones for the password and a new PIN
         mobile_need('settings.users');

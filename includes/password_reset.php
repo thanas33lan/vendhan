@@ -14,7 +14,6 @@ const PW_OTP_MINUTES = 15;
 const PW_OTP_TRIES = 5;
 const PW_OTP_PER_HOUR = 5;
 const PW_OTP_PER_DAY = 10;
-const PW_MIN = 6;
 const PW_NO_HASH = '$2y$12$SAVQZgSAYFQZH2sugu2SA.ud.KKqu3jbc79Oz48m6WqPZYItKPbym';   // compared when there is no OTP, so the answer takes as long
 
 function pw_reset_offered(): bool { return signin_mail_ready(['email' => 'a@example.com']); }
@@ -52,7 +51,7 @@ function pw_reset_send(string $login): void
 /** Checks the OTP and sets the new password. False: wrong, used or too old — the caller says no more than that. */
 function pw_reset_finish(string $login, string $otp, string $password): bool
 {
-    if (strlen($password) < PW_MIN) throw new InvalidArgumentException('Use at least ' . PW_MIN . ' characters.');
+    if ($why = password_problem($password, $login)) throw new InvalidArgumentException($why);
     $otp = preg_replace('/\D/', '', $otp);
     $u = user_for_login($login);
     if (!$u) { password_verify($otp, PW_NO_HASH); return false; }
