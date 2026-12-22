@@ -27,6 +27,24 @@ function serials_all_lines(): bool
     return serials_ready() && setting('serials_all_lines', function_exists('business_type') && business_type() !== 'spares' ? '0' : '1') === '1';
 }
 
+/**
+ * Mobile phone shops (Settings → "Mobile phones: IMEI numbers"): serial numbers are called "serial / IMEI numbers" on every
+ * screen, printed as "IMEI:" on bills, and a photo is read for IMEI numbers (15 digits) that the person confirms.
+ */
+function serials_imei(): bool
+{
+    return serials_ready() && setting('serials_imei', '0') === '1';
+}
+
+/** An IMEI: 15 digits, the last one a check digit (Luhn) — the same test as imeiOk() in serial_find.js. */
+function imei_ok(string $s): bool
+{
+    if (!preg_match('/^\d{15}$/', $s)) return false;
+    $t = 0;
+    for ($i = 0; $i < 15; $i++) { $d = (int) $s[$i]; if ($i % 2) { $d *= 2; if ($d > 9) $d -= 9; } $t += $d; }
+    return $t % 10 === 0;
+}
+
 /** Serials as typed / scanned → clean unique list (one per line, comma or semicolon also separate; at most 80 characters each). */
 function serials_parse(?string $text): array
 {
@@ -214,8 +232,9 @@ function serials_change(int $itemId, string $serial, ?string $new = null): strin
 }
 
 /** Small text under a product name on bills / PDFs: "S/N: A1, A2". '' when none. */
-function serials_note(?string $text, string $prefix = 'S/N: '): string
+function serials_note(?string $text, ?string $prefix = null): string
 {
+    $prefix ??= serials_imei() ? 'IMEI: ' : 'S/N: ';
     $s = serials_parse($text);
     return $s ? $prefix . implode(', ', $s) : '';
 }

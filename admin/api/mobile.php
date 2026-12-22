@@ -184,6 +184,7 @@ function shop_info(): array
         'tagline' => (string) setting('company_tagline', ''),
         'logo'    => abs_url(company_logo_url()),
         'phone'   => (string) setting('company_phone', ''),
+        'imei'    => (require_once APP_ROOT . '/includes/serials.php') && serials_imei(),   // mobile phone shop: serial / IMEI numbers (app 1.74)
     ];
 }
 

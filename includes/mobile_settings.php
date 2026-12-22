@@ -124,6 +124,7 @@ function mobile_company_full(): array
         'fields' => $fields, 'features' => $feats, 'words' => $words,
         'layout' => invoice_layout(), 'bill_lang' => bill_lang_setting(), 'send_lang_ask' => send_lang_ask(),
         'serials' => serials_ready() ? serials_all_lines() : null,
+        'imei' => serials_ready() ? serials_imei() : null,   // app 1.74: mobile phone shop
         'prefix_example' => $fields['invoice_prefix'] . fin_year_full(today()) . '/1',
         'logo' => abs_url(company_logo_url()),
         'signature' => $sig !== '' && is_file(APP_ROOT . '/' . $sig) ? abs_url(url($sig) . '?v=' . filemtime(APP_ROOT . '/' . $sig)) : null,
@@ -157,6 +158,7 @@ function mobile_settings_action(string $a, array $U): void
         if (in('bill_lang', null) !== null) save_setting('bill_lang', function_exists('lang_customer_ok') ? lang_customer_ok((string) in('bill_lang')) : (in('bill_lang') === 'ta' ? 'ta' : 'en'));
         if (in('send_lang_ask', null) !== null) save_setting('send_lang_ask', in('send_lang_ask') ? '1' : '0');
         if (in('serials_all_lines', null) !== null && serials_ready()) save_setting('serials_all_lines', in('serials_all_lines') ? '1' : '0');
+        if (in('serials_imei', null) !== null && serials_ready()) save_setting('serials_imei', in('serials_imei') ? '1' : '0');
         $feats = in('features', null);
         if (is_array($feats)) foreach (array_keys(BIZ_FEATURES) as $fk) save_setting('feat_' . $fk, !empty($feats[$fk]) ? '1' : '0');
         $words = in('words', null);

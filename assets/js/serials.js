@@ -12,6 +12,7 @@
 (function () {
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const stockCache = {};   // item id → Promise of serials in stock
+  if (window.SN_IMEI && typeof snImeiPage === 'function') snImeiPage(document.body);   // mobile phone shop: "serial / IMEI number" on every screen
 
   // ---------------------------------------------------------------- reading codes in the browser
   let zx = null;
@@ -158,6 +159,20 @@
       askEl.innerHTML = '<span>Which is the serial number?</span> ' + xs.map(x => '<button type="button" class="sn-chip" data-x="' + esc(x) + '">' + esc(x) + '</button>').join(' ');
       askEl.querySelectorAll('[data-x]').forEach(b => b.onclick = () => { add(b.dataset.x); b.remove(); if (!askEl.querySelector('[data-x]')) say(''); });
     };
+    /** Mobile phone shop: the IMEI numbers found in the photos, ticked when the check digit is right — added only after "Add". */
+    const confirmImei = (ok, check) => {
+      const have = new Set(list.map(key)), row = (x, on, note) => '<label class="sn-imei-row"><input type="checkbox" class="form-check-input me-2" value="' + esc(x) + '"' + (on ? ' checked' : '')
+        + (have.has(key(x)) ? ' disabled' : '') + '><span class="font-monospace">' + esc(x) + '</span>' + (have.has(key(x)) ? ' <small class="text-muted">already in the list</small>' : note ? ' <small class="text-warning">' + note + '</small>' : '') + '</label>';
+      askEl.classList.remove('d-none');
+      askEl.innerHTML = '<div class="sn-imei"><div class="fw-semibold mb-1">IMEI numbers in the photo — check them with the phone or box</div>'
+        + ok.map(x => row(x, true, '')).join('') + check.map(x => row(x, false, 'check digit does not match — compare it, a digit may be misread')).join('')
+        + '<div class="d-flex gap-2 mt-2"><button type="button" class="btn btn-sm btn-primary" data-imei-add>Add ticked IMEI numbers</button><button type="button" class="btn btn-sm btn-light" data-imei-no>Cancel</button></div></div>';
+      askEl.querySelector('[data-imei-add]').onclick = () => {
+        const xs = [...askEl.querySelectorAll('input:checked:not(:disabled)')].map(i => i.value);
+        say(''); if (xs.length) add(xs.join('\n'));
+      };
+      askEl.querySelector('[data-imei-no]').onclick = () => say('');
+    };
     /** → {add: [numbers sure enough to take]} or {ask: [possible numbers]} */
     const judge = (codes, marked = []) => {
       const f = snFind(codes), sure = marked.length ? snSplit([...f.sure, ...marked].join('\n')) : f.sure, all = snSplit([...sure, ...f.maybe].join('\n'));
@@ -182,6 +197,22 @@
       const files = [...fi.files]; fi.value = ''; if (!files.length) return;
       const ask = [], bad = []; say('Reading the photo…');
       await loadStock();
+      if (window.SN_IMEI) {   // mobile phone shop: find the IMEI numbers (barcodes first, else the AI reads the print), then the person confirms
+        const ok = [], check = [];
+        for (const file of files) {
+          try {
+            const jpg = await smaller(file), codes = await codesIn(jpg, true).catch(() => []);
+            let f = imeiFind(codes);
+            if (!f.ok.length) { try { f = imeiFind(codes, await printed(jpg)); } catch (e) { if (!f.check.length) throw e; } }
+            if (!f.ok.length && !f.check.length) bad.push('No IMEI number found. Take the photo of the box label or the phone\'s "About phone" screen, closer and in good light, or type the number.');
+            ok.push(...f.ok); check.push(...f.check);
+          } catch (e) { bad.push(e.message); }
+        }
+        const u = xs => [...new Set(xs)];
+        if (ok.length || check.length) confirmImei(u(ok), u(check).filter(x => !ok.includes(x)));
+        else say((files.length > 1 ? bad.length + ' of ' + files.length + ' photos: ' : '') + bad[0]);
+        return;
+      }
       for (const file of files) {
         try {
           const jpg = await smaller(file);

@@ -257,7 +257,8 @@ document.addEventListener('DOMContentLoaded', () => {
 <script src="<?= url('assets/js/dialog.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/dialog.js') ?>"></script>
 <script src="<?= url('assets/js/app.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/app.js') ?>"></script>
 <script src="<?= url('assets/js/hsn.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/hsn.js') ?>" defer></script>
-<script>window.SN_ALL = <?= serials_all_lines() ? 'true' : 'false' ?>;   // serial box on every product line (Settings)</script>
+<script>window.SN_ALL = <?= serials_all_lines() ? 'true' : 'false' ?>;   // serial box on every product line (Settings)
+  window.SN_IMEI = <?= serials_imei() ? 'true' : 'false' ?>;   // mobile phone shop: "serial / IMEI numbers", photos ask to confirm IMEI numbers</script>
 <?php if (edition_has('voice')): require_once APP_ROOT . '/includes/voice.php'; ?>
 <script>window.VOICE_CFG = <?= json_encode(['url' => url('admin/api/voice.php'), 'csrf' => csrf_token(), 'page' => $NAV, 'quickUrl' => url('admin/invoices/quick.php'),
     'lang' => is_tamil() ? 'ta-IN' : 'en-IN',

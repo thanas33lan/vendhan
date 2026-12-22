@@ -112,6 +112,9 @@ function serial_read(string $jpeg, ?callable $caller = null): array
         'description' => 'Every serial number on the picture, exactly as printed. [] if there is none that can be read for sure.']], 'required' => ['serials'], 'additionalProperties' => false];
     $prompt = 'This is a photo of a product (battery, inverter, spare part …) or its label. Read the serial number of the unit, usually marked "S/N", "Serial No", "Sl. No" or '
             . 'stamped alone. If there are several units, give each one\'s number. Not the model, part number, MRP, batch, dates or the product barcode digits. Copy exactly; never guess a letter or digit.';
+    if (serials_imei()) $prompt = 'This is a photo of a mobile phone, its box or label, or its "About phone" screen. Read every IMEI number '
+            . '(15 digits, often marked "IMEI", "IMEI1", "IMEI 2"; printed in one run or in groups like "35 209900 176148 1"): give each as 15 digits without spaces. '
+            . 'Also give the serial number if one is marked "S/N" or "Serial No". Not the model, MEID, EAN barcode digits, MRP or dates. Copy exactly; never guess a digit.';
     $r = $caller ? $caller($jpeg) : photo_ai_json($jpeg, $schema, $prompt, 'photo_read', 800);
     return array_slice(array_values(array_filter(serials_parse(implode("\n", array_filter((array) ($r['serials'] ?? []), 'is_string'))), fn($s) => preg_match('/\d/', $s) && mb_strlen($s) >= 4)), 0, 30);
 }

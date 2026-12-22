@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.73.0';
+const APP_VERSION = '1.74.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -3458,6 +3458,7 @@ async function companyFullPage(main) {
       <label class="field"><span>Language of bills and messages to customers</span><select name="bill_lang" translate="no">${c.langs.map(l => `<option value="${esc(l.code)}" ${l.code === c.bill_lang ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
       ${onOff('ask', c.send_lang_ask, 'Ask the language every time I send', 'Bill, receipt, statement, due reminder')}
       ${c.serials !== null ? onOff('sn', c.serials, 'Serial number box on every product line', 'Off: only products with "Has serial numbers"') : ''}
+      ${c.imei != null ? onOff('imei', c.imei, 'Mobile phones: IMEI numbers', 'Serial numbers are called serial / IMEI; a photo finds the IMEI numbers for you to confirm') : ''}
       ${T('invoice_declaration', 'Declaration (Classic design)', 2, 'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.')}
       ${T('invoice_terms', 'Terms & conditions')}${T('bank_details', 'Bank details (on the bill)')}</div>
     <div class="card"><h2>${ic('qr')}UPI scan & pay</h2>
@@ -3475,6 +3476,7 @@ async function companyFullPage(main) {
     b.words = Object.fromEntries(c.words.map(w => [w.key, fm['w_' + w.key].value]));
     b.send_lang_ask = $('#ask').checked ? 1 : 0;
     if ($('#sn')) b.serials_all_lines = $('#sn').checked ? 1 : 0;
+    if ($('#imei')) b.serials_imei = $('#imei').checked ? 1 : 0;   // app 1.74
     busy(btn, true, 'Saving…');
     try {
       const x = await post('company_save_full', b);
@@ -7174,6 +7176,17 @@ function snBoxWire(card, o = {}) {
     msg.hidden = false; msg.innerHTML = `<div class="small muted">Which is the serial number? Tap it</div><div class="chips snpick">${xs.map(x => `<button type="button" class="chip" data-x="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
     msg.querySelectorAll('[data-x]').forEach(b => b.onclick = () => { add([b.dataset.x]); b.remove(); if (!$('[data-x]', msg)) msg.hidden = true; });
   };
+  /** Mobile phone shop: IMEI numbers from a photo, ticked when the check digit is right — added only after "Add". */
+  const confirmImei = (ok, check) => {
+    const have = new Set(list().map(x => x.toUpperCase()));
+    const row = (x, on, note) => `<label class="imrow"><input type="checkbox" value="${esc(x)}"${on && !have.has(x) ? ' checked' : ''}${have.has(x) ? ' disabled' : ''}><span class="num">${esc(x)}</span>${have.has(x) ? '<small class="muted">already in the list</small>' : note ? `<small class="due">${note}</small>` : ''}</label>`;
+    msg.hidden = false;
+    msg.innerHTML = `<div class="imeis"><b>IMEI numbers in the photo</b><div class="small muted">Check them with the phone or the box, then add.</div>
+      ${ok.map(x => row(x, true, '')).join('')}${check.map(x => row(x, false, 'a digit may be misread — compare it')).join('')}
+      <div class="btns"><button type="button" class="btn sm" data-imadd>${ic('check')}Add ticked</button><button type="button" class="btn light sm" data-imno>Cancel</button></div></div>`;
+    $('[data-imadd]', msg).onclick = () => { const xs = [...msg.querySelectorAll('input:checked:not(:disabled)')].map(i => i.value); msg.hidden = true; msg.innerHTML = ''; if (xs.length) add(xs); };
+    $('[data-imno]', msg).onclick = () => { msg.hidden = true; msg.innerHTML = ''; };
+  };
   /** → true when a number was taken without asking. */
   const take = (codes, text) => {
     const f = snFind(codes, text), all = [...f.sure, ...f.maybe], up = new Map((o.known ? o.known() : []).map(x => [x.toUpperCase(), x]));
@@ -7196,6 +7209,18 @@ function snBoxWire(card, o = {}) {
     const files = [...inp.files]; inp.value = ''; if (!files.length) return;
     const lbl = inp.closest('label'), ask = [], bad = []; lbl.classList.add('busy');
     msg.hidden = false; msg.innerHTML = '<span class="spin sm"></span> Reading the photo…';
+    if (S().shop && S().shop.imei) {   // app 1.74, mobile phone shop: the IMEI numbers in the photos, added only after the person confirms them
+      const ok = [], check = [];
+      for (const f of files) {
+        try { const r = await readLabel(await shrinkPhoto(f, 2400, 0.9)), x = imeiFind(r.codes || [], r.text || []); ok.push(...x.ok); check.push(...x.check); if (!x.ok.length && !x.check.length) bad.push('No IMEI number found. Take the photo of the box label or the phone\'s "About phone" screen, closer and in good light, or type the number.'); }
+        catch (e) { bad.push(e.message === 'bad image' ? 'This photo could not be read' : e.message); }
+      }
+      lbl.classList.remove('busy'); msg.innerHTML = '';
+      const good = [...new Set(ok)], maybe = [...new Set(check)].filter(x => !good.includes(x));
+      if (good.length || maybe.length) return confirmImei(good, maybe);
+      msg.innerHTML = `<div class="small due">${files.length > 1 ? bad.length + ' of ' + files.length + ' photos: ' : ''}${esc(bad[0] || 'No IMEI number found')}</div>`;
+      return;
+    }
     for (const f of files) {
       try {
         const r = await readLabel(await shrinkPhoto(f, 2400, 0.9));
@@ -7485,6 +7510,7 @@ if (lockGet() && shops.some(x => x.token)) lockShow('unlock');   // app 1.29: fi
 route();
 if (S() && S().token) refreshMe();
 syncBrief();   // keeps the native alarm in step (also after an update of the app)
+snImeiPage(document.body, () => !!(S() && S().shop && S().shop.imei));   // app 1.74: a mobile phone shop reads "serial / IMEI number" everywhere
 if (S() && S().token) setTimeout(() => syncAlarms(), 3000);   // reminders with a time: ring on this phone
 if (S() && S().token) { setTimeout(pushRegister, 2000); setTimeout(notesPoll, 1200); setTimeout(() => checkUpdate(false), 6000); }   // app 1.28
 if (notify.on && nativeHas('askNotify') && !window.BilloraNative.notifyAllowed() && !store.get('notifyAsked', false) && shops.some(x => x.token)) {

@@ -1439,6 +1439,7 @@ html[data-style="classic"] .sup-news.ping { animation:none; }
 @media (hover:hover) and (pointer:fine) { .sn-btns .sn-shot { display:none; } }
 @media (pointer:coarse) { .sn-btns button, .sn-btns label { padding:6px 10px; font-size:1.15rem; } }
 .sn-ask { margin-top:4px; font-size:.78rem; color:#b45309; } .sn-ask .sn-chip { border:0; padding:4px 8px; margin:2px 0; } html.dark .sn-ask { color:#fde68a; }
+.sn-ask .sn-imei { color:var(--bs-body-color); font-size:.85rem; border:1px solid var(--bs-border-color); border-radius:8px; padding:8px 10px; background:var(--bs-body-bg); } .sn-imei-row { display:flex; align-items:center; flex-wrap:wrap; column-gap:12px; padding:3px 0; cursor:pointer; } .sn-imei-row .form-check-input { margin-right:0 !important; } .sn-imei-row input { margin-top:0; }   /* mobile phone shop: confirm the IMEI numbers read from a photo */
 .sn-box.sn-hey { animation:snHey 1.2s ease-out 1; } @keyframes snHey { 0%, 40% { box-shadow:0 0 0 5px rgba(245,158,11,.45); } }
 .sn-cam { position:fixed; inset:0; z-index:2000; background:#000; display:flex; align-items:flex-end; justify-content:center; padding:20px; }
 .sn-cam video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
