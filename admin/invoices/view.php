@@ -32,6 +32,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'mode' => post('mode') ?: 'Cash', 'paid_on' => post('paid_on') ?: today(),
                 'note' => 'Against ' . $inv['invoice_no'], 'created_by' => $U['id'],
             ]);
+            try { pay_account_after('customer_payments', (int) $payId, (string) (post('mode') ?: 'Cash'), pay_account_input('post'), (int) $U['id']); }
+            catch (PDOException $ex) { throw $ex; } catch (RuntimeException $ex) { flash('Payment saved, but not its account: ' . e($ex->getMessage()), 'warning'); }
             payment_files_from_form('customer', (int) $payId, (int) $U['id']);
             refresh_invoice_status($id);
             flash('Payment recorded.');
@@ -287,6 +289,7 @@ foreach (array_keys(langs_menu()) as $l) $shareMsgs[$l] = bill_wa_text($inv, $l)
         <div class="col-6"><label class="form-label">Amount ₹</label><input class="form-control num" name="amount" value="<?= money($due) ?>" required></div>
         <div class="col-6"><label class="form-label">Date</label><input type="date" class="form-control" name="paid_on" value="<?= today() ?>"></div>
         <div class="col-12"><label class="form-label">Mode</label><select class="form-select" name="mode"><option>Cash</option><option>UPI</option><option>Card</option><option>Bank Transfer</option><option>Cheque</option></select></div>
+        <?php if ($inv['customer_id']): ?><div class="col-12"><?= pay_account_html('in', ['cheque' => true]) ?></div><?php endif; ?>
         <?php if (payment_files_ready()): ?><div class="col-12"><?= payment_files_input_html() ?></div><?php endif; ?>
         <div class="col-12"><button class="btn btn-success w-100">Record</button></div>
       </form>

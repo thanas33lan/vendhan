@@ -48,7 +48,9 @@
 ^\s*(no|nope|cancel|stop|wrong|not now|later|venda|vendam|venam|illa|illai|வேண்டாம்|வேணாம்|இல்லை|இல்ல|நோ)
 ^\s*(yes|yeah|yep|yup|ok|okay|sure|correct|right|make( it| the bill| bill)?|do it|go ahead|open( it)?|haan|ha|aama|aamaa|sari|seri|podu|ஆமா|ஆமாம்|சரி|போடு|ஓகே|ஓக்கே|எஸ்)
 A bill takes the goods out of stock. A purchase brings them in.
+A cheque counts in the bank from the day it passes.
 A day-bill receipt keeps its walk-in customer
+a digit may be misread — compare it
 A file of the supplier's bill was not saved
 A new code is on its way
 A photo of a hand-written bill or sum: every line and the total are checked — ✓ correct or ✗ wrong.
@@ -108,6 +110,7 @@ Add serial numbers — one per line
 Add shop
 Add the customer with the word "for", and say how they pay: cash, UPI or credit.
 Add the products. This money pays the bill.
+Add ticked
 Add to
 Add {x1} as a new supplier
 Add {x1} line{x2} to bill
@@ -116,6 +119,7 @@ added at
 Added on the product — tap the ones on this purchase
 Address
 Address (optional)
+Address is too long — 400 characters at most.
 Advance
 Advance (they paid us)
 Advance now
@@ -407,6 +411,7 @@ Check out of
 Check the items
 Check the page
 Check the scanned bill
+Check them with the phone or the box, then add.
 Check your email
 Check your UPI app. If the money is there, tap Save payment yourself.
 Checked in
@@ -427,12 +432,19 @@ Cheque date
 Cheque done
 Cheque given
 Cheque given / Pay weekly dues / Order oil
+Cheque goes into
+Cheque is from
 Cheque no.
 Cheque no., UPI ref. …
+Cheque not found.
+Cheque passed
+Cheque passed · now in the bank
 Cheque reminder
 cheque to do
 Cheque {x1} · {x2}
 Cheques
+Cheques to clear
+Cheques we give are from
 Cheques, payments, to-dos
 Choose
 Choose 4 numbers. You will use them (or your fingerprint) to open Billora.
@@ -453,6 +465,7 @@ Choose or type a name
 Choose printer
 Choose supplier
 Choose the
+Choose the accounts.
 Choose the customer
 Choose the customer for a credit bill
 Choose the customer for a credit bill.
@@ -552,6 +565,10 @@ Cr
 Create login
 Create new
 Credit
+Credit amount
+credit note
+Credit note
+CREDIT NOTE
 Crop the photo
 Customer
 Customer A – Z
@@ -596,8 +613,14 @@ Dear {name},
 Dear {x1},
 Dear {x1}, your pending balance with {x2} is {x3}. Kindly pay at the earliest. Thank you.
 Debit
+Debit amount
+debit note
+Debit note
+DEBIT NOTE
 Dec
 Declaration (Classic design)
+Default accounts
+Default accounts saved
 Default language (website, admin, new phones)
 Default:
 Delete
@@ -826,6 +849,7 @@ For more than one product, join them with "and".
 For one line only: touch it on the poster, then choose its letters.
 For the website, the admin, the app and customers. English is always there. A new language gets its words from the AI once (a minute or two).
 For the whole shop — the website too. Saved bills are made again with the new details.
+For UPI, card and bank payments. Cash is always cash in hand. You can choose another account on every payment. Older entries stay where they are.
 Forgot password
 Forgot password?
 Forgot PIN? Sign in again
@@ -836,6 +860,7 @@ Free trial is over
 From
 From (bank, finance or person)
 From a photo
+From account
 From choosing the product to sending the bill
 From gallery
 from route staff · not in the total yet
@@ -887,6 +912,10 @@ has already gone back
 has no location yet. Stand at the shop and save where you are now (accuracy about {x1} m). After that only the admin can change it.
 Has serial numbers (battery, inverter …) — asked when billing
 Has serial numbers? (battery, inverter … — asked on every purchase and bill)
+Has the bank passed the cheque?
+Has the money come into the bank?
+has {x1} after the cheque.
+has {x1}, the cheque is {x2}: short by
 Hear again
 Heart
 Height (feet)
@@ -931,6 +960,7 @@ If nothing comes
 If one of these was money from a customer, send a screenshot to CodeWeMedia.
 If this login has an email address, a 6-digit OTP is on its way to it. It works for {x1} minutes.
 IGST
+IMEI numbers in the photo
 IMG
 In
 In bill
@@ -964,6 +994,7 @@ Instalments paid
 Interest
 Interest % a year
 Interest in all
+Into account
 Invoice No.
 invoice sale cash gst
 is already on this bill
@@ -980,6 +1011,7 @@ It changes on the purchase bill too.
 It is a different bill
 It is kept on this phone. Open Billing and tap it to carry on.
 It is no longer there.
+It is not a sale or an expense: only the balances change.
 It is saved with the product, so scanning the label finds it in bills and stock.
 It is used for your visits, the day's route and km, and your rank. It stops at End Day.
 It takes you to the main parts of the shop. Search finds everything.
@@ -1153,6 +1185,7 @@ Microphone not allowed — allow it in the phone's settings
 min left
 Missed
 Mobile
+Mobile phones: IMEI numbers
 Mode
 Modern
 Money back by
@@ -1161,7 +1194,9 @@ Money in
 Money in, money out, cheques
 Money out
 Money paid
+Money paid out comes from
 Money received
+Money received goes into
 Money taken
 Month by month
 More
@@ -1193,6 +1228,7 @@ My rank
 My work
 Name
 name changed on
+Name is too long — 150 characters at most.
 Name or phone
 Name, phone
 Name, phone, GSTIN
@@ -1200,6 +1236,7 @@ nav.tabs button
 Navigate to the first
 Nearest next from where you are · ≈ {x1} in all (straight lines)
 Needs correction
+Needs the database update (V037).
 Needs the database update (V059).
 Never forget a cheque or a payment
 New
@@ -1268,6 +1305,8 @@ No email? Look in Spam, or ask your shop admin for a new password.
 No entries in this period
 No expenses in this period
 No GST
+No IMEI number found
+No IMEI number found. Take the photo of the box label or the phone's "About phone" screen, closer and in good light, or type the number.
 no interest
 No interest
 No internet for speech — check the connection
@@ -1490,6 +1529,7 @@ Opening balances
 Opening balances saved
 Opening PDF…
 Opening share…
+Opening stock cannot be below 0.
 Opening stock cannot be below zero.
 Opening the bill.
 Opening → closing
@@ -1526,6 +1566,9 @@ OTP
 Out
 Out of stock
 out of stock
+Outside (own money, loan …)
+Outside (own money, loan, G-Pay merchant account …)
+Outside (owner took, bank charges …)
 Overdue
 Overdue reduced
 overdue · {x1} instalment
@@ -1573,6 +1616,8 @@ Part no.
 Part paid
 Part received
 Particulars
+Passed
+Passed on
 Password
 Password changed.
 Password changed. Sign in with the new one.
@@ -1610,6 +1655,7 @@ Payments
 Payments after the bill
 pb:
 PDF
+PDF or picture to
 PDFs need a website update
 Pending amount
 Pending before {date}
@@ -1722,6 +1768,7 @@ Purchase not found.
 purchase price
 Purchase price
 Purchase price (with GST)
+Purchase return
 Purchase returns
 Purchase saved
 Purchase updated
@@ -1825,6 +1872,7 @@ Retail
 Retake
 Return
 Return items
+Return not found.
 Return to supplier
 Returned
 Returns
@@ -1864,6 +1912,7 @@ Save as the product's price (next bills too)
 Save bill
 Save changes
 Save company details
+Save default accounts
 Save draft
 Save expense
 Save it, then choose it as your picture on Facebook.
@@ -1882,8 +1931,10 @@ Save supplier
 Save the payment after the money reaches your account.
 Save the shop's location?
 Save to gallery
+Save transfer
 Save · awaiting verification
 Save · Done
+Save · passed
 Saved
 Saved as a payment to {x1}: what you owe them goes down by this amount.
 Saved bill
@@ -2000,6 +2051,7 @@ Share PDF
 Share picture
 Share receipt
 Share statement
+Share the
 Share the bill
 Share with text
 Share your location while on duty
@@ -2014,6 +2066,7 @@ Shop spending
 Shop spending, add with a receipt photo
 Shop website
 Shops on this phone
+short by
 Short lessons show you each button. Nothing is saved while you learn.
 Should be
 Show
@@ -2079,6 +2132,7 @@ Statement PDF (same dates)
 Statement slip
 Statement slip · this period
 Stationery
+Still short {x1}. {x2} goes to {x3}.
 Still to pay
 Still to pay in all
 still to pay on this bill
@@ -2149,6 +2203,7 @@ Taken from the advance {x1}{x2}.
 Taken on
 Tall
 Tamil letters
+Tamil voice and subtitles. It needs the internet.
 Tap
 Tap + and enter the name and phone number. The rest can wait.
 Tap + and enter the name, the price and how many you have.
@@ -2212,6 +2267,7 @@ The AI reads the list
 The AI reads the supplier, bill number, date and every line, and fills in a New purchase. You check it before saving — nothing is saved until then.
 The amount could not be read
 The amount is booked in, and a reminder comes before every EMI.
+The amount is too large — check it (₹1 crore at most).
 The amount on the right is what the customer owes you.
 The app points at each button and tells you what it does. You cannot break anything: nothing is saved during a lesson.
 the app sends where you are every few minutes to the office, and shows a notification "On duty" while it does.
@@ -2232,6 +2288,7 @@ The camera could not start
 The cheque, front and back, a bill …
 The connection dropped while saving this. Check that it is not already saved before you save it again.
 The count looks after itself
+the customer
 The customer pays
 The customer pays only a part
 The customer scans it with Google Pay, PhonePe, Paytm or any UPI app. The amount is filled in.
@@ -2260,7 +2317,6 @@ The money stays in the list to be saved later
 The office confirms it when they count it.
 The official receipt follows after it is verified.
 The owner (Admin) always sees everything.
-The password needs at least 4 characters.
 The phone storage is full — connect to the internet to upload
 The photo could not be read
 The photo did not arrive — try again.
@@ -2269,6 +2325,7 @@ The photo was not saved
 The picture must be under
 The picture must be under 2 MB.
 The picture sent on WhatsApp for a bill or a payment. You can also change it while sending.
+The product name is too long — 180 characters at most.
 the product or its label
 The receipt photo could not be read. Take it again.
 The saved bill opens. From there you can print it or share it on WhatsApp.
@@ -2278,14 +2335,18 @@ The server did not answer properly (
 The shop did not answer properly (
 The shop's languages
 The shop's server is busy — try again in a minute.
+The shop's website needs an update to share returns as a picture.
+The shop's website needs an update to share returns.
 The small 80 mm receipt. A Bluetooth printer prints the ordinary receipt.
 The stock does not change. You can make a GST bill from it later.
 The stock goes down now.
 The stock quantity does not change.
 The stock quantity does not change. Use "Change stock" if these units are not counted yet.
+the supplier
 The update failed — try again
 The username needs at least 3 letters.
 The usual menu is back
+The video did not load. Check the internet and try again.
 The voice assistant comes with the Premium edition.
 The website needs its database update first (V038).
 The website needs its database update first (V047).
@@ -2411,6 +2472,8 @@ Totals match
 Touch anything on the poster to change it
 Touch the sensor
 Town / city (optional)
+Transfer between accounts
+Transfer saved
 Transport
 Try
 Try again
@@ -2504,6 +2567,7 @@ Verified
 verified {x1} · awaiting
 Verify and create my company
 Version
+Video with Tamil voice and subtitles
 Visit
 Visited
 Visiting card, shop board or flex banner · the AI fills name, phone, GSTIN, address
@@ -2523,6 +2587,7 @@ waiting to upload
 Walk-in
 Walk-in (day bill)
 Walk-in customer
+Watch in Tamil
 Waves
 We bought
 We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.
@@ -2572,6 +2637,7 @@ When will you pay the other {x1}?
 When you are stuck
 Where did it come from?
 Where did it go?
+Where did the money for it come from?
 Where will you use it?
 Which customer?
 Which expense?
@@ -2617,6 +2683,7 @@ Yes
 Yes, cancel it
 Yes, delete
 Yes, mark it done
+Yes, passed
 Yes, save it
 Yes, save the payment
 Yesterday
@@ -2638,6 +2705,7 @@ You have the newest version (
 You showed this QR to:
 Your admin keeps the app lock on for your login.
 Your app PIN was reset by the admin — sign in again
+your bill
 Your books say {x1} before this bill — the bill says {x2} ({x3} by {x4}).
 Your company is ready — please sign in. (
 Your edition allows {x1} logins.

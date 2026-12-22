@@ -10,6 +10,7 @@
 require_once __DIR__ . '/sales_docs.php';
 require_once __DIR__ . '/task_reminders.php';
 require_once __DIR__ . '/payment_files.php';
+require_once __DIR__ . '/books.php';   // + money_accounts.php: from / into which account
 
 function ua_round(array $b, int $n = 0): string
 {
@@ -76,7 +77,7 @@ function ua_pay_edit_sheet(array $bills, string $action = ''): string
     return ua_modal('uaPayEdit', 'Edit payment', '<p class="text-muted small mb-2" data-t="sub" translate="no"></p><form method="post"' . ($action !== '' ? ' action="' . e($action) . '"' : '') . '>' . csrf_field()
         . '<input type="hidden" name="action"><input type="hidden" name="payment_id"><div class="row g-2">'
         . '<div class="col-6"><label class="form-label" for="uaPeAmt">Amount ₹</label><input class="form-control num" id="uaPeAmt" name="amount" inputmode="decimal" autocomplete="off" required></div>'
-        . '<div class="col-6"><label class="form-label">Mode</label><select class="form-select" name="mode">' . $modes . '</select></div>'
+        . '<div class="col-6"><label class="form-label">Mode</label><select class="form-select" name="mode">' . $modes . '</select></div><div class="col-12" data-for="pay">' . pay_account_html('in', ['saved' => true]) . '</div>'
         . '<div class="col-6" data-for="pay"><label class="form-label">Date</label><input type="date" data-native class="form-control" name="paid_on" max="' . today() . '"></div>'
         . '<div class="col-6" data-for="pay" data-bill><label class="form-label">Against bill</label><select class="form-select" name="bill_id">' . $opt . '</select></div>'
         . '<div class="col-12" data-for="pay"><label class="form-label">Note</label><input class="form-control" name="note" maxlength="255"></div>'
@@ -160,7 +161,7 @@ function ua_task_sheet(string $back = ''): string
         . '<div class="ua-seg" role="tablist"><button type="button" data-pane="pay">Payment</button><button type="button" data-pane="move">Change date</button><button type="button" data-pane="done">No payment</button></div>'
         . '<form method="post" action="' . $act . '" enctype="multipart/form-data" data-form="pay">' . csrf_field() . '<input type="hidden" name="action" value="task_settle">' . $hid
         . '<label class="form-label" for="uaAmt" data-t="amtLabel">Amount received</label><div class="ua-amt"><span>₹</span><input id="uaAmt" name="amount" inputmode="decimal" autocomplete="off" required></div>'
-        . '<div class="ua-modes" role="radiogroup" aria-label="Paid by">' . $modes . '</div>'
+        . '<div class="ua-modes" role="radiogroup" aria-label="Paid by">' . $modes . '</div>' . pay_account_html('out', ['cheque' => true])
         . '<div class="row g-2 mt-1"><div class="col-6"><label class="form-label">Date</label><input type="date" data-native class="form-control" name="paid_on" value="' . today() . '" max="' . today() . '"></div>'
         . '<div class="col-6"><label class="form-label">Note</label><input class="form-control" name="note" maxlength="200" placeholder="Optional"></div></div>'
         . '<div class="ua-rest" data-rest hidden><label class="form-label"><span data-t="rest"></span> — remind again on</label><input type="date" data-native class="form-control" name="next_date" min="' . $day(1) . '"><div class="small text-muted mt-1">Leave empty to close this reminder.</div></div>'

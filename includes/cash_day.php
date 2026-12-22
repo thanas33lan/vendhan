@@ -186,8 +186,8 @@ function cash_day_summary(string $day): array
         'cash' => $G[$k]['cash'] ?? 0.0, 'bank' => $G[$k]['bank'] ?? 0.0, 'total' => round(($G[$k]['cash'] ?? 0) + ($G[$k]['bank'] ?? 0), 2)];
     $sum = fn(string $d, string $w) => round(array_sum(array_map(fn($g) => $g['dir'] === $d ? $g[$w] : 0, $groups)), 2);
     $bills = []; $bt = ['count' => 0, 'total' => 0.0, 'cash' => 0.0, 'bank' => 0.0, 'cheque' => 0.0, 'credit' => 0.0];
-    foreach (all("SELECT id, invoice_no, customer_name, total, paid_amount, payment_mode, day_bill_id, created_at FROM invoices WHERE account_only = 0 AND invoice_date = ? ORDER BY created_at, id", [$day]) as $i) {
-        $paid = (float) $i['paid_amount']; $acc = abs($paid) > 0.004 ? book_mode_account($i['payment_mode'], $A) : null;
+    foreach (all("SELECT id, invoice_no, customer_name, total, paid_amount, payment_mode, day_bill_id, created_at" . (pay_accounts_ready() ? ', account_id' : '') . " FROM invoices WHERE account_only = 0 AND invoice_date = ? ORDER BY created_at, id", [$day]) as $i) {
+        $paid = (float) $i['paid_amount']; $acc = abs($paid) > 0.004 ? book_pay_account($i['payment_mode'], $i['account_id'] ?? 0, $A) : null;
         $how = $acc === null ? '' : ($acc === 'cheque' ? 'cheque' : ($acc === 0 ? 'cash' : 'bank'));
         $credit = max(0, round((float) $i['total'] - max(0, $paid), 2));
         $bills[] = ['id' => (int) $i['id'], 'no' => $i['invoice_no'], 'party' => (string) ($i['customer_name'] ?: 'Walk-in'), 'total' => (float) $i['total'], 'paid' => $paid,
@@ -285,6 +285,7 @@ function cash_bank_add(string $name, float $opening, string $date, bool $cheques
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || $date > today()) $date = today();
     if (one("SELECT id FROM bank_accounts WHERE name = ? AND active = 1", [$name])) throw new RuntimeException('There is already a bank account with that name.');
     $first = !scalar("SELECT 1 FROM bank_accounts WHERE active = 1");
+    if (!$first && $cheques) money_accounts_freeze();   // older cheques stay in the account they are in
     return (int) insert('bank_accounts', ['name' => $name, 'opening_balance' => round($opening, 2), 'opening_date' => $date, 'active' => 1, 'is_default' => $first ? 1 : 0,
                                           'modes' => $first ? 'UPI,Card,Bank Transfer' . ($cheques ? ',Cheque' : '') : ($cheques ? 'Cheque' : null)]);
 }
@@ -469,7 +470,8 @@ function loan_supplier_mode(int $acc): string
 {
     if ($acc === 0) return 'Cash';
     $A = book_accounts();
-    if (isset($A[$acc])) foreach (array_unique(array_merge(['Bank Transfer', 'UPI', 'Card'], $A[$acc]['modes'])) as $m) if (book_mode_account($m, $A) === $acc) return $m;
+    if (isset($A[$acc])) foreach (array_unique(array_merge(['Bank Transfer', 'UPI', 'Card'], $A[$acc]['modes'])) as $m) if (book_mode_account($m, $A, 'out') === $acc) return $m;
+    if (isset($A[$acc]) && pay_accounts_ready()) return 'Bank Transfer';   // V072: the payment itself names the account
     throw new RuntimeException(isset($A[$acc]) ? 'Payments to suppliers do not go through ' . $A[$acc]['name'] . '. Choose cash or another bank.' : 'Choose cash or a bank.');
 }
 
@@ -492,6 +494,7 @@ function loan_pay(int $id, int $acc, float $amount, int $uid, string $on = '', s
         if ($supplier) {
             $pid = (int) insert('supplier_payments', ['supplier_id' => $l['supplier_id'], 'purchase_id' => null, 'amount' => round($amount, 2), 'mode' => loan_supplier_mode($acc),
                                          'paid_on' => $on, 'note' => $text, 'created_by' => $uid, 'loan_id' => $id]);
+            pay_account_set('supplier_payments', $pid, $acc);
         } else {
             if (!loan_account_ok($acc)) throw new RuntimeException('Choose cash or a bank.');
             $pid = (int) insert('money_transfers', ['entry_date' => $on, 'from_acc' => $acc, 'to_acc' => null, 'amount' => round($amount, 2), 'note' => $text, 'created_by' => $uid, 'loan_id' => $id]);

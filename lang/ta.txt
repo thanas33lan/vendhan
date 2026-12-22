@@ -3433,3 +3433,31 @@ UPI collections	UPI வசூல்
 Card collections	கார்டு வசூல்
 Bank collections	வங்கி வசூல்
 Cheque collections	காசோலை வசூல்
+From account	எந்த கணக்கிலிருந்து
+Into account	எந்த கணக்கிற்கு
+Cheque is from	காசோலை எந்த கணக்கு
+Cheque goes into	காசோலை எந்த கணக்கிற்கு
+Has the bank passed the cheque?	வங்கியில் காசோலை பாஸ் ஆகிவிட்டதா?
+Has the money come into the bank?	பணம் வங்கிக்கு வந்துவிட்டதா?
+Yes, passed	ஆம், பாஸ் ஆனது
+Passed on	பாஸ் ஆன தேதி
+Passed	பாஸ் ஆனது
+Where did the money for it come from?	அதற்கான பணம் எங்கிருந்து வந்தது?
+Outside (own money, loan …)	வெளியிலிருந்து (சொந்த பணம், கடன் …)
+Outside (own money, loan, G-Pay merchant account …)	வெளியிலிருந்து (சொந்த பணம், கடன், G-Pay வணிக கணக்கு …)
+Outside (owner took, bank charges …)	வெளியே (உரிமையாளர் எடுத்தது, வங்கி கட்டணம் …)
+Transfer between accounts	கணக்குகளுக்கு இடையே பணமாற்றம்
+Save transfer	பணமாற்றத்தை சேமி
+Transfer saved	பணமாற்றம் சேமிக்கப்பட்டது
+It is not a sale or an expense: only the balances change.	இது விற்பனையோ செலவோ அல்ல: இருப்பு மட்டுமே மாறும்.
+Default accounts	வழக்கமான கணக்குகள்
+Save default accounts	வழக்கமான கணக்குகளை சேமி
+Default accounts saved	வழக்கமான கணக்குகள் சேமிக்கப்பட்டன
+Money received goes into	வரும் பணம் சேரும் கணக்கு
+Money paid out comes from	செலுத்தும் பணம் போகும் கணக்கு
+Cheques we give are from	நாம் தரும் காசோலையின் கணக்கு
+Cheques to clear	பாஸ் ஆக வேண்டிய காசோலைகள்
+Cheque passed	காசோலை பாஸ் ஆனது
+Cheque passed · now in the bank	காசோலை பாஸ் ஆனது · வங்கி கணக்கில் சேர்ந்தது
+Save · passed	சேமி · பாஸ் ஆனது
+A cheque counts in the bank from the day it passes.	காசோலை பாஸ் ஆன நாளில் இருந்து வங்கி கணக்கில் சேரும்.

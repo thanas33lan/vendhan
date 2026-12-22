@@ -561,6 +561,34 @@ test('website: purchases by supplier, status and search; goods sent back count a
     foreach (['new', 'old', 'amount', 'due', 'name'] as $o) eq(count($see("sort=$o")), 4, $o);
 });
 
+test('app 1.75 + website: from / into which account, cheque passed and covered, transfer, default accounts', function () use ($good, $rem, $row, $uid) {
+    $t = today(); $o = date('Y-m-d', strtotime('-3 days'));
+    $c1 = insert('bank_accounts', ['name' => 'Current A', 'opening_balance' => 6000, 'opening_date' => $o, 'modes' => 'UPI,Card,Bank Transfer', 'is_default' => 1]);
+    $c2 = insert('bank_accounts', ['name' => 'CCA B', 'opening_balance' => 210, 'opening_date' => $o, 'modes' => 'Cheque']);
+    $s = insert('suppliers', ['name' => 'Oakes Ltd']); $c = insert('customers', ['name' => 'Kmn Works']);
+    $i = $good(app('me'))['accounts']; eq([array_column($i['banks'], 'id'), $i['cheque'], $i['def']['out']['UPI'], $i['manage']], [[$c1, $c2], $c2, $c1, true]);
+    $bal = fn() => $good(app('money_balances'))['bal']; $b0 = $bal();
+    $id = $rem(['supplier_id' => $s, 'amount' => 5000, 'title' => 'Cheque given', 'note' => '72010049']);
+    $r = $good(app('task_settle', ['id' => $id, 'amount' => 5000, 'mode' => 'Cheque', 'seen' => $t, 'account_id' => $c2, 'passed' => '1', 'passed_on' => $t, 'topup' => json_encode([$c1 => 4500, 'out' => 500])]));
+    $b = $bal(); eq([$b[$c1] - $b0[$c1], $b[$c2] - $b0[$c2], $row($id)['status'], $r['slip']['edit']['acc']], [-4500, 0, 'done', $c2]);
+    $r = $good(app('supplier_payment', ['supplier_id' => $s, 'amount' => 100, 'mode' => 'Cheque', 'account_id' => $c2, 'passed' => '0']));
+    $D = $good(app('cash_day')); $q = array_values(array_filter($D['cheques'], fn($x) => $x['id'] === $r['id'])); eq([$q[0]['acc'], $q[0]['out'], $D['defaults']], [$c2, true, ['in' => $c1, 'out' => $c1, 'cheque' => $c2]]);
+    $good(app('cheque_pass', ['source' => 'supplier_payment', 'id' => $r['id'], 'account_id' => $c2, 'passed_on' => $t])); eq($bal()[$c2], 110); eq(app('cheque_pass', ['source' => 'supplier_payment', 'id' => $r['id'], 'account_id' => $c2])['ok'], false);
+    $good(app('money_transfer', ['from' => 'out', 'to' => $c2, 'amount' => 50, 'on' => $t])); eq($bal()[$c2], 160); eq(app('money_transfer', ['from' => $c2, 'to' => $c2, 'amount' => 50])['ok'], false);
+    $good(app('expense_save', ['category' => 'Tea', 'amount' => 10, 'mode' => 'UPI', 'account_id' => $c2])); eq($bal()[$c2], 150);
+    $good(app('payment', ['customer_id' => $c, 'amount' => 20, 'mode' => 'UPI', 'account_id' => $c2])); eq($bal()[$c2], 170);
+    eq(app('payment', ['customer_id' => $c, 'amount' => 20, 'mode' => 'UPI', 'account_id' => 999])['ok'], false); eq((int) scalar("SELECT COUNT(*) FROM customer_payments WHERE customer_id = ?", [$c]), 1, 'nothing half saved');
+    $was = $bal(); eq($good(app('money_defaults_save', ['in' => $c2, 'out' => $c1, 'cheque' => $c2]))['accounts']['def']['in']['UPI'], $c2); eq($bal(), $was);
+    foreach (["admin/customers/view.php?id=$c", "admin/suppliers/view.php?id=$s", 'admin/expenses/index.php', 'admin/reminders/index.php?tab=todo'] as $p) { [$code, $h] = web($p); eq($code, 200, $p); has_ok(str_contains($h, 'data-ma=') && !str_contains($h, '<b>Warning'), $p); }
+    foreach (['overview', 'day', 'book', 'entries', 'cheques', 'accounts'] as $x) { [$code, $h] = web("admin/books/index.php?tab=$x"); has_ok($code === 200 && !str_contains($h, '<b>Warning') && str_contains($h, $x === 'accounts' ? 'name="def_out"' : 'Cash'), $x); }
+    web("admin/suppliers/view.php?id=$s", ['action' => 'pay', 'amount' => 30, 'mode' => 'UPI', 'account_id' => $c2, 'passed' => '0']); eq($bal()[$c2], 140);
+    web("admin/expenses/index.php", ['action' => 'add', 'category' => 'Tea', 'amount' => 4, 'spent_on' => $t, 'mode' => 'UPI', 'account_id' => $c2]); eq($bal()[$c2], 136);
+    web('admin/books/index.php', ['action' => 'transfer', 'from_acc' => $c1, 'to_acc' => $c2, 'amount' => 14, 'entry_date' => $t]); eq($bal()[$c2], 150);
+    $r = $good(app('supplier_payment', ['supplier_id' => $s, 'amount' => 400, 'mode' => 'Cheque', 'account_id' => $c2]));
+    [, $h] = web('admin/books/index.php', ['action' => 'cheque', 'source' => 'supplier_payment', 'source_id' => $r['id'], 'status' => 'cleared', 'status_date' => $t, 'bank_account_id' => $c2]); has_ok(str_contains($h, 'is short by') && str_contains($h, 'value="250"'), 'asks where the money came from');
+    [$code, $h] = web('admin/api/money_balances.php'); eq(json_decode($h, true)['bal'][$c2], -250);
+});
+
 if (in_array('--keep', $argv, true)) { echo "http://127.0.0.1:$port/ token tok, customer $cust, supplier $sup, item $item\n"; for ($i = 0; $i < 600 && !is_file(sys_get_temp_dir() . '/vendhan_home_stop'); $i++) sleep(1); @unlink(sys_get_temp_dir() . '/vendhan_home_stop'); }
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

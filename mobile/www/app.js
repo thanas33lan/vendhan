@@ -189,6 +189,7 @@ const debounce = (fn, ms = 300) => { let t; return (...a) => { clearTimeout(t); 
 const ICONS = {
   play: '<path d="M8 5l11 7-11 7z"/>', help: '<circle cx="12" cy="12" r="9"/><path d="M9.2 9.3a2.9 2.9 0 015.6 1c0 1.9-2.8 2.3-2.8 4M12 17.4v.1"/>',
   wallet: '<path d="M3 7a2 2 0 012-2h12v4"/><path d="M3 7v10a2 2 0 002 2h15V9H5a2 2 0 01-2-2z"/><circle cx="16" cy="14" r="1.3"/>',
+  swap: '<path d="M4 8h14M14 4l4 4-4 4"/><path d="M20 16H6M10 12l-4 4 4 4"/>',
   bank: '<path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 20h18"/>',
   expense: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
   qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v7h-4M17 21v-3"/>',
@@ -374,7 +375,7 @@ function normaliseBase(s) {
   return s + '/';
 }
 async function refreshMe() {   // privileges / edition / name may have changed on the web
-  try { const r = await api('me'); Object.assign(S(), { shop: r.shop, user: r.user, edition: r.edition, ui: r.ui || null, pay_photos: r.pay_photos || 0, att: r.att || null, wa_msg: r.wa_msg || null, upi: !!r.upi, perms: r.perms, route: r.route || null, themes: r.themes, send_lang: r.send_lang, biz: r.biz, ai: r.ai || {},
+  try { const r = await api('me'); Object.assign(S(), { shop: r.shop, user: r.user, edition: r.edition, ui: r.ui || null, pay_photos: r.pay_photos || 0, att: r.att || null, wa_msg: r.wa_msg || null, upi: !!r.upi, accounts: r.accounts || null, perms: r.perms, route: r.route || null, themes: r.themes, send_lang: r.send_lang, biz: r.biz, ai: r.ai || {},
     lock: r.lock || null, profile: r.profile || null, langs: r.langs || null, settings: r.settings || null, gst: r.gst !== false, docs: r.docs, tiles: r.tiles, collections: !!r.collections }); saveShops(); applyLook(); applyLockPolicy(); } catch (e) { /* offline: keep */ }
 }
 
@@ -927,9 +928,17 @@ function sheetForm(card, action, done, extra, files) {   // files: attBox() — 
     const body = Object.fromEntries(new FormData(form).entries());
     Object.assign(body, extra ? extra(form) : {});
     const btn = $('button[type=submit]', form); busy(btn, true, 'Saving…');
-    try { const r = await post(action, body); if (form.draft) form.draft.saved(); if (files && files.changed()) { busy(btn, true, 'Saving the files…'); await files.save(r.id); } await closeSheet(); done(r); }
+    try { const r = await post(action, body); balGot = null; if (form.draft) form.draft.saved(); if (files && files.changed()) { busy(btn, true, 'Saving the files…'); await files.save(r.id); } await closeSheet(); done(r); }
     catch (e) { if (form.draft && e.status) form.draft.refused(); $('.err', form)?.remove(); form.insertAdjacentHTML('afterbegin', `<div class="err">${esc(e.message)}</div>`); busy(btn, false); }
   };
+}
+/** app 1.75: "From / Into account" of a payment form: <div data-acc></div> inside it (money_acc.js). null = nothing to choose (one place for the money, or an older server). */
+let balGot = null;   // the balances, asked again after 20 seconds
+function accWire(card, opt) {
+  const el = $('[data-acc]', card), info = S() && S().accounts;
+  if (!el || !info || !window.maPick) return null;
+  const load = () => { if (!balGot || Date.now() - balGot.t > 20000) balGot = { t: Date.now(), p: api('money_balances').then(r => r.bal) }; return balGot.p; };
+  return maPick(el, info, { load, ...opt });
 }
 function chipGroup(name, opts, val) {
   return `<input type="hidden" name="${name}" value="${esc(val)}"><div class="chips" data-chips="${name}">`
@@ -1036,7 +1045,7 @@ const routes = {};
 function loginDone(base, r) {
   const entry = { base, token: r.token, shop: r.shop, user: r.user, edition: r.edition, ui: r.ui || null, perms: r.perms, route: r.route || null, themes: r.themes, send_lang: r.send_lang, biz: r.biz, pay_photos: r.pay_photos || 0, att: r.att || null, wa_msg: r.wa_msg || null, ai: r.ai || {},
                   lock: r.lock || null, profile: r.profile || null,   // app 1.32 (V058): app lock set on the website, profile + ID
-                  langs: r.langs || null, settings: r.settings || null, gst: r.gst !== false, docs: r.docs, tiles: r.tiles, collections: !!r.collections };   // app 1.39: languages, Settings sections; 1.41: GST billing
+                  langs: r.langs || null, settings: r.settings || null, gst: r.gst !== false, docs: r.docs, tiles: r.tiles, collections: !!r.collections, upi: !!r.upi, accounts: r.accounts || null };   // app 1.39: languages, Settings sections; 1.41: GST billing
   const i = shops.findIndex(s => s.base === base && s.user?.username === r.user.username);
   if (i >= 0) { shops[i] = entry; cur = i; } else { shops.push(entry); cur = shops.length - 1; }
   saveShops(); applyLook();
@@ -1552,6 +1561,7 @@ function expenseForm(cats, done) {
     <label class="field"><span>Category</span><input name="category" list="ecats" required placeholder="Tea, transport, salary…" data-nofocus="1"><datalist id="ecats">${list.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
     <div class="chips" style="margin:-4px 0 10px">${cats.slice(0, 6).map(c => `<button type="button" class="chip" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>
     <div class="field"><span>Paid by</span>${chipGroup('mode', [['Cash', 'Cash'], ['UPI', 'UPI'], ['Bank Transfer', 'Bank'], ['Card', 'Card']], 'Cash')}</div>
+    <div data-acc></div>
     <label class="field"><span>Date</span><input name="spent_on" type="date" value="${ymd(new Date())}" max="${ymd(new Date())}" data-nofocus="1"></label>
     <label class="field"><span>Paid to (optional)</span><input name="paid_to" maxlength="150" data-nofocus="1"></label>
     <label class="field"><span>Note (optional)</span><input name="note" maxlength="300" data-nofocus="1"></label>
@@ -1579,12 +1589,14 @@ function expenseForm(cats, done) {
       set('amount', r.amount); set('category', r.category); set('spent_on', r.date); set('paid_to', r.paid_to); set('note', r.note);
       card.querySelectorAll('[data-cat]').forEach(x => x.classList.toggle('on', x.dataset.cat === r.category));
       if (r.mode) { set('mode', r.mode); card.querySelectorAll('[data-chips="mode"] .chip').forEach(x => x.classList.toggle('on', x.dataset.v === r.mode)); }
+      $('form', card).dispatchEvent(new Event('change'));   // the account follows the mode
       $('small', box).textContent = 'Filled in · check it, then Save';
     } catch (e) { $('small', box).textContent = e.message; }
     box.classList.remove('busy');
   });
   wireChips(card);
   card.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { $('[name=category]', card).value = b.dataset.cat; card.querySelectorAll('[data-cat]').forEach(x => x.classList.toggle('on', x === b)); });
+  accWire(card, { dir: 'out' });
   sheetForm(card, 'expense_save', () => { toast('Expense saved'); done(); });
 }
 
@@ -2055,7 +2067,9 @@ function paymentForm(c, bills, after, upiPay) {
   const open = bills.filter(b => b.due > 0.5);
   const card = sheet(`<h3>Receive payment</h3><p class="muted small" style="margin:-8px 0 14px">${esc(c.name)} · due ${inr2(Math.max(0, c.balance))}</p><form>
     <label class="field"><span>Amount received</span><input name="amount" inputmode="decimal" required placeholder="₹" value="${upiPay && upiPay.amount ? upiPay.amount : c.balance > 0.5 ? c.balance : ''}"></label>
-    <div class="field"><span>Paid by</span>${chipGroup('mode', [['Cash', 'Cash'], ['UPI', 'UPI'], ['Card', 'Card'], ['Bank', 'Bank'], ['Cheque', 'Cheque']], upiPay ? 'UPI' : 'Cash')}</div><div data-upi></div>
+    <div class="field"><span>Paid by</span>${chipGroup('mode', [['Cash', 'Cash'], ['UPI', 'UPI'], ['Card', 'Card'], ['Bank', 'Bank'], ['Cheque', 'Cheque']], upiPay ? 'UPI' : 'Cash')}</div>
+    <div data-acc></div>
+    <div data-upi></div>
     ${open.length ? `<label class="field"><span>Against bill</span><select name="invoice_id"><option value="">On account (no single bill)</option>
       ${open.map(b => `<option value="${b.id}">${esc(b.invoice_no)} · ${dagoT(b.invoice_date)} · due ${inr2(b.due)}</option>`).join('')}</select></label>` : ''}
     <label class="field"><span>Date</span><input name="paid_on" type="date" value="${ymd(new Date())}" max="${ymd(new Date())}" data-nofocus="1"></label>
@@ -2064,6 +2078,7 @@ function paymentForm(c, bills, after, upiPay) {
   const qrShow = S().upi && !(upiPay && upiPay.amount) ? payQrWire(card, c) : () => {};
   wireChips(card, k => { if (k === 'mode') qrShow(); });
   const photos = payPhotos($('[data-payph]', card));
+  accWire(card, { dir: 'in', cheque: true });
   sheetForm(card, 'payment', async r => {
     payWaitDel('c' + c.id); if (upiPay && upiPay.done) upiPay.done(); else if ($('[name=mode]', card).value === 'UPI') await payinSaved($('[name=amount]', card).value);
     toast(r.warn || 'Payment saved · balance ' + inr2(r.balance));
@@ -2073,7 +2088,7 @@ function paymentForm(c, bills, after, upiPay) {
   }, () => ({ customer_id: c.id, ...(photos.length ? { photos } : {}) }));
   if (upiPay && upiPay.amount) { if (upiPay.from) $('[name=note]', card).value = 'UPI from ' + upiPay.from; return; }
   $('form', card).draft = payDraft(card, 'cpay', c);
-  if (upiPay) setChip(card, 'mode', 'UPI');   // asked for the QR: an older draft does not change that
+  if (upiPay) { setChip(card, 'mode', 'UPI'); $('form', card).dispatchEvent(new Event('change')); }   // asked for the QR: an older draft does not change that
   qrShow();
 }
 /** A wa.me link or a phone number → digits with the country code. */
@@ -2750,6 +2765,7 @@ function supplierPayForm(s, open, after) {
     <div class="field">${chipGroup('direction', [['out', 'We paid them'], ['in', 'They paid us']], 'out')}</div>
     <label class="field"><span id="amtl">Amount paid</span><input name="amount" inputmode="decimal" required placeholder="₹" value="${owe > 0.5 ? owe : ''}"></label>
     <div class="field"><span>Paid by</span>${chipGroup('mode', [['Cash', 'Cash'], ['UPI', 'UPI'], ['Bank', 'Bank'], ['Cheque', 'Cheque'], ['Card', 'Card']], 'Cash')}</div>
+    <div data-acc></div>
     ${open.length ? `<label class="field" id="agst"><span>Against bill</span><select name="purchase_id"><option value="">On account (no single bill)</option>
       ${open.map(b => `<option value="${b.id}" data-due="${b.due}">${esc(b.bill_no || 'No bill no.')} · ${dagoT(b.date)} · due ${inr2(b.due)}</option>`).join('')}</select></label>` : ''}
     <label class="field"><span>Date</span><input name="paid_on" type="date" value="${ymd(new Date())}" max="${ymd(new Date())}" data-nofocus="1"></label>
@@ -2766,6 +2782,7 @@ function supplierPayForm(s, open, after) {
   });
   if (sel) sel.onchange = () => { const o = sel.selectedOptions[0]; if (o && o.dataset.due) $('[name=amount]', f).value = o.dataset.due; };
   const photos = payPhotos($('[data-payph]', card));
+  accWire(card, { dir: 'out', cheque: true });
   sheetForm(card, 'supplier_payment', async r => {
     toast(r.warn || (r.slip.in ? 'Received ' : 'Paid ') + inr2(r.slip.amount) + ' · ' + (r.balance < -0.5 ? 'they owe us ' + inr2(-r.balance) : 'we owe ' + inr2(Math.max(0, r.balance))));
     if (after) return after(r);
@@ -3010,12 +3027,14 @@ function payEditForm(kind, sl) {
     <input type="hidden" name="id" value="${sl.id}">
     <label class="field"><span>Amount</span><input name="amount" inputmode="decimal" required value="${sl.amount}"></label>
     <div class="field"><span>Paid by</span>${chipGroup('mode', modes, sl.mode || 'Cash')}</div>
+    <div data-acc></div>
     ${e.bills.length ? `<label class="field"><span>Against bill</span><select name="${cust ? 'invoice_id' : 'purchase_id'}"><option value="">On account (no single bill)</option>
       ${e.bills.map(b => `<option value="${b.id}" ${b.id === cur ? 'selected' : ''}>${esc(b.no)} · ${dagoT(b.date)} · due ${inr2(b.due)}</option>`).join('')}</select></label>` : ''}
     <label class="field"><span>Date</span><input name="paid_on" type="date" value="${esc(sl.date)}" max="${ymd(new Date())}" data-nofocus="1"></label>
     <label class="field"><span>Note (optional)</span><input name="note" maxlength="255" value="${esc(cust ? sl.note : (sl.note_raw ?? sl.note) || '')}"></label>
     <button class="btn" type="submit">Save changes</button></form>`);
   wireChips(card);
+  accWire(card, { dir: e.out ? 'out' : 'in', value: e.acc, saved: true });
   sheetForm(card, cust ? 'payment_update' : 'supplier_payment_update', async r => {
     toast('Payment changed · ' + (cust ? 'balance ' + inr2(r.balance) : (r.balance < -0.5 ? 'they owe us ' + inr2(-r.balance) : 'we owe ' + inr2(Math.max(0, r.balance)))));
     if (cust) { await routes.customer(String(sl.customer_id), 'ledger'); custSlipSheet(r.slip); }
@@ -3813,9 +3832,10 @@ function payDraft(card, kind, party, post) {
   if (was) {
     if (was.f.direction === 'in') card.querySelector('[data-chips="direction"] [data-v="in"]')?.click();   // its labels change too
     if (was.f.mode) setChip(card, 'mode', was.f.mode);
-    for (const [k, v] of Object.entries(was.f)) if (f.elements[k] && k !== 'direction' && k !== 'mode' && (k !== 'paid_on' || v)) f.elements[k].value = v;
+    for (const [k, v] of Object.entries(was.f)) if (f.elements[k] && !['direction', 'mode', 'account_id', 'passed', 'passed_on', 'topup'].includes(k) && (k !== 'paid_on' || v)) f.elements[k].value = v;
     if (f.elements.invoice_id && f.elements.invoice_id.selectedIndex < 0) f.elements.invoice_id.value = '';   // that bill is paid by now
     if (f.elements.purchase_id && f.elements.purchase_id.selectedIndex < 0) f.elements.purchase_id.value = '';
+    f.dispatchEvent(new Event('change'));   // the account follows the mode
     f.insertAdjacentHTML('beforebegin', `<div class="card draftnote">${ic('draft')}<span class="grow">Not finished on ${draftWhen(was)}</span><button type="button" class="btn light" data-dclear>Clear</button></div>${draftUnsure(was)}`);
     $('[data-dclear]', card).onclick = async () => { done = true; draftDel(id); await closeSheet(); toast('Draft deleted'); };
   }
@@ -5402,7 +5422,10 @@ routes.cash = async (dayArg) => {
         <div class="small" style="opacity:.85;margin-top:8px">Opening = ${prevTxt}</div></div>
       <div class="card"><h2>${ic('bank')}Opening → closing${M && D.openings ? `<button class="btn light sm" id="openedit" style="margin-left:auto">${ic('edit')}Opening balances</button>` : ''}</h2><div class="drow dhead"><span class="grow"></span><span class="dcol">Opening</span><span class="dcol">In − Out</span><span class="dcol">Closing</span></div>
         ${A.map(x => `<div class="drow"><span class="grow"><b>${esc(x.name)}</b></span><span class="dcol">${inr2(x.opening)}</span><span class="dcol ${x.in - x.out < 0 ? 'due' : 'ok'}">${x.in - x.out < 0 ? '− ' : '+ '}${inr2(Math.abs(x.in - x.out))}</span><span class="dcol"><b>${inr2(x.closing)}</b></span></div>`).join('')}
-        ${M && D.openings ? `<button type="button" class="btn light" id="bkadd" style="margin-top:12px">${ic('plus')}Add bank account</button>` : ''}</div>
+        ${M && D.transfer && isToday() ? `<button type="button" class="btn" id="mvadd" style="margin-top:12px">${ic('swap')}Transfer between accounts</button>` : ''}
+        ${M && D.openings ? `<div class="btns" style="margin-top:8px"><button type="button" class="btn light" id="bkadd">${ic('plus')}Add bank account</button>${D.defaults ? `<button type="button" class="btn light" id="mvdef">${ic('bank')}Default accounts</button>` : ''}</div>` : ''}</div>
+      ${isToday() && (D.cheques || []).length ? `<div class="card"><h2>${ic('bill')}Cheques to clear · ${D.cheques.length}</h2>${D.cheques.map((c, i) => `<div class="drow"><span class="grow"><b>${esc(c.party)}</b><small>${c.out ? 'given' : 'received'} ${dmy(c.date)}${c.no ? ' · No. ' + esc(c.no) : ''}</small></span><b class="num ${c.out ? 'due' : 'ok'}">${inr2(c.amount)}</b>${M && S().accounts ? `<button type="button" class="btn light sm" data-cqp="${i}">Passed</button>` : ''}</div>`).join('')}
+        <p class="small muted" style="margin:8px 0 0">A cheque counts in the bank from the day it passes.</p></div>` : ''}
       <div class="card"><h2>${ic('bill')}Sales · ${bt.count} bill${bt.count === 1 ? '' : 's'} · ${inr2(bt.total)}</h2>
         <div class="dchips"><span>Cash <b>${inr2(bt.cash)}</b></span><span>Bank / UPI <b>${inr2(bt.bank)}</b></span>${bt.cheque ? `<span>Cheque <b>${inr2(bt.cheque)}</b></span>` : ''}<span class="due">Credit <b>${inr2(bt.credit)}</b></span></div>
         ${Q.bills.length ? `<details ${Q.bills.length <= 8 ? 'open' : ''}><summary class="small muted">The bills</summary>${Q.bills.map(x => `<a class="drow" href="#/billview/${x.id}"><span class="grow">${esc(x.no)} · ${esc(x.party)}<small>${esc(x.at)}${x.how ? ' · ' + esc(x.mode) + ' ' + inr2(x.paid) : ''}${x.credit > 0 ? ' · credit ' + inr2(x.credit) : ''}</small></span><b class="num">${inr2(x.total)}</b></a>`).join('')}</details>` : '<p class="small muted" style="margin:0">No bills.</p>'}</div>
@@ -5439,6 +5462,9 @@ routes.cash = async (dayArg) => {
       cBanks = {}; f.querySelectorAll('[data-bank]').forEach(i => { if (i.value.trim() !== '') cBanks[i.dataset.bank] = parseFloat(i.value) || 0; }); count('close', c); };
     const oe = $('#openedit'); if (oe) oe.onclick = openingsForm;
     const ba = $('#bkadd'); if (ba) ba.onclick = bankForm;
+    const mv = $('#mvadd'); if (mv) mv.onclick = transferForm;
+    const md = $('#mvdef'); if (md) md.onclick = defaultsForm;
+    main.querySelectorAll('[data-cqp]').forEach(x => x.onclick = () => chequePassForm(D.cheques[+x.dataset.cqp]));
     main.querySelectorAll('[data-emi]').forEach(x => x.onclick = () => payEmi(D.loans.find(l => l.id === +x.dataset.emi)));
     main.querySelectorAll('[data-loan]').forEach(x => x.onclick = () => loanSheet(D.loans.find(l => l.id === +x.dataset.loan)));
     if (openLoan) { const l = D.loans.find(x => x.id === openLoan); openLoan = 0; if (l) setTimeout(() => loanSheet(l)); }   // app 1.56: from the loan's reminder
@@ -5446,6 +5472,39 @@ routes.cash = async (dayArg) => {
     const la = $('#loanadd'); if (la) la.onclick = () => loanForm();
   };
   let cBanks = {};   // each bank's balance typed at the closing
+  /** app 1.75: money moved between own accounts, or from / to outside. Not a sale or an expense. */
+  function transferForm() {
+    const A = [['0', 'Cash in hand'], ...D.banks.map(b => [String(b.id), b.name]), ...(D.banks.length ? [] : [['-1', 'Bank / UPI']])], bal = D.balances || {};
+    const opts = (sel, out) => A.map(([v, l]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${esc(l)}${v in bal ? ' (' + inr2(bal[v]) + ')' : ''}</option>`).join('') + `<option value="out">${out}</option>`;
+    const card = sheet(`<h3>Transfer between accounts</h3><form>
+      <label class="field"><span>From</span><select name="from">${opts(A[0][0], 'Outside (own money, loan, G-Pay merchant account …)')}</select></label>
+      <label class="field"><span>To</span><select name="to">${opts(A[1][0], 'Outside (owner took, bank charges …)')}</select></label>
+      <label class="field"><span>Amount ₹</span><input name="amount" inputmode="decimal" data-calc required placeholder="₹" data-nofocus="1"></label>
+      <label class="field"><span>Date</span><input name="on" type="date" value="${D.today}" max="${D.today}" required data-nofocus="1"></label>
+      <label class="field"><span>Note (optional)</span><input name="note" maxlength="255" data-nofocus="1"></label>
+      <p class="small muted">It is not a sale or an expense: only the balances change.</p>
+      <button class="btn" type="submit">Save transfer</button></form>`);
+    sheetForm(card, 'money_transfer', () => { toast('Transfer saved'); load(); });
+  }
+  /** app 1.75: which account money comes into, goes out of, and cheques are from. */
+  function defaultsForm() {
+    const o = sel => D.banks.map(b => `<option value="${b.id}" ${b.id === sel ? 'selected' : ''}>${esc(b.name)}</option>`).join('');
+    const card = sheet(`<h3>Default accounts</h3><form>
+      <label class="field"><span>Money received goes into</span><select name="in">${o(D.defaults.in)}</select></label>
+      <label class="field"><span>Money paid out comes from</span><select name="out">${o(D.defaults.out)}</select></label>
+      <label class="field"><span>Cheques we give are from</span><select name="cheque">${o(D.defaults.cheque)}</select></label>
+      <p class="small muted">For UPI, card and bank payments. Cash is always cash in hand. You can choose another account on every payment. Older entries stay where they are.</p>
+      <button class="btn" type="submit">Save default accounts</button></form>`);
+    sheetForm(card, 'money_defaults_save', r => { S().accounts = r.accounts; saveShops(); toast('Default accounts saved'); load(); });
+  }
+  /** app 1.75: the bank passed a cheque of the list; an account that is short asks where the money came from. */
+  function chequePassForm(c) {
+    const card = sheet(`<h3>Cheque passed</h3><p class="muted small" style="margin:-8px 0 14px">${esc(c.party)} · ${inr2(c.amount)}${c.no ? ' · No. ' + esc(c.no) : ''}</p><form>
+      <input type="hidden" name="source" value="${esc(c.source)}"><input type="hidden" name="id" value="${c.id}"><div data-acc></div>
+      <button class="btn" type="submit">Save · passed</button></form>`);
+    accWire(card, { dir: c.out ? 'out' : 'in', cheque: true, only: true, amount: c.amount, value: c.acc });
+    sheetForm(card, 'cheque_pass', () => { toast('Cheque passed · now in the bank'); load(); });
+  }
   /** A new bank account: name, its balance on a day. */
   function bankForm() {
     const card = sheet(`<h3>New bank account</h3><form>
@@ -5454,7 +5513,7 @@ routes.cash = async (dayArg) => {
       <label class="field"><span>As on</span><input name="date" type="date" value="${D.today}" max="${D.today}" required data-nofocus="1"></label>
       <p class="small muted">The balance your bank shows at the start of that day. Minus for an overdrawn CC account.</p>
       <button class="btn" type="submit">Add bank account</button></form>`);
-    sheetForm(card, 'bank_add', () => { toast('Bank account added'); load(); });
+    sheetForm(card, 'bank_add', () => { toast('Bank account added'); refreshMe(); load(); });
   }
   /** app 1.70.1: the opening balance of cash, current account, CC account … as on one date. */
   function openingsForm() {

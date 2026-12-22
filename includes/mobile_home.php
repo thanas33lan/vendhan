@@ -100,7 +100,7 @@ function mobile_home_action(string $a, array $U): void
             if (!$cus && !$r['supplier_id']) fail('This reminder has no customer or supplier.');
             mobile_need($cus ? 'payments.receive' : 'suppliers.pay');
             party_guard($cus ? 'customer' : 'supplier', $cus ?: (int) $r['supplier_id']);
-            $s = task_reminder_settle($id, ['amount' => num(in('amount')), 'mode' => in('mode'), 'paid_on' => clean_date(in('paid_on')), 'note' => in('note'), 'next_date' => clean_date(in('next_date')), 'seen' => in('seen')], (int) $U['id']);
+            $s = task_reminder_settle($id, ['amount' => num(in('amount')), 'mode' => in('mode'), 'paid_on' => clean_date(in('paid_on')), 'note' => in('note'), 'next_date' => clean_date(in('next_date')), 'seen' => in('seen'), 'acc' => pay_account_input('in')], (int) $U['id']);
         } catch (PDOException $e) { throw $e; } catch (RuntimeException $e) { fail($e->getMessage()); }
         $warn = mobile_payment_photos_save($s['kind'], $s['pay_id'], (int) $U['id']);
         require_once APP_ROOT . '/includes/reminder_files.php';

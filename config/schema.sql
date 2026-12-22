@@ -179,6 +179,7 @@ CREATE TABLE IF NOT EXISTS supplier_payments (
   note        VARCHAR(255) DEFAULT NULL,
   created_by  INT DEFAULT NULL,
   created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  account_id  INT NULL DEFAULT NULL,                    -- V072: bank account of the money (NULL = by payment mode)
   INDEX (supplier_id), INDEX (paid_on)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -228,6 +229,7 @@ CREATE TABLE IF NOT EXISTS invoices (
   created_by    INT DEFAULT NULL,
   created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at    DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,   -- payments change it; saved PDF (with pay QR) is rebuilt
+  account_id  INT NULL DEFAULT NULL,                    -- V072: bank account of the money (NULL = by payment mode)
   INDEX (customer_id), INDEX (invoice_date), INDEX (status), INDEX (day_bill_id), INDEX idx_gst_period (gst_period)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -262,6 +264,7 @@ CREATE TABLE IF NOT EXISTS customer_payments (
   account_only TINYINT(1) NOT NULL DEFAULT 0,          -- imported credit book: left out of collection reports
   created_by  INT DEFAULT NULL,
   created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  account_id  INT NULL DEFAULT NULL,                    -- V072: bank account of the money (NULL = by payment mode)
   INDEX (customer_id), INDEX (paid_on)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -349,6 +352,7 @@ CREATE TABLE IF NOT EXISTS expenses (
   created_by INT DEFAULT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   photo      MEDIUMBLOB DEFAULT NULL,                    -- V057: receipt photo (JPEG) from the app
+  account_id  INT NULL DEFAULT NULL,                    -- V072: bank account of the money (NULL = by payment mode)
   INDEX (spent_on), INDEX (category)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -866,6 +870,7 @@ CREATE TABLE IF NOT EXISTS credit_notes (
   note           VARCHAR(255) NULL DEFAULT NULL,
   created_by     INT NULL DEFAULT NULL,
   created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  account_id  INT NULL DEFAULT NULL,                    -- V072: bank account of the money (NULL = by payment mode)
   INDEX (invoice_id), INDEX (customer_id), INDEX (note_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

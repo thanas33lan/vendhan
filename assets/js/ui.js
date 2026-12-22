@@ -38,6 +38,7 @@
       rest.hidden = !on; if (on) set('rest', money(left) + ' left'); else f.next_date.value = '';
     };
     f.amount.oninput();
+    const ma = $('.ma', f); if (ma && ma.maPick) ma.maPick.set({ dir: d.sup ? 'out' : 'in' });
     const tabs = $$('.ua-seg button', m), allow = { pay: d.pay, move: d.edit && !d.loan, done: d.edit };
     const show = k => { tabs.forEach(b => { const on = b.dataset.pane === k; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }); $$('[data-form]', m).forEach(x => { x.hidden = x.dataset.form !== k; }); };
     tabs.forEach(b => { b.hidden = !allow[b.dataset.pane]; b.onclick = () => show(b.dataset.pane); });
@@ -76,11 +77,20 @@
     if (d.bill && ![...f.elements.bill_id.options].some(o => o.value === String(d.bill))) f.elements.bill_id.add(new Option(d.bill_no || '#' + d.bill, d.bill));
     if (d.mode && ![...f.elements.mode.options].some(o => o.value === d.mode)) f.elements.mode.add(new Option(d.mode, d.mode));
     set('payment_id', d.id); set('amount', d.amount); set('mode', d.mode || 'Cash'); set('paid_on', d.date); set('bill_id', d.bill || ''); set('note', d.note); set('for', 'bill');
+    const ma = $('.ma', f); if (ma && ma.maPick) ma.maPick.set({ dir: d.dir, value: d.acc });
     modal(m).show();
   }
 
+  /** "From / Into account" of the payment forms (money_acc.js); the balances are asked once for a page, on the first form shown. */
+  let balP = null;
+  const accounts = () => $$('[data-ma]').forEach(el => {
+    const i = JSON.parse(el.dataset.ma);
+    el.maPick = maPick(el, i, { ...i, load: () => balP = balP || fetch(i.url, { credentials: 'same-origin' }).then(r => r.json()).then(r => { if (!r.ok) throw 0; return r.bal; }) });
+  });
+
   document.addEventListener('DOMContentLoaded', () => {
     sel();
+    accounts();
     $$('.ua-sheet').forEach(m => {
       document.body.appendChild(m);
       if (!m.dataset.uaFrom) return;

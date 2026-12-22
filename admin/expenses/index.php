@@ -15,10 +15,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $note = $V->take(v_text(post('note'), 'Note', 300), 'note');
         $mode = in_array(post('mode'), ['Cash', 'UPI', 'Bank Transfer', 'Card'], true) ? post('mode') : 'Cash';
         if ($V->ok()) {
-            insert('expenses', [
+            $eid = insert('expenses', [
                 'category' => $cat, 'amount' => round($amt, 2), 'spent_on' => $on,
                 'paid_to' => $paid, 'mode' => $mode, 'note' => $note, 'created_by' => $U['id'],
             ]);
+            $acc = pay_account_input('post');
+            if (!isset(book_accounts()[$acc['account_id']])) $acc['account_id'] = 0;   // closed meanwhile: by the payment mode
+            pay_account_after('expenses', (int) $eid, $mode, $acc, (int) $U['id']);
             flash('Expense added.');
         } else $V->flash();
     } elseif (post('action') === 'delete') {
@@ -34,9 +37,10 @@ $cats = all("SELECT name FROM expense_categories ORDER BY name");
 $SORTS = ['' => 'Newest date first', 'new' => 'Last entered first', 'old' => 'Oldest first', 'amount' => 'Highest amount first', 'name' => 'Category A–Z'];
 $sort = ua_sort('expenses', $SORTS);
 $hasPhoto = (bool) (function () { try { return all("SHOW COLUMNS FROM expenses LIKE 'photo'"); } catch (Throwable $e) { return []; } })();   // V057
-$rows = all("SELECT id, category, amount, spent_on, paid_to, mode, note, created_by, created_at, " . ($hasPhoto ? 'photo IS NOT NULL' : '0') . " has_photo FROM expenses WHERE spent_on BETWEEN ? AND ?" . (party_scoped() ? ' AND created_by = ' . (int) $U['id'] : '') . " ORDER BY " . (['new' => 'id DESC', 'old' => 'spent_on, id', 'amount' => 'amount DESC, id DESC', 'name' => 'category, id DESC'][$sort] ?? 'spent_on DESC, id DESC'), [$R['sql_from'], $R['sql_to']]);   // V047: a limited login sees its own
+$rows = all("SELECT id, category, amount, spent_on, paid_to, mode, note, created_by, created_at, " . (pay_accounts_ready() ? 'account_id, ' : '') . ($hasPhoto ? 'photo IS NOT NULL' : '0') . " has_photo FROM expenses WHERE spent_on BETWEEN ? AND ?" . (party_scoped() ? ' AND created_by = ' . (int) $U['id'] : '') . " ORDER BY " . (['new' => 'id DESC', 'old' => 'spent_on, id', 'amount' => 'amount DESC, id DESC', 'name' => 'category, id DESC'][$sort] ?? 'spent_on DESC, id DESC'), [$R['sql_from'], $R['sql_to']]);   // V047: a limited login sees its own
 $total = array_sum(array_column($rows, 'amount'));
 $byCat = [];
+$accs = book_accounts(true);
 foreach ($rows as $r) $byCat[$r['category']] = ($byCat[$r['category']] ?? 0) + $r['amount'];
 arsort($byCat);
 ?>
@@ -52,6 +56,7 @@ arsort($byCat);
         <div class="col-5"><label class="form-label">Amount ₹</label><input class="form-control num" name="amount" required inputmode="decimal" pattern="[0-9,]*\.?[0-9]{0,2}" title="Amount in rupees, e.g. 1250.50"></div>
         <div class="col-6"><label class="form-label">Date</label><input type="date" class="form-control" name="spent_on" value="<?= today() ?>" max="<?= today() ?>" min="<?= date('Y-m-d', strtotime('-2 years')) ?>"></div>
         <div class="col-6"><label class="form-label">Mode</label><select class="form-select" name="mode"><option>Cash</option><option>UPI</option><option>Bank Transfer</option><option>Card</option></select></div>
+        <div class="col-12"><?= pay_account_html('out') ?></div>
         <div class="col-12"><label class="form-label">Paid To</label><input class="form-control" name="paid_to" maxlength="150"></div>
         <div class="col-12"><label class="form-label">Note</label><input class="form-control" name="note" maxlength="300"></div>
         <div class="col-12"><button class="btn btn-primary w-100">Add</button></div>
@@ -80,7 +85,7 @@ arsort($byCat);
         <?php foreach ($rows as $r): ?>
           <tr>
             <td><?= date('d-M-Y', strtotime($r['spent_on'])) ?></td>
-            <td><?= e($r['category']) ?></td><td><?= e($r['paid_to']) ?></td><td><?= e($r['mode']) ?></td><td><?= e($r['note']) ?><?php if (!empty($r['has_photo'])): ?> <a href="<?= e(url('admin/expenses/photo.php')) ?>?id=<?= (int) $r['id'] ?>" target="_blank" title="Receipt photo (from the app)"><i class="bi bi-image"></i></a><?php endif; ?></td>
+            <td><?= e($r['category']) ?></td><td><?= e($r['paid_to']) ?></td><td><?= e(pay_mode_label('expenses', $r, $accs)) ?></td><td><?= e($r['note']) ?><?php if (!empty($r['has_photo'])): ?> <a href="<?= e(url('admin/expenses/photo.php')) ?>?id=<?= (int) $r['id'] ?>" target="_blank" title="Receipt photo (from the app)"><i class="bi bi-image"></i></a><?php endif; ?></td>
             <td class="num"><?= money($r['amount']) ?></td>
             <td class="text-end"><?php if (can('expenses.delete')): ?><form method="post" class="d-inline" onsubmit="return confirm('Delete?')"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= $r['id'] ?>"><button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button></form><?php endif; ?></td>
           </tr>

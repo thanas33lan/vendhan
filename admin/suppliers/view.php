@@ -24,6 +24,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'pay') {
             'note' => trim(post('note')) ?: null, 'created_by' => $U['id'],
         ]);
         if ($pid) q("UPDATE purchases SET paid_amount = paid_amount + ? WHERE id = ?", [$amt, $pid]);
+        try { pay_account_after('supplier_payments', (int) $payId, (string) (post('mode') ?: 'Cash'), pay_account_input('post'), (int) $U['id']); }
+        catch (PDOException $ex) { throw $ex; } catch (RuntimeException $ex) { flash('Payment saved, but not its account: ' . e($ex->getMessage()), 'warning'); }
         payment_files_from_form('supplier', (int) $payId, (int) $U['id']);
         flash(($in ? 'Received ' . inr($amt) . ' from the supplier.' : 'Payment of ' . inr($amt) . ' recorded.')
             . ' <a class="fw-semibold" target="_blank" href="' . url('admin/suppliers/receipt.php?id=' . (int) $payId) . '"><i class="bi bi-receipt"></i> Print / send the receipt</a>');
@@ -36,7 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'edit_payment') 
     elseif (!one("SELECT id FROM supplier_payments WHERE id = ? AND supplier_id = ?", [(int) post('payment_id'), $id])) flash('Payment not found.', 'danger');
     else {
         try {
-            supplier_payment_update((int) post('payment_id'), ['amount' => post('amount'), 'mode' => post('mode'), 'paid_on' => post('paid_on'), 'note' => post('note'), 'purchase_id' => post('bill_id')]);
+            supplier_payment_update((int) post('payment_id'), ['amount' => post('amount'), 'mode' => post('mode'), 'paid_on' => post('paid_on'), 'note' => post('note'), 'purchase_id' => post('bill_id'), 'acc' => pay_account_input('post')]);
             flash('Payment changed.');
         } catch (PDOException $ex) { throw $ex; } catch (RuntimeException $ex) { flash(e($ex->getMessage()), 'danger'); }
     }
@@ -70,7 +72,7 @@ $payById = array_column($payments, null, 'id');
 $payEdit = function (int $pid) use ($payById): string {   // ✎; one paid with the purchase entry: edit the purchase instead
     $p = $payById[$pid] ?? null;
     if (!$p || !payments_can_edit() || supplier_payment_locked($p) !== '') return '';
-    return ' ' . ua_pay_edit_btn(['what' => 'pay', 'id' => $pid, 'amount' => abs(round((float) $p['amount'], 2)), 'out' => (float) $p['amount'] < 0, 'mode' => $p['mode'], 'date' => $p['paid_on'], 'note' => $p['note'],
+    return ' ' . ua_pay_edit_btn(['what' => 'pay', 'id' => $pid, 'amount' => abs(round((float) $p['amount'], 2)), 'out' => (float) $p['amount'] < 0, 'dir' => (float) $p['amount'] < 0 ? 'in' : 'out', 'acc' => pay_account_of('supplier_payments', $p), 'mode' => $p['mode'], 'date' => $p['paid_on'], 'note' => $p['note'],
                                   'bill' => (int) $p['purchase_id'], 'bill_no' => $p['bill_no'], 'sub' => $p['bill_no'] ? 'Bill ' . $p['bill_no'] : '']);
 };
 $sum = fn($rows, $k) => array_sum(array_column($rows, $k));
@@ -250,6 +252,7 @@ $editUrl = url('admin/suppliers/edit.php?id=' . $id); $canPay = can('suppliers.p
           <option value="">On account</option>
           <?php foreach ($openP as $p): ?><option value="<?= $p['id'] ?>"><?= e($p['bill_no'] ?: '#' . $p['id']) ?> (<?= money($p['total'] - $p['paid_amount'] - $p['returned']) ?> due)</option><?php endforeach; ?>
         </select></div>
+        <div class="col-12"><?= pay_account_html('out', ['cheque' => true]) ?></div>
         <div class="col-12"><label class="form-label">Note</label><input class="form-control" name="note"></div>
         <?php if (payment_files_ready()): ?><div class="col-12"><?= payment_files_input_html() ?></div><?php endif; ?>
         <div class="col-12"><button class="btn btn-success w-100"><i class="bi bi-cash"></i> Save</button></div>

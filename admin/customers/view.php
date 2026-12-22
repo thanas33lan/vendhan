@@ -25,6 +25,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $paidOn = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) post('paid_on')) && strtotime(post('paid_on')) ? post('paid_on') : today();
             $paidAt = preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', (string) post('paid_time')) ? post('paid_time') . ':00' : date('H:i:s');
             $payId = customer_payment_receive($id, $out ? -$amt : $amt, (string) (post('mode') ?: 'Cash'), $paidOn, $invId, (string) post('note'), (int) $U['id'], $paidAt);
+            try { pay_account_after('customer_payments', (int) $payId, (string) (post('mode') ?: 'Cash'), pay_account_input('post'), (int) $U['id']); }
+            catch (PDOException $ex) { throw $ex; } catch (RuntimeException $ex) { flash('Payment saved, but not its account: ' . e($ex->getMessage()), 'warning'); }
             payment_files_from_form('customer', (int) $payId, (int) $U['id']);
             flash(($out ? 'Payment of ' . inr($amt) . ' to the customer' : 'Payment of ' . inr($amt)) . ' recorded. <a class="fw-semibold" target="_blank" href="' . url('admin/customers/receipt.php?id=' . (int) $payId) . '"><i class="bi bi-receipt"></i> Print / send the receipt</a>');
         }
@@ -33,7 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!payments_can_edit()) { flash('Your role may not change payments. Ask the admin.', 'danger'); redirect('admin/customers/view.php?id=' . $id); }
         $pid = (int) post('payment_id'); $isBill = post('action') === 'edit_bill_paid';
         if (!one('SELECT id FROM ' . ($isBill ? 'invoices' : 'customer_payments') . ' WHERE id = ? AND customer_id = ?', [$pid, $id])) { flash('Payment not found.', 'danger'); redirect('admin/customers/view.php?id=' . $id); }
-        $d = ['amount' => post('amount'), 'mode' => post('mode'), 'paid_on' => post('paid_on'), 'note' => post('note'), 'invoice_id' => post('bill_id'), 'for' => post('for')];
+        $d = ['amount' => post('amount'), 'mode' => post('mode'), 'paid_on' => post('paid_on'), 'note' => post('note'), 'invoice_id' => post('bill_id'), 'for' => post('for'), 'acc' => pay_account_input('post')];
         try {
             if ($isBill) flash(e(bill_paid_update($pid, $d, (int) $U['id'])));
             else { customer_payment_update($pid, $d); flash('Payment changed.'); }
@@ -101,7 +103,7 @@ $payById = array_column($payments, null, 'id');
 $payEdit = function (int $pid) use ($payById): string {
     $p = $payById[$pid] ?? null;
     if (!$p || !payments_can_edit() || customer_payment_locked($p) !== '') return '';
-    return ua_pay_edit_btn(['what' => 'pay', 'id' => $pid, 'amount' => abs(round((float) $p['amount'], 2)), 'out' => (float) $p['amount'] < 0, 'mode' => $p['mode'], 'date' => $p['paid_on'], 'note' => $p['note'],
+    return ua_pay_edit_btn(['what' => 'pay', 'id' => $pid, 'amount' => abs(round((float) $p['amount'], 2)), 'out' => (float) $p['amount'] < 0, 'dir' => (float) $p['amount'] < 0 ? 'out' : 'in', 'acc' => pay_account_of('customer_payments', $p), 'mode' => $p['mode'], 'date' => $p['paid_on'], 'note' => $p['note'],
                             'bill' => (int) $p['invoice_id'], 'bill_no' => $p['invoice_no'], 'sub' => 'RC-' . $pid . ($p['invoice_no'] ? ' · ' . $p['invoice_no'] : '')]);
 };
 $billPaidEdit = function (int $inv): string {
@@ -334,6 +336,7 @@ $lastBill = $invoices ? max(array_column($invoices, 'invoice_date')) : null;
           <div class="col-6"><label class="form-label">Time</label><input type="time" class="form-control" name="paid_time" id="payTime" value="<?= date('H:i') ?>"></div>
           <div class="col-6"><label class="form-label">Mode</label><select class="form-select" name="mode">
             <option>Cash</option><option>UPI</option><option>Card</option><option>Bank Transfer</option><option>Cheque</option></select></div>
+          <div class="col-12"><?= pay_account_html($canIn ? 'in' : 'out', ['cheque' => true]) ?></div>
           <?php if ($canIn && upi_pay_id() !== ''): ?><div class="col-12 d-none" id="payQr"><div class="border rounded-3 text-center p-3 bg-white text-dark">
             <img alt="UPI QR" style="width:200px;height:200px"><div class="fs-4 fw-bold" data-amt></div>
             <div class="small" data-vpa style="color:#555"></div><div class="small mt-1" style="color:#555">The customer scans it with Google Pay, PhonePe, Paytm or any UPI app. The amount is filled in.</div></div>

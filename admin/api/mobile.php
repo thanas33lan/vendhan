@@ -15,6 +15,7 @@ define('LICENCE_NO_GUARD', true);   // the lock is answered below as JSON, not a
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/functions.php';
 require_once __DIR__ . '/../../includes/credit_notes.php';
+require_once __DIR__ . '/../../includes/books.php';   // + money_accounts.php: the account of a payment (V072)
 require_once __DIR__ . '/../../includes/customer_ledger.php';
 require_once __DIR__ . '/../../includes/party_files.php';     // customer's shop photo + location
 require_once __DIR__ . '/../../includes/bill_files.php';      // photos on a bill (warranty card …)
@@ -95,7 +96,7 @@ function mobile_pay_edit(string $kind, int $id): ?array
         $bills = (float) $p['amount'] < 0 ? [] : all("SELECT i.id, i.invoice_no no, i.invoice_date date,
                 ROUND(i.total - i.paid_amount - COALESCE((SELECT SUM(amount) FROM customer_payments cp WHERE cp.invoice_id = i.id AND cp.id <> ?), 0), 2) AS due
              FROM invoices i WHERE i.customer_id = ? AND (i.status <> 'paid' OR i.id = ?) ORDER BY i.invoice_date DESC, i.id DESC LIMIT 60", [$id, $p['customer_id'], (int) $p['invoice_id']]);
-        return ['locked' => customer_payment_locked($p), 'out' => (float) $p['amount'] < 0,
+        return ['locked' => customer_payment_locked($p), 'acc' => pay_account_of('customer_payments', $p), 'out' => (float) $p['amount'] < 0,
                 'bills' => array_map(fn($b) => ['id' => (int) $b['id'], 'no' => $b['no'], 'date' => $b['date'], 'due' => fnum($b['due'])], $bills)];
     }
     $p = one("SELECT * FROM supplier_payments WHERE id = ?", [$id]);
@@ -104,7 +105,7 @@ function mobile_pay_edit(string $kind, int $id): ?array
             ROUND(p.total - p.paid_amount - COALESCE((SELECT SUM(r.total) FROM purchase_returns r WHERE r.purchase_id = p.id), 0) + IF(p.id = ?, ?, 0), 2) AS due
          FROM purchases p WHERE p.supplier_id = ? HAVING due > 0.5 OR id = ? ORDER BY p.bill_date DESC, p.id DESC LIMIT 60",
         [(int) $p['purchase_id'], (float) $p['amount'], $p['supplier_id'], (int) $p['purchase_id']]);
-    return ['locked' => supplier_payment_locked($p), 'out' => (float) $p['amount'] > 0,
+    return ['locked' => supplier_payment_locked($p), 'acc' => pay_account_of('supplier_payments', $p), 'out' => (float) $p['amount'] > 0,
             'bills' => array_map(fn($b) => ['id' => (int) $b['id'], 'no' => $b['no'] ?: 'No bill no.', 'date' => $b['date'], 'due' => fnum($b['due'])], $bills)];
 }
 
@@ -207,6 +208,7 @@ function session_info(array $u): array
         'pay_photos' => payment_files_ready() ? PAYMENT_FILES_MAX : 0,   // app 1.54: photos with a payment (V068)
         'wa_msg' => wa_msg_all(),     // app 1.68: what is in the WhatsApp messages the app writes itself
         'att' => mobile_att_info(),   // app 1.68: photos and PDFs with a reminder (V071) and of an opening balance
+        'accounts' => money_account_info(),   // app 1.75: from / into which account (V072)
         'upi' => mobile_upi_on(),   // app 1.62: a QR with the amount while receiving a payment
         'gst' => gst_on(),   // app 1.41: GST billing off (website Settings) = cash bills only, no HSN / GST rates
         'langs'   => lang_session_info(),   // app 1.39: the app's own screens in the shop's languages
@@ -1225,7 +1227,13 @@ try {
         if ($paidOn > today()) fail('The date is in the future.');
         $mode = in('mode');
         $mode = in_array($mode, ['Cash', 'UPI', 'Card', 'Bank', 'Cheque'], true) ? $mode : 'Cash';
-        $pid = customer_payment_receive($id, $amt, $mode, $paidOn, $invId, (string) in('note'), (int) $U['id']);
+        try {   // app 1.75: with its account (and a cheque the bank already passed), both or neither
+            $pid = in_tx(function () use ($id, $amt, $mode, $paidOn, $invId, $U) {
+                $pid = customer_payment_receive($id, $amt, $mode, $paidOn, $invId, (string) in('note'), (int) $U['id']);
+                pay_account_after('customer_payments', (int) $pid, $mode, pay_account_input('in'), (int) $U['id']);
+                return $pid;
+            });
+        } catch (PDOException $e) { throw $e; } catch (RuntimeException $e) { fail($e->getMessage()); }
         $warn = mobile_payment_photos_save('customer', (int) $pid, (int) $U['id']);
         $slip = customer_payment_slip((int) $pid); if ($slip) $slip['wa'] = '';   // the receipt picture: old balance, received, balance now
         out(['ok' => true, 'id' => $pid, 'balance' => customer_balance($id), 'warn' => $warn, 'slip' => $slip ? $slip + mobile_payment_photos('customer', (int) $pid) + ['shop' => share_shop(), 'del' => mobile_del('cpay', (int) $pid), 'edit' => mobile_pay_edit('cpay', (int) $pid)] : null]);
@@ -1280,7 +1288,7 @@ try {
         $cid = (int) scalar("SELECT customer_id FROM customer_payments WHERE id = ?", [$id]);
         if (!$cid) fail('Payment not found.', 404);
         party_guard('customer', $cid);
-        try { customer_payment_update($id, ['amount' => in('amount'), 'mode' => in('mode'), 'paid_on' => in('paid_on'), 'note' => in('note'), 'invoice_id' => in('invoice_id')]); }
+        try { customer_payment_update($id, ['amount' => in('amount'), 'mode' => in('mode'), 'paid_on' => in('paid_on'), 'note' => in('note'), 'invoice_id' => in('invoice_id'), 'acc' => pay_account_input('in')]); }
         catch (RuntimeException $e) { fail($e->getMessage()); }
         $slip = customer_payment_slip($id); if ($slip) $slip['wa'] = '';
         out(['ok' => true, 'balance' => customer_balance($cid), 'slip' => $slip + mobile_payment_photos('customer', $id) + ['shop' => share_shop(), 'del' => mobile_del('cpay', $id), 'edit' => mobile_pay_edit('cpay', $id)]]);
@@ -1627,9 +1635,10 @@ try {
         try {
             $payId = insert('supplier_payments', ['supplier_id' => $sid, 'purchase_id' => $pid ?: null, 'amount' => $in ? -$amt : $amt, 'mode' => $mode, 'paid_on' => $paidOn,
                 'note' => mb_substr(trim((string) in('note')), 0, 255) ?: null, 'created_by' => $U['id']]);
+            pay_account_after('supplier_payments', (int) $payId, $mode, pay_account_input('in'), (int) $U['id']);
             if ($pid) q("UPDATE purchases SET paid_amount = paid_amount + ? WHERE id = ?", [$amt, $pid]);
             $pdo->commit();
-        } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
+        } catch (Throwable $e) { $pdo->rollBack(); if ($e instanceof RuntimeException && !$e instanceof PDOException) fail($e->getMessage()); throw $e; }
         $warn = mobile_payment_photos_save('supplier', (int) $payId, (int) $U['id']);
         out(['ok' => true, 'id' => (int) $payId, 'balance' => fnum(supplier_balance($sid)), 'warn' => $warn, 'slip' => supplier_slip((int) $payId) + mobile_payment_photos('supplier', (int) $payId) + ['del' => mobile_del('spay', (int) $payId), 'edit' => mobile_pay_edit('spay', (int) $payId)]]);
 
@@ -1668,7 +1677,7 @@ try {
         $sid = (int) scalar("SELECT supplier_id FROM supplier_payments WHERE id = ?", [$id]);
         if (!$sid) fail('Payment not found.', 404);
         party_guard('supplier', $sid);
-        try { supplier_payment_update($id, ['amount' => in('amount'), 'mode' => in('mode'), 'paid_on' => in('paid_on'), 'note' => in('note'), 'purchase_id' => in('purchase_id')]); }
+        try { supplier_payment_update($id, ['amount' => in('amount'), 'mode' => in('mode'), 'paid_on' => in('paid_on'), 'note' => in('note'), 'purchase_id' => in('purchase_id'), 'acc' => pay_account_input('in')]); }
         catch (RuntimeException $e) { fail($e->getMessage()); }
         out(['ok' => true, 'balance' => fnum(supplier_balance($sid)), 'slip' => supplier_slip($id) + mobile_payment_photos('supplier', $id) + ['del' => mobile_del('spay', $id), 'edit' => mobile_pay_edit('spay', $id)]]);
 
@@ -2134,6 +2143,10 @@ try {
              'closed' => $row && $row['closed_at'] ? ['amount' => (float) $row['closing'], 'at' => $row['closed_at']] : null,
              'pending' => cash_pending(), 'banks' => $banks, 'loans' => loans_list(true), 'loan2' => loan_details_ready(),   // app 1.48: loans in detail (V066)
              'can_manage' => can('books.manage'),
+             'transfer' => true, 'defaults' => pay_accounts_ready() && count(money_banks()) > 1 ? money_defaults() : null,   // app 1.75
+             'balances' => (object) money_balances(),
+             'cheques' => array_map(fn($c) => ['source' => $c['source'], 'id' => (int) $c['source_id'], 'party' => $c['party'], 'amount' => round(abs($c['amount']), 2), 'out' => $c['amount'] < 0, 'date' => $c['date'],
+                 'no' => (string) ($c['cheque']['cheque_no'] ?? '') ?: cheque_no_in($c['ref']), 'acc' => (int) ($c['cheque']['bank_account_id'] ?? 0) ?: null], array_slice(cheque_register('pending'), 0, 60)),
              'summary' => cash_day_summary($day), 'state' => cash_day_state($day),   // 2026-12-21: the day's closing (app 1.70)
              'openings' => array_values(array_map(fn($a) => ['id' => $a['id'], 'name' => $a['name'], 'amount' => (float) $a['opening'], 'date' => $a['date']], array_filter(book_accounts(), fn($a) => $a['id'] >= 0))),   // app 1.70.1
              'categories' => array_column(all("SELECT name FROM expense_categories ORDER BY name"), 'name')]);
@@ -2164,6 +2177,35 @@ try {
             $r = cash_count($day, in('what') === 'close' ? 'close' : 'open', round(num(in('counted')), 2), (int) $U['id'], trim((string) in('note')));
         } catch (RuntimeException $e) { fail($e->getMessage()); }
         out(['ok' => true, 'day' => $r, 'pending' => cash_pending()]);
+
+    case 'money_balances':   // app 1.75: cash and every bank account now, for the account choice of a payment
+        mobile_need('books.view');
+        out(['ok' => true, 'bal' => (object) money_balances()]);
+
+    case 'money_transfer':   // app 1.75: between own accounts; from / to 'out' = outside the business
+        mobile_need('books.manage');
+        if (!books_ready()) fail('Needs the database update (V037).');
+        $side = fn($v) => $v === 'out' ? null : (is_numeric($v) ? (int) $v : fail('Choose the accounts.'));
+        try { $id = money_transfer_save($side(in('from')), $side(in('to')), num(in('amount')), (string) in('on'), (string) in('note'), (int) $U['id']); }
+        catch (PDOException $e) { throw $e; } catch (RuntimeException $e) { fail($e->getMessage()); }
+        out(['ok' => true, 'id' => $id]);
+
+    case 'money_defaults_save':   // app 1.75: money in, money out, cheques given
+        mobile_need('books.manage');
+        try { money_defaults_save((int) in('in'), (int) in('out'), (int) in('cheque')); } catch (PDOException $e) { throw $e; } catch (RuntimeException $e) { fail($e->getMessage()); }
+        out(['ok' => true, 'accounts' => money_account_info()]);
+
+    case 'cheque_pass':   // app 1.75: the bank passed a cheque; topup = the money moved in to cover it
+        mobile_need('books.manage');
+        if (!books_ready()) fail('Needs the database update (V037).');
+        $src = (string) in('source');
+        $d = pay_account_input('in');
+        $p = in_array($src, ['invoice', 'customer_payment', 'supplier_payment'], true) ? cheque_payment($src, (int) in('id')) : null;
+        if (!$p) fail('Cheque not found.', 404);
+        if ($p['customer_id']) party_guard('customer', (int) $p['customer_id']); elseif ($p['supplier_id']) party_guard('supplier', (int) $p['supplier_id']);
+        try { cheque_pass($src, (int) in('id'), $d['account_id'], $d['passed_on'], $d['topup'], (int) $U['id']); }
+        catch (PDOException $e) { throw $e; } catch (RuntimeException $e) { fail($e->getMessage()); }
+        out(['ok' => true]);
 
     case 'bank_add':   // app 1.70.1: a new bank account with its opening balance
         mobile_need('books.manage');
@@ -2551,9 +2593,9 @@ try {
         $from = clean_date(in('from')) ?: date('Y-m-01'); $to = clean_date(in('to')) ?: today();
         if ($from > $to) [$from, $to] = [$to, $from];
         $mine = party_scoped() ? ' AND created_by = ' . (int) $U['id'] : '';   // a login limited to its own parties: only its own expenses
-        $rows = all("SELECT e.id, e.category, e.amount, e.spent_on, e.paid_to, e.mode, e.note, e.created_by, u.name by_name, " . (expenses_photo_ready() ? 'e.photo IS NOT NULL' : '0') . " photo
+        $rows = all("SELECT e.id, e.category, e.amount, e.spent_on, e.paid_to, e.mode, e.note, e.created_by, u.name by_name, " . (pay_accounts_ready() ? 'e.account_id, ' : '') . (expenses_photo_ready() ? 'e.photo IS NOT NULL' : '0') . " photo
                      FROM expenses e LEFT JOIN users u ON u.id = e.created_by WHERE e.spent_on BETWEEN ? AND ?" . str_replace('created_by', 'e.created_by', $mine) . " ORDER BY e.spent_on DESC, e.id DESC LIMIT 500", [$from, $to]);
-        $by = [];
+        $by = []; $accs = book_accounts(true);
         foreach ($rows as $r) $by[$r['category']] = ($by[$r['category']] ?? 0) + (float) $r['amount'];
         arsort($by);
         $cats = array_values(array_unique([...array_column(all("SELECT name FROM expense_categories ORDER BY name"), 'name'),
@@ -2561,7 +2603,7 @@ try {
         out(['ok' => true, 'from' => $from, 'to' => $to, 'total' => fnum(array_sum(array_column($rows, 'amount'))),
              'by' => array_map(fn($k, $v) => ['name' => $k, 'v' => fnum($v)], array_keys($by), array_values($by)),
              'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'date' => $r['spent_on'], 'category' => $r['category'], 'amount' => fnum($r['amount']),
-                 'paid_to' => (string) $r['paid_to'], 'mode' => $r['mode'], 'note' => (string) $r['note'], 'by' => (string) $r['by_name'],
+                 'paid_to' => (string) $r['paid_to'], 'mode' => pay_mode_label('expenses', $r, $accs), 'note' => (string) $r['note'], 'by' => (string) $r['by_name'],
                  'photo' => !empty($r['photo'])], $rows),
              'categories' => $cats, 'can_add' => can('expenses.add'), 'can_delete' => can('expenses.delete'), 'photo_ok' => expenses_photo_ready()]);
 
@@ -2583,6 +2625,9 @@ try {
             $row['photo'] = $jpg;
         }
         $eid = insert('expenses', $row);
+        $acc = pay_account_input('in');
+        if (!isset(book_accounts()[$acc['account_id']])) $acc['account_id'] = 0;   // closed meanwhile: by the payment mode
+        pay_account_after('expenses', (int) $eid, $mode, $acc, (int) $U['id']);
         q("INSERT IGNORE INTO expense_categories (name) VALUES (?)", [$cat]);   // the website's category list learns it too
         out(['ok' => true, 'id' => (int) $eid]);
 
@@ -2669,7 +2714,10 @@ try {
         $pid = insert('customer_payments', ['customer_id' => (int) $inv['customer_id'], 'invoice_id' => (int) $inv['id'], 'amount' => $amt, 'mode' => $mode, 'paid_on' => today(),
             'note' => 'Bill ' . $inv['invoice_no'] . ($mode === 'UPI' ? ' · UPI' : ''), 'created_by' => $U['id'], 'created_at' => date('Y-m-d H:i:s')]);
         refresh_invoice_status((int) $inv['id']); q("UPDATE invoices SET updated_at = NOW() WHERE id = ?", [$inv['id']]);
-        out(['ok' => true, 'id' => (int) $pid, 'warn' => mobile_payment_photos_save('customer', (int) $pid, (int) $U['id'])]);
+        $accWarn = '';
+        try { pay_account_after('customer_payments', (int) $pid, $mode, pay_account_input('in'), (int) $U['id']); }
+        catch (PDOException $e) { throw $e; } catch (RuntimeException $e) { $accWarn = 'Payment saved, but not its account: ' . $e->getMessage(); }
+        out(['ok' => true, 'id' => (int) $pid, 'warn' => $accWarn ?: mobile_payment_photos_save('customer', (int) $pid, (int) $U['id'])]);
 
     case 'item_barcode':   // a product's barcode for a label: its own, or (make=1) an in-shop EAN-13 from its number, saved
         mobile_need('items.view');

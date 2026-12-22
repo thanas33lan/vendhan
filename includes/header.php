@@ -268,6 +268,7 @@ document.addEventListener('DOMContentLoaded', () => {
 <script src="<?= url('assets/js/serial_find.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/serial_find.js') ?>" defer></script>
 <script src="<?= url('assets/js/serials.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/serials.js') ?>" defer></script>
 <?= lang_head() ?>
+<script src="<?= url('assets/js/money_acc.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/money_acc.js') ?>" defer></script>
 <script src="<?= url('assets/js/ui.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/ui.js') ?>" defer></script>
 <script src="<?= url('assets/js/lines.js') . '?v=' . filemtime(APP_ROOT . '/assets/js/lines.js') ?>"></script>
 <?php require_once APP_ROOT . '/includes/learn.php'; /* How to use: lessons on the real pages */ ?>

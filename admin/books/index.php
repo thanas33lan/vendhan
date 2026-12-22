@@ -27,6 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'modes' => implode(',', array_intersect((array) ($_POST['modes'] ?? []), $MODES)) ?: null,
                     'opening_balance' => num(post('opening_balance')), 'opening_date' => $date('opening_date'), 'active' => post('active', '1') === '1' ? 1 : 0];
             if ($row['name'] === '') throw new RuntimeException('Type the bank account name, e.g. "SBI current account".');
+            if (one("SELECT id FROM bank_accounts LIMIT 1")) money_accounts_freeze();   // older entries stay in the account they are in
             if ($id) update('bank_accounts', $row, 'id = :id', ['id' => $id]); else $id = insert('bank_accounts', $row);
             if (post('is_default') || !scalar("SELECT 1 FROM bank_accounts WHERE is_default = 1 AND active = 1")) {
                 q("UPDATE bank_accounts SET is_default = (id = ?)", [$id]);
@@ -43,12 +44,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($act === 'transfer') {
             $acc = fn($v) => $v === 'out' ? null : (int) $v;
             $f = $acc(post('from_acc')); $t = $acc(post('to_acc')); $amt = round(num(post('amount')), 2);
-            if ($amt <= 0) throw new RuntimeException('Type the amount.');
-            if ($f === $t) throw new RuntimeException('Choose two different places for the money.');
-            insert('money_transfers', ['entry_date' => $date('entry_date'), 'from_acc' => $f, 'to_acc' => $t, 'amount' => $amt,
-                                       'note' => mb_substr(trim(post('note')), 0, 255) ?: null, 'created_by' => $U['id']]);
+            money_transfer_save($f, $t, $amt, $date('entry_date'), (string) post('note'), (int) $U['id']);
             flash('Entry saved — ' . inr($amt) . '.');
-            redirect('admin/books/index.php?tab=entries');
+            redirect('admin/books/index.php?tab=' . (post('back') === 'overview' ? 'overview' : 'entries'));
+        }
+        if ($act === 'defaults') {   // which account money comes into, goes out of, and cheques are from
+            money_defaults_save((int) post('def_in'), (int) post('def_out'), (int) post('def_cheque'));
+            flash('Default accounts saved. Older entries stay in the account they are in.');
+            redirect('admin/books/index.php?tab=accounts');
         }
         if ($act === 'transfer_delete') {
             q("DELETE FROM money_transfers WHERE id = ?", [(int) post('id')]);
@@ -97,6 +100,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'bank_account_id' => post('bank_account_id'), 'note' => post('note'), 'date' => post('status_date'),
             ], (int) $U['id']);
             flash(['pending' => 'Cheque details saved.', 'cleared' => 'Cheque marked cleared — it is now in the bank book.', 'bounced' => 'Cheque marked bounced — the payment is reversed on the party\'s account.'][post('status')] ?? 'Saved.');
+            $cacc = (int) post('bank_account_id') ?: book_cheque_account(); $has = money_balances()[$cacc] ?? 0;
+            if (post('status') === 'cleared' && $has < -0.5 && (cheque_payment(post('source'), (int) post('source_id'))['amount'] ?? 0) < 0)   // where did the money for it come from?
+                redirect('admin/books/index.php?tab=cheques&short=' . $cacc . '&amt=' . -$has . '&on=' . $date('status_date'));
             redirect('admin/books/index.php?tab=cheques');
         }
     } catch (Throwable $e) {
@@ -115,8 +121,22 @@ $tabs = ['overview' => ['Balances', 'bi-speedometer2'], 'day' => ['Day closing',
 ?>
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
   <div><h4 class="mb-0"><i class="bi bi-bank2"></i> Cash &amp; Bank</h4><div class="small text-muted">Cash in hand and bank balances from your bills, payments and expenses</div></div>
-  <?php if (can('books.manage')): ?><a class="btn btn-primary" href="?tab=entries#new"><i class="bi bi-plus-lg"></i> Money entry</a><?php endif; ?>
+  <?php if (can('books.manage') && $tab !== 'entries'): ?><button type="button" class="btn btn-primary" data-ua-open="#moveMoney"><i class="bi bi-arrow-left-right"></i> Transfer between accounts</button><?php endif; ?>
 </div>
+<?php if (can('books.manage') && $tab !== 'entries'):   // the same entry as Money entries, with the balances
+  $short = isset($active[(int) get('short')]) && (int) get('short') > 0 ? (int) get('short') : 0; $ids = array_keys($active);
+  $mTo = $short ?: ($ids[1] ?? 0); $mFrom = $short ? (current(array_filter($ids, fn($i) => $i !== $short && $i > 0 && $bal[$i]['balance'] > 0)) ?: 0) : 0;
+  $mOpt = function (int $sel) use ($active, $bal) { $h = ''; foreach ($active as $id => $a) $h .= '<option value="' . $id . '"' . ($id === $sel ? ' selected' : '') . '>' . e($a['name']) . ' (' . e(inr($bal[$id]['balance'] ?? 0)) . ')</option>'; return $h; };
+  echo ua_modal('moveMoney', 'Transfer between accounts', ($short ? '<div class="alert alert-warning py-2 small">' . e($active[$short]['name']) . ' is short by <b>' . e(inr($bal[$short]['balance'] * -1)) . '</b> now that the cheque is cleared. Where did the money for it come from? Close this if the account really is overdrawn.</div>' : '')
+    . '<form method="post">' . csrf_field() . '<input type="hidden" name="action" value="transfer"><input type="hidden" name="back" value="overview"><div class="row g-2">'
+    . '<div class="col-12"><label class="form-label">From</label><select class="form-select" name="from_acc">' . $mOpt($mFrom) . '<option value="out">Outside (own money, loan, G-Pay merchant account …)</option></select></div>'
+    . '<div class="col-12"><label class="form-label">To</label><select class="form-select" name="to_acc">' . $mOpt($mTo) . '<option value="out">Outside (owner took, bank charges …)</option></select></div>'
+    . '<div class="col-6"><label class="form-label">Amount ₹</label><input class="form-control num" name="amount" inputmode="decimal" autocomplete="off" required value="' . ($short ? e((string) round((float) get('amt'), 2)) : '') . '"></div>'
+    . '<div class="col-6"><label class="form-label">Date</label><input type="date" class="form-control" name="entry_date" value="' . e($short && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) get('on')) ? get('on') : today()) . '" max="' . today() . '"></div>'
+    . '<div class="col-12"><label class="form-label">Note</label><input class="form-control" name="note" maxlength="255" value="' . ($short ? 'For the cheque' : '') . '"></div>'
+    . '</div><p class="small text-muted mt-2 mb-0">It is not a sale or an expense: only the balances change.</p><button class="btn btn-primary w-100 mt-3"><i class="bi bi-check-lg"></i> Save transfer</button></form>');
+  if ($short): ?><script>addEventListener('load', () => uaOpen('#moveMoney'));</script><?php endif;
+endif; ?>
 <ul class="nav nav-tabs mb-3">
   <?php foreach ($tabs as $k => [$l, $i]): ?><li class="nav-item"><a class="nav-link <?= $tab === $k ? 'active' : '' ?>" href="?tab=<?= $k ?>"><i class="bi <?= $i ?>"></i> <?= $l ?><?= $k === 'cheques' && $pending ? ' <span class="badge bg-warning text-dark">' . count($pending) . '</span>' : '' ?></a></li><?php endforeach; ?>
 </ul>
@@ -369,7 +389,21 @@ $tabs = ['overview' => ['Balances', 'bi-speedometer2'], 'day' => ['Day closing',
 </table></div></div>
 
 <?php else: /* accounts */
-  $edit = (int) get('edit') ? one("SELECT * FROM bank_accounts WHERE id = ?", [(int) get('edit')]) : null; ?>
+  $edit = (int) get('edit') ? one("SELECT * FROM bank_accounts WHERE id = ?", [(int) get('edit')]) : null;
+  if (can('books.manage') && pay_accounts_ready() && count($bk = money_banks()) > 1): $df = money_defaults();
+    $dOpt = function (int $sel) use ($bk) { $h = ''; foreach ($bk as $b) $h .= '<option value="' . $b['id'] . '"' . ($b['id'] === $sel ? ' selected' : '') . '>' . e($b['name']) . '</option>'; return $h; }; ?>
+<form method="post" class="card mb-3"><div class="card-body">
+  <?= csrf_field() ?><input type="hidden" name="action" value="defaults">
+  <h6 class="mb-2">Default accounts</h6>
+  <div class="row g-2 align-items-end">
+    <div class="col-md-3 col-sm-6"><label class="form-label">Money received goes into</label><select class="form-select" name="def_in"><?= $dOpt($df['in']) ?></select></div>
+    <div class="col-md-3 col-sm-6"><label class="form-label">Money paid out comes from</label><select class="form-select" name="def_out"><?= $dOpt($df['out']) ?></select></div>
+    <div class="col-md-3 col-sm-6"><label class="form-label">Cheques we give are from</label><select class="form-select" name="def_cheque"><?= $dOpt($df['cheque']) ?></select></div>
+    <div class="col-md-3 col-sm-6"><button class="btn btn-primary w-100"><i class="bi bi-check-lg"></i> Save</button></div>
+  </div>
+  <div class="small text-muted mt-2">For UPI, card and bank payments. Cash is always cash in hand. Every payment form starts with these and you can choose another account there. Older entries stay where they are.</div>
+</div></form>
+<?php endif; ?>
 <div class="row g-3">
   <div class="col-lg-7"><div class="card"><div class="table-responsive"><table class="table table-sm mb-0">
     <thead><tr><th>Account</th><th>Payment modes that land here</th><th class="num">Opening</th><th>From</th><th></th></tr></thead>

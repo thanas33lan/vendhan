@@ -26,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('New due date: ' . date('d-M-Y', strtotime((string) post('date'))) . '.');
             } else {
                 need($cus ? 'payments.receive' : 'suppliers.pay');
-                $s = task_reminder_settle($id, ['amount' => num(post('amount')), 'mode' => post('mode'), 'paid_on' => post('paid_on'), 'note' => post('note'), 'next_date' => post('next_date'), 'seen' => post('seen')], (int) $U['id']);
+                $s = task_reminder_settle($id, ['amount' => num(post('amount')), 'mode' => post('mode'), 'paid_on' => post('paid_on'), 'note' => post('note'), 'next_date' => post('next_date'), 'seen' => post('seen'), 'acc' => pay_account_input('post')], (int) $U['id']);
                 payment_files_from_form($s['kind'], $s['pay_id'], (int) $U['id']);
                 reminder_files_to_payment($id, $s['kind'], $s['pay_id']);
                 flash(inr(num(post('amount'))) . ($cus ? ' received and added to the ledger.' : ' paid and added to the ledger.') . ($s['next'] ? ' Next reminder on ' . date('d-M-Y', strtotime($s['next'])) . '.' : ' Reminder closed.')

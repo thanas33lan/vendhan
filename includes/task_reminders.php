@@ -257,7 +257,7 @@ function task_reminder_move(int $id, string $date): void
  * "Done" on a payment / cheque reminder with a customer or supplier: the money goes into their ledger and the reminder
  * closes or moves on, both or neither. The caller has checked the privilege and the party scope.
  *
- *   $d: amount, mode, paid_on, note, next_date (when the rest will be paid), seen (the due date on the user's screen:
+ *   $d: acc (pay_account_input(): account, cheque passed), amount, mode, paid_on, note, next_date (when the rest will be paid), seen (the due date on the user's screen:
  *       a second tap, or someone else settling it first, is refused instead of entering the money twice)
  *
  * Afterwards: part paid with a next date → open on that date for the rest · a repeating one → its next date, and for a
@@ -295,6 +295,7 @@ function task_reminder_settle(int $id, array $d, int $userId): array
                 'note' => mb_substr($note, 0, 255) ?: null, 'created_by' => $userId ?: null]);
             $bal = round(supplier_balance($sup), 2);
         }
+        if (isset($d['acc'])) { require_once __DIR__ . '/books.php'; pay_account_after($cus ? 'customer_payments' : 'supplier_payments', (int) $payId, $mode, $d['acc'], $userId); }   // app 1.75: which account, cheque passed or not
         $asked = $r['amount'] === null ? null : (float) $r['amount'];
         $rest = $asked === null ? max(0, $bal) : max(0, round($asked - $amt, 2));
         if ($next !== '') {

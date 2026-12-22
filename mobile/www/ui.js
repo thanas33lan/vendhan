@@ -452,10 +452,11 @@ function modesWire(card, first) {
 /** Collect on a bill: amount, how, photo → the bill, the ledger and the receipt. */
 function billCollect(b, upi, done) {
   const card = sheet(`<div class="rm-h"><span class="mi green">${ic('rupee')}</span><div class="grow"><h3>Money received</h3><p class="small muted">Bill ${esc(b.no)} · ${esc(b.customer)} · due ${inr2(b.due)}</p></div></div><form>
-    <label class="bigamt"><span>₹</span><input name="amount" inputmode="decimal" data-calc required placeholder="0" value="${b.due}" autocomplete="off"></label>${modesHtml()}
+    <label class="bigamt"><span>₹</span><input name="amount" inputmode="decimal" data-calc required placeholder="0" value="${b.due}" autocomplete="off"></label>${modesHtml()}<div data-acc></div>
     ${upi ? `<button type="button" class="btn light" id="bq" style="margin-bottom:10px">${ic('qr')}Show the UPI QR code</button>` : ''}<div data-payph></div>
     <button class="btn" type="submit">${ic('check')}Save payment</button></form>`);
   modesWire(card, store.get('payMode', 'Cash'));
+  if (b.customer_id) accWire(card, { dir: 'in', cheque: true });
   const photos = payPhotos($('[data-payph]', card)), f = $('form', card);
   if ($('#bq', card)) $('#bq', card).onclick = async () => { await closeSheet(); upiSheet(b, upi); };
   sheetForm(card, 'bill_collect', async r => {
@@ -476,7 +477,7 @@ function settleSheet(r, done) {
   const cus = taskSide(r) === 'c', once = r.repeat === 'none';
   const card = sheet(`<div class="rm-h"><span class="mi ${cus ? 'green' : 'orange'}">${ic('rupee')}</span><div class="grow"><h3>${cus ? 'Money received' : 'Money paid'}</h3><p class="small muted">${esc(r.party)} · due ${dago(r.date)}</p></div></div><form>
     <label class="bigamt"><span>₹</span><input name="amount" inputmode="decimal" data-calc required placeholder="0" value="${taskAmt(r) || ''}" autocomplete="off"></label>
-    ${modesHtml()}
+    ${modesHtml()}<div data-acc></div>
     <div class="rest" hidden><b></b><div class="chips">${DATE_CHIPS().slice(0, 4).map(([d, l]) => `<button type="button" class="chip" data-n="${d}">${l}</button>`).join('')}<label class="chip pickd">${ic('cal', 'sm')}<span>Pick a date</span><input type="date" min="${ymd(new Date())}" data-nofocus="1" aria-label="Pick a date"></label><button type="button" class="chip" data-n="">No reminder</button></div></div>
     <div data-payph></div>
     <details class="moref"><summary>Date and note</summary><label class="field"><span>Date of the payment</span><input type="date" name="paid_on" value="${ymd(new Date())}" max="${ymd(new Date())}" data-nofocus="1"></label>
@@ -486,6 +487,7 @@ function settleSheet(r, done) {
   const f = $('form', card), rest = $('.rest', card), photos = payPhotos($('[data-payph]', card));
   let next = null;   // null = not chosen yet
   modesWire(card, r.kind === 'cheque' || r.type === 'cheque' ? 'Cheque' : store.get('payMode', 'Cash'));
+  accWire(card, { dir: cus ? 'in' : 'out', cheque: true });
   const left = () => once && r.amount ? Math.round((r.amount - (parseFloat(f.amount.value) || 0)) * 100) / 100 : 0;
   const draw = () => {
     const a = parseFloat(f.amount.value) || 0, l = a > 0 ? left() : 0;
@@ -508,8 +510,8 @@ function settleSheet(r, done) {
     if (!rest.hidden && next === null) { rest.classList.remove('nudge'); void rest.offsetWidth; rest.classList.add('nudge'); return toast('Choose when the rest is due, or No reminder'); }
     const btn = $('button[type=submit]', f); busy(btn, true, 'Saving…');
     try {
-      const x = await post('task_settle', { id: r.id, seen: r.date, amount: f.amount.value, mode: f.elements.mode.value, paid_on: f.paid_on.value, note: f.note.value, next_date: rest.hidden ? '' : next, ...(photos.length ? { photos } : {}) });
-      store.set('payMode', f.elements.mode.value);
+      const x = await post('task_settle', { id: r.id, seen: r.date, amount: f.amount.value, mode: f.elements.mode.value, paid_on: f.paid_on.value, note: f.note.value, ...(f.elements.account_id ? { account_id: f.elements.account_id.value, passed: f.elements.passed.value, passed_on: f.elements.passed_on.value, topup: f.elements.topup.value } : {}), next_date: rest.hidden ? '' : next, ...(photos.length ? { photos } : {}) });
+      balGot = null; if (f.elements.mode.value !== 'Cheque') store.set('payMode', f.elements.mode.value);
       await closeSheet();
       toast(x.warn || (cus ? 'Received · ledger updated' : 'Paid · ledger updated') + (x.next ? ' · next on ' + dmy(x.next) : ''));
       if (cus && f.elements.mode.value === 'UPI') await payinSaved(f.amount.value);

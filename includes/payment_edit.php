@@ -8,6 +8,7 @@
  */
 
 require_once __DIR__ . '/customer_ledger.php';
+require_once __DIR__ . '/books.php';   // the account of a payment (V072)
 
 function payments_can_edit(): bool
 {
@@ -61,6 +62,7 @@ function customer_payment_update(int $id, array $d): array
     try {
         update('customer_payments', ['amount' => $out ? -$amt : $amt, 'mode' => $mode, 'paid_on' => $on, 'note' => $note, 'invoice_id' => $inv,
                                      'created_at' => $on . ' ' . $time], 'id = :id', ['id' => $id]);
+        if (isset($d['acc'])) pay_account_after('customer_payments', $id, $mode, $d['acc'], (int) (current_user()['id'] ?? 0), true);
         foreach (array_unique(array_filter([(int) $p['invoice_id'], (int) $inv])) as $bid) {
             refresh_invoice_status($bid);
             q("UPDATE invoices SET updated_at = NOW() WHERE id = ?", [$bid]);   // the saved bill PDF is rebuilt with the new due
@@ -144,6 +146,7 @@ function supplier_payment_update(int $id, array $d): array
         if ($p['purchase_id'] && (float) $p['amount'] > 0) q("UPDATE purchases SET paid_amount = GREATEST(0, paid_amount - ?) WHERE id = ?", [$p['amount'], $p['purchase_id']]);
         update('supplier_payments', ['amount' => $in ? -$amt : $amt, 'mode' => $mode, 'paid_on' => $on, 'note' => $note, 'purchase_id' => $pur], 'id = :id', ['id' => $id]);
         if ($pur) q("UPDATE purchases SET paid_amount = paid_amount + ? WHERE id = ?", [$amt, $pur]);
+        if (isset($d['acc'])) pay_account_after('supplier_payments', $id, $mode, $d['acc'], (int) (current_user()['id'] ?? 0), true);
         if ($own) $pdo->commit();
     } catch (Throwable $e) { if ($own) $pdo->rollBack(); throw $e; }
     return one("SELECT * FROM supplier_payments WHERE id = ?", [$id]);
