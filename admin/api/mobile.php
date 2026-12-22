@@ -396,12 +396,33 @@ function pdf_sig(string $what, int $tid, int $exp): string
     return hash_hmac('sha256', "$what|$tid|$exp", $th);
 }
 
+/** A return for the app (includes/return_pdf.php), after the privilege and the login's own parties are checked. */
+function mobile_return_doc(string $kind, int $id): array
+{
+    require_once APP_ROOT . '/includes/credit_notes.php';
+    if ($kind === 'purchase') {
+        mobile_need('purchases.returns_view');
+        $sid = scalar("SELECT supplier_id FROM purchase_returns WHERE id = ?", [$id]);
+        if (!$sid) fail('Return not found.', 404);
+        party_guard('supplier', (int) $sid);
+    } else {
+        mobile_need('creditnotes.view');
+        if (!credit_notes_ready()) fail('Sales returns need the database update (V035).');
+        $cn = one("SELECT id, customer_id FROM credit_notes WHERE id = ?", [$id]);
+        if (!$cn) fail('Return not found.', 404);
+        if ($cn['customer_id']) party_guard('customer', (int) $cn['customer_id']);
+    }
+    $d = return_doc($kind, $id);
+    if (!$d) fail('Return not found.', 404);
+    return $d;
+}
+
 /** Signed link to a bill / receipt / statement PDF, valid MOBILE_PDF_MINUTES. */
 function pdf_url(string $what, int $id, int $tid, string $from = '', string $to = '', bool $receipt = false, string $lang = ''): string
 {
     $exp = time() + MOBILE_PDF_MINUTES * 60;
     $receipt = $receipt && $what === 'bill';
-    $key = $what === 'stmt' ? "stmt:$id:$from:$to" : (in_array($what, ['pbill', 'pbfile', 'bfile', 'tfile', 'ofile', 'note', 'po', 'por'], true) ? "$what:$id" : "bill:$id" . ($receipt ? ':receipt' : ''));
+    $key = $what === 'stmt' ? "stmt:$id:$from:$to" : (in_array($what, ['pbill', 'pbfile', 'bfile', 'tfile', 'ofile', 'note', 'po', 'por', 'cn', 'prt'], true) ? "$what:$id" : "bill:$id" . ($receipt ? ':receipt' : ''));
     $qs = ['a' => 'pdf', 'w' => $what, 'id' => $id, 'tid' => $tid, 'exp' => $exp] + ($what === 'stmt' ? ['from' => $from, 'to' => $to] : [])
         + ($receipt ? ['fmt' => 'receipt'] : []) + ($lang !== '' && isset(langs_menu()[$lang]) ? ['lang' => $lang] : []) + ['sig' => pdf_sig($key, $tid, $exp)];
     return self_base() . 'admin/api/mobile.php?' . http_build_query($qs);
@@ -648,7 +669,7 @@ try {
         $tid = (int) get('tid'); $exp = (int) get('exp'); $what = (string) get('w'); $id = (int) get('id');
         $from = clean_date(get('from')); $to = clean_date(get('to'));
         $fmt = get('fmt') === 'receipt' ? 'receipt' : '';
-        $key = $what === 'stmt' ? "stmt:$id:$from:$to" : (in_array($what, ['pbill', 'pbfile', 'bfile', 'tfile', 'ofile', 'note', 'po', 'por'], true) ? "$what:$id" : "bill:$id" . ($fmt ? ':receipt' : ''));
+        $key = $what === 'stmt' ? "stmt:$id:$from:$to" : (in_array($what, ['pbill', 'pbfile', 'bfile', 'tfile', 'ofile', 'note', 'po', 'por', 'cn', 'prt'], true) ? "$what:$id" : "bill:$id" . ($fmt ? ':receipt' : ''));
         $rep = (string) get('r'); $view = (bool) get('view'); $rfmt = get('fmt') === 'xlsx' ? 'xlsx' : 'pdf';
         if (in_array($what, ['doc', 'rep'], true)) $key = mobile_home_file_key($what, $id, $rep, $from, $to, $rfmt, $view);   // app 1.56
         if ($exp < time() || !hash_equals(pdf_sig($key, $tid, $exp), (string) get('sig'))) { require_once APP_ROOT . '/includes/error_page.php'; $_SERVER['SCRIPT_NAME'] = 'pdf'; error_page(403, 'This link has expired', 'For safety, these links work for 10 minutes. Open the bill again from the app.', [], 'link'); }
@@ -663,6 +684,17 @@ try {
             $f = appmsg_file($id, $uid);
             if (!$f) { require_once APP_ROOT . '/includes/error_page.php'; $_SERVER['SCRIPT_NAME'] = 'pdf'; error_page(404, 'File not found', 'It may have been removed.', [], 'search'); }
             appmsg_file_out($f, (bool) get('dl'));
+        }
+        if ($what === 'cn' || $what === 'prt') {   // app 1.72: a sales return (credit note) / purchase return (debit note)
+            require_once APP_ROOT . '/includes/return_pdf.php';
+            $d = mobile_return_doc($what === 'prt' ? 'purchase' : 'sale', $id);
+            $bytes = return_pdf_bytes($d);
+            header('Content-Type: application/pdf');
+            header('Content-Length: ' . strlen($bytes));
+            header('Content-Disposition: inline; filename="' . return_pdf_name($d) . '"');
+            header('Cache-Control: private, no-store');
+            echo $bytes;
+            exit;
         }
         if ($what === 'po' || $what === 'por') {   // app 1.49: order sheet for the supplier (por = with rates)
             mobile_need('purchases.orders');
@@ -2272,6 +2304,22 @@ try {
         }
         out(['ok' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'no' => $r['no'], 'date' => $r['d'], 'total' => fnum($r['total']), 'reason' => (string) $r['reason'],
             'party' => (string) $r['party'], 'ref' => (int) $r['ref'], 'refund' => $r['refund_mode'] ?? null], $rows)]);
+
+    case 'return_share':   // app 1.72: a sales return (credit note) / purchase return (debit note) as a PDF to send
+        require_once APP_ROOT . '/includes/return_pdf.php';
+        $kind = in('kind') === 'purchase' ? 'purchase' : 'sale';
+        $d = mobile_return_doc($kind, (int) in('id'));
+        // a customer gets no number (like bills: share-without-number); a supplier gets theirs (like supplier slips, order sheets)
+        $ph = $kind === 'purchase' ? preg_replace('/\D+/', '', (string) $d['phone']) : '';
+        $pic = in('pic') ? ['shop' => share_shop(), 'doc' => [   // the receipt picture drawn on the phone (app 1.72)
+            'kind' => $d['kind'], 'no' => $d['no'], 'date' => $d['date'], 'party' => $d['party'], 'phone' => $kind === 'purchase' ? (string) $d['phone'] : '',
+            'ref_no' => (string) $d['ref_no'], 'ref_date' => (string) $d['ref_date'], 'reason' => (string) $d['reason'], 'note' => (string) $d['note'], 'settle' => $d['settle'],
+            'gst' => $kind === 'purchase' || !empty($d['gst_doc']), 'taxable' => fnum($d['taxable']), 'tax' => fnum($d['gst']),
+            'cgst' => $d['cgst'] === null ? null : fnum($d['cgst']), 'sgst' => $d['sgst'] === null ? null : fnum($d['sgst']), 'igst' => $d['igst'] === null ? null : fnum($d['igst']),
+            'round' => fnum($d['round']), 'total' => fnum($d['total']),
+            'lines' => array_map(fn($l) => ['name' => $l['name'], 'unit' => (string) $l['unit'], 'qty' => fqty($l['qty']), 'rate' => fnum($l['rate']), 'gst' => fnum($l['gst']), 'amount' => fnum($l['amount'])], $d['lines'])]] : [];
+        out(['ok' => true, 'url' => pdf_url($kind === 'purchase' ? 'prt' : 'cn', (int) in('id'), (int) $U['tid']), 'file' => return_pdf_name($d),
+             'text' => return_send_text($d), 'phone' => strlen($ph) === 10 ? preg_replace('/\D+/', '', (string) setting('country_code', '91')) . $ph : $ph] + $pic);
 
     case 'hsn':   // app 1.35: likely HSN codes for a product name (or the start of a code) — the product form's HSN box
         require_once APP_ROOT . '/includes/hsn.php';

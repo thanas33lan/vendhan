@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.71.0';
+const APP_VERSION = '1.72.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -6535,6 +6535,79 @@ function billPrint(id, btn) {
   card.querySelectorAll('[data-p]').forEach(x => x.onclick = async () => { await closeSheet(); x.dataset.p === 'bt' ? printBill(id, btn) : openPdf('bill', id, '', '', btn, ''); });
 }
 const RETURN_REASONS = ['Damaged', 'Wrong item', 'Not needed', 'Other'];
+/** app 1.72: send a sales return (credit note) / purchase return (debit note): it asks — the A4 PDF or the receipt picture (like a bill). */
+function shareReturn(kind, id, btn) {
+  const what = kind === 'purchase' ? 'debit note' : 'credit note';
+  const card = sheet(`<h3>${ic('share')}Share the ${what}</h3><div class="dl2">
+      <button class="btn wa" data-s="pdf">${ic('file')}${kind === 'purchase' ? 'Debit note' : 'Credit note'} PDF<small>A4 page</small></button>
+      <button class="btn wa" data-s="img">${ic('image')}Receipt<small>Picture</small></button></div>`);
+  card.querySelectorAll('[data-s]').forEach(x => x.onclick = async () => { await closeSheet(); x.dataset.s === 'pdf' ? returnPdf(kind, id, btn) : askLang(lang => returnPicSheet(kind, id, btn, lang)); });
+}
+const returnErr = e => /unknown|not found/i.test(e.message) && !/Return not found/.test(e.message) ? 'The shop\'s website needs an update to share returns.' : e.message;
+async function returnPdf(kind, id, btn) {
+  if (btn) busy(btn, true, btn.classList.contains('ret-share') ? ' ' : 'Preparing…');   // the small row button: only the spinner
+  try {
+    const x = await post('return_share', { kind, id });
+    if (nativeHas('sharePdf')) { window.BilloraNative.sharePdf(x.url, x.file, x.text, x.phone || ''); toast('Opening share…'); }
+    else if (navigator.share) { try { await navigator.share({ text: x.text, url: x.url }); } catch (e) { } }
+    else window.open(x.url, '_system');
+  } catch (e) { toast(returnErr(e)); }
+  if (btn) setTimeout(() => busy(btn, false), 1200);
+}
+/** The return as a receipt picture (drawn on the phone like a bill's receipt): preview, then Share / Save. */
+async function returnPicSheet(kind, id, btn, lang) {
+  if (btn) busy(btn, true, btn.classList.contains('ret-share') ? ' ' : 'Preparing…');
+  let x, url;
+  try { x = await post('return_share', { kind, id, pic: 1 }); if (!x.doc) throw new Error('The shop\'s website needs an update to share returns as a picture.'); await setPicLang(lang); url = await returnPicture(x.doc, x.shop); }
+  catch (e) { toast(returnErr(e)); if (btn) busy(btn, false); return; }
+  finally { picLang = 'en'; }
+  if (btn) busy(btn, false);
+  const file = x.file.replace(/\.pdf$/i, '') + '.png';
+  const card = sheet(`<h3>${kind === 'purchase' ? 'Debit note' : 'Credit note'} picture</h3><img class="pic" src="${url}" alt="${esc(x.doc.no)}">
+    <div class="sheet-acts"><button class="btn wa" id="rsi">${ic('share')}Share picture</button>${saveBtn()}</div>`);
+  saveWire(card, () => [url, file]);
+  $('#rsi', card).onclick = () => sharePicture(url, file, x.text, x.phone);
+}
+/** Receipt picture of a return: shop, CREDIT NOTE / DEBIT NOTE, no. + date, to, against bill, items, GST, total, how it was settled. */
+async function returnPicture(d, shop) {
+  const buy = d.kind === 'purchase', W = 560, C = picSkin(), X = C.x;
+  const P = painter(W, 1000 + d.lines.length * 70);
+  const { font, text, fit, wrap, rule } = P;
+  let y = await slipHead(P, d.gst ? shop : { ...shop, gstin: '' }, W, X, tr(buy ? 'DEBIT NOTE' : 'CREDIT NOTE'), C);
+  y += 28; font('800', 18); text(fit(tr('No: ') + d.no, W - 2 * X - 170), X, y, 'left', C.ink);
+  font('400', 14); text(dlong(d.date), W - X, y, 'right', C.mute);
+  y += 22; font('600', 15); text(fit(tr('To: ') + d.party, W - 2 * X - (d.phone ? 150 : 0)), X, y, 'left', C.ink);
+  if (d.phone) { font('400', 14); text(d.phone, W - X, y, 'right', C.mute); }
+  y += 19; font('400', 13);
+  text(fit((buy ? tr('Purchase return') : tr('Sales return')) + (d.ref_no ? ' · ' + (buy ? tr('your bill ') : tr('bill ')) + d.ref_no + (d.ref_date ? ' (' + dlong(d.ref_date) + ')' : '') : '') + (d.reason ? ' · ' + d.reason : ''), W - 2 * X), X, y, 'left', C.mute);
+  y += 14; rule(X, W - X, y);
+  y += 20; font('600', 12); text(tr('ITEM'), X, y, 'left', C.mute); text(tr('AMOUNT'), W - X, y, 'right', C.mute);
+  y += 9; rule(X, W - X, y);
+  d.lines.forEach(l => {
+    font('600', 15);
+    for (const t of wrap(l.name, W - 2 * X, 2)) { y += 21; text(t, X, y, 'left', C.ink); }
+    y += 20; font('400', 13);
+    text(`${qty(l.qty)}${l.unit ? ' ' + l.unit : ''} × ${picMoney(l.rate, 2)}${d.gst ? '  ·  GST ' + (+l.gst) + '%' : ''}`, X, y, 'left', C.mute);
+    font('700', 15); text(picMoney(l.amount, 2), W - X, y, 'right', C.ink);
+    y += 10; rule(X, W - X, y, C.faint);
+  });
+  const kv = (l, v) => { y += 24; font('400', 15); text(l, X, y, 'left', C.mute); font('600', 15); text(v, W - X, y, 'right', C.ink); };
+  y += 4;
+  if (d.gst) {
+    kv(tr('Taxable value'), picMoney(d.taxable, 2));
+    if (d.cgst === null) kv('GST', picMoney(d.tax, 2)); else if (d.igst) kv('IGST', picMoney(d.igst, 2)); else { kv('CGST', picMoney(d.cgst, 2)); kv('SGST', picMoney(d.sgst, 2)); }
+  }
+  if (Math.abs(d.round) > 0.004) kv(tr('Round off'), (d.round > 0 ? '+ ' : '− ') + picMoney(Math.abs(d.round), 2));
+  // the return's amount stands in a border, like the balance on a bill receipt
+  y += 14; P.rrect(X, y, W - 2 * X, 56, 10, null, C.green); P.g.lineWidth = 3; P.g.stroke();
+  font('700', 17); text(fit(tr(buy ? 'Debit amount' : 'Credit amount'), W - 2 * X - 210), X + 18, y + 35, 'left', C.ink);
+  font('800', 26); text(picMoney(d.total, 2), W - X - 18, y + 37, 'right', C.green); y += 56;
+  if (d.settle) { y += 26; font('600', 14); text(fit(tr(d.settle), W - 2 * X), W / 2, y, 'center', C.ink); }
+  if (d.note) { y += 20; font('400', 13); for (const t of wrap(d.note, W - 2 * X, 2)) { text(t, W / 2, y, 'center', C.mute); y += 18; } }
+  y += 16; rule(X, W - X, y, C.dash, true);
+  y += 24; font('400', 11); text(tr('Generated ') + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', C.mute);
+  return picDone(P, y + 18, W, C);
+}
 /** Return goods of a bill (kind 'sale' → credit note) or of a purchase (kind 'purchase' → back to the supplier). */
 async function returnSheet(kind, id, after) {
   let r;
@@ -6574,6 +6647,13 @@ async function returnSheet(kind, id, after) {
       toast(`${res.no} saved · ${inr2(res.total)} ${res.say}`);
       (res.notes || []).forEach(n => toast(n));
       after && after();
+      // app 1.72: send it now — the credit note to the customer, the debit note to the supplier
+      const done = sheet(`<h3>${ic('check')}${esc(res.no)} saved</h3>
+        <p class="small muted" style="margin:-6px 0 12px">${inr2(res.total)} · ${esc(res.say)}</p>
+        <button class="btn wa" id="rshare">${ic('share')}Share ${sale ? 'credit note' : 'debit note'}<small>PDF or picture to ${sale ? 'the customer' : 'the supplier'}</small></button>
+        <button class="btn light" id="rdone" style="margin-top:8px">Done</button>`);
+      $('#rshare', done).onclick = e => shareReturn(kind, res.id, e.currentTarget);
+      $('#rdone', done).onclick = () => closeSheet();
     } catch (err) { busy(e.currentTarget, false); toast(err.message); }
   };
 }
@@ -6583,9 +6663,12 @@ routes.returns = async (kind) => {
   try {
     const r = await api('returns', { kind: sale ? 'sale' : 'purchase' });
     main.innerHTML = `<p class="small muted" style="margin:6px 2px 10px">To return goods, open the ${sale ? 'bill' : 'purchase'} and tap <b>Return</b>.</p>
-      <div class="list">${r.rows.map(x => `<a class="row" href="${x.ref ? (sale ? '#/billview/' : '#/purchase/') + x.ref : '#/returns/' + (sale ? 'sale' : 'purchase')}">
+      <div class="list">${r.rows.map(x => `<a class="row" data-rid="${x.id}" href="${x.ref ? (sale ? '#/billview/' : '#/purchase/') + x.ref : '#/returns/' + (sale ? 'sale' : 'purchase')}">
         <span class="av">${ic('undo')}</span><span class="grow"><div class="t">${esc(x.no)} · ${esc(x.party)}</div><div class="d">${dago(x.date)}${x.reason ? ' · ' + esc(x.reason) : ''}${sale ? ' · ' + (x.refund ? 'refunded ' + esc(x.refund) : 'off the dues') : ''}</div></span>
-        <span class="right"><div class="b num">${inr2(x.total)}</div></span></a>`).join('') || '<div class="row muted">No returns yet</div>'}</div>`;
+        <span class="right"><div class="b num">${inr2(x.total)}</div></span>
+        <button type="button" class="ret-share" data-share="${x.id}" aria-label="Share ${sale ? 'credit note' : 'debit note'} ${esc(x.no)}">${ic('share')}</button></a>`).join('') || '<div class="row muted">No returns yet</div>'}</div>`;
+    // app 1.72: the share button of a row sends that return's PDF (the row itself still opens its bill / purchase)
+    main.querySelectorAll('[data-share]').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); shareReturn(sale ? 'sale' : 'purchase', +b.dataset.share, b); });
   } catch (e) { showError(main, e, () => routes.returns(kind)); }
 };
 
