@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.72.0';
+const APP_VERSION = '1.73.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -912,6 +912,7 @@ function closeSheet(fromPop) {
   const sh = $('#sheet');
   if (sh.hidden) return Promise.resolve();
   sh.hidden = true;
+  sh.querySelectorAll('video').forEach(v => v.pause());   // a lesson video (learn.js) stops when the sheet closes
   if (fromPop || !(history.state && history.state.sheet)) return Promise.resolve();
   return new Promise(ok => { addEventListener('popstate', () => setTimeout(ok), { once: true }); history.back(); });
 }

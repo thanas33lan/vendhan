@@ -12,6 +12,7 @@ function learn_cfg(array $links, array $U): array
     return [
         'uid'  => (int) $U['id'],
         'page' => url('admin/learn.php'),
+        'videos' => 'https://codewemedia.com/downloads/videos/web/',   // <lesson>.mp4, made with tools/videos (Tamil voice)
         'ok'   => [
             'home'     => $has('dashboard'),
             'bill'     => $has('invoices') && can('bills.create'),

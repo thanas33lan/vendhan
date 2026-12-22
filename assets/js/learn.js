@@ -256,16 +256,35 @@
           ${next ? `<button type="button" class="btn btn-primary text-nowrap" data-l="${next.k}"><i class="bi bi-play-fill"></i> ${esc(T(n ? 'Next lesson' : 'Start'))}</button>` : ''}
         </div></div>
         <div class="card mb-0"><div class="list-group list-group-flush learn-list">${L.map(l => `
-          <button type="button" class="list-group-item list-group-item-action d-flex align-items-center gap-3" data-l="${l.k}">
-            <span class="learn-ic ${l.tone}"><i class="bi ${l.ic}"></i></span>
-            <span class="flex-grow-1 text-start"><span class="fw-semibold d-block">${esc(T(l.t))}</span><span class="small text-muted">${esc(T(l.d))} · ${l.steps.length} ${esc(T('steps'))}</span></span>
-            ${d.includes(l.k) ? `<span class="badge badge-soft-success"><i class="bi bi-check2"></i> ${esc(T('Done'))}</span>` : `<i class="bi bi-play-circle fs-5 text-primary"></i>`}
-          </button>`).join('') || `<div class="list-group-item text-muted">${esc(T('No lessons for this login.'))}</div>`}</div></div>
+          <div class="list-group-item d-flex align-items-center gap-3">
+            <button type="button" class="btn btn-link p-0 text-reset text-decoration-none d-flex align-items-center gap-3 flex-grow-1 text-start" data-l="${l.k}">
+              <span class="learn-ic ${l.tone}"><i class="bi ${l.ic}"></i></span>
+              <span class="flex-grow-1"><span class="fw-semibold d-block">${esc(T(l.t))}</span><span class="small text-muted">${esc(T(l.d))} · ${l.steps.length} ${esc(T('steps'))}</span></span>
+              ${d.includes(l.k) ? `<span class="badge badge-soft-success"><i class="bi bi-check2"></i> ${esc(T('Done'))}</span>` : `<i class="bi bi-play-circle fs-5 text-primary"></i>`}
+            </button>
+            ${VIDS.includes(l.k) ? `<button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" data-v="${l.k}" title="${esc(T('Video with Tamil voice and subtitles'))}"><i class="bi bi-camera-video"></i> ${esc(T('Video'))}</button>` : ''}
+          </div>`).join('') || `<div class="list-group-item text-muted">${esc(T('No lessons for this login.'))}</div>`}</div></div>
       </div>
       <div class="col-xl-4">
         <div class="card mb-0"><div class="card-header">${esc(T('When you are stuck'))}</div><div class="card-body learn-qa">${QA.map(([q, a]) => `<details><summary>${esc(T(q))}</summary><p class="small text-muted mb-0">${esc(T(a))}</p></details>`).join('')}</div></div>
       </div></div>`;
     root.querySelectorAll('[data-l]').forEach(b => b.onclick = () => open(b.dataset.l, 0));
+    root.querySelectorAll('[data-v]').forEach(b => b.onclick = () => video(L.find(l => l.k === b.dataset.v)));
+  }
+  // each lesson as a short video: Tamil voice and subtitles (tools/videos), kept on codewemedia.com for every site
+  const VID_BASE = C.videos || '', VIDS = VID_BASE ? ['home', 'bill', 'collect', 'customer', 'product', 'buy', 'returns', 'reports', 'users'] : [];
+  function video(l) {
+    if (!l || !window.bootstrap) return;
+    const m = document.createElement('div');
+    m.className = 'modal fade'; m.tabIndex = -1; m.setAttribute('aria-label', T(l.t));
+    m.innerHTML = `<div class="modal-dialog modal-xl modal-dialog-centered"><div class="modal-content">
+      <div class="modal-header py-2"><h6 class="modal-title">${esc(T(l.t))} <span class="small text-muted fw-normal">· ${esc(T('Tamil voice and subtitles'))}</span></h6><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="${esc(T('Close'))}"></button></div>
+      <div class="modal-body p-0 bg-dark"><video class="w-100 d-block" style="aspect-ratio:16/9" src="${esc(VID_BASE + l.k)}.mp4" controls autoplay playsinline preload="metadata"></video>
+      <div class="alert alert-warning m-3 d-none">${esc(T('The video did not load. Check the internet and try again.'))}</div></div></div></div>`;
+    document.body.appendChild(m);
+    const v = m.querySelector('video'); v.onerror = () => { v.classList.add('d-none'); m.querySelector('.alert').classList.remove('d-none'); };
+    m.addEventListener('hidden.bs.modal', () => { v.pause(); m.remove(); });
+    bootstrap.Modal.getOrCreateInstance(m).show();
   }
   /** Dashboard: a card for someone new (first two weeks in this browser, until a lesson is done or it is closed). */
   function card() {

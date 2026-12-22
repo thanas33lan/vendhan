@@ -98,9 +98,23 @@ function learnScreen() {
       ${next ? `<button type="button" class="btn" data-l="${next.k}">${ic('play')}<span>${n ? 'Next lesson' : 'Start'}</span></button>` : ''}</div>
     <div class="list">${L.map(l => `<button type="button" class="row" data-l="${l.k}"><span class="mi ${l.tone}">${ic(l.ic)}</span><span class="grow"><div class="t">${l.t}</div><div class="d wrap">${l.d}</div></span>
       ${done.includes(l.k) ? `<span class="badge ok">${ic('check', 'sm')}Done</span>` : ic('play', 'lplay')}</button>`).join('')}</div>
+    <h2 class="sec">Watch in Tamil</h2>
+    <div class="list">${L.filter(l => LEARN_VIDS.includes(l.k)).map(l => `<button type="button" class="row" data-v="${l.k}"><span class="mi ${l.tone}">${ic('play')}</span><span class="grow"><div class="t">${l.t}</div><div class="d wrap">Video with Tamil voice and subtitles</div></span>${ic('play', 'lplay')}</button>`).join('')}</div>
     <h2 class="sec">When you are stuck</h2>
     <div class="card lqa">${LEARN_QA.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</div>`;
   main.querySelectorAll('[data-l]').forEach(b => b.onclick = () => tourStart(b.dataset.l));
+  main.querySelectorAll('[data-v]').forEach(b => b.onclick = () => learnVideo(L.find(l => l.k === b.dataset.v)));
+}
+// app 1.73: each lesson as a short video (Tamil voice and subtitles, made with tools/videos), kept on codewemedia.com
+const LEARN_VID_BASE = 'https://codewemedia.com/downloads/videos/app/';
+const LEARN_VIDS = ['home', 'bill', 'collect', 'remind', 'product', 'customer', 'buy', 'money'];
+function learnVideo(l) {
+  if (!l) return;
+  const card = sheet(`<h2>${esc(l.t)}</h2><p class="muted small">Tamil voice and subtitles. It needs the internet.</p>
+    <video class="lvid" src="${LEARN_VID_BASE + l.k}.mp4" controls autoplay playsinline preload="metadata"></video>
+    <div class="err" hidden>The video did not load. Check the internet and try again.</div>
+    <button type="button" class="btn light" data-close>Close</button>`);
+  const v = $('video', card); v.onerror = () => { v.hidden = true; $('.err', card).hidden = false; };
 }
 
 // ------------------------------------------------------------------ the pointer over the real screen

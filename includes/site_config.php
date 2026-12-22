@@ -36,6 +36,11 @@ const CFG_KEYS = [
         'AI_MONTHLY_LIMIT' => ['Monthly limit', 'int', 'Most AI requests in a month'],
         'AI_USD_INR' => ['Rupees for one dollar', 'int', 'To show the AI cost in ₹'],
     ]],
+    'tts' => ['Voice for videos (Sarvam AI)', 'bi-megaphone', 'Tamil voice of the How to use videos (tools/videos). Key: dashboard.sarvam.ai → API keys. Billed per character spoken.', [
+        'SARVAM_API_KEY' => ['Sarvam API key', 'secret', 'Starts with sk_'],
+        'SARVAM_TTS_MODEL' => ['Voice model', 'text', 'Example: bulbul:v4-flash'],
+        'SARVAM_TTS_SPEAKER' => ['Speaker', 'text', 'Must match the model, example: vijay_ta_narration'],
+    ]],
     'gst' => ['GSTIN search (Cashfree)', 'bi-search', 'Fills a supplier from the GSTIN. Keys: Cashfree → Secure ID → Developers → API keys.', [
         'CASHFREE_CLIENT_ID' => ['Client ID', 'secret', ''],
         'CASHFREE_CLIENT_SECRET' => ['Client secret', 'secret', ''],
