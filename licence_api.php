@@ -9,7 +9,7 @@
  *        Only the copy that used the key gets its real status; anyone else gets "unknown" (never locks anything).
  *   Support chat — every copy, also Demo: it proves itself with install_id + secret (or its key):
  *   POST action=chat_list  …, after → {"ok":true,"messages":[…],"seen":id,"status":…}
- *   POST action=chat_send  …, name, body, file (photo / PDF, multipart) → {"ok":true,"id":…}  (the first one starts the conversation)
+ *   POST action=chat_send  …, name, body, lang (en / ta: the AI assistant answers in it), file (photo / PDF, multipart) → {"ok":true,"id":…}  (the first one starts the conversation)
  *   POST action=chat_file  …, id → the file itself
  *   POST action=ai_voice   …, text, lang, page → {"ok":true,"command":{…}}  Premium licences only (includes/voice.php)
  *   POST action=chat_clear …     → {"ok":true}  the shop no longer sees the history (the provider still does)
@@ -89,11 +89,23 @@ try {
         if ($act === 'chat_send') {
             if (!$t) { usleep(400000); $json(['ok' => false, 'error' => 'The software provider\'s server did not accept this copy. Try again later.']); }
             [$ok, $res] = licence_message_add((int) $t['id'], 'customer', trim((string) ($_POST['name'] ?? '')) ?: null, (string) ($_POST['body'] ?? ''), $_FILES['file'] ?? null);
-            $json($ok ? ['ok' => true, 'id' => $res] : ['ok' => false, 'error' => $res]);
+            if (!$ok) $json(['ok' => false, 'error' => $res]);
+            $answer = json_encode(['ok' => true, 'id' => $res]);
+            require_once __DIR__ . '/includes/support_ai.php';
+            support_ai_set_lang((int) $t['id'], (string) ($_POST['lang'] ?? ''));
+            if (support_ai_working()) {   // the AI assistant answers in the background, after this answer has gone out
+                if (!function_exists('fastcgi_finish_request') && !function_exists('litespeed_finish_request')) {   // plain Apache: the shop must not wait for the AI
+                    header('Content-Length: ' . strlen($answer));
+                    header('Connection: close');
+                }
+                support_ai_after_send((int) $t['id']);
+            }
+            echo $answer;
+            exit;
         }
         $list = $t ? licence_messages_list((int) $t['id'], 'customer', (int) ($_POST['after'] ?? 0)) : ['messages' => [], 'seen' => 0];   // not written yet
         $json(['ok' => true] + $list + ['status' => $chk['status'], 'reason' => $chk['reason'], 'revoked_at' => $chk['revoked_at'], 'unread' => 0,
-                                        'provider_ago' => $chk['provider_ago']]);
+                                        'provider_ago' => $chk['provider_ago'], 'ai_chat' => $chk['ai_chat']]);
     }
 } catch (PDOException $e) {
     $json(['ok' => false, 'error' => 'The licence server is not ready (database). Try again later.']);

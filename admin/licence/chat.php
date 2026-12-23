@@ -7,11 +7,13 @@
  *   POST action=send, thread, body, file, _csrf → {ok, reached} | {ok:false, error}   (the copy is told at once)
  *   GET  ?action=file&id=<message id>          → the photo / PDF
  *   GET  ?action=presence                      → {ok, keys:{<key id>:{online, label}}}  (Licence Keys page)
+ *   POST action=ai, thread, on, _csrf          → {ok, ai}   the AI assistant answers this shop, or only the owner does
  *   POST action=delete, thread, _csrf          → {ok}  the whole conversation, every message and file, for both sides
  * thread may also be given as key=<licence key id> (the chat button on the Licence Keys page).
  */
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../../includes/support_ai.php';
 
 header('Cache-Control: no-store');
 $out = function (array $r): never {
@@ -42,7 +44,12 @@ if ($act === 'file') {
 
 if ($act === 'threads') {
     $cl = support_clear_ready() ? 't.client_cleared_at' : 'NULL';
-    $rows = all("SELECT t.id, $cl AS cleared_at, t.company, t.contact, t.phone, t.edition, t.app_url, t.last_seen_at, k.licence_key, k.status AS key_status,
+    $ai = support_ai_ready();   // V074. needs = the AI passed it on and no person has written since
+    $aiCols = $ai ? "t.ai_off, lm.ai AS last_ai, EXISTS (SELECT 1 FROM licence_messages h WHERE h.thread_id = t.id AND h.ai = 2
+                         AND h.id > (SELECT COALESCE(MAX(p.id), 0) FROM licence_messages p WHERE p.thread_id = t.id AND p.sender = 'admin' AND p.ai = 0)) AS needs"
+                  : "0 AS ai_off, 0 AS last_ai, 0 AS needs";
+    $aiOn = $ai && support_ai_why_off() === null;
+    $rows = all("SELECT t.id, $aiCols, $cl AS cleared_at, t.company, t.contact, t.phone, t.edition, t.app_url, t.last_seen_at, k.licence_key, k.status AS key_status,
                         s.n, s.unread, s.last_id, s.last_at, lm.sender AS last_sender, lm.body AS last_body, lm.file_name AS last_file
                  FROM support_threads t
                  LEFT JOIN (SELECT thread_id, COUNT(*) n, SUM(sender = 'customer' AND read_at IS NULL) unread, MAX(id) last_id, MAX(created_at) last_at
@@ -65,7 +72,8 @@ if ($act === 'threads') {
                       'cleared' => $r['cleared_at'] ? date('d-M-Y h:i A', strtotime($r['cleared_at'])) : '',
                       'seen' => $seen, 'online' => $online, 'n' => (int) $r['n'], 'unread' => (int) $r['unread'],
                       'last' => $r['last_at'] ? date(substr($r['last_at'], 0, 10) === date('Y-m-d') ? 'h:i A' : 'd-M', strtotime($r['last_at'])) : 'new',
-                      'preview' => ($r['last_sender'] === 'admin' ? 'You: ' : '') . $preview($r['last_body'], $r['last_file'])];
+                      'needs' => (bool) $r['needs'], 'ai' => $aiOn ? !(int) $r['ai_off'] : null,
+                      'preview' => ($r['last_sender'] === 'admin' ? ((int) $r['last_ai'] ? 'AI: ' : 'You: ') : '') . $preview($r['last_body'], $r['last_file'])];
     }
     $latest = one("SELECT m.id, m.thread_id, m.body, m.file_name, t.company FROM licence_messages m JOIN support_threads t ON t.id = m.thread_id
                    WHERE m.sender = 'customer' AND m.read_at IS NULL ORDER BY m.id DESC LIMIT 1");
@@ -85,6 +93,13 @@ if ($act === 'delete') {
     check_csrf();
     support_thread_delete((int) $T['id']);
     $out(['ok' => true]);
+}
+if ($act === 'ai') {   // who answers this shop: the AI assistant too, or only the owner
+    check_csrf();
+    if (!support_ai_ready()) $out(['ok' => false, 'error' => 'The AI assistant needs a database update first (V074).']);
+    $on = post('on') === '1';
+    q("UPDATE support_threads SET ai_off = ? WHERE id = ?", [$on ? 0 : 1, $T['id']]);
+    $out(['ok' => true, 'ai' => $on]);
 }
 if ($act === 'send') {
     check_csrf();

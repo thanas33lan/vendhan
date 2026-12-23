@@ -1264,6 +1264,11 @@ html[data-style="classic"] .theme-modern-only { opacity:.4; pointer-events:none;
 .lchat-err { padding:6px 12px; font-size:.8rem; color:#b91c1c; background:#fef2f2; border-top:1px solid #fecaca; }
 .lchat-file { display:flex; gap:6px; align-items:center; padding:6px 12px; font-size:.8rem; border-top:1px solid rgba(15,23,42,.08); background:#fffbea; }
 .lchat-file span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.lchat-lang { display:flex; gap:6px; align-items:center; padding:6px 12px 0; font-size:.8rem; border-top:1px solid rgba(15,23,42,.08); }
+.lchat-lang button { min-height:32px; padding:2px 12px; border:1px solid rgba(15,23,42,.18); border-radius:6px; background:transparent; color:inherit; }
+.lchat-lang button.active { background:var(--brand,#3a57e8); border-color:var(--brand,#3a57e8); color:#fff; }
+.lchat-lang:not(.d-none) + .lchat-form { border-top:0; }
+html.dark .lchat-lang, html.dark .lchat-lang button { border-color:rgba(255,255,255,.16); }
 .lchat-form { display:flex; gap:6px; align-items:flex-end; padding:8px; border-top:1px solid rgba(15,23,42,.08); }
 .lchat-form textarea { resize:none; min-height:38px; max-height:140px; }
 .lchat-attach { cursor:pointer; flex:none; }

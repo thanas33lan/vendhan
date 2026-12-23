@@ -32,6 +32,7 @@ $open = (int) get('thread') ?: (get('key') ? support_thread_for_key((int) get('k
       <div class="inbox-search"><i class="bi bi-search"></i><input type="search" id="inboxQ" placeholder="Search shop, phone, key…" aria-label="Search conversations"></div>
       <div class="inbox-tabs" role="tablist">
         <button type="button" class="active" data-filter="all">All</button>
+        <button type="button" data-filter="needs">Needs you <span class="inbox-tab-n" id="inboxNeedsN"></span></button>
         <button type="button" data-filter="unread">Unread <span class="inbox-tab-n" id="inboxUnreadN"></span></button>
       </div>
     </div>
@@ -71,14 +72,15 @@ $open = (int) get('thread') ?: (get('key') ? support_thread_for_key((int) get('k
 
   function renderList() {
     const s = q.value.trim().toLowerCase();
-    const rows = threads.filter(t => (filter === 'all' || t.unread) && (!s || [t.company, t.contact, t.phone, t.key, t.site].join(' ').toLowerCase().includes(s)));
+    const rows = threads.filter(t => (filter === 'all' || (filter === 'needs' ? t.needs : t.unread)) && (!s || [t.company, t.contact, t.phone, t.key, t.site].join(' ').toLowerCase().includes(s)));
     const n = threads.reduce((a, t) => a + t.unread, 0);
     document.getElementById('inboxUnreadN').textContent = n || '';
+    document.getElementById('inboxNeedsN').textContent = threads.filter(t => t.needs).length || '';
     list.innerHTML = rows.length ? rows.map(t =>
       '<button type="button" role="listitem" class="inbox-item' + (t.id === current ? ' active' : '') + (t.unread ? ' unread' : '') + '" data-id="' + t.id + '">' + avatar(t) +
         '<span class="inbox-item-txt"><span class="inbox-item-top"><strong>' + esc(t.company) + '</strong><small>' + esc(t.last) + '</small></span>' +
         '<span class="inbox-item-bot"><span class="inbox-prev">' + esc(t.preview) + '</span>' + (t.unread ? '<span class="inbox-n">' + t.unread + '</span>' : '') + '</span>' +
-        '<span class="inbox-item-tags">' + edBadge(t.edition) + (t.key_status === 'revoked' ? '<span class="ed-b ed-b-off">Cancelled</span>' : '') + (t.contact ? '<small>' + esc(t.contact.split(' · ').pop()) + '</small>' : '') + '</span>' +
+        '<span class="inbox-item-tags">' + (t.needs ? '<span class="ed-b ed-b-off">Needs you</span>' : '') + edBadge(t.edition) + (t.key_status === 'revoked' ? '<span class="ed-b ed-b-off">Cancelled</span>' : '') + (t.contact ? '<small>' + esc(t.contact.split(' · ').pop()) + '</small>' : '') + '</span>' +
         '</span></button>').join('')
       : '<div class="inbox-empty">' + (threads.length ? 'No conversation matches.' : 'No messages yet. Shops write from the chat button in their software.') + '</div>';
   }
@@ -97,6 +99,7 @@ $open = (int) get('thread') ?: (get('key') ? support_thread_for_key((int) get('k
     if (t.site) acts.push('<a class="btn btn-light btn-sm" href="' + esc(t.site) + '" target="_blank" rel="noopener" title="Open their site"><i class="bi bi-box-arrow-up-right"></i><span class="d-none d-lg-inline"> Site</span></a>');
     if (t.key) acts.push('<a class="btn btn-light btn-sm" href="' + KEYS + '?q=' + encodeURIComponent(t.key) + '" title="Licence key ' + esc(t.key) + '"><i class="bi bi-key"></i><span class="d-none d-lg-inline"> Key</span></a>');
     if (t.phone) acts.push('<a class="btn btn-light btn-sm" href="https://wa.me/' + esc(t.phone.replace(/\D/g, '').replace(/^(\d{10})$/, '91$1')) + '" target="_blank" rel="noopener" title="WhatsApp"><i class="bi bi-whatsapp"></i></a>');
+    if (t.ai !== null) acts.push('<button type="button" class="btn btn-light btn-sm' + (t.ai ? ' text-success' : ' text-muted') + '" data-ai-thread title="' + (t.ai ? 'The AI assistant answers this shop. Click to answer it only yourself' : 'Only you answer this shop. Click to let the AI assistant answer') + '"><i class="bi bi-robot"></i> ' + (t.ai ? 'AI on' : 'AI off') + '</button>');
     acts.push('<button type="button" class="btn btn-light btn-sm text-danger" data-del-thread title="Delete this conversation for good"><i class="bi bi-trash3"></i></button>');
     document.getElementById('convActs').innerHTML = acts.join('');
   }
@@ -117,10 +120,10 @@ $open = (int) get('thread') ?: (get('key') ? support_thread_for_key((int) get('k
   }
 
   window.onSupportThreads = r => {   // assets/js/support.js polls every few seconds
-    const before = JSON.stringify(threads.map(t => [t.id, t.unread, t.last]));
+    const before = JSON.stringify(threads.map(t => [t.id, t.unread, t.last, t.needs]));
     threads = r.threads;
     if (current) { const t = threads.find(x => x.id === current); if (t) { t.unread = 0; head(t); } }
-    if (JSON.stringify(threads.map(t => [t.id, t.unread, t.last])) !== before) renderList();
+    if (JSON.stringify(threads.map(t => [t.id, t.unread, t.last, t.needs])) !== before) renderList();
   };
   fetch(CHAT + '?action=threads&include=' + current, { headers: { Accept: 'application/json' } }).then(r => r.json()).then(r => {
     if (!r.ok) { list.innerHTML = '<div class="inbox-empty text-danger">' + esc(r.error || 'Could not load.') + '</div>'; return; }
@@ -128,6 +131,16 @@ $open = (int) get('thread') ?: (get('key') ? support_thread_for_key((int) get('k
     if (current) openThread(current, false);
   });
 
+  // the AI assistant for this shop: on / off
+  document.getElementById('convActs').addEventListener('click', ev => {
+    const t = threads.find(x => x.id === current);
+    if (!ev.target.closest('[data-ai-thread]') || !t) return;
+    const fd = new FormData(); fd.append('action', 'ai'); fd.append('thread', current); fd.append('on', t.ai ? '0' : '1'); fd.append('_csrf', CSRF);
+    fetch(CHAT, { method: 'POST', body: fd, headers: { Accept: 'application/json' } }).then(r => r.json()).then(r => {
+      if (!r.ok) { alert(r.error || 'Could not change it.'); return; }
+      t.ai = r.ai; head(t);
+    }).catch(() => alert('Could not change it — check the connection.'));
+  });
   // delete the whole conversation (every message and photo, for both sides)
   document.getElementById('convActs').addEventListener('click', ev => {
     if (!ev.target.closest('[data-del-thread]') || !current) return;

@@ -823,6 +823,7 @@ function licence_apply_status(array $r): bool
     if (isset($r['unread'])) save_setting('licence_chat_unread', (string) max(0, (int) $r['unread']));
     if (array_key_exists('provider_ago', $r))   // when the provider was last online (kept as this copy's own clock time)
         save_setting('provider_seen_at', $r['provider_ago'] === null ? '0' : (string) (time() - max(0, (int) $r['provider_ago'])));
+    if (array_key_exists('ai_chat', $r) && (string) setting('provider_ai', '') !== ($r['ai_chat'] ? '1' : '')) save_setting('provider_ai', $r['ai_chat'] ? '1' : '');   // the provider's AI assistant answers the chat
     if (licence_client_auth() === null) return false;   // no licence: nothing to cancel / restore
     $before = (string) setting('licence_revoked', '');
     $after = match ($r['status']) {
@@ -922,7 +923,8 @@ function presence_label(?int $ago): array
 function support_provider_status(): array
 {
     $at = (int) setting('provider_seen_at', '0');
-    return presence_label($at ? max(0, time() - $at) : null);
+    [$on, $label] = presence_label($at ? max(0, time() - $at) : null);
+    return !$on && setting('provider_ai', '') === '1' ? [true, 'AI assistant answers 24×7'] : [$on, $label];
 }
 
 /** Can a shop clear its own chat history (V030)? */
@@ -1030,13 +1032,13 @@ function licence_server_check(array $req): array
         $app = mb_substr(trim((string) ($req['app_url'] ?? '')), 0, 190);   // where the copy runs now (it may have moved)
         if (preg_match('#^https?://[^\s/]+/#', $app) && $app !== (string) $k['used_host']) q("UPDATE licence_keys SET used_host = ? WHERE id = ?", [$app, $k['id']]);
     }
-    require_once __DIR__ . '/ai.php';
+    require_once __DIR__ . '/support_ai.php';
     $t = support_thread_of($req, isset($req['ai_usage']));   // a copy reporting its AI use is made known (numbers only)
     ai_server_store_report($req, $t ?: ($k ? ['company' => $k['used_company'], 'app_url' => $k['used_host']] : null));
     $iid = (string) ($req['install_id'] ?? '');
     return ['ok' => true, 'features' => edition_switches_out(), 'ai_off' => ($t || $k) && preg_match('/^[a-f0-9]{32}$/', $iid) && ai_server_off_for($iid), 'status' => !$k ? 'unknown' : ($k['status'] === 'revoked' ? 'revoked' : 'active'), 'reason' => (string) ($k['revoked_reason'] ?? ''),
             'revoked_at' => (string) ($k['revoked_at'] ?? ''), 'unread' => $t ? licence_unread('customer', (int) $t['id']) : 0,
-            'provider_ago' => support_provider_ago()];
+            'provider_ago' => support_provider_ago(), 'ai_chat' => support_ai_working() && !($t && !empty($t['ai_off']))];
 }
 
 /**
@@ -1049,10 +1051,13 @@ function licence_messages_list(int $threadId, string $viewer, int $after): array
     if ($viewer === 'customer' && support_clear_ready())   // the shop cleared its history: start after that
         $after = max($after, (int) scalar("SELECT client_cleared_id FROM support_threads WHERE id = ?", [$threadId]));
     $out = [];
-    foreach (all("SELECT id, sender, sender_name, body, file_name, file_type, file_size, created_at FROM licence_messages
+    require_once __DIR__ . '/support_ai.php';
+    $aiCol = support_ai_ready() ? 'ai' : '0 AS ai';   // V074
+    foreach (all("SELECT id, sender, sender_name, body, file_name, file_type, file_size, created_at, $aiCol FROM licence_messages
                   WHERE thread_id = ? AND id > ? ORDER BY id LIMIT 500", [$threadId, $after]) as $m) {
         $out[] = ['id' => (int) $m['id'], 'mine' => $m['sender'] === $viewer, 'from' => $m['sender'],
-                  'who' => $m['sender'] === 'admin' ? ($viewer === 'admin' ? ((string) $m['sender_name'] ?: 'You') : 'Software provider') : ((string) $m['sender_name'] ?: 'Shop'),
+                  'ai' => (int) $m['ai'],
+                  'who' => (int) $m['ai'] ? SUPPORT_AI_NAME . ($viewer === 'admin' && (int) $m['ai'] === 2 ? ' · passed to you' : '') : ($m['sender'] === 'admin' ? ($viewer === 'admin' ? ((string) $m['sender_name'] ?: 'You') : 'Software provider') : ((string) $m['sender_name'] ?: 'Shop')),
                   'body' => (string) ($m['body'] ?? ''), 'time' => date('d-M h:i A', strtotime($m['created_at'])), 'day' => substr($m['created_at'], 0, 10),
                   'file' => $m['file_name'] !== null ? ['name' => $m['file_name'], 'type' => $m['file_type'], 'size' => (int) $m['file_size']] : null];
     }

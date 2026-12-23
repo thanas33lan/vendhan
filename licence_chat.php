@@ -39,7 +39,8 @@ if ($act === 'send') {
     $f = $_FILES['file'] ?? null;
     [$mime, $err] = licence_chat_file_check($f);
     if ($err) $out(['ok' => false, 'error' => $err]);
-    $fields = ['name' => mb_substr(company_name() . ' · ' . $U['name'], 0, 100), 'body' => (string) post('body')];
+    $fields = ['name' => mb_substr(company_name() . ' · ' . $U['name'], 0, 100), 'body' => (string) post('body'),
+               'lang' => in_array(post('lang'), ['en', 'ta'], true) ? (string) post('lang') : ''];   // the AI assistant answers in it
     if ($mime) $fields['file'] = new CURLFile($f['tmp_name'], $mime, basename((string) $f['name']) ?: 'photo.' . LICENCE_CHAT_TYPES[$mime]);
     $r = licence_client_chat('chat_send', $fields, 60);
     $out(!empty($r['ok']) ? ['ok' => true] : ['ok' => false, 'error' => (string) ($r['error'] ?? 'The message was not sent.')]);
@@ -62,7 +63,8 @@ if ($act === 'list') {
         $msgs[] = $m;
     }
     $out(['ok' => true, 'messages' => $msgs, 'seen' => (int) ($r['seen'] ?? 0), 'status' => (string) ($r['status'] ?? ''),
-          'reason' => (string) ($r['reason'] ?? ''), 'changed' => !empty($r['changed']), 'provider' => support_provider_status()]);
+          'reason' => (string) ($r['reason'] ?? ''), 'changed' => !empty($r['changed']), 'provider' => support_provider_status(),
+          'ai' => setting('provider_ai', '') === '1']);   // the provider's AI assistant answers: show the language choice
 }
 
 http_response_code(400);

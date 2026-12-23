@@ -797,6 +797,7 @@ CREATE TABLE IF NOT EXISTS licence_messages (
   file_data   MEDIUMBLOB DEFAULT NULL,
   created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   read_at     DATETIME DEFAULT NULL,
+  ai          TINYINT NOT NULL DEFAULT 0,            -- V074: 1 = answered by the AI assistant, 2 = passed to the support team
   INDEX (key_id, id),
   INDEX (thread_id, id),
   CONSTRAINT fk_licence_msg_key FOREIGN KEY (key_id) REFERENCES licence_keys(id) ON DELETE CASCADE
@@ -818,6 +819,9 @@ CREATE TABLE IF NOT EXISTS support_threads (
   last_ip      VARCHAR(45) DEFAULT NULL,
   client_cleared_id INT NOT NULL DEFAULT 0,          -- V030: the shop cleared its view up to this message
   client_cleared_at DATETIME DEFAULT NULL,
+  ai_off       TINYINT(1) NOT NULL DEFAULT 0,        -- V074: the owner answers this shop alone
+  ai_upto      INT NOT NULL DEFAULT 0,               -- V074: the newest shop message the AI has dealt with
+  ai_lang      VARCHAR(5) DEFAULT NULL,              -- V074: answers in en / ta; NULL = the language the shop writes in
   INDEX (key_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

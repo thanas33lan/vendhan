@@ -103,7 +103,7 @@
       const [on, label] = Array.isArray(p) ? p : [false, ''];
       const st = fab.querySelector('.sup-status');
       st.classList.toggle('on', !!on);
-      st.querySelector('span').textContent = on ? 'Online now' : (label ? 'Away · ' + label.replace(/^Last seen/, 'last seen') : 'Usually answers within the day');
+      st.querySelector('span').textContent = on ? (label || 'Online now') : (label ? 'Away · ' + label.replace(/^Last seen/, 'last seen') : 'Usually answers within the day');
       btn.classList.toggle('provider-on', !!on);
     }
     btn.addEventListener('click', () => (panel.hidden ? open() : close()));

@@ -33,6 +33,7 @@ const CFG_KEYS = [
         'VOICE_AI_MODEL' => ['Model for voice', 'text', ''],
         'LANG_AI_MODEL' => ['Model for translations', 'text', ''],
         'VOICE_USE_AI' => ['Use the AI for voice', 'bool', 'Off: only the free reader'],
+        'SUPPORT_AI_MODEL' => ['Model for the support chat', 'text', 'Example: claude-haiku-5-5 (Vendhan only)'],
         'AI_MONTHLY_LIMIT' => ['Monthly limit', 'int', 'Most AI requests in a month'],
         'AI_USD_INR' => ['Rupees for one dollar', 'int', 'To show the AI cost in ₹'],
     ]],

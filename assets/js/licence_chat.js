@@ -1,7 +1,7 @@
 /* Chat between a shop and its software provider (licence page of a customer copy, Licence Keys page of the server).
  *   const chat = LicenceChat(box, { url, csrf, onData, emptyText, placeholder });   chat.stop() ends the polling,
  *   chat.reset() empties the box and loads again from the start.
- * The endpoint answers  GET  url + '&action=list&after=<id>' → {ok, messages:[{id, mine, who, body, time, day, file:{name,type,size,url}}], seen}
+ * The endpoint answers  GET  url + '&action=list&after=<id>' → {ok, messages:[{id, mine, ai, who, body, time, day, file:{name,type,size,url}}], seen}
  *                       POST action=send, body, file, _csrf   → {ok} | {ok:false, error}
  * New messages are fetched every 4 s while the page is visible (every 20 s in a background tab). Photos show in the
  * chat; a photo can also be pasted (Ctrl+V) or dropped on the box. Enter sends, Shift+Enter makes a new line. */
@@ -18,6 +18,8 @@
       '<div class="lchat-list" aria-live="polite"><div class="lchat-empty">' + esc(opt.emptyText || 'No messages yet.') + '</div></div>' +
       '<div class="lchat-err d-none"></div>' +
       '<div class="lchat-file d-none"><i class="bi bi-paperclip"></i><span></span><button type="button" class="btn btn-sm btn-link p-0" aria-label="Remove file"><i class="bi bi-x-lg"></i></button></div>' +
+      '<div class="lchat-lang d-none" role="group" aria-label="Language of the answers"><span>Reply in</span>' +   // only while the AI assistant answers (r.ai)
+        '<button type="button" data-lang="en" translate="no">English</button><button type="button" data-lang="ta" translate="no" lang="ta">தமிழ்</button></div>' +
       '<form class="lchat-form">' +
         '<label class="btn btn-light lchat-attach" title="Add a photo or PDF (up to 5 MB)"><i class="bi bi-image"></i>' +
           '<input type="file" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" hidden></label>' +
@@ -28,6 +30,18 @@
     const fileIn = form.querySelector('input[type=file]'), chip = box.querySelector('.lchat-file'), errBox = box.querySelector('.lchat-err');
     const sendBtn = form.querySelector('.lchat-send');
     let last = 0, seen = 0, file = null, timer = null, busy = false, stopped = false, lastDay = '';
+
+    // the language the AI assistant answers in: chosen here, remembered in this browser; none = the language you write in
+    const langBox = box.querySelector('.lchat-lang');
+    let lang = ''; try { lang = localStorage.getItem('lchat.lang') || ''; } catch (e) {}
+    const showLang = () => langBox.querySelectorAll('button').forEach(b => { b.classList.toggle('active', b.dataset.lang === lang); b.setAttribute('aria-pressed', b.dataset.lang === lang); });
+    langBox.addEventListener('click', ev => {
+      const b = ev.target.closest('button'); if (!b) return;
+      lang = lang === b.dataset.lang ? '' : b.dataset.lang;   // a second click takes the choice back
+      try { localStorage.setItem('lchat.lang', lang); } catch (e) {}
+      showLang(); ta.focus();
+    });
+    showLang();
 
     const err = msg => { errBox.textContent = msg || ''; errBox.classList.toggle('d-none', !msg); };
     const setFile = f => {
@@ -50,7 +64,7 @@
       const day = m.day !== lastDay ? '<div class="lchat-day"><span>' + esc(m.day.split('-').reverse().join('-')) + '</span></div>' : '';
       lastDay = m.day;
       return day + '<div class="lchat-msg ' + (m.mine ? 'mine' : 'theirs') + '" data-id="' + m.id + '">' +
-        (m.mine ? '' : '<div class="lchat-who">' + esc(m.who) + '</div>') + f +
+        (m.mine && !m.ai ? '' : '<div class="lchat-who">' + esc(m.who) + '</div>') + f +
         (m.body ? '<div class="lchat-body">' + esc(m.body) + '</div>' : '') +
         '<div class="lchat-time">' + esc(m.time) + (m.mine ? ' <i class="bi bi-check2' + (m.id <= seen ? '-all' : '') + '" title="' + (m.id <= seen ? 'Read' : 'Sent') + '"></i>' : '') + '</div></div>';
     }
@@ -74,6 +88,7 @@
           last = r.messages[r.messages.length - 1].id;
           if (near || r.messages.some(m => m.mine)) list.scrollTop = list.scrollHeight;
         }
+        langBox.classList.toggle('d-none', !r.ai);
         if (r.seen && r.seen !== seen) { seen = r.seen; markSeen(); }
         if (opt.onData) opt.onData(r);
       } catch (e) {
@@ -91,7 +106,7 @@
       const body = ta.value.trim();
       if (!body && !file) { ta.focus(); return; }
       const fd = new FormData();
-      fd.append('action', 'send'); fd.append('_csrf', opt.csrf); fd.append('body', body);
+      fd.append('action', 'send'); fd.append('_csrf', opt.csrf); fd.append('body', body); fd.append('lang', lang);
       if (file) fd.append('file', file, file.name || 'photo.png');
       sendBtn.disabled = true;
       try {
