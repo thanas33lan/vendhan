@@ -12,6 +12,6 @@
     "@capacitor/core": "6.2.4"
   },
   "devDependencies": {
-    "@capacitor/cli": "6.2.4"
+    "@capacitor/cli": "9.2.1"
   }
 }
