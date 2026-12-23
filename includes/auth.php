@@ -17,7 +17,7 @@ require_once __DIR__ . '/licence.php';
 licence_guard();
 require_once __DIR__ . '/route_collection.php';   // V061: route line collection roles (role_denied() below)
 
-const SESSION_IDLE_HOURS = 8;   // website: signed out after this many hours without opening a page
+defined('SESSION_IDLE_HOURS') || define('SESSION_IDLE_HOURS', 8);   // website: signed out after this many hours without opening a page (config/local.php may change it)
 
 /** Which database a login belongs to: a session made on one database is not valid after switching to another. */
 function session_db_key(): string
@@ -42,7 +42,7 @@ function current_user(bool $reset = false): ?array
     }
     if (!defined('MOBILE_API')) {   // signed out after a long time without use (a shop computer left open)
         $seen = (int) ($_SESSION['seen'] ?? 0);
-        if ($seen && $seen < time() - SESSION_IDLE_HOURS * 3600) { unset($_SESSION['uid']); return null; }
+        if ($seen && $seen < time() - max(1, (int) SESSION_IDLE_HOURS) * 3600) { unset($_SESSION['uid']); return null; }
         if ($seen < time() - 60) $_SESSION['seen'] = time();   // a session from before this change starts counting now
         require_once __DIR__ . '/signins.php';
         if (!web_session_touch((int) $_SESSION['uid'])) { unset($_SESSION['uid']); return null; }   // signed out from "Where you are signed in"

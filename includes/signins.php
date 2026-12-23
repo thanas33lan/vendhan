@@ -19,7 +19,7 @@ function web_sessions(int $uid): array
 {
     $l = json_decode((string) setting('web_sess_' . $uid, ''), true);
     if (!is_array($l)) return [];
-    $cut = time() - (defined('SESSION_IDLE_HOURS') ? SESSION_IDLE_HOURS : 8) * 3600;   // idle that long: signed out anyway
+    $cut = time() - max(1, (int) (defined('SESSION_IDLE_HOURS') ? SESSION_IDLE_HOURS : 8)) * 3600;   // idle that long: signed out anyway
     $reset = (int) setting('pw_reset_at_' . $uid, 0);                                   // signed in before a password reset: gone
     $out = web_sess_revoked($uid);
     return array_values(array_filter($l, fn($s) => is_array($s) && preg_match('/^[a-f0-9]{24}$/', (string) ($s['id'] ?? ''))

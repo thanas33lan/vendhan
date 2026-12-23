@@ -19,6 +19,7 @@ const CFG_KEYS = [
         'MAIL_SMTP_PORT' => ['Mail server port', 'int', '465 (SSL) or 587 (STARTTLS)'],
         'MAIL_SMTP_USER' => ['Mail user name', 'text', 'The full mailbox address; for Zoho: emailapikey'],
         'MAIL_SMTP_PASS' => ['Mail password', 'secret', 'Password of the mailbox; for Zoho the password on the agent\'s SMTP page'],
+        'MAIL_LOG_FILE' => ['Test: write emails to a file', 'path', 'For testing only: emails are written to this file and NOT sent. Keep it empty on a real site.'],
     ]],
     'db' => ['Database', 'bi-database', 'The site stops working with wrong values here, so the new values are tried first and refused when the database does not open.', [
         'DB_HOST' => ['Host', 'host', 'Usually localhost'],
@@ -81,10 +82,14 @@ const CFG_KEYS = [
         'BILL_STORAGE_DIR' => ['Bill photos folder', 'path', ''],
         'BILL_STORAGE_BASE' => ['Bill photos folder (many companies)', 'path', ''],
         'LANG_PACK_DIR' => ['Language files folder', 'path', ''],
+        'INVOICE_PDF_DIR' => ['Bill PDFs folder', 'path', 'Where shared bill PDFs are kept. Empty: the bills folder of the website'],
+        'CONFIGURE_DIR' => ['Folder of this Configure page', 'lock', 'Holds the old copies of these files and the SSH / FTP details. A change would lose them, so it is never changed here.'],
     ]],
     'site' => ['Website and sign-in', 'bi-globe', '', [
         'SITE_URL' => ['Website address', 'url', ''],
         'CLEAN_URLS' => ['Addresses without .php', 'bool', ''],
+        'SESSION_IDLE_HOURS' => ['Sign out after (hours unused)', 'int', 'Website only, the app stays signed in. Empty: 8'],
+        'VENDHAN_BASE_URL' => ['Path of the pages', 'text', 'Leave empty: found by itself. Only when links point to the wrong folder, example: /vendhan/'],
         'LOGIN_DIRECTORY_URL' => ['Find-my-shop address', 'url', 'Where the app looks up a shop by email'],
         'LOGIN_DIRECTORY_HOSTS' => ['Find-my-shop: allowed domains', 'text', 'With commas between them'],
     ]],
