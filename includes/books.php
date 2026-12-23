@@ -38,14 +38,15 @@ function books_ready(): bool
 function book_accounts(bool $withInactive = false): array
 {
     $acc = [0 => ['id' => 0, 'name' => 'Cash in hand', 'sub' => '', 'opening' => (float) setting('cash_opening_balance', 0),
-                  'date' => (string) setting('cash_opening_date', ''), 'modes' => ['Cash'], 'is_default' => 0, 'active' => 1]];
+                  'date' => (string) setting('cash_opening_date', ''), 'modes' => ['Cash'], 'is_default' => 0, 'active' => 1, 'settles_to' => 0]];
     $banks = books_ready() ? all("SELECT * FROM bank_accounts" . ($withInactive ? '' : ' WHERE active = 1') . " ORDER BY is_default DESC, name") : [];
     foreach ($banks as $b) {
         $acc[(int) $b['id']] = ['id' => (int) $b['id'], 'name' => $b['name'], 'sub' => trim(($b['account_no'] ? 'A/c ' . $b['account_no'] : '') . ($b['ifsc'] ? ' · ' . $b['ifsc'] : '')),
                                 'opening' => (float) $b['opening_balance'], 'date' => (string) $b['opening_date'],
-                                'modes' => array_values(array_filter(array_map('trim', explode(',', (string) $b['modes'])))), 'is_default' => (int) $b['is_default'], 'active' => (int) $b['active']];
+                                'modes' => array_values(array_filter(array_map('trim', explode(',', (string) $b['modes'])))), 'is_default' => (int) $b['is_default'], 'active' => (int) $b['active'],
+                                'settles_to' => (int) ($b['settles_to'] ?? 0)];   // V073: a merchant QR, deposited in this bank account
     }
-    if (!$banks) $acc[-1] = ['id' => -1, 'name' => 'Bank / UPI', 'sub' => 'add your bank account to split this', 'opening' => 0.0, 'date' => '', 'modes' => [], 'is_default' => 1, 'active' => 1];
+    if (!$banks) $acc[-1] = ['id' => -1, 'name' => 'Bank / UPI', 'sub' => 'add your bank account to split this', 'opening' => 0.0, 'date' => '', 'modes' => [], 'is_default' => 1, 'active' => 1, 'settles_to' => 0];
     return $acc;
 }
 
@@ -61,7 +62,9 @@ function book_mode_account(?string $mode, ?array $accounts = null, string $dir =
     $default = null;
     foreach ($accounts as $id => $a) {
         if ($id === 0) continue;
+        if (!empty($a['settles_to']) && ($dir === 'out' || strcasecmp($mode, 'UPI') !== 0)) continue;   // a merchant QR only takes UPI money in
         foreach ($a['modes'] as $m) if (strcasecmp($m, $mode) === 0) return $id;   // this bank receives that mode
+        if (!empty($a['settles_to'])) continue;
         if ($a['is_default'] || $default === null) $default = $a['is_default'] ? $id : ($default ?? $id);
     }
     return $default ?? -1;
@@ -71,6 +74,7 @@ function book_mode_account(?string $mode, ?array $accounts = null, string $dir =
 function book_pay_account(?string $mode, $saved, ?array $accounts = null, string $dir = 'in')
 {
     $acc = book_mode_account($mode, $accounts, $dir);
+    if (!empty($accounts[(int) $saved]['settles_to']) && ($dir === 'out' || trim((string) $mode) !== 'UPI')) $saved = 0;   // changed from UPI since: not in the merchant QR any more
     return is_int($acc) && $acc !== 0 && (int) $saved > 0 ? (int) $saved : $acc;
 }
 
@@ -78,7 +82,7 @@ function book_pay_account(?string $mode, $saved, ?array $accounts = null, string
 function book_cheque_account(?array $accounts = null): int
 {
     $accounts ??= book_accounts();
-    foreach ($accounts as $id => $a) if ($id > 0 && $a['active'] && in_array('Cheque', $a['modes'], true)) return $id;
+    foreach ($accounts as $id => $a) if ($id > 0 && $a['active'] && empty($a['settles_to']) && in_array('Cheque', $a['modes'], true)) return $id;
     return (int) book_mode_account('Bank Transfer', $accounts);
 }
 

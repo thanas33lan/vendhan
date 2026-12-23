@@ -294,7 +294,7 @@ function customer_statement_pdf_bytes(array $L): string
  * Record money received from (or, negative, paid to) a customer — the one way a "Receive payment" is saved: the website
  * ledger page, the app and verified route collections. $at = 'H:i:s' of the payment (default now). Returns the payment id.
  */
-function customer_payment_receive(int $customerId, float $amount, string $mode, string $paidOn, ?int $invoiceId, ?string $note, int $by, ?string $at = null): int
+function customer_payment_receive(int $customerId, float $amount, string $mode, string $paidOn, ?int $invoiceId, ?string $note, int $by, ?string $at = null, int $acc = 0): int   // $acc: the bank account or merchant QR it went into (0 = by the mode)
 {
     $payId = (int) insert('customer_payments', [
         'customer_id' => $customerId,
@@ -306,6 +306,7 @@ function customer_payment_receive(int $customerId, float $amount, string $mode, 
         'created_by'  => $by ?: null,
         'created_at'  => $paidOn . ' ' . ($at ?: date('H:i:s')),   // time of the payment (payments list, due reminder picture)
     ]);
+    if ($acc > 0) { require_once __DIR__ . '/books.php'; pay_account_set('customer_payments', $payId, $acc); }
     if ($invoiceId) {
         refresh_invoice_status($invoiceId);
         q("UPDATE invoices SET updated_at = NOW() WHERE id = ?", [$invoiceId]);   // a back-dated time must still rebuild the saved bill PDF
@@ -335,26 +336,26 @@ function bill_paid_split(?int $customerId, float $given, float $billTotal, strin
  * transaction. Returns messages for the person billing: what went to the old balance, and what was more than everything owed
  * (not recorded: change to give back, or an advance to enter with Receive payment).
  */
-function bill_extra_paid(?int $customerId, float $given, float $billTotal, ?string $mode, string $date, string $invNo, int $by, float $oldFirst = 0.0, bool $keep = false): array   // $keep: money already in the bank or UPI — what is over stays as the customer's advance
+function bill_extra_paid(?int $customerId, float $given, float $billTotal, ?string $mode, string $date, string $invNo, int $by, float $oldFirst = 0.0, bool $keep = false, int $acc = 0): array   // $keep: money already in the bank or UPI — what is over stays as the customer's advance
 {
     if ($oldFirst >= 0.01) {   // "received for old dues" (bill_paid_split): that part first, on account
-        customer_payment_receive((int) $customerId, $oldFirst, payment_mode_of_bill($mode), $date, null, 'Old dues, paid with bill ' . $invNo, $by);
+        customer_payment_receive((int) $customerId, $oldFirst, payment_mode_of_bill($mode), $date, null, 'Old dues, paid with bill ' . $invNo, $by, null, $acc);
         return [inr($oldFirst) . ' was taken to the old dues. Balance now: ' . inr(max(0, customer_balance((int) $customerId))) . '.',
-                ...bill_extra_paid($customerId, round($given - $oldFirst, 2), $billTotal, $mode, $date, $invNo, $by, 0.0, $keep)];
+                ...bill_extra_paid($customerId, round($given - $oldFirst, 2), $billTotal, $mode, $date, $invNo, $by, 0.0, $keep, $acc)];
     }
     $extra = round($given - $billTotal, 2);
     if ($extra < 0.01) return [];
     require_once __DIR__ . '/day_bill.php';
     $known = $customerId && $customerId !== direct_customer_id();
     if ($known && $keep) {
-        customer_payment_receive($customerId, $extra, payment_mode_of_bill($mode), $date, null, 'Extra paid with bill ' . $invNo, $by);
+        customer_payment_receive($customerId, $extra, payment_mode_of_bill($mode), $date, null, 'Extra paid with bill ' . $invNo, $by, null, $acc);
         $b = customer_balance($customerId);
         return [inr($extra) . ' more than the bill is kept in the account. ' . ($b < -0.009 ? 'Advance now: ' : 'Balance now: ') . inr(abs($b)) . '.'];
     }
     $old = $known ? min($extra, max(0.0, customer_balance($customerId))) : 0.0;   // the bill itself is paid: what is left is the old due
     $msg = [];
     if ($old >= 0.01) {
-        customer_payment_receive($customerId, $old, payment_mode_of_bill($mode), $date, null, 'Extra paid with bill ' . $invNo, $by);
+        customer_payment_receive($customerId, $old, payment_mode_of_bill($mode), $date, null, 'Extra paid with bill ' . $invNo, $by, null, $acc);
         $msg[] = inr($old) . ' extra was taken to the old balance. Balance now: ' . inr(max(0, customer_balance($customerId))) . '.';
     }
     $left = round($extra - $old, 2);

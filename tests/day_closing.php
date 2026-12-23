@@ -120,12 +120,15 @@ test('website: bank amount differs → asked first, then booked; opening balance
     [$c, $h] = web('admin/books/index.php?tab=day', ['action' => 'day_close', 'day' => $t, 'counted' => $cash, "bank[$bank]" => $books - 40, 'fix_banks' => 1]);
     eq([book_rows($bank, $t, $t)['closing'], (bool) cash_day_row($t)['closed_by']], [$books - 40, true], 'booked + confirmed');
     $o = date('Y-m-d', strtotime('-1 day'));
-    [$c, $h] = web('admin/books/index.php?tab=day', ['action' => 'openings', 'open_date' => $o, 'open[0]' => 2000, "open[$bank]" => 1400]);
+    [$c, $h] = web('admin/books/index.php?tab=day', ['action' => 'openings', 'open_date' => $o, 'open[0]' => 2000, "open[$bank]" => 1400]);   // confirmed days would change: asked first
+    eq([$c, str_contains($h, 'Not saved yet'), str_contains($h, 'Save them anyway'), (float) scalar("SELECT opening_balance FROM bank_accounts WHERE id = ?", [$bank])], [200, true, true, 5000.0], 'openings asked');
+    [$c, $h] = web('admin/books/index.php?tab=day', ['action' => 'openings', 'sure' => 1, 'open_date' => $o, 'open[0]' => 2000, "open[$bank]" => 1400]);
     eq([$c, str_contains($h, 'Opening balances saved'), (float) scalar("SELECT opening_balance FROM bank_accounts WHERE id = ?", [$bank]), scalar("SELECT v FROM settings WHERE k = 'cash_opening_date'")], [200, true, 1400.0, $o]);
 });
 test('app: openings and a bank difference through the API', function () use ($good, $bank) {
     $t = today();
-    eq($good(app('cash_openings', ['date' => $t, 'amounts' => ['0' => 500, (string) $bank => 300]]))['total'], 800, 'openings');
+    $r = app('cash_openings', ['date' => $t, 'amounts' => ['0' => 500, (string) $bank => 300]]); eq([$r['ok'], $r['ask'] ?? false], [false, true], 'asked first');
+    eq($good(app('cash_openings', ['date' => $t, 'sure' => 1, 'amounts' => ['0' => 500, (string) $bank => 300]]))['total'], 800, 'openings');
     $D = $good(app('cash_day')); eq(array_column($D['openings'], 'amount'), [500, 300]);
     $cash = $D['book']['closing']; $bk = book_rows($bank, $t, $t)['closing'];
     $r = $good(app('cash_count', ['day' => $t, 'what' => 'close', 'counted' => $cash, 'banks' => [(string) $bank => $bk + 25]])); eq(count($r['bank_diffs'] ?? []), 1, 'asked');
@@ -140,6 +143,28 @@ test('add a bank account: website (Day closing) and app; a name used twice is re
     $id = $good(app('bank_add', ['name' => 'SBI savings', 'opening' => 700, 'date' => today()]))['id'];
     eq(in_array('SBI savings', array_column($good(app('cash_day'))['openings'], 'name'), true), true, 'app sees it'); ok_id($id);
     eq(app('bank_add', ['name' => 'SBI savings'])['ok'] ?? null, false, 'twice');
+});
+test('merchant QR: added on the website, asked on a bill, deposited at the closing (app) and by the button (website)', function () use ($good, $bank, $cust) {
+    global $uid; $t = today();
+    [$c, $h] = web('admin/books/index.php?tab=accounts', ['action' => 'account', 'id' => 0, 'name' => 'G-Pay QR', 'is_qr' => 1, 'settles_to' => $bank, 'opening_balance' => 0, 'opening_date' => $t, 'active' => 1]);
+    $q = one("SELECT * FROM bank_accounts WHERE name = 'G-Pay QR'"); $qid = (int) ($q['id'] ?? 0);
+    eq([$c, (int) ($q['settles_to'] ?? 0), $q['modes'] ?? null, (int) ($q['is_default'] ?? 9), str_contains($h, 'Merchant QR →')], [200, $bank, null, 0, true], 'added');
+    eq(array_column($good(app('me'))['accounts']['qr'], 'name'), ['G-Pay QR'], 'app login');
+    $item = insert('items', ['name' => 'Chain', 'unit' => 'NOS', 'sale_price' => 100, 'stock_qty' => 50, 'gst_rate' => 0]);
+    $B = ['type' => 'non_gst', 'customer_id' => $cust, 'mode' => 'UPI', 'lines' => [['item_id' => $item, 'qty' => 2, 'rate' => 100, 'disc' => 0]], 'extra_discount' => 0, 'paid' => 200, 'paid_for' => 'bill'];
+    $id = $good(app('bill_save', $B + ['account_id' => $qid]))['id']; eq((int) scalar("SELECT account_id FROM invoices WHERE id = ?", [$id]), $qid, 'bill into the QR');
+    $E = $good(app('bill_edit', ['id' => $id]))['bill']; eq($E['acc'], $qid, 'edit form');
+    $good(app('bill_update', ['id' => $id, 'mode' => 'UPI', 'paid' => 200, 'lines' => [['item_id' => $item, 'desc' => 'Chain', 'gst' => 0, 'qty' => 2, 'rate' => 100, 'disc' => 0]]])); eq((int) scalar("SELECT account_id FROM invoices WHERE id = ?", [$id]), $qid, 'an older app keeps it');
+    $good(app('payment', ['customer_id' => $cust, 'amount' => 50, 'mode' => 'UPI', 'account_id' => $qid]));
+    $D = $good(app('cash_day')); eq([$D['qr_wait'][0]['amount'] ?? 0, in_array('G-Pay QR', array_column($D['banks'], 'name'), true)], [250, false], 'waiting');
+    foreach (['overview', 'day', 'accounts', 'cheques', 'entries'] as $tb) { [$c, $h] = web('admin/books/index.php?tab=' . $tb); eq([$c, (bool) preg_match('/Warning:|Fatal error|Notice:|Deprecated:/', $h)], [200, false], $tb); }
+    foreach (['admin/invoices/quick.php', 'admin/invoices/edit.php', 'admin/invoices/edit.php?id=' . $id] as $pg) { [$c, $h] = web($pg); eq([$c, str_contains($h, 'G-Pay QR'), (bool) preg_match('/Warning:|Fatal error|Notice:|Deprecated:/', $h)], [200, true, false], $pg); }
+    $bk = book_rows($bank, $t, $t)['closing']; $x = ['day' => $t, 'what' => 'close', 'counted' => $D['book']['closing'], 'qr' => [(string) $qid => ['amount' => '100', 'rest' => 'wait']]];
+    $r = $good(app('cash_count', $x + ['banks' => [(string) $bank => $bk]])); eq([$r['bank_diffs'][0]['diff'] ?? 0, book_rows($bank, $t, $t)['closing']], [-100, $bk], 'a bank figure without it: asked, nothing saved');
+    $good(app('cash_count', $x + ['banks' => [(string) $bank => $bk + 100]])); eq([book_rows($bank, $t, $t)['closing'], qr_waiting()[0]['amount']], [$bk + 100, 150], 'deposited');
+    [$c, $h] = web('admin/books/index.php?tab=overview', ['action' => 'qr_settle', 'id' => $qid, 'amount' => 148, 'on' => $t, 'rest' => 'charges']);
+    eq([$c, book_rows($bank, $t, $t)['closing'], qr_waiting()], [200, $bk + 248, []], 'website button, 2 charges');
+    eq(app('qr_settle', ['id' => $qid, 'amount' => 5])['ok'], false, 'nothing left');
 });
 function ok_id($id): void { if (!$id) throw new Exception('no id'); }
 if (in_array('--keep', $argv, true)) { echo "kept on $port\n"; while (!file_exists('/tmp/vendhan_day_stop')) sleep(1); @unlink('/tmp/vendhan_day_stop'); }

@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.74.0';
+const APP_VERSION = '1.76.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -2996,10 +2996,12 @@ function billPaidForm(b) {
     ${b.later > 0 ? `<div class="kv"><span>Collected later</span><span class="num">${inr2(b.later)}</span></div>` : ''}
     <label class="field" style="margin-top:10px"><span>Amount received</span><input name="amount" inputmode="decimal" required value="${b.paid}"></label>
     <div class="field"><span>Paid by</span>${chipGroup('mode', [['Cash', 'Cash'], ['UPI', 'UPI'], ['Card', 'Card'], ['Bank', 'Bank'], ['Cheque', 'Cheque']], b.mode || 'Cash')}</div>
+    <div data-acc></div>
     ${b.old > 0.5 ? `<div class="field"><span>This money was for</span>${chipGroup('for', [['bill', 'This bill'], ['old', 'Old dues']], 'bill')}<div class="kv" style="margin-top:6px"><span>Old dues</span><span class="num">${inr2(b.old)}</span></div></div>` : ''}
     <p class="small muted" style="margin:0 0 12px">0 = nothing was paid at billing.</p>
     <button class="btn" type="submit">Save changes</button></form>`);
   wireChips(card);
+  accWire(card, { dir: 'in', value: b.acc, saved: true });
   sheetForm(card, 'bill_paid_update', async r => { toast('Payment changed · balance ' + inr2(r.balance)); await routes.customer(String(r.customer_id), 'ledger'); });
 }
 /**
@@ -3859,18 +3861,19 @@ routes.bill = async (kind, opt) => {
   if (!editId && !D && !can('bills.create')) return showError(main, new Error('Your login may not make bills. Ask the admin.'));   // editing: the server decides (bill_edit)
   let start, E = null;
   try { [start, E] = await Promise.all([api('bill_start'), editId ? api('bill_edit', { id: editId }) : null]); } catch (e) { return showError(main, e, () => routes.bill(kind, opt)); }
-  const B = { cust: null, lines: [], extra: 0, mode: 'Cash', paid: '', notes: '', pending: [], date: '', cname: '', cphone: '', valid: '', vehicle: '', money: null };   // cust: {id, name, type, state} or null = walk-in
+  const B = { cust: null, lines: [], extra: 0, mode: 'Cash', paid: '', notes: '', pending: [], date: '', cname: '', cphone: '', valid: '', vehicle: '', money: null, acc: 0 };   // cust: {id, name, type, state} or null = walk-in
   if (E) {   // the saved bill: its lines (rates with GST, as typed), discount, payment and customer
     const eb = E.bill; type = eb.type;
     $('.top h1').innerHTML = esc('Edit ' + eb.no) + `<span class="sub">${dmy(eb.date)} · ${type === 'gst' ? (eb.receipt ? 'Day bill receipt' : 'GST bill') : 'Cash bill'}</span>`;
-    Object.assign(B, { cust: eb.customer, date: eb.date, extra: +eb.extra || 0, mode: eb.mode || 'Cash', paid: eb.mode === 'Credit' ? '' : String(eb.paid), notes: eb.notes || '',
+    Object.assign(B, { cust: eb.customer, date: eb.date, extra: +eb.extra || 0, mode: eb.mode || 'Cash', acc: eb.acc || 0, paid: eb.mode === 'Credit' ? '' : String(eb.paid), notes: eb.notes || '',
       lines: E.lines.map(l => ({ item_id: l.item_id, name: l.name, hsn: l.hsn, qty: +l.qty, rate: +l.rate, disc: +l.disc, pct: +l.disc > 0 && l.qty * l.rate > 0 ? +(l.disc / (l.qty * l.rate) * 100).toFixed(2) : null, gst: +l.gst, stock: l.stock, custom: true, serial: !!l.serial, serials: l.serials || '' })) });
   }
   // pending (app 1.33): lines read from a photo that are not matched to a product yet — pick, or skip; kept in the draft
   const photos = [];   // photos saved with the bill (battery warranty card …): data URLs, never in the draft (too big)
+  let billAcc = null;   // the account asked for a UPI payment (null = not asked)
   const PR = start.photo_rights;   // null = the shop's server has no bill photos yet
   const today = start.today || ymd(new Date());
-  const KEYS = ['cust', 'lines', 'extra', 'mode', 'paid', 'notes', 'pending', 'date', 'cname', 'cphone', 'valid', 'vehicle', 'money'];
+  const KEYS = ['cust', 'lines', 'extra', 'mode', 'paid', 'notes', 'pending', 'date', 'cname', 'cphone', 'valid', 'vehicle', 'money', 'acc'];
   const draftId0 = !E && String(opt || '').startsWith('d-') ? opt.slice(2) : '';
   let draftId = draftNew(DK), unsure = false, closed = false;   // app 1.48: an unfinished new bill keeps itself until it is saved or deleted
   const useDraft = id => { const d = draftGet(id); if (!d) return; for (const k of KEYS) if (d[k] !== undefined) B[k] = d[k]; draftId = id; unsure = !!d.unsure; };
@@ -3970,7 +3973,7 @@ routes.bill = async (kind, opt) => {
       <div class="card"${D ? ' hidden' : ''}><div class="field"><span>Payment</span>${chipGroup('mode', start.modes.map(m => [m, m === 'Bank Transfer' ? 'Bank' : m]), B.mode)}</div>
         ${B.mode === 'Credit' ? `<p class="small muted" style="margin:0">${B.cust?.balance < -0.5 ? `Taken from the advance ${inr(-B.cust.balance)}${t.total > -B.cust.balance + 0.5 ? ` · ${inr(t.total + B.cust.balance)} goes to the customer's dues` : ` · ${inr(-B.cust.balance - t.total)} advance left`}.`
           : `Nothing paid now · ${inr(t.total)} goes to the customer's dues.`}</p>`
-          : `<label class="field" style="margin:0"><span>${E ? 'Amount paid at billing' : 'Amount paid now'}</span><input id="paid" inputmode="decimal" placeholder="${E ? Math.max(0, t.total - E.bill.later) : t.total}" value="${esc(B.paid)}"></label>`}
+          : `<label class="field" style="margin:0"><span>${E ? 'Amount paid at billing' : 'Amount paid now'}</span><input id="paid" inputmode="decimal" placeholder="${E ? Math.max(0, t.total - E.bill.later) : t.total}" value="${esc(B.paid)}"></label><div data-mabill hidden></div>`}
         ${E && E.bill.later > 0 ? `<p class="small muted" style="margin:6px 0 0">Collected later: ${inr2(E.bill.later)} — stays as it is.</p>` : ''}
         ${D ? '' : `<label class="field" style="margin:12px 0 0"><span>Note on the bill (optional)</span><input id="notes" value="${esc(B.notes)}"></label>`}</div>
       ${PR && PR.add && !E && !D ? `<div class="card"><h2>${ic('image')}${PR.pdf_max ? 'Photos and PDFs' : 'Photos'} with the bill</h2><p class="small muted" style="margin:0 0 8px">e.g. the battery's warranty card — saved with the bill.</p>
@@ -3997,6 +4000,7 @@ routes.bill = async (kind, opt) => {
       q.onchange = () => { const v = parseFloat(q.value), l = B.lines[+q.dataset.q]; if (v > 0) { l.qty = v; pctDisc(l); } else toast('Quantity must be more than 0 · use × to remove'); draw(); };
     });
     wireChips(main, (k, v) => { if (k === 'mode') { B.mode = v; if (B.money && (v === 'Cash' || v === 'Credit')) { toast('The money stays in the list to be saved later'); return moneyOff(v); } draw(); } });
+    const mb = $('[data-mabill]', main); if (mb && S().accounts) maBill(mb, S().accounts, { mode: () => B.mode, value: B.acc || 0, pick: v => { billAcc = v; if (v) B.acc = v; keep(); } }); else billAcc = null;   // app 1.76: UPI into the merchant QR or the bank account
     const ex = $('#extra'); if (ex) ex.onchange = () => { B.extra = Math.max(0, parseFloat(ex.value) || 0); draw(); };
     const pd = $('#paid'); if (pd) pd.oninput = () => { B.paid = pd.value; keep(); };
     if (D) for (const k of ['cname', 'cphone', 'valid', 'vehicle']) { const el = $('#' + k); if (el) el.oninput = () => { B[k] = el.value; keep(); if (k === 'cname') $('.bh-cust b').textContent = custLabel(); }; }
@@ -4210,7 +4214,7 @@ routes.bill = async (kind, opt) => {
       try {
         const r = await post('bill_update', { id: E.bill.id, date: B.date, customer_id: B.cust ? B.cust.id : '',
           lines: B.lines.map(l => ({ item_id: l.item_id, desc: l.name, hsn: l.hsn || '', gst: l.gst, qty: l.qty, rate: l.rate, disc: l.disc, serials: l.serials || '' })),
-          extra_discount: B.extra, mode: B.mode, paid: B.mode === 'Credit' ? 0 : B.paid, notes: notes.slice(0, 500) });
+          extra_discount: B.extra, mode: B.mode, paid: B.mode === 'Credit' ? 0 : B.paid, notes: notes.slice(0, 500), ...(billAcc ? { account_id: billAcc } : {}) });
         leaveGuard = null; done(r, false);
       } catch (e) { toast(e.message); busy(btn, false); }
       return;
@@ -4220,7 +4224,7 @@ routes.bill = async (kind, opt) => {
       const r = await post('bill_save', {
         type, date: B.date, customer_id: B.cust ? B.cust.id : (type === 'gst' && start.direct_id ? start.direct_id : ''),
         lines: B.lines.map(l => ({ item_id: l.item_id, qty: l.qty, rate: l.rate, disc: l.disc, serials: l.serials || '' })),
-        extra_discount: B.extra, mode: B.mode, paid: B.mode === 'Credit' ? 0 : (B.paid === '' ? t.total : B.paid), paid_for: paidFor, notes: notes.slice(0, 500),
+        extra_discount: B.extra, mode: B.mode, paid: B.mode === 'Credit' ? 0 : (B.paid === '' ? t.total : B.paid), paid_for: paidFor, notes: notes.slice(0, 500), ...(billAcc ? { account_id: billAcc } : {}),
         ...(B.money ? { keep_extra: 1, ...(B.money.bank ? { bank_msg: B.money.bank } : {}) } : {}), photos,
       });
       leaveGuard = null;
@@ -5424,6 +5428,7 @@ routes.cash = async (dayArg) => {
         ${A.map(x => `<div class="drow"><span class="grow"><b>${esc(x.name)}</b></span><span class="dcol">${inr2(x.opening)}</span><span class="dcol ${x.in - x.out < 0 ? 'due' : 'ok'}">${x.in - x.out < 0 ? '− ' : '+ '}${inr2(Math.abs(x.in - x.out))}</span><span class="dcol"><b>${inr2(x.closing)}</b></span></div>`).join('')}
         ${M && D.transfer && isToday() ? `<button type="button" class="btn" id="mvadd" style="margin-top:12px">${ic('swap')}Transfer between accounts</button>` : ''}
         ${M && D.openings ? `<div class="btns" style="margin-top:8px"><button type="button" class="btn light" id="bkadd">${ic('plus')}Add bank account</button>${D.defaults ? `<button type="button" class="btn light" id="mvdef">${ic('bank')}Default accounts</button>` : ''}</div>` : ''}</div>
+      ${isToday() && M ? (D.qr_wait || []).map((w, i) => `<div class="card"><h2>${ic('qr')}${esc(w.name)}</h2><div class="kv"><span>Waiting to come into ${esc(w.to_name)}</span><b class="num">${inr2(w.amount)}</b></div><button type="button" class="btn light" data-qrdep="${i}" style="margin-top:8px">${ic('check')}Deposited in ${esc(w.to_name)}</button></div>`).join('') : ''}
       ${isToday() && (D.cheques || []).length ? `<div class="card"><h2>${ic('bill')}Cheques to clear · ${D.cheques.length}</h2>${D.cheques.map((c, i) => `<div class="drow"><span class="grow"><b>${esc(c.party)}</b><small>${c.out ? 'given' : 'received'} ${dmy(c.date)}${c.no ? ' · No. ' + esc(c.no) : ''}</small></span><b class="num ${c.out ? 'due' : 'ok'}">${inr2(c.amount)}</b>${M && S().accounts ? `<button type="button" class="btn light sm" data-cqp="${i}">Passed</button>` : ''}</div>`).join('')}
         <p class="small muted" style="margin:8px 0 0">A cheque counts in the bank from the day it passes.</p></div>` : ''}
       <div class="card"><h2>${ic('bill')}Sales · ${bt.count} bill${bt.count === 1 ? '' : 's'} · ${inr2(bt.total)}</h2>
@@ -5441,9 +5446,10 @@ routes.cash = async (dayArg) => {
       ${M ? (D.state && D.state.closed && !D.state.closed.auto
           ? `<div class="card cdone">${ic('check')}<span class="grow"><b>Closing confirmed · cash ${inr2(D.state.closed.amount)}</b><small>${D.state.closed.by ? esc(D.state.closed.by) + ' · ' : ''}${esc(dmy(D.state.closed.at.slice(0, 10)))} ${esc(D.state.closed.at.slice(11, 16))}</small></span></div>`
           : `<div class="card cstep">${D.state && D.state.closed ? `<p class="small muted" style="margin:0 0 6px">${ic('lock', 'sm')} Closed by itself at the books' figure (cash ${inr2(D.state.closed.amount)}). You can still count and confirm it.</p>` : ''}<h2>${ic('lock')}Confirm the closing</h2>
-            <p class="small muted">Count the cash in the drawer. The books say <b>${inr2(b.closing)}</b>.${banksA.filter(x => x.id > 0).length ? ' For each bank, type the balance your bank app shows.' : ''}</p>
+            <p class="small muted">Count the cash in the drawer. The books say <b>${inr2(b.closing)}</b>.${banksA.filter(x => x.id > 0 && !x.qr).length ? ' For each bank, type the balance your bank app shows.' : ''}</p>
             <form id="cform"><label class="field"><span>Cash in hand (counted) ₹</span><input name="c" inputmode="decimal" data-calc placeholder="Cash counted ₹" required></label>
-              ${banksA.filter(x => x.id > 0).map(x => `<label class="field"><span>${esc(x.name)} ₹ <small class="muted">books ${inr2(x.closing)}</small></span><input data-bank="${x.id}" inputmode="decimal" data-calc value="${x.closing}"></label>`).join('')}
+              ${(D.qr_wait || []).map((w, i) => `<div data-qrask="${i}"></div>`).join('')}
+              ${banksA.filter(x => x.id > 0 && !x.qr).map(x => `<label class="field"><span>${esc(x.name)} ₹ <small class="muted">books ${inr2(x.closing)}</small></span><input data-bank="${x.id}" inputmode="decimal" data-calc value="${x.closing}"></label>`).join('')}
               <button class="btn" style="width:100%">Confirm the closing</button></form>
             ${D.state && D.state.auto_on ? `<p class="small muted" style="margin:8px 0 0">Not confirmed by the end of ${dmy(D.state.auto_on)}, this day closes by itself at the books' figure, and that is the next day's opening.</p>` : ''}</div>`) : ''}
       <div class="card"><h2>Loans &amp; instalments</h2>${(() => {
@@ -5458,8 +5464,11 @@ routes.cash = async (dayArg) => {
         ${M ? `<button class="btn light" id="loanadd" style="margin-top:8px">${ic('plus')}${D.loan2 ? 'Add loan / instalments' : 'Take a loan'}</button>` : ''}</div>
 `;
     const f = $('#cform');
+    if (f) f.querySelectorAll('[data-qrask]').forEach(x => maQrAsk(x, D.qr_wait[+x.dataset.qrask]));
+    main.querySelectorAll('[data-qrdep]').forEach(x => x.onclick = () => qrDepositForm(D.qr_wait[+x.dataset.qrdep]));
     if (f) f.onsubmit = e => { e.preventDefault(); const c = parseFloat(f.c.value); if (!(c >= 0)) return toast('Enter the cash counted');
-      cBanks = {}; f.querySelectorAll('[data-bank]').forEach(i => { if (i.value.trim() !== '') cBanks[i.dataset.bank] = parseFloat(i.value) || 0; }); count('close', c); };
+      cBanks = {}; f.querySelectorAll('[data-bank]').forEach(i => { if (i.value.trim() !== '') cBanks[i.dataset.bank] = parseFloat(i.value) || 0; });
+      cQr = {}; f.querySelectorAll('[name^="qr["]').forEach(i => { const [, id, k] = i.name.match(/^qr\[(\d+)\]\[(\w+)\]$/); (cQr[id] = cQr[id] || {})[k] = i.value; }); count('close', c); };
     const oe = $('#openedit'); if (oe) oe.onclick = openingsForm;
     const ba = $('#bkadd'); if (ba) ba.onclick = bankForm;
     const mv = $('#mvadd'); if (mv) mv.onclick = transferForm;
@@ -5471,7 +5480,18 @@ routes.cash = async (dayArg) => {
     if (bankLoan) { const b = bankLoan; bankLoan = null; if (M) setTimeout(() => loanForm({ principal: b.m.amount, taken_on: b.on, into_acc: b.acc, lender: b.m.who, note: b.m.ref ? 'Ref ' + b.m.ref : '' }, async r => { await bankLoanDone(b, r.id); load(); })); }   // app 1.67: money in that was a loan
     const la = $('#loanadd'); if (la) la.onclick = () => loanForm();
   };
-  let cBanks = {};   // each bank's balance typed at the closing
+  let cBanks = {}, cQr = {};   // each bank's balance typed at the closing; the merchant QR deposits {id: {amount, rest}}
+  /** app 1.76: the QR company deposited the money of a merchant QR in its bank account. */
+  function qrDepositForm(w) {
+    const card = sheet(`<h3>Merchant QR deposit</h3><p class="muted small" style="margin:-8px 0 14px">${esc(w.name)} · ${inr2(w.amount)} is waiting</p><form>
+      <input type="hidden" name="id" value="${w.id}">
+      <label class="field"><span>Came into ${esc(w.to_name)} ₹</span><input name="amount" inputmode="decimal" data-calc required value="${w.amount}" data-nofocus="1"></label>
+      <label class="field"><span>On</span><input name="on" type="date" value="${D.today}" max="${D.today}" required data-nofocus="1"></label>
+      <div class="field"><span>If less came, the rest</span>${chipGroup('rest', [['wait', 'Still to come'], ['charges', 'QR charges']], 'wait')}</div>
+      <button class="btn" type="submit">Save deposit</button></form>`);
+    wireChips(card);
+    sheetForm(card, 'qr_settle', () => { toast('Deposit saved'); load(); });
+  }
   /** app 1.75: money moved between own accounts, or from / to outside. Not a sale or an expense. */
   function transferForm() {
     const A = [['0', 'Cash in hand'], ...D.banks.map(b => [String(b.id), b.name]), ...(D.banks.length ? [] : [['-1', 'Bank / UPI']])], bal = D.balances || {};
@@ -5488,9 +5508,9 @@ routes.cash = async (dayArg) => {
   }
   /** app 1.75: which account money comes into, goes out of, and cheques are from. */
   function defaultsForm() {
-    const o = sel => D.banks.map(b => `<option value="${b.id}" ${b.id === sel ? 'selected' : ''}>${esc(b.name)}</option>`).join('');
+    const o = (sel, more = []) => [...D.banks, ...more].map(b => `<option value="${b.id}" ${b.id === sel ? 'selected' : ''}>${esc(b.name)}</option>`).join('');
     const card = sheet(`<h3>Default accounts</h3><form>
-      <label class="field"><span>Money received goes into</span><select name="in">${o(D.defaults.in)}</select></label>
+      <label class="field"><span>Money received goes into</span><select name="in">${o(D.defaults.in, D.qr || [])}</select></label>
       <label class="field"><span>Money paid out comes from</span><select name="out">${o(D.defaults.out)}</select></label>
       <label class="field"><span>Cheques we give are from</span><select name="cheque">${o(D.defaults.cheque)}</select></label>
       <p class="small muted">For UPI, card and bank payments. Cash is always cash in hand. You can choose another account on every payment. Older entries stay where they are.</p>
@@ -5509,10 +5529,14 @@ routes.cash = async (dayArg) => {
   function bankForm() {
     const card = sheet(`<h3>New bank account</h3><form>
       <label class="field"><span>Account name</span><input name="name" required maxlength="100" placeholder="e.g. SBI current account"></label>
+      ${D.qr_ok && D.banks.length ? `<div class="field ma" data-ma-isqr><span>Is this a merchant QR (G-Pay, PhonePe, Paytm business)?</span><div class="ma-seg"><button type="button" data-v="0">No, a bank account</button><button type="button" data-v="1">Yes, merchant QR</button></div><input type="hidden" name="is_qr" value="0">
+        <div data-onqr hidden><label class="field"><span>Which account is it linked to?</span><select name="settles_to">${D.banks.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select></label>
+        <p class="small muted">Customers' QR payments wait here until they are deposited in that account, usually at the end of the day.</p></div></div>` : ''}
       <label class="field"><span>Opening balance ₹</span><input name="opening" inputmode="decimal" data-calc placeholder="0"></label>
       <label class="field"><span>As on</span><input name="date" type="date" value="${D.today}" max="${D.today}" required data-nofocus="1"></label>
-      <p class="small muted">The balance your bank shows at the start of that day. Minus for an overdrawn CC account.</p>
+      <p class="small muted" data-notqr>The balance your bank shows at the start of that day. Minus for an overdrawn CC account.</p>
       <button class="btn" type="submit">Add bank account</button></form>`);
+    const iq = $('[data-ma-isqr]', card); if (iq) maIsQr(iq);
     sheetForm(card, 'bank_add', () => { toast('Bank account added'); refreshMe(); load(); });
   }
   /** app 1.70.1: the opening balance of cash, current account, CC account … as on one date. */
@@ -5528,7 +5552,15 @@ routes.cash = async (dayArg) => {
     f.addEventListener('input', () => { $('#osum', card).textContent = inr2(Object.values(amounts()).reduce((t, v) => t + v, 0)); });
     f.onsubmit = async e => {
       e.preventDefault(); const btn = $('button[type=submit]', f); busy(btn, true, 'Saving…');
-      try { const r = await post('cash_openings', { date: f.date.value, amounts: amounts() }); await closeSheet(); toast('Opening balances saved · ' + inr2(r.total)); load(); }
+      try {
+        let r; const body = { date: f.date.value, amounts: amounts() };
+        try { r = await post('cash_openings', body); }
+        catch (err) {   // days already confirmed would change: asked first
+          if (!err.data || !err.data.ask) throw err;
+          if (!await ask(err.message, { ok: 'Save them anyway', no: 'Back' })) return busy(btn, false);
+          r = await post('cash_openings', { ...body, sure: 1 });
+        }
+        await closeSheet(); toast('Opening balances saved · ' + inr2(r.total)); load(); }
       catch (err) { busy(btn, false); toast(err.message); }
     };
   }
@@ -5538,12 +5570,12 @@ routes.cash = async (dayArg) => {
     const expected = D.book.closing, diff = Math.round((counted - expected) * 100) / 100;
     if (Math.abs(diff) <= 1) {
       try {
-        let r = await post('cash_count', { day: D.day, what, counted, banks: cBanks });
+        let r = await post('cash_count', { day: D.day, what, counted, banks: cBanks, qr: cQr });
         if (r.bank_diffs) {   // a bank differs from the books: book the difference (charges, interest, money not entered) only when the person says so
           const ok = await ask('The bank differs from the books\n' + r.bank_diffs.map(d => `${d.name}: books ${inr2(d.books)}, you typed ${inr2(d.typed)} → ${d.diff > 0 ? '+' : '−'}${inr2(Math.abs(d.diff))}`).join('\n')
             + '\n\nIf a payment or cheque is missing, enter it first. Otherwise the difference is booked as a bank entry.', { ok: 'Book it and confirm' });
           if (!ok) return;
-          r = await post('cash_count', { day: D.day, what, counted, banks: cBanks, fix_banks: 1, bank_note: 'confirmed in the app' });
+          r = await post('cash_count', { day: D.day, what, counted, banks: cBanks, qr: cQr, fix_banks: 1, bank_note: 'confirmed in the app' });
         } toast(what === 'open' ? 'Day opened' : 'Closing confirmed ✓'); setCashAlert(null); notesPoll(); D.pending = r.pending; return load();
       } catch (e) { return toast(e.message); }
     }
@@ -7424,8 +7456,9 @@ async function printBill(id, btn) {
 function upiSheet(b, u) {
   const card = sheet(`<h3>${ic('qr')}Collect by UPI</h3><p class="small muted" style="margin:-6px 0 8px">Bill ${esc(b.no)} · ${esc(b.customer)}</p>
     <div class="upiqr"><img src="${u.qr}" alt="UPI QR code"><div class="v">${inr2(u.amount)}</div><div class="small muted">${esc(u.payee)} · ${esc(u.vpa)}</div></div>
-    <p class="small muted" style="text-align:center;margin:8px 0 12px">The customer scans it with GPay, PhonePe, Paytm or any UPI app.</p><div data-payph></div>
+    <p class="small muted" style="text-align:center;margin:8px 0 12px">The customer scans it with GPay, PhonePe, Paytm or any UPI app.</p><div data-mabill hidden></div><div data-payph></div>
     <div class="btns">${nativeHas('openUpi') ? `<button class="btn light" id="upiapp">${ic('phone')}Pay from this phone</button>` : ''}<button class="btn" id="upigot">${ic('check')}Mark ${inr2(u.amount)} received</button></div><div data-upisend style="margin-top:10px"></div>`);
+  let acc = null; if (S().accounts) maBill($('[data-mabill]', card), S().accounts, { mode: () => 'UPI', pick: v => { acc = v; } });   // app 1.76
   const photos = payPhotos($('[data-payph]', card));
   qrSendWire($('[data-upisend]', card), u, { invoice_id: b.id, amount: u.amount }, b.customer, b.phone, x => { $('.upiqr img', card).src = x.qr; $('.upiqr .small', card).textContent = x.payee + ' · ' + x.vpa; u = x; });
   payWaitPut({ k: 'b' + b.id, bill: b.id, cid: b.customer_id, name: b.customer, no: b.no, amount: u.amount });
@@ -7433,7 +7466,7 @@ function upiSheet(b, u) {
   $('#upigot', card).onclick = async () => {
     if (!await ask('Did ' + inr2(u.amount) + ' reach your account? Check the UPI app or the bank SMS first.')) return;
     const btn = $('#upigot', card); busy(btn, true, 'Saving…');
-    try { const r = await post('bill_collect', { id: b.id, amount: u.amount, mode: 'UPI', ...(photos.length ? { photos } : {}) }); payWaitDel('b' + b.id); await closeSheet(); toast(r.warn || 'Payment saved · UPI'); routes.billview(b.id); }
+    try { const r = await post('bill_collect', { id: b.id, amount: u.amount, mode: 'UPI', ...(acc ? { account_id: acc } : {}), ...(photos.length ? { photos } : {}) }); payWaitDel('b' + b.id); await closeSheet(); toast(r.warn || 'Payment saved · UPI'); routes.billview(b.id); }
     catch (e) { toast(e.message); busy(btn, false); }
   };
 }

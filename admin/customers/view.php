@@ -108,7 +108,7 @@ $payEdit = function (int $pid) use ($payById): string {
 };
 $billPaidEdit = function (int $inv): string {
     if (!payments_can_edit() || !($b = bill_paid_info($inv)) || $b['locked']) return '';
-    return ua_pay_edit_btn(['what' => 'bill', 'id' => $inv, 'amount' => $b['paid'], 'mode' => $b['mode'], 'old' => $b['old'], 'sub' => $b['no'] . ' · ' . inr($b['total'])]);
+    return ua_pay_edit_btn(['what' => 'bill', 'id' => $inv, 'amount' => $b['paid'], 'dir' => 'in', 'acc' => $b['acc'], 'mode' => $b['mode'], 'old' => $b['old'], 'sub' => $b['no'] . ' · ' . inr($b['total'])]);
 };
 $reminders = all("SELECT * FROM service_reminders WHERE customer_id = ? ORDER BY due_date DESC", [$id]);
 $openInvoices = array_filter(bills_with_due(all("SELECT * FROM invoices WHERE customer_id = ? AND status <> 'paid' ORDER BY invoice_date DESC, id DESC", [$id])), fn($i) => $i['status'] !== 'paid');   // not the ones money on account already settled

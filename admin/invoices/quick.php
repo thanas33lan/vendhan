@@ -7,6 +7,7 @@ $PAGE_TITLE = 'Quick Bill';
 $NAV = 'quick';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/day_bill.php';
+require_once __DIR__ . '/../../includes/books.php';   // UPI money: merchant QR or the bank account
 require_once __DIR__ . '/../../includes/bill_files.php';   // photos on the bill (warranty card …)
 
 if ($n = close_stale_day_bills(today(), (int) $U['id'])) flash("Closed $n earlier day bill" . ($n > 1 ? 's' : '') . ' for direct customers.', 'info');
@@ -150,6 +151,7 @@ $todaySale = (float) scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE a
             <button type="button" data-mode="Card"><i class="bi bi-credit-card"></i>Card</button>
             <button type="button" data-mode="Credit"><i class="bi bi-journal-text"></i>Credit</button>
           </div>
+          <div id="qbAcc" data-info="<?= e(json_encode(money_account_info(), JSON_UNESCAPED_UNICODE)) ?>" hidden></div>
           <div class="input-group mb-2">
             <span class="input-group-text">Paid now ₹</span>
             <input class="form-control num fw-semibold" id="qbPaid" inputmode="decimal" value="0">
@@ -598,6 +600,7 @@ function renderTotals() {
   $('qbRound').textContent = money(t.round);
   // payment
   $('qbModes').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.mode === S.mode));
+  if (qbAcc && qbAcc.mode !== S.mode) { qbAcc.mode = S.mode; qbAcc.sync(); }
   const paid = S.paid === null ? (S.mode === 'Credit' ? 0 : t.total) : Math.min(num(S.paid), t.total);
   if (document.activeElement !== $('qbPaid')) $('qbPaid').value = S.paid === null ? paid : S.paid;
   const due = t.total - paid;
@@ -687,11 +690,14 @@ function saveBill(e, paidFor) {
   add('paid_amount', paid);
   add('paid_for', paidFor || 'bill');
   add('payment_mode', S.mode === 'Credit' && paid > 0 ? 'Cash' : S.mode);
+  if (S.acc) add('account_id', S.acc);
   $('qbSave').disabled = true;
   $('qbSave').innerHTML = '<span class="spinner-border spinner-border-sm"></span> Saving…';
   f.submit();
 }
 $('qbSave').onclick = saveBill;
+let qbAcc = null;   // UPI: received in the merchant QR or the bank account (money_acc.js, loaded after this script)
+addEventListener('DOMContentLoaded', () => { const i = JSON.parse($('qbAcc').dataset.info || 'null'); if (i && i.qr.length) { qbAcc = maBill($('qbAcc'), i, { mode: () => S.mode, pick: v => { S.acc = v; } }); qbAcc.mode = S.mode; } });
 
 // ------------------------------------------------------------------ print the bill just saved
 // Same format choice as the bill page: day-bill receipts on the 80 mm receipt, other bills as last chosen there

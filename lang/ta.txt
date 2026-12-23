@@ -3461,3 +3461,25 @@ Cheque passed	காசோலை பாஸ் ஆனது
 Cheque passed · now in the bank	காசோலை பாஸ் ஆனது · வங்கி கணக்கில் சேர்ந்தது
 Save · passed	சேமி · பாஸ் ஆனது
 A cheque counts in the bank from the day it passes.	காசோலை பாஸ் ஆன நாளில் இருந்து வங்கி கணக்கில் சேரும்.
+# merchant QR (app 1.76)
+Received in	பணம் வந்த இடம்
+Is this a merchant QR (G-Pay, PhonePe, Paytm business)?	இது கடை QR கணக்கா (G-Pay, PhonePe, Paytm business)?
+No, a bank account	இல்லை, வங்கிக் கணக்கு
+Yes, merchant QR	ஆம், கடை QR
+Which account is it linked to?	எந்த வங்கிக் கணக்குடன் இணைக்கப்பட்டுள்ளது?
+Customers' QR payments wait here until they are deposited in that account, usually at the end of the day.	வாடிக்கையாளர்கள் QR-இல் செலுத்தும் பணம், அந்தக் கணக்கில் வரவு வைக்கப்படும் வரை இங்கே இருக்கும். பொதுவாக நாள் முடிவில் வரவாகும்.
+Waits in the merchant QR until it is deposited in {x1}.	{x1} கணக்கில் வரவாகும் வரை கடை QR-இல் இருக்கும்.
+{q}: {amount} is waiting. Has it come into {bank}?	{q}: {amount} காத்திருக்கிறது. {bank} கணக்கிற்கு வந்துவிட்டதா?
+Waiting to come into {bank}	{bank} கணக்கிற்கு வர வேண்டியது
+Deposited in {bank}	{bank} கணக்கில் வந்துவிட்டது
+Came into {x1} ₹	{x1} கணக்கிற்கு வந்த தொகை ₹
+Yes, deposited	ஆம், வந்துவிட்டது
+Amount that came	வந்த தொகை
+The other {amount}	மீதி {amount}
+If less came, the rest	குறைவாக வந்திருந்தால், மீதி
+Still to come	இனி வரும்
+QR charges	QR கட்டணம்
+Merchant QR deposit	கடை QR வரவு
+Save deposit	வரவைச் சேமி
+Deposit saved	வரவு சேமிக்கப்பட்டது
+Save them anyway	இருந்தாலும் சேமி

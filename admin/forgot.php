@@ -60,7 +60,6 @@ $gear = fn(int $teeth, float $ro, float $ri) => '<svg viewBox="0 0 300 300" aria
   <span class="blob b1"></span><span class="blob b2"></span>
   <div class="auth-top">
     <a href="<?= url('') ?>"><i class="bi bi-arrow-left"></i> Website</a>
-    <?= lang_switch_html('site-lang ms-auto') ?>
     <?php if (!empty($theme['toggle'])): ?><button class="icon-btn" type="button" id="themeBtn" aria-label="Switch light / dark"><i class="bi bi-moon-stars-fill"></i></button><?php endif; ?>
   </div>
 

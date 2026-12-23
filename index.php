@@ -380,7 +380,6 @@ function sec_contact(array $S, callable $x, array $c): void
       <?php foreach ($menu as $k => $label): ?><li><a href="#<?= $k ?>"><?= $label ?></a></li><?php endforeach; ?>
     </ul>
     <div class="nav-actions">
-      <?= lang_switch_html('site-lang') ?>
       <?php if (!empty($T['toggle'])): ?><button class="icon-btn" type="button" id="themeBtn" aria-label="Switch light / dark"><i class="bi bi-moon-stars-fill"></i></button><?php endif; ?>
       <?php if ($telHref): ?><a class="btn btn-p btn-sm nav-call" href="<?= e($telHref) ?>"><i class="bi bi-telephone-fill"></i><?= e($phoneShow) ?></a><?php endif; ?>
       <button class="icon-btn burger" type="button" id="burger" aria-label="Menu" aria-controls="menu" aria-expanded="false"><i class="bi bi-list"></i></button>

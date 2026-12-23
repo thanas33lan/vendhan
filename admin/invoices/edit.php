@@ -3,6 +3,7 @@ $id = (int) ($_GET['id'] ?? 0);   // set = edit an existing bill
 $PAGE_TITLE = $id ? 'Edit Bill' : 'New Bill';
 $NAV = 'invoices';
 require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/books.php';   // the account money is received in (merchant QR)
 require_once __DIR__ . '/../../includes/invoice_calc.php';
 require_once __DIR__ . '/../../includes/serials.php';
 require_once __DIR__ . '/../../includes/bill_files.php';   // photos on the bill (warranty card …)
@@ -163,6 +164,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                    trim(post('notes')) ?: null, $custNote, $invId]);
                 foreach ($lines as $l) insert('invoice_items', bill_line_row($invId, $l, $type));
                 $snWarn = serials_sell_invoice($invId, $edit['invoice_date']);
+                bill_account_set((int) $invId, pay_account_input('post'));
                 refresh_invoice_status($invId);
             } else {
                 // DIRECT CUSTOMERS: a receipt (26A, 26B …) of the day bill; everyone else: the next GST bill number
@@ -197,8 +199,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         move_stock((int) $l['item_id'], -$l['qty'], 'sale', 'invoice', $invId, 'Bill ' . $invNo);
                     }
                 }
+                bill_account_set((int) $invId, $billAcc = pay_account_input('post'));   // merchant QR or a bank account
                 $snWarn = serials_sell_invoice((int) $invId, $billDate);
-                $extraMsg = bill_extra_paid($custId ? (int) $custId : null, num(post('paid_amount')), $roundedTotal, (string) post('payment_mode'), $billDate, $invNo, (int) $U['id'], $oldFirst);   // more than the bill: to the old balance
+                $extraMsg = bill_extra_paid($custId ? (int) $custId : null, num(post('paid_amount')), $roundedTotal, (string) post('payment_mode'), $billDate, $invNo, (int) $U['id'], $oldFirst, false, bill_account_for((string) post('payment_mode'), $billAcc));   // more than the bill: to the old balance
 
                 // optional service reminder
                 if (post('rem_type') && $custId) {
@@ -421,9 +424,10 @@ if ($edit && serials_ready()) {   // serial numbers of the saved lines (products
         <tr class="fw-bold fs-6"><td>Total</td><td class="num" id="t_total">0.00</td></tr>
         <?php if ($edit && $editLater > 0): ?><tr><td>Collected later</td><td class="num"><?= money($editLater) ?></td></tr><?php endif; ?>
         <tr><td><?= $edit ? 'Paid at billing ₹' : 'Paid Now ₹' ?></td><td class="num"><input class="form-control form-control-sm num" name="paid_amount" id="paidNow" value="<?= $edit ? money($edit['paid_amount']) : 0 ?>"></td></tr>
-        <tr><td>Mode</td><td><select class="form-select form-select-sm" name="payment_mode" id="payMode">
+        <tr><td>Mode</td><td><select class="form-select form-select-sm" name="payment_mode" id="payMode" data-qr-mode>
           <?php foreach (['Cash', 'UPI', 'Card', 'Bank Transfer', 'Credit'] as $pm): ?><option<?= $edit && $edit['payment_mode'] === $pm ? ' selected' : '' ?>><?= $pm ?></option><?php endforeach; ?></select></td></tr>
       </table>
+      <?= bill_account_html($edit ? (int) ($edit['account_id'] ?? 0) : 0) ?>
       <div class="alert alert-info py-1 px-2 small mb-2 d-none" id="advNote"></div>
       <button type="button" class="btn btn-sm btn-outline-success w-100 mb-2" onclick="document.getElementById('paidNow').value=Math.max(0, parseFloat(document.getElementById('t_total').textContent.replace(/,/g,'')) - <?= json_encode(round($editLater, 2)) ?>).toFixed(2)">Mark Fully Paid</button>
     </div>

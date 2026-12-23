@@ -88,9 +88,20 @@
     el.maPick = maPick(el, i, { ...i, load: () => balP = balP || fetch(i.url, { credentials: 'same-origin' }).then(r => r.json()).then(r => { if (!r.ok) throw 0; return r.bal; }) });
   });
 
+  /** Merchant QR (money_acc.js): on a bill, at the day's closing, and on the bank account forms. */
+  const merchantQr = () => {
+    $$('[data-ma-bill]').forEach(el => {
+      const i = JSON.parse(el.dataset.maBill), m = $('[data-qr-mode]', el.closest('form')), b = maBill(el, i, { mode: () => m.value, value: i.value });
+      m.addEventListener('change', b.sync);
+    });
+    $$('[data-ma-qrask]').forEach(el => maQrAsk(el, JSON.parse(el.dataset.maQrask)));
+    $$('[data-ma-isqr]').forEach(maIsQr);
+  };
+
   document.addEventListener('DOMContentLoaded', () => {
     sel();
     accounts();
+    merchantQr();
     $$('.ua-sheet').forEach(m => {
       document.body.appendChild(m);
       if (!m.dataset.uaFrom) return;

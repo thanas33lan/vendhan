@@ -86,7 +86,7 @@ function bill_paid_info(int $invId): ?array
     $locked = !empty($i['account_only']) ? 'This entry came from the old credit book — change it on the website.'
         : ($direct ? 'This is a walk-in receipt of the day bill — edit the bill to change it.' : '');
     return ['id' => (int) $i['id'], 'no' => $i['invoice_no'], 'date' => $i['invoice_date'], 'customer_id' => $cid, 'customer' => $i['cname'], 'total' => (float) $i['total'],
-            'later' => $later, 'paid' => $paid, 'mode' => payment_mode_of_bill($i['payment_mode']), 'max' => max($paid, $room), 'locked' => $locked,
+            'later' => $later, 'paid' => $paid, 'mode' => payment_mode_of_bill($i['payment_mode']), 'acc' => (int) book_pay_account($i['payment_mode'], $i['account_id'] ?? 0), 'max' => max($paid, $room), 'locked' => $locked,
             'old' => $direct ? 0.0 : max(0.0, round(customer_balance($cid) - ($room - $paid), 2))];   // dues not counting this bill
 }
 
@@ -116,7 +116,8 @@ function bill_paid_update(int $invId, array $d, int $by): string
     if ($own) $pdo->beginTransaction();
     try {
         q("UPDATE invoices SET paid_amount = ?, payment_mode = ?, updated_at = NOW() WHERE id = ?", [$paid, $paid < 0.01 ? 'Credit' : ($mode === 'Bank' ? 'Bank Transfer' : $mode), $invId]);
-        if ($old > 0) customer_payment_receive($I['customer_id'], $old, $mode, $I['date'], null, 'Old dues, paid with bill ' . $I['no'], $by, substr((string) $inv['created_at'], 11) ?: null);
+        if (isset($d['acc'])) bill_account_set($invId, $d['acc']);
+        if ($old > 0) customer_payment_receive($I['customer_id'], $old, $mode, $I['date'], null, 'Old dues, paid with bill ' . $I['no'], $by, substr((string) $inv['created_at'], 11) ?: null, isset($d['acc']) ? bill_account_for($mode, $d['acc']) : 0);
         refresh_invoice_status($invId);
         if ($own) $pdo->commit();
     } catch (Throwable $e) { if ($own) $pdo->rollBack(); throw $e; }

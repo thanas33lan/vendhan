@@ -652,8 +652,8 @@ $roleId = array_column($roles, 'id', 'slug');
     <form method="post" class="card mb-3" style="max-width:820px"><div class="card-body">
       <?= csrf_field() ?><input type="hidden" name="action" value="lang_default">
       <h6 class="mb-1">Main languages</h6>
-      <p class="text-muted small mb-2">Up to two languages shown as buttons wherever a language is chosen — the language switch at the top,
-        Send on WhatsApp, receipts and due reminders. Your other languages are in a search list next to them.
+      <p class="text-muted small mb-2">Up to two languages shown as buttons wherever a language is chosen: Send on WhatsApp,
+        receipts and due reminders. Your other languages are in a search list next to them.
         With none chosen, only the search list shows.</p>
       <div class="row g-2 mb-3" translate="no">
         <?php foreach (['main1' => 'First', 'main2' => 'Second'] as $nm => $lb): $sel = $lm[$nm === 'main1' ? 0 : 1] ?? ''; ?>
@@ -665,7 +665,7 @@ $roleId = array_column($roles, 'id', 'slug');
         <?php endforeach; ?>
       </div>
       <h6 class="mb-1">Default language</h6>
-      <p class="text-muted small mb-2">Used for the website, the admin and the app until someone picks a language with the language switch (each browser and each phone remembers its own choice).</p>
+      <p class="text-muted small mb-2">The language of the website and the admin, and of the app until someone picks another one on their phone.</p>
       <div class="d-flex flex-wrap gap-2 align-items-center">
         <select class="form-select js-search" name="default_lang" style="max-width:320px" translate="no">
           <?php foreach (langs_menu() as $k => $label): ?><option value="<?= e($k) ?>" <?= $dl === $k ? 'selected' : '' ?>><?= e($label) ?><?= $k !== 'en' ? ' — ' . e(lang_name_en($k)) : '' ?></option><?php endforeach; ?>

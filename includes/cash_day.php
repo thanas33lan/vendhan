@@ -151,7 +151,7 @@ function cash_day_summary(string $day): array
     $accounts = []; $seen = [];
     foreach ($A as $id => $a) {
         $B = book_rows($id, $day, $day);
-        $accounts[] = ['id' => $id, 'name' => $a['name'], 'opening' => $B['opening'], 'in' => $B['in'], 'out' => $B['out'], 'closing' => $B['closing']];
+        $accounts[] = ['id' => $id, 'name' => $a['name'], 'qr' => $a['settles_to'], 'opening' => $B['opening'], 'in' => $B['in'], 'out' => $B['out'], 'closing' => $B['closing']];
         foreach ($B['rows'] as $r) {
             $in = (float) $r['in']; $out = (float) $r['out'];
             if ($r['kind'] === 'transfer' && $r['from_acc'] !== null && $r['to_acc'] !== null) {   // one line per move: out of one account, into the other
@@ -236,6 +236,12 @@ function cash_adjust(string $day, string $dir, string $kind, float $amount, arra
     return $label;
 }
 
+/** Days are closed in order: a day can't be confirmed while one before it still waits (its bank difference would be booked on both days). */
+function cash_close_check(string $day): void
+{
+    foreach (cash_pending() as $d) if ($d < $day) throw new RuntimeException('Confirm the closing of ' . date('d-M-Y', strtotime($d)) . ' first, then ' . date('d-M-Y', strtotime($day)) . '. Nothing was saved.');
+}
+
 /** Opens ($what 'open') or closes ('close') $day with the counted cash; the books must agree (±₹1) — explain the difference first. */
 function cash_count(string $day, string $what, float $counted, int $uid, string $note = ''): array
 {
@@ -255,6 +261,27 @@ function cash_count(string $day, string $what, float $counted, int $uid, string 
 }
 
 /**
+ * Would new opening balances change days that are already confirmed? Then the question to ask first, with the balances they lead to; null = nothing to ask.
+ * (2026-12-23: the evening's figures were typed as the opening of three days before, so the money of those days counted twice.)
+ */
+function cash_openings_ask(string $date, array $amounts): ?string
+{
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || !strtotime($date)) return null;   // refused when saved
+    $day = scalar("SELECT MAX(day) FROM cash_days WHERE closed_by IS NOT NULL AND day >= ?", [$date]);
+    if (!$day) return null;
+    $was = book_balances();
+    $cache = &settings_cache(); $keep = $cache;
+    db()->beginTransaction();
+    try { cash_set_openings($date, $amounts); $new = book_balances(); }
+    finally { db()->rollBack(); $cache = $keep; }
+    $l = [];
+    foreach ($new as $id => $a) if (abs($a['balance'] - $was[$id]['balance']) > 0.004) $l[] = $a['name'] . ': ' . inr($was[$id]['balance']) . ' becomes ' . inr($a['balance']);
+    if (!$l) return null;
+    return 'Closings up to ' . date('d-M-Y', strtotime($day)) . ' are already confirmed. An opening balance is the money at the START of ' . date('d-M-Y', strtotime($date))
+        . ', before that day\'s sales and payments. With these figures the balance now changes. ' . implode('. ', $l) . '. If you want to correct today\'s money, use Confirm the closing instead.';
+}
+
+/**
  * Sets the opening balance of cash in hand and of each bank account as on $date (the books of each account start that day).
  * $amounts: [account id => amount]; 0 = cash in hand. Returns the total opening.
  */
@@ -263,8 +290,7 @@ function cash_set_openings(string $date, array $amounts): float
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || !strtotime($date) || $date > today()) throw new RuntimeException('Choose the date of the opening balances (today or before).');
     $A = book_accounts();
     $total = 0.0;
-    db()->beginTransaction();
-    try {
+    in_tx(function () use ($amounts, $date, $A, &$total) {
         foreach ($amounts as $id => $amt) {
             $id = (int) $id; $amt = round((float) $amt, 2);
             if ($id === 0) { save_setting('cash_opening_balance', (string) $amt); save_setting('cash_opening_date', $date); }
@@ -272,18 +298,22 @@ function cash_set_openings(string $date, array $amounts): float
             else continue;
             $total += $amt;
         }
-        db()->commit();
-    } catch (Throwable $e) { db()->rollBack(); throw $e; }
+    });
     return round($total, 2);
 }
 
-/** Adds a bank account (current, CC / OD, savings …) with its opening balance as on $date. The first one becomes the default. Returns its id. */
-function cash_bank_add(string $name, float $opening, string $date, bool $cheques = false): int
+/** Adds a bank account (current, CC / OD, savings …) with its opening balance as on $date. The first one becomes the default. Returns its id.
+ *  $settles: it is a merchant QR, and its money is deposited in this bank account (V073). */
+function cash_bank_add(string $name, float $opening, string $date, bool $cheques = false, int $settles = 0): int
 {
     $name = mb_substr(trim($name), 0, 100);
     if ($name === '') throw new RuntimeException('Type the bank account name, e.g. "SBI current account".');
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || $date > today()) $date = today();
     if (one("SELECT id FROM bank_accounts WHERE name = ? AND active = 1", [$name])) throw new RuntimeException('There is already a bank account with that name.');
+    if ($settles !== 0) {   // -1 = a merchant QR without its bank account: refused
+        qr_link_check($settles);
+        return (int) insert('bank_accounts', ['name' => $name, 'opening_balance' => round($opening, 2), 'opening_date' => $date, 'active' => 1, 'is_default' => 0, 'modes' => null, 'settles_to' => $settles]);
+    }
     $first = !scalar("SELECT 1 FROM bank_accounts WHERE active = 1");
     if (!$first && $cheques) money_accounts_freeze();   // older cheques stay in the account they are in
     return (int) insert('bank_accounts', ['name' => $name, 'opening_balance' => round($opening, 2), 'opening_date' => $date, 'active' => 1, 'is_default' => $first ? 1 : 0,
@@ -295,7 +325,7 @@ function cash_bank_diffs(string $day, array $typed): array
 {
     $o = [];
     foreach (book_accounts() as $id => $a) {
-        if ($id <= 0 || !array_key_exists($id, $typed) || $typed[$id] === '' || $typed[$id] === null) continue;
+        if ($id <= 0 || $a['settles_to'] || !array_key_exists($id, $typed) || $typed[$id] === '' || $typed[$id] === null) continue;
         $books = book_rows($id, $day, $day)['closing']; $t = round((float) $typed[$id], 2);
         if (abs($t - $books) > 1) $o[] = ['id' => $id, 'name' => $a['name'], 'books' => $books, 'typed' => $t, 'diff' => round($t - $books, 2)];
     }
@@ -309,9 +339,20 @@ function cash_bank_match(string $day, array $typed, int $uid, string $note = '')
     foreach (cash_bank_diffs($day, $typed) as $d) {
         insert('money_transfers', ['entry_date' => $day, 'from_acc' => $d['diff'] < 0 ? $d['id'] : null, 'to_acc' => $d['diff'] < 0 ? null : $d['id'], 'amount' => abs($d['diff']),
             'note' => mb_substr('Bank balance matched at the closing' . (trim($note) !== '' ? ': ' . trim($note) : ''), 0, 255), 'created_by' => $uid, 'cash_day' => $day]);
+        cash_bank_rematch($day, $d['id'], $d['diff']);
         $n++;
     }
     return $n;
+}
+
+/** A difference booked on $day also moves the days after it: the next one already matched for this bank keeps the balance typed then. */
+function cash_bank_rematch(string $day, int $bank, float $diff): void
+{
+    $t = one("SELECT * FROM money_transfers WHERE cash_day > ? AND note LIKE 'Bank balance matched at the closing%' AND (from_acc = ? OR to_acc = ?) ORDER BY cash_day, id LIMIT 1", [$day, $bank, $bank]);
+    if (!$t) return;
+    $left = round(((int) $t['to_acc'] === $bank && $t['to_acc'] !== null ? 1 : -1) * (float) $t['amount'] - $diff, 2);
+    if (abs($left) < 0.005) q("DELETE FROM money_transfers WHERE id = ?", [$t['id']]);
+    else q("UPDATE money_transfers SET from_acc = ?, to_acc = ?, amount = ? WHERE id = ?", [$left < 0 ? $bank : null, $left < 0 ? null : $bank, abs($left), $t['id']]);
 }
 
 /* ---------------------------------------------------------------- loans */

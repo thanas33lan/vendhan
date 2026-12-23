@@ -77,7 +77,7 @@ function ua_pay_edit_sheet(array $bills, string $action = ''): string
     return ua_modal('uaPayEdit', 'Edit payment', '<p class="text-muted small mb-2" data-t="sub" translate="no"></p><form method="post"' . ($action !== '' ? ' action="' . e($action) . '"' : '') . '>' . csrf_field()
         . '<input type="hidden" name="action"><input type="hidden" name="payment_id"><div class="row g-2">'
         . '<div class="col-6"><label class="form-label" for="uaPeAmt">Amount ₹</label><input class="form-control num" id="uaPeAmt" name="amount" inputmode="decimal" autocomplete="off" required></div>'
-        . '<div class="col-6"><label class="form-label">Mode</label><select class="form-select" name="mode">' . $modes . '</select></div><div class="col-12" data-for="pay">' . pay_account_html('in', ['saved' => true]) . '</div>'
+        . '<div class="col-6"><label class="form-label">Mode</label><select class="form-select" name="mode">' . $modes . '</select></div><div class="col-12">' . pay_account_html('in', ['saved' => true]) . '</div>'
         . '<div class="col-6" data-for="pay"><label class="form-label">Date</label><input type="date" data-native class="form-control" name="paid_on" max="' . today() . '"></div>'
         . '<div class="col-6" data-for="pay" data-bill><label class="form-label">Against bill</label><select class="form-select" name="bill_id">' . $opt . '</select></div>'
         . '<div class="col-12" data-for="pay"><label class="form-label">Note</label><input class="form-control" name="note" maxlength="255"></div>'

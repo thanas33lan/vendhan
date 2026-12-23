@@ -919,7 +919,8 @@ CREATE TABLE IF NOT EXISTS bank_accounts (
   opening_date    DATE NULL DEFAULT NULL,
   is_default      TINYINT(1) NOT NULL DEFAULT 0,
   active          TINYINT(1) NOT NULL DEFAULT 1,
-  created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+  created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  settles_to      INT NULL DEFAULT NULL                    -- V073: a merchant QR; its money is deposited in this bank account
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS money_transfers (

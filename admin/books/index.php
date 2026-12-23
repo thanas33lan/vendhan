@@ -27,9 +27,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'modes' => implode(',', array_intersect((array) ($_POST['modes'] ?? []), $MODES)) ?: null,
                     'opening_balance' => num(post('opening_balance')), 'opening_date' => $date('opening_date'), 'active' => post('active', '1') === '1' ? 1 : 0];
             if ($row['name'] === '') throw new RuntimeException('Type the bank account name, e.g. "SBI current account".');
+            $old = $id ? one("SELECT * FROM bank_accounts WHERE id = ?", [$id]) : null;
+            $link = post('is_qr') === '1' ? (int) post('settles_to') : 0;
+            if (qr_ready()) {
+                if ($link || post('is_qr') === '1') {   // a merchant QR: no modes of its own (Default accounts can send all UPI money to it)
+                    qr_link_check($link, $id);
+                    if ($old && $old['is_default']) throw new RuntimeException('This is the default account. Make another account the default first.');
+                    $row['modes'] = $old && $old['settles_to'] ? $old['modes'] : null;
+                } elseif ($old && $old['settles_to']) $row['modes'] = null;
+                $row['settles_to'] = $link ?: null;
+                if (!$row['active'] && $id && ($x = current(array_filter(book_accounts(), fn($a) => $a['settles_to'] === $id)))) throw new RuntimeException($x['name'] . ' is deposited in this account. Link it to another account first.');
+                if (!$row['active'] && $old && $old['settles_to'] && qr_waits_in($id, today()) > 0.004) throw new RuntimeException('Money is still waiting in this merchant QR. Save its deposit first.');
+            }
             if (one("SELECT id FROM bank_accounts LIMIT 1")) money_accounts_freeze();   // older entries stay in the account they are in
             if ($id) update('bank_accounts', $row, 'id = :id', ['id' => $id]); else $id = insert('bank_accounts', $row);
-            if (post('is_default') || !scalar("SELECT 1 FROM bank_accounts WHERE is_default = 1 AND active = 1")) {
+            if (!$link) if (post('is_default') || !scalar("SELECT 1 FROM bank_accounts WHERE is_default = 1 AND active = 1")) {
                 q("UPDATE bank_accounts SET is_default = (id = ?)", [$id]);
             }
             flash('Bank account saved.');
@@ -53,6 +65,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('Default accounts saved. Older entries stay in the account they are in.');
             redirect('admin/books/index.php?tab=accounts');
         }
+        if ($act === 'qr_settle') {   // the QR company deposited the money
+            qr_settle((int) post('id'), num(post('amount')), $date('on'), post('rest') === 'charges' ? 'charges' : 'wait', (int) $U['id']);
+            flash('Deposit saved.');
+            redirect('admin/books/index.php?tab=' . (post('back') === 'day' ? 'day' : 'overview'));
+        }
         if ($act === 'transfer_delete') {
             q("DELETE FROM money_transfers WHERE id = ?", [(int) post('id')]);
             flash('Entry deleted.', 'warning');
@@ -65,10 +82,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $banks = [];
             foreach ((array) ($_POST['bank'] ?? []) as $bid => $v) if (trim((string) $v) !== '') $banks[(int) $bid] = round(num($v), 2);
             $back = 'admin/books/index.php?tab=day&day=' . $day . ($banks ? '&' . http_build_query(['bank' => $banks]) : '');
-            if ($act === 'day_close' && cash_bank_diffs($day, $banks)) {
-                if (!post('fix_banks')) redirect($back . '&counted=' . $counted . '&bankask=1');
-                $n = cash_bank_match($day, $banks, (int) $U['id'], trim((string) post('bnote')));
-                flash($n . ' bank difference' . ($n === 1 ? '' : 's') . ' booked.');
+            if ($act === 'day_close') {
+                cash_close_check($day);
+                $qr = array_filter((array) ($_POST['qr'] ?? []), fn($d) => is_array($d) && num($d['amount'] ?? 0) > 0);
+                db()->beginTransaction();
+                try {
+                    qr_settle_all($qr, $day, (int) $U['id']);   // merchant QR money that came into the bank
+                    if ($bd = cash_bank_diffs($day, $banks)) {
+                        if (!post('fix_banks')) { db()->rollBack(); redirect($back . ($qr ? '&' . http_build_query(['qr' => $qr]) : '') . '&counted=' . $counted . '&bankask=1'); }
+                        $n = cash_bank_match($day, $banks, (int) $U['id'], trim((string) post('bnote')));
+                        flash($n . ' bank difference' . ($n === 1 ? '' : 's') . ' booked.');
+                    }
+                    db()->commit();
+                } catch (Throwable $e) { if (db()->inTransaction()) db()->rollBack(); throw $e; }
             }
             if ($act === 'day_adjust') {
                 $l = cash_adjust($day, post('dir') === 'in' ? 'in' : 'out', (string) post('kind'), round(num(post('amount')), 2),
@@ -84,13 +110,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($act === 'bank_add') {   // a new bank account from the Day closing tab
             if (!cash_ready()) throw new RuntimeException('Needs the database update (V059).');
-            cash_bank_add((string) post('name'), num(post('opening')), $date('open_date'), (bool) post('cheques'));
+            cash_bank_add((string) post('name'), num(post('opening')), $date('open_date'), (bool) post('cheques'), post('is_qr') === '1' ? ((int) post('settles_to') ?: -1) : 0);
             flash('Bank account added: ' . e(trim((string) post('name'))) . '.');
             redirect('admin/books/index.php?tab=day');
         }
         if ($act === 'openings') {   // the opening balance of cash and every bank account, as on one date
             if (!cash_ready()) throw new RuntimeException('Needs the database update (V059).');
-            $t = cash_set_openings($date('open_date'), array_map(fn($v) => num($v), (array) ($_POST['open'] ?? [])));
+            $am = array_map(fn($v) => num($v), (array) ($_POST['open'] ?? []));
+            if (!post('sure') && cash_openings_ask($date('open_date'), $am)) redirect('admin/books/index.php?' . http_build_query(['tab' => 'day', 'openask' => $date('open_date'), 'open' => $am]) . '#openings');
+            $t = cash_set_openings($date('open_date'), $am);
             flash('Opening balances saved as on ' . date('d-M-Y', strtotime($date('open_date'))) . ' — total ' . inr($t) . '.');
             redirect('admin/books/index.php?tab=day&day=' . $date('open_date'));
         }
@@ -145,9 +173,9 @@ endif; ?>
 <div class="row g-3 mb-3">
   <?php foreach ($bal as $id => $b): ?>
   <div class="col-sm-6 col-lg-4"><a class="card stat-card text-decoration-none h-100" href="?tab=book&acc=<?= $id ?>"><div class="card-body">
-    <div class="stat-label"><i class="bi <?= $id === 0 ? 'bi-cash-coin' : 'bi-bank' ?>"></i> <?= e($b['name']) ?></div>
+    <div class="stat-label"><i class="bi <?= $id === 0 ? 'bi-cash-coin' : ($b['settles_to'] ? 'bi-qr-code' : 'bi-bank') ?>"></i> <?= e($b['name']) ?></div>
     <div class="stat-value <?= $b['balance'] < 0 ? 'text-danger' : '' ?>"><?= inr($b['balance']) ?></div>
-    <div class="small text-muted"><?= e($b['sub'] ?: ($id === 0 ? 'Cash payments, expenses and refunds' : implode(', ', $b['modes']))) ?><?= $b['date'] === '' && $id >= 0 ? ' · <span class="text-warning-emphasis">set the opening balance</span>' : '' ?></div>
+    <div class="small text-muted"><?= e($b['settles_to'] ? 'Merchant QR · waiting to be deposited in ' . ($A[$b['settles_to']]['name'] ?? '') : ($b['sub'] ?: ($id === 0 ? 'Cash payments, expenses and refunds' : implode(', ', $b['modes'])))) ?><?= $b['date'] === '' && $id >= 0 ? ' · <span class="text-warning-emphasis">set the opening balance</span>' : '' ?></div>
   </div></a></div>
   <?php endforeach; ?>
   <div class="col-sm-6 col-lg-4"><a class="card stat-card text-decoration-none h-100" href="?tab=cheques"><div class="card-body">
@@ -155,7 +183,7 @@ endif; ?>
     <div class="stat-value"><?= inr(array_sum(array_map(fn($c) => $c['amount'], $pending))) ?></div>
     <div class="small text-muted"><?= count($pending) ?> cheque<?= count($pending) === 1 ? '' : 's' ?> not yet in the bank</div></div></a></div>
 </div>
-<?php $today = book_rows(0, today(), today()); ?>
+<?php if (can('books.manage')) echo qr_deposit_card(qr_waiting(), 'overview'); $today = book_rows(0, today(), today()); ?>
 <div class="card"><div class="card-header fw-semibold">Cash in hand today</div><div class="card-body small">
   Opening <?= inr($today['opening']) ?> · in <span class="text-success"><?= inr($today['in']) ?></span> · out <span class="text-danger"><?= inr($today['out']) ?></span> · closing <strong><?= inr($today['closing']) ?></strong>
   · <a href="?tab=book&acc=0">open the cash book →</a> · <a href="<?= url('admin/reports/daybook.php') ?>">day book →</a>
@@ -232,14 +260,20 @@ endif; ?>
     <?php if ($st['closed'] && $st['closed']['auto']): ?><div class="small text-muted mb-2"><i class="bi bi-lock"></i> Closed by itself at the books' figure (cash <?= inr($st['closed']['amount']) ?>). You can still count and confirm it.</div><?php endif; ?>
     <h6><i class="bi bi-lock"></i> Confirm the closing</h6>
     <div class="small text-muted mb-2">Count the cash in the drawer. The books say <b><?= inr($bk['closing']) ?></b>.
-      <?php $bks = array_filter($S['accounts'], fn($a) => $a['id'] > 0); if ($bks): ?>For each bank, type the balance your bank app shows.<?php endif; ?></div>
+      <?php $bks = array_filter($S['accounts'], fn($a) => $a['id'] > 0 && !$a['qr']); if ($bks): ?>For each bank, type the balance your bank app shows.<?php endif; ?></div>
     <label class="form-label small mb-1">Cash in hand (counted)</label>
     <div class="input-group mb-2"><span class="input-group-text">₹</span><input class="form-control num" name="counted" inputmode="decimal" required placeholder="Cash counted" value="<?= $counted !== null ? e((string) $counted) : '' ?>"></div>
+    <?php foreach (qr_waiting($day) as $w): $qv = (array) ($_GET['qr'][$w['id']] ?? []); ?><div class="ma" data-ma-qrask="<?= e(json_encode($w + ['typed' => $qv ? round(num($qv['amount'] ?? 0), 2) : null, 'rest' => ($qv['rest'] ?? '') === 'charges' ? 'charges' : 'wait'], JSON_UNESCAPED_UNICODE)) ?>"></div><?php endforeach; ?>
     <?php foreach ($bks as $a): $tv = $_GET['bank'][$a['id']] ?? null; ?>
     <label class="form-label small mb-1"><?= e($a['name']) ?> <span class="text-muted">(books <?= inr($a['closing']) ?>)</span></label>
-    <div class="input-group mb-2"><span class="input-group-text">₹</span><input class="form-control num" name="bank[<?= $a['id'] ?>]" inputmode="decimal" value="<?= e($tv !== null ? (string) $tv : (string) $a['closing']) ?>" title="The balance your bank app shows"></div>
+    <div class="input-group mb-2"><span class="input-group-text">₹</span><input class="form-control num" name="bank[<?= $a['id'] ?>]" data-bank="<?= $a['id'] ?>" inputmode="decimal" value="<?= e($tv !== null ? (string) $tv : (string) $a['closing']) ?>" title="The balance your bank app shows"></div>
     <?php endforeach; ?>
-    <?php $bd = get('bankask') ? cash_bank_diffs($day, array_map('floatval', (array) ($_GET['bank'] ?? []))) : []; if ($bd): ?>
+    <?php $bd = [];
+    if (get('bankask')) {   // as it would be with the merchant QR deposits typed, nothing saved
+        db()->beginTransaction();
+        try { qr_settle_all((array) ($_GET['qr'] ?? []), $day, (int) $U['id']); $bd = cash_bank_diffs($day, array_map('floatval', (array) ($_GET['bank'] ?? []))); } catch (RuntimeException $e) { /* said when it is saved */ } finally { db()->rollBack(); }
+    }
+    if ($bd): ?>
     <div class="alert alert-warning small py-2 mb-2"><b>The bank differs from the books</b>
       <?php foreach ($bd as $d): ?><div><?= e($d['name']) ?>: books <?= inr($d['books']) ?>, you typed <?= inr($d['typed']) ?> → <b><?= ($d['diff'] > 0 ? '+' : '−') . inr(abs($d['diff'])) ?></b></div><?php endforeach; ?>
       <div class="mt-1">If a payment or cheque is missing, enter it first. Otherwise the difference is booked as a bank entry (charges, interest, money not entered).</div>
@@ -249,7 +283,7 @@ endif; ?>
     <button class="btn btn-primary w-100"><?= $bd ? 'Book the difference and confirm' : 'Confirm' ?></button>
     <?php if ($st['auto_on']): ?><div class="small text-muted mt-2">Not confirmed by the end of <?= date('d-M-Y', strtotime($st['auto_on'])) ?>, this day closes by itself at the books' figure, and that is the next day's opening.</div><?php endif; ?>
   </div></form>
-  <?php if ($counted !== null && abs($diff) > 1): $dir = $diff < 0 ? 'out' : 'in'; $bankList = array_filter($S['accounts'], fn($a) => $a['id'] > 0); ?>
+  <?php if ($counted !== null && abs($diff) > 1): $dir = $diff < 0 ? 'out' : 'in'; $bankList = array_filter($S['accounts'], fn($a) => $a['id'] > 0 && !$a['qr']); ?>
   <form method="post" class="card border-warning"><div class="card-body">
     <?= csrf_field() ?><input type="hidden" name="action" value="day_adjust"><input type="hidden" name="day" value="<?= $day ?>"><input type="hidden" name="counted" value="<?= e((string) $counted) ?>"><input type="hidden" name="dir" value="<?= $dir ?>"><?php foreach ((array) ($_GET['bank'] ?? []) as $bid => $v): ?><input type="hidden" name="bank[<?= (int) $bid ?>]" value="<?= e((string) $v) ?>"><?php endforeach; ?>
     <h6 class="text-warning-emphasis"><?= $dir === 'out' ? 'Cash is less' : 'Cash is more' ?> by <?= inr(abs($diff)) ?></h6>
@@ -268,10 +302,13 @@ endif; ?>
     <button class="btn btn-sm btn-warning mt-2"><i class="bi bi-check-lg"></i> Save reason</button>
   </div></form>
   <?php endif; endif; ?>
-  <?php if (can('books.manage')): $AA = book_accounts(); $od = $AA[0]['date'] ?: today(); ?>
-  <details class="card mt-3" <?= $AA[0]['date'] === '' ? 'open' : '' ?>><summary class="card-header fw-semibold" style="cursor:pointer"><i class="bi bi-pencil"></i> Opening balances
+  <?php if (can('books.manage')): $AA = book_accounts(); $od = $AA[0]['date'] ?: today(); $oq = null;
+    if (get('openask')) { $ov = array_map(fn($v) => round(num($v), 2), (array) ($_GET['open'] ?? [])); try { $oq = cash_openings_ask((string) get('openask'), $ov); } catch (RuntimeException $e) { $oq = null; } }
+    if ($oq) { $od = get('openask'); foreach ($ov as $k => $v) if (isset($AA[$k])) $AA[$k]['opening'] = $v; } ?>
+  <details class="card mt-3" id="openings" <?= $AA[0]['date'] === '' || $oq ? 'open' : '' ?>><summary class="card-header fw-semibold" style="cursor:pointer"><i class="bi bi-pencil"></i> Opening balances
     <span class="small fw-normal text-muted">· <?= inr(array_sum(array_map(fn($a) => $a['opening'], $AA))) ?> as on <?= $AA[0]['date'] ? date('d-M-Y', strtotime($AA[0]['date'])) : '—' ?></span></summary>
     <form method="post" class="card-body"><?= csrf_field() ?><input type="hidden" name="action" value="openings">
+      <?php if ($oq): ?><div class="alert alert-warning small py-2"><b>Not saved yet.</b> <?= e($oq) ?><input type="hidden" name="sure" value="1"></div><?php endif; ?>
       <label class="form-label small mb-1">As on</label><input type="date" class="form-control form-control-sm mb-2" name="open_date" value="<?= e($od) ?>" max="<?= today() ?>" required>
       <?php foreach ($AA as $id => $a): if ($id < 0) continue; ?>
       <label class="form-label small mb-1"><?= e($a['name']) ?><?= $id > 0 && $a['date'] && $a['date'] !== $AA[0]['date'] ? ' <span class="text-muted">(now from ' . date('d-M-Y', strtotime($a['date'])) . ')</span>' : '' ?></label>
@@ -279,13 +316,14 @@ endif; ?>
       <?php endforeach; ?>
       <div class="d-flex justify-content-between small fw-semibold border-top pt-2 mb-2"><span>Total opening</span><span id="openSum"><?= inr(array_sum(array_map(fn($a) => $a['opening'], array_filter($AA, fn($a) => $a['id'] >= 0)))) ?></span></div>
       <div class="small text-muted mb-2">Cash, current and CC account as they were at the start of that day. The books of each account start again from it; a cheque dated before it is already in the opening.<?= isset($AA[-1]) ? ' Add your bank accounts under <a href="?tab=accounts">Accounts</a> first.' : '' ?></div>
-      <button class="btn btn-sm btn-primary" onclick="return confirm('Save these opening balances? The books start again from that date.')"><i class="bi bi-check-lg"></i> Save opening balances</button>
+      <button class="btn btn-sm btn-primary" onclick="return confirm('Save these opening balances? The books start again from that date.')"><i class="bi bi-check-lg"></i> <?= $oq ? 'Save them anyway' : 'Save opening balances' ?></button>
     </form>
     <form method="post" class="card-body border-top pt-3"><?= csrf_field() ?><input type="hidden" name="action" value="bank_add"><input type="hidden" name="open_date" value="<?= e($od) ?>">
       <div class="small fw-semibold mb-2"><i class="bi bi-plus-lg"></i> Add a bank account</div>
       <input class="form-control form-control-sm mb-2" name="name" required maxlength="100" placeholder="Name, e.g. SBI savings / Indian Bank OD">
       <div class="input-group input-group-sm mb-2"><span class="input-group-text">Opening ₹</span><input class="form-control num" name="opening" inputmode="decimal" value="0"></div>
-      <label class="form-check small mb-2"><input type="checkbox" class="form-check-input" name="cheques" value="1"> Cheques we give go from this account</label>
+      <?= qr_link_fields() ?>
+      <label class="form-check small mb-2" data-notqr><input type="checkbox" class="form-check-input" name="cheques" value="1"> Cheques we give go from this account</label>
       <div class="small text-muted mb-2">Opening as on <?= date('d-M-Y', strtotime($od)) ?>. Account no., IFSC and which payment modes land here: <a href="?tab=accounts">Accounts</a>.</div>
       <button class="btn btn-sm btn-outline-primary"><i class="bi bi-plus-lg"></i> Add bank account</button>
     </form></details>
@@ -380,7 +418,7 @@ endif; ?>
       <input class="form-control form-control-sm" style="width:90px" name="cheque_no" placeholder="Cheque no." value="<?= e($ch['cheque_no'] ?? '') ?>">
       <input class="form-control form-control-sm" style="width:90px" name="bank_name" placeholder="Bank" value="<?= e($ch['bank_name'] ?? '') ?>">
       <input type="date" class="form-control form-control-sm" style="width:130px" name="status_date" value="<?= e($ch['status_date'] ?? today()) ?>" title="Cleared / bounced on">
-      <?php if (count($active) > 2): ?><select class="form-select form-select-sm" style="width:120px" name="bank_account_id" title="Bank account of the cheque"><?php foreach ($active as $id => $a): if ($id <= 0) continue; ?><option value="<?= $id ?>" <?= (int) ($ch['bank_account_id'] ?? 0 ?: book_cheque_account($A)) === $id ? 'selected' : '' ?>><?= e($a['name']) ?></option><?php endforeach; ?></select><?php endif; ?>
+      <?php if (count($active) > 2): ?><select class="form-select form-select-sm" style="width:120px" name="bank_account_id" title="Bank account of the cheque"><?php foreach ($active as $id => $a): if ($id <= 0 || $a['settles_to']) continue; ?><option value="<?= $id ?>" <?= (int) ($ch['bank_account_id'] ?? 0 ?: book_cheque_account($A)) === $id ? 'selected' : '' ?>><?= e($a['name']) ?></option><?php endforeach; ?></select><?php endif; ?>
       <select class="form-select form-select-sm" style="width:110px" name="status"><?php foreach (['pending' => 'To clear', 'cleared' => 'Cleared', 'bounced' => 'Bounced'] as $k => $l): ?><option value="<?= $k ?>" <?= $c['status'] === $k ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select>
       <button class="btn btn-sm btn-primary" onclick="return this.form.status.value!=='bounced'||confirm('Mark bounced? The payment is reversed on the party\'s account.')">Save</button>
     </form></td><?php endif; ?>
@@ -390,13 +428,13 @@ endif; ?>
 
 <?php else: /* accounts */
   $edit = (int) get('edit') ? one("SELECT * FROM bank_accounts WHERE id = ?", [(int) get('edit')]) : null;
-  if (can('books.manage') && pay_accounts_ready() && count($bk = money_banks()) > 1): $df = money_defaults();
-    $dOpt = function (int $sel) use ($bk) { $h = ''; foreach ($bk as $b) $h .= '<option value="' . $b['id'] . '"' . ($b['id'] === $sel ? ' selected' : '') . '>' . e($b['name']) . '</option>'; return $h; }; ?>
+  if (can('books.manage') && pay_accounts_ready() && count($bk = money_banks()) + count($qrs = money_qrs()) > 1): $df = money_defaults();
+    $dOpt = function (int $sel, array $more = []) use ($bk) { $h = ''; foreach ([...$bk, ...$more] as $b) $h .= '<option value="' . $b['id'] . '"' . ($b['id'] === $sel ? ' selected' : '') . '>' . e($b['name']) . '</option>'; return $h; }; ?>
 <form method="post" class="card mb-3"><div class="card-body">
   <?= csrf_field() ?><input type="hidden" name="action" value="defaults">
   <h6 class="mb-2">Default accounts</h6>
   <div class="row g-2 align-items-end">
-    <div class="col-md-3 col-sm-6"><label class="form-label">Money received goes into</label><select class="form-select" name="def_in"><?= $dOpt($df['in']) ?></select></div>
+    <div class="col-md-3 col-sm-6"><label class="form-label">Money received goes into</label><select class="form-select" name="def_in"><?= $dOpt($df['in'], $qrs) ?></select></div>
     <div class="col-md-3 col-sm-6"><label class="form-label">Money paid out comes from</label><select class="form-select" name="def_out"><?= $dOpt($df['out']) ?></select></div>
     <div class="col-md-3 col-sm-6"><label class="form-label">Cheques we give are from</label><select class="form-select" name="def_cheque"><?= $dOpt($df['cheque']) ?></select></div>
     <div class="col-md-3 col-sm-6"><button class="btn btn-primary w-100"><i class="bi bi-check-lg"></i> Save</button></div>
@@ -410,8 +448,8 @@ endif; ?>
     <tbody>
       <tr><td><i class="bi bi-cash-coin"></i> Cash in hand</td><td class="small">Cash</td><td class="num"><?= money($A[0]['opening']) ?></td><td class="small"><?= $A[0]['date'] ? date('d-M-Y', strtotime($A[0]['date'])) : '—' ?></td><td></td></tr>
       <?php foreach ($A as $id => $a): if ($id <= 0) continue; ?><tr class="<?= $a['active'] ? '' : 'text-muted' ?>">
-        <td><i class="bi bi-bank"></i> <?= e($a['name']) ?> <?= $a['is_default'] ? '<span class="badge badge-soft-success">default</span>' : '' ?><?= $a['active'] ? '' : ' <span class="badge bg-secondary">closed</span>' ?><div class="small text-muted"><?= e($a['sub']) ?></div></td>
-        <td class="small"><?= e(implode(', ', $a['modes'])) ?: ($a['is_default'] ? 'every mode not listed elsewhere' : '—') ?></td><td class="num"><?= money($a['opening']) ?></td>
+        <td><i class="bi <?= $a['settles_to'] ? 'bi-qr-code' : 'bi-bank' ?>"></i> <?= e($a['name']) ?> <?= $a['is_default'] ? '<span class="badge badge-soft-success">default</span>' : '' ?><?= $a['active'] ? '' : ' <span class="badge bg-secondary">closed</span>' ?><div class="small text-muted"><?= e($a['sub']) ?></div></td>
+        <td class="small"><?= $a['settles_to'] ? 'Merchant QR → ' . e($A[$a['settles_to']]['name'] ?? '') . ($a['modes'] ? ' · all UPI money' : '') : (e(implode(', ', $a['modes'])) ?: ($a['is_default'] ? 'every mode not listed elsewhere' : '—')) ?></td><td class="num"><?= money($a['opening']) ?></td>
         <td class="small"><?= $a['date'] ? date('d-M-Y', strtotime($a['date'])) : '—' ?></td>
         <td class="text-end"><?php if (can('books.manage')): ?><a class="btn btn-sm btn-icon btn-outline-primary" href="?tab=accounts&edit=<?= $id ?>" title="Edit"><i class="bi bi-pencil"></i></a><?php endif; ?></td></tr><?php endforeach; ?>
       <?php if (isset($A[-1])): ?><tr><td colspan="5" class="small text-muted">No bank account yet — UPI, card and bank payments are kept together as "Bank / UPI". Add your bank account to split them.</td></tr><?php endif; ?>
@@ -427,11 +465,12 @@ endif; ?>
         <div class="col-5"><label class="form-label">IFSC</label><input class="form-control text-uppercase" name="ifsc" maxlength="20" value="<?= e($edit['ifsc'] ?? '') ?>"></div>
         <div class="col-6"><label class="form-label">Opening balance ₹</label><input class="form-control num" name="opening_balance" value="<?= e($edit['opening_balance'] ?? '0') ?>"></div>
         <div class="col-6"><label class="form-label">as on</label><input type="date" class="form-control" name="opening_date" value="<?= e($edit['opening_date'] ?? today()) ?>"></div>
-        <div class="col-12"><label class="form-label">Payments by these modes land here</label><div>
+        <?php if ($qf = qr_link_fields((int) ($edit['settles_to'] ?? 0), (int) ($edit['id'] ?? 0))): ?><div class="col-12"><?= $qf ?></div><?php endif; ?>
+        <div class="col-12" data-notqr><label class="form-label">Payments by these modes land here</label><div>
           <?php $em = array_map('trim', explode(',', (string) ($edit['modes'] ?? ''))); foreach ($MODES as $m): ?>
           <label class="form-check form-check-inline"><input type="checkbox" class="form-check-input" name="modes[]" value="<?= $m ?>" <?= in_array($m, $em, true) ? 'checked' : '' ?>> <?= $m ?></label><?php endforeach; ?></div>
           <div class="small text-muted">Cheques land on the day they clear (Cheques tab).</div></div>
-        <div class="col-6"><label class="form-check"><input type="checkbox" class="form-check-input" name="is_default" value="1" <?= !empty($edit['is_default']) ? 'checked' : '' ?>> Default account</label></div>
+        <div class="col-6" data-notqr><label class="form-check"><input type="checkbox" class="form-check-input" name="is_default" value="1" <?= !empty($edit['is_default']) ? 'checked' : '' ?>> Default account</label></div>
         <div class="col-6"><select class="form-select form-select-sm" name="active"><option value="1">Open</option><option value="0" <?= isset($edit['active']) && !$edit['active'] ? 'selected' : '' ?>>Closed</option></select></div>
       </div>
       <button class="btn btn-primary mt-2"><i class="bi bi-check-lg"></i> Save</button><?php if ($edit): ?> <a class="btn btn-light mt-2" href="?tab=accounts">Cancel</a><?php endif; ?>

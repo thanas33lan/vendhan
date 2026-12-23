@@ -1301,7 +1301,7 @@ try {
         if (!$I) fail('Bill not found.', 404);
         party_guard_bill(one("SELECT * FROM invoices WHERE id = ?", [$I['id']]));
         if ($a === 'bill_paid') out(['ok' => true, 'bill' => $I]);
-        try { $msg = bill_paid_update($I['id'], ['amount' => in('amount'), 'mode' => in('mode'), 'for' => in('for')], (int) $U['id']); }
+        try { $msg = bill_paid_update($I['id'], ['amount' => in('amount'), 'mode' => in('mode'), 'for' => in('for'), 'acc' => pay_account_input('in')], (int) $U['id']); }
         catch (PDOException $e) { throw $e; } catch (RuntimeException $e) { fail($e->getMessage()); }
         out(['ok' => true, 'msg' => $msg, 'customer_id' => $I['customer_id'], 'balance' => round(customer_balance($I['customer_id']), 2)]);
 
@@ -1442,7 +1442,9 @@ try {
             }
             $warn = serials_sell_invoice((int) $invId, $billDate);
             $free = apply_bill_offers((int) $invId, (int) $U['id']);
-            $extraMsg = $mode === 'Credit' ? [] : bill_extra_paid($custId, $given, $total, $mode, $billDate, $invNo, (int) $U['id'], $oldFirst, (bool) in('keep_extra'));   // more than the bill: to the old balance
+            $billAcc = pay_account_input('in');   // app 1.76: merchant QR or the bank account
+            $extraMsg = $mode === 'Credit' ? [] : bill_extra_paid($custId, $given, $total, $mode, $billDate, $invNo, (int) $U['id'], $oldFirst, (bool) in('keep_extra'), bill_account_for($mode, $billAcc));   // more than the bill: to the old balance
+            bill_account_set((int) $invId, $billAcc);
             if ($bankMsg) bank_message_bill($bankMsg, (int) $invId, $custId, $invNo, (int) $U['id']);
             $pdo->commit();
         } catch (Throwable $e) { $pdo->rollBack(); if ($bankMsg && $e instanceof RuntimeException && !$e instanceof PDOException) fail($e->getMessage()); throw $e; }
@@ -1476,7 +1478,7 @@ try {
         $later = (float) scalar("SELECT COALESCE(SUM(amount),0) FROM customer_payments WHERE invoice_id = ?", [$inv['id']]);
         out(['ok' => true, 'bill' => ['id' => (int) $inv['id'], 'no' => $inv['invoice_no'], 'type' => $inv['invoice_type'], 'date' => $inv['invoice_date'],
                 'date_lock' => bill_date_lock($inv), 'date_min' => bill_date_min($inv),   // app 1.48: null = the date can be changed
-                'receipt' => (bool) $inv['day_bill_id'], 'mode' => $inv['payment_mode'] ?: 'Cash', 'paid' => fnum($inv['paid_amount']), 'later' => fnum($later),
+                'receipt' => (bool) $inv['day_bill_id'], 'mode' => $inv['payment_mode'] ?: 'Cash', 'paid' => fnum($inv['paid_amount']), 'later' => fnum($later), 'acc' => (int) ($inv['account_id'] ?? 0),
                 'extra' => fnum($extra), 'notes' => (string) $inv['notes'],
                 'customer' => $c ? ['id' => (int) $c['id'], 'name' => $c['name'], 'type' => $c['customer_type'], 'state' => (string) $c['state_code'],
                                     'balance' => round(customer_balance((int) $c['id']), 2)] : null],
@@ -1556,6 +1558,7 @@ try {
               [...array_values($tot), $billDate, $custId, $custName ?: 'Walk-in', $custPhone ?: null, $isInter, $incl, $paid, $mode, mb_substr(trim((string) in('notes')), 0, 500) ?: null, $id]);
             foreach ($lines as $l) insert('invoice_items', bill_line_row($id, $l, $type));
             $warn = serials_sell_invoice($id, $billDate);
+            bill_account_set($id, pay_account_input('in'));
             refresh_invoice_status($id);
             $free = apply_bill_offers($id, (int) $U['id']);
             $pdo->commit();
@@ -2135,7 +2138,7 @@ try {
         $day = clean_date(in('day')) ?: today();
         $b = cash_book($day); $row = cash_day_row($day);
         $banks = [];
-        foreach (book_balances($day) as $id => $a) if ($id > 0) $banks[] = ['id' => $id, 'name' => $a['name'], 'balance' => round($a['balance'], 2)];
+        foreach (book_balances($day) as $id => $a) if ($id > 0 && !$a['settles_to']) $banks[] = ['id' => $id, 'name' => $a['name'], 'balance' => round($a['balance'], 2)];
         $moves = array_map(fn($r) => ['label' => $r['label'] ?? '', 'party' => (string) ($r['party'] ?? ''), 'amount' => round((float) (($r['in'] ?? 0) ?: -($r['out'] ?? 0)), 2)],
                            array_slice(array_reverse(book_rows(0, $day, $day)['rows']), 0, 30));
         out(['ok' => true, 'ready' => true, 'day' => $day, 'today' => today(), 'book' => $b, 'moves' => $moves,
@@ -2143,7 +2146,8 @@ try {
              'closed' => $row && $row['closed_at'] ? ['amount' => (float) $row['closing'], 'at' => $row['closed_at']] : null,
              'pending' => cash_pending(), 'banks' => $banks, 'loans' => loans_list(true), 'loan2' => loan_details_ready(),   // app 1.48: loans in detail (V066)
              'can_manage' => can('books.manage'),
-             'transfer' => true, 'defaults' => pay_accounts_ready() && count(money_banks()) > 1 ? money_defaults() : null,   // app 1.75
+             'qr' => money_qrs(), 'qr_wait' => qr_waiting($day), 'qr_ok' => qr_ready(),   // app 1.76: merchant QR, what waits to be deposited
+             'transfer' => true, 'defaults' => pay_accounts_ready() && count(money_banks()) + count(money_qrs()) > 1 ? money_defaults() : null,   // app 1.75
              'balances' => (object) money_balances(),
              'cheques' => array_map(fn($c) => ['source' => $c['source'], 'id' => (int) $c['source_id'], 'party' => $c['party'], 'amount' => round(abs($c['amount']), 2), 'out' => $c['amount'] < 0, 'date' => $c['date'],
                  'no' => (string) ($c['cheque']['cheque_no'] ?? '') ?: cheque_no_in($c['ref']), 'acc' => (int) ($c['cheque']['bank_account_id'] ?? 0) ?: null], array_slice(cheque_register('pending'), 0, 60)),
@@ -2169,13 +2173,16 @@ try {
         $day = clean_date(in('day')) ?: today();
         $banks = [];   // app 1.70.1: each bank's balance as the bank app shows it
         foreach ((array) (in('banks') ?: []) as $bid => $v) if ($v !== '' && $v !== null) $banks[(int) $bid] = round(num($v), 2);
+        db()->beginTransaction();   // all of it or nothing
         try {
+            if (in('what') === 'close') { cash_close_check($day); qr_settle_all((array) (in('qr') ?: []), $day, (int) $U['id']); }   // app 1.76: merchant QR money that came into the bank
             if ($banks && ($bd = cash_bank_diffs($day, $banks))) {
-                if (!in('fix_banks')) out(['ok' => true, 'bank_diffs' => $bd]);   // nothing saved: the app asks first
+                if (!in('fix_banks')) { db()->rollBack(); out(['ok' => true, 'bank_diffs' => $bd]); }   // nothing saved: the app asks first
                 cash_bank_match($day, $banks, (int) $U['id'], (string) in('bank_note'));
             }
             $r = cash_count($day, in('what') === 'close' ? 'close' : 'open', round(num(in('counted')), 2), (int) $U['id'], trim((string) in('note')));
-        } catch (RuntimeException $e) { fail($e->getMessage()); }
+            db()->commit();
+        } catch (Throwable $e) { if (db()->inTransaction()) db()->rollBack(); if ($e instanceof RuntimeException && !$e instanceof PDOException) fail($e->getMessage()); throw $e; }
         out(['ok' => true, 'day' => $r, 'pending' => cash_pending()]);
 
     case 'money_balances':   // app 1.75: cash and every bank account now, for the account choice of a payment
@@ -2207,17 +2214,26 @@ try {
         catch (PDOException $e) { throw $e; } catch (RuntimeException $e) { fail($e->getMessage()); }
         out(['ok' => true]);
 
+    case 'qr_settle':   // app 1.76: the QR company deposited the money of a merchant QR in its bank account
+        mobile_need('books.manage');
+        try { qr_settle((int) in('id'), num(in('amount')), (string) in('on'), in('rest') === 'charges' ? 'charges' : 'wait', (int) $U['id']); }
+        catch (PDOException $e) { throw $e; } catch (RuntimeException $e) { fail($e->getMessage()); }
+        out(['ok' => true]);
+
     case 'bank_add':   // app 1.70.1: a new bank account with its opening balance
         mobile_need('books.manage');
         require_once APP_ROOT . '/includes/cash_day.php';
         if (!cash_ready()) fail('Needs the database update (V059).');
-        try { $id = cash_bank_add((string) in('name'), num(in('opening')), (string) in('date'), (bool) in('cheques')); } catch (RuntimeException $e) { fail($e->getMessage()); }
+        try { $id = cash_bank_add((string) in('name'), num(in('opening')), (string) in('date'), (bool) in('cheques'), in('is_qr') ? ((int) in('settles_to') ?: -1) : 0); } catch (RuntimeException $e) { fail($e->getMessage()); }
         out(['ok' => true, 'id' => $id]);
 
     case 'cash_openings':   // app 1.70.1: the opening balance of cash and every bank account, as on one date
         mobile_need('books.manage');
         require_once APP_ROOT . '/includes/cash_day.php';
         if (!cash_ready()) fail('Needs the database update (V059).');
+        $am = array_map(fn($v) => num($v), (array) (in('amounts') ?: []));
+        try { if (!in('sure') && ($q = cash_openings_ask((string) in('date'), $am))) out(['ok' => false, 'error' => $q, 'ask' => true], 409); }   // days already confirmed would change
+        catch (PDOException $e) { throw $e; } catch (RuntimeException $e) { fail($e->getMessage()); }
         try { $t = cash_set_openings((string) in('date'), array_map(fn($v) => num($v), (array) (in('amounts') ?: []))); } catch (RuntimeException $e) { fail($e->getMessage()); }
         out(['ok' => true, 'total' => $t]);
 
