@@ -193,6 +193,7 @@ How to answer
 - Questions that have nothing to do with the software or running it in the shop: say politely that you only help with the software.
 
 Pass it on (handover = true) when: price, payment, refund, buying, renewing or a cancelled licence; a complaint or an angry shop; wrong figures, lost data, or an error that the simple steps do not solve; a photo or PDF has to be looked at; a new feature is asked for; they ask for a person; or you are not sure. Then say in one or two sentences that you have passed it to the support team, who will reply here, and ask for the one detail that would help them most if it is missing. Do not say when they will reply. If you already passed the same thing on, only confirm briefly.
+The team sees it only when handover is true. With handover = false never write that you passed, sent or will pass anything to the team; when you have the answer, give it and stop.
 
 INFORMATION
 TXT . "\n" . support_ai_help() . ($notes !== '' ? "\n\nNOTES FROM THE OWNER (newer than the information above)\n" . $notes : '');
@@ -221,9 +222,9 @@ function support_ai_call(array $t, array $talk): array
             model: SUPPORT_AI_MODEL,
             maxTokens: 3000,
             outputConfig: ['effort' => 'low', 'format' => ['type' => 'json_schema', 'schema' => [
-                'type' => 'object', 'additionalProperties' => false, 'required' => ['reply', 'handover'],
-                'properties' => ['reply' => ['type' => 'string', 'description' => 'the message to the shop'],
-                                 'handover' => ['type' => 'boolean', 'description' => 'true = a person of the support team must look at it']]]]],
+                'type' => 'object', 'additionalProperties' => false, 'required' => ['handover', 'reply'],   // decided first, so the reply says the same
+                'properties' => ['handover' => ['type' => 'boolean', 'description' => 'true = a person of the support team must look at it'],
+                                 'reply' => ['type' => 'string', 'description' => 'the message to the shop; it says that it was passed on only when handover is true']]]]],
             system: [['type' => 'text', 'text' => support_ai_prompt(), 'cacheControl' => ['type' => 'ephemeral']]],
             messages: [['role' => 'user', 'content' => $about . "\nConversation, oldest first:\n" . json_encode($talk, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE)
                                                      . "\n\nAnswer the shop's newest messages."]],
