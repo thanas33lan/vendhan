@@ -924,7 +924,7 @@ function support_provider_status(): array
 {
     $at = (int) setting('provider_seen_at', '0');
     [$on, $label] = presence_label($at ? max(0, time() - $at) : null);
-    return !$on && setting('provider_ai', '') === '1' ? [true, 'AI assistant answers 24×7'] : [$on, $label];
+    return !$on && setting('provider_ai', '') === '1' ? [true, (lang() === 'ta' ? 'யாழ் (AI) 24×7 பதில் அளிக்கும்' : 'Yazh (AI) answers 24×7')] : [$on, $label];
 }
 
 /** Can a shop clear its own chat history (V030)? */
@@ -1057,7 +1057,7 @@ function licence_messages_list(int $threadId, string $viewer, int $after): array
                   WHERE thread_id = ? AND id > ? ORDER BY id LIMIT 500", [$threadId, $after]) as $m) {
         $out[] = ['id' => (int) $m['id'], 'mine' => $m['sender'] === $viewer, 'from' => $m['sender'],
                   'ai' => (int) $m['ai'],
-                  'who' => (int) $m['ai'] ? SUPPORT_AI_NAME . ($viewer === 'admin' && (int) $m['ai'] === 2 ? ' · passed to you' : '') : ($m['sender'] === 'admin' ? ($viewer === 'admin' ? ((string) $m['sender_name'] ?: 'You') : 'Software provider') : ((string) $m['sender_name'] ?: 'Shop')),
+                  'who' => (int) $m['ai'] ? support_ai_label((string) $m['body']) . ($viewer === 'admin' && (int) $m['ai'] === 2 ? ' · passed to you' : '') : ($m['sender'] === 'admin' ? ($viewer === 'admin' ? ((string) $m['sender_name'] ?: 'You') : 'Software provider') : ((string) $m['sender_name'] ?: 'Shop')),
                   'body' => (string) ($m['body'] ?? ''), 'time' => date('d-M h:i A', strtotime($m['created_at'])), 'day' => substr($m['created_at'], 0, 10),
                   'file' => $m['file_name'] !== null ? ['name' => $m['file_name'], 'type' => $m['file_type'], 'size' => (int) $m['file_size']] : null];
     }

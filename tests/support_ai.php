@@ -49,7 +49,10 @@ test('answers a shop, marked as the AI; the shop\'s message stays unread for the
     eq(licence_unread('admin', $t), 1, 'unread for the owner');
     eq(licence_unread('customer', $t), 1, 'unread for the shop');
     $l = licence_messages_list($t, 'customer', 0)['messages'];
-    eq($l[1]['who'], 'AI assistant');
+    eq($l[1]['who'], 'Yazh · AI');
+});
+test('its name follows the script of the answer', function () {
+    eq([support_ai_label('Press Save.'), support_ai_label('Save அழுத்தவும்'), support_ai_label('Save pannunga')], ['Yazh · AI', 'யாழ் · AI', 'Yazh · AI']);
 });
 test('answers once, then again for a new message', function () use ($bot, $never) {
     $t = thread(); says($t, 'a'); says($t, 'b');
@@ -74,11 +77,11 @@ test('quiet while a person is talking; answers again later', function () use ($b
 test('live: the owner sees the shop and the AI as they write, joins, and the AI steps back; the shop sees who is who', function () use ($bot, $never) {
     $t = thread(); says($t, 'q1'); $ai = support_ai_answer($t, $bot('a1'));
     $live = licence_messages_list($t, 'admin', 0)['messages'];
-    eq(array_column($live, 'who'), ['Meena', 'AI assistant']);
+    eq(array_column($live, 'who'), ['Meena', 'Yazh · AI']);
     person($t, 'Hello, I am here now'); says($t, 'q2');
     eq(support_ai_answer($t, $never), 0, 'the AI steps back');
     eq(array_column(licence_messages_list($t, 'admin', $ai)['messages'], 'body'), ['Hello, I am here now', 'q2'], 'only what is new');
-    eq(array_column(licence_messages_list($t, 'customer', 0)['messages'], 'who'), ['Meena', 'AI assistant', 'Software provider', 'Meena']);
+    eq(array_column(licence_messages_list($t, 'customer', 0)['messages'], 'who'), ['Meena', 'Yazh · AI', 'Software provider', 'Meena']);
 });
 test('the owner answers while the AI writes: the AI\'s reply is dropped', function () {
     $t = thread(); says($t, 'q');

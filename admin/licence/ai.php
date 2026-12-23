@@ -41,7 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             case 'support_ai':        // the assistant in the support chat
                 if (!support_ai_ready()) throw new RuntimeException('run the database update (V074) first.');
                 save_setting('support_ai_on', $on ? '1' : '');
-                flash('The AI assistant ' . ($on ? 'now answers the support chat.' : 'is switched off. Messages wait for you.'), $on ? 'success' : 'warning');
+                flash('Yazh ' . ($on ? 'now answers the support chat.' : 'is switched off. Messages wait for you.'), $on ? 'success' : 'warning');
                 break;
             case 'support_ai_save':
                 if (!is_numeric(post('limit')) || (float) post('limit') < 0 || (float) post('limit') > 100000) throw new RuntimeException('type the monthly limit in rupees.');
@@ -195,7 +195,7 @@ $cell = fn(array $p) => '<div class="fw-semibold">' . ai_money($p['usd']) . '</d
 </div>
 
 <?php $sOff = support_ai_why_off(); [$sN, $sInr] = support_ai_month(); $sErr = (string) setting('support_ai_error', ''); ?>
-<div class="card mb-3"><div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2"><strong><i class="bi bi-robot"></i> AI assistant in the support chat</strong><?= $switch('support_ai', setting('support_ai_on', '') === '1') ?></div>
+<div class="card mb-3"><div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2"><strong><i class="bi bi-robot"></i> <?= e(SUPPORT_AI_NAME) ?>: AI in the support chat</strong><?= $switch('support_ai', setting('support_ai_on', '') === '1') ?></div>
 <div class="card-body">
   <p class="mb-2">Answers the shops that write to you, day and night. What it does not know, and everything about payments, licences and complaints, it passes to you (Support Inbox → Needs you). While you are chatting with a shop it keeps quiet for <?= SUPPORT_AI_QUIET_MIN ?> minutes.</p>
   <p class="mb-3"><strong><?= '₹' . number_format($sInr, 2) ?></strong> of ₹<?= number_format(support_ai_limit()) ?> used in <?= date('F') ?>, <?= $sN ?> answer<?= $sN === 1 ? '' : 's' ?>.
@@ -205,7 +205,7 @@ $cell = fn(array $p) => '<div class="fw-semibold">' . ai_money($p['usd']) . '</d
     <label class="form-label" for="saLimit">Monthly limit (₹)</label>
     <input type="number" min="0" max="100000" step="1" required name="limit" id="saLimit" class="form-control mb-1" style="max-width:160px" value="<?= (int) support_ai_limit() ?>">
     <div class="form-text mb-3">At the limit it stops until the 1st. Messages then wait for you.</div>
-    <label class="form-label" for="saNotes">What the assistant should also know</label>
+    <label class="form-label" for="saNotes">What Yazh should also know</label>
     <textarea name="notes" id="saNotes" class="form-control mb-1" rows="4" maxlength="6000" placeholder="Example: Support is open 10 am to 7 pm, Monday to Saturday."><?= e((string) setting('support_ai_notes', '')) ?></textarea>
     <div class="form-text mb-3">It may tell any shop what you write here, so no passwords or private matters.</div>
     <button class="btn btn-primary btn-sm">Save</button></form>

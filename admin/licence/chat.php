@@ -73,7 +73,7 @@ if ($act === 'threads') {
                       'seen' => $seen, 'online' => $online, 'n' => (int) $r['n'], 'unread' => (int) $r['unread'],
                       'last' => $r['last_at'] ? date(substr($r['last_at'], 0, 10) === date('Y-m-d') ? 'h:i A' : 'd-M', strtotime($r['last_at'])) : 'new',
                       'needs' => (bool) $r['needs'], 'ai' => $aiOn ? !(int) $r['ai_off'] : null,
-                      'preview' => ($r['last_sender'] === 'admin' ? ((int) $r['last_ai'] ? 'AI: ' : 'You: ') : '') . $preview($r['last_body'], $r['last_file'])];
+                      'preview' => ($r['last_sender'] === 'admin' ? ((int) $r['last_ai'] ? 'Yazh: ' : 'You: ') : '') . $preview($r['last_body'], $r['last_file'])];
     }
     $latest = one("SELECT m.id, m.thread_id, m.body, m.file_name, t.company FROM licence_messages m JOIN support_threads t ON t.id = m.thread_id
                    WHERE m.sender = 'customer' AND m.read_at IS NULL ORDER BY m.id DESC LIMIT 1");
