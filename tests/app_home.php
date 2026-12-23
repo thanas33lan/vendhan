@@ -422,6 +422,41 @@ test('website: a limited login', function () use ($login, $rem, $cust) {
     $w = json_decode(web("admin/customers/pay_qr.php?id=$cust&amount=850", null, 'field')[1], true); has_ok(empty($w['ok']), 'no QR for another customer');
 });
 
+test('website: Delete on a customer, supplier, product, purchase and quotation; a hidden one comes back', function () use ($login) {
+    $n = fn(string $t, int $id) => (int) scalar("SELECT COUNT(*) FROM $t WHERE id = ?", [$id]); $go = ['action' => 'delete_record', 'reason' => 'typed twice'];
+    foreach (['customer' => 'customers', 'supplier' => 'suppliers', 'item' => 'items'] as $k => $t) {
+        $id = insert($t, ['name' => 'GONER'] + ($k === 'item' ? ['part_number' => 'GN1'] : [])); $page = "admin/$t/view.php?id=$id";
+        [$c, $h] = web($page); eq([$c, str_contains($h, '#delSheet'), str_contains($h, 'Not used anywhere')], [200, true, true], $k); has_ok(!preg_match('/(Warning|Notice|Fatal error|Deprecated)<\/b>/', $h), "$k: PHP message");
+        [, $h] = web($page, $go); eq($n($t, $id), 0, $k); has_ok(str_contains($h, 'Deleted for good'), "$k: told");
+        $id = insert($t, ['name' => 'HIDEME'] + ($k === 'item' ? ['part_number' => 'HD1', 'stock_qty' => 3] : ['opening_balance' => 50])); $page = "admin/$t/view.php?id=$id";
+        [, $h] = web($page, $go); eq((int) scalar("SELECT active FROM $t WHERE id = ?", [$id]), 0, "$k hidden"); has_ok(!str_contains(web("admin/$t/index.php")[1], 'HIDEME'), "$k: out of the list");
+        has_ok(str_contains(web("admin/$t/index.php?filter=" . ($k === 'item' ? 'inactive' : 'hidden'))[1], 'HIDEME'), "$k: under Hidden"); has_ok(str_contains(web("admin/$t/index.php?q=HIDEME")[1], 'HIDEME'), "$k: found by searching");
+        has_ok(str_contains(web($page)[1], 'Show again'), $k); web($page, ['action' => 'show_record']); eq((int) scalar("SELECT active FROM $t WHERE id = ?", [$id]), 1, "$k back"); q("DELETE FROM $t WHERE id = ?", [$id]);
+    }
+    $s = insert('suppliers', ['name' => 'BUYFROM']); $p = insert('purchases', ['supplier_id' => $s, 'bill_no' => 'PX1', 'bill_date' => today(), 'total' => 10]);
+    has_ok(str_contains(web("admin/purchases/view.php?id=$p")[1], 'Yes, delete'), 'purchase'); web("admin/purchases/view.php?id=$p", $go); eq($n('purchases', $p), 0, 'purchase');
+    $qn = insert('quotations', ['quote_no' => 'QX1', 'quote_date' => today(), 'customer_name' => 'C', 'total' => 10]);
+    has_ok(str_contains(web("admin/quotations/view.php?id=$qn")[1], 'Yes, delete'), 'quotation'); web("admin/quotations/view.php?id=$qn", $go); eq($n('quotations', $qn), 0, 'quotation');
+    // a login without the right: no button, and a forged form changes nothing
+    $role = (int) scalar("SELECT id FROM roles WHERE slug = 'staff'"); $set = fn(string $perm, int $on) => q("INSERT INTO role_permissions (role_id, perm, allowed) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE allowed = VALUES(allowed)", [$role, $perm, $on]);
+    $u = insert('users', ['name' => 'Clerk', 'username' => 'clerk', 'password_hash' => 'x', 'role' => 'staff']); $login('clerk', $u);
+    $c = insert('customers', ['name' => 'SAFE']); $set('customers.view', 1); $set('customers.edit', 0);
+    eq(str_contains(web("admin/customers/view.php?id=$c", null, 'clerk')[1], '#delSheet'), false, 'no button'); web("admin/customers/view.php?id=$c", $go, 'clerk'); eq($n('customers', $c), 1, 'kept');
+    // a purchase by a login that may not confirm deletes: it only asks
+    $p = insert('purchases', ['supplier_id' => $s, 'bill_no' => 'PX2', 'bill_date' => today(), 'total' => 10]); $set('purchases.view', 1); $set('purchases.delete', 1); $set('deletions.review', 0);
+    web("admin/purchases/view.php?id=$p", $go, 'clerk'); eq([$n('purchases', $p), delreq_pending('purchase', $p)['via'] ?? ''], [1, 'web'], 'asked'); delreq_cancel('purchase', $p); q("DELETE FROM purchases WHERE id = ?", [$p]); q("DELETE FROM customers WHERE id = ?", [$c]); q("DELETE FROM suppliers WHERE id = ?", [$s]);
+});
+test('a bill is cancelled on the website and in the app by the same rules', function () use ($cust, $item) {
+    $was = (float) scalar("SELECT stock_qty FROM items WHERE id = ?", [$item]);
+    foreach (['web', 'app'] as $how) {
+        $b = insert('invoices', ['invoice_no' => "CX/$how", 'invoice_type' => 'cash', 'invoice_date' => today(), 'customer_id' => $cust, 'customer_name' => 'Ravi Motors', 'total' => 100, 'created_by' => 1]);
+        insert('invoice_items', ['invoice_id' => $b, 'item_id' => $item, 'description' => 'BRAKE PAD', 'qty' => 2, 'rate' => 50, 'amount' => 100]); move_stock($item, -2, 'sale', 'invoice', $b, 'Bill');
+        if ($how === 'web') web("admin/invoices/view.php?id=$b", ['action' => 'delete']);
+        else { $r = app('bill', ['id' => $b]); eq($r['del']['direct'] ?? null, true); eq(app('delete_plan', ['kind' => 'bill', 'id' => $b])['do'], 'delete'); eq(app('delete_now', ['kind' => 'bill', 'id' => $b])['done'] ?? '', 'deleted'); }
+        eq([(int) scalar("SELECT COUNT(*) FROM invoices WHERE id = ?", [$b]), (float) scalar("SELECT stock_qty FROM items WHERE id = ?", [$item])], [0, $was], $how);
+    }
+    has_ok(empty(app('delete_now', ['kind' => 'quote', 'id' => 1])['ok']), 'a quotation: not from the app');
+});
 test('reminders page: filters by date and by type', function () use ($rem, $cust, $sup) {
     $c = (int) insert('customers', ['name' => 'Filter Motors', 'opening_balance' => 900]);
     $ids = ['collect' => $rem(['customer_id' => $c, 'amount' => 900, 'due_date' => date('Y-m-d', strtotime('-2 days'))]), 'cheque' => $rem(['kind' => 'cheque', 'supplier_id' => $sup, 'amount' => 5000, 'title' => 'Cheque given', 'due_date' => date('Y-m-d', strtotime('+5 days'))]),

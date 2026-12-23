@@ -9,6 +9,7 @@ $id = (int) get('id');
 $p  = one("SELECT p.*, s.name sup, s.phone sup_phone, s.gstin sup_gstin, s.address sup_address, s.state_code sup_state" . (supplier_legal_ready() ? ', s.legal_name sup_legal' : '') . " FROM purchases p JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = ?", [$id]);
 party_guard_purchase($p ?: null);
 if (!$p) { flash('Purchase not found', 'danger'); redirect('admin/purchases/index.php'); }
+delreq_web_post('purchase', $id, 'admin/purchases/index.php', (int) $U['id']);
 $items = all("SELECT * FROM purchase_items WHERE purchase_id = ?", [$id]);
 $returns = all("SELECT * FROM purchase_returns WHERE purchase_id = ? ORDER BY return_date DESC, id DESC", [$id]);   // newest first
 $retTotal = array_sum(array_column($returns, 'total'));
@@ -40,8 +41,10 @@ $billFiles = array_values(array_filter(purchase_bill_files($id), fn($f) => bill_
     <a href="<?= url('admin/purchases/receipt.php?id=' . $id) ?>" target="_blank" class="btn btn-outline-secondary" title="Bill slip to print or send to the supplier"><i class="bi bi-receipt"></i> Receipt</a>
     <?php if (can('purchases.return')): ?><a href="<?= url('admin/purchases/return.php?purchase_id=' . $id) ?>" class="btn btn-outline-danger"><i class="bi bi-arrow-return-left"></i> Return goods</a><?php endif; ?>
     <a href="<?= url('admin/suppliers/view.php?id=' . $p['supplier_id']) ?>" class="btn btn-light">Supplier Ledger →</a>
+    <?php if (delreq_can_ask('purchase')): ?><button type="button" class="btn btn-outline-danger" data-ua-open="#delSheet"><i class="bi bi-trash3"></i> Delete</button><?php endif; ?>
   </div>
 </div>
+<?= delreq_web_sheet('purchase', $id) ?>
 <?php if ($billFiles || $canBill): ?>
 <div class="card mb-3 d-print-none"><div class="card-body py-3">
   <div class="mb-2"><strong><i class="bi bi-paperclip"></i> Supplier's bill</strong> <span class="small text-muted"><?= $billFiles ? count($billFiles) . (count($billFiles) === 1 ? ' file' : ' files') : 'photos or PDFs kept with this purchase' ?></span></div>

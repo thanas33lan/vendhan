@@ -11,6 +11,7 @@ $id = (int) get('id');
 if ($id) item_guard($id);
 $it = one("SELECT * FROM items WHERE id = ?", [$id]);
 if (!$it) { flash('Product not found', 'danger'); redirect('admin/items/index.php'); }
+delreq_web_post('item', $id, 'admin/items/index.php', (int) $U['id']);
 item_photos_handle_post($id, 'admin/items/view.php?id=' . $id);
 
 $edit = can('items.edit'); $cost = can('items.cost'); $packs = feature_on('packs');
@@ -49,7 +50,7 @@ $state = $it['stock_qty'] <= 0 ? ['due', 'Out of stock'] : ($it['stock_qty'] <= 
 $editUrl = url('admin/items/edit.php?id=' . $id);
 $price = fn($k) => (float) $it[$k] > 0 ? inr(with_gst($it[$k], $it['gst_rate'])) : '—';
 ?>
-<?= delreq_banner('item', $id) ?>
+<?= delreq_banner('item', $id) ?><?= delreq_hidden_strip('item', $it) ?>
 <?= price_alert_html($id) ?>
 <div class="ua-party mb-3">
   <div class="ua-hero <?= $state[0] ?> d-flex flex-column justify-content-center">
@@ -99,8 +100,10 @@ $price = fn($k) => (float) $it[$k] > 0 ? inr(with_gst($it[$k], $it['gst_rate']))
         ['bi-upc', 'Barcode label', 'teal', url('admin/items/label.php?id=' . $id)],
         can('items.create') ? ['bi-copy', 'Copy as new', 'violet', url('admin/items/edit.php?clone=' . $id)] : null,
         ['bi-clock-history', 'History', 'orange', url('admin/items/ledger.php?id=' . $id)],
+        delreq_round('item'),
     ]],
 ]) ?>
+<?= delreq_web_sheet('item', $id) ?>
 <?php if ($edit): ?>
 <?= ua_modal('alertSheet', 'Low stock alert', '<form method="post">' . csrf_field() . '<input type="hidden" name="action" value="alert"><label class="form-label" for="rl">Tell me when the stock is at or below</label><input class="form-control form-control-lg" id="rl" name="reorder_level" inputmode="decimal" value="' . e(qty_fmt($it['reorder_level'])) . '"><button class="btn btn-primary w-100 mt-3">Save</button></form>') ?>
 <?php if (item_photos_ready()) echo ua_modal('photoSheet', 'Photos', item_photos_card_html($id)); ?>

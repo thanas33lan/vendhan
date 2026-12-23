@@ -5249,6 +5249,7 @@ routes.billview = async (id) => {
       can('creditnotes.create') && { ic: 'undo', t: 'Return items', tone: 'orange', run: () => returnSheet('sale', b.id, again) },
       r.photo_rights && r.photo_rights.add && { ic: 'camera', t: r.photo_rights.pdf_max ? 'Photo / PDF' : 'Add photo', tone: 'rose', run: () => { const el = $('#bphotos'); el.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600); } },
       owed && r.upi && { ic: 'qr', t: 'UPI QR', tone: 'teal', run: () => upiSheet(b, r.upi) },
+      r.del && { ic: 'trash', t: 'Cancel bill', tone: 'red', run: () => deleteNowSheet('bill', b.id, 'bill', () => go('#/bills')) },   // app 1.77
     ]],
     ['Customer', [
       cust && { ic: 'wallet', t: 'Ledger', tone: 'blue', href: '#/customer/' + custId + '/ledger' },

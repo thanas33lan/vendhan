@@ -49,6 +49,7 @@
 ^\s*(yes|yeah|yep|yup|ok|okay|sure|correct|right|make( it| the bill| bill)?|do it|go ahead|open( it)?|haan|ha|aama|aamaa|sari|seri|podu|ஆமா|ஆமாம்|சரி|போடு|ஓகே|ஓக்கே|எஸ்)
 A bill takes the goods out of stock. A purchase brings them in.
 A cheque counts in the bank from the day it passes.
+A customer without bills or payments is deleted for good. One with bills is only hidden, so the old bills stay correct.
 A day-bill receipt keeps its walk-in customer
 a digit may be misread — compare it
 A file of the supplier's bill was not saved
@@ -62,6 +63,7 @@ A screenshot of your QR, cut to the square code. Bills print it with the amount 
 A serial number is found once it was entered on a purchase or a bill.
 A short rating helps other shops find us. It takes a minute.
 A supplier named "
+A supplier without purchases or payments is deleted for good. One with purchases is only hidden, so the old records stay correct.
 A/c *0007 Credited for Rs:3000.00 …
 A4 bill
 A4 page
@@ -359,6 +361,8 @@ came, the bill is {x1}. Choose the customer and the rest is kept in their accoun
 Camera
 can {x1} back
 Cancel
+Cancel a bill
+Cancel bill
 Cancel it
 Cancel the request
 Cancel this reminder?
@@ -627,19 +631,27 @@ Default accounts saved
 Default language (website, admin, new phones)
 Default:
 Delete
+Delete a customer
+Delete a payment
+Delete a product
+Delete a purchase
+Delete a supplier
 delete asked
 Delete draft
+Delete it on the website.
 Delete request sent · confirm it on the website
 delete requested
 Delete requested
 Delete this
 Delete this loan? Its money entry and reminder are removed too.
 Delete this payment
+Delete this product
 Delete this purchase?
 Delete this unfinished entry?
 Delete this {x1}?
 Delete {x1} {x2} of {x3}?
 Deleted
+Deleted or hidden
 Deleting…
 Deliver by
 Delivery challan
@@ -820,6 +832,8 @@ Find a product
 Find a serial number
 Find Billora in the list, switch it on and tap Allow.
 Find the customer
+Find the product
+Find the supplier
 Find your way
 Finding each line in your products · up to a minute
 Finding location…
@@ -846,6 +860,11 @@ Flex {x1} × {x2} ft
 Floating
 Fonts
 For
+For a customer added by mistake
+For a payment entered by mistake
+For a product you no longer sell
+For a purchase entered twice or wrongly
+For a supplier added by mistake
 For a supplier, say "supplier", the name, and "balance".
 For bill
 For each bank, type the balance your bank app shows.
@@ -944,6 +963,7 @@ Home and the next three pages are at the bottom of the screen, the others in the
 How Billora keeps your data
 How is the app for your shop? Your words may be shown on our website (with your name and shop).
 How it was paid
+How to delete
 How to switch it on
 How to use
 How to use it
@@ -959,8 +979,10 @@ I left a bill half way
 I made a mistake in a bill
 I understood:
 I want the app in my language
+I want to delete something
 ID
 If Android says Restricted setting
+If it says no
 If less came, the rest
 If nothing comes
 If one of these was money from a customer, send a screenshot to CodeWeMedia.
@@ -1016,6 +1038,7 @@ Is this the {x1} from {x2} that came by UPI at {x3}?
 Is this the {x1} that came by UPI at {x2}?
 It changes on the purchase bill too.
 It is a different bill
+It is in the row of the payment. The amount goes back on the balance. To correct the amount only, tap the pencil.
 It is kept on this phone. Open Billing and tap it to carry on.
 It is no longer there.
 It is not a sale or an expense: only the balances change.
@@ -1492,6 +1515,7 @@ One step is left: find Billora in the list, switch it on and tap Allow.
 One time only:
 Online
 Only
+Only a small mistake?
 Only someone allowed to change company settings can change this.
 Only the admin can change the licence.
 Only the admin can change these.
@@ -1522,7 +1546,9 @@ open stock
 Open supplier
 Open the bill
 Open the bill and choose Edit. If you do not see Edit, ask the admin of your shop.
+Open the customer or supplier and tap Ledger.
 Open the customer, tap Receive payment, choose UPI. The QR has the amount in it.
+Open the ledger
 Open the licence page on the website
 Open the PDF to print
 Open the purchase
@@ -1998,6 +2024,7 @@ See all bills
 See an example
 see Home
 See how the shop is doing
+See the lessons under How to delete on this screen.
 Seen by the admin — it can no longer be changed
 Select
 Select all
@@ -2222,6 +2249,8 @@ Tap
 Tap + and enter the name and phone number. The rest can wait.
 Tap + and enter the name, the price and how many you have.
 Tap + to add a cheque, a payment or a to-do.
+Tap +, then Cancel bill
+Tap +, then Delete
 Tap a bar or a name to see the details.
 Tap a bar to see its amount
 Tap a bar to see its details
@@ -2240,10 +2269,13 @@ tap one, or type your own
 Tap Open Notification access
 Tap the ball and speak.
 Tap the ball when you are ready
+Tap the bill in the list.
 Tap the customer
 Tap the customer who paid this
 Tap the name to see the bills, the payments and the balance. You can call or send a message from there.
+Tap the red bin
 Tap the stars first
+Tap the supplier, then the purchase. The delete button is at the bottom of the purchase.
 Tap this when a customer gives you money for old bills.
 Tap this when a customer pays. New customer makes a new account first.
 Tap this when you sell something.
@@ -2277,6 +2309,7 @@ That product is no longer in the list
 That screen is on the website, not in the app.
 That username is taken — choose another.
 The A4 bill for printing and sending as PDF. Saved bills are made again in the new design.
+The admin confirms
 The AI reads the list
 The AI reads the supplier, bill number, date and every line, and fills in a New purchase. You check it before saving — nothing is saved until then.
 The amount could not be read
@@ -2284,8 +2317,10 @@ The amount is booked in, and a reminder comes before every EMI.
 The amount is too large — check it (₹1 crore at most).
 The amount on the right is what the customer owes you.
 The app points at each button and tells you what it does. You cannot break anything: nothing is saved during a lesson.
+The app sends a request. The purchase is deleted when the admin confirms it on the website, in Delete requests.
 the app sends where you are every few minutes to the office, and shows a notification "On duty" while it does.
 The app tells you every morning what is due. Change the time in More, Notifications.
+The app tells you what will happen. Tap the red button to go on, or Keep it.
 The background has many colours, so it stays in the photo.
 The balance goes down and a receipt is ready to share.
 The balance your bank shows at the start of that day. Minus for an overdrawn CC account.
@@ -2298,6 +2333,7 @@ The bill is fully paid
 The bills
 the Bluetooth printer
 the books on
+The button is at the bottom. A product never bought or sold is deleted for good, a used one is only hidden.
 The camera could not start
 The cheque, front and back, a bill …
 The connection dropped while saving this. Check that it is not already saved before you save it again.
@@ -2317,6 +2353,8 @@ The figures below are for these dates. Tap here to see today, last month or any 
 The file is too big (up to 8 MB)
 The full balance is filled in. If less is paid, type what you received.
 The goods already left the stock with the challan.
+The goods come back into stock
+The goods come back into stock, and the bill and the payments on it are removed. This cannot be undone.
 The goods go into stock, and what you did not pay is added to the supplier’s balance.
 The goods leave the stock when you save. Make the bill from it later.
 The last one
@@ -2368,6 +2406,7 @@ The website needs its database update first (V047).
 The website needs its database update first (V056).
 The website needs its database update first (V058).
 their bill
+Then do not cancel it. Tap + and choose Edit bill.
 There are no products or customers to practise with yet. Add some first.
 These print on every bill. The change is for the whole shop (website too).
 They did not match — choose your PIN again
@@ -2502,6 +2541,7 @@ Two colours
 Type
 Type any one — the other two are worked out. Bill without GST (estimate)? Choose GST 0%.
 Type it in
+Type its name or code, then tap it.
 Type its name, code or brand. With the scan button you can read the barcode.
 Type more letters to see the rest
 Type more of the name to find others
@@ -2512,6 +2552,7 @@ Type the category name.
 Type the letters in the picture
 Type the letters in the picture.
 Type the name below
+Type the name or phone number, then tap the name.
 Type the name or phone number.
 Type the name or phone number. The highest due is first.
 Type to search
@@ -2648,6 +2689,7 @@ When a customer pays an old balance
 When goods come from a supplier
 When Google Pay for Business, Google Pay, PhonePe, Paytm or BHIM on this phone shows a money received message, Billora asks you to save it.
 When it finishes, tap the downloaded file and then
+When its goods are already sold, a purchase cannot be deleted. Edit it instead.
 When the bank sends an SMS about money in, money out or a cheque, Billora asks what it was.
 When will the other {x1} come?
 When will you pay the other {x1}?

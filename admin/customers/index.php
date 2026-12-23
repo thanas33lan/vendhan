@@ -9,6 +9,7 @@ $ctype = get('type');
 $SORTS = ['' => 'Recently used first', 'new' => 'Newest added first', 'name' => 'Name A–Z', 'due' => 'Highest balance first'];
 $sort = ua_sort('customers', $SORTS);   // default: recently active first (latest bill / payment), old inactive last
 $where = [party_sql('customer', 'id')]; $params = [];
+if ($filter === 'hidden') $where[] = 'active = 0'; elseif ($search === '') $where[] = 'active = 1';   // deleted but already used = hidden; a search still finds them
 if (in_array($ctype, ['retail', 'dealer'], true)) { $where[] = 'customer_type = :ct'; $params['ct'] = $ctype; }
 require_once APP_ROOT . '/includes/vehicles.php';
 if ($search !== '') { $where[] = '(name LIKE :s1 OR phone LIKE :s2 OR whatsapp LIKE :s3 OR vehicle_no LIKE :s4 OR legal_name LIKE :s5' . vehicle_search_sql('customers', ':s6') . ')'; $params['s1'] = $params['s2'] = $params['s3'] = $params['s4'] = $params['s5'] = "%$search%"; if (vehicles_ready()) $params['s6'] = "%$search%"; }
@@ -35,7 +36,7 @@ $DELREQ_IDS = delreq_pending_ids('customer');   // records the app asked to dele
 <div class="card mb-3"><div class="card-body py-2"><form class="row g-2" data-live-search>
   <div class="col-md-3"><input class="form-control" name="q" value="<?= e($search) ?>" placeholder="Name, phone<?= $VEH ? ', vehicle no' : '' ?>…" autocomplete="off" type="search"></div>
   <div class="col-md-3"><select class="form-select" name="filter" onchange="this.form.submit()">
-    <option value="">All</option><option value="pending" <?= $filter === 'pending' ? 'selected' : '' ?>>With pending balance</option>
+    <option value="">All</option><option value="pending" <?= $filter === 'pending' ? 'selected' : '' ?>>With pending balance</option><option value="hidden" <?= $filter === 'hidden' ? 'selected' : '' ?>>Hidden</option>
   </select></div>
   <div class="col-md-2"><select class="form-select" name="type" onchange="this.form.submit()">
     <option value="">Retail + <?= biz('dealer') ?></option>
@@ -51,7 +52,7 @@ $DELREQ_IDS = delreq_pending_ids('customer');   // records the app asked to dele
     <tbody>
     <?php foreach ($list as $c): ?>
       <tr>
-        <td><a href="<?= url('admin/customers/view.php?id=' . $c['id']) ?>" class="fw-semibold"><?= e($c['name']) ?></a> <?= customer_type_badge($c['customer_type']) ?><?= isset($DELREQ_IDS[(int) $c['id']]) ? delreq_badge() : '' ?><?php if (trim((string) $c['legal_name']) !== '' && strcasecmp(trim($c['legal_name']), $c['name']) !== 0): ?><br><small class="text-muted"><?= e($c['legal_name']) ?></small><?php endif; ?></td>
+        <td><a href="<?= url('admin/customers/view.php?id=' . $c['id']) ?>" class="fw-semibold"><?= e($c['name']) ?></a> <?= customer_type_badge($c['customer_type']) ?><?= (int) $c['active'] ? '' : ' <span class="badge bg-secondary">Hidden</span>' ?><?= isset($DELREQ_IDS[(int) $c['id']]) ? delreq_badge() : '' ?><?php if (trim((string) $c['legal_name']) !== '' && strcasecmp(trim($c['legal_name']), $c['name']) !== 0): ?><br><small class="text-muted"><?= e($c['legal_name']) ?></small><?php endif; ?></td>
         <td class="num <?= $c['bal'] > 0.5 ? 'text-danger fw-semibold' : ($c['bal'] < -0.5 ? 'text-success' : '') ?>"><?= money($c['bal']) ?></td>
         <td class="num"><?= $DAYS[(int) $c['id']] ?? '<span class="text-muted">—</span>' ?></td>
         <td><?= e($c['phone']) ?></td>

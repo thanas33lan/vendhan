@@ -11,6 +11,7 @@ $id = (int) get('id');
 party_guard('supplier', $id);
 $s  = one("SELECT * FROM suppliers WHERE id = ?", [$id]);
 if (!$s) { flash('Supplier not found', 'danger'); redirect('admin/suppliers/index.php'); }
+delreq_web_post('supplier', $id, 'admin/suppliers/index.php', (int) $U['id']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'pay') {
     need('suppliers.pay');
@@ -80,7 +81,7 @@ $paidOut = array_sum(array_filter(array_column($payments, 'amount'), fn($a) => $
 $paidIn = -array_sum(array_filter(array_column($payments, 'amount'), fn($a) => $a < 0));
 $qs = 'id=' . $id . '&from=' . urlencode($R['from']) . '&to=' . urlencode($R['to']);
 ?>
-<?= delreq_banner('supplier', $id) ?>
+<?= delreq_banner('supplier', $id) ?><?= delreq_hidden_strip('supplier', $s) ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <h4 class="mb-0"><?= e($s['name']) ?> <span class="text-muted fs-6"><?= e(supplier_phones($s)) ?><?= $s['gstin'] ? ' · ' . e($s['gstin']) : '' ?></span></h4>
   <a class="btn btn-outline-primary d-none d-sm-inline-block" href="<?= url('admin/suppliers/index.php') ?>">All suppliers</a>
@@ -120,8 +121,9 @@ $editUrl = url('admin/suppliers/edit.php?id=' . $id); $canPay = can('suppliers.p
         can('suppliers.goods') ? ['bi-box-arrow-right', 'Goods taken by supplier', 'green', url('admin/suppliers/goods.php?supplier_id=' . $id)] : null,
         can('purchases.orders') ? ['bi-clipboard-check', 'Purchase order', 'blue', url('admin/purchases/order.php?supplier_id=' . $id)] : null,
     ]],
-    ['Supplier', [can('suppliers.edit') ? ['bi-pencil', 'Edit', 'violet', $editUrl] : null]],
+    ['Supplier', [can('suppliers.edit') ? ['bi-pencil', 'Edit', 'violet', $editUrl] : null, delreq_round('supplier')]],
 ]) ?>
+<?= delreq_web_sheet('supplier', $id) ?>
 
 <div class="row g-3 mb-3">
   <div class="col-6 col-md"><div class="card stat-card mb-0"><div class="card-body"><div class="stat-label">Purchased</div><div class="stat-value"><?= inr($sum($purchases, 'total')) ?></div></div></div></div>

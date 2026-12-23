@@ -7,7 +7,7 @@
 (function () {
   const C = window.LEARN; if (!C) return;
   const T = s => (typeof window.t === 'function' ? window.t(s) : s);   // assets/js/lang.js
-  const OK = C.ok || {};
+  const OK = C.ok || {}, LAST = C.last || {};   // last: the newest record of each kind (deleting lessons)
   const KEY = 'learn.' + C.uid + '.';
   const ls = { get: (k, d) => { try { const v = localStorage.getItem(KEY + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
                set: (k, v) => { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch (e) {} } };
@@ -96,6 +96,54 @@
         { at: 'admin/settings/index.php#tu', sel: '#tu input[value=user_add]', up: '.card', t: 'Add a login', d: 'One login for each person, with a password of at least 8 characters. Never share one login.' },
         OK.roles && { at: 'admin/settings/index.php#tu', sel: '#tu .roles-banner', opt: 1, t: 'Roles', d: 'Choose what each role may open and do, page by page.' },
         { t: 'Where signed in', d: 'In the list of logins, the Action menu shows each browser and phone where that person is signed in. A browser can be signed out from there; the app on the phone stays signed in.' },
+      ] },
+      // deleting: one short lesson for each kind (g: 'del' = the second list of the page)
+      { k: 'delcustomer', g: 'del', ic: 'bi-person-x', tone: 'red', t: 'Delete a customer', d: 'For a customer added by mistake', ok: OK.del && OK.delCust, steps: [
+        { at: 'admin/customers/index.php', sel: 'input[name=q]', t: 'Find the customer', d: 'Type the name or phone number, then click the name to open the page.' },
+        LAST.customer && { at: 'admin/customers/view.php?id=' + LAST.customer, sel: '[data-ua-open="#custPlus"]', opt: 1, t: 'Click +, then Delete', d: 'A box tells you what will happen. Click the red button in it to go on, or Keep it.' },
+        { t: 'Deleted or hidden', d: 'A customer without bills or payments is deleted for good. One with bills is only hidden, so the old bills stay correct.' },
+        { at: 'admin/customers/index.php', sel: 'select[name=filter]', t: 'Bring back a hidden one', d: 'Choose Hidden in this list, open the name and click Show again.' },
+      ] },
+      { k: 'delsupplier', g: 'del', ic: 'bi-shop', tone: 'red', t: 'Delete a supplier', d: 'For a supplier added by mistake', ok: OK.del && OK.delSup, steps: [
+        { at: 'admin/suppliers/index.php', sel: 'input[name=q]', t: 'Find the supplier', d: 'Type the name or phone number, then click the name to open the page.' },
+        LAST.supplier && { at: 'admin/suppliers/view.php?id=' + LAST.supplier, sel: '[data-ua-open="#supPlus"]', opt: 1, t: 'Click +, then Delete', d: 'A box tells you what will happen. Click the red button in it to go on, or Keep it.' },
+        { t: 'Deleted or hidden', d: 'A supplier without purchases or payments is deleted for good. One with purchases is only hidden, so the old records stay correct.' },
+        { at: 'admin/suppliers/index.php', sel: 'select[name=filter]', t: 'Bring back a hidden one', d: 'Choose Hidden in this list, open the name and click Show again.' },
+      ] },
+      { k: 'delproduct', g: 'del', ic: 'bi-box-seam', tone: 'red', t: 'Delete a product', d: 'For a product you no longer sell', ok: OK.del && OK.delItem, steps: [
+        { at: 'admin/items/index.php', sel: 'input[name=q]', t: 'Find the product', d: 'Type its name or code, then click it to open the page.' },
+        LAST.item && { at: 'admin/items/view.php?id=' + LAST.item, sel: '[data-ua-open="#itemPlus"]', opt: 1, t: 'Click +, then Delete', d: 'A box tells you what will happen. Click the red button in it to go on, or Keep it.' },
+        { t: 'Deleted or hidden', d: 'A product never bought or sold is deleted for good. A used one is hidden: it cannot be billed, and the old bills stay correct.' },
+        { at: 'admin/items/index.php', sel: 'select[name=filter]', t: 'Bring back a hidden one', d: 'Choose Inactive in this list, open the product and click Show again.' },
+      ] },
+      { k: 'delbill', g: 'del', ic: 'bi-receipt', tone: 'red', t: 'Cancel a bill', d: 'The goods come back into stock', ok: OK.delBill, steps: [
+        { at: 'admin/invoices/index.php', sel: '.table-responsive', t: 'Open the bill', d: 'Click the bill number in the list.' },
+        LAST.bill && { at: 'admin/invoices/view.php?id=' + LAST.bill, sel: '#sidePanelBtn', opt: 1, t: 'Click the gear', d: 'The bill options open at the side. Cancel Bill is at the bottom.' },
+        { t: 'What it does', d: 'The goods come back into stock, and the bill and the payments on it are removed. This cannot be undone.' },
+        { t: 'Only a small mistake?', d: 'Then do not cancel it. Open the bill and click Edit bill.' },
+        { t: 'If it says no', d: 'A bill with a sales return can be cancelled after that return is deleted. A receipt inside a closed day bill cannot be cancelled.' },
+      ] },
+      { k: 'delpurchase', g: 'del', ic: 'bi-truck', tone: 'red', t: 'Delete a purchase', d: 'For a purchase entered twice or wrongly', ok: OK.del && OK.delBuy, steps: [
+        { at: 'admin/purchases/index.php', sel: '.table-responsive', t: 'Open the purchase', d: 'Click the bill number in the list.' },
+        LAST.purchase && { at: 'admin/purchases/view.php?id=' + LAST.purchase, sel: '[data-ua-open="#delSheet"]', opt: 1, t: 'Click Delete', d: 'The goods go out of stock again and the amount leaves the supplier’s balance. A login without the right to confirm sends a request to the admin.' },
+        { t: 'If it says no', d: 'When goods of this purchase are already sold or returned, it cannot be deleted. Open it and click Edit to correct it.' },
+      ] },
+      { k: 'delpayment', g: 'del', ic: 'bi-cash-coin', tone: 'red', t: 'Delete a payment', d: 'For a payment entered by mistake', ok: OK.delPay, steps: [
+        LAST.customer && { at: 'admin/customers/view.php?id=' + LAST.customer, sel: '[data-bs-target="#tabPayments"]', opt: 1, t: 'Open Payments', d: 'Open the customer, then click Payments. For money paid to a supplier, open the supplier in the same way.' },
+        { t: 'Click the red bin', d: 'It is in the row of the payment. The amount goes back on the balance.' },
+        { t: 'Only the amount is wrong?', d: 'Click the pencil beside the bin and correct it.' },
+      ] },
+      { k: 'delquote', g: 'del', ic: 'bi-file-earmark-text', tone: 'red', t: 'Delete a quotation', d: 'Quotation, proforma or delivery challan', ok: OK.del && OK.delQuote, steps: [
+        { at: 'admin/quotations/index.php', sel: '.table-responsive', t: 'Open the quotation', d: 'Click its number in the list.' },
+        LAST.quote && { at: 'admin/quotations/view.php?id=' + LAST.quote, sel: '[data-ua-open="#delSheet"]', opt: 1, t: 'Click Delete', d: 'The goods of a delivery challan come back into stock. One that is already made into a bill is kept.' },
+      ] },
+      { k: 'delexpense', g: 'del', ic: 'bi-wallet2', tone: 'red', t: 'Delete an expense', d: 'For an expense entered by mistake', ok: OK.delExp, steps: [
+        { at: 'admin/expenses/index.php', sel: '.table-responsive', t: 'Click the bin', d: 'Find the expense in this list and click the bin in its row.' },
+      ] },
+      { k: 'delreturn', g: 'del', ic: 'bi-arrow-counterclockwise', tone: 'red', t: 'Delete a return', d: 'Sales return or purchase return', ok: OK.cn || OK.pr, steps: [
+        OK.cn && { at: 'admin/invoices/credit_notes.php', sel: '.table-responsive', opt: 1, t: 'Sales return', d: 'Open the credit note in this list and click Delete. The stock and the balance go back to what they were.' },
+        OK.pr && { at: 'admin/purchases/returns.php', sel: '.table-responsive', opt: 1, t: 'Purchase return', d: 'Open the return in this list and click Delete. The goods come back into your stock.' },
+        { t: 'Check first', d: 'A deleted return cannot be brought back. You have to enter it again.' },
       ] },
     ].filter(l => l.ok).map(l => ({ ...l, steps: l.steps.filter(Boolean) }));
   }
@@ -237,6 +285,7 @@
   const QA = [
     ['The customer pays only a part', 'On the bill, type what was paid in Paid now. The rest is added to the customer’s balance and shows on the Dashboard under To collect.'],
     ['I made a mistake in a bill', 'Open the bill and click Edit bill. If you do not see it, ask the admin of your shop.'],
+    ['I want to delete something', 'See the lessons under How to delete on this page: a customer, supplier, product, bill, purchase or payment.'],
     ['I cannot find a page', 'Press Ctrl + K and type what you are looking for: a page, a customer, a product or a bill number.'],
     ['A box turned red', 'The words under it say what is wrong, such as a phone number with too few digits. Correct it and save again.'],
     ['I forgot my password', 'On the sign-in page click Forgot password, or ask the admin of your shop to set a new one.'],
@@ -244,18 +293,9 @@
     ['I am leaving the computer', 'Click your name at the top and Log out. After 8 hours without use the website signs you out by itself.'],
   ];
   function page(root) {
-    const L = lessons(), d = done(), n = L.filter(l => d.includes(l.k)).length, next = L.find(l => !d.includes(l.k));
-    const run = ss.get(); if (run && run.fin) { ss.set(null); const l = L.find(x => x.k === run.fin); if (l) note(T('Lesson finished') + ': ' + T(l.t), 'success'); }
-    root.innerHTML = `<div class="row g-3">
-      <div class="col-xl-8">
-        <div class="card learn-hero mb-3"><div class="card-body d-flex flex-wrap flex-md-nowrap align-items-center gap-3">
-          <span class="learn-ic blue"><i class="bi bi-mortarboard"></i></span>
-          <div class="flex-grow-1"><h5 class="mb-1">${esc(T(n === L.length ? 'You have seen every lesson' : 'Learn on the real pages'))}</h5>
-            <div class="text-muted small">${esc(T('Each lesson opens the real page and points at each button. You cannot break anything: the page cannot be clicked or typed in during a lesson, so nothing is saved.'))}</div>
-            <div class="progress mt-2" style="height:6px" role="progressbar" aria-label="${n} / ${L.length}" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="${L.length}"><div class="progress-bar" style="width:${L.length ? Math.round(n / L.length * 100) : 0}%"></div></div></div>
-          ${next ? `<button type="button" class="btn btn-primary text-nowrap" data-l="${next.k}"><i class="bi bi-play-fill"></i> ${esc(T(n ? 'Next lesson' : 'Start'))}</button>` : ''}
-        </div></div>
-        <div class="card mb-0"><div class="list-group list-group-flush learn-list">${L.map(l => `
+    const A = lessons(), L = A.filter(l => !l.g), DEL = A.filter(l => l.g === 'del'), d = done(), n = L.filter(l => d.includes(l.k)).length, next = L.find(l => !d.includes(l.k));
+    const run = ss.get(); if (run && run.fin) { ss.set(null); const l = A.find(x => x.k === run.fin); if (l) note(T('Lesson finished') + ': ' + T(l.t), 'success'); }
+    const row = l => `
           <div class="list-group-item d-flex align-items-center gap-3">
             <button type="button" class="btn btn-link p-0 text-reset text-decoration-none d-flex align-items-center gap-3 flex-grow-1 text-start" data-l="${l.k}">
               <span class="learn-ic ${l.tone}"><i class="bi ${l.ic}"></i></span>
@@ -263,7 +303,18 @@
               ${d.includes(l.k) ? `<span class="badge badge-soft-success"><i class="bi bi-check2"></i> ${esc(T('Done'))}</span>` : `<i class="bi bi-play-circle fs-5 text-primary"></i>`}
             </button>
             ${VIDS.includes(l.k) ? `<button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" data-v="${l.k}" title="${esc(T('Video with Tamil voice and subtitles'))}"><i class="bi bi-camera-video"></i> ${esc(T('Video'))}</button>` : ''}
-          </div>`).join('') || `<div class="list-group-item text-muted">${esc(T('No lessons for this login.'))}</div>`}</div></div>
+          </div>`;
+    root.innerHTML = `<div class="row g-3">
+      <div class="col-xl-8">
+        <div class="card learn-hero mb-3"><div class="card-body d-flex flex-wrap flex-md-nowrap align-items-center gap-3">
+          <span class="learn-ic blue"><i class="bi bi-mortarboard"></i></span>
+          <div class="flex-grow-1"><h5 class="mb-1">${esc(T(n === L.length ? 'You have seen every lesson' : 'Learn on the real pages'))}</h5>
+            <div class="text-muted small">${esc(T('Each lesson opens the real page and points at each button. You cannot break anything: the page cannot be clicked or typed in during a lesson, so nothing is saved.'))}</div>
+            <div class="progress mt-2" style="height:6px" role="progressbar" aria-label="${n} / ${L.length}" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="${L.length}"><div class="progress-bar" style="width:${L.length ? Math.round(n / L.length * 100) : 0}%"></div></div></div>
+          ${next ? `<button type="button" class="btn btn-primary text-nowrap flex-shrink-0" data-l="${next.k}"><i class="bi bi-play-fill"></i> ${esc(T(n ? 'Next lesson' : 'Start'))}</button>` : ''}
+        </div></div>
+        <div class="card mb-0"><div class="list-group list-group-flush learn-list">${L.map(row).join('') || `<div class="list-group-item text-muted">${esc(T('No lessons for this login.'))}</div>`}</div></div>
+        ${DEL.length ? `<h5 class="mt-4 mb-2">${esc(T('How to delete'))}</h5><div class="card mb-0"><div class="list-group list-group-flush learn-list">${DEL.map(row).join('')}</div></div>` : ''}
       </div>
       <div class="col-xl-4">
         <div class="card mb-0"><div class="card-header">${esc(T('When you are stuck'))}</div><div class="card-body learn-qa">${QA.map(([q, a]) => `<details><summary>${esc(T(q))}</summary><p class="small text-muted mb-0">${esc(T(a))}</p></details>`).join('')}</div></div>

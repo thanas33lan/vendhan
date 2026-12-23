@@ -66,6 +66,35 @@ function lessons() {
       can('expenses.add') && { at: '#/expenses', sel: '#eadd2, #eadd', opt: 1, t: 'Write down expenses', d: 'Tea, transport, rent. Add them the same day so that nothing is forgotten.' },
       { at: '#/reports', sel: '#main .card', opt: 1, t: 'Reports', d: 'Tap a bar or a name to see the details.' },
     ] },
+    // deleting: one short lesson for each kind (g: 'del' = the second list of the screen)
+    { k: 'delcustomer', g: 'del', ic: 'users', tone: 'red', t: 'Delete a customer', d: 'For a customer added by mistake', ok: can('customers.view') && can('customers.edit'), steps: [
+      { at: '#/customers', sel: '.lhead', t: 'Find the customer', d: 'Type the name or phone number, then tap the name.' },
+      { at: '#/customers', tap: '#res .row', sel: '#plus', opt: 1, t: 'Tap +, then Delete', d: 'The app tells you what will happen. Tap the red button to go on, or Keep it.' },
+      { t: 'Deleted or hidden', d: 'A customer without bills or payments is deleted for good. One with bills is only hidden, so the old bills stay correct.' },
+    ] },
+    { k: 'delsupplier', g: 'del', ic: 'truck', tone: 'red', t: 'Delete a supplier', d: 'For a supplier added by mistake', ok: can('suppliers.view') && can('suppliers.edit'), steps: [
+      { at: '#/purchases', sel: '#q', t: 'Find the supplier', d: 'Type the name or phone number, then tap the name.' },
+      { at: '#/purchases', tap: '#res .row', sel: '#plus', opt: 1, t: 'Tap +, then Delete', d: 'The app tells you what will happen. Tap the red button to go on, or Keep it.' },
+      { t: 'Deleted or hidden', d: 'A supplier without purchases or payments is deleted for good. One with purchases is only hidden, so the old records stay correct.' },
+    ] },
+    { k: 'delproduct', g: 'del', ic: 'box', tone: 'red', t: 'Delete a product', d: 'For a product you no longer sell', ok: can('items.view') && can('items.edit'), steps: [
+      { at: '#/stock', sel: '.lhead', t: 'Find the product', d: 'Type its name or code, then tap it.' },
+      { at: '#/stock', tap: '#res .row', sel: '#sheet [data-delnow]', opt: 1, t: 'Delete this product', d: 'The button is at the bottom. A product never bought or sold is deleted for good, a used one is only hidden.' },
+    ] },
+    { k: 'delbill', g: 'del', ic: 'bill', tone: 'red', t: 'Cancel a bill', d: 'The goods come back into stock', ok: can('bills.view') && can('bills.delete'), steps: [
+      { at: '#/bills', sel: '#main .row', opt: 1, t: 'Open the bill', d: 'Tap the bill in the list.' },
+      { t: 'Tap +, then Cancel bill', d: 'The goods come back into stock, and the bill and the payments on it are removed. This cannot be undone.' },
+      { t: 'Only a small mistake?', d: 'Then do not cancel it. Tap + and choose Edit bill.' },
+    ] },
+    { k: 'delpurchase', g: 'del', ic: 'truck', tone: 'red', t: 'Delete a purchase', d: 'For a purchase entered twice or wrongly', ok: can('purchases.view') && can('purchases.delete'), steps: [
+      { at: '#/purchases', sel: '#res .row', opt: 1, t: 'Open the purchase', d: 'Tap the supplier, then the purchase. The delete button is at the bottom of the purchase.' },
+      { t: 'The admin confirms', d: 'The app sends a request. The purchase is deleted when the admin confirms it on the website, in Delete requests.' },
+      { t: 'If it says no', d: 'When its goods are already sold, a purchase cannot be deleted. Edit it instead.' },
+    ] },
+    { k: 'delpayment', g: 'del', ic: 'rupee', tone: 'red', t: 'Delete a payment', d: 'For a payment entered by mistake', ok: can('customers.view') && can('payments.delete'), steps: [
+      { t: 'Open the ledger', d: 'Open the customer or supplier and tap Ledger.' },
+      { t: 'Tap the red bin', d: 'It is in the row of the payment. The amount goes back on the balance. To correct the amount only, tap the pencil.' },
+    ] },
   ].filter(l => l.ok).map(l => ({ ...l, steps: l.steps.filter(Boolean) }));
 }
 
@@ -86,18 +115,21 @@ const LEARN_QA = [
   ['The customer pays only a part', 'Choose the customer on the bill and type the amount paid now. The rest is added to the balance.'],
   ['I left a bill half way', 'It is kept on this phone. Open Billing and tap it to carry on.'],
   ['I made a mistake in a bill', 'Open the bill and choose Edit. If you do not see Edit, ask the admin of your shop.'],
+  ['I want to delete something', 'See the lessons under How to delete on this screen.'],
   ['I forgot the app PIN', 'On the PIN screen tap Forgot PIN, then sign in with your password and choose a new PIN.'],
   ['I want the app in my language', 'Open More, then Languages.'],
 ];
 function learnScreen() {
   const main = frame('settings', { back: true, title: 'How to use', sub: 'Lessons for beginners' });
-  const L = lessons(), done = learnDone(), n = L.filter(l => done.includes(l.k)).length, next = L.find(l => !done.includes(l.k));
+  const all = lessons(), L = all.filter(l => !l.g), DEL = all.filter(l => l.g === 'del'), done = learnDone(), n = L.filter(l => done.includes(l.k)).length, next = L.find(l => !done.includes(l.k));
+  const row = l => `<button type="button" class="row" data-l="${l.k}"><span class="mi ${l.tone}">${ic(l.ic)}</span><span class="grow"><div class="t">${l.t}</div><div class="d wrap">${l.d}</div></span>
+      ${done.includes(l.k) ? `<span class="badge ok">${ic('check', 'sm')}Done</span>` : ic('play', 'lplay')}</button>`;
   main.innerHTML = `<div class="card lhero"><b>${n === L.length ? 'You have seen every lesson' : 'Learn on the real screens'}</b>
       <p>The app points at each button and tells you what it does. You cannot break anything: nothing is saved during a lesson.</p>
       <div class="lbar" role="img" aria-label="${n} / ${L.length}"><i style="width:${Math.round(n / L.length * 100)}%"></i></div>
       ${next ? `<button type="button" class="btn" data-l="${next.k}">${ic('play')}<span>${n ? 'Next lesson' : 'Start'}</span></button>` : ''}</div>
-    <div class="list">${L.map(l => `<button type="button" class="row" data-l="${l.k}"><span class="mi ${l.tone}">${ic(l.ic)}</span><span class="grow"><div class="t">${l.t}</div><div class="d wrap">${l.d}</div></span>
-      ${done.includes(l.k) ? `<span class="badge ok">${ic('check', 'sm')}Done</span>` : ic('play', 'lplay')}</button>`).join('')}</div>
+    <div class="list">${L.map(row).join('')}</div>
+    ${DEL.length ? `<h2 class="sec">How to delete</h2><div class="list">${DEL.map(row).join('')}</div>` : ''}
     <h2 class="sec">Watch in Tamil</h2>
     <div class="list">${L.filter(l => LEARN_VIDS.includes(l.k)).map(l => `<button type="button" class="row" data-v="${l.k}"><span class="mi ${l.tone}">${ic('play')}</span><span class="grow"><div class="t">${l.t}</div><div class="d wrap">Video with Tamil voice and subtitles</div></span>${ic('play', 'lplay')}</button>`).join('')}</div>
     <h2 class="sec">When you are stuck</h2>

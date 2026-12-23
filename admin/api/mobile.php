@@ -81,6 +81,8 @@ function mobile_del_guard(string $kind, int $rid): void
 {
     if ($kind === 'customer' || $kind === 'supplier') party_guard($kind, $rid);
     if ($kind === 'purchase') party_guard_purchase(one("SELECT * FROM purchases WHERE id = ?", [$rid]) ?: null);
+    if ($kind === 'bill' && ($b = one("SELECT * FROM invoices WHERE id = ?", [$rid]))) party_guard_bill($b);
+    if ($kind === 'quote') fail('Delete it on the website.');
     if ($kind === 'cpay') party_guard('customer', (int) scalar("SELECT customer_id FROM customer_payments WHERE id = ?", [$rid]));
     if ($kind === 'spay') party_guard('supplier', (int) scalar("SELECT supplier_id FROM supplier_payments WHERE id = ?", [$rid]));
 }
@@ -834,6 +836,7 @@ try {
              'photos' => mobile_bill_photos((int) $inv['id']), 'photo_rights' => mobile_bill_photo_rights(),   // app 1.20+: warranty card …
              'upi' => mobile_bill_upi($inv, $x['due']),   // app 1.30: Collect by UPI (QR + the phone's UPI apps)
              'can_collect' => can('payments.receive'),
+             'del' => mobile_del('bill', (int) $inv['id']),   // app 1.77: cancel the bill
              'can_edit' => mobile_bill_edit_block($inv) === null,   // app 1.41: Edit bill (lines, payment, customer)
              'shop' => in('shop') ? share_shop() : null]);
 

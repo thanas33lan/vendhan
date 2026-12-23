@@ -14,6 +14,7 @@ $id = (int) get('id');
 party_guard('customer', $id);
 $c  = one("SELECT * FROM customers WHERE id = ?", [$id]);
 if (!$c) { flash('Customer not found', 'danger'); redirect('admin/customers/index.php'); }
+delreq_web_post('customer', $id, 'admin/customers/index.php', (int) $U['id']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (post('action') === 'collect') {
@@ -120,7 +121,7 @@ $timeline = customer_timeline($id, $R['from'], $rTo);
 $timeline['all'] = !$R['from'];   // "All dates": pending = account opening balance
 $dueMsg = strtr(setting('due_msg', ''), ['{name}' => $c['name'], '{company}' => company_name(), '{amount}' => money(max(0, $bal)), '{phone}' => setting('company_phone', '')]);
 ?>
-<?= delreq_banner('customer', $id) ?>
+<?= delreq_banner('customer', $id) ?><?= delreq_hidden_strip('customer', $c) ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
   <div><h4 class="mb-0"><?= e($c['name']) ?> <?= customer_type_badge($c['customer_type']) ?><?php if (!empty($c['day_bill'])): ?> <span class="badge badge-soft-warning fs-6" title="GST bills go as receipts of the DIRECT CUSTOMERS day bill">Day bill</span><?php endif; ?> <span class="text-muted fs-6"><?= e($c['phone']) ?></span></h4>
     <?php $vehicles = customer_vehicles($id); if ($vehicles): ?><div class="veh-chips"><?php foreach ($vehicles as $vh): ?><span class="veh-chip" title="<?= e($vh['model']) ?>"><i class="bi bi-<?= 'bus-front' ?>"></i> <?= e($vh['vehicle_no']) ?><?= $vh['model'] ? ' <small>' . e($vh['model']) . '</small>' : '' ?></span><?php endforeach; ?>
@@ -170,8 +171,10 @@ $lastBill = $invoices ? max(array_column($invoices, 'invoice_date')) : null;
     ['Customer', [
         can('customers.edit') ? ['bi-pencil', 'Edit', 'violet', $editUrl] : null,
         !empty($c['latitude']) && !empty($c['longitude']) ? ['bi-geo-alt', 'Open in Maps', 'green', 'https://www.google.com/maps/search/?api=1&query=' . $c['latitude'] . ',' . $c['longitude'], 'target="_blank" rel="noopener"'] : null,
+        delreq_round('customer'),
     ]],
 ]) ?>
+<?= delreq_web_sheet('customer', $id) ?>
 
 <div class="card mb-3"><div class="card-body py-2"><form class="row g-2 align-items-end fitbar">
   <input type="hidden" name="id" value="<?= $id ?>">

@@ -45,32 +45,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif (post('action') === 'delete') {
         need('bills.delete');
-        require_once APP_ROOT . '/includes/credit_notes.php';
-        if (invoice_credit_notes($id)) {
-            flash('This bill has sales returns (credit notes). Delete them first, then cancel the bill.', 'danger');
-            redirect('admin/invoices/view.php?id=' . $id);
-        }
-        $dbOf = $inv['day_bill_id'] ? one("SELECT * FROM day_bills WHERE id = ?", [$inv['day_bill_id']]) : null;
-        if ($dbOf && $dbOf['status'] !== 'open') {
-            flash('Receipt ' . $inv['invoice_no'] . ' is part of the closed day bill ' . $dbOf['invoice_no'] . ' (a GST invoice already made) — it cannot be cancelled.', 'danger');
-            redirect('admin/invoices/view.php?id=' . $id);
-        }
-        foreach (all("SELECT item_id, qty FROM invoice_items WHERE invoice_id = ? AND item_id IS NOT NULL", [$id]) as $li) {
-            move_stock((int) $li['item_id'], (float) $li['qty'], 'sale_return', 'invoice', $id, 'Bill ' . $inv['invoice_no'] . ' cancelled');
-        }
-        require_once __DIR__ . '/../../includes/stock_ops.php';
-        remove_invoice_free($id);   // free goods given with the bill come back too
-        require_once __DIR__ . '/../../includes/serials.php';
-        serials_release_invoice($id);   // battery … serials back in stock
-        bill_files_drop($id);           // its photos (warranty card …) go with it
-        q("DELETE FROM invoice_items WHERE invoice_id = ?", [$id]);
-        q("DELETE FROM customer_payments WHERE invoice_id = ?", [$id]);
-        payment_files_drop('customer');
-        q("DELETE FROM invoices WHERE id = ?", [$id]);
-        require_once __DIR__ . '/../../includes/invoice_pdf.php';
-        delete_invoice_pdf($inv);
+        require_once APP_ROOT . '/includes/invoice_cancel.php';   // same rules as the app
+        if ($why = invoice_cancel_blocked($inv)) { flash(e($why), 'danger'); redirect('admin/invoices/view.php?id=' . $id); }
+        $xp = invoice_extra_paid($inv);
+        db()->beginTransaction();
+        try { invoice_cancel($inv); db()->commit(); } catch (Throwable $ex) { db()->rollBack(); throw $ex; }
         flash('Bill cancelled and stock restored.');
-        $xp = $inv['customer_id'] ? (float) scalar("SELECT COALESCE(SUM(amount),0) FROM customer_payments WHERE customer_id = ? AND note = ?", [$inv['customer_id'], 'Extra paid with bill ' . $inv['invoice_no']]) : 0;
         if ($xp > 0) flash(inr($xp) . ' paid extra with this bill stays on the customer\'s account. Delete that payment on the customer\'s page if the money was given back.', 'warning');
         redirect('admin/invoices/index.php');
     }

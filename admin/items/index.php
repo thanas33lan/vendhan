@@ -14,7 +14,7 @@ if ($search !== '') {
 }
 if ($filter === 'low')      $where[] = 'stock_qty <= reorder_level AND active = 1';
 if ($filter === 'inactive') $where[] = 'active = 0';
-if ($filter === '' || $filter === 'all') { /* all */ }
+if ($filter === '' && $search === '') $where[] = 'active = 1';   // a hidden product: under Inactive, or by searching
 
 $G = feature_on('packs');
 $SORTS = ($G ? ['' => 'Product, then size'] : ['' => 'Recently used first']) + ['new' => 'Newest added first', 'name' => 'Name A–Z', 'low' => 'Lowest stock first', 'high' => 'Highest stock first'];

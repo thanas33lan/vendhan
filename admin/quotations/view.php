@@ -22,6 +22,7 @@ if (isset($_GET['file'])) {   // V062: a voice order / photo of the list
     exit($f[1]);
 }
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') rv_quote_seen($id, $U);   // the admin opened it: the route user can no longer change it
+delreq_web_post('quote', $id, 'admin/quotations/index.php?kind=' . $KIND, (int) $U['id']);
 $items = all("SELECT * FROM quotation_items WHERE quotation_id = ?", [$id]);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -63,8 +64,10 @@ $shareMsg = quote_wa_text((string) $qn['customer_name'], strtolower($KL), $qn['q
     <button class="btn btn-outline-primary" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>
     <?php if ($wa): ?><a class="btn btn-outline-success" target="_blank" href="<?= e(wa_link($wa, $shareMsg)) ?>"><i class="bi bi-whatsapp"></i> Send</a><?php endif; ?>
     <?php if (can('quotes.edit')): ?><a class="btn btn-outline-primary" href="<?= url('admin/quotations/edit.php?id=' . $id) ?>"><i class="bi bi-pencil"></i> Edit</a><?php endif; ?>
+    <?php if (delreq_can_ask('quote')): ?><button type="button" class="btn btn-outline-danger" data-ua-open="#delSheet"><i class="bi bi-trash3"></i> Delete</button><?php endif; ?>
   </div>
 </div>
+<?= delreq_web_sheet('quote', $id) ?>
 
 <div class="d-print-none mb-3">
   <?php if (can('quotes.status') && $KIND === 'challan'): ?>

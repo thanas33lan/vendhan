@@ -3483,3 +3483,104 @@ Merchant QR deposit	கடை QR வரவு
 Save deposit	வரவைச் சேமி
 Deposit saved	வரவு சேமிக்கப்பட்டது
 Save them anyway	இருந்தாலும் சேமி
+
+# ---- deleting: website buttons and lessons, app lessons (1.77)
+Delete a customer	வாடிக்கையாளரை நீக்குவது
+For a customer added by mistake	தவறாகச் சேர்த்த வாடிக்கையாளருக்கு
+Type the name or phone number, then click the name to open the page.	பெயர் அல்லது ஃபோன் எண்ணைத் தட்டச்சு செய்து, பெயரைக் கிளிக் செய்து பக்கத்தைத் திறக்கவும்.
+Click +, then Delete	+ கிளிக் செய்து, Delete தேர்ந்தெடுக்கவும்
+A box tells you what will happen. Click the red button in it to go on, or Keep it.	என்ன நடக்கும் என்று ஒரு பெட்டி சொல்லும். தொடர அதிலுள்ள சிவப்பு பட்டனை அழுத்தவும்; வேண்டாம் என்றால் Keep it.
+Deleted or hidden	நீக்கப்படுமா, மறைக்கப்படுமா
+A customer without bills or payments is deleted for good. One with bills is only hidden, so the old bills stay correct.	பில், பணம் எதுவும் இல்லாத வாடிக்கையாளர் நிரந்தரமாக நீக்கப்படுவார். பில் உள்ளவர் மறைக்கப்படுவார்; அதனால் பழைய பில்கள் சரியாகவே இருக்கும்.
+Bring back a hidden one	மறைத்ததைத் திரும்பக் கொண்டு வர
+Choose Hidden in this list, open the name and click Show again.	இந்தப் பட்டியலில் Hidden தேர்ந்தெடுத்து, பெயரைத் திறந்து Show again கிளிக் செய்யவும்.
+Delete a supplier	சப்ளையரை நீக்குவது
+For a supplier added by mistake	தவறாகச் சேர்த்த சப்ளையருக்கு
+Find the supplier	சப்ளையரைத் தேடவும்
+A supplier without purchases or payments is deleted for good. One with purchases is only hidden, so the old records stay correct.	கொள்முதல், பணம் எதுவும் இல்லாத சப்ளையர் நிரந்தரமாக நீக்கப்படுவார். கொள்முதல் உள்ளவர் மறைக்கப்படுவார்; அதனால் பழைய பதிவுகள் சரியாகவே இருக்கும்.
+Delete a product	பொருளை நீக்குவது
+For a product you no longer sell	இனி விற்காத பொருளுக்கு
+Find the product	பொருளைத் தேடவும்
+Type its name or code, then click it to open the page.	பெயர் அல்லது குறியீட்டைத் தட்டச்சு செய்து, அதைக் கிளிக் செய்து பக்கத்தைத் திறக்கவும்.
+A product never bought or sold is deleted for good. A used one is hidden: it cannot be billed, and the old bills stay correct.	வாங்காத, விற்காத பொருள் நிரந்தரமாக நீக்கப்படும். பயன்படுத்திய பொருள் மறைக்கப்படும்: அதை பில் போட முடியாது, பழைய பில்கள் சரியாகவே இருக்கும்.
+Choose Inactive in this list, open the product and click Show again.	இந்தப் பட்டியலில் Inactive தேர்ந்தெடுத்து, பொருளைத் திறந்து Show again கிளிக் செய்யவும்.
+Cancel a bill	பில்லை ரத்து செய்வது
+The goods come back into stock	பொருட்கள் மீண்டும் ஸ்டாக்கில் சேரும்
+Click the bill number in the list.	பட்டியலில் பில் எண்ணைக் கிளிக் செய்யவும்.
+Click the gear	கியர் பட்டனைக் கிளிக் செய்யவும்
+The bill options open at the side. Cancel Bill is at the bottom.	பில் விருப்பங்கள் பக்கவாட்டில் திறக்கும். Cancel Bill கீழே இருக்கும்.
+The goods come back into stock, and the bill and the payments on it are removed. This cannot be undone.	பொருட்கள் மீண்டும் ஸ்டாக்கில் சேரும்; பில்லும் அதற்குப் பெற்ற பணமும் நீக்கப்படும். இதைத் திரும்பப் பெற முடியாது.
+Only a small mistake?	சிறிய தவறு மட்டுமா?
+Then do not cancel it. Open the bill and click Edit bill.	அப்படியென்றால் ரத்து செய்ய வேண்டாம். பில்லைத் திறந்து Edit bill கிளிக் செய்யவும்.
+If it says no	முடியாது என்று சொன்னால்
+A bill with a sales return can be cancelled after that return is deleted. A receipt inside a closed day bill cannot be cancelled.	விற்பனை ரிட்டர்ன் உள்ள பில்லை, அந்த ரிட்டர்னை நீக்கிய பிறகு ரத்து செய்யலாம். முடிக்கப்பட்ட நாள் பில்லில் உள்ள ரசீதை ரத்து செய்ய முடியாது.
+Delete a purchase	கொள்முதலை நீக்குவது
+For a purchase entered twice or wrongly	இருமுறை அல்லது தவறாகப் பதிந்த கொள்முதலுக்கு
+Click Delete	Delete கிளிக் செய்யவும்
+The goods go out of stock again and the amount leaves the supplier’s balance. A login without the right to confirm sends a request to the admin.	பொருட்கள் ஸ்டாக்கிலிருந்து குறையும், தொகை சப்ளையர் கணக்கிலிருந்து நீங்கும். உறுதி செய்யும் அனுமதி இல்லாத லாகின் என்றால், அட்மினுக்குக் கோரிக்கை செல்லும்.
+When goods of this purchase are already sold or returned, it cannot be deleted. Open it and click Edit to correct it.	இந்தக் கொள்முதலின் பொருட்கள் ஏற்கனவே விற்கப்பட்டாலோ திருப்பி அனுப்பப்பட்டாலோ நீக்க முடியாது. அதைத் திறந்து Edit கிளிக் செய்து திருத்தவும்.
+Delete a payment	பணப் பதிவை நீக்குவது
+For a payment entered by mistake	தவறாகப் பதிந்த பணத்திற்கு
+Open Payments	Payments திறக்கவும்
+Open the customer, then click Payments. For money paid to a supplier, open the supplier in the same way.	வாடிக்கையாளரைத் திறந்து Payments கிளிக் செய்யவும். சப்ளையருக்குக் கொடுத்த பணம் என்றால், அதேபோல் சப்ளையரைத் திறக்கவும்.
+Click the red bin	சிவப்பு குப்பைத் தொட்டியைக் கிளிக் செய்யவும்
+It is in the row of the payment. The amount goes back on the balance.	அது அந்தப் பணத்தின் வரிசையில் இருக்கும். தொகை மீண்டும் பாக்கியில் சேரும்.
+Only the amount is wrong?	தொகை மட்டும் தவறா?
+Click the pencil beside the bin and correct it.	பக்கத்திலுள்ள பென்சிலைக் கிளிக் செய்து திருத்தவும்.
+Delete a quotation	கொட்டேஷனை நீக்குவது
+Quotation, proforma or delivery challan	கொட்டேஷன், ப்ரோஃபார்மா அல்லது டெலிவரி சலான்
+Open the quotation	கொட்டேஷனைத் திறக்கவும்
+Click its number in the list.	பட்டியலில் அதன் எண்ணைக் கிளிக் செய்யவும்.
+The goods of a delivery challan come back into stock. One that is already made into a bill is kept.	டெலிவரி சலான் பொருட்கள் மீண்டும் ஸ்டாக்கில் சேரும். ஏற்கனவே பில்லாக மாற்றியதை நீக்க முடியாது.
+Delete an expense	செலவை நீக்குவது
+For an expense entered by mistake	தவறாகப் பதிந்த செலவுக்கு
+Click the bin	குப்பைத் தொட்டியைக் கிளிக் செய்யவும்
+Find the expense in this list and click the bin in its row.	இந்தப் பட்டியலில் செலவைக் கண்டுபிடித்து, அதன் வரிசையிலுள்ள குப்பைத் தொட்டியைக் கிளிக் செய்யவும்.
+Delete a return	ரிட்டர்னை நீக்குவது
+Sales return or purchase return	விற்பனை ரிட்டர்ன் அல்லது கொள்முதல் ரிட்டர்ன்
+Open the credit note in this list and click Delete. The stock and the balance go back to what they were.	இந்தப் பட்டியலில் கிரெடிட் நோட்டைத் திறந்து Delete கிளிக் செய்யவும். ஸ்டாக்கும் பாக்கியும் முன்பு இருந்தபடி மாறும்.
+Open the return in this list and click Delete. The goods come back into your stock.	இந்தப் பட்டியலில் ரிட்டர்னைத் திறந்து Delete கிளிக் செய்யவும். பொருட்கள் மீண்டும் உங்கள் ஸ்டாக்கில் சேரும்.
+Check first	முதலில் சரிபார்க்கவும்
+A deleted return cannot be brought back. You have to enter it again.	நீக்கிய ரிட்டர்னைத் திரும்பக் கொண்டு வர முடியாது. மீண்டும் பதிய வேண்டும்.
+I want to delete something	ஒன்றை நீக்க வேண்டும்
+See the lessons under How to delete on this page: a customer, supplier, product, bill, purchase or payment.	இந்தப் பக்கத்தில் ‘நீக்குவது எப்படி’ பகுதியிலுள்ள பாடங்களைப் பார்க்கவும்: வாடிக்கையாளர், சப்ளையர், பொருள், பில், கொள்முதல் அல்லது பணம்.
+Type the name or phone number, then tap the name.	பெயர் அல்லது ஃபோன் எண்ணைத் தட்டச்சு செய்து, பெயரைத் தட்டவும்.
+Tap +, then Delete	+ தட்டி, Delete தேர்ந்தெடுக்கவும்
+The app tells you what will happen. Tap the red button to go on, or Keep it.	என்ன நடக்கும் என்று ஆப் சொல்லும். தொடர சிவப்பு பட்டனைத் தட்டவும்; வேண்டாம் என்றால் Keep it.
+Type its name or code, then tap it.	பெயர் அல்லது குறியீட்டைத் தட்டச்சு செய்து, அதைத் தட்டவும்.
+Delete this product	இந்தப் பொருளை நீக்கு
+The button is at the bottom. A product never bought or sold is deleted for good, a used one is only hidden.	பட்டன் கீழே இருக்கும். வாங்காத, விற்காத பொருள் நிரந்தரமாக நீக்கப்படும்; பயன்படுத்தியது மறைக்கப்படும்.
+Tap the bill in the list.	பட்டியலில் பில்லைத் தட்டவும்.
+Tap +, then Cancel bill	+ தட்டி, Cancel bill தேர்ந்தெடுக்கவும்
+Then do not cancel it. Tap + and choose Edit bill.	அப்படியென்றால் ரத்து செய்ய வேண்டாம். + தட்டி Edit bill தேர்ந்தெடுக்கவும்.
+Tap the supplier, then the purchase. The delete button is at the bottom of the purchase.	சப்ளையரைத் தட்டி, பிறகு கொள்முதலைத் தட்டவும். நீக்கும் பட்டன் கொள்முதலின் கீழே இருக்கும்.
+The admin confirms	அட்மின் உறுதி செய்வார்
+The app sends a request. The purchase is deleted when the admin confirms it on the website, in Delete requests.	ஆப் ஒரு கோரிக்கையை அனுப்பும். இணையதளத்தில் Delete requests பக்கத்தில் அட்மின் உறுதி செய்ததும் கொள்முதல் நீக்கப்படும்.
+When its goods are already sold, a purchase cannot be deleted. Edit it instead.	பொருட்கள் ஏற்கனவே விற்கப்பட்டிருந்தால் கொள்முதலை நீக்க முடியாது. அதைத் திருத்தவும்.
+Open the ledger	லெட்ஜரைத் திறக்கவும்
+Open the customer or supplier and tap Ledger.	வாடிக்கையாளர் அல்லது சப்ளையரைத் திறந்து Ledger தட்டவும்.
+Tap the red bin	சிவப்பு குப்பைத் தொட்டியைத் தட்டவும்
+It is in the row of the payment. The amount goes back on the balance. To correct the amount only, tap the pencil.	அது அந்தப் பணத்தின் வரிசையில் இருக்கும். தொகை மீண்டும் பாக்கியில் சேரும். தொகையை மட்டும் திருத்த பென்சிலைத் தட்டவும்.
+See the lessons under How to delete on this screen.	இந்தத் திரையில் ‘நீக்குவது எப்படி’ பகுதியிலுள்ள பாடங்களைப் பார்க்கவும்.
+How to delete	நீக்குவது எப்படி
+Show again	மீண்டும் காட்டு
+Yes, delete	ஆம், நீக்கு
+Hide it	மறை
+Reason (optional)	காரணம் (விருப்பம்)
+Cancel bill	பில்லை ரத்து செய்
+It is back in the lists.	மீண்டும் பட்டியலில் சேர்ந்தது.
+Hidden: it is not in the lists and cannot be chosen on new bills. Old records stay.	மறைக்கப்பட்டது: பட்டியலில் இருக்காது, புதிய பில்லில் தேர்ந்தெடுக்க முடியாது. பழைய பதிவுகள் இருக்கும்.
+Nothing changes now. The admin confirms it in Delete requests.	இப்போது எதுவும் மாறாது. Delete requests பக்கத்தில் அட்மின் உறுதி செய்வார்.
+Sent for review: the admin confirms it in Delete requests.	அனுப்பப்பட்டது: Delete requests பக்கத்தில் அட்மின் உறுதி செய்வார்.
+Delete this customer?	இந்த வாடிக்கையாளரை நீக்கவா?
+Delete this supplier?	இந்த சப்ளையரை நீக்கவா?
+Delete this product?	இந்தப் பொருளை நீக்கவா?
+Delete this purchase bill?	இந்தக் கொள்முதலை நீக்கவா?
+Delete this quotation?	இந்தக் கொட்டேஷனை நீக்கவா?
+Not used anywhere — it can be deleted for good.	எங்கும் பயன்படுத்தவில்லை — நிரந்தரமாக நீக்கலாம்.
+It is deleted for good. Stock and balances do not change.	நிரந்தரமாக நீக்கப்படும். ஸ்டாக்கும் பாக்கியும் மாறாது.
+The challan is deleted and its goods come back into stock. This cannot be undone.	சலான் நீக்கப்பட்டு, பொருட்கள் மீண்டும் ஸ்டாக்கில் சேரும். இதைத் திரும்பப் பெற முடியாது.
+A bill was already made from it, so it is kept.	இதிலிருந்து ஏற்கனவே பில் போடப்பட்டுள்ளதால் நீக்க முடியாது.
+The bill and the payments on it are removed and the goods come back into stock. This cannot be undone.	பில்லும் அதற்குப் பெற்ற பணமும் நீக்கப்பட்டு, பொருட்கள் மீண்டும் ஸ்டாக்கில் சேரும். இதைத் திரும்பப் பெற முடியாது.
+This is the account for walk-in customers. The software needs it.	இது நேரடி வாடிக்கையாளர்களுக்கான கணக்கு. மென்பொருளுக்கு இது தேவை.
+Already used: {uses}. It will be hidden (made inactive) so old records keep working.	ஏற்கனவே பயன்படுத்தப்பட்டது: {uses}. பழைய பதிவுகளுக்காக இது மறைக்கப்படும்.

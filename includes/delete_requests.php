@@ -22,6 +22,8 @@ const DELREQ_KINDS = [   // kind => [label, icon, privilege needed to ask]
     'item'     => ['Product',       'bi-box-seam',  'items.edit'],
     'cpay'     => ['Customer payment', 'bi-cash-coin', 'payments.delete'],   // money received from a customer (its receipt)
     'spay'     => ['Supplier payment', 'bi-cash-stack', 'payments.delete'],  // money given to (or got from) a supplier
+    'bill'     => ['Bill',          'bi-receipt',   'bills.delete'],         // cancelled: goods back in stock (includes/invoice_cancel.php)
+    'quote'    => ['Quotation',     'bi-file-earmark-text', 'quotes.edit'],  // quotation, proforma or delivery challan
 ];
 
 /** True once migration V045 made the table. */
@@ -79,6 +81,8 @@ function delreq_record(string $kind, int $id): ?array
         'item'     => "SELECT * FROM items WHERE id = ?",
         'cpay'     => "SELECT p.*, c.name party, i.invoice_no bill_no FROM customer_payments p LEFT JOIN customers c ON c.id = p.customer_id LEFT JOIN invoices i ON i.id = p.invoice_id WHERE p.id = ?",
         'spay'     => "SELECT p.*, s.name party, pu.bill_no FROM supplier_payments p LEFT JOIN suppliers s ON s.id = p.supplier_id LEFT JOIN purchases pu ON pu.id = p.purchase_id WHERE p.id = ?",
+        'bill'     => "SELECT * FROM invoices WHERE id = ?",
+        'quote'    => "SELECT * FROM quotations WHERE id = ?",
     ][$kind] ?? null;
     return $sql ? (one($sql, [$id]) ?: null) : null;
 }
@@ -96,6 +100,8 @@ function delreq_label(string $kind, array $r): string
             return trim(($kind === 'cpay' ? ((float) $r['amount'] < 0 ? 'Paid to ' : 'Received from ') : ((float) $r['amount'] < 0 ? 'Received from ' : 'Paid to '))
                 . ($r['party'] ?? '') . ' · ₹' . money(abs((float) $r['amount'])) . ' ' . $r['mode'] . ' · ' . date('d-M-Y', strtotime($r['paid_on']))
                 . ($r['bill_no'] ? ' · ' . $r['bill_no'] : ''), ' ·');
+        case 'bill':     return $r['invoice_no'] . ' · ' . ($r['customer_name'] ?: 'Walk-in') . ' · ' . date('d-M-Y', strtotime($r['invoice_date'])) . ' · ₹' . money($r['total']);
+        case 'quote':    return trim($r['quote_no'] . ' · ' . $r['customer_name'], ' ·') . ' · ' . date('d-M-Y', strtotime($r['quote_date'])) . ' · ₹' . money($r['total']);
     }
     return '#' . ($r['id'] ?? '');
 }
@@ -112,6 +118,8 @@ function delreq_url(string $kind, int $id): string
         'customer' => 'admin/customers/view.php?id=',
         'supplier' => 'admin/suppliers/view.php?id=',
         'item'     => 'admin/items/ledger.php?id=',
+        'bill'     => 'admin/invoices/view.php?id=',
+        'quote'    => 'admin/quotations/view.php?id=',
     ][$kind] . $id);
 }
 
@@ -166,8 +174,26 @@ function delreq_plan(string $kind, int $id): array
         return ['do' => 'delete', 'why' => 'Deleting it puts ₹' . money(abs((float) $r['amount'])) . ' back on ' . ($r['party'] ?? 'the customer') . '\'s balance' . ($r['bill_no'] ? ' and bill ' . $r['bill_no'] . ' is due again' : '') . '.'];
     }
     if ($kind === 'spay') return ['do' => 'delete', 'why' => 'Deleting it changes what we owe ' . ($r['party'] ?? 'the supplier') . ' by ₹' . money(abs((float) $r['amount'])) . ($r['bill_no'] ? ' (bill ' . $r['bill_no'] . ')' : '') . '.'];
+    if ($kind === 'bill') {
+        require_once __DIR__ . '/invoice_cancel.php';
+        if ($why = invoice_cancel_blocked($r)) return ['do' => 'none', 'why' => $why];
+        $xp = invoice_extra_paid($r);
+        return ['do' => 'delete', 'why' => 'The bill and the payments on it are removed and the goods come back into stock. This cannot be undone.'
+            . ($xp > 0 ? ' ₹' . money($xp) . ' paid extra with it stays on the customer\'s account.' : '')];
+    }
+    if ($kind === 'quote') {
+        if ($r['status'] === 'converted') return ['do' => 'none', 'why' => 'A bill was already made from it, so it is kept.'];
+        return ['do' => 'delete', 'why' => $r['doc_kind'] === 'challan' && $r['status'] !== 'rejected'
+            ? 'The challan is deleted and its goods come back into stock. This cannot be undone.' : 'It is deleted for good. Stock and balances do not change.'];
+    }
+    require_once __DIR__ . '/day_bill.php';
+    if ($kind === 'customer' && $id === (int) direct_customer_id()) return ['do' => 'none', 'why' => 'This is the account for walk-in customers. The software needs it.'];
     $uses = delreq_uses($kind, $id);
-    if ($uses) return ['do' => 'hide', 'why' => 'Already used: ' . implode(', ', $uses) . '. It will be hidden (made inactive) so old records keep working.'];
+    if ($uses) {
+        $bal = $kind === 'customer' ? customer_balance($id) : ($kind === 'supplier' ? supplier_balance($id) : 0.0);
+        return ['do' => 'hide', 'why' => 'Already used: ' . implode(', ', $uses) . '. It will be hidden (made inactive) so old records keep working.'
+            . (abs($bal) > 0.5 ? ' Its balance of ₹' . money(abs($bal)) . ' is not settled yet.' : '')];
+    }
     return ['do' => 'delete', 'why' => 'Not used anywhere — it can be deleted for good.'];
 }
 
@@ -229,6 +255,18 @@ function delreq_delete_record(string $kind, int $id): void
 {
     $try = function (string $sql, array $p) { try { q($sql, $p); } catch (PDOException $e) { /* table not in this copy yet */ } };
     switch ($kind) {
+        case 'bill':
+            require_once __DIR__ . '/invoice_cancel.php';
+            invoice_cancel(delreq_record('bill', $id));
+            return;
+        case 'quote':
+            $r = delreq_record('quote', $id);
+            require_once __DIR__ . '/sales_docs.php';
+            if ($r['doc_kind'] === 'challan' && $r['status'] !== 'rejected') challan_stock($id, -1, 'Delivery challan deleted:');
+            $try("DELETE FROM quotation_files WHERE quotation_id = ?", [$id]);
+            q("DELETE FROM quotation_items WHERE quotation_id = ?", [$id]);
+            q("DELETE FROM quotations WHERE id = ?", [$id]);
+            return;
         case 'purchase':
             require_once __DIR__ . '/purchase.php';
             delete_purchase($id);
@@ -293,4 +331,65 @@ function delreq_banner(string $kind, int $id): string
         . ($d['reason'] ? ' — “' . e($d['reason']) . '”' : '') . '. Nothing is changed until it is reviewed.</div>'
         . (delreq_can_review() ? '<a class="btn btn-sm btn-danger" href="' . url('admin/deletions/index.php#req' . (int) $d['id']) . '">Review</a>' : '')
         . '</div>';
+}
+
+// ---------------------------------------------------------------- Delete on the website's own pages
+
+/** A purchase is deleted at once only by someone who may review deletes; anyone else asks. The rest is deleted at once, as in the app. */
+function delreq_direct(string $kind): bool { return $kind !== 'purchase' || delreq_can_review(); }
+
+/** POST delete_record / show_record of a record's page. Call it after the page checked that this login may see the record. */
+function delreq_web_post(string $kind, int $id, string $list, int $userId): void
+{
+    $a = $_SERVER['REQUEST_METHOD'] === 'POST' ? (string) post('action') : '';
+    if ($a !== 'delete_record' && $a !== 'show_record') return;
+    $page = substr(delreq_url($kind, $id), strlen(url('')));
+    if ($kind === 'item') $page = 'admin/items/view.php?id=' . $id;
+    if (!delreq_can_ask($kind)) { flash('Your role may not delete this. Ask the admin of your shop.', 'danger'); redirect($page); }
+    if ($a === 'show_record') {
+        if ($t = ['customer' => 'customers', 'supplier' => 'suppliers', 'item' => 'items'][$kind] ?? '') { q("UPDATE $t SET active = 1 WHERE id = ?", [$id]); flash('It is back in the lists.'); }
+        redirect($page);
+    }
+    try {
+        $plan = delreq_plan($kind, $id);
+        if ($plan['do'] === 'none') throw new RuntimeException($plan['why']);
+        if (!delreq_direct($kind)) {
+            delreq_create($kind, $id, $userId, (string) post('reason'), 'web');
+            flash('Sent for review: the admin confirms it in Delete requests.', 'info');
+            redirect($page);
+        }
+        delreq_cancel($kind, $id);   // an older request for it is answered by this
+        flash(e(delreq_review(delreq_create($kind, $id, $userId, (string) post('reason'), 'web'), 'confirm', $userId, 'Deleted on the website')), 'warning');
+    } catch (PDOException $e) { throw $e; } catch (RuntimeException $e) { flash(e($e->getMessage()), 'danger'); redirect($page); }
+    redirect($list);
+}
+
+/** Round Delete button for a "+" sheet, or null. */
+function delreq_round(string $kind): ?array
+{
+    return delreq_can_ask($kind) ? ['bi-trash3', 'Delete', 'red', '', 'data-ua-open="#delSheet"'] : null;
+}
+
+/** The box behind Delete: what will happen, then the button. '' when this login may not. */
+function delreq_web_sheet(string $kind, int $id): string
+{
+    if (!delreq_can_ask($kind)) return '';
+    $plan = delreq_plan($kind, $id); $direct = delreq_direct($kind);
+    $h = '<p>' . e($plan['why']) . '</p>';
+    if (in_array($plan['do'], ['delete', 'hide'], true)) {
+        $h .= ($direct ? '' : '<p class="small text-muted">Nothing changes now. The admin confirms it in Delete requests.</p>')
+            . '<form method="post">' . csrf_field() . '<input type="hidden" name="action" value="delete_record">'
+            . '<label class="form-label" for="delWhy">Reason (optional)</label><input class="form-control mb-3" id="delWhy" name="reason" maxlength="250" autocomplete="off">'
+            . '<button class="btn btn-danger w-100"><i class="bi ' . ($plan['do'] === 'hide' ? 'bi-eye-slash' : 'bi-trash3') . '"></i> '
+            . ($direct ? ($plan['do'] === 'hide' ? 'Hide it' : 'Yes, delete') : 'Ask to delete') . '</button></form>';
+    }
+    return ua_modal('delSheet', 'Delete this ' . strtolower(DELREQ_KINDS[$kind][0]) . '?', $h . '<button type="button" class="btn btn-light w-100 mt-2" data-bs-dismiss="modal">Keep it</button>');
+}
+
+/** Strip on the page of a hidden customer / supplier / product, with Show again. */
+function delreq_hidden_strip(string $kind, array $r): string
+{
+    if ((int) ($r['active'] ?? 1) === 1) return '';
+    return '<div class="alert alert-warning d-flex flex-wrap align-items-center gap-2 py-2"><i class="bi bi-eye-slash"></i><div class="flex-grow-1">Hidden: it is not in the lists and cannot be chosen on new bills. Old records stay.</div>'
+        . (delreq_can_ask($kind) ? '<form method="post">' . csrf_field() . '<input type="hidden" name="action" value="show_record"><button class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i> Show again</button></form>' : '') . '</div>';
 }
