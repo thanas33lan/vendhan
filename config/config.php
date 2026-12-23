@@ -35,7 +35,7 @@ define('APP_ROOT', dirname(__DIR__));
 // Works whether Apache points a vhost straight at APP_ROOT (=> "/") or serves it
 // as a sub-folder of a wider docroot (=> "/vendhan/"). Override by defining
 // VENDHAN_BASE_URL before this file loads if your setup is unusual.
-if (defined('VENDHAN_BASE_URL')) {
+if (defined('VENDHAN_BASE_URL') && trim((string) VENDHAN_BASE_URL) !== '') {   // empty: found by itself, as below
     define('BASE_URL', rtrim(VENDHAN_BASE_URL, '/') . '/');
 } else {
     $docRoot = str_replace('\\', '/', realpath($_SERVER['DOCUMENT_ROOT'] ?? '') ?: '');

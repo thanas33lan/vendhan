@@ -429,7 +429,9 @@ test('website: Delete on a customer, supplier, product, purchase and quotation; 
         [$c, $h] = web($page); eq([$c, str_contains($h, '#delSheet'), str_contains($h, 'Not used anywhere')], [200, true, true], $k); has_ok(!preg_match('/(Warning|Notice|Fatal error|Deprecated)<\/b>/', $h), "$k: PHP message");
         [, $h] = web($page, $go); eq($n($t, $id), 0, $k); has_ok(str_contains($h, 'Deleted for good'), "$k: told");
         $id = insert($t, ['name' => 'HIDEME'] + ($k === 'item' ? ['part_number' => 'HD1', 'stock_qty' => 3] : ['opening_balance' => 50])); $page = "admin/$t/view.php?id=$id";
-        [, $h] = web($page, $go); eq((int) scalar("SELECT active FROM $t WHERE id = ?", [$id]), 0, "$k hidden"); has_ok(!str_contains(web("admin/$t/index.php")[1], 'HIDEME'), "$k: out of the list");
+        [, $h] = web($page, $go); eq((int) scalar("SELECT active FROM $t WHERE id = ?", [$id]), 0, "$k hidden"); $lh = web("admin/$t/index.php")[1];
+        if ($k === 'item') has_ok(!str_contains($lh, 'HIDEME'), "$k: out of the list");
+        else has_ok(str_contains($lh, 'HIDEME') && str_contains($lh, '>Hidden</span>'), "$k: its balance is not settled, so it stays listed as Hidden");
         has_ok(str_contains(web("admin/$t/index.php?filter=" . ($k === 'item' ? 'inactive' : 'hidden'))[1], 'HIDEME'), "$k: under Hidden"); has_ok(str_contains(web("admin/$t/index.php?q=HIDEME")[1], 'HIDEME'), "$k: found by searching");
         has_ok(str_contains(web($page)[1], 'Show again'), $k); web($page, ['action' => 'show_record']); eq((int) scalar("SELECT active FROM $t WHERE id = ?", [$id]), 1, "$k back"); q("DELETE FROM $t WHERE id = ?", [$id]);
     }

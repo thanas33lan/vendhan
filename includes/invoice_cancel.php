@@ -4,6 +4,7 @@
 /** Why this bill cannot be cancelled, or null. */
 function invoice_cancel_blocked(array $inv): ?string
 {
+    if (!empty($inv['account_only'])) return 'This entry is an opening balance, not a bill — it cannot be cancelled.';
     require_once __DIR__ . '/credit_notes.php';
     if (invoice_credit_notes((int) $inv['id'])) return 'This bill has sales returns (credit notes). Delete them first, then cancel the bill.';
     $db = $inv['day_bill_id'] ? one("SELECT * FROM day_bills WHERE id = ?", [$inv['day_bill_id']]) : null;
@@ -19,7 +20,11 @@ function invoice_extra_paid(array $inv): float
         [$inv['customer_id'], 'Extra paid with bill ' . $inv['invoice_no']]) : 0.0;
 }
 
-/** Removes the bill and its payments; the goods come back into stock. Call it inside a transaction. */
+/**
+ * Removes the bill and its payments; the goods come back into stock. Call it inside a transaction, and call
+ * invoice_cancel_files() after the commit: the bill's PDF is deleted only then (a rollback cannot bring a file back).
+ * A quotation / proforma made into this bill is open again; a challan is cancelled (its goods are back with this bill).
+ */
 function invoice_cancel(array $inv): void
 {
     if ($why = invoice_cancel_blocked($inv)) throw new RuntimeException($why);
@@ -37,7 +42,22 @@ function invoice_cancel(array $inv): void
     q("DELETE FROM customer_payments WHERE invoice_id = ?", [$id]);
     require_once __DIR__ . '/payment_files.php';
     payment_files_drop('customer');
+    q("UPDATE quotations SET status = IF(doc_kind = 'challan', 'rejected', 'pending'), converted_invoice_id = NULL WHERE converted_invoice_id = ?", [$id]);
     q("DELETE FROM invoices WHERE id = ?", [$id]);
-    require_once __DIR__ . '/invoice_pdf.php';
-    delete_invoice_pdf($inv);
+    invoice_cancel_files($inv);
+}
+
+/**
+ * With a bill: its PDF is put on the waiting list. Without: the PDFs on the list are deleted (call it after the commit),
+ * or, with $forget (after a rollback), the list is only emptied and the files stay.
+ */
+function invoice_cancel_files(?array $inv = null, bool $forget = false): void
+{
+    static $wait = [];
+    if ($inv !== null) { $wait[] = $inv; return; }
+    if (!$forget) {
+        require_once __DIR__ . '/invoice_pdf.php';
+        foreach ($wait as $w) delete_invoice_pdf($w);
+    }
+    $wait = [];
 }

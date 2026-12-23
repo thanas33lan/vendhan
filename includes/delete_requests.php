@@ -45,6 +45,10 @@ function delreq_can_review(): bool
 /** May the signed-in user ask to delete this kind? */
 function delreq_can_ask(string $kind): bool
 {
+    if ($kind === 'quote') {   // a route user's quotation is locked once the admin saw it: route users never delete one (as How to use says)
+        require_once __DIR__ . '/route_collection.php';
+        if (is_route_user()) return false;
+    }
     return isset(DELREQ_KINDS[$kind]) && delreq_ready() && can(DELREQ_KINDS[$kind][2]);
 }
 
@@ -87,21 +91,26 @@ function delreq_record(string $kind, int $id): ?array
     return $sql ? (one($sql, [$id]) ?: null) : null;
 }
 
+/** The parts that are not empty, with ' · ' between (safe for Tamil / Hindi names: never cuts a letter). */
+function delreq_join(array $parts): string
+{
+    return implode(' · ', array_filter(array_map(fn($p) => trim((string) $p), $parts), 'strlen'));
+}
+
 /** Short text naming the record (kept on the request, so it still reads well after the record is gone). */
 function delreq_label(string $kind, array $r): string
 {
     switch ($kind) {
-        case 'purchase': return trim(($r['bill_no'] ?: 'Purchase #' . $r['id']) . ' · ' . ($r['supplier'] ?? '') . ' · ' . date('d-M-Y', strtotime($r['bill_date'])) . ' · ₹' . money($r['total']), ' ·');
+        case 'purchase': return delreq_join([$r['bill_no'] ?: 'Purchase #' . $r['id'], $r['supplier'] ?? '', date('d-M-Y', strtotime($r['bill_date'])), '₹' . money($r['total'])]);
         case 'customer': return $r['name'] . (trim((string) $r['phone']) !== '' ? ' · ' . $r['phone'] : '');
         case 'supplier': return $r['name'] . (trim((string) $r['phone']) !== '' ? ' · ' . $r['phone'] : '');
         case 'item':     return $r['name'] . (trim((string) $r['part_number']) !== '' ? ' · ' . $r['part_number'] : '');
         case 'cpay':
         case 'spay':
-            return trim(($kind === 'cpay' ? ((float) $r['amount'] < 0 ? 'Paid to ' : 'Received from ') : ((float) $r['amount'] < 0 ? 'Received from ' : 'Paid to '))
-                . ($r['party'] ?? '') . ' · ₹' . money(abs((float) $r['amount'])) . ' ' . $r['mode'] . ' · ' . date('d-M-Y', strtotime($r['paid_on']))
-                . ($r['bill_no'] ? ' · ' . $r['bill_no'] : ''), ' ·');
+            return delreq_join([($kind === 'cpay' ? ((float) $r['amount'] < 0 ? 'Paid to ' : 'Received from ') : ((float) $r['amount'] < 0 ? 'Received from ' : 'Paid to ')) . ($r['party'] ?? ''),
+                '₹' . money(abs((float) $r['amount'])) . ' ' . $r['mode'], date('d-M-Y', strtotime($r['paid_on'])), $r['bill_no'] ?? '']);
         case 'bill':     return $r['invoice_no'] . ' · ' . ($r['customer_name'] ?: 'Walk-in') . ' · ' . date('d-M-Y', strtotime($r['invoice_date'])) . ' · ₹' . money($r['total']);
-        case 'quote':    return trim($r['quote_no'] . ' · ' . $r['customer_name'], ' ·') . ' · ' . date('d-M-Y', strtotime($r['quote_date'])) . ' · ₹' . money($r['total']);
+        case 'quote':    return delreq_join([$r['quote_no'], $r['customer_name'], date('d-M-Y', strtotime($r['quote_date'])), '₹' . money($r['total'])]);
     }
     return '#' . ($r['id'] ?? '');
 }
@@ -246,8 +255,28 @@ function delreq_review(int $reqId, string $action, int $userId, string $note = '
         }
         q("UPDATE delete_requests SET status = 'cancelled', reviewed_at = NOW() WHERE kind = ? AND record_id = ? AND status = 'pending' AND id <> ?", [$kind, $id, $reqId]);
         $pdo->commit();
-    } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        if ($kind === 'bill') invoice_cancel_files(null, true);
+        throw $e;
+    }
+    if ($kind === 'bill') invoice_cancel_files();   // the bill's PDF goes only after the commit
     return $msg;
+}
+
+/**
+ * Delete (or hide) at once, logged as a request answered by the same login (website and app). When it fails, that request
+ * is closed again, so no "Delete requested" is left waiting that nobody made. Returns delreq_review()'s message.
+ */
+function delreq_do_now(string $kind, int $id, int $userId, string $reason, string $via, string $note): string
+{
+    delreq_cancel($kind, $id);   // an older request for it is answered by this
+    $req = delreq_create($kind, $id, $userId, $reason, $via);
+    try { return delreq_review($req, 'confirm', $userId, $note); }
+    catch (Throwable $e) {
+        q("UPDATE delete_requests SET status = 'cancelled', reviewed_at = NOW(), review_note = ? WHERE id = ? AND status = 'pending'", [mb_substr('Not done: ' . $e->getMessage(), 0, 250), $req]);
+        throw $e;
+    }
 }
 
 /** Removes an unused record and its own small rows (photos, vehicles, price history). Inside a transaction. */
@@ -358,8 +387,7 @@ function delreq_web_post(string $kind, int $id, string $list, int $userId): void
             flash('Sent for review: the admin confirms it in Delete requests.', 'info');
             redirect($page);
         }
-        delreq_cancel($kind, $id);   // an older request for it is answered by this
-        flash(e(delreq_review(delreq_create($kind, $id, $userId, (string) post('reason'), 'web'), 'confirm', $userId, 'Deleted on the website')), 'warning');
+        flash(e(delreq_do_now($kind, $id, $userId, (string) post('reason'), 'web', 'Deleted on the website')), 'warning');
     } catch (PDOException $e) { throw $e; } catch (RuntimeException $e) { flash(e($e->getMessage()), 'danger'); redirect($page); }
     redirect($list);
 }

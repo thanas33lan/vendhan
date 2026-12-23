@@ -1783,9 +1783,7 @@ try {
         if ($plan['do'] === 'gone') fail('It is no longer there.', 404);
         if ($plan['do'] === 'none') fail($plan['why']);
         try {
-            delreq_cancel($kind, $rid);   // an older request for it is answered by this
-            $req = delreq_create($kind, $rid, (int) $U['id'], (string) in('reason'), 'app');
-            $msg = delreq_review($req, 'confirm', (int) $U['id'], 'Deleted from the app');
+            $msg = delreq_do_now($kind, $rid, (int) $U['id'], (string) in('reason'), 'app', 'Deleted from the app');
         } catch (RuntimeException $e) { fail($e->getMessage()); }
         out(['ok' => true, 'done' => $plan['do'] === 'hide' ? 'hidden' : 'deleted', 'message' => $msg]);
 

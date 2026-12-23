@@ -80,6 +80,41 @@ test('quotation: gone; challan: goods back once; made into a bill: kept', functi
     $q = $doc('challan', 'rejected', 'DC2'); $del('quote', $q); eq($stock($i), 8, 'a cancelled challan gave its goods back already');
     $q = $doc('quote', 'converted', 'QT2'); eq(delreq_plan('quote', $q)['do'], 'none');
 });
+test('an opening balance entry is never cancelled as a bill', function () use ($del, $there) {
+    $c = (int) insert('customers', ['name' => 'OPENING']);
+    $b = (int) insert('invoices', ['invoice_no' => 'OB/1', 'invoice_type' => 'cash', 'invoice_date' => today(), 'customer_id' => $c, 'customer_name' => 'OPENING', 'total' => 500, 'created_by' => 1, 'account_only' => 1]);
+    eq(delreq_plan('bill', $b)['do'], 'none');
+    try { $del('bill', $b); throw new LogicException('deleted'); } catch (RuntimeException $e) { eq(str_contains($e->getMessage(), 'opening balance'), true); }
+    eq($there('invoices', $b), true);
+});
+test('bill cancelled: the challan it came from is cancelled (goods back once), a quotation is open again', function () use ($del, $there, $stock) {
+    $i = (int) insert('items', ['name' => 'T', 'part_number' => 'T1', 'stock_qty' => 9]);
+    foreach (['challan' => 'rejected', 'quote' => 'pending'] as $kind => $after) {
+        $q = (int) insert('quotations', ['quote_no' => strtoupper($kind) . '9', 'doc_kind' => $kind, 'quote_date' => today(), 'customer_name' => 'C', 'total' => 10, 'status' => 'pending']);
+        insert('quotation_items', ['quotation_id' => $q, 'item_id' => $i, 'description' => 'T', 'qty' => 3, 'rate' => 10]);
+        if ($kind === 'challan') challan_stock($q, 1, 'Challan');
+        [$b] = sales_doc_convert($q, 1); eq($stock($i), 6.0, "$kind billed");
+        $del('bill', $b);
+        eq([scalar("SELECT status FROM quotations WHERE id = ?", [$q]), scalar("SELECT converted_invoice_id FROM quotations WHERE id = ?", [$q]), $stock($i)], [$after, null, 9.0], $kind);
+        eq(delreq_plan('quote', $q)['do'], 'delete', "$kind can be deleted now"); $del('quote', $q); eq([$there('quotations', $q), $stock($i)], [false, 9.0], "$kind deleted");
+    }
+});
+test('a delete at once that fails leaves no request waiting', function () {
+    $w = delreq_pending_count();
+    try { delreq_do_now('item', 999999, 1, '', 'web', 'x'); throw new LogicException('no error'); } catch (RuntimeException $e) {}
+    eq(delreq_pending_count(), $w, 'missing record');
+    $it = (int) insert('items', ['name' => 'RACE', 'part_number' => 'RACE1']);
+    q("CREATE TRIGGER del_race BEFORE DELETE ON items FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'lock wait'");   // the database fails at the last step
+    try { delreq_do_now('item', $it, 1, '', 'web', 'x'); throw new LogicException('no error'); } catch (PDOException $e) {}
+    q("DROP TRIGGER del_race");
+    eq([delreq_pending_count(), (int) scalar("SELECT COUNT(*) FROM items WHERE id = ?", [$it]), scalar("SELECT status FROM delete_requests WHERE kind = 'item' AND record_id = ? ORDER BY id DESC LIMIT 1", [$it])], [$w, 1, 'cancelled'], 'failed in the database');
+});
+test('labels with Tamil names stay whole', function () {
+    $q = (int) insert('quotations', ['quote_no' => 'QT7', 'doc_kind' => 'quote', 'quote_date' => '2026-12-23', 'customer_name' => 'ஹரிஷ', 'total' => 10, 'status' => 'pending']);
+    $l = delreq_label('quote', delreq_record('quote', $q)); eq([$l, mb_check_encoding($l, 'UTF-8')], ['QT7 · ஹரிஷ · 23-Dec-2026 · ₹10.00', true]);
+    eq(delreq_label('quote', ['quote_no' => 'QT8', 'customer_name' => '', 'quote_date' => '2026-12-23', 'total' => 5]), 'QT8 · 23-Dec-2026 · ₹5.00');
+    $id = delreq_create('quote', $q, 1, '', 'web'); eq(scalar("SELECT label FROM delete_requests WHERE id = ?", [$id]), $l); delreq_cancel('quote', $q);
+});
 $root->exec('DROP DATABASE vendhan_test_del');
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

@@ -16,8 +16,14 @@ if ($search !== '') {
     if (supplier_legal_ready()) $params['s5'] = "%$search%";
 }
 $rows = all("SELECT * FROM suppliers WHERE " . implode(' AND ', $where) . " ORDER BY " . (['new' => 'id DESC', 'name' => 'name, id'][$sort] ?? supplier_last_activity_sql() . ' DESC, id DESC') . " LIMIT 500", $params);   // recently active first (latest purchase / payment); click a column header to sort
+$HIDDEN_DUE = $filter !== 'hidden' && $search === '';   // a hidden supplier whose balance is not settled stays listed (and in the total dues)
+if ($HIDDEN_DUE) $rows = array_merge($rows, all("SELECT * FROM suppliers WHERE " . implode(' AND ', array_map(fn($w) => $w === 'active = 1' ? 'active = 0' : $w, $where)) . " ORDER BY name, id LIMIT 500", $params));
 $list = [];
-foreach ($rows as $s) $list[] = $s + ['bal' => supplier_balance((int) $s['id'])];
+foreach ($rows as $s) {
+    $bal = supplier_balance((int) $s['id']);
+    if ($HIDDEN_DUE && !(int) $s['active'] && abs($bal) <= 0.5) continue;
+    $list[] = $s + ['bal' => $bal];
+}
 $DAYS = party_due_days('supplier', array_column($list, 'bal', 'id'));   // since the oldest purchase not paid yet
 if ($sort === 'due') usort($list, fn($a, $b) => $b['bal'] <=> $a['bal']);
 $totalDue = array_sum(array_map(fn($s) => max(0, $s['bal']), $list));

@@ -41,6 +41,10 @@ test('change, add and remove keep everything else', function () use ($src, $run)
 test('a file that ends with a closing tag', function () use ($run) {
     eq($run(cfg_change("<?php\ndefine('A_B', 1);\n?>\n", ['C_D' => 'x'], []), '[A_B, C_D]'), [1, 'x']);
 });
+test('clearing the pages path, bill PDFs folder or sign-out hours removes the key (back to the built-in choice)', function () {
+    eq(cfg_cleared(['VENDHAN_BASE_URL' => ' ', 'INVOICE_PDF_DIR' => '', 'SESSION_IDLE_HOURS' => '', 'SUPPORT_SERVER_URL' => '', 'MAIL_FROM' => 'a@b.in'], ['X_Y']),
+        [['SUPPORT_SERVER_URL' => '', 'MAIL_FROM' => 'a@b.in'], ['X_Y', 'VENDHAN_BASE_URL', 'INVOICE_PDF_DIR', 'SESSION_IDLE_HOURS']]);
+});
 test('removing a key written twice removes both', function () use ($vals) { eq($vals(cfg_change("<?php\ndefine('A_B', 1);\ndefined('A_B') || define('A_B', 2);\ndefine('C_D', 3);", [], ['A_B'])), ['C_D' => 3]); });
 test('lines written by hand are refused', function () use ($src) {
     throws(fn() => cfg_change($src, ['FIREBASE_SA_FILE' => '/x'], []), 'by hand');

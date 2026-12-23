@@ -95,6 +95,16 @@ const CFG_KEYS = [
     ]],
 ];
 
+/** Keys whose empty value means "the built-in choice": clearing one removes it from the file (define('X', '') would break the site). */
+const CFG_EMPTY_REMOVES = ['INVOICE_PDF_DIR', 'VENDHAN_BASE_URL', 'SESSION_IDLE_HOURS'];
+
+/** [$raw, $del]: a key of CFG_EMPTY_REMOVES sent empty moves from the values to the keys to remove. */
+function cfg_cleared(array $raw, array $del): array
+{
+    foreach ($raw as $k => $v) if (in_array((string) $k, CFG_EMPTY_REMOVES, true) && is_string($v) && trim($v) === '') { unset($raw[$k]); $del[] = (string) $k; }
+    return [$raw, $del];
+}
+
 function cfg_key(string $k): ?array
 {
     foreach (CFG_KEYS as $s) if (isset($s[3][$k])) return $s[3][$k];
@@ -251,6 +261,7 @@ function cfg_save(string $site, array $raw, array $del): array
     return cfg_locked(function () use ($site, $file, $raw, $del) {
         $src = (string) file_get_contents($file);
         $now = cfg_parse($src);
+        [$raw, $del] = cfg_cleared($raw, $del);
         $set = [];
         foreach ($raw as $k => $v) {
             $k = (string) $k;
@@ -258,7 +269,7 @@ function cfg_save(string $site, array $raw, array $del): array
             $v = cfg_clean($k, $v);
             if (!isset($now[$k]) || !$now[$k][0]['plain'] || $now[$k][0]['value'] !== $v) $set[$k] = $v;
         }
-        $del = array_values(array_filter($del, fn($k) => is_string($k) && isset($now[$k])));
+        $del = array_values(array_unique(array_filter($del, fn($k) => is_string($k) && isset($now[$k]))));
         foreach ($del as $k) {
             if (cfg_type($k) === 'lock') throw new InvalidArgumentException("$k cannot be removed here.");
             if (in_array($k, ['DB_HOST', 'DB_NAME', 'DB_USER', 'DB_PASS'], true)) throw new InvalidArgumentException("$k is needed, so it cannot be removed.");

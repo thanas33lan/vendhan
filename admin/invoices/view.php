@@ -49,7 +49,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($why = invoice_cancel_blocked($inv)) { flash(e($why), 'danger'); redirect('admin/invoices/view.php?id=' . $id); }
         $xp = invoice_extra_paid($inv);
         db()->beginTransaction();
-        try { invoice_cancel($inv); db()->commit(); } catch (Throwable $ex) { db()->rollBack(); throw $ex; }
+        try { invoice_cancel($inv); db()->commit(); } catch (Throwable $ex) { db()->rollBack(); invoice_cancel_files(null, true); throw $ex; }
+        invoice_cancel_files();   // its PDF goes only now that the bill is gone for sure
         flash('Bill cancelled and stock restored.');
         if ($xp > 0) flash(inr($xp) . ' paid extra with this bill stays on the customer\'s account. Delete that payment on the customer\'s page if the money was given back.', 'warning');
         redirect('admin/invoices/index.php');
