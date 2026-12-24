@@ -176,11 +176,17 @@ test('purchase: payment photo and the supplier\'s bill', function () use ($item)
     $h = web('admin/purchases/edit.php'); eq([str_contains($h, 'name="bill_files[]"'), str_contains($h, 'pay_photos[]'), substr_count($h, 'doc_scan.js'), str_contains($h, 'Fatal')], [true, true, 1, false]);
     $h = web('admin/purchases/view.php?id=' . $r['id']); eq([str_contains($h, 'name="bill_files[]"'), str_contains($h, 'Fatal'), str_contains($h, 'Warning')], [true, false, false]);
 });
-test('app: sharing a bill or a payment receipt gives no number (WhatsApp shows its contact list)', function () use ($ways, $item) {
+test('app: sharing a bill or a payment receipt: the customer\'s chat, or no number when switched off', function () use ($ways, $item) {
     $c = insert('customers', ['name' => 'WITH PHONE', 'phone' => '9000000011', 'whatsapp' => '9000000011', 'state_code' => '33', 'opening_balance' => 500]);
     $id = $ways['app']($c, 1500)['id'];
-    foreach (['', 'receipt'] as $fmt) foreach (['en', 'ta'] as $l) { $r = app('bill_share', ['id' => $id, 'fmt' => $fmt, 'lang' => $l]); eq([$r['ok'], $r['phone'], $r['url'] !== '', $r['text'] !== ''], [true, '', true, true], json_encode($r)); eq(substr(file_get_contents(preg_replace('~^https?://[^/]+/~', "http://127.0.0.1:{$GLOBALS['port']}/", $r['url'])), 0, 4), '%PDF'); }
-    $r = app('customer_slip', ['id' => scalar("SELECT id FROM customer_payments WHERE customer_id = ?", [$c])]); eq([$r['ok'], $r['slip']['wa'], $r['slip']['customer']], [true, '', 'WITH PHONE'], json_encode($r));
+    foreach (['919000000011' => null, '' => 0] as $want => $direct) {
+        $want = (string) $want; if ($direct !== null) app('msg_templates_save', ['wm' => ['direct' => 0]]);
+    foreach (['', 'receipt'] as $fmt) foreach (['en', 'ta'] as $l) { $r = app('bill_share', ['id' => $id, 'fmt' => $fmt, 'lang' => $l]); eq([$r['ok'], $r['phone'], $r['url'] !== '', $r['text'] !== ''], [true, $want, true, true], json_encode($r)); eq(substr(file_get_contents(preg_replace('~^https?://[^/]+/~', "http://127.0.0.1:{$GLOBALS['port']}/", $r['url'])), 0, 4), '%PDF'); }
+    $r = app('customer_slip', ['id' => scalar("SELECT id FROM customer_payments WHERE customer_id = ?", [$c])]); eq([$r['ok'], $r['slip']['wa'], $r['slip']['customer']], [true, $want, 'WITH PHONE'], json_encode($r));
+    }
+    eq(app('me')['wa_msg']['direct'], false); app('msg_templates_save', ['wm' => ['zeros' => 0]]); eq(app('me')['wa_msg']['direct'], false, 'an older app does not change it');
+    app('msg_templates_save', ['wm' => ['direct' => 1]]); eq(app('me')['wa_msg']['direct'], true);
+    require_once __DIR__ . '/../includes/wa_messages.php'; save_setting('wa_msgs', ''); foreach (['98765 43210' => '919876543210', '+91 98765 43210' => '919876543210', '09876543210' => '919876543210', '0452 2345678' => '', '4522345678' => '', '' => '', '+94 77 123 4567' => '94771234567'] as $n => $w) eq(wa_chat_phone((string) $n), $w, "number $n");
 });
 save_setting('langs_on', '["ta"]');
 test('WhatsApp: old balance + today\'s bill = subtotal, − collection = balance', function () use ($ways, $new, $item) {

@@ -868,6 +868,7 @@ For a purchase entered twice or wrongly
 For a supplier added by mistake
 For a supplier, say "supplier", the name, and "balance".
 For bill
+For bills and payment receipts. Off: you choose the contact in WhatsApp.
 For each bank, type the balance your bank app shows.
 For how many months
 For more than one product, join them with "and".
@@ -1548,6 +1549,7 @@ Open supplier
 Open the bill
 Open the bill and choose Edit. If you do not see Edit, ask the admin of your shop.
 Open the customer or supplier and tap Ledger.
+Open the customer's chat
 Open the customer, tap Receive payment, choose UPI. The QR has the amount in it.
 Open the ledger
 Open the licence page on the website

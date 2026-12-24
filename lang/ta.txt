@@ -3584,3 +3584,7 @@ A bill was already made from it, so it is kept.	இதிலிருந்த�
 The bill and the payments on it are removed and the goods come back into stock. This cannot be undone.	பில்லும் அதற்குப் பெற்ற பணமும் நீக்கப்பட்டு, பொருட்கள் மீண்டும் ஸ்டாக்கில் சேரும். இதைத் திரும்பப் பெற முடியாது.
 This is the account for walk-in customers. The software needs it.	இது நேரடி வாடிக்கையாளர்களுக்கான கணக்கு. மென்பொருளுக்கு இது தேவை.
 Already used: {uses}. It will be hidden (made inactive) so old records keep working.	ஏற்கனவே பயன்படுத்தப்பட்டது: {uses}. பழைய பதிவுகளுக்காக இது மறைக்கப்படும்.
+App: open the customer's chat	ஆப்: வாடிக்கையாளரின் சாட்டைத் திற
+Open the customer's chat	வாடிக்கையாளரின் சாட்டைத் திற
+For bills and payment receipts. Off: you choose the contact in WhatsApp.	பில் மற்றும் பணம் பெற்ற ரசீதுக்கு. ஆஃப்: WhatsApp-இல் நீங்களே தொடர்பைத் தேர்ந்தெடுப்பீர்கள்.
+Show the UPI QR code	UPI QR குறியீட்டைக் காட்டு

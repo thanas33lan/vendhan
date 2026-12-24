@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.77.0';
+const APP_VERSION = '1.78.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -2082,7 +2082,7 @@ function paymentForm(c, bills, after, upiPay) {
     <label class="field"><span>Date</span><input name="paid_on" type="date" value="${ymd(new Date())}" max="${ymd(new Date())}" data-nofocus="1"></label>
     <label class="field"><span>Note (optional)</span><input name="note"></label><div data-payph></div>
     <button class="btn" type="submit">Save payment</button></form>`);
-  const qrShow = S().upi && !(upiPay && upiPay.amount) ? payQrWire(card, c) : () => {};
+  const qrShow = S().upi && !(upiPay && upiPay.amount) ? payQrWire(card, c, !!upiPay) : () => {};   // app 1.78: the QR only when asked for
   wireChips(card, k => { if (k === 'mode') qrShow(); });
   const photos = payPhotos($('[data-payph]', card));
   accWire(card, { dir: 'in', cheque: true });
@@ -3531,7 +3531,7 @@ async function msgPage(main, saved) {
   const M = r.messages.filter(m => !m.hidden), textsOf = k => k === 'service' ? texts(M.filter(serv)) : k === 'reminder' ? texts(M.filter(m => !serv(m) || !has('service'))) : '';
   let tab = has(msgPage.tab) ? msgPage.tab : K.length ? K[0].key : '';
   const IC = { bill: 'bill', collection: 'rupee', statement: 'wallet', reminder: 'bell', qr: 'qr', supplier: 'rupee', purchase: 'truck', account: 'wallet' };
-  main.innerHTML = `<form id="mtf">${K.length ? `<div class="card">${onOff('wmz', r.wa_msg && r.wa_msg.zeros, 'Write .00 after amounts', 'Off: 2,500 · On: 2,500.00')}</div>
+  main.innerHTML = `<form id="mtf">${K.length ? `<div class="card">${onOff('wmz', r.wa_msg && r.wa_msg.zeros, 'Write .00 after amounts', 'Off: 2,500 · On: 2,500.00')}${r.wa_msg && 'direct' in r.wa_msg ? onOff('wmd', r.wa_msg.direct, "Open the customer's chat", 'For bills and payment receipts. Off: you choose the contact in WhatsApp.') : ''}</div>
     <div class="chips" style="margin-bottom:12px">${K.map(k => `<button type="button" class="chip ${k.key === tab ? 'on' : ''}" data-wmt="${k.key}">${esc(k.title)}</button>`).join('')}</div>` : `<div class="card"><h2>${ic('chat')}Reminder texts</h2>${texts(M)}</div>`}${K.map(k => `<div class="card wmk" data-wmc="${k.key}" ${k.key === tab ? '' : 'hidden'}><h2>${ic(IC[k.key] || 'chat')}<span>${esc(k.title)}</span></h2>
       <label class="row setrow"><span class="grow"><b>Share with text</b><small class="muted">${esc(k.about)}</small></span><input type="checkbox" data-wmon="${k.key}" ${k.on ? 'checked' : ''}></label>
       <div data-wmb="${k.key}" ${k.on ? '' : 'hidden'}>${k.parts.length ? `<div class="field" style="margin-top:8px"><span>What to write in it</span><div class="chips wmp">${k.parts.map(p => `<button type="button" class="chip ${p.on ? 'on' : ''}" data-wmp="${k.key}.${p.key}">${esc(p.label)}</button>`).join('')}</div></div>` : ''}${textsOf(k.key)}
@@ -3547,7 +3547,7 @@ async function msgPage(main, saved) {
   main.querySelectorAll('[data-wmon]').forEach(c => c.onchange = () => { $(`[data-wmb="${c.dataset.wmon}"]`, main).hidden = !c.checked; $(`[data-wmx="${c.dataset.wmon}"]`, main).hidden = c.checked; });
   $('#mtf').onsubmit = async e => {
     e.preventDefault(); const btn = $('button[type=submit]', e.target); busy(btn, true, 'Saving…');
-    const wm = { zeros: $('#wmz', main) && $('#wmz', main).checked ? 1 : 0 };
+    const wm = { zeros: $('#wmz', main) && $('#wmz', main).checked ? 1 : 0, ...($('#wmd', main) ? { direct: $('#wmd', main).checked ? 1 : 0 } : {}) };
     (r.kinds || []).forEach(k => { wm[k.key] = { on: $(`[data-wmon="${k.key}"]`, main).checked ? 1 : 0, foot: $(`[data-wmf="${k.key}"]`, main).value, p: {} }; });
     main.querySelectorAll('[data-wmp]').forEach(b => { const [k, p] = b.dataset.wmp.split('.'); wm[k].p[p] = b.classList.contains('on') ? 1 : 0; });
     try {

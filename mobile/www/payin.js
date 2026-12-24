@@ -10,12 +10,17 @@ const payWaitAll = () => store.get('payWait', []).filter(x => Date.now() - x.at 
 function payWaitPut(x) { store.set('payWait', [{ ...x, base: S().base, at: Date.now() }, ...payWaitAll().filter(y => !(y.k === x.k && y.base === S().base))].slice(0, 40)); }
 function payWaitDel(k) { store.set('payWait', payWaitAll().filter(y => !(y.k === k && y.base === S().base))); }
 
-/** Receive payment → UPI: the QR with the typed amount. Returns the refresh function. */
-function payQrWire(card, c) {
+/** Receive payment → UPI: a button, then the QR with the typed amount (the money may be here already). show = asked for before: the QR at once. Returns the refresh function. */
+function payQrWire(card, c, show) {
   const box = $('[data-upi]', card), f = $('form', card); let n = 0, seen = '';
   const load = async () => {
     const amount = +String(f.elements.amount.value).replace(/[₹,\s]/g, '') || 0, me = ++n;
     if (f.elements.mode.value !== 'UPI') { box.innerHTML = seen = ''; return; }
+    if (!show) {
+      box.innerHTML = `<button type="button" class="btn light" data-qrshow style="margin-bottom:14px">${ic('qr')}Show the UPI QR code</button>`;
+      $('[data-qrshow]', box).onclick = () => { show = true; load(); };
+      return;
+    }
     if (amount < 1) { seen = ''; box.innerHTML = `<p class="small muted qrhint">${ic('qr', 'sm')}Enter the amount to show the QR</p>`; return; }
     if (seen === String(amount)) return;
     let u; try { u = (await api('pay_qr', { customer_id: c.id, amount })).upi; } catch (e) { if (me === n) { seen = ''; box.innerHTML = `<p class="small muted qrhint">${esc(e.message)}</p>`; } return; }

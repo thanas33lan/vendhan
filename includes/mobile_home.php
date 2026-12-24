@@ -107,7 +107,7 @@ function mobile_home_action(string $a, array $U): void
         reminder_files_to_payment($id, $s['kind'], $s['pay_id']);   // app 1.68: the cheque's photo goes with the payment
         $pk = $s['kind'] === 'customer' ? 'cpay' : 'spay';
         $slip = $s['kind'] === 'customer' ? customer_payment_slip($s['pay_id']) : supplier_slip($s['pay_id']);
-        if ($slip && $s['kind'] === 'customer') $slip['wa'] = '';   // as in bill_share: the person picks the chat
+        if ($slip && $s['kind'] === 'customer') $slip['wa'] = wa_chat_phone($slip['wa']);   // as in bill_share
         out(['ok' => true, 'next' => $s['next'], 'amount' => $s['amount'], 'balance' => fnum($s['balance']), 'kind' => $s['kind'], 'warn' => $warn,
              'slip' => $slip ? $slip + mobile_payment_photos($s['kind'], $s['pay_id']) + ['shop' => share_shop(), 'del' => mobile_del($pk, $s['pay_id']), 'edit' => mobile_pay_edit($pk, $s['pay_id'])] : null]);
 

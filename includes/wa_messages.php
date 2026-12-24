@@ -74,6 +74,18 @@ function credit_wa_text(array $cn): string
 /** Write ".00" after whole amounts in messages and WhatsApp pictures? Off unless the shop switched it on. */
 function wa_zeros(): bool { return !empty((json_decode((string) setting('wa_msgs', ''), true) ?: [])['zeros']); }
 
+/** Sharing a bill or a payment receipt from the app opens the customer's own chat? On unless the shop switched it off (then WhatsApp shows its contact list). */
+function wa_direct(): bool { return (bool) ((json_decode((string) setting('wa_msgs', ''), true) ?: [])['direct'] ?? true); }
+
+/** The number WhatsApp opens for a shared bill / receipt; '' = the person picks the chat (switched off, no number, or a landline: WhatsApp would share nothing). */
+function wa_chat_phone(string $n): string
+{
+    $d = preg_replace('/\D+/', '', $n);
+    if (preg_match('/^0[6-9]\d{9}$/', $d)) $d = substr($d, 1);
+    if (strlen($d) === 10) $d = '91' . $d;
+    return !wa_direct() || strlen($d) < 11 || $d[0] === '0' || (str_starts_with($d, '91') && !preg_match('/^91[6-9]\d{9}$/', $d)) ? '' : $d;
+}
+
 /** An amount for a message: 2,500 · 2,500.50 (2,500.00 with wa_zeros()). */
 function wa_money($n): string { $s = money($n); return wa_zeros() ? $s : preg_replace('/\.00$/', '', $s); }
 
@@ -88,12 +100,12 @@ function wa_msg(string $type): array
 }
 
 /** All of them (the app draws some texts itself: session field wa_msg). */
-function wa_msg_all(): array { $o = ['zeros' => wa_zeros()]; foreach (WA_MSGS as $t => $_) $o[$t] = wa_msg($t); return $o; }
+function wa_msg_all(): array { $o = ['zeros' => wa_zeros(), 'direct' => wa_direct()]; foreach (WA_MSGS as $t => $_) $o[$t] = wa_msg($t); return $o; }
 
 /** Saves the switches from a form: wm[type][on], wm[type][p][part], wm[type][foot] (a part not sent = off). */
 function wa_msg_save(array $in): void
 {
-    $o = ['zeros' => array_key_exists('zeros', $in) ? !empty($in['zeros']) : wa_zeros()];
+    $o = ['zeros' => array_key_exists('zeros', $in) ? !empty($in['zeros']) : wa_zeros(), 'direct' => array_key_exists('direct', $in) ? !empty($in['direct']) : wa_direct()];
     foreach (WA_MSGS as $t => [, , $parts]) {
         if (!is_array($in[$t] ?? null)) { $o[$t] = wa_msg($t); continue; }
         $p = [];
