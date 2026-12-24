@@ -1070,8 +1070,9 @@ try {
     case 'customers':
         mobile_need('customers.view');
         $term = trim((string) in('q'));
-        // Home → Collect asks for 'due': without a search, the customers of the latest bills / payments come first, then the highest due
-        $ids = $term === '' && !in_array(in('sort'), ['new', 'az'], true) ? implode(',', customers_recent_ids()) : '';
+        // Home → Collect (app 1.78.1+ sends latest=1): without a search, the customers of the latest bills / payments come first, then the highest due.
+        // Customers → Highest due is the highest balance only.
+        $ids = $term === '' && !in_array(in('sort'), ['new', 'az'], true) && (in('sort') !== 'due' || in('latest')) ? implode(',', customers_recent_ids()) : '';
         $latest = $ids !== '' ? "FIELD(id, $ids) = 0, FIELD(id, $ids), " : '';
         $sort = ['due' => $latest . 'balance DESC, last_activity DESC', 'new' => 'id DESC', 'az' => 'name, id'][in('sort')]
             ?? 'last_activity DESC, ' . $latest . 'id DESC';   // recent: latest bill / payment first, the last one entered on top of its day ('name' of older apps too)

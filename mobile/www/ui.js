@@ -304,7 +304,7 @@ async function collectPick() {
   const load = async () => {
     const res = $('#res'), my = ++seq;
     try {
-      const r = await api('customers', { q, sort: sortGet('collect', opts) });
+      const r = await api('customers', { q, sort: sortGet('collect', opts), latest: 1 });   // latest bills / payments on top (Collect only)
       if (my !== seq || !res.isConnected) return;
       const rows = r.rows, dueN = rows.filter(c => c.balance > 0.5);
       res.innerHTML = (!q && dueN.length ? `<div class="csum"><span>${dueN.length}${rows.length >= 300 ? '+' : ''} customers to collect from</span><b>${inr(dueN.reduce((t, c) => t + c.balance, 0))}</b></div>` : '')

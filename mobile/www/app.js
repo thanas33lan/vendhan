@@ -2288,7 +2288,7 @@ routes.purchases = async () => {
       if (from) {
         const L = (await api('purchases', { q, sort, from, to })).rows; if (my !== seq || !res.isConnected) return;
         res.innerHTML = listSum(L, 'purchases') + (L.length ? `<div class="list">${L.map(b => `<a class="row" href="#/purchase/${b.id}"><span class="av">${esc(initials(b.supplier))}</span>
-          <span class="grow"><div class="t" translate="no">${esc(b.supplier)}</div><div class="d">${b.no ? esc(b.no) + ' · ' : ''}${dago(b.date)}</div></span><span class="right"><div class="b num">${inr2(b.total)}</div></span></a>`).join('')}</div>` : `<div class="card empty">${q ? 'Nothing found' : 'No purchases on these dates'}</div>`);
+          <span class="grow"><div class="t" translate="no">${esc(b.supplier)}</div><div class="d">${b.no ? esc(b.no) + ' · ' : ''}${dago(b.date)}</div></span><span class="right"><div class="b num">${inr2(b.total)}</div>${b.due > 0.5 ? `<div class="d num due">${inr2(b.due)} to pay</div>` : b.due !== undefined ? '<div class="d">paid</div>' : ''}</span></a>`).join('')}</div>` : `<div class="card empty">${q ? 'Nothing found' : 'No purchases on these dates'}</div>`);
         return;
       }
       const r = await api('suppliers', { q, sort }); if (my !== seq || !res.isConnected) return;
@@ -3985,7 +3985,7 @@ routes.bill = async (kind, opt) => {
           <label class="btn light">${ic('image')}${PR.pdf_max ? 'Gallery' : 'From gallery'}<input type="file" accept="image/*" multiple hidden data-doc data-bph></label>
           ${PR.pdf_max ? `<label class="btn light">${ic('file')}PDF<input type="file" accept="application/pdf,.pdf" multiple hidden data-bph></label>` : ''}</div>` : ''}</div>` : ''}` : ''}
       <div class="billbar">${E ? '' : `<button class="btn light" id="draft"${B.lines.length || B.pending.length ? '' : ' disabled'}>${ic('draft')}Save draft</button>`}
-        <button class="btn" id="save"${B.lines.length ? '' : ' disabled'}>${ic(E ? 'check' : B.cust ? 'send' : 'check')}${E ? 'Save changes' : D ? 'Save' : B.cust ? 'Save &amp; Send' : 'Save bill'}</button></div>`;
+        <button class="btn" id="save"${B.lines.length ? '' : ' disabled'}>${ic('check')}${E ? 'Save changes' : D ? 'Save' : 'Save bill'}</button></div>`;
     $('#cust').onclick = pickCustomer;
     $('#addp').onclick = () => pickProduct();
     if ($('#scanp')) $('#scanp').onclick = () => pickProduct(true);   // the camera opens at once
@@ -4218,7 +4218,7 @@ routes.bill = async (kind, opt) => {
         const r = await post('bill_update', { id: E.bill.id, date: B.date, customer_id: B.cust ? B.cust.id : '',
           lines: B.lines.map(l => ({ item_id: l.item_id, desc: l.name, hsn: l.hsn || '', gst: l.gst, qty: l.qty, rate: l.rate, disc: l.disc, serials: l.serials || '' })),
           extra_discount: B.extra, mode: B.mode, paid: B.mode === 'Credit' ? 0 : B.paid, notes: notes.slice(0, 500), ...(billAcc ? { account_id: billAcc } : {}) });
-        leaveGuard = null; done(r, false);
+        leaveGuard = null; done(r);
       } catch (e) { toast(e.message); busy(btn, false); }
       return;
     }
@@ -4233,10 +4233,10 @@ routes.bill = async (kind, opt) => {
       leaveGuard = null;
       closed = true; draftDel(draftId);
       if (B.money) moneyBillDone(B.money, r);
-      done(r, !!B.cust);
+      done(r);
     } catch (e) { if (e.status) { unsure = false; keep(); } toast(e.message); busy(btn, false); }
   }
-  function done(r, send) {
+  function done(r) {   // the saved page: Share / Print buttons; nothing is shared by itself (asked 2026-12-24)
     const due = Math.max(0, r.total - r.paid);
     main.innerHTML = `<div class="card saved">${ic('check', 'big')}<h2>${r.receipt ? 'Receipt' : 'Bill'} ${esc(r.no)} ${r.edited ? 'updated' : 'saved'}</h2>
         <div class="v">${inr(r.total)}</div>${r.date ? `<p class="small muted" style="margin:2px 0 0">${dmy(r.date)}</p>` : ''}
@@ -4254,7 +4254,6 @@ routes.bill = async (kind, opt) => {
       ])}</div>`;
     main.querySelectorAll('[data-a]').forEach(b => b.onclick = () => b.dataset.a === 'share' ? billShare(r.id, b, r.receipt) : b.dataset.a === 'save' ? receiptSave(r.id, b) : billPrint(r.id, b));
     $('#again').onclick = e => { e.preventDefault(); stack.pop(); go('#/bill/' + (type === 'non_gst' ? 'cash' : 'gst')); };
-    if (send) { const sb = main.querySelector('[data-a="share"]'); if (sb) sb.click(); }   // Save & Send: the Share choice opens
   }
   /** Products (ids) onto the bill at this customer's price; rate = the rate written / said, or null. */
   async function addByIds(lines) {

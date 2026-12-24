@@ -129,9 +129,11 @@ function mobile_home_action(string $a, array $U): void
         [$from, $to] = mobile_list_dates();
         $q = trim((string) in('q')); $P = [$from ?: '1000-01-01', $to ?: '9999-12-31'];
         if ($q !== '') $P = [...$P, ...array_fill(0, 4, "%$q%")];
-        $order = ['due' => 'p.total DESC, p.id DESC', 'most' => 'p.total DESC, p.id DESC', 'az' => 's.name, p.bill_date DESC, p.id DESC', 'new' => 'p.id DESC'][in('sort')] ?? 'p.bill_date DESC, p.id DESC';
-        out(['ok' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'no' => (string) $r['bill_no'], 'date' => $r['bill_date'], 'supplier' => $r['supplier'], 'total' => fnum($r['total'])],
-            all("SELECT p.id, p.bill_no, p.bill_date, p.total, s.name supplier FROM purchases p JOIN suppliers s ON s.id = p.supplier_id
+        // We owe most = what is left on the bill (as the website's Purchases list: goods sent back settle it too), not the bill total
+        $left = '(p.total - p.paid_amount - COALESCE((SELECT SUM(r.total) FROM purchase_returns r WHERE r.purchase_id = p.id), 0))';
+        $order = ['due' => "$left DESC, p.bill_date DESC, p.id DESC", 'most' => 'p.total DESC, p.id DESC', 'az' => 's.name, p.bill_date DESC, p.id DESC', 'new' => 'p.id DESC'][in('sort')] ?? 'p.bill_date DESC, p.id DESC';
+        out(['ok' => true, 'rows' => array_map(fn($r) => ['id' => (int) $r['id'], 'no' => (string) $r['bill_no'], 'date' => $r['bill_date'], 'supplier' => $r['supplier'], 'total' => fnum($r['total']), 'due' => fnum(max(0, (float) $r['due']))],
+            all("SELECT p.id, p.bill_no, p.bill_date, p.total, ROUND($left, 2) due, s.name supplier FROM purchases p JOIN suppliers s ON s.id = p.supplier_id
                  WHERE " . party_purchase_sql('p.') . " AND p.bill_date BETWEEN ? AND ?" . ($q !== '' ? ' AND (s.name LIKE ? OR s.phone LIKE ? OR s.gstin LIKE ? OR p.bill_no LIKE ?)' : '') . " ORDER BY $order LIMIT 500", $P))]);
 
     case 'docs':
