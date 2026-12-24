@@ -368,7 +368,7 @@ function invoice_pdf_html_layout(array $data, int $fillerH = 0, bool $noGst = fa
               <?php if ($gstOn && $place): ?><tr><td class="muted" style="width:46%">Place of Supply</td><td class="b"><?= e($place) ?></td></tr><?php endif; ?>
               <?php if ($gstOn): ?><tr><td class="muted">Tax Type</td><td class="b"><?= $inter ? 'IGST (Inter-state)' : 'CGST + SGST' ?></td></tr><?php endif; ?>
               <?php if (!empty($inv['order_date'])): ?><tr><td class="muted" style="width:46%">Customer Order Date</td><td class="b"><?= date('d-M-Y', strtotime($inv['order_date'])) ?></td></tr><?php endif; ?>
-              <?php if ($cust && $cust['vehicle_no']): ?><tr><td class="muted">Vehicle No.</td><td class="b"><?= e($cust['vehicle_no']) ?></td></tr><?php endif; ?>
+              <?php if ($cust && $cust['vehicle_no'] && !serials_imei()): ?><tr><td class="muted">Vehicle No.</td><td class="b"><?= e($cust['vehicle_no']) ?></td></tr><?php endif; ?>
             </table>
           </div>
         </div>

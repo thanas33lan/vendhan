@@ -111,7 +111,7 @@ function sales_doc_create(string $kind, array $lines, array $d, int $userId): in
         'subtotal' => round($sub, 2), 'discount' => round($disc, 2), 'gst_amount' => round($gst, 2), 'total' => round($total, 2),
         'notes' => mb_substr(trim((string) ($d['notes'] ?? '')), 0, 400) ?: null, 'created_by' => $userId,
     ];
-    if (sales_docs_ready()) $data += ['doc_kind' => $kind, 'vehicle_no' => $kind === 'challan' ? (mb_substr(strtoupper(trim((string) ($d['vehicle_no'] ?? ''))), 0, 20) ?: null) : null];
+    if (sales_docs_ready()) $data += ['doc_kind' => $kind, 'vehicle_no' => $kind === 'challan' && !serials_imei() ? (mb_substr(strtoupper(trim((string) ($d['vehicle_no'] ?? ''))), 0, 20) ?: null) : null];
     if ($hasUuid) $data['client_uuid'] = $uuid;
     $pdo = db();
     $pdo->beginTransaction();

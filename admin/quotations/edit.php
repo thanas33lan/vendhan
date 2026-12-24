@@ -59,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'is_interstate' => $isInter, 'subtotal' => round($sub, 2), 'discount' => round($disc + $extra, 2),
                 'gst_amount' => round($gst, 2), 'total' => $total, 'notes' => trim(post('notes')) ?: null,
             ];
-            if (sales_docs_ready()) $data['vehicle_no'] = $KIND === 'challan' ? (strtoupper(trim(post('vehicle_no'))) ?: null) : null;
+            if (sales_docs_ready()) $data['vehicle_no'] = $KIND === 'challan' ? (serials_imei() ? ($existing['vehicle_no'] ?? null) : (strtoupper(trim(post('vehicle_no'))) ?: null)) : null;   // mobile phone shop: no vehicle field
             if ($KIND === 'challan') $data['valid_until'] = null;
             if ($id) {
                 if ($KIND === 'challan') challan_stock($id, -1, 'Delivery challan edited:');   // old lines back in, new lines out below
@@ -103,9 +103,9 @@ foreach ($exItems as $it) $jsRows[] = ['pn' => $it['part_number'], 'desc' => $it
     <div class="col-md-3 newcust"><label class="form-label">Name</label><input class="form-control" name="customer_name" value="<?= e($existing['customer_name'] ?? '') ?>"></div>
     <div class="col-md-2 newcust"><label class="form-label">Phone</label><input class="form-control" name="customer_phone" value="<?= e($existing['customer_phone'] ?? '') ?>"></div>
     <div class="col-md-2"><label class="form-label">Date</label><input type="date" class="form-control" name="quote_date" value="<?= e($existing['quote_date'] ?? today()) ?>"></div>
-    <?php if ($KIND === 'challan'): ?>
+    <?php if ($KIND === 'challan'): if (!serials_imei()): ?>
     <div class="col-md-2"><label class="form-label">Vehicle No.</label><input class="form-control text-uppercase" name="vehicle_no" maxlength="20" value="<?= e($existing['vehicle_no'] ?? '') ?>" placeholder="TN 00 AB 1234"></div>
-    <?php else: ?>
+    <?php endif; else: ?>
     <div class="col-md-2"><label class="form-label">Valid Until</label><input type="date" class="form-control" name="valid_until" value="<?= e($existing['valid_until'] ?? date('Y-m-d', strtotime('+15 days'))) ?>"></div>
     <?php endif; ?>
     <div class="col-12 newcust"><div class="form-check"><input type="checkbox" class="form-check-input" id="newDealer">

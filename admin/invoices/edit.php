@@ -123,6 +123,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $incl = post('prices_include_gst') && $type === 'gst' ? 1 : 0;   // rates typed including GST (cash bills have no GST)
     $vehicleNo = mb_substr(strtoupper(trim((string) post('vehicle_no'))), 0, 20) ?: null;   // transport details (Tally-style bill)
     $lrNo = mb_substr(trim((string) post('lr_no')), 0, 40) ?: null;
+    if (serials_imei()) { $vehicleNo = $edit['vehicle_no'] ?? null; $lrNo = $edit['lr_no'] ?? null; }   // mobile phone shop: no transport fields on the form, keep what was there
     $orderDate = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) post('order_date')) && strtotime(post('order_date')) ? post('order_date') : null;
     $custNote = $custId && (int) $custId === $directId ? (mb_substr(trim(preg_replace('/\s+/', ' ', (string) post('customer_note'))), 0, 200) ?: null) : null;
 
@@ -366,8 +367,10 @@ if ($edit && serials_ready()) {   // serial numbers of the saved lines (products
     <div class="col-md-3 newcust"><label class="form-label">Name</label><input class="form-control" name="customer_name" id="custName"></div>
     <div class="col-md-2 newcust"><label class="form-label">Phone</label><input class="form-control" name="customer_phone" id="custPhone"></div>
     <div class="col-md-3 newcust"><label class="form-label">GSTIN</label><input class="form-control" name="customer_gstin"></div>
+    <?php if (!serials_imei()): /* mobile phone shop (IMEI numbers): no vehicle / LR-RR */ ?>
     <div class="col-md-2"><label class="form-label">Vehicle No.</label><input class="form-control text-uppercase" name="vehicle_no" id="vehNo" maxlength="20" value="<?= e($edit['vehicle_no'] ?? '') ?>" list="vehList" autocomplete="off"><datalist id="vehList"></datalist></div>
     <div class="col-md-2"><label class="form-label">LR / RR No.</label><input class="form-control" name="lr_no" maxlength="40" value="<?= e($edit['lr_no'] ?? '') ?>" placeholder="optional" title="Bill of lading / LR-RR no. (transport)"></div>
+    <?php endif; ?>
     <div class="col-md-3 newcust"><div class="form-check"><input type="checkbox" class="form-check-input" name="save_customer" id="saveCust" checked>
       <label class="form-check-label" for="saveCust">Save as customer</label></div>
       <div class="form-check"><input type="checkbox" class="form-check-input" name="new_dealer" id="newDealer">
@@ -684,9 +687,10 @@ function toggleNewCust() {
   document.querySelectorAll('.newcust').forEach(el => el.style.display = isNew ? '' : 'none');
   const opt = custSelect.selectedOptions[0];
   if (!isNew && opt && !EDIT) {
-    document.getElementById('vehNo').value = opt.dataset.vehicle || '';
+    const vehNo = document.getElementById('vehNo');   // none for a mobile phone shop (IMEI numbers)
+    if (vehNo) vehNo.value = opt.dataset.vehicle || '';
     // all the customer's vehicles (a school's buses …) as suggestions
-    document.getElementById('vehList').innerHTML = (opt.dataset.vehicles || '').split('|').filter(Boolean).map(v => `<option value="${v.replace(/"/g, '&quot;')}">`).join('');
+    if (vehNo) document.getElementById('vehList').innerHTML = (opt.dataset.vehicles || '').split('|').filter(Boolean).map(v => `<option value="${v.replace(/"/g, '&quot;')}">`).join('');
     if (opt.dataset.state && companyState) document.getElementById('inter').checked = (opt.dataset.state !== companyState), calc();
   }
 }

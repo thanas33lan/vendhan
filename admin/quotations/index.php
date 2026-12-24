@@ -32,13 +32,13 @@ if ($RV && $rows) foreach (all("SELECT quotation_id, kind, COUNT(*) n FROM quota
 </div>
 <div class="card"><div class="table-responsive">
   <table class="table table-sm table-hover mb-0">
-    <thead><tr><th>No.</th><th>Date</th><th><?= $KIND === 'challan' ? 'Vehicle' : 'Valid Until' ?></th><th>Customer</th><th class="num">Total</th><th>Status</th><th class="no-sort text-nowrap">Action</th></tr></thead>
+    <thead><tr><th>No.</th><th>Date</th><?php $VCOL = $KIND !== 'challan' || !serials_imei(); /* mobile phone shop: challans without the Vehicle column */ if ($VCOL): ?><th><?= $KIND === 'challan' ? 'Vehicle' : 'Valid Until' ?></th><?php endif; ?><th>Customer</th><th class="num">Total</th><th>Status</th><th class="no-sort text-nowrap">Action</th></tr></thead>
     <tbody>
     <?php foreach ($rows as $r): ?>
       <tr>
         <td><a href="<?= url('admin/quotations/view.php?id=' . $r['id']) ?>" class="fw-semibold"><?= e($r['quote_no']) ?></a></td>
         <td><?= date_ago($r['quote_date']) ?></td>
-        <?php if ($KIND === 'challan'): ?><td><?= e($r['vehicle_no'] ?? '') ?: '—' ?></td><?php else: ?>
+        <?php if ($KIND === 'challan'): if ($VCOL): ?><td><?= e($r['vehicle_no'] ?? '') ?: '—' ?></td><?php endif; else: ?>
         <td class="<?= $r['valid_until'] && $r['valid_until'] < today() && $r['status'] === 'pending' ? 'text-danger' : '' ?>"><?= $r['valid_until'] ? date('d-M-Y', strtotime($r['valid_until'])) : '—' ?></td><?php endif; ?>
         <td><?= e($r['customer_name']) ?><?php if ($RV && !empty($QF[$r['id']])): ?> <span class="small text-muted" title="Voice order / photos of the list"><?= isset($QF[$r['id']]['voice']) ? '🎤' . $QF[$r['id']]['voice'] : '' ?> <?= isset($QF[$r['id']]['photo']) ? '📷' . $QF[$r['id']]['photo'] : '' ?></span><?php endif; ?></td>
         <td class="num"><?= money($r['total']) ?></td>

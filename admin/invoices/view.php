@@ -163,7 +163,7 @@ foreach (array_keys(langs_menu()) as $l) $shareMsgs[$l] = bill_wa_text($inv, $l)
           <?= $cust && $cust['gstin'] ? 'GSTIN: ' . e($cust['gstin']) . '<br>' : '' ?>
         </div>
         <div class="col-6 text-end">
-          <?= $cust && $cust['vehicle_no'] ? '<strong>Vehicle:</strong> ' . e($cust['vehicle_no']) . ' ' . e($cust['vehicle_model']) : '' ?>
+          <?= $cust && $cust['vehicle_no'] && !serials_imei() ? '<strong>Vehicle:</strong> ' . e($cust['vehicle_no']) . ' ' . e($cust['vehicle_model']) : '' ?>
         </div>
       </div>
       <table>

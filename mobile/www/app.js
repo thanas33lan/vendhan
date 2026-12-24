@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.78.0';
+const APP_VERSION = '1.78.1';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -3970,7 +3970,7 @@ routes.bill = async (kind, opt) => {
         <div class="kv total"><span>Total Amount</span><span class="num">${D ? inr2(t.after) : inr(t.total)}</span></div>
         ${type === 'gst' ? '<p class="small muted" style="margin:4px 0 0">Rates include GST</p>' : ''}</div>
       ${D ? `<div class="card">${!B.cust ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="field"><span>Name</span><input id="cname" maxlength="150" value="${esc(B.cname)}"></label><label class="field"><span>Phone</span><input id="cphone" inputmode="tel" maxlength="20" value="${esc(B.cphone)}"></label></div>` : ''}
-        ${D === 'challan' ? `<label class="field"><span>Vehicle no. (optional)</span><input id="vehicle" maxlength="20" autocapitalize="characters" value="${esc(B.vehicle)}"></label>` : `<label class="field"><span>Valid until</span><input id="valid" type="date" min="${today}" value="${esc(B.valid || dayPlus(15))}"></label>`}
+        ${D === 'challan' ? (S().shop && S().shop.imei ? '' : `<label class="field"><span>Vehicle no. (optional)</span><input id="vehicle" maxlength="20" autocapitalize="characters" value="${esc(B.vehicle)}"></label>`) : `<label class="field"><span>Valid until</span><input id="valid" type="date" min="${today}" value="${esc(B.valid || dayPlus(15))}"></label>`}
         <label class="field" style="margin:0"><span>Note (optional)</span><input id="notes" value="${esc(B.notes)}"></label>
         <p class="small muted" style="margin:10px 0 0">${D === 'challan' ? 'The goods leave the stock when you save. Make the bill from it later.' : 'The stock does not change. You can make a GST bill from it later.'}</p></div>` : ''}
       <div class="card"${D ? ' hidden' : ''}><div class="field"><span>Payment</span>${chipGroup('mode', start.modes.map(m => [m, m === 'Bank Transfer' ? 'Bank' : m]), B.mode)}</div>

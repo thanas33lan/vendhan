@@ -204,8 +204,8 @@ function invoice_pdf_tally_html(array $data, int $fillerH = 0, bool $noGst = fal
               <td><div class="k">Dated</div><div class="v"><?= date('j-M-y', strtotime($inv['invoice_date'])) ?></div></td></tr>
           <tr><td><div class="k">Mode/Terms of Payment</div><div class="v"><?= e($terms) ?></div></td>
               <td><div class="k">Buyer's Order Date</div><div class="v"><?= !empty($inv['order_date']) ? date('j-M-y', strtotime($inv['order_date'])) : '' ?></div></td></tr>
-          <tr><td><div class="k">Motor Vehicle No.</div><div class="v"><?= e($vehicle) ?></div></td>
-              <td><div class="k">Bill of Lading/LR-RR No.</div><div class="v"><?= e($inv['lr_no'] ?? '') ?></div></td></tr>
+          <?php if (!serials_imei()): /* mobile phone shop: no transport rows */ ?><tr><td><div class="k">Motor Vehicle No.</div><div class="v"><?= e($vehicle) ?></div></td>
+              <td><div class="k">Bill of Lading/LR-RR No.</div><div class="v"><?= e($inv['lr_no'] ?? '') ?></div></td></tr><?php endif; ?>
           <tr><td style="border-bottom:none"><div class="k">Place of Supply</div><div class="v"><?= e($bState) ?></div></td>
               <td style="border-bottom:none"><div class="k">Tax Type</div><div class="v"><?= $gstOn ? ($inter ? 'IGST' : 'CGST + SGST') : '—' ?></div></td></tr>
         </table>

@@ -17,7 +17,7 @@ if ($search !== '') { $where[] = '(name LIKE :s1 OR phone LIKE :s2 OR whatsapp L
 $rows = all("SELECT * FROM customers WHERE " . implode(' AND ', $where) . " ORDER BY " . ($sort === 'name' ? 'name, id' : ($sort === 'new' ? 'created_at DESC, id DESC' : customer_last_activity_sql() . ' DESC, id DESC')) . " LIMIT 500", $params);
 $HIDDEN_DUE = $filter !== 'hidden' && $search === '';   // a hidden customer whose balance is not settled stays listed (and in the total)
 if ($HIDDEN_DUE) $rows = array_merge($rows, all("SELECT * FROM customers WHERE " . implode(' AND ', array_map(fn($w) => $w === 'active = 1' ? 'active = 0' : $w, $where)) . " ORDER BY name, id LIMIT 500", $params));
-$VEH = feature_on('vehicles') || (bool) scalar("SELECT 1 FROM customers WHERE vehicle_no IS NOT NULL AND vehicle_no <> '' LIMIT 1");   // vehicle column: switch on, or vehicles already saved
+$VEH = feature_on('vehicles') || !serials_imei() && (bool) scalar("SELECT 1 FROM customers WHERE vehicle_no IS NOT NULL AND vehicle_no <> '' LIMIT 1");   // vehicle column: switch on, or vehicles already saved
 $lastBills = $rows ? array_column(all("SELECT customer_id, MAX(invoice_date) d FROM invoices WHERE customer_id IN (" . implode(',', array_map('intval', array_column($rows, 'id'))) . ") GROUP BY customer_id"), 'd', 'customer_id') : [];   // app 1.64
 $vehMap = customer_vehicles_map(array_column($rows, 'id'));   // customers with more than one vehicle
 $list = [];
