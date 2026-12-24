@@ -79,7 +79,7 @@ function lessons() {
     ] },
     { k: 'delproduct', g: 'del', ic: 'box', tone: 'red', t: 'Delete a product', d: 'For a product you no longer sell', ok: can('items.view') && can('items.edit'), steps: [
       { at: '#/stock', sel: '.lhead', t: 'Find the product', d: 'Type its name or code, then tap it.' },
-      { at: '#/stock', tap: '#res .row', sel: '#sheet [data-delnow]', opt: 1, t: 'Delete this product', d: 'The button is at the bottom. A product never bought or sold is deleted for good, a used one is only hidden.' },
+      { at: '#/stock', tap: '#res .row', sel: '#plus', opt: 1, t: 'Tap +, then Delete', d: 'A product never bought or sold is deleted for good, a used one is only hidden.' },
     ] },
     { k: 'delbill', g: 'del', ic: 'bill', tone: 'red', t: 'Cancel a bill', d: 'The goods come back into stock', ok: can('bills.view') && can('bills.delete'), steps: [
       { at: '#/bills', sel: '#main .row', opt: 1, t: 'Open the bill', d: 'Tap the bill in the list.' },
@@ -187,10 +187,11 @@ async function tourStep(i, dir) {
   }
   if (s.tap && $('#sheet').hidden) {
     const b = await tourFind(s.tap, s.opt ? 4000 : 8000, run); if (!live()) return;
-    if (b) b.click();
+    if (b) { tour.tapped = true; b.click(); }   // the button may open its own screen: the lesson goes along
   }
   const el = s.sel ? await tourFind(s.sel, s.opt ? 4000 : 8000, run) : null;
   if (!live()) return;
+  tour.tapped = false;
   if (s.sel && !el && s.opt) return tourStep(i + (i === 0 ? 1 : dir), i === 0 ? 1 : dir);   // not on this phone's screen: the next one
   tour.i = i; tour.el = el; tour.at = '';
   tourScroll();
@@ -231,5 +232,5 @@ async function tourEnd() {
   toast('Lesson finished');
   setTimeout(() => go('#/learn'), 80);   // a sheet that was open steps back in history first
 }
-addEventListener('hashchange', () => { if (tour && (location.hash || '#/home') !== (tour.hash || '#/home')) tourStop(true); });   // a notification opened another screen
+addEventListener('hashchange', () => { if (tour && tour.tapped) { tour.tapped = false; tour.hash = location.hash; return; } if (tour && (location.hash || '#/home') !== (tour.hash || '#/home')) tourStop(true); });   // a notification opened another screen
 function learnRoutes() { routes.learn = () => isRoute() ? go('#/home') : learnScreen(); }

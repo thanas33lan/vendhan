@@ -447,5 +447,5 @@ function customer_payment_slip_text(array $sl, string $shop, string $lang = 'en'
     } else $L = ['Dear ' . $sl['customer'] . ',', $shop . ' — payment receipt', ' ' . $sl['no'], $when,
         'Old ' . lcfirst($bal($sl['before'], false)), ($sl['refund'] ? 'Refunded: ' : 'Received: ') . $rs($sl['amount']) . ' (' . $sl['mode'] . ')' . ($sl['bill_no'] ? ' against ' . $sl['bill_no'] : ''),
         'Now ' . lcfirst($bal($sl['balance'], false)), 'Thank you!'];
-    return wa_msg_text('collection', [['greet', $L[0]], ['', rtrim($L[1] . (wa_msg('collection')['p']['no'] ? $L[2] : ''))], ['date', $L[3]], ['old', $L[4]], ['', $L[5]], ['bal', $L[6]], ['thanks', $L[7]]]);
+    return wa_msg_text('collection', [['greet', $L[0]], ['', rtrim($L[1] . (wa_msg('collection')['p']['no'] ? $L[2] : ''))], ['date', $L[3]], ['old', $L[4]], ['', $L[5]], ['bal', '*' . $L[6] . '*'], ['thanks', $L[7]]]);   // bold: the balance, as on a bill
 }

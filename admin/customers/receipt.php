@@ -36,8 +36,9 @@ $wa = fn(string $lang) => 'https://wa.me/' . $sl['wa'] . '?text=' . rawurlencode
 h1{font-size:20px;margin:2px 0}h2{font-size:14px;letter-spacing:.12em;color:#1f3a8a;margin:14px 0 10px;text-align:center}
 .row{display:flex;justify-content:space-between;gap:10px;font-size:14px}
 table{width:100%;border-collapse:collapse;margin-top:10px}td{padding:7px 0;border-bottom:1px dashed #e5e7eb}.r{text-align:right;font-weight:600}
-.hero{background:#1f3a8a;color:#fff;border-radius:10px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;margin:12px 0 4px}
-.hero b{font-size:24px}.due{color:#dc2626}.adv{color:#15803d}.now td{font-weight:700;font-size:16px;border-bottom:0;border-top:2px solid #111827}
+.due{color:#dc2626}.adv{color:#15803d}
+.now{border:3px solid currentColor;border-radius:10px;padding:11px 14px;display:flex;justify-content:space-between;align-items:center;margin:14px 0 4px}
+.now span{color:#111827;font-weight:700;font-size:17px}.now b{font-size:26px;font-weight:800}
 .acts{max-width:420px;margin:0 auto 30px;display:flex;gap:8px;flex-wrap:wrap}
 .acts a,.acts button{flex:1;min-width:120px;text-align:center;padding:10px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;color:#111827;text-decoration:none;font:600 14px system-ui;cursor:pointer}
 .acts .wa{background:#16a34a;border-color:#16a34a;color:#fff}
@@ -54,14 +55,15 @@ table{width:100%;border-collapse:collapse;margin-top:10px}td{padding:7px 0;borde
   <h2><?= $sl['refund'] ? 'PAYMENT TO CUSTOMER' : 'PAYMENT RECEIPT' ?></h2>
   <div class="row"><b>No: <?= e($sl['no']) ?></b><span class="mute"><?= date('d-M-Y', strtotime($sl['date'])) ?><?= $sl['time'] ? ' · ' . e($sl['time']) : '' ?></span></div>
   <div class="row" style="margin-top:4px"><b><?= $sl['refund'] ? 'To' : 'From' ?>: <?= e($sl['customer']) ?></b><span class="mute"><?= e($sl['phone']) ?></span></div>
-  <table><?= $balRow((float) $sl['before'], 'Old') ?></table>
-  <div class="hero"><span><?= $sl['refund'] ? 'AMOUNT REFUNDED' : 'AMOUNT RECEIVED' ?></span><b><?= $m($sl['amount']) ?></b></div>
   <table>
+    <?= $balRow((float) $sl['before'], 'Old') ?>
+    <tr><td><?= $sl['refund'] ? 'Amount refunded' : 'Amount received' ?></td><td class="r<?= $sl['refund'] ? '' : ' adv' ?>"><?= ($sl['refund'] ? '+ ' : '− ') . $m($sl['amount']) ?></td></tr>
     <tr><td>Paid by</td><td class="r"><?= e($sl['mode'] ?: 'Cash') ?></td></tr>
     <?php if ($sl['bill_no']): ?><tr><td>Against bill</td><td class="r"><?= e($sl['bill_no']) ?></td></tr><?php endif; ?>
     <?php if ($sl['note'] && $sl['note'] !== 'Against ' . $sl['bill_no']): ?><tr><td>Note</td><td class="r"><?= e($sl['note']) ?></td></tr><?php endif; ?>
-    <?= str_replace('<tr>', '<tr class="now">', $balRow((float) $sl['balance'], 'Now')) ?>
   </table>
+  <?php $now = (float) $sl['balance']; /* what is owed now stands out, as on a bill */ ?>
+  <div class="now <?= $now > 0.5 ? 'due' : 'adv' ?>"><span><?= $now > 0.5 ? 'Balance now' : ($now < -0.5 ? 'Advance now' : 'Account') ?></span><b><?= abs($now) > 0.5 ? $m($now) : 'Settled ✓' ?></b></div>
   <p class="c" style="margin:16px 0 0;font-weight:600">Thank you!</p>
 </div>
 <div class="acts">

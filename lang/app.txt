@@ -17,6 +17,7 @@
 (received)
 (with GST)
 ({x1} of 5)
+*Now
 + GST
 0 stock
 1 attachment goes with it
@@ -57,6 +58,7 @@ A new code is on its way
 A photo of a hand-written bill or sum: every line and the total are checked — ✓ correct or ✗ wrong.
 A photo, kept as it is
 A picture of the account to share: pending, each day's sales and payments, balance due.
+A product never bought or sold is deleted for good, a used one is only hidden.
 A product with this name is already there. Search for it in Stock.
 A route collection role: everything outside its work is always off.
 A screenshot of your QR, cut to the square code. Bills print it with the amount due.
@@ -174,9 +176,9 @@ Amount paid
 AMOUNT PAID
 Amount paid at billing
 Amount paid now
-AMOUNT RECEIVED
 Amount received
-AMOUNT REFUNDED
+AMOUNT RECEIVED
+Amount refunded
 Amount taken
 Amount taken ₹
 Amount that came
@@ -645,7 +647,6 @@ Delete requested
 Delete this
 Delete this loan? Its money entry and reminder are removed too.
 Delete this payment
-Delete this product
 Delete this purchase?
 Delete this unfinished entry?
 Delete this {x1}?
@@ -2333,7 +2334,6 @@ The bill is fully paid
 The bills
 the Bluetooth printer
 the books on
-The button is at the bottom. A product never bought or sold is deleted for good, a used one is only hidden.
 The camera could not start
 The cheque, front and back, a bill …
 The connection dropped while saving this. Check that it is not already saved before you save it again.

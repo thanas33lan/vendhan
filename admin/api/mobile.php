@@ -50,7 +50,8 @@ const MOBILE_PERMS = ['dashboard.view', 'bills.view', 'bills.create', 'bills.edi
                       'books.view', 'books.manage',   // app 1.35: Cash & Bank (day open / close, loans)
                       'creditnotes.view', 'creditnotes.create', 'purchases.return', 'purchases.returns_view',   // app 1.36: returns
                       'purchases.orders',   // app 1.49: order sheets
-                      'quotes.view', 'quotes.create', 'quotes.convert'];   // app 1.56: quotation, proforma, challan from the Bill button
+                      'quotes.view', 'quotes.create', 'quotes.convert',   // app 1.56: quotation, proforma, challan from the Bill button
+                      'bills.delete', 'payments.delete'];   // app 1.77: the lessons Cancel a bill and Delete a payment
 
 function out(array $data, int $code = 200): never
 {

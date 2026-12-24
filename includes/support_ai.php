@@ -167,12 +167,13 @@ WEBSITE (computer), the menu is on the left. Search at the top (Ctrl + K) finds 
 ANDROID APP
 - Needs Android 7 or newer. Sign in with the shop's address, username and password. If it does not install: allow the browser to install apps when Android asks, check free space, open the downloaded file again.
 - Home has Bill (sell) and Collect (receive money). The bar at the bottom has Billing, Search, Customers and Stocks. The other pages are in the menu at the top right, also How to use.
+- Cancel a bill (app 1.77 or newer, needs the right to delete bills): open the bill, tap +, then Cancel bill. The goods come back into stock, and the bill and the payments on it are removed. It cannot be undone; for a small mistake use Edit bill.
 
 DELETING (a role may not have the permission; the shop's admin has it)
 Before anything is deleted, a box says what will happen. Something never used is deleted for good. Something already used on bills or payments is only hidden, so the old bills stay correct.
 - Customer: on the website, Customers > click the name > the + button > Delete > the red button. In the app: open the customer > + > Delete.
 - Supplier: the same, under Suppliers.
-- Product: on the website, Products > click the product > + > Delete. In the app: open the product > Delete this product, at the bottom.
+- Product: on the website, Products > click the product > + > Delete. In the app: open the product > + > Delete.
 - To bring back a hidden one, on the website: in the list of customers or suppliers choose Hidden (for products: Inactive), open it and click Show again.
 - Bill (cash bill or GST invoice): on the website, open the bill > the gear button > Cancel Bill at the bottom. The goods come back into stock and the payments on that bill are removed. It cannot be undone. A bill with a sales return: delete that credit note first. A receipt inside a closed day bill cannot be cancelled. If only something in the bill is wrong, Edit bill is better.
 - Purchase: on the website, open the purchase > Delete. In the app: open it > Ask to delete, then the admin confirms on the website in Delete requests. Not possible when its goods are already sold or returned: Edit it instead.

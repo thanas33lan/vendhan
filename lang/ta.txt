@@ -3549,7 +3549,7 @@ Tap +, then Delete	+ தட்டி, Delete தேர்ந்தெடுக�
 The app tells you what will happen. Tap the red button to go on, or Keep it.	என்ன நடக்கும் என்று ஆப் சொல்லும். தொடர சிவப்பு பட்டனைத் தட்டவும்; வேண்டாம் என்றால் Keep it.
 Type its name or code, then tap it.	பெயர் அல்லது குறியீட்டைத் தட்டச்சு செய்து, அதைத் தட்டவும்.
 Delete this product	இந்தப் பொருளை நீக்கு
-The button is at the bottom. A product never bought or sold is deleted for good, a used one is only hidden.	பட்டன் கீழே இருக்கும். வாங்காத, விற்காத பொருள் நிரந்தரமாக நீக்கப்படும்; பயன்படுத்தியது மறைக்கப்படும்.
+A product never bought or sold is deleted for good, a used one is only hidden.	வாங்காத, விற்காத பொருள் நிரந்தரமாக நீக்கப்படும்; பயன்படுத்தியது மறைக்கப்படும்.
 Tap the bill in the list.	பட்டியலில் பில்லைத் தட்டவும்.
 Tap +, then Cancel bill	+ தட்டி, Cancel bill தேர்ந்தெடுக்கவும்
 Then do not cancel it. Tap + and choose Edit bill.	அப்படியென்றால் ரத்து செய்ய வேண்டாம். + தட்டி Edit bill தேர்ந்தெடுக்கவும்.

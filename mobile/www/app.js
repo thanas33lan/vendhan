@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.76.0';
+const APP_VERSION = '1.77.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -542,7 +542,7 @@ const TA_PIC = {
   'CGST': 'CGST', 'SGST': 'SGST', 'IGST': 'IGST', 'GST ': 'GST ',
   "Today's bill": 'இன்றைய பில்', 'This bill': 'இந்த பில்', 'Subtotal': 'கூட்டுத்தொகை', 'Paid': 'செலுத்தியது', 'Balance': 'நிலுவை', 'Balance today (all bills)': 'இன்றைய மொத்த நிலுவை', 'Advance today': 'இன்றைய முன்பணம்',
   'Payment receipt': 'பணம் பெற்ற ரசீது', 'Cash': 'ரொக்கம்', 'Bank': 'வங்கி', 'Cheque': 'காசோலை', 'PAYMENT RECEIPT': 'பணம் பெற்ற ரசீது', 'From: ': 'பெயர்: ', 'Old balance': 'முந்தைய நிலுவை', 'Old advance': 'முந்தைய முன்பணம்',
-  'AMOUNT RECEIVED': 'பெற்ற தொகை', 'AMOUNT REFUNDED': 'திருப்பிய தொகை', 'Paid by': 'செலுத்திய முறை', 'Against bill': 'பில்', 'Note': 'குறிப்பு',
+  'Amount received': 'பெற்ற தொகை', 'Amount refunded': 'திருப்பிய தொகை', 'Paid by': 'செலுத்திய முறை', 'Against bill': 'பில்', 'Note': 'குறிப்பு',
   'Balance now': 'இப்போது நிலுவை', 'Advance now': 'இப்போது முன்பணம்', 'Account': 'கணக்கு', 'Settled ✓': 'முடிந்தது ✓', 'Thank you!': 'நன்றி!',
 };
 let picLang = 'en';   // language of the picture being drawn
@@ -649,6 +649,13 @@ function acctRows(a, b) {
 }
 const acctHtml = (a, b) => acctRows(a, b).map(r => `<div class="kv ${r.b ? 'b' : ''}${r.box ? ' kvbox ' + r.c : r.rule ? ' akrule' : ''}"><span><span>${r.l}</span>${r.mode ? ' · ' + esc(r.mode) : ''}${r.rc ? ' · ' + esc(r.rc) : ''}</span><span class="${r.c || ''}">${r.v}</span></div>`).join('');
 
+/** The one amount that stands out on a bill / payment receipt (what is owed in the end): large, in a border. Gives the next y. */
+function picBoxed(P, X, y, W, l, v, color, C) {
+  y += 14; P.rrect(X, y, W - 2 * X, 56, 10, null, color); P.g.lineWidth = 3; P.g.stroke();
+  P.font('700', 17); P.text(P.fit(l, W - 2 * X - 210), X + 18, y + 35, 'left', C.ink); P.font('800', 26); P.text(v, W - X - 18, y + 37, 'right', color);
+  return y + 58;
+}
+
 /** Receipt picture of a bill (data from API "bill" with shop=1): shop, items, totals, paid / pending / balance. */
 async function receiptPicture(r) {
   const b = r.bill, shop = r.shop || { name: S().shop.name }, gst = b.type === 'gst', W = 560, C = picSkin(), X = C.x;
@@ -680,7 +687,7 @@ async function receiptPicture(r) {
   }
   if (Math.abs(b.round) > 0.004) kv(tr('Round off'), (b.round > 0 ? '+ ' : '− ') + picMoney(Math.abs(b.round), 2));
   // app 1.69: the bill amount is a plain line; the total balance is the one that stands out
-  const boxed = (l, v, color) => { y += 14; P.rrect(X, y, W - 2 * X, 56, 10, null, color); P.g.lineWidth = 3; P.g.stroke(); font('700', 17); text(fit(l, W - 2 * X - 210), X + 18, y + 35, 'left', C.ink); font('800', 26); text(v, W - X - 18, y + 37, 'right', color); y += 58; };
+  const boxed = (l, v, color) => { y = picBoxed(P, X, y, W, l, v, color, C); };
   y += 10; rule(X, W - X, y); y += 26; font('700', 17); text(tr('TOTAL'), X, y, 'left', C.ink); text(picMoney(b.total, 2), W - X, y, 'right', C.ink); y += 10; rule(X, W - X, y);
   if (b.acct) {   // app 1.68: old balance, this bill, subtotal, − collection, balance
     const col = { due: C.red, ok: C.green };
@@ -3057,10 +3064,10 @@ async function custSlipIn(sl, lang) {
   const no = waMsg('collection').p.no !== false ? sl.no : '', when = (dlong(sl.date) + ' ' + (sl.time || '')).trim();
   const text = waText('collection', L ? [['greet', T('Dear {name},', { name: sl.customer })], ['', T('{shop} — payment receipt {no}', { shop: sl.shop.name, no }).trim()], ['date', when],
       ['old', T('Before: {balance}', { balance: bal2(sl.before) })], ['', T(sl.refund ? 'Refunded: {amount} ({mode})' : 'Received: {amount} ({mode})', { amount: r2(sl.amount), mode: T(sl.mode) }) + (sl.bill_no ? ' ' + T('against bill {no}', { no: sl.bill_no }) : '')],
-      ['bal', T('Now: {balance}', { balance: bal2(sl.balance) })], ['thanks', T('Thank you!')]]
-    : ta ? [['greet', `அன்புள்ள ${sl.customer},`], ['', `${sl.shop.name} — பணம் பெற்ற ரசீது ${no}`.trim()], ['date', when], ['old', 'முந்தைய ' + bal(sl.before)], ['', `பெற்றது: ${r2(sl.amount)} (${sl.mode})`], ['bal', 'இப்போது ' + bal(sl.balance)], ['thanks', 'நன்றி!']]
+      ['bal', '*' + T('Now: {balance}', { balance: bal2(sl.balance) }) + '*'], ['thanks', T('Thank you!')]]
+    : ta ? [['greet', `அன்புள்ள ${sl.customer},`], ['', `${sl.shop.name} — பணம் பெற்ற ரசீது ${no}`.trim()], ['date', when], ['old', 'முந்தைய ' + bal(sl.before)], ['', `பெற்றது: ${r2(sl.amount)} (${sl.mode})`], ['bal', '*இப்போது ' + bal(sl.balance) + '*'], ['thanks', 'நன்றி!']]
     : [['greet', `Dear ${sl.customer},`], ['', `${sl.shop.name} — payment receipt ${no}`.trim()], ['date', when], ['old', 'Old ' + bal(sl.before)],
-      ['', `${sl.refund ? 'Refunded' : 'Received'}: ${r2(sl.amount)} (${sl.mode})${sl.bill_no ? ' against ' + sl.bill_no : ''}`], ['bal', 'Now ' + bal(sl.balance)], ['thanks', 'Thank you!']]);
+      ['', `${sl.refund ? 'Refunded' : 'Received'}: ${r2(sl.amount)} (${sl.mode})${sl.bill_no ? ' against ' + sl.bill_no : ''}`], ['bal', '*Now ' + bal(sl.balance) + '*'], ['thanks', 'Thank you!']]);
   const card = sheet(`<h3>${ta ? 'பணம் பெற்ற ரசீது' : 'Payment receipt'}</h3><img class="pic" src="${url}" alt="Receipt ${esc(sl.no)}">${waChipsHtml()}
     <div class="sheet-acts"><button class="btn wa" id="si">${ic('share')}Share receipt</button>${saveBtn()}</div><div data-payph></div>${payEditHtml(sl.edit)}${delHtml(sl.del, 'payment')}`);
   waChipsWire(card, async () => { try { await setPicLang(lang); return url = await custSlipPicture(sl); } finally { picLang = 'en'; } });
@@ -3083,17 +3090,13 @@ async function custSlipPicture(sl) {
   if (sl.before > 0.5) kv(tr('Old balance'), picMoney(sl.before, 2), C.red);
   else if (sl.before < -0.5) kv(tr('Old advance'), picMoney(-sl.before, 2), C.green);
   else kv(tr('Old balance'), picMoney(0, 2));
-  y += 14; picBar(P, X, y, W - 2 * X, 64, C);
-  font('700', 17); text(tr(sl.refund ? 'AMOUNT REFUNDED' : 'AMOUNT RECEIVED'), X + 18, y + 39, 'left', C.on);
-  font('800', 28); text(picMoney(sl.amount, 2), W - X - 18, y + 42, 'right', C.on);
-  y += 66;
+  kv(tr(sl.refund ? 'Amount refunded' : 'Amount received'), (sl.refund ? '+ ' : '− ') + picMoney(sl.amount, 2), sl.refund ? C.ink : C.green);   // a plain line, as on a bill: the balance stands out
   kv(tr('Paid by'), sl.mode || 'Cash');
   if (sl.bill_no) kv(tr('Against bill'), sl.bill_no);
   if (sl.note && sl.note !== 'Against ' + sl.bill_no) kv(tr('Note'), sl.note);
-  y += 10; rule(X, W - X, y);
-  if (sl.balance > 0.5) kv(tr('Balance now'), picMoney(sl.balance, 2), C.red, true);
-  else if (sl.balance < -0.5) kv(tr('Advance now'), picMoney(-sl.balance, 2), C.green, true);
-  else kv(tr('Account'), tr('Settled ✓'), C.green, true);
+  if (sl.balance > 0.5) y = picBoxed(P, X, y, W, tr('Balance now'), picMoney(sl.balance, 2), C.red, C);
+  else if (sl.balance < -0.5) y = picBoxed(P, X, y, W, tr('Advance now'), picMoney(-sl.balance, 2), C.green, C);
+  else y = picBoxed(P, X, y, W, tr('Account'), tr('Settled ✓'), C.green, C);
   y += 16; rule(X, W - X, y, C.dash, true);
   y += 28; font('600', 16); text(tr('Thank you!'), W / 2, y, 'center', C.ink);
   y += 20; font('400', 11); text(tr('Generated ') + dlong(ymd(new Date())) + ' ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }), W / 2, y, 'center', C.mute);
