@@ -71,7 +71,7 @@ $todaySale = (float) scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE a
           <div class="qb-cust-chip" id="qbCustChip"></div>
           <div class="qb-cust-search position-relative flex-grow-1">
             <i class="bi bi-person-search"></i>
-            <input class="form-control" id="qbCustQ" placeholder="Search customer — name, phone<?= feature_on('vehicles') ? ', vehicle no.' : ', shop' ?>" autocomplete="off">
+            <input class="form-control" id="qbCustQ" placeholder="Search customer — name, phone<?= feature_on('vehicles') && !serials_imei() ? ', vehicle no.' : ', shop' ?>" autocomplete="off">
             <kbd class="qb-kbd qb-kbd-sm" title="Press F4 to search customer">F4</kbd>
             <div class="qb-drop d-none" id="qbCustDrop"></div>
           </div>
@@ -83,7 +83,7 @@ $todaySale = (float) scalar("SELECT COALESCE(SUM(total),0) FROM invoices WHERE a
         </div>
         <div id="qbDues" class="qb-dues d-none"></div>
         <div id="qbNoteWrap" class="mt-2 d-none">
-          <input class="form-control form-control-sm" id="qbNote" maxlength="200" placeholder="Customer note (printed under DIRECT CUSTOMERS) — e.g. Ramesh · 98xxxxxxxx<?= feature_on('vehicles') ? ' · TN45 AB 1234' : ' · Main Road' ?>">
+          <input class="form-control form-control-sm" id="qbNote" maxlength="200" placeholder="Customer note (printed under DIRECT CUSTOMERS) — e.g. Ramesh · 98xxxxxxxx<?= feature_on('vehicles') && !serials_imei() ? ' · TN45 AB 1234' : ' · Main Road' ?>">
         </div>
       </div></div>
 
@@ -299,7 +299,7 @@ function renderDues() {
       <div class="qb-due-amt ${bal > 0.5 ? 'is-due' : 'is-clear'}"><span>${bal > 0.5 ? 'Pending dues' : (bal < -0.5 ? 'Advance' : 'No dues')}</span><strong>${rupee(Math.abs(bal))}</strong></div>
       <div class="qb-dues-facts small">`;
   if (c.phone || c.whatsapp) html += `<div><i class="bi bi-telephone"></i> ${escHtml(c.whatsapp || c.phone)}</div>`;
-  const vehs = (c.vehicles && c.vehicles.length ? c.vehicles : [c.vehicle_no]).filter(Boolean);
+  const vehs = window.SN_IMEI ? [] : (c.vehicles && c.vehicles.length ? c.vehicles : [c.vehicle_no]).filter(Boolean);   // mobile phone shop: no vehicles
   if (vehs.length) html += `<div><i class="bi bi-car-front"></i> ${escHtml(vehs.slice(0, 6).join(', '))}${vehs.length > 6 ? ` <span class="text-muted">+${vehs.length - 6} more</span>` : ''}</div>`;
   if (c.gstin) html += `<div><i class="bi bi-building"></i> ${escHtml(c.gstin)}</div>`;
   if (c.last_payment) html += `<div><i class="bi bi-cash-coin"></i> Last paid ${rupee(c.last_payment.amount)} on ${fmtD(c.last_payment.paid_on)} <span class="d-ago">${daysAgo(c.last_payment.paid_on)}</span></div>`;
@@ -326,7 +326,7 @@ async function custSearch() {
   let html = q === '' && rows.length ? '<div class="qb-drop-title">Highest pending dues</div>' : '';
   html += rows.map((c, i) => `<button type="button" data-i="${i}">
       <div class="me-auto"><strong>${escHtml(c.name)}</strong> ${c.customer_type === 'dealer' ? '<span class="badge badge-soft-dealer">' + BIZ.dealer + '</span>' : ''}
-        <div class="small text-muted">${escHtml([c.phone, c.vehicle_no].filter(Boolean).join(' · '))}${num(c.unpaid_bills) ? ` · ${num(c.unpaid_bills)} unpaid bill${num(c.unpaid_bills) > 1 ? 's' : ''}` : ''}</div></div>
+        <div class="small text-muted">${escHtml([c.phone, window.SN_IMEI ? '' : c.vehicle_no].filter(Boolean).join(' · '))}${num(c.unpaid_bills) ? ` · ${num(c.unpaid_bills)} unpaid bill${num(c.unpaid_bills) > 1 ? 's' : ''}` : ''}</div></div>
       <span class="qb-bal ${num(c.balance) > 0.5 ? 'is-due' : ''}">${num(c.balance) > 0.5 ? rupee(c.balance) + ' due' + (c.due_days !== null && c.due_days !== undefined ? `<small class="d-block text-end fw-normal">${c.due_days === 0 ? 'today' : c.due_days + (c.due_days === 1 ? ' day' : ' days')}</small>` : '') : 'No dues'}</span></button>`).join('');
   if (q !== '') html += `<button type="button" data-new="1" class="qb-new"><i class="bi bi-person-plus"></i> New customer “${escHtml(q)}”</button>`;
   drop.innerHTML = html;

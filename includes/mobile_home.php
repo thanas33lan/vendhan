@@ -43,7 +43,7 @@ function mobile_doc_out(array $qn): array
     $kind = sales_doc_kind($qn['doc_kind'] ?? 'quote');
     return ['id' => (int) $qn['id'], 'no' => $qn['quote_no'], 'kind' => $kind, 'label' => sales_doc_label($kind), 'date' => $qn['quote_date'], 'valid' => $qn['valid_until'],
             'customer' => $qn['customer_name'], 'customer_id' => (int) $qn['customer_id'] ?: null, 'phone' => (string) $qn['customer_phone'], 'total' => fnum($qn['total']), 'gst' => fnum($qn['gst_amount']),
-            'status' => $qn['status'], 'status_text' => sales_doc_status($kind, $qn['status']), 'bill_id' => (int) $qn['converted_invoice_id'] ?: null, 'notes' => (string) $qn['notes'], 'vehicle' => (string) ($qn['vehicle_no'] ?? '')];
+            'status' => $qn['status'], 'status_text' => sales_doc_status($kind, $qn['status']), 'bill_id' => (int) $qn['converted_invoice_id'] ?: null, 'notes' => (string) $qn['notes'], 'vehicle' => serials_imei() ? '' : (string) ($qn['vehicle_no'] ?? '')];
 }
 
 /** Signed file links of this module: the key that is signed, for a=pdf. */

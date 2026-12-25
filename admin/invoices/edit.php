@@ -363,7 +363,7 @@ if ($edit && serials_ready()) {   // serial numbers of the saved lines (products
         (<a href="<?= url('admin/invoices/day_bills.php') ?>" target="_blank">Day Bills</a>).</div>
     </div>
     <div class="col-md-4 d-none" id="custNoteWrap"><label class="form-label">Customer Note <span class="fw-normal text-muted">(printed under DIRECT CUSTOMERS)</span></label>
-      <input class="form-control" name="customer_note" id="custNote" maxlength="200" value="<?= e($edit['customer_note'] ?? '') ?>" placeholder="e.g. Ramesh · 98xxxxxxxx<?= feature_on('vehicles') ? ' · TN45 AB 1234' : '' ?>"></div>
+      <input class="form-control" name="customer_note" id="custNote" maxlength="200" value="<?= e($edit['customer_note'] ?? '') ?>" placeholder="e.g. Ramesh · 98xxxxxxxx<?= feature_on('vehicles') && !serials_imei() ? ' · TN45 AB 1234' : '' ?>"></div>
     <div class="col-md-3 newcust"><label class="form-label">Name</label><input class="form-control" name="customer_name" id="custName"></div>
     <div class="col-md-2 newcust"><label class="form-label">Phone</label><input class="form-control" name="customer_phone" id="custPhone"></div>
     <div class="col-md-3 newcust"><label class="form-label">GSTIN</label><input class="form-control" name="customer_gstin"></div>

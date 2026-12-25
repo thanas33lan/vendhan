@@ -162,7 +162,7 @@ function sales_doc_convert(int $id, int $userId): array
             'cgst' => round($cgst, 2), 'sgst' => round($sgst, 2), 'igst' => round($igst, 2),
             'round_off' => $ro, 'total' => $total, 'paid_amount' => 0, 'status' => 'unpaid',
             'notes' => "From $label " . $qn['quote_no'], 'created_by' => $userId,
-        ] + ($kind === 'challan' && !empty($qn['vehicle_no']) ? ['vehicle_no' => $qn['vehicle_no']] : []));
+        ] + ($kind === 'challan' && !empty($qn['vehicle_no']) && !serials_imei() ? ['vehicle_no' => $qn['vehicle_no']] : []));
         foreach ($rows as $r) {
             $it = $r['it'];
             insert('invoice_items', [
@@ -211,7 +211,7 @@ function sales_doc_pdf_bytes(array $qn): string
   <td style="width:58%; padding-right:8pt"><div class="box"><div class="lbl">TO</div><div class="b" style="font-size:10pt"><?= pdf_text((string) $qn['customer_name'], 10, true) ?></div><?= e((string) $qn['customer_phone']) ?></div></td>
   <td><div class="box"><table><tr><td class="muted">No.</td><td class="r b"><?= e($qn['quote_no']) ?></td></tr><tr><td class="muted">Date</td><td class="r b"><?= $d($qn['quote_date']) ?></td></tr>
     <?php if ($qn['valid_until']): ?><tr><td class="muted">Valid until</td><td class="r b"><?= $d($qn['valid_until']) ?></td></tr><?php endif; ?>
-    <?php if (!empty($qn['vehicle_no'])): ?><tr><td class="muted">Vehicle</td><td class="r b"><?= e($qn['vehicle_no']) ?></td></tr><?php endif; ?></table></div></td></tr></table>
+    <?php if (!empty($qn['vehicle_no']) && !serials_imei()): ?><tr><td class="muted">Vehicle</td><td class="r b"><?= e($qn['vehicle_no']) ?></td></tr><?php endif; ?></table></div></td></tr></table>
 <?php if ($qn['status'] === 'rejected'): ?><div class="b" style="color:#b91c1c; font-size:11pt; margin-top:8pt">CANCELLED</div><?php endif; ?>
 <table class="li"><thead><tr><th style="width:20pt">#</th><th>Item</th><th class="r" style="width:60pt">Qty</th><th class="r" style="width:72pt">Rate<?= $gst ? ' with GST' : '' ?></th><?php if ($gst): ?><th class="r" style="width:36pt">GST%</th><?php endif; ?><th class="r" style="width:74pt">Amount</th></tr></thead><tbody>
 <?php foreach ($lines as $n => $l): ?><tr><td class="muted"><?= $n + 1 ?></td><td><?= pdf_text((string) $l['description'], 8) ?><?= trim((string) $l['hsn_code']) !== '' && $gst ? '<div class="muted" style="font-size:6.8pt">HSN ' . e($l['hsn_code']) . '</div>' : '' ?></td>

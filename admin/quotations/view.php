@@ -94,7 +94,7 @@ $shareMsg = quote_wa_text((string) $qn['customer_name'], strtolower($KL), $qn['q
     <div class="text-end"><h4 class="mb-0"><?= e(sales_doc_heading($KIND)) ?></h4>
       <div class="small"><strong><?= e($qn['quote_no']) ?></strong><br>Date: <?= date('d-M-Y', strtotime($qn['quote_date'])) ?>
       <?= $qn['valid_until'] ? '<br>Valid until: ' . date('d-M-Y', strtotime($qn['valid_until'])) : '' ?>
-      <?= !empty($qn['vehicle_no']) ? '<br>Vehicle No.: ' . e($qn['vehicle_no']) : '' ?></div></div>
+      <?= !empty($qn['vehicle_no']) && !serials_imei() ? '<br>Vehicle No.: ' . e($qn['vehicle_no']) : '' ?></div></div>
   </div>
   <hr>
   <p class="small mb-2"><strong>To:</strong> <?= e($qn['customer_name']) ?><?= $qn['customer_phone'] ? ' · ' . e($qn['customer_phone']) : '' ?></p>
