@@ -3588,3 +3588,31 @@ App: open the customer's chat	ஆப்: வாடிக்கையாளரி
 Open the customer's chat	வாடிக்கையாளரின் சாட்டைத் திற
 For bills and payment receipts. Off: you choose the contact in WhatsApp.	பில் மற்றும் பணம் பெற்ற ரசீதுக்கு. ஆஃப்: WhatsApp-இல் நீங்களே தொடர்பைத் தேர்ந்தெடுப்பீர்கள்.
 Show the UPI QR code	UPI QR குறியீட்டைக் காட்டு
+Barcode labels	பார்கோடு லேபிள்கள்
+Add a product	ஒரு பொருளைச் சேர்
+Add many products	பல பொருட்களைச் சேர்
+All products in stock	இருப்பில் உள்ள எல்லாப் பொருட்களும்
+All active products	செயலில் உள்ள எல்லாப் பொருட்களும்
+Labels for each	ஒவ்வொன்றுக்கும் லேபிள்கள்
+Set for all	எல்லாவற்றுக்கும் வை
+Same as stock	இருப்பு அளவுக்கு
+Clear list	பட்டியலை அழி
+No barcode	பார்கோடு இல்லை
+without a barcode: no label is printed for these.	பொருட்களுக்கு பார்கோடு இல்லை: இவற்றுக்கு லேபிள் அச்சாகாது.
+Make barcodes	பார்கோடு உருவாக்கு
+The barcode is saved with the product, so scanning the label finds it in billing and stock.	பார்கோடு பொருளுடன் சேமிக்கப்படும்; லேபிளை ஸ்கேன் செய்தால் பில்லிலும் இருப்பிலும் பொருள் கிடைக்கும்.
+Paper	தாள்
+Labels already used on the sheet	தாளில் ஏற்கனவே பயன்படுத்திய லேபிள்கள்
+Cut lines (plain paper)	வெட்டும் கோடுகள் (சாதாரண தாள்)
+The print is not exactly on the stickers?	அச்சு ஸ்டிக்கரில் சரியாகப் பொருந்தவில்லையா?
+Move right (mm)	வலப்புறம் நகர்த்து (மி.மீ)
+Move down (mm)	கீழே நகர்த்து (மி.மீ)
+In the print window: Margins "None" or "Default", Scale 100.	அச்சு சாளரத்தில்: Margins "None" அல்லது "Default", Scale 100.
+A4, 65 labels (38 × 21 mm)	A4, 65 லேபிள்கள் (38 × 21 மி.மீ)
+A4, 40 labels (48 × 25 mm)	A4, 40 லேபிள்கள் (48 × 25 மி.மீ)
+A4, 24 labels (64 × 34 mm)	A4, 24 லேபிள்கள் (64 × 34 மி.மீ)
+A4, 21 labels (64 × 38 mm)	A4, 21 லேபிள்கள் (64 × 38 மி.மீ)
+A4, 12 labels (100 × 44 mm)	A4, 12 லேபிள்கள் (100 × 44 மி.மீ)
+Label printer, 50 × 25 mm	லேபிள் பிரிண்டர், 50 × 25 மி.மீ
+Label printer, 38 × 25 mm	லேபிள் பிரிண்டர், 38 × 25 மி.மீ
+No products found.	பொருட்கள் எதுவும் இல்லை.

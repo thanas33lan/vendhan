@@ -94,3 +94,108 @@ function code128_bits(string $s): string
     for ($i = 0, $n = strlen($s); $i < $n; $i++) { $v = ord($s[$i]) - 32; $sum += $v * ($i + 1); $b .= $P[$v]; }
     return $b . $P[$sum % 103] . $P[106];
 }
+
+// ---- label sheets (admin/items/label.php → label_print.php), 2026-12-25
+
+const LABELS_EACH_MAX = 500;    // of one product
+const LABELS_MAX = 3000;        // in one print
+const LABELS_ITEMS_MAX = 500;   // products in one print
+
+/** Sticker sizes in mm. A4 sheets: w × h of one sticker, columns × rows, the first one's left / top, gap between columns. roll = a label printer, one sticker a page. */
+const LABEL_LAYOUTS = [
+    'a4-65'  => ['name' => 'A4, 65 labels (38 × 21 mm)',  'w' => 38.1, 'h' => 21.2, 'cols' => 5, 'rows' => 13, 'left' => 4.75, 'top' => 10.7,  'gap' => 2.5],
+    'a4-40'  => ['name' => 'A4, 40 labels (48 × 25 mm)',  'w' => 48.5, 'h' => 25.4, 'cols' => 4, 'rows' => 10, 'left' => 8,    'top' => 21.5,  'gap' => 0],
+    'a4-24'  => ['name' => 'A4, 24 labels (64 × 34 mm)',  'w' => 63.5, 'h' => 33.9, 'cols' => 3, 'rows' => 8,  'left' => 7.25, 'top' => 12.9,  'gap' => 2.5],
+    'a4-21'  => ['name' => 'A4, 21 labels (64 × 38 mm)',  'w' => 63.5, 'h' => 38.1, 'cols' => 3, 'rows' => 7,  'left' => 7.25, 'top' => 15.15, 'gap' => 2.5],
+    'a4-12'  => ['name' => 'A4, 12 labels (100 × 44 mm)', 'w' => 100,  'h' => 44,   'cols' => 2, 'rows' => 6,  'left' => 4,    'top' => 16.5,  'gap' => 2],
+    'r50-25' => ['name' => 'Label printer, 50 × 25 mm',   'w' => 50,   'h' => 25,   'roll' => true],
+    'r38-25' => ['name' => 'Label printer, 38 × 25 mm',   'w' => 38,   'h' => 25,   'roll' => true],
+];
+
+/** "12:5,40:1" → [12 => 5, 40 => 1] (product id => labels), within the limits. */
+function label_counts(string $s): array
+{
+    $o = []; $sum = 0;
+    foreach (explode(',', $s) as $p) {
+        if (!preg_match('/^(\d{1,10}):(\d{1,6})$/', trim($p), $m) || !(int) $m[1] || isset($o[(int) $m[1]])) continue;
+        $n = min((int) $m[2], LABELS_EACH_MAX, LABELS_MAX - $sum);
+        if ($n < 1 || count($o) >= LABELS_ITEMS_MAX) continue;
+        $o[(int) $m[1]] = $n; $sum += $n;
+    }
+    return $o;
+}
+
+/** The price on a label: the MRP, or — without one — the selling price as the Stock list shows it. '' = none. */
+function label_price(array $it): string
+{
+    if ((float) $it['mrp'] > 0) return 'MRP ' . inr($it['mrp']);
+    if ((float) $it['sale_price'] <= 0) return '';
+    return inr((int) $it['price_includes_gst'] === 1 ? with_gst($it['sale_price'], $it['gst_rate']) : $it['sale_price']);
+}
+
+/**
+ * The page to print (a whole HTML document). $items: rows of items (with a barcode), $counts: id => labels.
+ * $o: layout, name, mrp (bool), skip (stickers already used on the first A4 sheet), dx / dy (mm), lines (cut lines).
+ */
+function label_sheet_html(array $items, array $counts, array $o): string
+{
+    $L = LABEL_LAYOUTS[$o['layout'] ?? ''] ?? LABEL_LAYOUTS['a4-40'];
+    $roll = !empty($L['roll']);
+    if ($roll) $L += ['cols' => 1, 'rows' => 1, 'left' => 0, 'top' => 0, 'gap' => 0];
+    $per = $L['cols'] * $L['rows'];
+    $dx = max(-10, min(10, (float) ($o['dx'] ?? 0))); $dy = max(-10, min(10, (float) ($o['dy'] ?? 0)));
+    $pad = 1.5; $inner = $L['w'] - 2 * $pad;
+    $small = $L['h'] < 24;
+    $cells = $roll ? [] : array_fill(0, max(0, min($per - 1, (int) ($o['skip'] ?? 0))), '');
+    $defs = '';
+    foreach ($items as $it) {
+        $id = (int) $it['id']; $code = trim((string) $it['barcode']);
+        if ($code === '' || empty($counts[$id])) continue;
+        $bits = is_ean13($code) ? ean13_bits($code) : code128_bits($code);
+        $mods = strlen($bits) + 20;   // 10 bars' width of white on both sides
+        $d = '';
+        preg_match_all('/1+/', $bits, $m, PREG_OFFSET_CAPTURE);
+        foreach ($m[0] as [$run, $at]) $d .= 'M' . ($at + 10) . ' 0h' . strlen($run) . 'v10h-' . strlen($run) . 'z';
+        $defs .= '<symbol id="b' . $id . '" viewBox="0 0 ' . $mods . ' 10" preserveAspectRatio="none"><path d="' . $d . '"/></symbol>';
+        $h = '';
+        if (!empty($o['name'])) {
+            $h .= '<div class="nm">' . e($it['name']) . '</div>';
+            $sub = implode(' · ', array_filter([(string) $it['part_number'], (string) $it['brand']]));
+            if (!$small && $sub !== '') $h .= '<div class="sub">' . e($sub) . '</div>';
+        }
+        $h .= '<svg style="width:' . round(min($inner, $mods * 0.42), 2) . 'mm"><use href="#b' . $id . '"/></svg><div class="cd">' . e($code) . '</div>';
+        if (!empty($o['mrp']) && ($p = label_price($it)) !== '') $h .= '<div class="pr">' . e($p) . '</div>';
+        for ($i = 0; $i < $counts[$id]; $i++) $cells[] = $h;
+    }
+    $pages = '';
+    if ($defs !== '') foreach (array_chunk($cells, $per) as $chunk) {
+        $pages .= '<div class="page">';
+        foreach ($chunk as $i => $h) {
+            if ($h === '') continue;
+            $x = $L['left'] + ($i % $L['cols']) * ($L['w'] + $L['gap']) + $dx;
+            $y = $L['top'] + intdiv($i, $L['cols']) * $L['h'] + $dy;
+            $pages .= '<div class="lbl" style="left:' . round($x, 2) . 'mm;top:' . round($y, 2) . 'mm">' . $h . '</div>';
+        }
+        $pages .= '</div>';
+    }
+    [$pw, $ph] = $roll ? [$L['w'], $L['h']] : [210, 297];
+    $f = $small ? 6.5 : ($L['h'] < 30 ? 7.5 : 9);
+    return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Barcode labels</title><style>
+@page { size: ' . ($roll ? $pw . 'mm ' . $ph . 'mm' : 'A4 portrait') . '; margin: 0; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: #fff; color: #000; font-family: Arial, "Noto Sans Tamil", sans-serif; }
+.page { position: relative; width: ' . $pw . 'mm; height: ' . ($ph - 0.1) . 'mm; overflow: hidden; break-after: page; background: #fff; }
+.page:last-of-type { break-after: auto; }
+.lbl { position: absolute; width: ' . $L['w'] . 'mm; height: ' . $L['h'] . 'mm; padding: 1mm ' . $pad . 'mm; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; line-height: 1.15;' . (!empty($o['lines']) ? ' outline: .2mm dashed #999; outline-offset: -.1mm;' : '') . ' }
+.lbl > * { flex: none; max-width: 100%; }
+.nm { font-size: ' . $f . 'pt; font-weight: 700; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: ' . ($small ? 1 : 2) . '; overflow-wrap: anywhere; }
+.sub { font-size: ' . ($f - 1) . 'pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lbl svg { flex: 1 1 0; min-height: 5mm; max-height: 16mm; margin-top: .5mm; display: block; shape-rendering: crispEdges; }
+.cd { font-size: ' . ($f - .5) . 'pt; letter-spacing: .3mm; margin-top: .4mm; white-space: nowrap; overflow: hidden; }
+.pr { font-size: ' . ($f + .5) . 'pt; font-weight: 700; white-space: nowrap; }
+.none { padding: 24px; font-size: 15px; color: #555; }
+@media screen { html, body { background: #e9ecef; } body { zoom: var(--z, 1); padding: 8px; } .page { margin: 0 auto 8px; box-shadow: 0 1px 4px rgba(0,0,0,.25); } .lbl { box-shadow: inset 0 0 0 1px #dde1e6; } }
+</style></head><body>'
+        . ($pages !== '' ? '<svg width="0" height="0" style="position:absolute" aria-hidden="true">' . $defs . '</svg>' . $pages : '<div class="none">Add a product to see its labels here.</div>')
+        . '<script>(function () { var f = function () { var p = document.querySelector(".page"); if (p) document.documentElement.style.setProperty("--z", Math.min(1, innerWidth / (p.offsetWidth + 34)).toFixed(3)); }; f(); addEventListener("resize", f); })();</script></body></html>';
+}

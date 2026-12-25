@@ -1299,6 +1299,20 @@ test('barcode for a product without one: an in-shop EAN-13 from its number, save
     ok(str_contains(barcode_svg($c), '<svg'), 'label picture');
     ok(str_contains(barcode_svg('AB-12'), '<svg'), 'Code 128 for other codes');
 });
+test('barcode label sheets: A4 pages, with / without name and MRP, used stickers skipped, limits', function () {
+    require_once APP_ROOT . '/includes/barcode.php';
+    eq(label_counts('5:2,x:1,7:0,5:9,8:99999'), [5 => 2, 8 => LABELS_EACH_MAX]);
+    eq(array_sum(label_counts(implode(',', array_map(fn($i) => "$i:500", range(1, 9))))), LABELS_MAX);
+    foreach (LABEL_LAYOUTS as $k => $l) if (empty($l['roll'])) ok(2 * $l['left'] + $l['cols'] * $l['w'] + ($l['cols'] - 1) * $l['gap'] <= 211 && $l['top'] + $l['rows'] * $l['h'] <= 297, "$k fits A4");
+    $it = ['id' => 5, 'name' => 'Oil <b>', 'part_number' => 'P5', 'brand' => 'BR', 'barcode' => '2000000000572', 'mrp' => 120, 'sale_price' => 100, 'gst_rate' => 18, 'price_includes_gst' => 1];
+    $h = label_sheet_html([$it], [5 => 41], ['layout' => 'a4-40', 'name' => true, 'mrp' => true]);
+    eq([substr_count($h, 'class="page"'), substr_count($h, 'class="lbl"'), substr_count($h, 'MRP ₹120.00'), substr_count($h, 'Oil &lt;b&gt;')], [2, 41, 41, 41]);
+    $h = label_sheet_html([$it], [5 => 2], ['layout' => 'a4-40', 'skip' => 39]);
+    eq([substr_count($h, 'class="page"'), substr_count($h, 'class="lbl"'), str_contains($h, '₹'), str_contains($h, 'Oil')], [2, 2, false, false]);
+    eq(label_price(['mrp' => 0] + $it), '₹118.00');   // no MRP: the selling price as the Stock list shows it
+    eq(substr_count(label_sheet_html([['barcode' => ''] + $it], [5 => 2], ['layout' => 'a4-40']), 'class="page"'), 0);
+    eq(substr_count(label_sheet_html([$it], [5 => 3], ['layout' => 'r50-25', 'skip' => 5]), 'class="page"'), 3);
+});
 test('voice on Purchases: stock questions are asked to open Stock; on Home it answers as before', function () {
     $r = voice_resolve_screen(['intent' => 'question', 'question' => 'stock', 'subject' => 'oil'], false, 'purchases', 'stock of oil');
     eq($r['do'], 'elsewhere'); eq($r['page'], 'items');
