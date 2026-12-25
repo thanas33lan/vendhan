@@ -1309,6 +1309,9 @@ test('barcode label sheets: A4 pages, with / without name and MRP, used stickers
     eq([substr_count($h, 'class="page"'), substr_count($h, 'class="lbl"'), substr_count($h, 'MRP ₹120.00'), substr_count($h, 'Oil &lt;b&gt;')], [2, 41, 41, 41]);
     $h = label_sheet_html([$it], [5 => 2], ['layout' => 'a4-40', 'skip' => 39]);
     eq([substr_count($h, 'class="page"'), substr_count($h, 'class="lbl"'), str_contains($h, '₹'), str_contains($h, 'Oil')], [2, 2, false, false]);
+    $sub = fn(array $o, array $x = []) => preg_match('~class="sub">([^<]*)<~', label_sheet_html([$x + $it + ['category' => 'Oils']], [5 => 1], $o + ['layout' => 'a4-40']), $m) ? $m[1] : '';
+    eq([$sub(['name' => 1]), $sub(['name' => 1, 'brand' => 1, 'cat' => 1]), $sub(['brand' => 1]), $sub(['cat' => 1]), $sub([]), $sub(['cat' => 1], ['category' => null]), $sub(['name' => 1, 'brand' => 1, 'layout' => 'a4-65'])],
+       ['P5', 'P5 · BR · Oils', 'BR', 'Oils', '', '', 'BR']);
     eq(label_price(['mrp' => 0] + $it), '₹118.00');   // no MRP: the selling price as the Stock list shows it
     eq(substr_count(label_sheet_html([['barcode' => ''] + $it], [5 => 2], ['layout' => 'a4-40']), 'class="page"'), 0);
     eq(substr_count(label_sheet_html([$it], [5 => 3], ['layout' => 'r50-25', 'skip' => 5]), 'class="page"'), 3);

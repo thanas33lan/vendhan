@@ -64,7 +64,7 @@
       { k: 'product', ic: 'bi-box-seam', tone: 'teal', t: 'Products and stock', d: 'Add a product and see what is left', ok: OK.product, steps: [
         OK.itemNew && { at: 'admin/items/index.php', sel: link('admin/items/edit'), opt: 1, t: 'New product', d: 'Click this to add a product.' },
         { at: 'admin/items/index.php', sel: 'input[name=q]', t: 'Find a product', d: 'Type its name, code or brand.' },
-        { at: 'admin/items/index.php', sel: '.table-responsive', opt: 1, t: 'Stock', d: 'How many you have of each product. The buttons on the right change the stock by hand, print barcode labels or show every movement.' },
+        { at: 'admin/items/index.php', sel: '.table-responsive', opt: 1, t: 'Stock', d: 'How many you have of each product. The ⋮ button on the right opens a menu: change the stock by hand, edit, print barcode labels or show every movement.' },
         OK.itemNew && { at: 'admin/items/edit.php', sel: '#prices', opt: 1, t: 'Prices', d: 'Purchase price, selling price and MRP. Switch on Prices include GST to type the selling prices with GST.' },
         OK.itemNew && { at: 'admin/items/edit.php', sel: 'form button.btn-primary', t: 'Save', d: 'Save the product. It can be billed straight away.' },
         { t: 'The stock looks after itself', d: 'A bill takes the goods out of stock. A purchase brings them in. A return puts them back.' },

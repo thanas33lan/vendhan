@@ -471,13 +471,41 @@ function freezeActionColumns(root = document) {
     if (head ? headSays && (bodySays || !bodyRows.length || last.textContent.trim() === '') : bodySays) t.classList.add('sticky-actions');
   });
 }
+// Three or more icon buttons in that column take too much room: they go into one ⋮ menu with their names (2026-12-25).
+// The real buttons and forms are moved, so their links, confirms and handlers stay. Buttons with words on them stay outside.
+function rowActionMenus(root = document) {
+  const iconBtn = b => b.matches('a.btn, button.btn') && b.textContent.trim() === '' && !!b.querySelector('i') && !b.matches('.d-none, [data-bs-toggle="dropdown"], [data-row-acts]');
+  const pick = cell => [...cell.children].filter(el => iconBtn(el) || (el.tagName === 'FORM' && !el.matches('.d-none')
+    && [...el.children].every(c => c.matches('input[type=hidden]') || iconBtn(c)) && [...el.children].filter(iconBtn).length === 1));
+  root.querySelectorAll('table.sticky-actions:not([data-no-actmenu])').forEach(t => {
+    const rows = [...t.tBodies].flatMap(b => [...b.rows]).filter(r => r.cells.length > 1).map(r => [r.lastElementChild, pick(r.lastElementChild)]);
+    if (!t.dataset.actmenu && !rows.some(([, a]) => a.length > 2)) return;
+    t.dataset.actmenu = '1';
+    rows.forEach(([cell, acts]) => {
+      if (acts.length < 2 || cell.querySelector('[data-row-acts]')) return;
+      const box = document.createElement('div'), menu = document.createElement('ul');
+      box.className = 'dropdown d-inline-block';
+      box.innerHTML = '<button type="button" class="btn btn-sm btn-outline-secondary" data-row-acts data-bs-toggle="dropdown" data-bs-popper-config=\'{"strategy":"fixed"}\' aria-expanded="false" aria-label="Actions"><i class="bi bi-three-dots-vertical"></i></button>';
+      menu.className = 'dropdown-menu dropdown-menu-end row-acts';
+      acts.forEach(el => {
+        const b = el.tagName === 'FORM' ? el.querySelector('.btn') : el, li = document.createElement('li'), s = document.createElement('span');
+        s.textContent = (b.title || b.getAttribute('aria-label') || (b.querySelector('.bi-trash') ? 'Delete' : 'Open')).split(/ — | \(/)[0];
+        if (b.classList.contains('btn-outline-danger')) b.classList.add('text-danger');
+        [...b.classList].filter(c => /^btn(-|$)/.test(c)).forEach(c => b.classList.remove(c));
+        b.classList.add('dropdown-item'); b.removeAttribute('title'); b.append(s);
+        li.append(el); menu.append(li);
+      });
+      box.append(menu); cell.append(box);
+    });
+  });
+}
 // edge shadow only while the table is wider than its scroll box (.table-responsive)
 const hscrollWatch = 'ResizeObserver' in window ? new ResizeObserver(es => es.forEach(e => {
   const box = e.target.tagName === 'TABLE' ? e.target.parentElement : e.target;
   box.classList.toggle('has-hscroll', box.scrollWidth > box.clientWidth + 1);
 })) : null;
 function freezeInit() {
-  freezeActionColumns();
+  freezeActionColumns(); rowActionMenus();
   // watch the box (window resize) and the table (rows added / removed)
   if (hscrollWatch) document.querySelectorAll('.sticky-actions').forEach(t => {
     if (t.dataset.freezeWatched || !t.parentElement) return;
@@ -490,7 +518,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // tables put on the page later (live search, tabs filled by script, reports) are frozen too
   let pending = null;
   new MutationObserver(ms => {
-    if (pending || !ms.some(m => [...m.addedNodes].some(n => n.nodeType === 1 && (n.tagName === 'TABLE' || n.querySelector?.('table'))))) return;
+    if (pending || !ms.some(m => [...m.addedNodes].some(n => n.nodeType === 1 && (n.matches('table, tbody, tr') || n.querySelector('table, tr'))))) return;
     pending = requestAnimationFrame(() => { pending = null; freezeInit(); });
   }).observe(document.body, { childList: true, subtree: true });
 });

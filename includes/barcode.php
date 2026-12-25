@@ -135,7 +135,7 @@ function label_price(array $it): string
 
 /**
  * The page to print (a whole HTML document). $items: rows of items (with a barcode), $counts: id => labels.
- * $o: layout, name, mrp (bool), skip (stickers already used on the first A4 sheet), dx / dy (mm), lines (cut lines).
+ * $o: layout, name, mrp (bool),  brand, cat (bool), skip (stickers already used on the first A4 sheet), dx / dy (mm), lines (cut lines).
  */
 function label_sheet_html(array $items, array $counts, array $o): string
 {
@@ -158,11 +158,10 @@ function label_sheet_html(array $items, array $counts, array $o): string
         foreach ($m[0] as [$run, $at]) $d .= 'M' . ($at + 10) . ' 0h' . strlen($run) . 'v10h-' . strlen($run) . 'z';
         $defs .= '<symbol id="b' . $id . '" viewBox="0 0 ' . $mods . ' 10" preserveAspectRatio="none"><path d="' . $d . '"/></symbol>';
         $h = '';
-        if (!empty($o['name'])) {
-            $h .= '<div class="nm">' . e($it['name']) . '</div>';
-            $sub = implode(' · ', array_filter([(string) $it['part_number'], (string) $it['brand']]));
-            if (!$small && $sub !== '') $h .= '<div class="sub">' . e($sub) . '</div>';
-        }
+        if (!empty($o['name'])) $h .= '<div class="nm">' . e($it['name']) . '</div>';
+        $sub = implode(' · ', array_filter(array_map('trim', [!empty($o['name']) && !$small ? (string) $it['part_number'] : '',   // the code goes with the name
+            !empty($o['brand']) ? (string) $it['brand'] : '', !empty($o['cat']) ? (string) ($it['category'] ?? '') : '']), 'strlen'));
+        if ($sub !== '') $h .= '<div class="sub">' . e($sub) . '</div>';
         $h .= '<svg style="width:' . round(min($inner, $mods * 0.42), 2) . 'mm"><use href="#b' . $id . '"/></svg><div class="cd">' . e($code) . '</div>';
         if (!empty($o['mrp']) && ($p = label_price($it)) !== '') $h .= '<div class="pr">' . e($p) . '</div>';
         for ($i = 0; $i < $counts[$id]; $i++) $cells[] = $h;
@@ -189,7 +188,7 @@ html, body { margin: 0; padding: 0; background: #fff; color: #000; font-family: 
 .lbl { position: absolute; width: ' . $L['w'] . 'mm; height: ' . $L['h'] . 'mm; padding: 1mm ' . $pad . 'mm; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; line-height: 1.15;' . (!empty($o['lines']) ? ' outline: .2mm dashed #999; outline-offset: -.1mm;' : '') . ' }
 .lbl > * { flex: none; max-width: 100%; }
 .nm { font-size: ' . $f . 'pt; font-weight: 700; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: ' . ($small ? 1 : 2) . '; overflow-wrap: anywhere; }
-.sub { font-size: ' . ($f - 1) . 'pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sub { font-size: ' . ($f - 1) . 'pt; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: ' . ($small ? 1 : 2) . '; overflow-wrap: anywhere; }
 .lbl svg { flex: 1 1 0; min-height: 5mm; max-height: 16mm; margin-top: .5mm; display: block; shape-rendering: crispEdges; }
 .cd { font-size: ' . ($f - .5) . 'pt; letter-spacing: .3mm; margin-top: .4mm; white-space: nowrap; overflow: hidden; }
 .pr { font-size: ' . ($f + .5) . 'pt; font-weight: 700; white-space: nowrap; }

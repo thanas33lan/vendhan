@@ -444,6 +444,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 <i class="bi bi-trash3-fill"></i><span><?= $DELREQ_WAIT ?> delete request<?= $DELREQ_WAIT === 1 ? '' : 's' ?></span><span class="d-none d-xl-inline">· review</span></a>
             </li>
             <?php endif; ?>
+            <?php if (isset($draftWait)): /* the owner on the licence server: notices waiting for approval */ ?>
+            <li class="nav-item me-2">
+              <a class="nav-link position-relative" href="<?= url('admin/licence/app_messages.php') ?>" title="<?= $draftWait ? 'Notices waiting for your approval' : 'App Messages' ?>" aria-label="App Messages">
+                <i class="bi bi-broadcast"></i><?php if ($draftWait): ?><span class="lic-msg-badge"><?= $draftWait ?></span><?php endif; ?>
+              </a>
+            </li>
+            <?php endif; ?>
             <?php require_once APP_ROOT . '/includes/app_messages.php'; if (appmsg_ready()): $noteUnread = appmsg_unread((int) $U['id']); ?>
             <li class="nav-item me-2" id="noteNav">
               <a class="nav-link position-relative" href="<?= url('admin/messages/index.php') ?>" title="Messages" aria-label="Messages">

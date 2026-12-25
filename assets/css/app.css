@@ -606,3 +606,9 @@ html.dark .rm-tip { background:#2b3553; }
 .cash-close-alert i { font-size: 14px; }
 html.dark .cash-close-alert { color: #fbbf24; }
 html.dark .cash-close-alert:hover { color: #fde68a; }
+
+/* the row buttons of a table in one ⋮ menu (rowActionMenus() in app.js) */
+.row-acts { min-width:190px; text-align:start; }
+.row-acts form { display:block !important; margin:0; }
+.row-acts .dropdown-item { display:flex; align-items:center; gap:.6rem; padding:.45rem .9rem; font-size:.875rem; }
+.row-acts .dropdown-item > i { width:1.1rem; text-align:center; }

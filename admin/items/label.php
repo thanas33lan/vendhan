@@ -1,7 +1,7 @@
 <?php
 /**
  * Barcode labels: of one product (?id=<item>) or of many in one print. A4 sticker sheets or a label printer, with or without
- * the name and the MRP. A product without a barcode gets an in-shop EAN-13 (includes/barcode.php), saved so scanning finds it.
+ * the name, the brand, the category and the MRP. A product without a barcode gets an in-shop EAN-13 (includes/barcode.php), saved so scanning finds it.
  * The stickers are drawn by label_print.php in the frame below; Print prints that frame.
  */
 $PAGE_TITLE = 'Barcode labels';
@@ -76,6 +76,8 @@ $cats = $vals('category'); $brands = $vals('brand');
       </div>
       <div class="d-flex flex-wrap gap-3 mt-3">
         <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="name" value="1" id="lbName" checked><label class="form-check-label" for="lbName">Product name</label></div>
+        <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="brand" value="1" id="lbBrand" checked><label class="form-check-label" for="lbBrand">Brand</label></div>
+        <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="cat" value="1" id="lbCat"><label class="form-check-label" for="lbCat">Category</label></div>
         <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="mrp" value="1" id="lbMrp" checked><label class="form-check-label" for="lbMrp">MRP</label></div>
         <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="lines" value="1" id="lbLines"><label class="form-check-label" for="lbLines">Cut lines (plain paper)</label></div>
       </div>
@@ -103,7 +105,7 @@ $cats = $vals('category'); $brands = $vals('brand');
   const clamp = n => Math.max(0, Math.min(EACH, Math.floor(+n) || 0));
 
   // what was chosen last time on this computer
-  const KEY = 'barcodeLabels', KEEP = ['layout', 'name', 'mrp', 'lines', 'dx', 'dy'];
+  const KEY = 'barcodeLabels', KEEP = ['layout', 'name', 'brand', 'cat', 'mrp', 'lines', 'dx', 'dy'];
   try {
     const o = JSON.parse(localStorage.getItem(KEY) || '{}');
     KEEP.forEach(k => { const f = form.elements[k]; if (!(k in o)) return; if (f.type === 'checkbox') f.checked = !!o[k]; else { f.value = o[k]; if (f.tagName === 'SELECT' && f.selectedIndex < 0) f.value = 'a4-40'; } });
