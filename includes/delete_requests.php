@@ -141,14 +141,14 @@ function delreq_uses(string $kind, int $id): array
     $checks = [
         'customer' => [['invoices', 'customer_id', 'bill'], ['quotations', 'customer_id', 'quotation / challan'], ['customer_payments', 'customer_id', 'payment'],
                        ['credit_notes', 'customer_id', 'sales return'], ['customer_goods', 'customer_id', 'goods entry'], ['stock_issues', 'customer_id', 'stock issue'],
-                       ['group_quote_parties', 'customer_id', 'group quote'], ['task_reminders', 'customer_id', 'reminder']],
+                       ['group_quote_parties', 'customer_id', 'group quote'], ['task_reminders', 'customer_id', 'reminder'], ['service_jobs', 'customer_id', 'service / warranty job']],
         'supplier' => [['purchases', 'supplier_id', 'purchase bill'], ['supplier_payments', 'supplier_id', 'payment'], ['purchase_returns', 'supplier_id', 'purchase return'],
-                       ['purchase_orders', 'supplier_id', 'purchase order'], ['supplier_goods', 'supplier_id', 'goods entry'], ['task_reminders', 'supplier_id', 'reminder']],
+                       ['purchase_orders', 'supplier_id', 'purchase order'], ['supplier_goods', 'supplier_id', 'goods entry'], ['task_reminders', 'supplier_id', 'reminder'], ['service_claims', 'supplier_id', 'unit sent to the company']],
         'item'     => [['invoice_items', 'item_id', 'bill line'], ['purchase_items', 'item_id', 'purchase line'], ['quotation_items', 'item_id', 'quotation line'],
                        ['credit_note_items', 'item_id', 'sales return line'], ['purchase_return_items', 'item_id', 'purchase return line'],
                        ['purchase_order_items', 'item_id', 'purchase order line'], ['customer_goods_items', 'item_id', 'goods entry line'],
                        ['supplier_goods_items', 'item_id', 'goods entry line'], ['stock_issue_items', 'item_id', 'stock issue line'],
-                       ['stock_transfer_items', 'item_id', 'stock transfer line'], ['item_serials', 'item_id', 'serial number'],
+                       ['stock_transfer_items', 'item_id', 'stock transfer line'], ['item_serials', 'item_id', 'serial number'], ['service_jobs', 'item_id', 'warranty claim'], ['service_claims', 'item_id', 'unit sent to the company'],
                        ['group_quote_lines', 'item_id', 'group quote line'], ['stock_movements', 'item_id', 'stock move']],
     ][$kind] ?? [];
     $uses = [];

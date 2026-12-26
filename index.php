@@ -49,6 +49,10 @@ $MENU = ['products' => 'Products', 'services' => 'Why us', 'about' => 'About', '
 $menu = array_filter($MENU, fn($k) => $on($k), ARRAY_FILTER_USE_KEY);
 uksort($menu, fn($a, $b) => array_search($a, $S['order'], true) <=> array_search($b, $S['order'], true));
 
+// the customer's service pages (mobile phone shops) or warranty pages (V075)
+require_once __DIR__ . '/includes/service_jobs.php';
+$svcLinks = service_links();
+
 /* ------------------------------------------------------------------ sections */
 function sec_hero(array $S, callable $x, callable $wa, string $telHref): void
 {
@@ -377,7 +381,8 @@ function sec_contact(array $S, callable $x, array $c): void
   <div class="wrap">
     <?= site_brand_html('#home') ?>
     <ul class="menu" id="menu">
-      <?php foreach ($menu as $k => $label): ?><li><a href="#<?= $k ?>"><?= $label ?></a></li><?php endforeach; ?>
+      <?php foreach ($menu as $k => $label): if ($k === 'contact' && $svcLinks) continue; ?><li><a href="#<?= $k ?>"><?= $label ?></a></li><?php endforeach; ?>
+      <?php if ($svcLinks): ?><?= service_support_html(isset($menu['contact']) ? '#contact' : '') ?><?php endif; ?>
     </ul>
     <div class="nav-actions">
       <?php if (!empty($T['toggle'])): ?><button class="icon-btn" type="button" id="themeBtn" aria-label="Switch light / dark"><i class="bi bi-moon-stars-fill"></i></button><?php endif; ?>
@@ -417,7 +422,7 @@ foreach ($S['order'] as $k) {
       </div>
       <div>
         <h4>Quick links</h4>
-        <ul><?php foreach ($menu as $k => $label): ?><li><a href="#<?= $k ?>"><?= $label ?></a></li><?php endforeach; ?></ul>
+        <ul><?php foreach ($menu as $k => $label): ?><li><a href="#<?= $k ?>"><?= $label ?></a></li><?php endforeach; ?><?php foreach ($svcLinks as $k => $label): ?><li><a href="<?= url($k) ?>"><?= $label ?></a></li><?php endforeach; ?></ul>
       </div>
       <div>
         <h4>Get in touch</h4>

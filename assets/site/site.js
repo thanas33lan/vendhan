@@ -20,7 +20,7 @@
 
   // ---------------------------------------------------------------- nav: solid on scroll, progress bar, active link
   var nav = document.querySelector('.nav'), bar = document.querySelector('.progress'), topBtn = document.querySelector('.fab .top');
-  var links = Array.prototype.slice.call(document.querySelectorAll('.menu a'));
+  var links = Array.prototype.slice.call(document.querySelectorAll('.menu a[href^="#"]'));
   var targets = links.map(function (a) { return document.querySelector(a.getAttribute('href')); });
   function onScroll() {
     var y = window.scrollY, h = document.documentElement.scrollHeight - innerHeight;
@@ -33,6 +33,18 @@
   }
   addEventListener('scroll', onScroll, { passive: true }); onScroll();
   if (topBtn) topBtn.addEventListener('click', function () { scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' }); });
+
+  // ---------------------------------------------------------------- Support ▾ in the menu
+  [].forEach.call(document.querySelectorAll('.has-sub'), function (li) {
+    var b = li.querySelector('button'), wide = matchMedia('(min-width: 992px)'), t;
+    function set(on) { clearTimeout(t); li.classList.toggle('open', on); b.setAttribute('aria-expanded', String(on)); }
+    b.addEventListener('click', function () { set(li.dataset.over ? true : !li.classList.contains('open')); });
+    li.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse' && wide.matches) { li.dataset.over = '1'; set(true); } });
+    li.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse' && wide.matches) { delete li.dataset.over; t = setTimeout(function () { set(false); }, 180); } });
+    li.addEventListener('focusout', function (e) { if (wide.matches && !li.contains(e.relatedTarget) && !li.dataset.over) set(false); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && li.classList.contains('open')) { var inside = li.contains(document.activeElement); set(false); if (inside) b.focus(); } });
+    document.addEventListener('click', function (e) { if (!li.contains(e.target) || (wide.matches && e.target.closest('.sub a'))) set(false); });
+  });
 
   // ---------------------------------------------------------------- mobile menu
   var burger = document.getElementById('burger'), menu = document.getElementById('menu');

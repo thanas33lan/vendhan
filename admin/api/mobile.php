@@ -26,6 +26,7 @@ require_once __DIR__ . '/../../includes/daily_brief.php';
 require_once __DIR__ . '/../../includes/user_profile.php';   // V058: profile, ID card, app lock from the website
 require_once __DIR__ . '/../../includes/mobile_settings.php';   // app 1.39: Settings like the website (licence, company, messages, categories, users)
 require_once __DIR__ . '/../../includes/mobile_home.php';    // app 1.56: tile reports, settling reminders, quotations, product page
+require_once __DIR__ . '/../../includes/mobile_service.php'; // app 1.79: phones for service and labels (svc_*, label_*), mobile phone shops
 require_once __DIR__ . '/../../includes/mobile_orders.php';  // app 1.49: order sheets for suppliers (os_*, orders, order)
 require_once __DIR__ . '/../../includes/mobile_route.php';   // route collection phase 2: rc_* actions of a route user (V062)
 require_once __DIR__ . '/../../includes/wa_messages.php';   // the texts sent on WhatsApp, part by part
@@ -218,6 +219,7 @@ function session_info(array $u): array
         'perms'   => $perms,
         'docs'    => mobile_doc_kinds(),   // app 1.56: what the Bill button offers beside bills
         'tiles'   => tile_report_kinds(),  // app 1.56: reports behind the Home tiles
+        'service' => mobile_service_info(),   // app 1.79: phones for service, null = not in this shop
         'collections' => true,             // the Collect page: what was collected, then Collect from customer
         'route'   => mobile_route_info($u),   // app 1.45: a route collection login gets its own home (Today · Customers · Collections · Me)
         'settings' => mobile_settings_tabs(),   // app 1.39: which Settings sections this login may open
@@ -428,7 +430,7 @@ function pdf_url(string $what, int $id, int $tid, string $from = '', string $to 
 {
     $exp = time() + MOBILE_PDF_MINUTES * 60;
     $receipt = $receipt && $what === 'bill';
-    $key = $what === 'stmt' ? "stmt:$id:$from:$to" : (in_array($what, ['pbill', 'pbfile', 'bfile', 'tfile', 'ofile', 'note', 'po', 'por', 'cn', 'prt'], true) ? "$what:$id" : "bill:$id" . ($receipt ? ':receipt' : ''));
+    $key = $what === 'stmt' ? "stmt:$id:$from:$to" : (in_array($what, ['pbill', 'pbfile', 'bfile', 'tfile', 'ofile', 'note', 'po', 'por', 'cn', 'prt', 'svc'], true) ? "$what:$id" : "bill:$id" . ($receipt ? ':receipt' : ''));
     $qs = ['a' => 'pdf', 'w' => $what, 'id' => $id, 'tid' => $tid, 'exp' => $exp] + ($what === 'stmt' ? ['from' => $from, 'to' => $to] : [])
         + ($receipt ? ['fmt' => 'receipt'] : []) + ($lang !== '' && isset(langs_menu()[$lang]) ? ['lang' => $lang] : []) + ['sig' => pdf_sig($key, $tid, $exp)];
     return self_base() . 'admin/api/mobile.php?' . http_build_query($qs);
@@ -675,7 +677,7 @@ try {
         $tid = (int) get('tid'); $exp = (int) get('exp'); $what = (string) get('w'); $id = (int) get('id');
         $from = clean_date(get('from')); $to = clean_date(get('to'));
         $fmt = get('fmt') === 'receipt' ? 'receipt' : '';
-        $key = $what === 'stmt' ? "stmt:$id:$from:$to" : (in_array($what, ['pbill', 'pbfile', 'bfile', 'tfile', 'ofile', 'note', 'po', 'por', 'cn', 'prt'], true) ? "$what:$id" : "bill:$id" . ($fmt ? ':receipt' : ''));
+        $key = $what === 'stmt' ? "stmt:$id:$from:$to" : (in_array($what, ['pbill', 'pbfile', 'bfile', 'tfile', 'ofile', 'note', 'po', 'por', 'cn', 'prt', 'svc'], true) ? "$what:$id" : "bill:$id" . ($fmt ? ':receipt' : ''));
         $rep = (string) get('r'); $view = (bool) get('view'); $rfmt = get('fmt') === 'xlsx' ? 'xlsx' : 'pdf';
         if (in_array($what, ['doc', 'rep'], true)) $key = mobile_home_file_key($what, $id, $rep, $from, $to, $rfmt, $view);   // app 1.56
         if ($exp < time() || !hash_equals(pdf_sig($key, $tid, $exp), (string) get('sig'))) { require_once APP_ROOT . '/includes/error_page.php'; $_SERVER['SCRIPT_NAME'] = 'pdf'; error_page(403, 'This link has expired', 'For safety, these links work for 10 minutes. Open the bill again from the app.', [], 'link'); }
@@ -690,6 +692,12 @@ try {
             $f = appmsg_file($id, $uid);
             if (!$f) { require_once APP_ROOT . '/includes/error_page.php'; $_SERVER['SCRIPT_NAME'] = 'pdf'; error_page(404, 'File not found', 'It may have been removed.', [], 'search'); }
             appmsg_file_out($f, (bool) get('dl'));
+        }
+        if ($what === 'svc') {   // app 1.79: the video (or a photo) of a phone for service
+            mobile_need('service.view');
+            $jid = service_on() ? (int) scalar("SELECT job_id FROM service_job_files WHERE id = ?", [$id]) : 0;
+            if (!$jid || !service_job($jid, current_user())) { require_once APP_ROOT . '/includes/error_page.php'; $_SERVER['SCRIPT_NAME'] = 'pdf'; error_page(404, 'File not found', 'It may have been removed.', [], 'search'); }
+            service_file_out($jid, $id);
         }
         if ($what === 'cn' || $what === 'prt') {   // app 1.72: a sales return (credit note) / purchase return (debit note)
             require_once APP_ROOT . '/includes/return_pdf.php';
@@ -2457,7 +2465,7 @@ try {
         $col = fn($c) => array_column(all("SELECT DISTINCT $c v FROM items WHERE $c IS NOT NULL AND $c <> '' ORDER BY $c LIMIT 300"), 'v');
         $units = array_values(array_unique([...biz_units(), ...$col('unit')]));
         out(['ok' => true, 'brands' => $col('brand'), 'categories' => $col('category'), 'units' => array_slice($units, 0, 8),
-             'gst' => biz_default_gst(), 'rates' => [0, 5, 12, 18, 28], 'cost' => can('items.cost'), 'dealer' => true, 'serials' => serials_ready(), 'photo_max' => mobile_item_photo_max()]);
+             'gst' => biz_default_gst(), 'rates' => [0, 5, 12, 18, 28], 'cost' => can('items.cost'), 'dealer' => true, 'serials' => serials_ready(), 'warranty' => serials_claims_ready(), 'photo_max' => mobile_item_photo_max()]);
 
     case 'item_get':   // one product for the Edit product form (prices including GST); clone=1: to copy it as a new product
         if (in('clone') && can('items.create')) { /* copying needs only "add products" */ } else mobile_need('items.edit');
@@ -2467,7 +2475,7 @@ try {
         out(['ok' => true, 'item' => ['id' => (int) $r['id'], 'name' => $r['name'], 'part' => $r['part_number'], 'brand' => (string) $r['brand'], 'category' => (string) $r['category'],
              'unit' => (string) $r['unit'], 'gst' => fnum($g), 'hsn' => (string) $r['hsn_code'], 'sale' => with_gst($r['sale_price'], $g), 'dealer' => with_gst($r['dealer_price'], $g), 'mrp' => fnum($r['mrp']),
              'purchase' => can('items.cost') ? with_gst($r['purchase_price'], $g) : null, 'low' => fqty($r['reorder_level']), 'qty' => fqty($r['stock_qty']), 'rack' => (string) $r['rack_location'],
-             'serial' => !empty($r['has_serial']),
+             'serial' => !empty($r['has_serial']), 'warranty' => (int) ($r['warranty_months'] ?? 0),
              'photos' => in('clone') ? [] : mobile_item_photos((int) $r['id'])], 'photo_max' => mobile_item_photo_max()]);
 
     case 'poster_shop':
@@ -2539,6 +2547,7 @@ try {
                  'sale_price' => without_gst($sale, $g), 'mrp' => max(0, num(in('mrp'))), 'reorder_level' => max(0, num(in('low'))),
                  'rack_location' => mb_substr(trim((string) in('rack')), 0, 50) ?: null];
         if (serials_ready() && in('has_serial', null) !== null) $data['has_serial'] = in('has_serial') ? 1 : 0;   // app 1.21+
+        if (serials_claims_ready() && in('warranty_months', null) !== null) $data['warranty_months'] = min(600, max(0, (int) in('warranty_months'))) ?: null;   // app 1.79
         // a dealer price was kept before GST at the old rate: keep the same price with GST at the new rate
         if (in('dealer', null) !== null) $data['dealer_price'] = without_gst(max(0, num(in('dealer'))), $g);   // app 1.69; empty = dealers pay the selling price
         elseif ((float) $old['dealer_price'] > 0 && abs($g - (float) $old['gst_rate']) > 0.001) $data['dealer_price'] = without_gst(with_gst($old['dealer_price'], $old['gst_rate']), $g);
@@ -2573,13 +2582,14 @@ try {
                  'purchase_price' => can('items.cost') ? without_gst(max(0, num(in('purchase'))), $g) : 0,
                  'reorder_level' => max(0, num(in('low'))), 'price_includes_gst' => 1, 'active' => 1, 'stock_qty' => 0];
         if (serials_ready() && in('has_serial', null) !== null) $data['has_serial'] = in('has_serial') ? 1 : 0;   // app 1.21+
+        if (serials_claims_ready() && in('warranty_months', null) !== null) $data['warranty_months'] = min(600, max(0, (int) in('warranty_months'))) ?: null;   // app 1.79
         if (in('dealer', null) !== null) $data['dealer_price'] = without_gst(max(0, num(in('dealer'))), $g);   // app 1.69
         if (($v = mb_substr(trim((string) in('mfr_part_no')), 0, 80)) !== '') $data['mfr_part_no'] = $v;   // app 1.22+: read from the product photo
         if (($v = preg_replace('/\D/', '', (string) in('barcode'))) !== '' && strlen($v) <= 40 && !scalar("SELECT 1 FROM items WHERE barcode = ?", [$v])) $data['barcode'] = $v;
         // "Copy as new product" (app 1.21+): what the form doesn't show comes from the copied product, like the website's Clone
         // (never its codes, barcode, stock or pack group)
         if (($src = (int) in('clone_of')) && ($from = one("SELECT * FROM items WHERE id = ?", [$src]))) {
-            $keep = array_intersect_key($from, array_flip(['supplier_id', 'dealer_price', 'rack_location', 'has_serial']));
+            $keep = array_intersect_key($from, array_flip(['supplier_id', 'dealer_price', 'rack_location', 'has_serial', 'warranty_months']));
             if ((float) ($keep['dealer_price'] ?? 0) > 0 && abs($g - (float) $from['gst_rate']) > 0.001) $keep['dealer_price'] = without_gst(with_gst($from['dealer_price'], $from['gst_rate']), $g);
             $data += $keep;
         }
@@ -2742,7 +2752,7 @@ try {
     case 'item_barcode':   // a product's barcode for a label: its own, or (make=1) an in-shop EAN-13 from its number, saved
         mobile_need('items.view');
         require_once APP_ROOT . '/includes/barcode.php';
-        $it = one("SELECT id, name, part_number, brand, unit, sale_price, mrp, barcode FROM items WHERE id = ?", [(int) in('id')]);
+        $it = one("SELECT id, name, part_number, brand, unit, sale_price, mrp, gst_rate, price_includes_gst, barcode FROM items WHERE id = ?", [(int) in('id')]);
         if (!$it) fail('Product not found.', 404);
         $code = trim((string) $it['barcode']);
         if ($code === '' && in('make')) {
@@ -2752,7 +2762,7 @@ try {
         out(['ok' => true, 'code' => $code !== '' ? $code : null, 'made' => $code !== '' && str_starts_with($code, '2') && is_ean13($code),
              'ean13' => $code !== '' && is_ean13($code), 'can_make' => can('items.edit'),
              'svg' => $code !== '' ? 'data:image/svg+xml;base64,' . base64_encode(barcode_svg($code)) : null,
-             'name' => $it['name'], 'part' => (string) $it['part_number'], 'mrp' => fnum($it['mrp']), 'price' => fnum($it['sale_price'])]);
+             'name' => $it['name'], 'part' => (string) $it['part_number'], 'mrp' => fnum($it['mrp']), 'price' => fnum($it['sale_price']), 'label_price' => label_price($it)]);   // label_price: MRP, else with GST as on the website's labels
 
     case 'expense_photo':   // the receipt photo of an expense (data URI)
         mobile_need('expenses.view');
@@ -2779,6 +2789,12 @@ try {
         if (in('lists')) {
             $res['suppliers'] = array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'phone' => (string) $r['phone']], all("SELECT id, name, phone FROM suppliers WHERE active = 1 AND " . party_sql('supplier', 'id') . " ORDER BY name"));
             $res['customers'] = array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'phone' => (string) $r['phone']], all("SELECT id, name, phone FROM customers WHERE active = 1 AND " . party_sql('customer', 'id') . " ORDER BY name"));
+            if (serials_imei()) foreach (['suppliers' => 'supplier', 'customers' => 'customer'] as $k => $t) {   // app 1.79, mobile phone shops: the due with days
+                if ($t === 'customer' ? !can('customers.view') : !can('suppliers.view') && !can('purchases.view')) continue;
+                $due = array_column(with_due_days($t, all("SELECT id, balance FROM (" . ($t === 'customer' ? customers_sql() : suppliers_sql()) . ") x WHERE ABS(balance) > 0.5")), null, 'id');
+                foreach ($res[$k] as &$r) if (isset($due[$r['id']])) $r += ['balance' => fnum($due[$r['id']]['balance']), 'due_days' => $due[$r['id']]['due_days']];
+                unset($r);
+            }
         }
         out($res);
 
@@ -2909,6 +2925,7 @@ try {
     mobile_home_action($a, $U);
     mobile_orders_action($a, $U);
     mobile_settings_action($a, $U);
+    mobile_service_action($a, $U);
     fail('Unknown action.', 404);
 } catch (Throwable $e) {
     error_log('mobile api ' . $a . ': ' . $e->getMessage() . ' @' . $e->getFile() . ':' . $e->getLine());

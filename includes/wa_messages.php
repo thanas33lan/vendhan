@@ -89,6 +89,17 @@ function wa_chat_phone(string $n): string
 /** An amount for a message: 2,500 · 2,500.50 (2,500.00 with wa_zeros()). */
 function wa_money($n): string { $s = money($n); return wa_zeros() ? $s : preg_replace('/\.00$/', '', $s); }
 
+/**
+ * Mobile phone shops (IMEI numbers on): a statement goes as the PDF / picture alone until the shop switches its text on. 'set' marks a choice
+ * the person saved in the settings after this rule came; before it, every message was stored as on whether chosen or not.
+ */
+const WA_MSGS_QUIET = ['statement', 'account'];
+function wa_msg_quiet(string $type, array $s): bool
+{
+    require_once __DIR__ . '/serials.php';
+    return in_array($type, WA_MSGS_QUIET, true) && empty($s['set']) && serials_imei();
+}
+
 /** One message's switches: ['on' => bool, 'p' => [part => bool], 'foot' => own line at the end]. */
 function wa_msg(string $type): array
 {
@@ -96,7 +107,7 @@ function wa_msg(string $type): array
     $s = is_array($all[$type] ?? null) ? $all[$type] : [];
     $p = [];
     foreach (WA_MSGS[$type][2] as $k => [, $def]) $p[$k] = (bool) ($s['p'][$k] ?? $def);
-    return ['on' => (bool) ($s['on'] ?? true), 'p' => $p, 'foot' => (string) ($s['foot'] ?? '')];
+    return ['on' => ($s['on'] ?? true) && !wa_msg_quiet($type, $s), 'p' => $p, 'foot' => (string) ($s['foot'] ?? '')];
 }
 
 /** All of them (the app draws some texts itself: session field wa_msg). */
@@ -106,11 +117,12 @@ function wa_msg_all(): array { $o = ['zeros' => wa_zeros(), 'direct' => wa_direc
 function wa_msg_save(array $in): void
 {
     $o = ['zeros' => array_key_exists('zeros', $in) ? !empty($in['zeros']) : wa_zeros(), 'direct' => array_key_exists('direct', $in) ? !empty($in['direct']) : wa_direct()];
+    $was = json_decode((string) setting('wa_msgs', ''), true) ?: [];
     foreach (WA_MSGS as $t => [, , $parts]) {
-        if (!is_array($in[$t] ?? null)) { $o[$t] = wa_msg($t); continue; }
+        if (!is_array($in[$t] ?? null)) { $o[$t] = ['on' => (bool) ($was[$t]['on'] ?? true)] + wa_msg($t) + (empty($was[$t]['set']) ? [] : ['set' => 1]); continue; }
         $p = [];
         foreach ($parts as $k => $_) $p[$k] = !empty($in[$t]['p'][$k]);
-        $o[$t] = ['on' => !empty($in[$t]['on']), 'p' => $p, 'foot' => mb_substr(trim((string) ($in[$t]['foot'] ?? '')), 0, 500)];
+        $o[$t] = ['on' => !empty($in[$t]['on']), 'p' => $p, 'foot' => mb_substr(trim((string) ($in[$t]['foot'] ?? '')), 0, 500)] + (in_array($t, WA_MSGS_QUIET, true) && serials_imei() ? ['set' => 1] : []);
     }
     save_setting('wa_msgs', json_encode($o, JSON_UNESCAPED_UNICODE));
 }

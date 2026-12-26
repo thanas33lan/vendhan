@@ -288,3 +288,15 @@ header.top #hmenu { position: relative; }
 .cr .grow b, .cr small { display: block; } .cr .grow b { font-size: 15px; overflow-wrap: anywhere; } .cr small { font-size: 12.5px; color: var(--muted); margin-top: 2px; } .cr .right { text-align: right; flex: none; } .cr .right b { font-size: 16px; } .cr small.due { color: var(--due); } .cr small.adv { color: var(--good); }
 .cw, .cr small.cw { color: var(--t-orange); }
 .cwho { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: -5px 0 0 46px; padding-bottom: 12px; font-size: 13px; color: var(--muted); } .cwho > * { display: inline-flex; align-items: center; gap: 5px; } .cwho a { color: var(--t-blue); font-weight: 600; } .cwho svg.i { width: 15px; height: 15px; }
+/* app 1.79: phones for service, labels, the money lines of a bill / payment (service.js) */
+.svdev { font-size: 22px !important; white-space: normal; overflow-wrap: anywhere; } .svcode { text-align: center; font-size: 28px; font-weight: 800; letter-spacing: 3px; font-variant-numeric: tabular-nums; }
+.sv2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; } .svscan { display: flex; gap: 8px; align-items: center; } .svscan input { flex: 1; min-width: 0; }
+.svvid { width: 100%; height: 100%; display: grid; place-content: center; justify-items: center; gap: 2px; background: #1f2937; color: #fff; } .btn.off { opacity: .5; pointer-events: none; }
+.svtl > div { position: relative; padding: 0 0 16px 24px; } .svtl > div:last-child { padding-bottom: 0; } .svtl b { display: block; } .svtl small { color: var(--muted); } .svtl p { margin: 4px 0 0; white-space: pre-line; }
+.svtl > div::before { content: ""; position: absolute; left: 3px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--line); } .svtl > .on::before { background: var(--brand); box-shadow: 0 0 0 4px var(--brand-soft); }
+.svtl > div:not(:last-child)::after { content: ""; position: absolute; left: 7px; top: 19px; bottom: -3px; width: 2px; background: var(--line); }
+.bclabel { color: #111; } .bclabel small, .bclabel b, .bclabel span { display: block; } .bclabel small { font-weight: 600; color: #374151; } .bclabel b { font-size: 17px; margin-bottom: 6px; overflow-wrap: anywhere; } .bclabel span { font-size: 13.5px; font-weight: 600; } .bclabel img { display: block; margin: 0 auto 4px; }
+.lbch { flex-wrap: wrap; } .msum { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
+.svwar.in h2, .svwar.in h2 svg { color: var(--ok); } .svwar.over h2, .svwar.over h2 svg { color: var(--bad); }
+.svcl + .svcl { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 14px; } .svclh { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px; } .svcl .btns { margin-top: 10px; }
+.clout .chips { flex-wrap: wrap; overflow: visible; }

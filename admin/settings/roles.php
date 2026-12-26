@@ -11,8 +11,9 @@ require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/role_privileges.php';
 need_feature('privileges', 'Roles & privileges');   // Enterprise only
 
-$perms = all("SELECT * FROM permissions ORDER BY sort");
+$perms = perms_shown();
 $permKeys = array_column($perms, 'perm');
+$inShown = "perm IN ('" . implode("','", array_map('addslashes', $permKeys)) . "')";   // privileges hidden in this shop do not count
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $act = post('action');
@@ -23,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $list = post('perm') === '*' ? $permKeys : (array) post('perms', []);
         $side = post('side') === 'app' && app_perms_ready() ? 'app' : 'web';
         role_perms_set($role, $list, post('allowed') === '1', $side);
-        $denied = (int) scalar("SELECT COUNT(*) FROM role_permissions WHERE role_id = ? AND allowed = 0", [$role['id']]);
+        $denied = (int) scalar("SELECT COUNT(*) FROM role_permissions WHERE role_id = ? AND allowed = 0 AND $inShown", [$role['id']]);
         while (ob_get_level()) ob_end_clean();   // header.php buffers the layout: send only the JSON
         header('Content-Type: application/json');
         echo json_encode(['ok' => true, 'allowed' => count($permKeys) - $denied, 'total' => count($permKeys)]);
@@ -77,7 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $roles = all("SELECT r.*, (SELECT COUNT(*) FROM users u WHERE u.role = r.slug) AS n,
-                     (SELECT COUNT(*) FROM role_permissions rp WHERE rp.role_id = r.id AND rp.allowed = 0) AS denied
+                     (SELECT COUNT(*) FROM role_permissions rp WHERE rp.role_id = r.id AND rp.allowed = 0 AND rp.$inShown) AS denied
               FROM roles r ORDER BY r.is_system DESC, r.name");
 $sel = null;
 foreach ($roles as $r) if ((int) $r['id'] === (int) get('role')) $sel = $r;
@@ -87,6 +88,7 @@ $locked = LOCKED_PERMS[$sel['slug']] ?? [];
 $RC = route_ready();                                            // V061
 $forced = $RC ? array_flip(route_role_forced_denials($sel['slug'])) : [];   // off for a route collection role, cannot be switched on
 $denied += $forced;
+$denied = array_intersect_key($denied, array_flip($permKeys));
 $APP = app_perms_ready();                                       // V067
 $appOff = role_app_off((int) $sel['id']);
 $members = all("SELECT name, username, active FROM users WHERE role = ? ORDER BY name", [$sel['slug']]);

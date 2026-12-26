@@ -99,10 +99,10 @@ $shareMsg = quote_wa_text((string) $qn['customer_name'], strtolower($KL), $qn['q
   <hr>
   <p class="small mb-2"><strong>To:</strong> <?= e($qn['customer_name']) ?><?= $qn['customer_phone'] ? ' · ' . e($qn['customer_phone']) : '' ?></p>
   <table>
-    <thead><tr><th>#</th><th>Part No.</th><th>Description</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Disc</th><th class="num">GST%</th><th class="num">Amount</th></tr></thead>
+    <thead><tr><th>SNO</th><th>Part No.</th><th>Description</th><?php $showHsn = (bool) array_filter($items, fn($it) => trim((string) $it['hsn_code']) !== ''); ?><?= $showHsn ? '<th>HSN</th>' : '' ?><th class="num">Qty</th><th class="num">Rate</th><th class="num">Disc</th><th class="num">GST%</th><th class="num">Amount</th></tr></thead>
     <tbody>
     <?php foreach ($items as $k => $it): ?>
-      <tr><td><?= $k + 1 ?></td><td><?= e($it['part_number']) ?></td><td><?= e($it['description']) ?><?php if (trim((string) $it['hsn_code']) !== ''): ?><br><small class="text-muted">HSN <?= e($it['hsn_code']) ?></small><?php endif; ?></td>
+      <tr><td><?= $k + 1 ?></td><td><?= e($it['part_number']) ?></td><td><?= e($it['description']) ?></td><?= $showHsn ? '<td>' . e(trim((string) $it['hsn_code'])) . '</td>' : '' ?>
       <td class="num"><?= rtrim(rtrim($it['qty'], '0'), '.') ?></td><td class="num"><?= money($it['rate']) ?></td>
       <td class="num"><?= money($it['discount']) ?></td><td class="num"><?= rtrim(rtrim($it['gst_rate'], '0'), '.') ?></td><td class="num"><?= money($it['amount']) ?></td></tr>
     <?php endforeach; ?>

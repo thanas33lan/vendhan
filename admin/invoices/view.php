@@ -168,14 +168,14 @@ foreach (array_keys(langs_menu()) as $l) $shareMsgs[$l] = bill_wa_text($inv, $l)
       </div>
       <table>
         <thead><tr>
-          <th>#</th><th><?= biz('code') ?></th><th>Description</th>
+          <th>SNO</th><th><?= biz('code') ?></th><th>Description</th><?php $showHsn = (bool) array_filter($items, fn($it) => trim((string) $it['hsn_code']) !== ''); ?><?= $showHsn ? '<th>HSN</th>' : '' ?>
           <th class="num">Qty</th><th class="num">Rate</th><th class="num">Disc</th>
           <?= $gstOn ? '<th class="num">GST%</th>' : '' ?><th class="num">Amount</th>
         </tr></thead>
         <tbody>
         <?php foreach ($items as $k => $it): ?>
           <tr>
-            <td><?= $k + 1 ?></td><td><?= e($it['part_number']) ?></td><td><?= e($it['description']) ?><?php if (trim((string) $it['hsn_code']) !== ''): ?><br><small class="text-muted">HSN <?= e($it['hsn_code']) ?></small><?php endif; ?><?php if (($sn = serials_note($it['serials'] ?? null)) !== ''): ?><br><small class="text-muted"><i class="bi bi-upc-scan"></i> <?= e($sn) ?></small><?php endif; ?></td>
+            <td><?= $k + 1 ?></td><td><?= e($it['part_number']) ?></td><td><?= e($it['description']) ?><small class="text-muted"><?= serials_html($it['serials'] ?? null) ?></small></td><?= $showHsn ? '<td>' . e(trim((string) $it['hsn_code'])) . '</td>' : '' ?>
             <td class="num"><?= qty_fmt($it['qty']) ?></td>
             <td class="num"><?= money($it['rate']) ?></td>
             <td class="num"><?= money($it['discount']) ?></td>
@@ -187,7 +187,7 @@ foreach (array_keys(langs_menu()) as $l) $shareMsgs[$l] = bill_wa_text($inv, $l)
         foreach (invoice_free_lines($id) as $fl): ?>
           <tr class="bill-free-line">
             <td><i class="bi bi-gift"></i></td><td></td><td><?= e($fl['description']) ?> <span class="badge badge-soft-success">FREE</span>
-              <span class="small text-muted"><?= e($fl['offer_name'] ?: $fl['reason']) ?></span></td>
+              <span class="small text-muted"><?= e($fl['offer_name'] ?: $fl['reason']) ?></span></td><?= $showHsn ? '<td></td>' : '' ?>
             <td class="num"><?= qty_fmt($fl['qty']) ?></td><td class="num">0.00</td><td class="num"></td><?= $gstOn ? '<td></td>' : '' ?><td class="num">0.00</td>
           </tr>
         <?php endforeach; ?>

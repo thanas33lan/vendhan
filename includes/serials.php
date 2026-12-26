@@ -70,6 +70,39 @@ function serials_returns_ready(): bool
     return $ok;
 }
 
+/** Warranty dates and units the company gave as new ones (V075)? */
+function serials_claims_ready(): bool
+{
+    static $ok = null;
+    if ($ok === null) { try { scalar("SELECT warranty_until FROM item_serials LIMIT 1"); scalar("SELECT 1 FROM service_claims LIMIT 1"); scalar("SELECT warranty_months FROM items LIMIT 1"); $ok = true; } catch (PDOException $e) { $ok = false; } }
+    return $ok;
+}
+
+/**
+ * The number a unit has now: the company gave a new one for it under warranty (includes/warranty.php), maybe more than once. The bill keeps
+ * the number it was sold with. $invoiceId: only units replaced on this bill.
+ */
+function serials_current(int $itemId, string $serial, ?int $invoiceId = null): string
+{
+    if (!serials_claims_ready()) return $serial;
+    for ($i = 0; $i < 10; $i++) {
+        $n = one("SELECT serial_in FROM service_claims WHERE item_id = ? AND serial_out = ? AND outcome = 'replaced'" . ($invoiceId ? ' AND invoice_id = ' . $invoiceId : '') . " ORDER BY id DESC LIMIT 1", [$itemId, $serial]);
+        if (!$n || (string) $n['serial_in'] === '') break;
+        $serial = $n['serial_in'];
+    }
+    return $serial;
+}
+
+/** The last day of a warranty of so many months from a date; null = no warranty known. */
+function warranty_end(?string $from, $months): ?string
+{
+    $months = (int) $months;
+    if (!$from || $months <= 0) return null;
+    [$y, $m, $d] = array_map('intval', explode('-', substr($from, 0, 10)));
+    $m += $months; $y += intdiv($m - 1, 12); $m = ($m - 1) % 12 + 1;
+    return sprintf('%04d-%02d-%02d', $y, $m, min($d, (int) date('t', mktime(0, 0, 0, $m, 1, $y))));
+}
+
 /** Purchase: the units of a product came in — into stock, from this purchase. */
 function serials_purchased(int $itemId, array $serials, int $purchaseId): void
 {
@@ -89,11 +122,14 @@ function serials_sold(int $itemId, array $serials, int $invoiceId, string $date)
 {
     if (!serials_ready() || !$serials) return [];
     $warn = [];
+    $claims = serials_claims_ready();
+    $until = $claims ? warranty_end($date, scalar("SELECT warranty_months FROM items WHERE id = ?", [$itemId])) : null;
     foreach ($serials as $s) {
+        $s = serials_current($itemId, $s, $invoiceId);   // replaced under warranty: the customer has the new unit
         $row = one("SELECT s.id, s.status, s.invoice_id, i.invoice_no FROM item_serials s LEFT JOIN invoices i ON i.id = s.invoice_id
                     WHERE s.item_id = ? AND s.serial = ?", [$itemId, $s]);
         if (!$row) {
-            insert('item_serials', ['item_id' => $itemId, 'serial' => $s, 'status' => 'sold', 'invoice_id' => $invoiceId, 'sold_on' => $date]);
+            insert('item_serials', ['item_id' => $itemId, 'serial' => $s, 'status' => 'sold', 'invoice_id' => $invoiceId, 'sold_on' => $date] + ($claims ? ['warranty_until' => $until] : []));
             $warn[] = "$s was not in stock (never entered on a purchase)";
             continue;
         }
@@ -101,6 +137,7 @@ function serials_sold(int $itemId, array $serials, int $invoiceId, string $date)
             $warn[] = "$s was already sold" . ($row['invoice_no'] ? ' on bill ' . $row['invoice_no'] : '');
         if ($row['status'] === 'returned') $warn[] = "$s was returned to the supplier";
         q("UPDATE item_serials SET status = 'sold', invoice_id = ?, sold_on = ? WHERE id = ?", [$invoiceId, $date, $row['id']]);
+        if ($claims) q("UPDATE item_serials SET warranty_until = ? WHERE id = ? AND (claim_id IS NULL OR warranty_until IS NULL)", [$until, $row['id']]);
     }
     return $warn;
 }
@@ -109,7 +146,9 @@ function serials_sold(int $itemId, array $serials, int $invoiceId, string $date)
 function serials_release_invoice(int $invoiceId): void
 {
     if (!serials_ready()) return;
-    q("DELETE FROM item_serials WHERE invoice_id = ? AND purchase_id IS NULL", [$invoiceId]);
+    $claims = serials_claims_ready();   // a new unit from the company stays: it comes into stock
+    q("DELETE FROM item_serials WHERE invoice_id = ? AND purchase_id IS NULL" . ($claims ? ' AND claim_id IS NULL' : ''), [$invoiceId]);
+    if ($claims) q("UPDATE item_serials SET warranty_until = NULL WHERE invoice_id = ? AND claim_id IS NULL", [$invoiceId]);
     // a unit sent back to the supplier and then billed by mistake goes back to "returned", not into stock
     q("UPDATE item_serials SET status = " . (serials_returns_ready() ? "IF(return_id IS NULL, 'in_stock', 'returned')" : "'in_stock'") . ", invoice_id = NULL, sold_on = NULL WHERE invoice_id = ?", [$invoiceId]);
 }
@@ -240,6 +279,22 @@ function serials_note(?string $text, ?string $prefix = null): string
 }
 
 /**
+ * The serial numbers under a product on bills: one below the other, numbered and set in ("1) A1"); a single one stays "S/N: A1".
+ * $from / $n: only a part of a long list (a PDF table row cannot go over two pages, so long lists are printed in several rows).
+ */
+const SERIALS_PER_ROW = 12;
+function serials_html(?string $text, string $style = '', int $from = 0, ?int $n = null): string
+{
+    $s = serials_parse($text);
+    if (!$s) return '';
+    $word = serials_imei() ? 'IMEI:' : 'S/N:';
+    if (count($s) === 1) return $from ? '' : '<div style="' . $style . '">' . $word . ' ' . e($s[0]) . '</div>';
+    $h = $from ? '' : '<div style="' . $style . '">' . $word . '</div>';
+    foreach (array_slice($s, $from, $n, true) as $k => $x) $h .= '<div style="padding-left:10pt;' . $style . '">' . ($k + 1) . ') ' . e($x) . '</div>';
+    return $h;
+}
+
+/**
  * A scanned QR / barcode or a typed number → the units (and so the products) it may mean, best first:
  *   exact    the number itself, also inside a longer QR ("S/N:EAE4447A406565;MFG:11/26", a web address, several lines)
  *   part     typed / scanned only partly (4 letters or more of a number)
@@ -316,7 +371,10 @@ function serials_unit_info(?array $r): ?array
             $b = $r['invoice_id'] ? one("SELECT id, invoice_no, invoice_date, customer_name, customer_id FROM invoices WHERE id = ?", [$r['invoice_id']]) : null;
             $see = $b && can('bills.view') && scalar("SELECT 1 FROM invoices WHERE id = ? AND " . party_bill_sql(), [$b['id']]);
             $t = 'Sold' . ($r['sold_on'] ? ' on ' . date('d-m-Y', strtotime($r['sold_on'])) : '') . ($see ? ' · bill ' . $b['invoice_no'] . ' · ' . $b['customer_name'] : '');
-        } elseif ($r['status'] === 'returned') $t = 'Returned to the supplier';
+        } elseif ($r['status'] === 'returned') {
+            $c = serials_claims_ready() ? one("SELECT outcome, serial_in, sent_on FROM service_claims WHERE item_id = ? AND serial_out = ? ORDER BY id DESC LIMIT 1", [$r['item_id'], $r['serial']]) : null;
+            $t = !$c ? 'Returned to the supplier' : ($c['outcome'] === 'replaced' ? 'Replaced under warranty, new number ' . $c['serial_in'] : 'Sent to the company on ' . date('d-m-Y', strtotime($c['sent_on'])));
+        }
         else $t = 'In stock';
         if ($r['purchase_id'] && can('purchases.view')) {
             $b = one("SELECT p.bill_date, p.supplier_id, s.name FROM purchases p LEFT JOIN suppliers s ON s.id = p.supplier_id WHERE p.id = ?", [$r['purchase_id']]);

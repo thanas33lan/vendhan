@@ -229,7 +229,7 @@ function receipt_pdf_html_en(int $id, float $pageH = 0, bool $noGst = false): st
     <?php foreach ($items as $it):
         $f = $gstOn ? 1 + $it['gst_rate'] / 100 : 1; ?>
       <tr><td><?= pdf_text($it['description'], 7.5, false, '#000000', 110) ?></td><td class="r"><?= qty_fmt($it['qty']) ?></td><td class="r"><?= $m($it['rate'] * $f) ?></td><td class="r"><?= $m($it['amount']) ?></td></tr>
-      <?php if (($sn = serials_note($it['serials'] ?? null)) !== ''): ?><tr class="sub"><td colspan="4">&nbsp; <?= e($sn) ?></td></tr><?php endif; ?>
+      <?php for ($i = 0, $c = count(serials_parse($it['serials'] ?? null)); $i < $c; $i += SERIALS_PER_ROW): ?><tr class="sub"><td colspan="4"><?= serials_html($it['serials'], 'margin-left:6pt', $i, SERIALS_PER_ROW) ?></td></tr><?php endfor; ?>
       <?php if ($it['discount'] > 0): ?><tr class="sub"><td colspan="4">&nbsp; less discount <?= $m($it['discount'] * $f) ?></td></tr><?php endif; ?>
     <?php endforeach; ?>
   </table>

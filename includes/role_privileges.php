@@ -14,7 +14,15 @@ const APP_PERMS = ['dashboard.view', 'bills.view', 'bills.create', 'bills.edit',
     'suppliers.view', 'suppliers.create', 'suppliers.edit', 'suppliers.pay',
     'quotes.view', 'quotes.create', 'quotes.convert',   // app 1.56
     'expenses.view', 'expenses.add', 'expenses.delete', 'reminders.view', 'reminders.send', 'books.view', 'books.manage',
-    'settings.company', 'settings.messages', 'settings.categories', 'settings.language', 'settings.users', 'messages.send'];
+    'settings.company', 'settings.messages', 'settings.categories', 'settings.language', 'settings.users', 'messages.send',
+    'service.view', 'service.manage'];   // V075, mobile phone shops
+
+/** The privileges to show: "Mobile service" only in a shop that has it (V075, IMEI numbers on). */
+function perms_shown(): array
+{
+    require_once __DIR__ . '/service_jobs.php';
+    return all("SELECT * FROM permissions" . (service_on() ? '' : " WHERE module <> 'service'") . " ORDER BY sort");
+}
 
 /** V067 applied? Per company on a multi-company copy, so asked again each time. */
 function app_perms_ready(): bool

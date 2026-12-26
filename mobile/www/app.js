@@ -2,7 +2,7 @@
  * Saved per phone (localStorage): the shops signed in to (address, token, name, logo, edition, privileges) and the look. */
 'use strict';
 const APP_NAME = 'Billora';
-const APP_VERSION = '1.78.1';
+const APP_VERSION = '1.79.0';
 /** Where new businesses register (a multi-company copy: register.php). Their shop website is then <host>/<code>. */
 const REG_BASE = 'https://billora.codewemedia.com/';
 const $ = (s, el = document) => el.querySelector(s);
@@ -187,6 +187,10 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 const debounce = (fn, ms = 300) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
 const ICONS = {
+  mobile: '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18.5h2"/>',
+  tool: '<path d="M14.7 6.3a4 4 0 005 5l-9 9a2.1 2.1 0 01-3-3l9-9a4 4 0 01-2-2z"/><path d="M19.7 11.3a4.5 4.5 0 00.9-5L17.5 9.4l-2.9-2.9 3.1-3.1a4.5 4.5 0 00-5.9 5.6"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  bag: '<path d="M5 8h14l1 13H4z"/><path d="M9 8V6a3 3 0 016 0v2"/>',
   play: '<path d="M8 5l11 7-11 7z"/>', help: '<circle cx="12" cy="12" r="9"/><path d="M9.2 9.3a2.9 2.9 0 015.6 1c0 1.9-2.8 2.3-2.8 4M12 17.4v.1"/>',
   wallet: '<path d="M3 7a2 2 0 012-2h12v4"/><path d="M3 7v10a2 2 0 002 2h15V9H5a2 2 0 01-2-2z"/><circle cx="16" cy="14" r="1.3"/>',
   swap: '<path d="M4 8h14M14 4l4 4-4 4"/><path d="M20 16H6M10 12l-4 4 4 4"/>',
@@ -205,6 +209,7 @@ const ICONS = {
   home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
   users: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6"/><path d="M16 4a4 4 0 010 8M22 21c0-3-2-5-4-5.6"/>',
   box: '<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>',
+  shield: '<path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
   truck: '<path d="M1 6h13v10H1z"/><path d="M14 9h4l3 3v4h-7"/><circle cx="5.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>',
   back: '<path d="M15 18l-6-6 6-6"/>', search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>', plus: '<path d="M12 5v14M5 12h14"/>',
@@ -376,7 +381,7 @@ function normaliseBase(s) {
 }
 async function refreshMe() {   // privileges / edition / name may have changed on the web
   try { const r = await api('me'); Object.assign(S(), { shop: r.shop, user: r.user, edition: r.edition, ui: r.ui || null, pay_photos: r.pay_photos || 0, att: r.att || null, wa_msg: r.wa_msg || null, upi: !!r.upi, accounts: r.accounts || null, perms: r.perms, route: r.route || null, themes: r.themes, send_lang: r.send_lang, biz: r.biz, ai: r.ai || {},
-    lock: r.lock || null, profile: r.profile || null, langs: r.langs || null, settings: r.settings || null, gst: r.gst !== false, docs: r.docs, tiles: r.tiles, collections: !!r.collections }); saveShops(); applyLook(); applyLockPolicy(); } catch (e) { /* offline: keep */ }
+    lock: r.lock || null, profile: r.profile || null, langs: r.langs || null, settings: r.settings || null, gst: r.gst !== false, docs: r.docs, tiles: r.tiles, service: r.service || null, collections: !!r.collections }); saveShops(); applyLook(); applyLockPolicy(); } catch (e) { /* offline: keep */ }
 }
 
 // ------------------------------------------------------------------ page frame
@@ -1052,7 +1057,7 @@ const routes = {};
 function loginDone(base, r) {
   const entry = { base, token: r.token, shop: r.shop, user: r.user, edition: r.edition, ui: r.ui || null, perms: r.perms, route: r.route || null, themes: r.themes, send_lang: r.send_lang, biz: r.biz, pay_photos: r.pay_photos || 0, att: r.att || null, wa_msg: r.wa_msg || null, ai: r.ai || {},
                   lock: r.lock || null, profile: r.profile || null,   // app 1.32 (V058): app lock set on the website, profile + ID
-                  langs: r.langs || null, settings: r.settings || null, gst: r.gst !== false, docs: r.docs, tiles: r.tiles, collections: !!r.collections, upi: !!r.upi, accounts: r.accounts || null };   // app 1.39: languages, Settings sections; 1.41: GST billing
+                  langs: r.langs || null, settings: r.settings || null, gst: r.gst !== false, docs: r.docs, tiles: r.tiles, service: r.service || null, collections: !!r.collections, upi: !!r.upi, accounts: r.accounts || null };   // app 1.39: languages, Settings sections; 1.41: GST billing
   const i = shops.findIndex(s => s.base === base && s.user?.username === r.user.username);
   if (i >= 0) { shops[i] = entry; cur = i; } else { shops.push(entry); cur = shops.length - 1; }
   saveShops(); applyLook();
@@ -1614,13 +1619,14 @@ async function taskForm(r, preset) {
   const v = r || Object.assign({ kind: 'cheque', party_key: '', title: '', amount: null, date: '', time: '', cheque_no: '', bank_name: '', remind_before: 1, repeat: 'none', note: '' }, preset || {});
   const timeOk = !!taskLists.time_ok;   // server with V047: a time of day, the phone rings then
   const opt = (val, label) => `<option value="${val}" ${v.party_key === val ? 'selected' : ''}>${esc(label)}</option>`;
+  const dueOf = (x, k) => { const w = imeiShop() ? dueWords(x, k) : ''; return w && ' · ' + w; };   // app 1.79: what is open and since when
   const before = [[0, 'On the day'], [1, '1 day before'], [2, '2 days before'], [3, '3 days before'], [7, '1 week before']];
   const card = sheet(`<h3>${r ? 'Change reminder' : 'New reminder'}</h3><form>
     <input type="hidden" name="id" value="${r ? r.id : 0}">
     <div class="field">${chipGroup('kind', [['cheque', 'Cheque'], ['payment', 'Payment'], ['task', 'To-do']], v.kind)}</div>
     <label class="field"><span>Supplier / customer (optional)</span><select name="party"><option value="">— none —</option>
-      <optgroup label="Suppliers">${taskLists.suppliers.map(x => opt('s:' + x.id, x.name + (x.phone ? ' · ' + x.phone : ''))).join('')}</optgroup>
-      <optgroup label="Customers">${taskLists.customers.map(x => opt('c:' + x.id, x.name + (x.phone ? ' · ' + x.phone : ''))).join('')}</optgroup></select></label>
+      <optgroup label="Suppliers">${taskLists.suppliers.map(x => opt('s:' + x.id, x.name + (x.phone ? ' · ' + x.phone : '') + dueOf(x, 'supplier'))).join('')}</optgroup>
+      <optgroup label="Customers">${taskLists.customers.map(x => opt('c:' + x.id, x.name + (x.phone ? ' · ' + x.phone : '') + dueOf(x, 'customer'))).join('')}</optgroup></select></label><p class="small b" id="tdue" style="margin:-6px 0 12px" hidden></p>
     <label class="field"><span>What</span><input name="title" maxlength="150" value="${esc(v.title)}" placeholder="Cheque given / Pay weekly dues / Order oil" data-nofocus="1"></label>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <label class="field"><span>Amount ₹</span><input name="amount" inputmode="decimal" value="${v.amount ?? ''}"></label>
@@ -1639,6 +1645,10 @@ async function taskForm(r, preset) {
   const sync = () => {
     const k = f.kind.value, d = f.date.value;
     $('#tchq', card).style.display = k === 'cheque' ? '' : 'none';
+    if (imeiShop()) {
+      const [t, id] = f.party.value.split(':'), x = t && (t === 's' ? taskLists.suppliers : taskLists.customers).find(p => p.id === +id), el = $('#tdue', card), w = x ? dueWords(x, t === 's' ? 'supplier' : 'customer') || 'Nothing due' : '';
+      el.hidden = !w; el.textContent = w; el.className = 'small b ' + (x && x.balance > 0.5 ? 'due' : x && x.balance < -0.5 ? 'adv' : 'muted');
+    }
     $('#tdl', card).textContent = k === 'cheque' ? 'Cheque date' : 'Date';
     if (d) { const x = new Date(d + 'T00:00'); x.setDate(x.getDate() - +f.remind_before.value);
       $('#thint', card).textContent = 'Shows in Today and in the morning notification from ' + dmy(ymd(x)) + ({ week: ', then every week', month: ', then every month' }[f.repeat.value] || '') + '.'; }
@@ -2024,6 +2034,8 @@ routes.customer = async (id, tabArg) => {
     ]],
     ['Customer', [
       can('customers.edit') && { ic: 'edit', t: 'Edit', tone: 'violet', run: () => customerForm(c) },
+      imeiShop() && { ic: 'barcode', t: 'Barcode label', tone: 'teal', run: () => labelSheet('customer', c.id) },   // app 1.79
+      ...(svcEdit() ? svcKinds().map(k => ({ ic: svcIc(k), t: svcW(k).form, tone: 'orange', run: () => svcNew(k, { id: c.id, name: c.name, phone: c.phone || '' }) })) : []),
       c.lat != null && { ic: 'pin', t: 'Open in Maps', tone: 'green', href: mapUrl(c.lat, c.lng), blank: true },
       c.del && !c.del.pending && { ic: 'trash', t: c.del.direct ? 'Delete' : 'Ask to delete', tone: 'red', run: () => delAsk('customer', c.del, c.id, 'customer', () => routes.customer(id, tab), () => go('#/customers')) },
     ]],
@@ -2073,7 +2085,7 @@ routes.customer = async (id, tabArg) => {
 function paymentForm(c, bills, after, upiPay) {
   const open = bills.filter(b => b.due > 0.5);
   const card = sheet(`<h3>Receive payment</h3><p class="muted small" style="margin:-8px 0 14px">${esc(c.name)} · due ${inr2(Math.max(0, c.balance))}</p><form>
-    <label class="field"><span>Amount received</span><input name="amount" inputmode="decimal" required placeholder="₹" value="${upiPay && upiPay.amount ? upiPay.amount : c.balance > 0.5 ? c.balance : ''}"></label>
+    <label class="field"><span>Amount received</span><input name="amount" inputmode="decimal" required placeholder="₹" value="${upiPay && upiPay.amount ? upiPay.amount : c.balance > 0.5 ? c.balance : ''}"></label>${imeiShop() ? '<div id="rcsum" style="margin:-4px 0 12px"></div>' : ''}
     <div class="field"><span>Paid by</span>${chipGroup('mode', [['Cash', 'Cash'], ['UPI', 'UPI'], ['Card', 'Card'], ['Bank', 'Bank'], ['Cheque', 'Cheque']], upiPay ? 'UPI' : 'Cash')}</div>
     <div data-acc></div>
     <div data-upi></div>
@@ -2093,6 +2105,10 @@ function paymentForm(c, bills, after, upiPay) {
     await routes.customer(String(c.id), 'ledger');
     if (r.slip) custSlipSheet(r.slip);   // the receipt: old balance, received, balance now (server 1.13+)
   }, () => ({ customer_id: c.id, ...(photos.length ? { photos } : {}) }));
+  if (imeiShop()) {   // app 1.79: what is open, what comes in, what is left
+    const f = $('form', card), sum = () => { const got = Math.max(0, parseFloat(f.elements.amount.value) || 0); $('#rcsum', card).innerHTML = moneySum([[c.balance < -0.5 ? 'Advance' : 'Old balance', c.balance], ['Received', -got]], c.balance - got); };
+    f.addEventListener('input', sum); f.addEventListener('change', sum); sum(); setTimeout(sum, 50);   // a draft fills the form by itself
+  }
   if (upiPay && upiPay.amount) { if (upiPay.from) $('[name=note]', card).value = 'UPI from ' + upiPay.from; return; }
   $('form', card).draft = payDraft(card, 'cpay', c);
   if (upiPay) { setChip(card, 'mode', 'UPI'); $('form', card).dispatchEvent(new Event('change')); }   // asked for the QR: an older draft does not change that
@@ -2616,6 +2632,7 @@ async function productForm(onSaved, name = '', editId = 0, cloneId = 0) {
       <label class="field"><span>Low alert at</span><input name="low" inputmode="decimal" placeholder="0" value="${val(v.low)}" data-nofocus="1"></label>
       <label class="field"><span>MRP</span><input name="mrp" inputmode="decimal" data-calc placeholder="—" value="${v.mrp > 0 ? esc(String(v.mrp)) : ''}" data-nofocus="1"></label></div>
     ${gstOn() ? `<label class="field"><span>HSN code (optional)</span><input name="hsn" inputmode="numeric" value="${esc(v.hsn)}" data-nofocus="1" autocomplete="off"></label><div class="hsnlist" hidden></div>` : `<input type="hidden" name="hsn" value="${esc(v.hsn || '')}">`}
+    ${m.warranty ? `<label class="field"><span>Warranty in months (optional)</span><input name="warranty_months" type="number" min="0" max="600" inputmode="numeric" placeholder="None" value="${v.warranty || ''}" data-nofocus="1"></label>` : ''}
     ${m.serials ? `<div class="field"><span>Has serial numbers (battery, inverter …) — asked when billing</span>${chipGroup('has_serial', [['0', 'No'], ['1', 'Yes']], v.serial ? '1' : '0')}</div>
       <div id="psn" ${v.serial ? '' : 'hidden'}>${editId ? '<div id="psnhave"></div>' : ''}${snBoxHtml('', editId ? 'Add serial numbers — one per line' : 'Serial numbers of the units in stock — one per line')}
         <p class="small muted snq" style="margin:-4px 0 12px"></p></div>` : ''}
@@ -2716,6 +2733,7 @@ routes.supplier = async (id, tabArg) => {
     ]],
     ['Supplier', [
       can('suppliers.edit') && { ic: 'edit', t: 'Edit', tone: 'violet', run: () => $('#sed').click() },
+      imeiShop() && { ic: 'barcode', t: 'Barcode label', tone: 'teal', run: () => labelSheet('supplier', s.id) },   // app 1.79
       s.del && !s.del.pending && { ic: 'trash', t: s.del.direct ? 'Delete' : 'Ask to delete', tone: 'red', run: () => delAsk('supplier', s.del, s.id, 'supplier', () => routes.supplier(id, tab), () => go('#/purchases')) },
     ]],
   ]);
@@ -3483,6 +3501,7 @@ async function companyFullPage(main) {
       ${onOff('ask', c.send_lang_ask, 'Ask the language every time I send', 'Bill, receipt, statement, due reminder')}
       ${c.serials !== null ? onOff('sn', c.serials, 'Serial number box on every product line', 'Off: only products with "Has serial numbers"') : ''}
       ${c.imei != null ? onOff('imei', c.imei, 'Mobile phones: IMEI numbers', 'Serial numbers are called serial / IMEI; a photo finds the IMEI numbers for you to confirm') : ''}
+      ${c.warranty != null ? onOff('war', c.warranty, 'Warranty claims', 'Take in products under warranty, track what went to the company, and let customers claim and track on your website') : ''}
       ${T('invoice_declaration', 'Declaration (Classic design)', 2, 'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.')}
       ${T('invoice_terms', 'Terms & conditions')}${T('bank_details', 'Bank details (on the bill)')}</div>
     <div class="card"><h2>${ic('qr')}UPI scan & pay</h2>
@@ -3500,6 +3519,7 @@ async function companyFullPage(main) {
     b.words = Object.fromEntries(c.words.map(w => [w.key, fm['w_' + w.key].value]));
     b.send_lang_ask = $('#ask').checked ? 1 : 0;
     if ($('#sn')) b.serials_all_lines = $('#sn').checked ? 1 : 0;
+    if ($('#war')) b.warranty_on = $('#war').checked ? 1 : 0;   // app 1.79
     if ($('#imei')) b.serials_imei = $('#imei').checked ? 1 : 0;   // app 1.74
     busy(btn, true, 'Saving…');
     try {
@@ -3923,6 +3943,7 @@ routes.bill = async (kind, opt) => {
   };
   const custLabel = () => B.cust ? B.cust.name : D ? B.cname || 'Choose or type a name' : (dayBill() ? 'Walk-in (day bill)' : 'Walk-in customer');
   const rates = () => [...new Set(B.lines.map(l => +l.gst))];
+  const oldBal = () => { const n = imeiShop() && !E && !D && B.cust && B.cust.id !== start.direct_id ? +B.cust.balance || 0 : 0; return Math.abs(n) > 0.5 ? n : 0; };   // app 1.79: the customer's dues (−: advance) before this bill
   const draw = () => {
     const t = totals(), one = rates().length === 1 ? rates()[0] : null, half = one !== null ? ' (' + (one / 2) + '%)' : '';
     const cg = r2(t.gst / 2), sg = r2(t.gst - cg), dl = !B.lines.length && !B.pending.length && !E ? draftsAll().filter(x => x.kind === DK) : [], d = dl[0];
@@ -3968,6 +3989,8 @@ routes.bill = async (kind, opt) => {
             : `<div class="kv"><span>CGST${half}</span><span class="num">₹ ${n2(cg)}</span></div><div class="kv"><span>SGST${half}</span><span class="num">₹ ${n2(sg)}</span></div>`}` : ''}
         ${!D && Math.abs(t.round) > 0.004 ? `<div class="kv"><span>Round off</span><span class="num">${(t.round > 0 ? '+ ' : '− ') + n2(Math.abs(t.round))}</span></div>` : ''}
         <div class="kv total"><span>Total Amount</span><span class="num">${D ? inr2(t.after) : inr(t.total)}</span></div>
+        ${oldBal() ? `<div class="kv"><span>${oldBal() > 0 ? 'Old balance' : 'Advance'}</span><span class="num ${oldBal() > 0 ? 'due' : 'adv'}">${(oldBal() > 0 ? '+ ' : '− ') + inr2(Math.abs(oldBal()))}</span></div>
+          <div class="kv total"><span>Grand total</span><span class="num">${inr2(t.total + oldBal())}</span></div>` : ''}
         ${type === 'gst' ? '<p class="small muted" style="margin:4px 0 0">Rates include GST</p>' : ''}</div>
       ${D ? `<div class="card">${!B.cust ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="field"><span>Name</span><input id="cname" maxlength="150" value="${esc(B.cname)}"></label><label class="field"><span>Phone</span><input id="cphone" inputmode="tel" maxlength="20" value="${esc(B.cphone)}"></label></div>` : ''}
         ${D === 'challan' ? (S().shop && S().shop.imei ? '' : `<label class="field"><span>Vehicle no. (optional)</span><input id="vehicle" maxlength="20" autocapitalize="characters" value="${esc(B.vehicle)}"></label>`) : `<label class="field"><span>Valid until</span><input id="valid" type="date" min="${today}" value="${esc(B.valid || dayPlus(15))}"></label>`}
@@ -3977,6 +4000,7 @@ routes.bill = async (kind, opt) => {
         ${B.mode === 'Credit' ? `<p class="small muted" style="margin:0">${B.cust?.balance < -0.5 ? `Taken from the advance ${inr(-B.cust.balance)}${t.total > -B.cust.balance + 0.5 ? ` · ${inr(t.total + B.cust.balance)} goes to the customer's dues` : ` · ${inr(-B.cust.balance - t.total)} advance left`}.`
           : `Nothing paid now · ${inr(t.total)} goes to the customer's dues.`}</p>`
           : `<label class="field" style="margin:0"><span>${E ? 'Amount paid at billing' : 'Amount paid now'}</span><input id="paid" inputmode="decimal" placeholder="${E ? Math.max(0, t.total - E.bill.later) : t.total}" value="${esc(B.paid)}"></label><div data-mabill hidden></div>`}
+        ${imeiShop() && !E && !D && B.cust && B.cust.id !== start.direct_id ? '<div id="paysum" style="margin-top:10px"></div>' : ''}
         ${E && E.bill.later > 0 ? `<p class="small muted" style="margin:6px 0 0">Collected later: ${inr2(E.bill.later)} — stays as it is.</p>` : ''}
         ${D ? '' : `<label class="field" style="margin:12px 0 0"><span>Note on the bill (optional)</span><input id="notes" value="${esc(B.notes)}"></label>`}</div>
       ${PR && PR.add && !E && !D ? `<div class="card"><h2>${ic('image')}${PR.pdf_max ? 'Photos and PDFs' : 'Photos'} with the bill</h2><p class="small muted" style="margin:0 0 8px">e.g. the battery's warranty card — saved with the bill.</p>
@@ -4005,7 +4029,13 @@ routes.bill = async (kind, opt) => {
     wireChips(main, (k, v) => { if (k === 'mode') { B.mode = v; if (B.money && (v === 'Cash' || v === 'Credit')) { toast('The money stays in the list to be saved later'); return moneyOff(v); } draw(); } });
     const mb = $('[data-mabill]', main); if (mb && S().accounts) maBill(mb, S().accounts, { mode: () => B.mode, value: B.acc || 0, pick: v => { billAcc = v; if (v) B.acc = v; keep(); } }); else billAcc = null;   // app 1.76: UPI into the merchant QR or the bank account
     const ex = $('#extra'); if (ex) ex.onchange = () => { B.extra = Math.max(0, parseFloat(ex.value) || 0); draw(); };
-    const pd = $('#paid'); if (pd) pd.oninput = () => { B.paid = pd.value; keep(); };
+    const paySum = () => {   // app 1.79: old balance + this bill − received = what is left
+      const el = $('#paysum'); if (!el || !B.lines.length) return;
+      const got = B.mode === 'Credit' ? 0 : String(B.paid ?? '').trim() === '' ? t.total : Math.max(0, parseFloat(B.paid) || 0), old = oldBal();
+      el.innerHTML = moneySum([old ? [old > 0 ? 'Old balance' : 'Advance', old] : null, ['This bill', t.total], B.mode === 'Credit' ? null : ['Received', -got]], old + t.total - got);
+    };
+    paySum();
+    const pd = $('#paid'); if (pd) pd.oninput = () => { B.paid = pd.value; keep(); paySum(); };
     if (D) for (const k of ['cname', 'cphone', 'valid', 'vehicle']) { const el = $('#' + k); if (el) el.oninput = () => { B[k] = el.value; keep(); if (k === 'cname') $('.bh-cust b').textContent = custLabel(); }; }
     const nt = $('#notes'); if (nt) nt.oninput = () => { B.notes = nt.value; keep(); };
     main.querySelectorAll('[data-phrm]').forEach(b => b.onclick = () => { photos.splice(+b.dataset.phrm, 1); draw(); });
@@ -5223,7 +5253,7 @@ routes.billview = async (id) => {
       ${owed ? `<button class="btn" id="bcol">${ic('rupee')}Collect ${inr2(b.due)}</button>` : `<button class="btn" id="bprint">${ic('print')}Print</button>`}${plusBtn()}</div>
     <div class="card" style="margin-top:14px"><h2>Items (${r.lines.length})</h2>
       ${r.lines.map(l => `<div class="kv" style="align-items:flex-start"><span style="color:var(--text);min-width:0"><div style="white-space:normal">${esc(l.name)}</div>
-        <div class="small muted">${l.hsn && gst ? 'HSN ' + esc(l.hsn) + ' · ' : ''}${qty(l.qty)} ${esc(l.unit || '')} × ${inr2(l.rate)}${l.disc ? ' − ' + inr2(l.disc) : ''}${gst ? ' · GST ' + (+l.gst) + '%' : ''}</div>${l.serials && l.serials.length ? `<div class="small muted">S/N: ${esc(l.serials.join(', '))}</div>` : ''}</span>
+        <div class="small muted">${l.hsn && gst ? 'HSN ' + esc(l.hsn) + ' · ' : ''}${qty(l.qty)} ${esc(l.unit || '')} × ${inr2(l.rate)}${l.disc ? ' − ' + inr2(l.disc) : ''}${gst ? ' · GST ' + (+l.gst) + '%' : ''}</div>${l.serials && l.serials.length ? `<div class="small muted">${l.serials.length === 1 ? 'S/N: ' + esc(l.serials[0]) : 'S/N:' + l.serials.map((x, i) => `<div style="padding-left:14px">${i + 1}) ${esc(x)}</div>`).join('')}</div>` : ''}</span>
         <span class="num b" style="flex:none">${inr2(l.amount)}</span></div>`).join('') || '<div class="empty">No items</div>'}</div>
     <div class="card">
       ${b.discount ? `<div class="kv"><span>Discount</span><span>−${inr2(b.discount)}</span></div>` : ''}
@@ -7475,6 +7505,7 @@ function upiSheet(b, u) {
 }
 /** A product's barcode label: its own barcode, or one made from the product's number; print N on the Bluetooth printer. */
 async function barcodeSheet(it) {
+  if (imeiShop()) return labelSheet('product', it.id);   // app 1.79: choose what is on the label, share it as a picture
   let r; try { r = await api('item_barcode', { id: it.id }); } catch (e) { return toast(e.message); }
   const draw = () => {
     const card = sheet(`<h3>${ic('barcode')}Barcode label</h3><p class="small muted" style="margin:-6px 0 10px">${esc(r.name)}${r.part ? ' · ' + esc(r.part) : ''}</p>
@@ -7596,6 +7627,7 @@ uiRoutes();   // app 1.56: the screens of ui.js
 learnRoutes();   // app 1.59: How to use
 payinRoutes();   // app 1.62: UPI money received
 bankRoutes();   // app 1.67: bank messages
+serviceRoutes();   // app 1.79: phones for service (IMEI shops)
 addEventListener('hashchange', route);
 applyLook();
 // opened by tapping the morning notification: that shop's Reminders

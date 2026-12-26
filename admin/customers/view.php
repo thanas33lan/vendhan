@@ -170,6 +170,9 @@ $lastBill = $invoices ? max(array_column($invoices, 'invoice_date')) : null;
     ]],
     ['Customer', [
         can('customers.edit') ? ['bi-pencil', 'Edit', 'violet', $editUrl] : null,
+        serials_imei() ? ['bi-upc-scan', 'Barcode label', 'teal', url('admin/party/label.php?kind=customer&id=' . $id)] : null,   // mobile phone shops
+        ...(service_on() && can('service.manage') ? array_map(fn($k) => $k === 'phone' ? ['bi-tools', 'Phone for service', 'blue', url('admin/service/edit.php?kind=phone&customer_id=' . $id)]
+            : ['bi-shield-check', 'Warranty claim', 'teal', url('admin/service/edit.php?kind=warranty&customer_id=' . $id)], service_kinds()) : []),
         !empty($c['latitude']) && !empty($c['longitude']) ? ['bi-geo-alt', 'Open in Maps', 'green', 'https://www.google.com/maps/search/?api=1&query=' . $c['latitude'] . ',' . $c['longitude'], 'target="_blank" rel="noopener"'] : null,
         delreq_round('customer'),
     ]],

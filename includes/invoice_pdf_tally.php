@@ -1,8 +1,7 @@
 <?php
 /**
  * GST invoice in the classic Tally layout (the grocery default; Settings → Company → Bill design):
- * seller + invoice details, buyer, transport; one ruled items table with Sl No, Description of Goods (HSN/SAC as small text
- * under each item — never its own column), GST Rate,
+ * seller + invoice details, buyer, transport; one ruled items table with Sl No, Description of Goods HSN/SAC, GST Rate,
  * Quantity, Rate (Incl. of Tax), Rate, per, Amount; discount / CGST / SGST / round off inside the table; amount in words;
  * HSN-wise tax summary; declaration, bank details, customer's seal and authorised signatory.
  * Same data as the modern layout (invoice_pdf_data() or a merged day bill); $fillerH stretches the items table so the
@@ -117,7 +116,9 @@ function invoice_pdf_tally_html(array $data, int $fillerH = 0, bool $noGst = fal
     $termsTxt = trim((string) setting('invoice_terms', ''));
 
     // columns: [header, width pt, css class]
-    $cols = [['Sl<br>No.', 20, 'c'], ['Description of Goods', 0, '']];   // HSN goes under the description
+    $showHsn = (bool) array_filter($items, fn($it) => trim((string) $it['hsn_code']) !== '');   // its own column, only when a product has one
+    $cols = [['SNO', 24, 'c'], ['Description of Goods', 0, '']];
+    if ($showHsn) $cols[] = ['HSN/SAC', 46, 'c'];
     if ($gstOn) $cols[] = ['GST<br>Rate', 30, 'c'];
     $cols[] = ['Quantity', 58, 'r'];
     if ($gstOn) $cols[] = ['Rate<br><span class="sm">(Incl. of Tax)</span>', 50, 'r'];
@@ -200,14 +201,14 @@ function invoice_pdf_tally_html(array $data, int $fillerH = 0, bool $noGst = fal
       </td>
       <td class="bl bb" style="padding:0">
         <table class="meta">
-          <tr><td style="width:50%"><div class="k">Invoice No.</div><div class="v"><?= e($inv['invoice_no']) ?></div></td>
-              <td><div class="k">Dated</div><div class="v"><?= date('j-M-y', strtotime($inv['invoice_date'])) ?></div></td></tr>
-          <tr><td><div class="k">Mode/Terms of Payment</div><div class="v"><?= e($terms) ?></div></td>
-              <td><div class="k">Buyer's Order Date</div><div class="v"><?= !empty($inv['order_date']) ? date('j-M-y', strtotime($inv['order_date'])) : '' ?></div></td></tr>
-          <?php if (!serials_imei()): /* mobile phone shop: no transport rows */ ?><tr><td><div class="k">Motor Vehicle No.</div><div class="v"><?= e($vehicle) ?></div></td>
-              <td><div class="k">Bill of Lading/LR-RR No.</div><div class="v"><?= e($inv['lr_no'] ?? '') ?></div></td></tr><?php endif; ?>
-          <tr><td style="border-bottom:none"><div class="k">Place of Supply</div><div class="v"><?= e($bState) ?></div></td>
-              <td style="border-bottom:none"><div class="k">Tax Type</div><div class="v"><?= $gstOn ? ($inter ? 'IGST' : 'CGST + SGST') : '—' ?></div></td></tr>
+          <?php // two in a row; a detail without a value is left out
+          $meta = array_values(array_filter([['Invoice No.', $inv['invoice_no']], ['Dated', date('j-M-y', strtotime($inv['invoice_date']))], ['Mode/Terms of Payment', $terms],
+              ["Buyer's Order Date", !empty($inv['order_date']) ? date('j-M-y', strtotime($inv['order_date'])) : ''],
+              ['Motor Vehicle No.', serials_imei() ? '' : $vehicle], ['Bill of Lading/LR-RR No.', serials_imei() ? '' : (string) ($inv['lr_no'] ?? '')],   // mobile phone shop: no transport
+              ['Place of Supply', $bState], ['Tax Type', $gstOn ? ($inter ? 'IGST' : 'CGST + SGST') : '']], fn($x) => trim((string) $x[1]) !== ''));
+          foreach ($pairs = array_chunk($meta, 2) as $i => $pair): $last = $i === count($pairs) - 1 ? ' style="border-bottom:none"' : ''; ?>
+          <tr><?php foreach ($pair as [$k, $v]): ?><td<?= $last ?><?= count($pair) === 1 ? ' colspan="2"' : ' width="50%"' ?>><div class="k"><?= e($k) ?></div><div class="v"><?= e($v) ?></div></td><?php endforeach; ?></tr>
+          <?php endforeach; ?>
         </table>
       </td>
     </tr>
@@ -240,15 +241,16 @@ function invoice_pdf_tally_html(array $data, int $fillerH = 0, bool $noGst = fal
     <thead><tr><?php foreach ($cols as [$h, $w]): ?><th<?= $w ? ' style="width:' . $w . 'pt"' : '' ?>><?= $h ?></th><?php endforeach; ?></tr></thead>
     <tbody>
     <?php foreach ($items as $k => $it):
-        $set = [0 => $k + 1, $D => pdf_text(strtoupper($it['description']), 7.8, true, '#111111', 200)
+        $set = [0 => $k + 1, $D => pdf_text(strtoupper($it['description']), 7.8, true, '#111111', $showHsn ? 165 : 200)
                   . ($it['part_number'] && !feature_on('packs') ? '<br><span class="pn">' . e(biz('code')) . ': ' . e($it['part_number']) . '</span>' : '')
-                  . (trim((string) $it['hsn_code']) !== '' ? '<br><span class="pn">HSN/SAC ' . e($it['hsn_code']) . '</span>' : '')
-                  . (($sn = serials_note($it['serials'] ?? null)) !== '' ? '<br><span class="pn">' . e($sn) . '</span>' : ''),
+                  . '<div class="pn">' . serials_html($it['serials'] ?? null, '', 0, SERIALS_PER_ROW) . '</div>',
                 $Q => '<b>' . e($qty($it['qty'], $it['_unit'])) . '</b>',
                 $RT => $m($fold ? $it['_rate_incl'] : $it['rate']), $P => e(tally_unit($it['_unit'])), $A => '<b>' . $m($it['_amt']) . '</b>'];
         if ($gstOn) { $set[$ix['GST']] = pdf_num($it['gst_rate']) . ' %'; $set[$ix['Rate'] - 1] = $m($it['_rate_incl']); }
         if ($showDisc) $set[$ix['Disc.']] = (float) $it['discount'] > 0 ? $m($fold ? $it['discount'] * (1 + $it['gst_rate'] / 100) : $it['discount']) : '';
+        if ($showHsn) $set[$ix['HSN/SAC']] = e(trim((string) $it['hsn_code']));
         echo $row($set, 'it');
+        for ($i = SERIALS_PER_ROW, $c = count(serials_parse($it['serials'] ?? null)); $i < $c; $i += SERIALS_PER_ROW) echo $row([$D => '<div class="pn">' . serials_html($it['serials'], '', $i, SERIALS_PER_ROW) . '</div>']);
     endforeach; ?>
     <?php foreach ($free as $fl): echo $row([0 => '', $D => pdf_text(strtoupper($fl['description']), 7.8, true, '#111111', 170) . ' <b>(FREE)</b><br><span class="pn">'
             . e($fl['offer_name'] ?: $fl['reason']) . '</span>', $Q => '<b>' . e($qty($fl['qty'], $fl['_unit'])) . '</b>', $P => e(tally_unit($fl['_unit'])), $A => '0.00'], 'it'); endforeach; ?>

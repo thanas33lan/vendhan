@@ -127,7 +127,7 @@
   }
 
   // customers (due, last bill), suppliers (we owe, last purchase), products and bills: admin/api/find.php
-  const REMOTE = ['Customers', 'Suppliers', 'Stock items', 'Bills'];
+  const REMOTE = ['Service / warranty', 'Customers', 'Suppliers', 'Stock items', 'Bills'];
   const rs = n => '₹' + Math.round(+n).toLocaleString('en-IN');
   const when = d => fmtDate(d) + ' · ' + daysAgo(d);
   const since = d => d === null || d === undefined ? '' : d === 0 ? ' (today)' : ' (' + d + (d === 1 ? ' day)' : ' days)');   // the oldest bill not paid yet
@@ -137,6 +137,8 @@
     const r = await fetch(base + 'admin/api/find.php?q=' + encodeURIComponent(q), { credentials: 'same-origin' }).then(x => x.ok ? x.json() : {}).catch(() => ({}));
     if (my !== remoteSeq || !finder.classList.contains('show')) return;
     const extra = [];
+    (r.jobs || []).forEach(j => extra.push({ group: 'Service / warranty', label: j.device + ' · ' + j.name, icon: 'bi-tools', href: base + 'admin/service/view.php?id=' + j.id, parts: [
+      [j.code], [j.phone], [j.label, j.status === 'ready' ? 'f-ok' : j.status === 'declined' ? 'f-due' : '']] }));
     (r.customers || []).forEach(c => extra.push({ group: 'Customers', label: c.name, icon: 'bi-person', href: base + 'admin/customers/view.php?id=' + c.id, parts: [
       [c.phone], c.balance > 0.5 ? ['Due ' + rs(c.balance) + since(c.due_days), 'f-due'] : c.balance < -0.5 ? ['Advance ' + rs(-c.balance), 'f-ok'] : ['No due', 'f-ok'],
       ...(c.last_bill ? [['Last bill ' + when(c.last_bill)], [c.last_total !== null ? rs(c.last_total) : '']] : [['No bills yet']])] }));

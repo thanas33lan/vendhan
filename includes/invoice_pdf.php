@@ -214,6 +214,8 @@ function invoice_pdf_html_layout(array $data, int $fillerH = 0, bool $noGst = fa
         unset($it);
     }
     $showDisc = $lineDisc > 0;
+    $showHsn = (bool) array_filter($items, fn($it) => trim((string) $it['hsn_code']) !== '');   // its own column, only when a product has one
+    $descW = 190 - ($showHsn ? 26 : 0) - ($showHsn && $showDisc ? 24 : 0);
 
     $logo = pdf_image_uri(APP_ROOT . '/' . ltrim((string) setting('company_logo', ''), '/'), 300);
     $sign = pdf_image_uri(company_signature_abs(), 260);
@@ -342,10 +344,11 @@ function invoice_pdf_html_layout(array $data, int $fillerH = 0, bool $noGst = fa
   <?= $wide ? '<div style="height:9pt"></div>' : '<div class="accent"></div>' ?>
   <?php endif; ?>
 
-  <!-- parties -->
+  <!-- parties: the Details box only when it has something in it -->
+  <?php $details = ($gstOn ? 1 : 0) || !empty($inv['order_date']) || ($cust && $cust['vehicle_no'] && !serials_imei()); ?>
   <table>
     <tr>
-      <td style="width:58%; padding-right:6pt">
+      <td style="<?= $details ? 'width:58%; padding-right:6pt' : '' ?>">
         <div class="box">
           <div class="box-h lbl">Bill To</div>
           <div class="box-b" style="min-height:58pt">
@@ -360,7 +363,7 @@ function invoice_pdf_html_layout(array $data, int $fillerH = 0, bool $noGst = fa
           </div>
         </div>
       </td>
-      <td>
+      <?php if ($details): ?><td>
         <div class="box">
           <div class="box-h lbl">Details</div>
           <div class="box-b" style="min-height:58pt">
@@ -372,14 +375,14 @@ function invoice_pdf_html_layout(array $data, int $fillerH = 0, bool $noGst = fa
             </table>
           </div>
         </div>
-      </td>
+      </td><?php endif; ?>
     </tr>
   </table>
 
   <!-- items -->
   <table class="items">
     <thead><tr>
-      <th class="c" style="width:16pt">#</th><th>Item Description</th>
+      <th class="c" style="width:22pt">SNO</th><th>Item Description</th><?php if ($showHsn): ?><th>HSN</th><?php endif; ?>
       <th class="r">Qty</th><th>UOM</th><th class="r">Rate</th>
       <?php if ($showDisc): ?><th class="r">Disc</th><?php endif; ?>
       <?php if ($gstOn): ?><th class="r">Taxable</th><th class="r">GST%</th><th class="r">GST Amt</th><?php endif; ?>
@@ -389,7 +392,8 @@ function invoice_pdf_html_layout(array $data, int $fillerH = 0, bool $noGst = fa
     <?php foreach ($items as $k => $it): ?>
       <tr class="<?= $k % 2 ? 'alt' : '' ?>">
         <td class="c"><?= $k + 1 ?></td>
-        <td class="desc"><?= pdf_text(strtoupper($it['description']), 7.8, true, '#111827', 190) ?><?php if ($it['part_number'] && strtoupper($it['part_number']) !== strtoupper($it['description']) && !ctype_digit((string) $it['part_number'])): ?><br><span class="pn"><?= biz('code') ?>: <?= e($it['part_number']) ?></span><?php endif; ?><?php if (trim((string) $it['hsn_code']) !== ''): ?><br><span class="pn">HSN <?= e($it['hsn_code']) ?></span><?php endif; ?><?php if (($sn = serials_note($it['serials'] ?? null)) !== ''): ?><br><span class="pn"><?= e($sn) ?></span><?php endif; ?></td>
+        <td class="desc"><?= pdf_text(strtoupper($it['description']), 7.8, true, '#111827', $descW) ?><?php if ($it['part_number'] && strtoupper($it['part_number']) !== strtoupper($it['description']) && !ctype_digit((string) $it['part_number'])): ?><br><span class="pn"><?= biz('code') ?>: <?= e($it['part_number']) ?></span><?php endif; ?><div class="pn"><?= serials_html($it['serials'] ?? null, '', 0, SERIALS_PER_ROW) ?></div></td>
+        <?php if ($showHsn): ?><td><?= e(trim((string) $it['hsn_code'])) ?></td><?php endif; ?>
         <td class="r"><?= qty_fmt($it['qty']) ?></td>
         <td><?= e(strtoupper($it['unit'] ?: 'PCS')) ?></td>
         <td class="r"><?= $m2($it['rate']) ?></td>
@@ -401,6 +405,9 @@ function invoice_pdf_html_layout(array $data, int $fillerH = 0, bool $noGst = fa
         <?php endif; ?>
         <td class="r b"><?= $m2($it['amount']) ?></td>
       </tr>
+      <?php for ($i = SERIALS_PER_ROW, $c = count(serials_parse($it['serials'] ?? null)); $i < $c; $i += SERIALS_PER_ROW): ?>
+      <tr class="<?= $k % 2 ? 'alt' : '' ?>"><td></td><td class="desc"><div class="pn"><?= serials_html($it['serials'], '', $i, SERIALS_PER_ROW) ?></div></td><td colspan="<?= 4 + ($showHsn ? 1 : 0) + ($showDisc ? 1 : 0) + ($gstOn ? 3 : 0) ?>"></td></tr>
+      <?php endfor; ?>
     <?php endforeach; ?>
     <?php // free goods given with this bill (offers, gifts): printed at no charge so the customer can check them
     if (!empty($inv['id']) && empty($inv['_day_bill'])) { require_once APP_ROOT . '/includes/stock_ops.php';
@@ -408,6 +415,7 @@ function invoice_pdf_html_layout(array $data, int $fillerH = 0, bool $noGst = fa
       <tr>
         <td class="c">+</td>
         <td class="desc"><?= pdf_text(strtoupper($fl['description']), 7.8, true, '#111827', 160) ?> <b>(FREE)</b><br><span class="pn"><?= e($fl['offer_name'] ?: $fl['reason']) ?></span></td>
+        <?php if ($showHsn): ?><td></td><?php endif; ?>
         <td class="r"><?= qty_fmt($fl['qty']) ?></td><td></td><td class="r">0.00</td>
         <?php if ($showDisc): ?><td></td><?php endif; ?><?php if ($gstOn): ?><td></td><td></td><td></td><?php endif; ?>
         <td class="r b">0.00</td>
@@ -415,7 +423,7 @@ function invoice_pdf_html_layout(array $data, int $fillerH = 0, bool $noGst = fa
     <?php endforeach; } ?>
     </tbody>
     <tfoot><tr>
-      <td></td><td>Total</td>
+      <td></td><td>Total</td><?php if ($showHsn): ?><td></td><?php endif; ?>
       <td class="r"><?= qty_fmt($qtyTotal) ?></td><td></td><td></td>
       <?php if ($showDisc): ?><td class="r"><?= $m2($lineDisc) ?></td><?php endif; ?>
       <?php if ($gstOn): ?><td class="r"><?= $m2($taxable) ?></td><td></td><td class="r"><?= $m2($taxTotal) ?></td><?php endif; ?>

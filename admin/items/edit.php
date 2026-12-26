@@ -39,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'rack_location'  => trim(post('rack_location')) ?: null,
         'active'         => post('active') ? 1 : 0,
         'price_includes_gst' => post('price_includes_gst') ? 1 : 0,
-    ] + (serials_ready() ? ['has_serial' => post('has_serial') ? 1 : 0] : []);   // V031: battery … each unit has its own serial number
+    ] + (serials_ready() ? ['has_serial' => post('has_serial') ? 1 : 0] : []) + (serials_claims_ready() ? ['warranty_months' => min(600, max(0, (int) post('warranty_months'))) ?: null] : []);   // V031: battery … each unit has its own serial number
     // Prices are stored before GST. When entered including GST, take GST out (MRP always includes GST — stored as typed).
     if ($data['price_includes_gst']) {
         foreach (['sale_price', 'dealer_price'] as $k) $data[$k] = without_gst($data[$k], $data['gst_rate']);
@@ -223,6 +223,12 @@ $suppliers = all("SELECT id, name, phone FROM suppliers WHERE ((active = 1 AND "
     <div class="col-md-3"><label class="form-label">Current Stock</label>
       <input class="form-control" value="<?= rtrim(rtrim($item['stock_qty'], '0'), '.') ?>" disabled>
       <small class="text-muted">Use <a href="<?= url('admin/items/adjust.php?id=' . $id) ?>">Adjust</a> to change</small></div>
+    <?php endif; ?>
+
+    <?php if (serials_claims_ready()): ?>
+    <div class="col-md-3"><label class="form-label" for="wMonths">Warranty (months)</label>
+      <input class="form-control" type="number" name="warranty_months" id="wMonths" min="0" max="600" step="1" inputmode="numeric" value="<?= e((string) ($item['warranty_months'] ?? '')) ?>">
+      <small class="text-muted">Counted from the bill date. Empty: no warranty.</small></div>
     <?php endif; ?>
 
     <?php if (serials_ready()): ?>

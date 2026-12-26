@@ -29,11 +29,11 @@ function eq($a, $b, string $m = ''): void { if ($a != $b) throw new Exception(($
 function ok($c, string $m = 'assertion failed'): void { if (!$c) throw new Exception($m); }
 function set_setting(string $k, string $v): void { save_setting($k, $v); }
 
-set_setting('company_gstin', '33AAICP2912R1ZX');
+set_setting('company_gstin', '33AAICP2912R1Z2');
 set_setting('company_state_code', '33');
 
 test('quick add: GSTIN cleaned, state from the GSTIN, legal name kept', function () {
-    [$id, $err] = supplier_quick_save(['name' => 'Kumar Spares', 'legal_name' => 'KUMAR TRADERS PVT LTD', 'gstin' => '29 aaicp2912r1zr', 'address' => 'Bengaluru', 'phone' => '98400']);
+    [$id, $err] = supplier_quick_save(['name' => 'Kumar Spares', 'legal_name' => 'KUMAR TRADERS PVT LTD', 'gstin' => '29 aaicp2912r1zr', 'address' => 'Bengaluru', 'phone' => '9840012345']);
     eq($err, null); ok($id > 0);
     $s = one("SELECT * FROM suppliers WHERE id = ?", [$id]);
     eq($s['gstin'], '29AAICP2912R1ZR'); eq($s['state_code'], '29'); eq($s['legal_name'], 'KUMAR TRADERS PVT LTD'); eq((float) $s['opening_balance'], 0);
@@ -44,14 +44,14 @@ test('details: other state → IGST, state name, nothing due', function () {
     eq($i['tax'], 'inter'); eq($i['state'], 'Karnataka'); eq($i['balance'], 0); eq($i['purchases'], 0); eq($i['last'], null); ok($i['gstin_ok']);
 });
 test('same state → CGST + SGST; no GSTIN → no tax badge', function () {
-    [$a] = supplier_quick_save(['name' => 'Local One', 'gstin' => '33AAAAA0000A1Z5']);
+    [$a] = supplier_quick_save(['name' => 'Local One', 'gstin' => '33AAAAA0000A1Z9']);
     eq(supplier_card_info($a)['tax'], 'intra');
     [$b] = supplier_quick_save(['name' => 'Cash Seller']);
     eq(supplier_card_info($b)['tax'], ''); eq(supplier_card_info($b)['gstin'], '');
 });
 test('refused: no name, own GSTIN, short GSTIN, GSTIN of another supplier', function () {
     ok(supplier_quick_save(['name' => ' '])[1]);
-    ok(str_contains(supplier_quick_save(['name' => 'X', 'gstin' => '33AAICP2912R1ZX'])[1], 'own'));
+    ok(str_contains(supplier_quick_save(['name' => 'X', 'gstin' => '33AAICP2912R1Z2'])[1], 'own'));
     ok(supplier_quick_save(['name' => 'X', 'gstin' => '29AAICP'])[1]);
     ok(str_contains(supplier_quick_save(['name' => 'X', 'gstin' => '29AAICP2912R1ZR'])[1], 'Kumar Spares'));
 });

@@ -122,7 +122,17 @@ p { margin: 0; }
 html.no-anim .brand-tag span { opacity: 1; transform: none; }
 .menu { display: flex; gap: 4px; margin-left: auto; list-style: none; padding: 0; margin-block: 0; }
 .menu a { padding: .5rem .8rem; border-radius: 999px; font-weight: 500; font-size: .93rem; color: var(--muted); transition: color .2s, background .2s; }
-.menu a:hover, .menu a.active { color: var(--text); background: rgba(var(--p-rgb), .1); }
+.menu a:hover, .menu a.active, .has-sub > button:hover, .has-sub > button.here, .has-sub.open > button { color: var(--text); background: rgba(var(--p-rgb), .1); }
+/* Support ▾: opens on a click, with a mouse also when it is over it */
+.menu > li { display: flex; align-items: center; } .menu a { white-space: nowrap; }
+.has-sub { position: relative; } .has-sub > button { display: flex; align-items: center; gap: 6px; padding: .5rem .8rem; border: 0; border-radius: 999px; background: none; font: inherit; font-weight: 500; font-size: .93rem; color: var(--muted); cursor: pointer; transition: color .2s, background .2s; }
+.has-sub > button i { font-size: .72em; transition: transform .2s; } .has-sub.open > button i { transform: rotate(180deg); }
+.sub { list-style: none; margin: 0; padding: 0; } .sub a { display: block; }
+@media (min-width: 992px) {
+  .sub { position: absolute; top: calc(100% + 10px); right: 0; min-width: 200px; padding: 8px; border-radius: 16px; background: var(--card); border: 1px solid var(--card-border); box-shadow: var(--shadow-lg); visibility: hidden; opacity: 0; transform: translateY(-6px); transition: opacity .18s, transform .18s, visibility .18s; }
+  .sub::before { content: ""; position: absolute; inset: -12px 0 auto; height: 12px; }   /* the way from the word to the list */
+  .has-sub.open .sub { visibility: visible; opacity: 1; transform: none; } .sub a { border-radius: 10px; padding: .6rem .8rem; }
+}
 .nav-actions { display: flex; align-items: center; gap: 8px; }
 .icon-btn {
   width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--card-border);
@@ -138,6 +148,7 @@ html.no-anim .brand-tag span { opacity: 1; transform: none; }
   }
   .menu.open { transform: none; opacity: 1; pointer-events: auto; }
   .menu a { display: block; padding: .8rem 1rem; }
+  .menu > li { display: block; } .has-sub > button { width: 100%; justify-content: space-between; padding: .8rem 1rem; } .has-sub:not(.open) .sub { display: none; } .sub a { padding-left: 2rem; }
   .burger { display: grid; }
   .nav-call { display: none !important; }
 }

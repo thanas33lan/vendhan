@@ -26,6 +26,8 @@ const MENU_PAGES = [
   ['customers', 'Customers', 'users', 'violet', '#/customers', () => can('customers.view')],
   ['stock', 'Stock', 'box', 'teal', '#/stock', () => can('items.view')],
   ['purchases', 'Purchases', 'truck', 'orange', '#/purchases', () => can('purchases.view') || can('suppliers.view') || can('purchases.orders')],
+  ['service', 'Service', 'tool', 'teal', '#/service', () => svcOn() && svcKinds().includes('phone')],   // app 1.79: phones for repair, IMEI shops
+  ['warranty', 'Warranty', 'shield', 'teal', '#/service/warranty', () => svcOn() && svcKinds().includes('warranty')],   // … warranty claims, any shop
   ['reminders', 'Reminders', 'bell', 'orange', '#/reminders', () => can('reminders.view')],
   ['cash', 'Cash & Bank', 'bank', 'green', '#/cash', () => can('books.view')],
   ['expenses', 'Expenses', 'expense', 'rose', '#/expenses', () => can('expenses.view')],
@@ -104,6 +106,7 @@ function quickNew() {
     canBillAny() && { ic: 'bill', t: 'Bill', tone: 'blue', run: () => billChooser() },
     canCollect() && { ic: 'rupee', t: 'Collect', tone: 'green', run: () => go('#/collect') },
     can('purchases.create') && { ic: 'truck', t: 'Purchase', tone: 'orange', run: () => go('#/buy') },
+    ...(svcEdit() ? svcKinds().map(k => ({ ic: svcIc(k), t: svcW(k).title, tone: 'teal', run: () => svcNew(k) })) : []),
     can('expenses.add') && { ic: 'expense', t: 'Expense', tone: 'rose', run: () => go('#/expenses') },
     can('reminders.send') && { ic: 'bell', t: 'Reminder', tone: 'orange', run: () => go('#/reminders/new') },
     uiInfo().posters && { ic: 'image', t: 'Poster', tone: 'rose', run: () => go('#/posters') },
@@ -264,6 +267,8 @@ function findLocal() {
     can('suppliers.create') && ['New', 'New supplier', 'truck', 'orange', () => supplierForm(s => s && s.id && go('#/supplier/' + s.id)), 'add party'],
     can('purchases.create') && ['New', 'New purchase', 'truck', 'orange', '#/buy', 'supplier bill stock in'],
     can('items.create') && ['New', 'New product', 'box', 'teal', () => productForm(it => go('#/item/' + it.id)), 'add item part'],
+    ...(svcEdit() ? svcKinds().map(k => ['New', svcW(k).add, svcIc(k), 'teal', '#/service/new' + (k === 'warranty' ? '/warranty' : ''), k === 'warranty' ? 'warranty claim serial' : 'phone repair mobile']) : []),
+    svcOn() && ['Pages', 'Sent to company', 'truck', 'teal', '#/service/company', 'warranty claim distributor serial returned'],
     can('expenses.add') && ['New', 'New expense', 'expense', 'rose', '#/expenses', 'spent'],
     can('reminders.send') && ['New', 'New reminder', 'bell', 'orange', '#/reminders/new', 'cheque to do'],
     ['New', 'Calculator', 'calc', 'teal', () => calcOpen(), 'sum total'],
@@ -304,7 +309,8 @@ function findOpen() {
     const loc = v ? L.map(x => [findScore(x, v), x]).filter(x => x[0]).sort((a, b) => b[0] - a[0]).map(x => x[1]).slice(0, 8) : L;
     const locHtml = g => sec(g, loc.filter(x => x[0] === g).map(x => row(x[4], x[2], x[3], x[1], '', '', true)));
     const R = v.length > 1 && got ? got : { customers: [], suppliers: [], items: [], bills: [] };
-    const html = sec('Customers', R.customers.map(c => row('#/customer/' + c.id, 'users', 'violet', esc(c.name), `${c.phone ? esc(c.phone) + '<br>' : ''}${lastLine(c, 'Last bill', 'No bills yet')}`, bal(c.balance, 'due', 'advance', 'No due', c))))
+    const html = sec(svcKinds().map(k => svcW(k).title).join(' / '), (R.jobs || []).map(j => row('#/service/' + j.id, svcIc(j.kind), 'teal', esc(j.device), `${esc(j.name)}<br>${esc(j.no)}`, `<span class="right"><span class="badge ${(SVC_LOOK[j.status] || SVC_LOOK.received)[2]}">${esc(j.label)}</span></span>`)))
+      + sec('Customers', R.customers.map(c => row('#/customer/' + c.id, 'users', 'violet', esc(c.name), `${c.phone ? esc(c.phone) + '<br>' : ''}${lastLine(c, 'Last bill', 'No bills yet')}`, bal(c.balance, 'due', 'advance', 'No due', c))))
       + sec('Suppliers', R.suppliers.map(s => row('#/supplier/' + s.id, 'truck', 'orange', esc(s.name), `${s.phone ? esc(s.phone) + '<br>' : ''}${lastLine(s, 'Last purchase', 'No purchases yet')}`, bal(s.balance, 'we owe', 'they owe us', 'Nothing to pay', s))))
       + sec('Products', R.items.map(i => row('#/item/' + i.id, 'box', 'teal', esc(i.name), esc([i.part, i.brand].filter(Boolean).join(' · ')) + priceLine(i, 'sale'), `<span class="right"><div class="b num">${inr(i.price)}</div><small class="${i.qty > 0 ? 'muted' : 'due'}">${i.qty > 0 ? `<span>${qty(i.qty)}</span> <span>in stock</span>` : 'Out of stock'}</small></span>`)))
       + sec('Bills', R.bills.map(b => row('#/billview/' + b.id, 'bill', 'blue', esc(b.no), `${esc(b.customer)}<br>${dago(b.date)}`, `<span class="right"><div class="b num">${inr(b.total)}</div><small class="${b.due > 0.5 ? 'due' : 'muted'}">${b.due > 0.5 ? `due ${inr(b.due)}` : 'Paid'}</small></span>`)));
@@ -333,6 +339,10 @@ function findOpen() {
     const code = ((await scanCode()) || '').trim(); if (!code || !d.isConnected) return;
     const my = ++seq; q.value = code; got = null; box.innerHTML = '<div class="f-w"></div>';
     try {
+      if (imeiShop() || svcOn()) {   // app 1.79: the label of a customer, a supplier or a phone / product taken in
+        const f = (await api('label_find', { code })).found; if (my !== seq || !d.isConnected) return;
+        if (f) { findLast = ''; d.remove(); return go('#/' + (f.kind === 'job' ? 'service' : f.kind) + '/' + f.id); }
+      }
       const r = await api('stock', { q: code }); if (my !== seq || !d.isConnected) return;
       const open = it => { findLast = ''; d.remove(); if (!srv56()) return itemSheet({ ...it, del_ok: !!r.del_ok, del_direct: !!r.del_direct }, () => {}); itemSn = it.sn ? { id: it.id, sn: it.sn } : null; go('#/item/' + it.id); };
       if (r.rows.length === 1 && !(r.rows[0].sn && r.rows[0].sn.match === 'similar')) return open(r.rows[0]);

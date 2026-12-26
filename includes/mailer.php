@@ -17,7 +17,7 @@ function send_mail(string $to, string $subject, string $text, string $html = '',
     $from = $c['MAIL_FROM'] ?? 'no-reply@' . preg_replace('/^www\./', '', (string) ($_SERVER['HTTP_HOST'] ?? 'localhost'));
     $name = $c['MAIL_FROM_NAME'] ?? APP_NAME;
     $subj = '=?UTF-8?B?' . base64_encode($subject) . '?=';
-    $head = ['From' => '=?UTF-8?B?' . base64_encode($name) . "?= <$from>", 'Reply-To' => $from, 'MIME-Version' => '1.0',
+    $head = ['From' => '=?UTF-8?B?' . base64_encode($name) . "?= <$from>", 'Reply-To' => $c['MAIL_REPLY_TO'] ?? $from, 'MIME-Version' => '1.0',
              'Content-Type' => 'text/plain; charset=UTF-8', 'Content-Transfer-Encoding' => '8bit'];
     $body = $text;
     if ($html !== '') {

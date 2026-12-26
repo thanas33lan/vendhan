@@ -121,7 +121,9 @@ $editUrl = url('admin/suppliers/edit.php?id=' . $id); $canPay = can('suppliers.p
         can('suppliers.goods') ? ['bi-box-arrow-right', 'Goods taken by supplier', 'green', url('admin/suppliers/goods.php?supplier_id=' . $id)] : null,
         can('purchases.orders') ? ['bi-clipboard-check', 'Purchase order', 'blue', url('admin/purchases/order.php?supplier_id=' . $id)] : null,
     ]],
-    ['Supplier', [can('suppliers.edit') ? ['bi-pencil', 'Edit', 'violet', $editUrl] : null, delreq_round('supplier')]],
+    ['Supplier', [can('suppliers.edit') ? ['bi-pencil', 'Edit', 'violet', $editUrl] : null,
+        serials_imei() && can('suppliers.view') ? ['bi-upc-scan', 'Barcode label', 'teal', url('admin/party/label.php?kind=supplier&id=' . $id)] : null,   // mobile phone shops
+        delreq_round('supplier')]],
 ]) ?>
 <?= delreq_web_sheet('supplier', $id) ?>
 

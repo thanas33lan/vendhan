@@ -4,7 +4,7 @@
  *   'sale'      a sales return = CREDIT NOTE to the customer (credit_notes / credit_note_items)
  *   'purchase'  a purchase return = DEBIT NOTE to the supplier (purchase_returns / purchase_return_items)
  * Same look as the order sheet (includes/purchase_orders.php): letterhead, party box, lines, totals, signature.
- * HSN shows as small text under the product name, never as its own column.
+ * HSN has its own column when a product has one.
  */
 require_once __DIR__ . '/invoice_pdf.php';   // dompdf + pdf_image_uri(), pdf_text(), pdf_slug(), gst_state_label()
 
@@ -113,12 +113,12 @@ function return_pdf_bytes(array $d): string
       <?php if ($d['reason']): ?><tr><td class="muted">Reason</td><td class="r b"><?= pdf_text((string) $d['reason'], 8, true) ?></td></tr><?php endif; ?></table></div></td>
   </tr></table>
   <table class="li">
-    <thead><tr><th style="width:20pt">#</th><th>Product</th><th class="r" style="width:48pt">Qty</th><th class="r" style="width:62pt">Rate</th>
+    <thead><tr><th style="width:24pt">SNO</th><th>Product</th><?php if ($hsn = array_filter($d['lines'], fn($l) => trim((string) $l['hsn']) !== '')): ?><th style="width:50pt">HSN</th><?php endif; ?><th class="r" style="width:48pt">Qty</th><th class="r" style="width:62pt">Rate</th>
       <?php if ($withGst): ?><th class="r" style="width:36pt">GST%</th><th class="r" style="width:64pt">Taxable</th><?php endif; ?><th class="r" style="width:66pt">Amount</th></tr></thead>
     <tbody><?php foreach ($d['lines'] as $n => $l): ?>
       <tr<?= $n % 2 ? ' class="alt"' : '' ?>><td class="muted"><?= $n + 1 ?></td>
         <td><?= pdf_text((string) $l['name'], 8.6) ?>
-          <?php $small = array_filter([trim((string) $l['part']), trim((string) $l['hsn']) !== '' ? 'HSN ' . trim((string) $l['hsn']) : '']); if ($small): ?><div class="muted" style="font-size:7pt"><?= e(implode(' · ', $small)) ?></div><?php endif; ?></td>
+          <?php if (trim((string) $l['part']) !== ''): ?><div class="muted" style="font-size:7pt"><?= e(trim((string) $l['part'])) ?></div><?php endif; ?></td><?= $hsn ? '<td>' . e(trim((string) $l['hsn'])) . '</td>' : '' ?>
         <td class="r b"><?= e(qty_fmt($l['qty'])) ?> <span class="muted" style="font-size:7pt"><?= e((string) $l['unit']) ?></span></td>
         <td class="r"><?= money($l['rate']) ?></td>
         <?php if ($withGst): ?><td class="r"><?= e(qty_fmt($l['gst'])) ?></td><td class="r"><?= money($l['taxable']) ?></td><?php endif; ?>

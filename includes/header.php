@@ -35,6 +35,9 @@ $links = [
     'proformas'  => ['admin/quotations/index.php?kind=proforma', 'Proforma Invoices', 'bi-file-earmark-ruled'],
     'challans'   => ['admin/quotations/index.php?kind=challan',  'Delivery Challans', 'bi-truck-flatbed'],
     'gquotes'    => ['admin/quotations/groups.php',  'Group Quotations', 'bi-grid-3x3-gap'],   // one price list, several customers
+    'service'    => ['admin/service/index.php',      'Service jobs', 'bi-tools'],   // V075: phones for repair (mobile phone shops) or warranty claims
+    'svcwar'     => ['admin/service/index.php?kind=warranty', 'Warranty claims', 'bi-shield-check'],   // … a mobile phone shop can have both
+    'claims'     => ['admin/service/claims.php',     'Sent to company', 'bi-truck'],   // V075: units at the company / distributor
     'items'      => ['admin/items/index.php',        biz('stock_menu'), 'bi-box-seam'],
     'stockctl'   => ['admin/stock/issues.php',       'Free & Wastage', 'bi-gift'],
     'godowns'    => ['admin/stock/godowns.php',      'Godowns', 'bi-buildings'],
@@ -80,7 +83,7 @@ $NAV_PERMS = ['quick' => 'bills.quick', 'dashboard' => 'dashboard.view', 'invoic
               'route_my' => 'customers.view', 'route_mycol' => 'customers.view',
               'route_routes' => 'route.routes', 'route_schedule' => 'route.schedule', 'route_reasons' => 'route.reasons', 'route_discounts' => 'route.discounts', 'route_settings' => 'route.settings',
               'route_verify' => 'route.verify', 'route_collections' => 'route.collections', 'route_cash' => 'route.cash',
-              'route_live' => 'route.live', 'route_rank' => 'route.rank'];
+              'route_live' => 'route.live', 'route_rank' => 'route.rank', 'service' => 'service.view', 'svcwar' => 'service.view', 'claims' => 'service.view'];
 $links = array_filter($links, fn($k) => can($NAV_PERMS[$k]), ARRAY_FILTER_USE_KEY);
 if (!edition_has('group_quotes')) unset($links['gquotes']);   // Enterprise only
 if (!route_ready()) unset($links['route_routes'], $links['route_schedule'], $links['route_reasons'], $links['route_discounts'], $links['route_settings']);   // until migration V061
@@ -101,6 +104,12 @@ require_once __DIR__ . '/purchase_orders.php';
 if (!purchase_orders_ready()) unset($links['porders']);   // until migration V038
 require_once __DIR__ . '/godowns.php';
 if (!godowns_ready()) unset($links['godowns']);   // until migration V039
+require_once __DIR__ . '/service_jobs.php';
+if (!service_on()) unset($links['service'], $links['claims']);   // IMEI numbers or warranty claims on, after migration V075
+elseif ($NAV === 'service' && service_page_kind() === 'warranty' && count(service_kinds()) > 1) $NAV = 'svcwar';
+if (!service_on() || count(service_kinds()) < 2) unset($links['svcwar']);
+if (isset($links['service']) && service_kinds() === ['warranty']) { $links['service'][1] = 'Warranty claims'; $links['service'][2] = 'bi-shield-check'; }
+if (isset($links[$NAV]) && in_array($NAV, ['service', 'svcwar'], true) && current_page_path() === 'admin/service/index.php') $PAGE_TITLE = $links[$NAV][1];
 require_once __DIR__ . '/delete_requests.php';
 $DELREQ_WAIT = delreq_can_review() ? delreq_pending_count() : 0;   // deletes asked from the app, waiting for review (V045)
 try { $CASH_ALERT = cash_alert(); $CASH_PEND = $CASH_ALERT ? cash_pending() : []; } catch (Throwable $e) { $CASH_ALERT = null; $CASH_PEND = []; }   // 2026-12-21: the day's closing waits to be confirmed
@@ -120,6 +129,7 @@ $MENU_GROUPS = [
     'purchase'  => ['Purchases', 'bi-truck',           ['purchases', 'porders', 'returns']],
     'people'    => ['Parties',   'bi-people',          ['customers', 'suppliers', 'reminders']],   // customers + suppliers in one place
     'money'     => ['Money',     'bi-wallet2',         ['books', 'expenses']],
+    'service'   => [service_w('menu', service_kinds()[0]), service_w('icon', service_kinds()[0]), ['service', 'svcwar', 'claims']],   // V075
     'route'     => ['Route Collection', 'bi-signpost-split', ['route_live', 'route_verify', 'route_collections', 'route_cash', 'route_rank', 'route_routes', 'route_schedule', 'route_reasons', 'route_discounts', 'route_settings']],
     'reports'   => ['Reports',   'bi-bar-chart-line',  ['reports', 'pnl', 'daybook', 'rep_sales', 'rep_cust', 'rep_purch', 'rep_exp', 'stockrep', 'gstmonth', 'gstr']],
 ];
@@ -130,6 +140,7 @@ $SUB_LABELS = ['creditnotes' => 'Returns', 'proformas' => 'Proforma', 'challans'
                'route_routes' => 'Routes', 'route_schedule' => 'Schedule', 'route_reasons' => 'Reasons', 'route_discounts' => 'Discounts', 'route_settings' => 'Settings',
                'route_verify' => 'Verify', 'route_collections' => 'Collections', 'route_cash' => 'Cash handover',
                'route_live' => 'Live map', 'route_rank' => 'Rank'];
+$SUB_LABELS += ['service' => service_kinds() === ['warranty'] ? 'Claims' : 'Jobs', 'svcwar' => 'Warranty', 'claims' => 'At company'];
 $inGroup = [];
 foreach ($MENU_GROUPS as $g => [, , $keys]) foreach ($keys as $k) $inGroup[$k] = $g;
 $finder = [];
@@ -157,8 +168,10 @@ foreach ([
     ['Offers (buy N get free)',     'admin/stock/offers.php',      'bi-stars',               '',    'scheme 10+1 free offer', 'stock.offers'],
     ['Import Items from CSV',       'admin/items/import.php',      'bi-upload',              '',    'excel upload',           'items.import'],
     ['Add Expense',                 'admin/expenses/index.php',    'bi-cash-stack',          'N E', 'spend',                  'expenses.add'],
+    ...array_map(fn($k) => [ucwords(service_w('new', $k)), 'admin/service/edit.php?kind=' . $k, service_w('icon', $k), '', $k === 'phone' ? 'repair mobile phone imei' : 'warranty claim serial', 'service.manage'], service_kinds()),
 ] as [$label, $href, $icon, $keys, $kw, $perm]) {
     if (!can($perm)) continue;
+    if ($perm === 'service.manage' && !service_on()) continue;
     $finder[] = ['group' => 'Create', 'label' => $label, 'href' => url($href), 'icon' => $icon, 'keys' => $keys, 'kw' => $kw];
 }
 foreach ([

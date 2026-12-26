@@ -89,10 +89,10 @@ if ($id = (int) get('id')) {
   <hr>
   <div class="small mb-2"><strong>Customer:</strong><br><?= e($cn['legal_name'] ?: $cn['customer_name']) ?><?= $cn['address'] ? '<br>' . nl2br(e($cn['address'])) : '' ?><?= $cn['customer_phone'] ? '<br>Ph: ' . e($cn['customer_phone']) : '' ?><?= $cn['gstin'] ? '<br>GSTIN: ' . e($cn['gstin']) : '' ?></div>
   <table>
-    <thead><tr><th>#</th><th>Description</th><th class="num">Qty</th><th class="num">Rate</th><?php if ($gstOn): ?><th class="num">Taxable</th><th class="num">GST%</th><?php endif; ?><th class="num">Amount</th></tr></thead>
+    <thead><tr><th>SNO</th><th>Description</th><?php $showHsn = (bool) array_filter($lines, fn($l) => trim((string) $l['hsn_code']) !== ''); ?><?= $showHsn ? '<th>HSN</th>' : '' ?><th class="num">Qty</th><th class="num">Rate</th><?php if ($gstOn): ?><th class="num">Taxable</th><th class="num">GST%</th><?php endif; ?><th class="num">Amount</th></tr></thead>
     <tbody>
     <?php foreach ($lines as $k => $l): ?>
-      <tr><td><?= $k + 1 ?></td><td><?= e($l['description']) ?><?php if ($l['hsn_code']): ?><br><small class="text-muted">HSN <?= e($l['hsn_code']) ?></small><?php endif; ?><?php if (($sn = serials_note($l['serials'] ?? null)) !== ''): ?><br><small class="text-muted"><?= e($sn) ?></small><?php endif; ?></td>
+      <tr><td><?= $k + 1 ?></td><td><?= e($l['description']) ?><small class="text-muted"><?= serials_html($l['serials'] ?? null) ?></small></td><?= $showHsn ? '<td>' . e(trim((string) $l['hsn_code'])) . '</td>' : '' ?>
         <td class="num"><?= qty_fmt($l['qty']) ?></td><td class="num"><?= money($l['rate']) ?></td>
         <?php if ($gstOn): ?><td class="num"><?= money($l['taxable_amount']) ?></td><td class="num"><?= qty_fmt($l['gst_rate']) ?></td><?php endif; ?>
         <td class="num"><?= money($l['amount']) ?></td></tr>

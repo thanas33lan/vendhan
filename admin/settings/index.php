@@ -103,6 +103,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         save_setting('bill_lang', lang_customer_ok((string) post('bill_lang')));   // PDF bills in the shop's language (includes/pdf_lang.php)
         save_setting('send_lang_ask', post('send_lang_ask') ? '1' : '0');      // Send → ask English / தமிழ் (includes/send_lang.php)
         if (serials_ready()) save_setting('serials_all_lines', post('serials_all_lines') ? '1' : '0');   // serial box on every product line
+        if (post('warranty_shown')) save_setting('warranty_on', post('warranty_on') ? '1' : '0');   // warranty claims and their customer pages (V075)
         if (serials_ready()) save_setting('serials_imei', post('serials_imei') ? '1' : '0');   // mobile phone shop: serial / IMEI numbers
         save_setting('pdf_settings_ts', (string) time());   // invoice PDFs get rebuilt with the new details
         if (post('features_form')) {   // Features: switches + words (includes/business.php); the old kind of shop only gave the defaults
@@ -422,6 +423,11 @@ $roleId = array_column($roles, 'id', 'slug');
         <div class="col-12"><div class="form-check form-switch"><input type="checkbox" class="form-check-input" role="switch" name="serials_imei" id="snImei" <?= serials_imei() ? 'checked' : '' ?>>
           <label class="form-check-label fw-semibold" for="snImei"><i class="bi bi-phone"></i> Mobile phones: IMEI numbers</label>
           <div class="form-text">For a mobile phone shop. Serial numbers are called "Serial / IMEI numbers" everywhere (website and app), bills print "IMEI:", and a photo of the phone box or label finds the IMEI numbers (15 digits, check digit tested) for you to confirm before they are added.</div></div></div>
+        <?php require_once __DIR__ . '/../../includes/service_jobs.php'; if (service_ready()): ?>
+        <div class="col-12"><input type="hidden" name="warranty_shown" value="1"><div class="form-check form-switch"><input type="checkbox" class="form-check-input" role="switch" name="warranty_on" id="warOn" <?= warranty_on() ? 'checked' : '' ?>>
+          <label class="form-check-label fw-semibold" for="warOn"><i class="bi bi-shield-check"></i> Warranty claims</label>
+          <div class="form-text">Take in products under warranty, note which serial number went to the company or distributor and what came back. Your website gets two pages for customers: claim a warranty, and track it with a code. Set the warranty months on each product (Edit product).</div></div></div>
+        <?php endif; ?>
         <?php endif; ?>
         <div class="col-12"><label class="form-label">Declaration <span class="fw-normal text-muted">(Classic design)</span></label>
           <input class="form-control" name="invoice_declaration" value="<?= $s('invoice_declaration') ?>" placeholder="We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct."></div>

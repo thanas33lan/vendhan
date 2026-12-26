@@ -15,6 +15,22 @@ function find_all(string $q, int $n = 6): array
     $out = ['customers' => [], 'suppliers' => [], 'items' => [], 'bills' => []];
     $q = trim(mb_substr($q, 0, 60));
     if (mb_strlen($q) < 2) return $out;
+    require_once __DIR__ . '/service_jobs.php';
+    if (serials_imei() || service_on()) {   // V075: the phones in for service / warranty claims, and in a mobile phone shop the code of a printed label finds its customer / supplier / phone alone
+        require_once __DIR__ . '/party_labels.php';
+        $u = current_user();
+        $jobRow = fn($j) => ['id' => (int) $j['id'], 'no' => $j['job_no'], 'code' => service_code_show($j['track_code']), 'name' => $j['cust_name'], 'phone' => (string) $j['cust_phone'],
+            'device' => service_device($j), 'status' => $j['status'], 'kind' => $j['kind'], 'label' => service_status($j['status'], $j['kind'])[0]];
+        if ($u && ($L = party_label_find($q, $u))) {
+            if ($L['kind'] === 'job') { $out['jobs'] = [$jobRow(service_job($L['id'], $u))]; return $out; }
+            $k = $L['kind'] . 's';
+            foreach (with_due_days($L['kind'], all("SELECT * FROM (" . ($k === 'customers' ? customers_sql() : suppliers_sql()) . ") x WHERE id = ?", [$L['id']])) as $r)
+                $out[$k][] = ['id' => (int) $r['id'], 'name' => $r['name'], 'phone' => (string) $r['phone'], 'balance' => round((float) $r['balance'], 2), 'due_days' => $r['due_days'],
+                    'bills' => (int) $r['bills'], 'last_bill' => $r['last_bill'], 'last_no' => '', 'last_total' => null];
+            return $out;
+        }
+        if ($u && service_on() && can('service.view')) $out['jobs'] = array_map($jobRow, service_jobs($u, '', $q, $n));
+    }
     $esc = fn(string $s) => str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $s);
     $like = '%' . $esc($q) . '%'; $starts = $esc($q) . '%';
     // the newest bill of each party: [party id => row]

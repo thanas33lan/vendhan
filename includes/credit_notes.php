@@ -202,6 +202,7 @@ function credit_serials_back(int $itemId, array $serials): array
     if (!serials_ready() || !$serials) return [];
     $warn = [];
     foreach ($serials as $s) {
+        $s = serials_current($itemId, $s);   // replaced under warranty: the new unit comes back
         $row = one("SELECT id, status FROM item_serials WHERE item_id = ? AND serial = ?", [$itemId, $s]);
         if (!$row) { insert('item_serials', ['item_id' => $itemId, 'serial' => $s, 'status' => 'in_stock']); $warn[] = "$s was never sold (added to stock)"; continue; }
         if ($row['status'] !== 'sold') $warn[] = "$s was not sold";
@@ -215,7 +216,7 @@ function credit_serials_resold(int $itemId, array $serials, ?int $invoiceId, str
 {
     if (!serials_ready()) return;
     foreach ($serials as $s) q("UPDATE item_serials SET status = 'sold', invoice_id = ?, sold_on = ? WHERE item_id = ? AND serial = ? AND status = 'in_stock'",
-                               [$invoiceId, $date, $itemId, $s]);
+                               [$invoiceId, $date, $itemId, serials_current($itemId, $s)]);
 }
 
 /** Credit notes of a bill, newest first (for the bill page). */

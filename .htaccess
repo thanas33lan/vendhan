@@ -80,7 +80,7 @@ ErrorDocument 403 /404.php
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteCond %{DOCUMENT_ROOT}/$2.php -f
-  RewriteRule ^([a-z0-9]{3,20})/([a-z0-9_]+)/?$ $2.php [L]
+  RewriteRule ^([a-z0-9]{3,20})/([a-z0-9_-]+)/?$ $2.php [L]
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteRule ^([a-z0-9]{3,20})/(.+)$ $2 [L]
